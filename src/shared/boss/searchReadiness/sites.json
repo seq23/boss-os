@@ -877,6 +877,7 @@
   },
   {
    "domain": "approvalprep.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "approvalprep",
    "owner_titles": [
     {
@@ -1056,6 +1057,7 @@
    "category": "side_business",
    "group": "divine_9",
    "business": "Time-2-Read",
+   "search_off": { "date": "2026-12-23", "words": "i wont turn on search here" },
    "entity_parent": "spry-labs",
    "kind": "brand",
    "roles": [],
@@ -1359,6 +1361,7 @@
   },
   {
    "domain": "billionairehighperformancecoach.com",
+   "new_pages_paused": "2026-12-22",
    "repo": "sprylabs-hpc-site",
    "category": "side_business",
    "group": "divine_9",
@@ -1417,7 +1420,9 @@
   },
   {
    "domain": "keepmyproof.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "keepmyproof",
+   "ai_referral_off": "you ruled no analytics on this site (6 Nov 2026)",
    "category": "side_business",
    "group": "divine_9",
    "business": "KeepMyProof",
@@ -1446,6 +1451,7 @@
   },
   {
    "domain": "peacebestillapp.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "peace-be-still",
    "category": "side_business",
    "group": "divine_9",
@@ -1500,6 +1506,7 @@
   },
   {
    "domain": "wekeepyouspry.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "WKYS",
    "category": "side_business",
    "group": "divine_9",

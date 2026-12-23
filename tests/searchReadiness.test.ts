@@ -10,11 +10,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   loadChecklist, loadSites, CHECKS, applies, expandCoverage, coverageProblems, runChecks, fixBriefs,
-  morningLines, haversineMiles, workQueue, queueRunLine, repairLine, definitionChoice, nextFixStatus,
+  morningLines, summaryLines, haversineMiles, workQueue, queueRunLine, repairLine, definitionChoice, nextFixStatus,
   indexnowKeyFiles, INDEXNOW_KEY_NAME, entityFor, SPRY_LABS_ID, ENTITY_PARENTS,
   siteSection, loopConfigFor, oneActionOf, actionMatches, searchLanes,
-  failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES, protectedPin, protectedFinding,
+  failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES, sitemapRead,
+  protectedPin, protectedFinding,
 } from "../src/shared/boss/searchReadiness/audit.mjs";
+import { applyRulings, heldBusiness, RECURRING_CHECKS } from "../src/shared/boss/searchReadiness/verdicts.mjs";
+import { mapEntries } from "../src/shared/boss/businessMap.mjs";
 import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
 import { softMax } from "../scripts/lib/soft-limit.mjs";
 import { renderChecklistPage, loadTemplate, standingsSummary, renderStandings } from "../src/shared/boss/searchReadiness/page.mjs";
@@ -876,6 +879,17 @@ describe("the 26 Oct 2026 lessons catch what they guard", () => {
     expect(CHECKS.clarity!({ site: { domain: "horselegalguide.com" }, home: { html: "<html></html>" }, files: {}, pages: [] } as any).status).toBe("fail");
   });
 
+  it("b10: a subdomain site goes by its whole host or its declared name, never its first word", () => {
+    const portfolio = ["time-2-read.com", "levels.time-2-read.com", "dentistryguides.com"];
+    const ctx = (host: string, title: string, declared: string | null) => ({ host, portfolio,
+      home: { html: `<html><head>${declared ? `<meta property="og:site_name" content="${declared}">` : ""}</head></html>` }, pages: [at(`https://${host}/a/`, html(title))] }) as any;
+    // A sibling's library page about reading levels names no other site.
+    expect(CHECKS.title_names_own_site!(ctx("dentistryguides.com", "Reading levels | Dentistryguides", null)).status).toBe("pass");
+    expect(CHECKS.title_names_own_site!(ctx("dentistryguides.com", "Practice | Time-2-Read Dentistryguides", null)).detail).toMatch(/names time2read/);
+    expect(CHECKS.title_names_own_site!(ctx("levels.time-2-read.com", "Reading levels", "HeyGetOnMyLevel")).detail).toMatch(/does not name the site/);
+    expect(CHECKS.title_names_own_site!(ctx("levels.time-2-read.com", "Reading levels | HeyGetOnMyLevel", "HeyGetOnMyLevel")).status).toBe("pass");
+  });
+
   it("b10: a title naming a sibling site fails, one naming neither fails, one naming its own site passes", () => {
     const ctx = (title: string) => ({ host: "dentistryguides.com", home: { html: html("Dentistry Guides") }, portfolio: ["dentistryguides.com", "theaccidentguides.com", "uscisexam.com"],
       pages: [at("https://dentistryguides.com/a/", html(title))] }) as any;
@@ -907,13 +921,49 @@ describe("the 26 Oct 2026 lessons catch what they guard", () => {
     expect(CHECKS.build_cache_key!(repo([{ name: "ci.yml", text: "      - uses: actions/cache@v4\n        with:\n          path: ~/.npm\n          key: npm-${{ hashFiles('package-lock.json') }}\n" }])).detail).toMatch(/no workflow restores a cached build/);
   });
 
-  it("j10: a lead endpoint reading BLOCKED_LEAD_DOMAINS passes; a hardcoded list fails; an endpoint that reads neither fails", () => {
+  it("j10: a lead endpoint is known by what it does: one that takes an email and reads no setting fails", () => {
+    const repo = (files: Record<string, string | null>) => ({ repo: { ok: true, files: Object.keys(files), show: (f: string) => files[f] ?? null } }) as any;
+    const takes = "export async function onRequestPost({ request, env }) { const { email } = await request.json(); }";
+    for (const [file, text] of [
+      ["functions/api/request-assistance.js", takes],
+      // Neither name says "lead", "quote" or "contact".
+      ["functions/api/sample.js", takes],
+      ["functions/_lib/request-submit.mjs", "export async function submit(request) { const form = await request.formData(); return form.get('email'); }"],
+      ["worker/index.ts", "app.post('/x', async (c) => { const b = await c.req.parseBody(); return save(b.email); });"],
+      ["api/join.py", "def join():\n    email = request.form['email']"],
+    ]) {
+      const out = CHECKS.blocked_lead_domains!(repo({ [file!]: text! }));
+      expect([file, out.status, out.detail]).toEqual([file, "fail", `no lead endpoint reads BLOCKED_LEAD_DOMAINS (${file})`]);
+    }
+    const set = CHECKS.blocked_lead_domains!(repo({ "functions/api/request-assistance.js": `${takes}\nconst b = blockedDomainFor(email, env.BLOCKED_LEAD_DOMAINS);` }));
+    expect([set.status, set.detail]).toEqual(["pass", "the lead endpoint reads BLOCKED_LEAD_DOMAINS (functions/api/request-assistance.js)"]);
+    // A comment that names the setting is not reading it.
+    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": `// TODO: read BLOCKED_LEAD_DOMAINS\n${takes}` })).status).toBe("fail");
+  });
+
+  it("j10: a quote, a mailto helper, a comment, an admin route and a webhook are not lead endpoints", () => {
     const repo = (files: Record<string, string>) => ({ repo: { ok: true, files: Object.keys(files), show: (f: string) => files[f] ?? null } }) as any;
-    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/request-assistance.js": "const b = blockedDomainFor(email, env.BLOCKED_LEAD_DOMAINS);" })).status).toBe("pass");
-    const hard = CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": "const BLOCKED_DOMAINS = ['junk.example', 'spam.example'];" }));
-    expect(hard.status).toBe("fail");
-    expect(hard.detail).toMatch(/written into public code/);
-    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": "export const onRequestPost = () => new Response('ok')" })).detail).toMatch(/no lead endpoint reads BLOCKED_LEAD_DOMAINS/);
+    for (const [file, text] of [
+      ["functions/api/quote.js", "export const onRequestGet = ({ request }) => Response.json({ quote: pick(request.url) });"],
+      ["lib/contactMessage.ts", "export const contactMailto = (email: string) => `mailto:${email}`;"],
+      ["lib/app-metrics.ts", "/** No task, email or amount. */\nexport const reach = (req: Request) => req.body !== null;"],
+      ["functions/_lib/admin-edit.mjs", "export async function edit(request) { const { email } = await request.json(); }"],
+      ["functions/api/stripe-webhook.js", "export async function onRequestPost({ request }) { const raw = await request.text(); verify(raw); const email = JSON.parse(raw).email; }"],
+      ["scripts/banned-hosts.mjs", "export const banned = ['one.example', 'two.example'];"],
+    ]) {
+      const out = CHECKS.blocked_lead_domains!(repo({ [file!]: text! }));
+      expect([file, out.status, out.detail]).toEqual([file, "pass", "no lead endpoint in this repo"]);
+    }
+  });
+
+  it("j10: a hardcoded list fails, and a server file that was not read is never taken as no endpoint", () => {
+    const repo = (files: Record<string, string | null>) => ({ repo: { ok: true, files: Object.keys(files), show: (f: string) => files[f] ?? null } }) as any;
+    for (const file of ["functions/api/lead.js", "lib/blocked.mjs"]) {
+      const hard = CHECKS.blocked_lead_domains!(repo({ [file]: "const BLOCKED_DOMAINS = ['junk.example', 'spam.example']; // by email domain" }));
+      expect([file, hard.status]).toEqual([file, "fail"]);
+      expect(hard.detail).toMatch(/written into public code/);
+    }
+    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/sample.js": null })).status).toBe("not_checked");
     expect(CHECKS.blocked_lead_domains!(repo({ "src/index.js": "x" })).status).toBe("pass");
     expect(CHECKS.blocked_lead_domains!(repo({ "lib/contactMessage.ts": "export const contactMailto = (to: string) => `mailto:${to}`;" })).status).toBe("pass");
   });
@@ -1176,6 +1226,61 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("publish_straight_away", { weeks: undefined }).status).toBe("not_checked");
   });
 
+  describe("new pages paused by ruling (her ruling, 23 Dec 2026): a pause reads as paused, a broken engine or a page that still goes out never does", () => {
+    const paused = { ...site, new_pages_paused: "2026-11-01" };
+    const ledger = (...days: string[]) => ({ "data/search-loop/pages.json": JSON.stringify({ schema: "search-loop-pages-v1", pages: days.map((d, i) => ({ url: `https://approvalprep.com/questions/q${i}/`, published_at: d })) }) });
+    const OFF = CONFIG({ mode: "off" });
+    const judged = (id: "f2" | "f8", o: any = {}) => {
+      const type = id === "f2" ? "publish_straight_away" : "loop_pace";
+      const result = run(type, { site: paused, ...o, files: { ...ledger(), ...(o.files ?? {}) } });
+      return applyRulings([{ id, ...result }], { site: paused, checklist, now: NOW })[0];
+    };
+    const stoppedWeek = week({ state: "stopped", published: 0, notes: ["NAMED STOP [NO_FREE_MODEL] every free lane refused"], cap: undefined });
+    const fullWeek = week({ published: 0, held_by_cap: 7 });
+    const offWeek = week({ state: "off", published: 0, pace: 0, cap: undefined });
+
+    it("an engine that is off, or full under a cap judged on real numbers, reads as paused", () => {
+      for (const id of ["f2", "f8"] as const) expect(judged(id, { weeks: [offWeek], files: { "search-loop.config.json": OFF } }), id).toMatchObject({ status: "skipped", paused: true });
+      expect(judged("f2", { files: { "search-loop.config.json": OFF } })).toMatchObject({ status: "skipped", paused: true });
+      expect(run("publish_straight_away", { site: paused, weeks: [fullWeek], files: ledger() }).status).toBe("pass");
+      expect(judged("f8", { weeks: [week({ published: 0, held_by_cap: 7, cap: { max_live_pages: 5, why: "x" } })] })).toMatchObject({ status: "skipped", paused: true });
+    });
+
+    it("a crashed, frozen, stale or unread engine still fails, with the config on or off", () => {
+      for (const files of [{}, { "search-loop.config.json": OFF }]) {
+        expect(judged("f2", { weeks: [stoppedWeek], files })).toMatchObject({ status: "fail", detail: expect.stringContaining("NO_FREE_MODEL") });
+        expect(judged("f8", { weeks: [stoppedWeek], files }).status).toBe("fail");
+        expect(judged("f2", { weeks: [week({ state: "frozen" })], files }).status).toBe("fail");
+        expect(judged("f2", { weeks: [], files }).status).toBe("fail");
+        expect(judged("f2", { weeks: undefined, files }).status).toBe("not_checked");
+      }
+      const unreadCap = week({ published: 0, held_by_cap: 74, cap: { max_live_pages: 20, live: 20, room: 0, why: "held at 20: no Search Console numbers to judge results (HTTP 403); the cap never grows without data" } });
+      expect(judged("f2", { weeks: [unreadCap] })).toMatchObject({ status: "fail", detail: expect.stringContaining("403") });
+      expect(judged("f8", { weeks: [unreadCap] }).status).toBe("fail");
+    });
+
+    it("a page published after the ruling day fails and is not paused; the ruling day itself is not a breach", () => {
+      for (const config of [CONFIG(), OFF]) {
+        const out = judged("f2", { weeks: [offWeek], files: { "search-loop.config.json": config, ...ledger("2026-11-01", "2026-11-02") } });
+        expect(out).toMatchObject({ status: "fail", breach: true, evidence: ["https://approvalprep.com/questions/q1/"] });
+        expect(out.detail).toContain("1 new page went out after Sun 1 Nov 2026");
+      }
+      expect(judged("f2", { weeks: [offWeek], files: { "search-loop.config.json": OFF, ...ledger("2026-11-01", "2026-10-20") } })).toMatchObject({ status: "skipped", paused: true });
+      // Holding the whole business does not excuse it either.
+      const breach = [{ id: "f2", status: "fail", detail: "x", breach: true }];
+      expect(applyRulings(breach, { site: { ...paused, business: "Held" }, checklist, find: () => ({ status: "paused", ruling: { date: "2026-11-01" } }), now: NOW })).toEqual(breach);
+    });
+
+    it("an unread page list is not checked, never paused; a site with no pause never reads the list", () => {
+      for (const list of [null, "not json", "{}"]) {
+        const out = judged("f2", { weeks: [offWeek], files: { "search-loop.config.json": OFF, "data/search-loop/pages.json": list } });
+        expect(out, String(list)).toMatchObject({ status: "not_checked" });
+        expect(out.paused).toBeUndefined();
+      }
+      expect(run("publish_straight_away", { files: { "data/search-loop/pages.json": null } }).status).toBe("pass");
+    });
+  });
+
   it("f7: discovery is scheduled and $0", () => {
     expect(run("loop_discovery_weekly").status).toBe("pass");
     expect(run("loop_discovery_weekly", { workflows: [{ name: "x.yml", text: CALLER.replace(/  schedule:\n    - cron: "41 11 \* \* \*"\n/, "") }] }).status).toBe("fail");
@@ -1266,8 +1371,28 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
   it("f10 and f11: the 2/4/8-week checks and the AI numbers are each a number, never assumed", () => {
     expect(run("loop_checks_248").status).toBe("pass");
     expect(run("loop_checks_248", { weeks: [week({ merged: undefined })] }).status).toBe("fail");
+    // No weekly report at all, or one that cannot be used: ours is late, the site is not broken.
+    expect(run("loop_checks_248", { weeks: [] }).status).toBe("fail");
+    expect(run("loop_checks_248", { weeks: [] }).late).toBeUndefined();
+    // Sound but old is late; a report nobody can read is a problem, however old.
+    expect(run("loop_checks_248", { weeks: [week({ schema: 999, generated_at: "2026-09-01T12:00:00Z" })] }).late).toBeUndefined();
+    expect(run("loop_checks_248", { weeks: [week({ generated_at: "2026-09-01T12:00:00Z" })] })).toMatchObject({ status: "fail", late: true });
     expect(run("ai_measured").status).toBe("pass");
     expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] }).status).toBe("fail");
+    // A figure that did not arrive is our data running late, never a problem on the site.
+    expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] })).toMatchObject({ status: "fail" });
+    expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] }).late).toBeUndefined();
+  });
+
+  it("f11 where she ruled out analytics: visits are said to be off, bot reads are still owed (KeepMyProof, 6 Nov 2026)", () => {
+    const noBeacon = { weeks: [week({ ai_visitors: "not read: the Web Analytics beacon is not on the site" })] };
+    expect(run("ai_measured", noBeacon).status).toBe("fail");
+    const off = { ...noBeacon, site: { ...site, ai_referral_off: "you ruled no analytics on this site (6 Nov 2026)" } };
+    expect(run("ai_measured", off).status).toBe("pass");
+    expect(run("ai_measured", off).detail).toMatch(/90 AI-bot reads; AI-referral visits are not counted here: you ruled no analytics/);
+    expect(run("ai_measured", { ...off, weeks: [week({ ai_bot_hits: "not read: no token" })] }).status).toBe("fail");
+    const kmp = loadSites().grid_repos.find((s: any) => s.domain === "keepmyproof.com");
+    expect(kmp.ai_referral_off).toMatch(/no analytics/);
   });
 
   it("f12: a v1 config names the site and a workflow pins the shared engine @v1; site rules reach the config", () => {
@@ -1426,7 +1551,7 @@ describe("the weekly report splits failures four ways (owner, 6 Nov 2026)", () =
     expect(s.groups.still_open.sort()).toEqual(["old.com|a1", "old.com|a2"]);
     expect(s.new_sites + s.new_items + s.slipped_back + s.still_open).toBe(s.total);
     const line = splitLine(s);
-    expect(line).toMatch(/7 checks failing/);
+    expect(line).toMatch(/7 problems on the sites/);
     expect(line).toMatch(/3 on new sites/);
     expect(line).toMatch(/1 from new checklist items/);
     expect(line).toMatch(/1 slipped back/);
@@ -1452,11 +1577,11 @@ describe("the weekly report splits failures four ways (owner, 6 Nov 2026)", () =
     const older = { day: "2026-10-20", sites: [{ site: S("old.com"), results: [passR("a1")] }] };
     const lines = morningLines(chk, current, { previous: allClear, history: [older, allClear], now });
     const text = lines.join(" ");
-    expect(text).not.toMatch(/nothing is failing|1 pass every check\.|all pass/i);
-    expect(text).toMatch(/1 check failing: 1 slipped back/);
+    expect(text).not.toMatch(/no problems on the sites|1 has no problem on the site\.|no site problem/i);
+    expect(text).toMatch(/1 problem on the sites: 1 slipped back/);
     // And the reverse: an older run's failures never keep this run from saying it is clear.
     const clear = morningLines(chk, [{ site: S("old.com"), results: [passR("a1")] }], { previous: { day: "2026-11-02", sites: current }, history, now }).join(" ");
-    expect(clear).toMatch(/Nothing is failing this week/);
+    expect(clear).toMatch(/No problems on the sites this week/);
     expect(clear).toMatch(/Fixed since last week: 1 gaps closed/);
   });
   it("every checklist item carries the day it was added", () => {
@@ -1543,6 +1668,152 @@ describe("signals recovered from the original SEO / GEO / AEO audit skill (5 Dec
     for (const id of ["b11", "b12", "b13", "c7", "d5", "h7"]) expect(ids).toContain(id);
     const h7 = checklist.items.find((i: any) => i.id === "h7");
     for (const w of ["fake reviews", "doorway", "keyword stuffing", "cloaking", "misleading schema"]) expect(h7.title).toContain(w);
+  });
+});
+
+describe("a problem on a site, our data arriving late, not checked and paused are four things (23 Dec 2026)", () => {
+  const chk = { items: [
+    { id: "a1", added: "2026-10-11", check: { type: "title" } }, { id: "c1", added: "2026-10-11", check: { type: "gsc_truth_fresh" } },
+    { id: "f2", added: "2026-10-31", check: { type: "publish_straight_away" } },
+  ] };
+  const S = (domain: string, business = domain) => ({ domain, repo: domain, category: "side_business", business });
+  const fail = (id: string, over: any = {}) => ({ id, status: "fail", detail: "x", ...over });
+  const parked = () => ({ status: "parked", ruling: { date: "2026-12-05" } });
+  const held = () => ({ status: "paused", ruling: { date: "2026-12-05" } });
+
+  it("a paused business: its collectors and publishing are paused and dated, its pages are still judged", () => {
+    const results = [fail("a1"), fail("c1", { late: true }), { id: "f2", status: "not_checked", detail: "disabled" }];
+    const out = applyRulings(results, { site: S("t.com", "Time-2-Read"), checklist: chk, find: held });
+    expect(out[0]).toEqual(results[0]);
+    for (const r of out.slice(1)) {
+      expect(r).toMatchObject({ status: "skipped", paused: true });
+      expect(r.detail).toBe("Paused, by ruling, since Sat 5 Dec 2026: you paused Time-2-Read, so this is not collected and nothing is owed.");
+    }
+    expect(applyRulings([{ id: "f2", status: "pass", detail: "ok" }], { site: S("t.com"), checklist: chk, find: held })[0].status).toBe("pass");
+  });
+
+  it("parked stops growth, never search; a hold with no date, or past its until day, holds nothing", () => {
+    const results = [fail("c1")];
+    const out = (find: any, now?: number) => applyRulings(results, { site: S("t.com"), checklist: chk, find, now });
+    expect(out(parked)).toEqual(results);
+    expect(out(() => ({ status: "paused" }))).toEqual(results);
+    const until = () => ({ status: "paused", ruling: { date: "2026-12-04" }, until: "2027-01-04" });
+    expect(out(until, Date.parse("2027-01-03T12:00:00Z"))[0].status).toBe("skipped");
+    expect(out(until, Date.parse("2027-01-04T12:00:00Z"))).toEqual(results);
+  });
+
+  it("Time-2-Read is held by her search ruling, with her words, whatever the business map says; levels is not held", () => {
+    const at = (domain: string) => sites.grid_repos.find((s: any) => s.domain === domain);
+    const id = (type: string) => checklist.items.find((i: any) => i.check.type === type).id;
+    const results = [fail(id("gsc_truth_fresh")), fail(id("entity_watch_green"))];
+    for (const find of [() => ({ status: "live" }), parked]) {
+      for (const r of applyRulings(results, { site: at("time-2-read.com"), checklist, find })) {
+        expect(r).toMatchObject({ status: "skipped", paused: true, detail: 'Paused, by ruling, since Wed 23 Dec 2026: search is switched off for this site ("i wont turn on search here"), so this is not collected and nothing is owed.' });
+      }
+    }
+    // Its collectors still run, so a failed one must be seen.
+    expect(applyRulings(results, { site: at("levels.time-2-read.com"), checklist })).toEqual(results);
+    const off = (search_off: any) => applyRulings(results, { site: { ...S("t.com"), search_off }, checklist, find: () => null });
+    expect(off({ date: "2026-12-23" })).toEqual(results);
+    expect(off({ words: "no" })).toEqual(results);
+  });
+
+  it("a paused site that is down still fails: only collecting and watching can be paused", () => {
+    const t = { ...S("t.com", "Time-2-Read"), kind: "brand" };
+    const down = runChecks(checklist, baseCtx({ site: t, host: "t.com", robots: { status: 503, type: "text/html", text: "" } }));
+    const before = down.filter((r: any) => r.status === "fail");
+    expect(before.length).toBeGreaterThan(0);
+    const after = applyRulings(down, { site: t, checklist, find: held });
+    for (const r of before) {
+      const item = checklist.items.find((i: any) => i.id === r.id);
+      if (!RECURRING_CHECKS.has(item.check.type)) expect(after.find((a: any) => a.id === r.id)).toEqual(r);
+    }
+    expect(after.find((r: any) => r.detail === "robots.txt answered 503")?.status).toBe("fail");
+  });
+
+  it("new pages paused by ruling: exactly five sites, only new-page results, existing pages still count", () => {
+    const five = sites.grid_repos.filter((s: any) => s.new_pages_paused);
+    expect(Object.fromEntries(five.map((s: any) => [s.domain, s.new_pages_paused]))).toEqual({ "approvalprep.com": "2026-12-23", "billionairehighperformancecoach.com": "2026-12-22", "keepmyproof.com": "2026-12-23", "peacebestillapp.com": "2026-12-23", "wekeepyouspry.com": "2026-12-23" });
+    const id = (type: string) => checklist.items.find((i: any) => i.check.type === type).id;
+    const off = { newPagesOnly: true };
+    const results = [fail(id("publish_straight_away"), off), fail(id("loop_pace"), off), fail(id("publish_straight_away")), fail(id("loop_checks_248")), fail(id("loop_discovery_weekly")), fail("a1")];
+    for (const site of five) {
+      const out = applyRulings(results, { site, checklist });
+      const day = site.new_pages_paused === "2026-12-22" ? "Tue 22 Dec 2026" : "Wed 23 Dec 2026";
+      for (const r of out.slice(0, 2)) {
+        expect(r).toMatchObject({ status: "skipped", paused: true, detail: `New pages paused, by ruling, since ${day}: the pages already published are still checked in full.` });
+      }
+      expect(out.slice(2)).toEqual(results.slice(2));
+    }
+    expect(applyRulings(results, { site: sites.grid_repos.find((s: any) => s.domain === "weddingplannerfree.com"), checklist })).toEqual(results);
+  });
+
+  it("reads the business map itself: every paused entry with a date is held until its day, a parked or live one is not", () => {
+    const now = Date.parse("2026-12-23T12:00:00Z");
+    const by = (status: string) => mapEntries().filter((e: any) => e.status === status && e.ruling?.date);
+    expect(by("paused").length).toBeGreaterThan(0);
+    for (const e of by("paused")) expect(heldBusiness({ business: (e as any).label ?? (e as any).key }, undefined, now), (e as any).key).not.toBeNull();
+    for (const e of [...by("parked"), ...by("live")]) expect(heldBusiness({ business: (e as any).label ?? (e as any).key }, undefined, now), (e as any).key).toBeNull();
+    expect(heldBusiness({ business: "A business that is not on the map" })).toBeNull();
+    const r = [fail("c1")];
+    expect(applyRulings(r, { site: S("x.com", "A business that is not on the map"), checklist: chk })).toBe(r);
+  });
+
+  it("a stale or missing run of ours is marked late; a missing file or workflow is the repo's problem", () => {
+    const now = Date.parse("2026-11-04T12:00:00Z");
+    const site = { domain: "a.com" };
+    const gsc = (days: number | null) => CHECKS.gsc_truth_fresh!({ site, now, repo: { ok: true, fresh: { "gsc_truth.json": days === null ? [] : [{ path: "gsc_truth.json", at: now - days * 86_400_000 }] } } } as any);
+    expect(gsc(20)).toMatchObject({ status: "fail", late: true });
+    expect(gsc(null).status).toBe("fail");
+    expect(gsc(null).late).toBeUndefined();
+    const text = "on:\n  schedule:\n    - cron: '0 7 * * 1'\n  workflow_dispatch:\n";
+    const watch = (run: any, workflows = [{ name: "entity-backlink-watch.yml", text }]) => CHECKS.entity_watch_green!({ site, now, repo: { ok: true, workflows, entityWatchRuns: { "entity-backlink-watch.yml": run } } } as any);
+    // Never ran and failed are broken, not late; late is "ran well before, now overdue".
+    expect(watch(null).status).toBe("fail");
+    expect(watch(null).late).toBeUndefined();
+    expect(watch({ conclusion: "failure", createdAt: "2026-11-02T07:00:00Z" }).late).toBeUndefined();
+    expect(watch({ conclusion: "success", createdAt: "2026-10-01T07:00:00Z" })).toMatchObject({ status: "fail", late: true });
+    expect(watch(null, []).late).toBeUndefined();
+  });
+
+  it("the Monday runner applies her pauses before anything is counted or queued", () => {
+    expect(readFileSync("scripts/ops/search-readiness-audit.mjs", "utf8")).toContain("applyRulings(runChecks(checklist, ctx), { site, checklist })");
+  });
+
+  it("the headline counts only site problems, then names the rest", () => {
+    const current = [
+      { site: S("broken.com"), results: [fail("a1")] },
+      { site: S("late.com"), results: [fail("c1", { late: true })] },
+      { site: S("unread.com"), results: [{ id: "c1", status: "not_checked", detail: "?" }] },
+      { site: S("paused.com"), results: [{ id: "f2", status: "skipped", paused: true, detail: "Paused" }] },
+    ];
+    const lines = morningLines(chk, current, {});
+    expect(lines[0]).toContain("3 have no problem on the site; 1 does.");
+    expect(lines[0]).toContain("1 problem on the sites");
+    expect(lines[0]).toContain("Not site problems: 1 check waiting on our own data arriving late, 1 check not checked, 1 check paused, by ruling.");
+    expect(lines.join(" ")).toMatch(/Most to fix: broken\.com/);
+    expect(lines.join(" ")).not.toMatch(/Most to fix:[^.]*late\.com/);
+    const log = summaryLines(current);
+    expect(log).toEqual(["broken.com: 1 on the site (a1)", "late.com: no site problem; our data late (c1)", "unread.com: no site problem; 1 not checked", "paused.com: no site problem; 1 paused"]);
+  });
+
+  it("fixed since last week means it passes now: paused, unread and late are not fixes", () => {
+    const previous = { day: "2026-12-14", sites: [{ site: S("a.com"), results: [fail("a1"), fail("c1"), fail("f2")] }] };
+    const current = [{ site: S("a.com"), results: [{ id: "a1", status: "pass", detail: "ok" }, { id: "c1", status: "not_checked", detail: "?" }, { id: "f2", status: "skipped", paused: true, detail: "Paused" }] }];
+    expect(morningLines(chk, current, { previous }).join(" ")).toContain("Fixed since last week: 1 gaps closed.");
+  });
+});
+
+describe("a sitemap list Search Console did not answer", () => {
+  const ctx = (read: any) => ({ site: { domain: "keepmyproof.com" }, host: "keepmyproof.com", now: Date.parse("2026-12-23T12:00:00Z"), gsc: { ok: true, property: "sc-domain:keepmyproof.com", ...read } }) as any;
+  it("is not checked, never reported as no sitemap submitted", () => {
+    const out = CHECKS.gsc_sitemap!(ctx(sitemapRead({ __error: 429 })));
+    expect(out.status).toBe("not_checked");
+    expect(out.detail).toContain("429");
+  });
+  it("still fails a site that really has none submitted, and passes one that has", () => {
+    expect(CHECKS.gsc_sitemap!(ctx(sitemapRead({}))).status).toBe("fail");
+    expect(CHECKS.gsc_sitemap!(ctx(sitemapRead({ sitemap: [{ path: "https://keepmyproof.com/sitemap.xml", errors: 0 }] }))).status).toBe("pass");
   });
 });
 

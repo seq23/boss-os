@@ -15,11 +15,13 @@
  * the fetching and the writing. `scripts/ops/search-readiness-page.mjs` renders the page from the
  * same checklist.json, so the page and the checks are one definition.
  */
+import { isSiteProblem, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
+import { dayWords } from "../businessMap.mjs";
 import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { weekFor, publishingOn, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP } from "../searchLoop/week.mjs";
+import { weekFor, publishingOn, noNewPagesExpected, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP, weekProblem } from "../searchLoop/week.mjs";
 import { mayAutoFix } from "../siteAudit/repoPolicy.mjs";
 import { heldForOwner } from "./ownerApproval.mjs";
 import { leadsMorningLines } from "./site-leads.mjs";
@@ -58,6 +60,12 @@ export function definitionChoice({ local, remote, path = "" } = {}) {
 export const STATUS = Object.freeze(["pass", "fail", "not_checked", "no_repo", "skipped"]);
 
 // ─── Which items apply to which site ─────────────────────────────────────────
+
+/** What Search Console said about a property's sitemaps. A refused or unanswered read is unknown (null), never "none submitted". */
+export function sitemapRead(reply) {
+  if (reply?.__error !== undefined) return { sitemaps: null, sitemapsError: reply.__error };
+  return { sitemaps: (reply?.sitemap ?? []).map((s) => ({ path: s.path, errors: s.errors, lastDownloaded: s.lastDownloaded })) };
+}
 
 export function applies(item, site) {
   const a = item.check?.applies_to ?? [];
@@ -291,6 +299,13 @@ const pass = (detail, extra = {}) => ({ status: "pass", detail, ...extra });
 const fail = (detail, extra = {}) => ({ status: "fail", detail, ...extra });
 const notChecked = (detail) => ({ status: "not_checked", detail });
 const okPages = (ctx) => ctx.pages.filter((p) => p.status === 200 && p.html);
+// Reads a submitted form or JSON body off an incoming request (Workers, Pages, Hono, Node, Flask).
+// A raw request.text() counts only when it is parsed as form fields: signed webhooks read text too.
+const READS_SUBMISSION = /\b(req|request)(\.clone\(\))?\.(formData|json|parseBody)\s*(<[^>]*>)?\(|\b(readBody|readJson|readForm|parseBody|parseForm)(<[^>]*>)?\(\s*(context\.|ctx\.)?req(uest)?\b|\breq\.body\b|\brequest\.(form\b|get_json\()|new URLSearchParams\(\s*await (context\.)?req(uest)?\.text\(\)/;
+// Comments that start a line are prose about the code, not the code (a metrics counter's "no email").
+const codeOf = (f, t) => t.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "").replace(f.endsWith(".py") ? /^[ \t]*#.*$/gm : /^[ \t]*\/\/.*$/gm, "");
+const OWNER_ROUTE = /(^|\/)_?(admin|owner)([-_./]|$)/i;
+const ABOUT_LEADS = /email|(?<![a-z])leads?(?![a-z])/i;
 /*
  * The URL a page's HTML actually came from. Our fetches follow redirects, so a record's `url` is what
  * was asked for and `final` is what answered; two requests that land on one page must count as one
@@ -662,6 +677,7 @@ export const CHECKS = {
   gsc_sitemap(ctx) {
     const g = ctx.gsc; if (!g?.ok) return notChecked(g?.why ?? "Search Console not read");
     if (!g.property) return fail("no Search Console property, so no sitemap is submitted");
+    if (g.sitemaps === null) return notChecked(`Search Console did not list this site's sitemaps (${g.sitemapsError ?? "no answer"})`);
     const sm = g.sitemaps ?? [];
     if (!sm.length) return fail("no sitemap submitted in Search Console", { missing: [`https://${ctx.host}/sitemap.xml`] });
     const bad = sm.filter((s) => Number(s.errors ?? 0) > 0 || (s.lastDownloaded && ctx.now - Date.parse(s.lastDownloaded) > 14 * 86_400_000)).map((s) => `${s.path} (${s.errors ?? 0} errors, last read ${String(s.lastDownloaded ?? "never").slice(0, 10)})`);
@@ -728,7 +744,9 @@ export const CHECKS = {
    */
   title_names_own_site(ctx) {
     const norm = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const stem = (h) => norm(String(h).replace(/^www\./, "").split(".")[0]);
+    // A subdomain is its own site, named by its whole host: "levels" alone is a common word (a
+    // Time-2-Read library title has it), never that site's name. An apex domain goes by its first label.
+    const stem = (h) => { const parts = String(h).replace(/^www\./, "").split("."); return norm(parts.length > 2 ? parts.join(".") : parts[0]); };
     const own = stem(ctx.host);
     const home = ctx.home?.html ?? "";
     const brands = [own, ...metaContent(home, "og:site_name").map(norm), ...deepNodes(jsonLd(home).nodes, /^(Organization|WebSite)$/).flatMap((n) => [n?.name, ...[n?.alternateName].flat()]).map(norm)].filter((b) => b.length >= 4);
@@ -767,10 +785,12 @@ export const CHECKS = {
     if (name && !titleOf(h).toLowerCase().includes(String(name).toLowerCase())) why.push(`homepage title does not contain "${name}"`);
     return why.length ? fail(why.join("; ")) : pass(`"${name}" in schema, og:site_name and title`);
   },
+  // 23 Dec 2026: links between our own sites are meant to carry nofollow (replaces the 11 Oct ruling), so
+  // nofollow is accepted on a link to another grid domain. sponsored and ugc on one still fail.
   links_followed(ctx) {
     const bad = [];
-    for (const p of okPages(ctx)) for (const l of links(p.html, p.url)) if (ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, "") && /nofollow|sponsored|ugc/.test(l.rel)) bad.push(`${p.url} → ${l.url} (rel=${l.rel})`);
-    return bad.length ? fail(`${bad.length} portfolio links are not followed: ${list(bad, 3)}`, { evidence: bad.slice(0, 50) }) : pass("portfolio links are followed");
+    for (const p of okPages(ctx)) for (const l of links(p.html, p.url)) if (ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, "") && /sponsored|ugc/.test(l.rel)) bad.push(`${p.url} → ${l.url} (rel=${l.rel})`);
+    return bad.length ? fail(`${bad.length} links between our own sites are marked sponsored or ugc: ${list(bad, 3)}`, { evidence: bad.slice(0, 50) }) : pass("no link between our own sites is marked sponsored or ugc; nofollow on them is intended");
   },
   deep_links_live(ctx) {
     const out = okPages(ctx).flatMap((p) => links(p.html, p.url)).filter((l) => ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, ""));
@@ -980,18 +1000,24 @@ export const CHECKS = {
   blocked_lead_domains(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const src = (r.files ?? []).filter((f) => /\.(m?js|ts|py)$/.test(f) && !/(^|\/)(node_modules|dist|build|tests?|__tests__)\//.test(f) && !/\.test\./.test(f));
-    // An endpoint takes a request. A helper that only builds a mailto link (detoxdenver.org,
-    // lib/contactMessage.ts, 23 Dec 2026) receives nothing, so it has no lead to block.
-    const takes = (f) => { const t = r.show?.(f); return t == null || /\b(onRequest\w*|request|req|POST)\b/i.test(t); };
-    const named = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f)).slice(0, 15);
-    if (!named.length) return pass("no lead endpoint in this repo");
-    const listy = src.filter((f) => /(lead|block|junk|spam|deny|ban)/i.test(f)).slice(0, 25);
-    // A list written into public code is a finding wherever it sits, endpoint or helper.
-    const hard = [...new Set([...named, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
+    const seen = new Map();
+    const text = (f) => { if (!seen.has(f)) seen.set(f, r.show?.(f) ?? null); return seen.get(f); };
+    const code = (f) => (text(f) == null ? null : codeOf(f, text(f)));
+    // A lead endpoint is known by what it does, never by its file name (23 Dec 2026): a public server
+    // file that reads what a visitor submitted and takes an email address from it. A mailto helper, a
+    // quotation, an owner's admin route or a signed webhook receives no lead.
+    const server = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && !OWNER_ROUTE.test(f));
+    const leadFiles = server.filter((f) => { const t = code(f); return t != null && READS_SUBMISSION.test(t) && /email/i.test(t); });
+    // A list written into public code is a finding wherever leads or email are handled.
+    const named = src.filter((f) => /(lead|block|junk|spam|deny|ban|intake|inquir|contact)/i.test(f)).slice(0, 40);
+    const hard = [...new Set([...leadFiles, ...named])].filter((f) => HARDCODED_DOMAIN_LIST.test(text(f) ?? "") && (ABOUT_LEADS.test(f) || ABOUT_LEADS.test(code(f) ?? "")));
     if (hard.length) return fail(`a blocked-domain list is written into public code: ${list(hard, 3)}`, { evidence: hard });
-    const leadFiles = named.filter(takes);
-    if (!leadFiles.length) return pass("no lead endpoint in this repo");
-    const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(r.show?.(f) ?? "")).slice(0, 3);
+    if (!leadFiles.length) {
+      // A server file that could not be read may be the lead endpoint: unknown, never "none".
+      const unread = server.filter((f) => text(f) == null);
+      return unread.length ? notChecked(`server files not read: ${list(unread, 3)}`) : pass("no lead endpoint in this repo");
+    }
+    const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(code(f) ?? "")).slice(0, 3);
     return reads.length ? pass(`the lead endpoint reads BLOCKED_LEAD_DOMAINS (${reads.join(", ")})`) : fail(`no lead endpoint reads BLOCKED_LEAD_DOMAINS (${list(leadFiles, 3)})`);
   },
   weekly_report_workflow(ctx) {
@@ -1118,7 +1144,7 @@ export const CHECKS = {
     if (run === null) return fail(`${w.name} has never run`);
     const days = (ctx.now - Date.parse(run.createdAt)) / 86_400_000;
     if (run.conclusion !== "success") return fail(`${w.name}'s newest run (${run.createdAt.slice(0, 10)}) is ${run.conclusion || run.status}`);
-    if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`);
+    if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`, { late: true });
     return pass(`${w.name} green ${days.toFixed(1)} days ago`);
   },
   // ─── F · The search growth loop (owner, 1 Nov 2026) ────────────────────────
@@ -1143,11 +1169,19 @@ export const CHECKS = {
   },
   publish_straight_away(ctx) {
     const na = notAdopted(ctx); if (na) return na;
-    const w = loopWeek(ctx); if (w.result) return w.result;
     const cfg = loopConfigFor(ctx.repo, ctx.site.domain);
-    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`);
+    // Pausing new pages is her ruling, so a page that goes out anyway fails, whatever the weekly report says.
+    const day = newPagesPausedSince(ctx.site, ctx.now ?? Date.now());
+    const since = day ? pagesSince(ctx.repo, cfg, day) : [];
+    if (since?.length) return fail(`${since.length} new page${since.length === 1 ? "" : "s"} went out after ${dayWords(day)}, although new pages are paused here, by ruling: ${list(since.map((x) => x.url ?? x.route ?? x.slug), 3)}`, { breach: true, evidence: since.map((x) => x.url ?? x.route ?? x.slug) });
+    const unknown = () => notChecked(`the engine's page list was not read, so whether a new page went out since ${dayWords(day)} is unknown`);
+    const w = loopWeek(ctx); if (w.result) return w.result;
     const p = publishingOn(w.week);
-    return p.ok ? pass(p.why) : fail(p.why);
+    // A stopped, frozen or unknown engine is broken, whatever the config says.
+    if (!p.ok && !noNewPagesExpected(w.week)) return fail(p.why);
+    if (!since) return unknown();
+    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`, { newPagesOnly: true });
+    return p.ok ? pass(p.why) : fail(p.why, { newPagesOnly: true });
   },
   loop_discovery_weekly(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1168,7 +1202,9 @@ export const CHECKS = {
     const perDay = Number(loopConfigFor(ctx.repo, ctx.site.domain)?.node?.cap?.max_per_day);
     if (Number.isFinite(perDay) && perDay > CAP.max_per_day) return fail(`the config lets the engine publish ${perDay} pages a day (the run guard is at most ${CAP.max_per_day})`);
     const p = capOk(w.week);
-    return p.ok ? pass(p.why) : fail(p.why);
+    const off = loopConfigFor(ctx.repo, ctx.site.domain)?.node?.mode === "off";
+    const idle = noNewPagesExpected(w.week) || (off && publishingOn(w.week).ok);
+    return p.ok ? pass(p.why) : fail(p.why, idle ? { newPagesOnly: true } : {});
   },
   one_action_every_page(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1195,8 +1231,11 @@ export const CHECKS = {
   ai_measured(ctx) {
     const na = notAdopted(ctx); if (na) return na;
     const w = loopWeek(ctx); if (w.result) return w.result;
-    const a = aiMeasured(w.week);
-    return a.ok ? pass(a.why) : fail(a.why);
+    const off = ctx.site.ai_referral_off;
+    // The ruling covers visits only: bot reads come from the zone and are still owed.
+    const a = aiMeasured(off ? { ...w.week, ai_visitors: 0 } : w.week);
+    if (!a.ok) return fail(a.why);
+    return pass(off ? `${w.week.ai_bot_hits} AI-bot reads; AI-referral visits are not counted here: ${off}` : a.why);
   },
 };
 
@@ -1219,6 +1258,16 @@ export function notAdopted(ctx) {
   if (loopConfigFor(ctx.repo, ctx.site.domain)) return null;
   const wave = ctx.site.search_loop?.wave;
   return { status: "skipped", detail: `Search loop: not adopted yet${wave ? ` (wave ${wave})` : ""}` };
+}
+/** Engine pages dated after `day`, from the page list the engine commits in the site's repo; null when it cannot be read. */
+export function pagesSince(repo, cfg, day) {
+  const dir = String(cfg?.node?.ledger_dir || "data/search-loop").replace(/\/+$/, "");
+  const raw = repo?.show?.(`${dir}/pages.json`);
+  if (raw == null) return null;
+  try {
+    const { pages } = JSON.parse(raw);
+    return Array.isArray(pages) ? pages.filter((p) => String(p?.published_at ?? "") > day) : null;
+  } catch { return null; }
 }
 /** Paid search-data services; the loop is $0. */
 export const PAID_SEO_RE = /(?<![a-z])(ahrefs|semrush|dataforseo|moz_?api|serpapi|spyfu|openseo|similarweb)(?![a-z])/i;
@@ -1320,7 +1369,8 @@ export function loopWeek(ctx) {
   if (r.loopWeeks === undefined || r.loopWeeks === null) return { result: notChecked(`the weekly search-loop report was not read${r.loopWhy ? `: ${r.loopWhy}` : ""}`) };
   const got = weekFor(r.loopWeeks, { domain: ctx.site.domain, repo: ctx.site.repo, now: ctx.now ?? Date.now() });
   if (got.none) return { result: fail("no search-loop-week report from this site yet: the engine has not uploaded one") };
-  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`) };
+  // Late only when the newest report is sound apart from its age; a report nobody can read is a problem.
+  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`, weekProblem(got.week, { now: ctx.now ?? Date.now(), maxAgeDays: Infinity }) ? {} : { late: true }) };
   return { week: got.week };
 }
 
@@ -1541,7 +1591,7 @@ function repoFresh(ctx, names) {
   const maxAgeDays = ctx.site.gsc_freshness_days ?? 8;
   return days <= maxAgeDays
     ? pass(`${name} committed ${days.toFixed(1)} days ago`)
-    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`);
+    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`, { late: true });
 }
 
 /** Run every applicable item for one site. Protected pages are taken out of cosmetic items. */
@@ -1674,7 +1724,7 @@ export function failureSplit(checklist, siteResults, { history = [], now = Date.
   const groups = { new_sites: [], slipped_back: [], new_items: [], still_open: [] };
   for (const s of siteResults ?? []) {
     const d = s?.site?.domain;
-    for (const r of (s?.results ?? []).filter((x) => x.status === "fail" && byId.has(x.id))) {
+    for (const r of (s?.results ?? []).filter((x) => isSiteProblem(x) && byId.has(x.id))) {
       const key = `${d}|${r.id}`;
       if (isNewSite(d)) groups.new_sites.push(key);
       else if (lastVerdict(d, r.id) === "pass") groups.slipped_back.push(key);
@@ -1688,14 +1738,14 @@ export function failureSplit(checklist, siteResults, { history = [], now = Date.
 
 /** The split in plain words, from this run's numbers only. */
 export function splitLine(split) {
-  if (!split?.total) return "Nothing is failing this week.";
+  if (!split?.total) return "No problems on the sites this week.";
   const parts = [
     split.new_sites ? `${split.new_sites} on new sites` : null,
     split.new_items ? `${split.new_items} from new checklist items` : null,
     split.slipped_back ? `${split.slipped_back} slipped back` : null,
     split.still_open ? `${split.still_open} still open` : null,
   ].filter(Boolean);
-  return `${split.total} ${split.total === 1 ? "check" : "checks"} failing: ${parts.join(", ")}.`;
+  return `${split.total} ${split.total === 1 ? "problem" : "problems"} on the sites: ${parts.join(", ")}.`;
 }
 
 // ─── Plain words for the morning email ───────────────────────────────────────
@@ -1715,12 +1765,12 @@ export function morningLines(checklist, allResults, { previous = null, history =
   const needsHer = (allResults ?? []).filter((x) => siteSection(x.site, categories) === "friends")
     .flatMap((x) => (x.results ?? []).filter((r) => r.status === "fail" && r.named_stop).map((r) => `${x.site.domain} (${r.named_stop})`));
   const byId = Object.fromEntries(checklist.items.map((i) => [i.id, i]));
-  const failing = siteResults.map((s) => ({ s, f: s.results.filter((r) => r.status === "fail") }));
+  const failing = siteResults.map((s) => ({ s, f: s.results.filter(isSiteProblem) }));
   const clean = failing.filter((x) => !x.f.length).length;
   const lines = [];
   // Why each failure is on the list (6 Nov 2026), counted from THIS run: never an older run's words.
   const split = splitLine(failureSplit(checklist, siteResults, { history: (history ?? (previous ? [previous] : [])).map((h) => ({ ...h, sites: (h.sites ?? []).filter(mine) })), now }));
-  lines.push(`We checked all ${siteResults.length} grid repo sites against your Search Readiness Checklist this week. ${clean} pass every check${clean === siteResults.length ? "." : `; ${siteResults.length - clean} have gaps.`} ${split}`);
+  lines.push(`We checked all ${siteResults.length} grid repo sites against your Search Readiness Checklist this week. ${clean} ${clean === 1 ? "has" : "have"} no problem on the site${clean === siteResults.length ? "." : `; ${siteResults.length - clean} ${siteResults.length - clean === 1 ? "does" : "do"}.`} ${[split, notSiteWords(siteResults)].filter(Boolean).join(" ")}`);
   const worst = failing.filter((x) => x.f.length).sort((a, b) => b.f.length - a.f.length);
   const cov = worst.map((x) => ({ s: x.s, c: x.f.find((r) => r.id === "j9") })).filter((x) => x.c);
   if (cov.length) lines.push(`Missing local pages: ${cov.slice(0, 3).map((x) => `${short(x.s.site)} is missing ${x.c.missing?.length ?? 0}`).join(", ")}${cov.length > 3 ? `, and ${cov.length - 3} more sites` : ""}.`);
@@ -1730,8 +1780,9 @@ export function morningLines(checklist, allResults, { previous = null, history =
   }
   if (previous) {
     const was = new Set(previous.sites.filter(mine).flatMap((s) => s.results.filter((r) => r.status === "fail").map((r) => `${s.site.domain}|${r.id}`)));
-    const now = new Set(siteResults.flatMap((s) => s.results.filter((r) => r.status === "fail").map((r) => `${s.site.domain}|${r.id}`)));
-    const fixed = [...was].filter((k) => !now.has(k)).length;
+    // Fixed means it PASSES now. Paused, not checked or no longer judged is not a fix.
+    const passing = new Set(siteResults.flatMap((s) => s.results.filter((r) => r.status === "pass").map((r) => `${s.site.domain}|${r.id}`)));
+    const fixed = [...was].filter((k) => passing.has(k)).length;
     if (fixed) lines.push(`Fixed since last week: ${fixed} gaps closed.`);
   }
   if (queued || lastRepair) lines.push(repairLine(lastRepair, queued));
@@ -1796,10 +1847,11 @@ function goldTop(gold, allResults, categories) {
 /** One line per site, for the log and the report: "domain: N failing (ids)". */
 export function summaryLines(siteResults) {
   return siteResults.map((s) => {
-    const f = s.results.filter((r) => r.status === "fail").map((r) => r.id);
-    const nc = s.results.filter((r) => r.status === "not_checked").length;
+    const t = tally(s.results);
+    const f = t.problems.map((r) => r.id);
+    const late = t.late.map((r) => r.id);
     const miss = s.results.find((r) => r.id === "j9" && r.status === "fail")?.missing?.length ?? 0;
-    return `${s.site.domain}: ${f.length ? `${f.length} failing (${f.join(" ")})` : "all pass"}${miss ? `; ${miss} coverage URLs missing` : ""}${nc ? `; ${nc} not checked` : ""}`;
+    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}`;
   });
 }
 

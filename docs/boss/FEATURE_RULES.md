@@ -284,8 +284,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    items, each pinned by a check test: b10 every title names its own site, never a sibling's; e9
    Clarity loads only where a visitor fills a form or buys; h6 a cached build is keyed on every
    tracked file except the workflows; j10 junk lead domains are blocked through the site setting
-   `BLOCKED_LEAD_DOMAINS`, never written into public code. j10 reads only files that take a request: a
-   helper that builds a mailto link receives no lead (detoxdenver.org, 23 Dec 2026).
+   `BLOCKED_LEAD_DOMAINS`, never written into public code. j10 knows a lead endpoint by what it does,
+   not by its file name (23 Dec 2026): a public server file that reads a submitted form or JSON body
+   and takes an email from it. Mailto helpers, quotations, admin routes, signed webhooks and comments
+   are not endpoints; a server file that was not read leaves the item unchecked, never passed. In b10 a
+   subdomain goes by its whole host or its declared name, never its first word alone.
 2. **The grid repos** are `src/shared/boss/searchReadiness/sites.json`: category (side business,
    client, own business), kind, and a coverage entry for every site. Hyperlocal sites list the towns
    inside their radius, the neighborhoods, the local anchors and the service × town pages; the
@@ -399,6 +402,15 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    every read (`currentBriefs`). A site whose home page redirects to another site is audited on its
    own host (`auditHost`), and its social card (b6) is read from a page of that host, never the
    other site's home page (`socialCardPage`, 7 Nov 2026).
+   **Only a problem on a site counts as one (23 Dec 2026, `verdicts.mjs`).** Separate from it: our own
+   data **late** (it ran before and is now overdue; never ran, failed, never uploaded and unreadable
+   are problems), **not checked**, and **paused**, which needs a dated ruling: the business map says
+   paused or off, or the site's sites.json row carries `search_off` with the date and her words (that
+   holds the site whatever the map says). `new_pages_paused` pauses the two checks that measure new
+   pages only when nothing new is expected: the engine is off, or its page cap held every new page back.
+   A stopped, unknown or unreported engine still fails. A new page that goes out after the pause (read
+   from the engine's page list in the site's repo) fails f2; an unreadable list is "not checked". A
+   paused check pauses collecting and publishing; a page that is broken or down still fails.
 11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
    sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
    friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives
@@ -419,6 +431,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    so no repair removes them; nofollow on them is allowed) and `coverage.folded` (j9: an address folded into another page by a redirect
    passes only while the redirect lands, live and listed, on the page named). Pinned by
    `tests/searchReadinessPrTiming.test.ts` and `tests/searchReadinessExceptions.test.ts`.
+
+**Links between our own sites (owner, 23 Dec 2026, replaces the 11 Oct followed-links ruling for g1).**
+A link from one grid site to another grid domain may carry nofollow, and no repair ever strips it,
+removes the link or makes it followed. g1 fails such a link only when it says sponsored or ugc.
+Pinned by `tests/searchReadinessOwnLinks.test.ts`.
 
 ## Search watch: a site that loses its Google views
 
@@ -646,6 +663,9 @@ a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
 before anything opens), `scorecard` (not judged or emailed) and `decide` (approval kinds kept out of Decide, still in
 the Inbox); a roster business that is not live keeps its read-only daily loop but sends no morning line. Setting the
 entry back to `live` resumes all of it. Pinned by `tests/kdpPaused.test.ts`.
+Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling
+and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
+does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
 
 ## The Schedule: every scheduled job, every system
 

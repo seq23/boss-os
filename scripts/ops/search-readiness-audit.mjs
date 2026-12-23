@@ -39,7 +39,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rename
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { passingItems, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
+import { applyRulings } from "../../src/shared/boss/searchReadiness/verdicts.mjs";
+import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
   loadChecklist, loadSites, applies, runChecks, expandCoverage, readCoverageTarget, sitemapsUnread, coverageGaps, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
   metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
@@ -179,7 +180,7 @@ async function gscFor(g, gscSites, site, host) {
     if ([301, 308].includes(r.status) && r.location) { const f = await get(new URL(r.location, u).href, { text: false }); return { url: u, status: 301, final: f.status }; }
     return { url: u, status: r.status, error: r.error };
   });
-  return { ok: true, property, sitemaps: (sm.sitemap ?? []).map((s) => ({ path: s.path, errors: s.errors, lastDownloaded: s.lastDownloaded })), pages: q.__error ? null : pages };
+  return { ok: true, property, ...sitemapRead(sm), pages: q.__error ? null : pages };
 }
 
 /**
@@ -527,7 +528,7 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
   }
 
   const ctx = { site, host, home, pages, robots: { status: robots.status, type: robots.type, text: robots.text ?? "" }, sitemap, files, gsc, repo, crawl: crawled, coverage, psi: ps, portfolio, protectedPaths, quality, now: Date.now() };
-  const results = runChecks(checklist, ctx);
+  const results = applyRulings(runChecks(checklist, ctx), { site, checklist });
   // Which searches win (engine v1.6.0 lanes): the site's row and the Monday email.
   const lanes = searchLanes(ctx);
   const pr = protectedReport.filter((p) => protectedFinding(p));
