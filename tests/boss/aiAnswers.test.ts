@@ -354,7 +354,7 @@ describe("GET /api/boss/growth/ai-named", () => {
 
   it("with her session the real route serves all eight hosts, the second a-player-mode site included", async () => {
     await insert(BHPC, { mentioned: 1 });
-    const { status, body } = await apiJson("/api/boss/growth/ai-named");
+    const { status, body } = await apiJson("/api/growth/ai-named");
     expect(status).toBe(200);
     expect(body.data.sites.map((s: any) => s.host).sort()).toEqual(Object.keys(AI_SITES).sort());
     expect(body.data.sites.find((s: any) => s.host === BHPC)).toMatchObject({ state: "read", mentioned: 1 });
