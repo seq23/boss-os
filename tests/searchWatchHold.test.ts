@@ -66,9 +66,9 @@ describe("the one file the Worker may write", () => {
     const g = github();
     expect(await ask("keepmyproof.com", g)).toEqual({ done: true, why: "paused" });
     expect(g.calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
-    expect(g.calls[1].url).toBe("https://api.github.com/repos/seq23/keepmyproof/contents/search-loop.config.json");
-    expect(g.calls[1].body.sha).toBe("abc");
-    expect(JSON.parse(Buffer.from(g.calls[1].body.content, "base64").toString()).mode).toBe("off");
+    expect(g.calls[1]!.url).toBe("https://api.github.com/repos/seq23/keepmyproof/contents/search-loop.config.json");
+    expect(g.calls[1]!.body.sha).toBe("abc");
+    expect(JSON.parse(Buffer.from(g.calls[1]!.body.content, "base64").toString()).mode).toBe("off");
   });
   it("asks GitHub nothing for a hands-off, unknown or dropped site", async () => {
     for (const d of ["wekeepyouspry.com", "virtualagency-os.com", "nobody.test"]) {
