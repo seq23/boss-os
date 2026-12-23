@@ -67,7 +67,7 @@ async function readRunning(env: Env, now: number, fetchImpl: Fetch): Promise<str
         if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
         const body = (await res.json()) as { total_count: number; workflow_runs: { path: string }[] };
         if (body.total_count > body.workflow_runs.length) throw new Error("more runs than one page holds");
-        for (const run of body.workflow_runs) files.add(run.path.split("@")[0]);
+        for (const run of body.workflow_runs) files.add(run.path.replace(/@.*$/, ""));
       }
       await s.put(`run:${repo}`, { files: [...files] }).run();
     } catch (err) {

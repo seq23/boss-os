@@ -11,9 +11,9 @@ const NOW = ASKED + 2 * WAIT_MS;
 const AFTER = ASKED + 60_000;
 const BEFORE = ASKED - 60_000;
 
-const id = JOBS.marketing[0];
-const STAYS = JOBS.stays[0];
-const SEARCH = JOBS.search[0];
+const id = JOBS.marketing[0]!;
+const STAYS = JOBS.stays[0]!;
+const SEARCH = JOBS.search[0]!;
 const row = (rowId: string, trigger: Record<string, unknown> = { repo: "site", file: ".github/workflows/post.yml" }) => ({ id: rowId, trigger });
 const item = (itemId: string, state: string, at?: number) => ({ id: itemId, name: itemId, what: "", state, at });
 const places = (ok = true) => ["GitHub", "Buffer", "Pin feeds", "Your Mac and Cloudflare timers"].map((label) => ({ label, ok, at: AFTER, error: ok ? null : "did not answer" }));
