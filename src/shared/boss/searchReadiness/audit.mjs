@@ -250,6 +250,13 @@ const pass = (detail, extra = {}) => ({ status: "pass", detail, ...extra });
 const fail = (detail, extra = {}) => ({ status: "fail", detail, ...extra });
 const notChecked = (detail) => ({ status: "not_checked", detail });
 const okPages = (ctx) => ctx.pages.filter((p) => p.status === 200 && p.html);
+// Reads a submitted form or JSON body off an incoming request (Workers, Pages, Hono, Node, Flask).
+// A raw request.text() counts only when it is parsed as form fields: signed webhooks read text too.
+const READS_SUBMISSION = /\b(req|request)(\.clone\(\))?\.(formData|json|parseBody)\s*(<[^>]*>)?\(|\b(readBody|readJson|readForm|parseBody|parseForm)(<[^>]*>)?\(\s*(context\.|ctx\.)?req(uest)?\b|\breq\.body\b|\brequest\.(form\b|get_json\()|new URLSearchParams\(\s*await (context\.)?req(uest)?\.text\(\)/;
+// Comments that start a line are prose about the code, not the code (a metrics counter's "no email").
+const codeOf = (f, t) => t.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "").replace(f.endsWith(".py") ? /^[ \t]*#.*$/gm : /^[ \t]*\/\/.*$/gm, "");
+const OWNER_ROUTE = /(^|\/)_?(admin|owner)([-_./]|$)/i;
+const ABOUT_LEADS = /email|(?<![a-z])leads?(?![a-z])/i;
 /*
  * The URL a page's HTML actually came from. Our fetches follow redirects, so a record's `url` is what
  * was asked for and `final` is what answered; two requests that land on one page must count as one
@@ -687,7 +694,9 @@ export const CHECKS = {
    */
   title_names_own_site(ctx) {
     const norm = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const stem = (h) => norm(String(h).replace(/^www\./, "").split(".")[0]);
+    // A subdomain is its own site, named by its whole host: "levels" alone is a common word (a
+    // Time-2-Read library title has it), never that site's name. An apex domain goes by its first label.
+    const stem = (h) => { const parts = String(h).replace(/^www\./, "").split("."); return norm(parts.length > 2 ? parts.join(".") : parts[0]); };
     const own = stem(ctx.host);
     const home = ctx.home?.html ?? "";
     const brands = [own, ...metaContent(home, "og:site_name").map(norm), ...deepNodes(jsonLd(home).nodes, /^(Organization|WebSite)$/).flatMap((n) => [n?.name, ...[n?.alternateName].flat()]).map(norm)].filter((b) => b.length >= 4);
@@ -927,18 +936,24 @@ export const CHECKS = {
   blocked_lead_domains(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const src = (r.files ?? []).filter((f) => /\.(m?js|ts|py)$/.test(f) && !/(^|\/)(node_modules|dist|build|tests?|__tests__)\//.test(f) && !/\.test\./.test(f));
-    // An endpoint takes a request. A helper that only builds a mailto link (detoxdenver.org,
-    // lib/contactMessage.ts, 23 Dec 2026) receives nothing, so it has no lead to block.
-    const takes = (f) => { const t = r.show?.(f); return t == null || /\b(onRequest\w*|request|req|POST)\b/i.test(t); };
-    const named = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f)).slice(0, 15);
-    if (!named.length) return pass("no lead endpoint in this repo");
-    const listy = src.filter((f) => /(lead|block|junk|spam|deny|ban)/i.test(f)).slice(0, 25);
-    // A list written into public code is a finding wherever it sits, endpoint or helper.
-    const hard = [...new Set([...named, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
+    const seen = new Map();
+    const text = (f) => { if (!seen.has(f)) seen.set(f, r.show?.(f) ?? null); return seen.get(f); };
+    const code = (f) => (text(f) == null ? null : codeOf(f, text(f)));
+    // A lead endpoint is known by what it does, never by its file name (23 Dec 2026): a public server
+    // file that reads what a visitor submitted and takes an email address from it. A mailto helper, a
+    // quotation, an owner's admin route or a signed webhook receives no lead.
+    const server = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && !OWNER_ROUTE.test(f));
+    const leadFiles = server.filter((f) => { const t = code(f); return t != null && READS_SUBMISSION.test(t) && /email/i.test(t); });
+    // A list written into public code is a finding wherever leads or email are handled.
+    const named = src.filter((f) => /(lead|block|junk|spam|deny|ban|intake|inquir|contact)/i.test(f)).slice(0, 40);
+    const hard = [...new Set([...leadFiles, ...named])].filter((f) => HARDCODED_DOMAIN_LIST.test(text(f) ?? "") && (ABOUT_LEADS.test(f) || ABOUT_LEADS.test(code(f) ?? "")));
     if (hard.length) return fail(`a blocked-domain list is written into public code: ${list(hard, 3)}`, { evidence: hard });
-    const leadFiles = named.filter(takes);
-    if (!leadFiles.length) return pass("no lead endpoint in this repo");
-    const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(r.show?.(f) ?? "")).slice(0, 3);
+    if (!leadFiles.length) {
+      // A server file that could not be read may be the lead endpoint: unknown, never "none".
+      const unread = server.filter((f) => text(f) == null);
+      return unread.length ? notChecked(`server files not read: ${list(unread, 3)}`) : pass("no lead endpoint in this repo");
+    }
+    const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(code(f) ?? "")).slice(0, 3);
     return reads.length ? pass(`the lead endpoint reads BLOCKED_LEAD_DOMAINS (${reads.join(", ")})`) : fail(`no lead endpoint reads BLOCKED_LEAD_DOMAINS (${list(leadFiles, 3)})`);
   },
   weekly_report_workflow(ctx) {

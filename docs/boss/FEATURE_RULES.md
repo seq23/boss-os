@@ -284,8 +284,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    items, each pinned by a check test: b10 every title names its own site, never a sibling's; e9
    Clarity loads only where a visitor fills a form or buys; h6 a cached build is keyed on every
    tracked file except the workflows; j10 junk lead domains are blocked through the site setting
-   `BLOCKED_LEAD_DOMAINS`, never written into public code. j10 reads only files that take a request: a
-   helper that builds a mailto link receives no lead (detoxdenver.org, 23 Dec 2026).
+   `BLOCKED_LEAD_DOMAINS`, never written into public code. j10 knows a lead endpoint by what it does,
+   not by its file name (23 Dec 2026): a public server file that reads a submitted form or JSON body
+   and takes an email from it. Mailto helpers, quotations, admin routes, signed webhooks and comments
+   are not endpoints; a server file that was not read leaves the item unchecked, never passed. In b10 a
+   subdomain goes by its whole host or its declared name, never its first word alone.
 2. **The grid repos** are `src/shared/boss/searchReadiness/sites.json`: category (side business,
    client, own business), kind, and a coverage entry for every site. Hyperlocal sites list the towns
    inside their radius, the neighborhoods, the local anchors and the service × town pages; the

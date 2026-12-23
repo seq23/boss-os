@@ -876,6 +876,17 @@ describe("the 26 Oct 2026 lessons catch what they guard", () => {
     expect(CHECKS.clarity!({ site: { domain: "horselegalguide.com" }, home: { html: "<html></html>" }, files: {}, pages: [] } as any).status).toBe("fail");
   });
 
+  it("b10: a subdomain site goes by its whole host or its declared name, never its first word", () => {
+    const portfolio = ["time-2-read.com", "levels.time-2-read.com", "dentistryguides.com"];
+    const ctx = (host: string, title: string, declared: string | null) => ({ host, portfolio,
+      home: { html: `<html><head>${declared ? `<meta property="og:site_name" content="${declared}">` : ""}</head></html>` }, pages: [at(`https://${host}/a/`, html(title))] }) as any;
+    // A sibling's library page about reading levels names no other site.
+    expect(CHECKS.title_names_own_site!(ctx("dentistryguides.com", "Reading levels | Dentistryguides", null)).status).toBe("pass");
+    expect(CHECKS.title_names_own_site!(ctx("dentistryguides.com", "Practice | Time-2-Read Dentistryguides", null)).detail).toMatch(/names time2read/);
+    expect(CHECKS.title_names_own_site!(ctx("levels.time-2-read.com", "Reading levels", "HeyGetOnMyLevel")).detail).toMatch(/does not name the site/);
+    expect(CHECKS.title_names_own_site!(ctx("levels.time-2-read.com", "Reading levels | HeyGetOnMyLevel", "HeyGetOnMyLevel")).status).toBe("pass");
+  });
+
   it("b10: a title naming a sibling site fails, one naming neither fails, one naming its own site passes", () => {
     const ctx = (title: string) => ({ host: "dentistryguides.com", home: { html: html("Dentistry Guides") }, portfolio: ["dentistryguides.com", "theaccidentguides.com", "uscisexam.com"],
       pages: [at("https://dentistryguides.com/a/", html(title))] }) as any;
@@ -907,13 +918,49 @@ describe("the 26 Oct 2026 lessons catch what they guard", () => {
     expect(CHECKS.build_cache_key!(repo([{ name: "ci.yml", text: "      - uses: actions/cache@v4\n        with:\n          path: ~/.npm\n          key: npm-${{ hashFiles('package-lock.json') }}\n" }])).detail).toMatch(/no workflow restores a cached build/);
   });
 
-  it("j10: a lead endpoint reading BLOCKED_LEAD_DOMAINS passes; a hardcoded list fails; an endpoint that reads neither fails", () => {
+  it("j10: a lead endpoint is known by what it does: one that takes an email and reads no setting fails", () => {
+    const repo = (files: Record<string, string | null>) => ({ repo: { ok: true, files: Object.keys(files), show: (f: string) => files[f] ?? null } }) as any;
+    const takes = "export async function onRequestPost({ request, env }) { const { email } = await request.json(); }";
+    for (const [file, text] of [
+      ["functions/api/request-assistance.js", takes],
+      // Neither name says "lead", "quote" or "contact".
+      ["functions/api/sample.js", takes],
+      ["functions/_lib/request-submit.mjs", "export async function submit(request) { const form = await request.formData(); return form.get('email'); }"],
+      ["worker/index.ts", "app.post('/x', async (c) => { const b = await c.req.parseBody(); return save(b.email); });"],
+      ["api/join.py", "def join():\n    email = request.form['email']"],
+    ]) {
+      const out = CHECKS.blocked_lead_domains!(repo({ [file!]: text! }));
+      expect([file, out.status, out.detail]).toEqual([file, "fail", `no lead endpoint reads BLOCKED_LEAD_DOMAINS (${file})`]);
+    }
+    const set = CHECKS.blocked_lead_domains!(repo({ "functions/api/request-assistance.js": `${takes}\nconst b = blockedDomainFor(email, env.BLOCKED_LEAD_DOMAINS);` }));
+    expect([set.status, set.detail]).toEqual(["pass", "the lead endpoint reads BLOCKED_LEAD_DOMAINS (functions/api/request-assistance.js)"]);
+    // A comment that names the setting is not reading it.
+    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": `// TODO: read BLOCKED_LEAD_DOMAINS\n${takes}` })).status).toBe("fail");
+  });
+
+  it("j10: a quote, a mailto helper, a comment, an admin route and a webhook are not lead endpoints", () => {
     const repo = (files: Record<string, string>) => ({ repo: { ok: true, files: Object.keys(files), show: (f: string) => files[f] ?? null } }) as any;
-    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/request-assistance.js": "const b = blockedDomainFor(email, env.BLOCKED_LEAD_DOMAINS);" })).status).toBe("pass");
-    const hard = CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": "const BLOCKED_DOMAINS = ['junk.example', 'spam.example'];" }));
-    expect(hard.status).toBe("fail");
-    expect(hard.detail).toMatch(/written into public code/);
-    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": "export const onRequestPost = () => new Response('ok')" })).detail).toMatch(/no lead endpoint reads BLOCKED_LEAD_DOMAINS/);
+    for (const [file, text] of [
+      ["functions/api/quote.js", "export const onRequestGet = ({ request }) => Response.json({ quote: pick(request.url) });"],
+      ["lib/contactMessage.ts", "export const contactMailto = (email: string) => `mailto:${email}`;"],
+      ["lib/app-metrics.ts", "/** No task, email or amount. */\nexport const reach = (req: Request) => req.body !== null;"],
+      ["functions/_lib/admin-edit.mjs", "export async function edit(request) { const { email } = await request.json(); }"],
+      ["functions/api/stripe-webhook.js", "export async function onRequestPost({ request }) { const raw = await request.text(); verify(raw); const email = JSON.parse(raw).email; }"],
+      ["scripts/banned-hosts.mjs", "export const banned = ['one.example', 'two.example'];"],
+    ]) {
+      const out = CHECKS.blocked_lead_domains!(repo({ [file!]: text! }));
+      expect([file, out.status, out.detail]).toEqual([file, "pass", "no lead endpoint in this repo"]);
+    }
+  });
+
+  it("j10: a hardcoded list fails, and a server file that was not read is never taken as no endpoint", () => {
+    const repo = (files: Record<string, string | null>) => ({ repo: { ok: true, files: Object.keys(files), show: (f: string) => files[f] ?? null } }) as any;
+    for (const file of ["functions/api/lead.js", "lib/blocked.mjs"]) {
+      const hard = CHECKS.blocked_lead_domains!(repo({ [file]: "const BLOCKED_DOMAINS = ['junk.example', 'spam.example']; // by email domain" }));
+      expect([file, hard.status]).toEqual([file, "fail"]);
+      expect(hard.detail).toMatch(/written into public code/);
+    }
+    expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/sample.js": null })).status).toBe("not_checked");
     expect(CHECKS.blocked_lead_domains!(repo({ "src/index.js": "x" })).status).toBe("pass");
     expect(CHECKS.blocked_lead_domains!(repo({ "lib/contactMessage.ts": "export const contactMailto = (to: string) => `mailto:${to}`;" })).status).toBe("pass");
   });
