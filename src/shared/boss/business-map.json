@@ -91,6 +91,9 @@
         { "key": "local-girl-23", "label": "@Local_girl_23 (YouTube comparison channel)", "playbook": true, "aliases": ["Local_girl_23"], "status": "live", "lead": "Noelle", "note": "Runs on its own until Sep 2027; Noelle acts only when she asks." },
         { "key": "ket", "label": "KET (micro-drama app)", "playbook": true, "aliases": ["KET"], "status": "parked", "until": "2027-02-01", "trigger": "Mon 1 Feb 2027: off its park or stays parked, her call", "lead": "Noelle",
           "ruling": { "brain": "spry", "date": "2026-12-18", "words": "its parked until Feb" } },
+        { "key": "kmp-wordpress-posts", "label": "KeepMyProof WordPress.com posts", "aliases": ["KeepMyProof WordPress.com posts"], "status": "paused", "until": null, "trigger": "KeepMyProof's Google views recover, then the two switches in keepmyproof #172 go back on", "lead": "Noelle",
+          "jobs": { "scorecard": ["keepmyproof-syndication"] },
+          "ruling": { "brain": "keepmyproof", "date": "2026-12-22", "words": "all the sites where the views went down u need to diagnose and fix and figure out how to auotmatically find out and fix" } },
         { "key": "kdp", "label": "KDP books", "playbook": true, "aliases": ["KDP"], "status": "paused", "until": null, "trigger": "Noelle switch-on: she decides from sales data whether any line needs another book", "lead": "Noelle",
           "jobs": { "rows": ["kdp-publish", "business-loop-kdp"], "decide": ["kdp_new_title"], "scorecard": ["spry-kdp", "kdp-batch1-keepmyproof", "kdp-batch1-aplayermode", "kdp-batch1-time2read", "kdp-batch1-wedding", "kdp-batch1-uscisexam"] },
           "ruling": { "brain": "spry", "date": "2026-12-05", "words": "im so sick of getting a note in my morning email about KDP ----we need to put KDP on puase and let whoever is over it take it over ? is it noelle? do we need any more fucking books? seems like we have enough" } }
