@@ -85,6 +85,7 @@ import { brains } from "./routes/brains";
 import { validators } from "./routes/validators";
 import { scorecardRoutes } from "./routes/scorecard";
 import { switchRoutes } from "./routes/switches";
+import { stopStateRoutes } from "./routes/stopState";
 import { growthRoutes, BACKLINK_ORDERS_PATH, isNoellePath } from "./routes/growth";
 import { aiAnswerRoutes, AI_MISSES_PATH } from "./growth/aiAnswers";
 import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "./routes/openLoops";
@@ -310,6 +311,8 @@ app.route("/api/validators", validators);
 app.route("/api/scorecard", scorecardRoutes);
 // On and off (23 Dec 2026): each job's state as read where it runs (routes/switches.ts).
 app.route("/api/switches", switchRoutes);
+// Did it stop? Each channel a stop covers, as read back since she asked (routes/stopState.ts).
+app.route("/api/stop-state", stopStateRoutes);
 // The Growth Director (21 Nov 2026): the scoreboard readings, decisions and page data (routes/growth.ts).
 app.route("/api/growth", growthRoutes);
 app.route("/api/growth", aiAnswerRoutes);
@@ -545,6 +548,12 @@ export async function runKendra(env: Env, now = Date.now()) {
 export async function runSwitchRead(env: Env, now = Date.now()) {
   const { readSwitches } = await import("./switches/read");
   return readSwitches(env, now);
+}
+
+/** The read back after a stop. It reads even while everything is stopped, and only reads (switches/stopRead.ts). */
+export async function runStopRead(env: Env, now = Date.now()) {
+  const { runStopRead: read } = await import("./switches/stopRead");
+  return read(env, now);
 }
 
 export async function runReaper(env: Env, now = Date.now()) {

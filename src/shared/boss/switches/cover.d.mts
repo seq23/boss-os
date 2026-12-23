@@ -1,0 +1,11 @@
+export type CoverClass = "marketing" | "stays" | "search" | "customer" | "westpeek" | "quiet";
+export type StopCommand = "noelle" | "everything";
+export type ByHand = { id: string; name: string; cls: CoverClass; why: string };
+export const CLASSES: readonly CoverClass[];
+export const SEARCH_SETTING: string;
+export function keepsSearch(value: string | null | undefined): boolean;
+export function classesFor(command: StopCommand, keepSearch?: boolean): CoverClass[];
+export const FEED_CLASS: Readonly<Record<string, CoverClass>>;
+export function feedClass(business: string): CoverClass;
+export const BY_HAND: readonly ByHand[];
+export const JOBS: Readonly<Record<CoverClass, string[]>>;

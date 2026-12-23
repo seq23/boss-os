@@ -111,6 +111,8 @@ const WORKSPACE_BEARER = "src/worker/boss/agents/simoneAccounts.ts";
 // The On and off page's reader: bearer headers to GitHub (workflow states) and Buffer (queues), never
 // to a model. SDK imports and model host checks still apply to it.
 const SWITCH_READER_BEARER = "src/worker/boss/switches/read.ts";
+// Its read back after a stop: GETs of GitHub workflow runs only.
+const STOP_READER_BEARER = "src/worker/boss/switches/stopRead.ts";
 
 export function checkSources(files, checkStale = false) {
   const violations = [];
@@ -123,7 +125,7 @@ export function checkSources(files, checkStale = false) {
     if (MODEL_HOSTNAMES.test(source)) {
       violations.push(`${rel}: model API hostname outside Boss OS's model router`);
     }
-    if (rel !== WORKSPACE_BEARER && rel !== SWITCH_READER_BEARER && /\bfetch\s*\(/.test(source) && BEARER.test(source)) {
+    if (![WORKSPACE_BEARER, SWITCH_READER_BEARER, STOP_READER_BEARER].includes(rel) && /\bfetch\s*\(/.test(source) && BEARER.test(source)) {
       violations.push(`${rel}: fetch + Bearer authorization outside Boss OS's model router (bearer-token model call)`);
     }
   }
@@ -155,6 +157,7 @@ function selfTest() {
   };
   const failures = [];
   if (checkSources({ [SWITCH_READER_BEARER]: 'await fetch("https://api.github.com/x", { headers: { authorization: "Bearer " + t } });' }).length !== 0) failures.push("the job-state reader was flagged");
+  if (checkSources({ [STOP_READER_BEARER]: 'await fetch("https://api.github.com/x", { headers: { authorization: "Bearer " + t } });' }).length !== 0) failures.push("the stop reader was flagged");
   if (checkSources(clean).length !== 0) failures.push("clean fixture was flagged (the router must be the allowed path)");
 
   const cases = {
@@ -163,6 +166,7 @@ function selfTest() {
     "model hostname literal outside the router": { ...clean, "src/worker/ai/sneaky.ts": 'const url = "https://api.openai.com/v1/chat/completions";' },
     "model host in the Google Workspace broker": { ...clean, [WORKSPACE_BEARER]: 'await fetch("https://api.openai.com/v1/responses")' },
     "model host in the job-state reader": { ...clean, [SWITCH_READER_BEARER]: 'await fetch("https://api.anthropic.com/v1/messages")' },
+    "model host in the stop reader": { ...clean, [STOP_READER_BEARER]: 'await fetch("https://api.anthropic.com/v1/messages")' },
     "bearer-token model call in the client": { ...clean, "src/client/sneaky.tsx": 'await fetch(url, { headers: { authorization: "Bearer " + key } });' },
     "a router file in a look-alike folder": { ...clean, "src/worker/boss/routerx/openai.ts": 'await fetch("https://api.openai.com/v1")' },
   };
