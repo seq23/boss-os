@@ -104,7 +104,7 @@ describe("did it stop", () => {
   });
 
   it("names West Peek OS as not checked under stop everything", () => {
-    const wp = JOBS.westpeek[0];
+    const wp = JOBS.westpeek[0]!;
     const a = judge({ rows: [row(wp, {})], items: [item(wp, "off", AFTER)], command: "everything" });
     expect([state(a, wp), a.stopped]).toEqual(["not_checked", false]);
   });
