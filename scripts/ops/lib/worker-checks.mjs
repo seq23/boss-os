@@ -115,7 +115,7 @@ function check(job, schedule, id, evidence, launchd) {
   // jobs were a "couldn't check" warning every morning). A run that failed is still said.
   if (job.source?.count === "unavailable" || job.handled?.count === "unavailable") {
     if (receipt?.source > 0 && !receipt.handled) return { state: "missing", evidence: `${day}: runs were recorded, but none finished successfully.` };
-    if (receipt?.handled > 0 || (trigger.launchd ?? []).some(onDay)) return { state: "no_proof", evidence: `${day}: it ran; what it handled isn't counted yet.` };
+    if (receipt?.handled > 0 || (trigger.launchd ?? []).some(onDay)) return { state: "no_proof", ran: true, evidence: `${day}: it ran; what it handled isn't counted yet.` };
     if (due === false) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
     if (due && evidence.workflows && isContainerEvent(trigger.event)) return { state: "missing", evidence: `${day}: a cloud run was due and none was started.` };
     if (!evidence.runs || !evidence.workflows) return { state: "unknown", evidence: `${day}: couldn't read the run ledgers.` };
@@ -131,14 +131,14 @@ function check(job, schedule, id, evidence, launchd) {
     ].filter(Boolean);
     return { state: "unknown", evidence: `${day}: couldn't check ${absent.join(" or ") || "the source and handled counts"}.` };
   }
-  if (handled < source) return { state: "missing", evidence: `${day}: handled ${handled} of ${source} source items.` };
+  if (handled < source) return { state: "missing", evidence: `${day}: handled ${handled} of ${source} source items.`, work: { owed: source, done: handled } };
   // A mail count of zero is a reading (the mailboxes were listed and held nothing); a duty input of zero is not.
   // Its owner is switched off on the business map (Noelle), so no task being filed is what "off" means.
   if (source === 0 && statusOf(job.owner) === "off") return { state: "nothing_due", evidence: `${day}: ${job.owner} is switched off, so nothing was due.` };
   if (source === 0 && due && job.source.count !== "mail-listed") return { state: "unknown", evidence: `${day}: couldn't check coverage; a duty was due, but no input task was filed.` };
   return source === 0
-    ? { state: "nothing_due", evidence: `${day}: the source had no items to handle.` }
-    : { state: "verified", evidence: `${day}: handled ${handled} of ${source} source items.` };
+    ? { state: "nothing_due", evidence: `${day}: the source had no items to handle.`, work: { owed: 0, done: 0 } }
+    : { state: "verified", evidence: `${day}: handled ${handled} of ${source} source items.`, work: { owed: source, done: handled } };
 }
 
 /** Reuse Simone's report row states and evidence so the existing alert path handles misses. */

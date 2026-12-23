@@ -925,3 +925,16 @@ Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simon
 7. The daily run is never given the Antigravity lane, which keeps a web tool. With no other lane it ends as `MAIL_NOT_READ`.
 8. A sender, subject or task title reaches her as a placeholder (`[[mail:id]]`, `[[task:id]]`) that code fills only while delivering to her: her reminder and check-in mail, her task notices, the Updates list and her Tell Simone page. Stored rows and anything the run reads keep the placeholder. The send tool refuses a mail that holds one, whoever it is to. If the mail gate would hold a mail because of a name, or would have to repair it for one, the Mac sends the plain copy ("an email you have open") in the same run: no hold and no repair job come from those words. A name is plain text: web and mail addresses in it are broken up so they are not links, and square brackets are written as round ones. A mail keeps its own subject line free of names (they are added as a line in the body); the sender is given by display name, and as "someone" when there is none, never by address.
 9. Runs she starts herself are unchanged, except that an event or invite named from a mail she forwarded is marked so the daily run does not read its title.
+
+## Simone: was the work really done
+
+Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.
+
+1. Exit 0 and an output floor of 0 never count as fine. A run says what was owed (`OWED <n> <metric>`, or `OWED unknown <metric>` when the count could not be read) and what it did (`OUTPUT <n> <metric>`). Work held for later prints `WAITING until <ISO time> for <what restarts it>`; past that time it is stopped.
+2. A job that does not report owed and done is unproven, and is counted on her list until it does. A job the Worker counts itself reports.
+3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open. A job that reports its work leaves only when a later run proves it; one that stopped and then runs without saying what was owed reads COULDN'T CHECK or NOT PROVEN FIXED. A job that has never reported work owed cannot prove it: a good run since it was listed closes its line as ran again, work owed not counted, never as fixed, and it stays counted as unproven. A line that closes cancels the repair it queued if nobody had started it.
+4. Out of AI plan room is a wait, not a fault, as on Kendra's What's broken, and asks for no repair. Once the job has had no good run for longer than its slots allow, the line reads STILL WAITING, with the date of the first miss.
+5. From the next working day's check (Central dates) a line is on her Today screen, with what, the proof and who has it.
+6. A job she paused, retired or switched off is never nagged about.
+7. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
+
