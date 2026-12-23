@@ -143,7 +143,7 @@ export const JOBS = Object.freeze({
     peace-be-still-entity-backlink-watch peace-be-still-fill-cloud peace-be-still-search-console-daily
     people-worth-a-call pnp-photo-ask post-land-check pr-watch practice-week preseed-watch properties
     property-gsc property-uptime prospect-discovery quality-read red-jobs repo-change rest-guard restore-drill
-    resume-paused risk-watch run-log runtime-sync scooter-sheet scooter-watch scooter-watch-digest scorecard
+    resume-paused risk-watch run-log runtime-sync schedule-check scooter-sheet scooter-watch scooter-watch-digest scorecard
     scorecard-sweep search-loop-mode-sync search-watch seat-claimer seller-hunt shorts-arm simone-commands
     sites-audit skill-check skills-quarterly slot-catchup spry-weekly sprylabs-hpc-site-apm-store-live
     sprylabs-hpc-site-entity-backlink-watch sprylabs-hpc-site-search-measurements
