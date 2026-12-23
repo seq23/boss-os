@@ -28,6 +28,7 @@
 
 import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { parseIcs } from "./ics.mjs";
+import { delegatedToken, calendarEvents } from "./lib/google-client.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const HORIZON_DAYS = Number(process.env.CALENDAR_HORIZON_DAYS ?? 28);
@@ -53,31 +54,8 @@ const HORIZON_DAYS = Number(process.env.CALENDAR_HORIZON_DAYS ?? 28);
 export const calSubjects = () => addressList(process.env.CALENDAR_SUBJECTS ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`);
 const CAL_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 
-const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-/** A signed assertion for one impersonated calendar. Written out for the same reason every other
- *  credential path here is: a dependency on this path is a supply-chain surface. */
-export async function calendarToken(creds, subject) {
-  const { createSign } = await import("node:crypto");
-  const now = Math.floor(Date.now() / 1000);
-  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(JSON.stringify({
-    iss: creds.client_email, sub: subject, scope: CAL_SCOPE,
-    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
-  }));
-  const signer = createSign("RSA-SHA256");
-  signer.update(`${header}.${claims}`);
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${header}.${claims}.${b64url(signer.sign(creds.private_key))}`,
-    }),
-  });
-  if (!res.ok) throw new Error(`token exchange for the calendar failed with status ${res.status}`);
-  return (await res.json()).access_token;
-}
+/** A signed token for one impersonated calendar (the exchange itself lives in lib/google-client.mjs). */
+export const calendarToken = (creds, subject, opts) => delegatedToken(creds, subject, CAL_SCOPE, opts);
 
 /**
  * The events on one impersonated calendar, inside the horizon.
@@ -87,18 +65,13 @@ export async function calendarToken(creds, subject) {
  * arrives as three dated events rather than as one event and an RRULE to interpret. The ICS parser
  * still has to do that work itself, which is why it exists and why it is tested.
  */
-export async function readCalendar(creds, subject, horizonDays) {
-  const token = await calendarToken(creds, subject);
-  const u = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
-  u.searchParams.set("timeMin", new Date(Date.now() - 86_400_000).toISOString());
-  u.searchParams.set("timeMax", new Date(Date.now() + horizonDays * 86_400_000).toISOString());
-  u.searchParams.set("singleEvents", "true");
-  u.searchParams.set("orderBy", "startTime");
-  u.searchParams.set("maxResults", "100");
-
-  const res = await fetch(u, { headers: { authorization: `Bearer ${token}` } });
-  if (!res.ok) throw new Error(`the calendar answered ${res.status}`);
-  const items = (await res.json()).items ?? [];
+export async function readCalendar(creds, subject, horizonDays, { fetchImpl = fetch, now = Date.now } = {}) {
+  const token = await calendarToken(creds, subject, { fetchImpl, now });
+  const items = await calendarEvents(token, {
+    timeMin: new Date(now() - 86_400_000).toISOString(),
+    timeMax: new Date(now() + horizonDays * 86_400_000).toISOString(),
+    maxResults: 100,
+  }, { fetchImpl });
 
   return items
     .filter((e) => e.status !== "cancelled" && (e.start?.dateTime || e.start?.date))
