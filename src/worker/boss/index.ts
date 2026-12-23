@@ -60,6 +60,7 @@ import { mailRefs } from "./intake/mailRefs";
 import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
+import { simoneVoice, SIMONE_VOICE_PATH } from "./routes/simoneVoice";
 import { agentActions, AGENT_ACTIONS_MACHINE_PATHS } from "./routes/agentActions";
 import { service } from "./routes/service";
 import { commentWatch, COMMENT_WATCH_PATH } from "./routes/commentWatch";
@@ -153,6 +154,8 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path.startsWith("/api/auth/") || c.req.path === "/api/health" || c.req.path.startsWith("/api/outreach/u/") || c.req.path.startsWith("/api/outreach/p/")) return next();
   // Open Loops' intake checks its own door (the machine token or a session): routes/openLoops.ts.
   if (c.req.path === OPEN_LOOPS_INTAKE && c.req.method === "POST") return next();
+  // Talk to Simone by voice: this one post checks its own write-only Siri key, and that key opens nothing else.
+  if (c.req.path === SIMONE_VOICE_PATH && c.req.method === "POST") return next();
   // The search loop's read of AI answer misses checks the same machine token itself: growth/aiAnswers.ts.
   if (c.req.path === AI_MISSES_PATH && c.req.method === "GET") return next();
   // The backlink network's read of the Director's backlink orders: the same token, checked in routes/growth.ts.
@@ -171,6 +174,7 @@ app.route("/api/employees", employees);
 app.route("/api/tasks", tasks);
 app.route("/api/intake", intake);
 app.route("/api/simone", simone);
+app.route(SIMONE_VOICE_PATH, simoneVoice);
 app.route("/api/agent-actions", agentActions);
 app.route("/api/models", models);
 app.route("/api/model-ledger", modelLedger);
@@ -533,6 +537,9 @@ export async function runReaper(env: Env, now = Date.now()) {
 export type CronOutcome =
   | { ran: false; reason: "not_due"; next_window_at: number }
   | { ran: true; run_id: string; steps: number; failed: number };
+
+/** Every route the app serves, for the test that tries the Siri key on each one. */
+export const bossRoutes = () => app.routes;
 
 export default {
   fetch: app.fetch,

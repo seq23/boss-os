@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type SimoneMessageResult } from "../api";
+import { api, type SimoneMessageResult, type VoiceAsk, type VoiceNoted } from "../api";
+import { canReadAloud, readAloud, speechSupport, startListening, stopReading, KEYBOARD_HINT } from "../lib/voice";
 
 export const TELL_SIMONE_ID = "tell-simone";
 
@@ -19,6 +20,27 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   const [stopError, setStopError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
+  const [hearing, setHearing] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const stopListening = useRef<(() => void) | null>(null);
+  const canSpeak = speechSupport(window) !== null;
+
+  // Leaving the screen ends the listening: the microphone is never on where she cannot see it.
+  useEffect(() => () => stopListening.current?.(), []);
+
+  function speak() {
+    setVoiceNote(null);
+    setHearing("");
+    stopListening.current = startListening(window, {
+      onHearing: setHearing,
+      onDone: (words, note) => {
+        stopListening.current = null;
+        setHearing(null);
+        if (words) setText((before) => (before.trim() ? `${before.trimEnd()} ${words}` : words));
+        setVoiceNote(note ?? "Check what I heard, names and numbers most of all, then tap Send.");
+      },
+    });
+  }
 
   // "Tell Simone ↑" on an employee's page opens Today here, with the cursor in the box.
   useEffect(() => {
@@ -72,6 +94,7 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
     setBusy(true);
     setFailed(null);
     try {
+      setVoiceNote(null);
       const { taskId: id } = await (page ? api.messageSimone(text) : api.tellSimone(text));
       sessionStorage.setItem(storageKey, id);
       setTaskId(id);
@@ -128,6 +151,8 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
             aria-label="What should Simone do?"
             disabled={busy}
           />
+          {hearing !== null && <p className="tell-simone-hearing" role="status"><strong>Listening…</strong> {hearing}</p>}
+          {voiceNote && <p className="row-sub" role="status" data-testid="voice-note">{voiceNote}</p>}
           {failed && (
             <div className="notice notice-hint-box" role="alert" style={{ marginTop: 10 }}>
               Simone did not get that. {failed}
@@ -137,22 +162,103 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
             </div>
           )}
           <div className="btn-row tell-simone-btns">
-            <button className="btn btn-primary" onClick={send} disabled={busy || !text.trim()}>
+            <button className="btn btn-primary" onClick={send} disabled={busy || hearing !== null || !text.trim()}>
               {busy ? "Sending to Simone…" : "Send to Simone"}
             </button>
+            {canSpeak && (hearing === null
+              ? <button type="button" className="btn" onClick={speak} disabled={busy}>Speak</button>
+              : <button type="button" className="btn" onClick={() => stopListening.current?.()}>Stop listening</button>)}
           </div>
+          {!canSpeak && <p className="row-sub">To talk instead of type, {KEYBOARD_HINT}.</p>}
           <p className="row-sub">Same as emailing simone@sequoiataylor.com.</p>
         </>
       ) : (
         <div className="tell-simone-done" role="status">
           <p className="tell-simone-ok">{result?.reply ? "Simone replied" : finished ? "This message stopped before Simone could reply" : "Simone has your message"}</p>
           {result?.reply && <p className="tell-simone-reply" style={{ whiteSpace: "pre-wrap" }}>{result.reply}</p>}
+          {result?.reply && <ReadAloud text={result.reply} />}
           <div className="btn-row tell-simone-btns">
             {finished && <button className="btn" onClick={again}>Tell Simone something else</button>}
             {onOpenRecentWork && <button className="btn" onClick={onOpenRecentWork}>Open Recent work</button>}
           </div>
         </div>
       )}
+      <SaidByVoice />
     </section>
+  );
+}
+
+function ReadAloud({ text }: { text: string }) {
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => () => stopReading(window), []);
+  if (!canReadAloud(window)) return null;
+  function toggle() {
+    if (reading) { stopReading(window); setReading(false); return; }
+    const refused = readAloud(window, text, () => setReading(false));
+    setNote(refused);
+    setReading(!refused);
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-small tell-simone-read" onClick={toggle}>{reading ? "Stop reading" : "Read aloud"}</button>
+      {note && <p className="row-sub" role="status">{note}</p>}
+    </>
+  );
+}
+
+const VOICE_STATE: Record<VoiceAsk["state"], string> = {
+  waiting: "Waiting for Simone", working: "Simone is working on it", answered: "Answered", stopped: "Stopped before an answer",
+};
+
+/** What she told Siri, so a mis-heard name or number is seen: the words, the time, where it stands, the whole answer. */
+function SaidByVoice() {
+  const [asks, setAsks] = useState<VoiceAsk[]>([]);
+  const [noted, setNoted] = useState<VoiceNoted[]>([]);
+  const [unread, setUnread] = useState(false);
+  const open = asks.some((ask) => ask.state === "waiting" || ask.state === "working");
+  useEffect(() => {
+    let active = true;
+    const read = () => Promise.all([api.voiceAsks(), api.voiceNoted()]).then(
+      ([next, kept]) => { if (active) { setAsks(next); setNoted(kept); setUnread(false); } },
+      () => { if (active) setUnread(true); },
+    );
+    void read();
+    const timer = open ? window.setInterval(read, 15_000) : undefined;
+    return () => { active = false; window.clearInterval(timer); };
+  }, [open]);
+  if (unread && !asks.length) return <p className="row-sub" role="alert">Could not read what you said by voice. Nothing is lost; reload to try again.</p>;
+  if (!asks.length && !noted.length) return null;
+  return (
+    <div className="voice-asks" data-testid="voice-asks">
+      {noted.length > 0 && (
+        <div data-testid="voice-noted">
+          <p className="eyebrow">Noted by voice, not confirmed</p>
+          <p className="row-sub">Simone's other runs are not shown these. There is no confirm button yet: to have one done, type it in Tell Simone.</p>
+          {noted.map((note) => (
+            <div className="voice-ask" key={note.id}>
+              <p className="voice-ask-said">{note.subject.replace(/^By voice, unconfirmed: /, "")}</p>
+              <p className="row-sub">
+                {note.kind === "reminder" && note.remind_at
+                  ? `Reminder for ${new Date(note.remind_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+                  : "Note"}
+              </p>
+              <p className="row-sub">{note.summary.replace(/^\(Said by voice, not yet confirmed\.\) /, "")}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {asks.length > 0 && <p className="eyebrow">Said by voice</p>}
+      {asks.map((ask) => (
+        <div className="voice-ask" key={ask.id}>
+          <p className="voice-ask-said">{ask.said}</p>
+          <p className="row-sub">
+            {new Date(ask.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} · {VOICE_STATE[ask.state]}
+          </p>
+          {ask.reply && <p className="tell-simone-reply">{ask.reply}</p>}
+          {ask.reply && <ReadAloud text={ask.reply} />}
+        </div>
+      ))}
+    </div>
   );
 }

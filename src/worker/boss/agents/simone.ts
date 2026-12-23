@@ -28,7 +28,8 @@ export const SIMONE_AVAILABLE = "json_extract(input, '$.taken_over') IS NULL AND
 const CHIEF = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'";
 
 export interface SimoneMessage {
-  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily";
+  /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
+  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice";
   subject: string;
   body: string;
   context?: string;
@@ -143,13 +144,14 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
        WHERE id = (
          SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND ${SIMONE_AVAILABLE}
            AND (status = 'queued' OR (status = 'running' AND started_at <= ?)) AND ${OPERATIONS_ENABLED}
-           AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page') AND created_at <= ?))
+           AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') AND created_at <= ?))
            AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?)
          ORDER BY json_extract(input, '$.source') = 'simone_daily', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(now, SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, dayStart(now)).first<ClaimedTask>();
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
+  if (message.source === "voice") await readVoiceAsk(env, row.id, message, now);
   // Her recent corrections of Simone's work, every business (she serves them all; migration 0412). Private lines only on
   // her Mac's run, never a cloud run.
   const rewriteReasons = await rewriteReasonsBlock(env.DB, SIMONE, "any", !cloud);
@@ -166,10 +168,69 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
   };
 }
 
+export const VOICE_HOURLY_CAP = 20;
+/** The task's title carries none of the spoken words: titles are copied into alarms, and an alarm opens a repair run that lands code. */
+export const VOICE_TITLE = "An ask said by voice";
+/** The same words again inside this window are the same ask: a retry, not a second one. */
+export const VOICE_REPEAT_MS = 10 * 60_000;
+export const VOICE_ROWS = `employee_id = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.source') END = 'voice'`;
+export const words = (text: string) => text.split(/\s+/).filter(Boolean);
+
+export type VoiceFiled = "saved" | "already" | "conflict" | "capped" | "unsaved";
+
+/** Files one spoken ask. `saved` and `already` are answered only for a row read back with these words in it. */
+export async function fileVoiceAsk(env: Env, ask: { body: string; id?: string }, now = Date.now()): Promise<VoiceFiled> {
+  const db = env.DB;
+  const hashed = async (key: string) => `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}`;
+  const id = ask.id
+    ? await hashed(`voice-id:${ask.id}`)
+    : await hashed(`voice:${await sha256Hex(ask.body)}:${Math.floor(now / VOICE_REPEAT_MS)}`);
+  const stored = () => db.prepare(`SELECT json_extract(input, '$.body') AS body FROM tasks WHERE id = ? AND ${VOICE_ROWS}`)
+    .bind(id, SIMONE).first<{ body: string }>();
+  const before = ask.id ? await stored() : await db.prepare(`SELECT json_extract(input, '$.body') AS body FROM tasks
+    WHERE ${VOICE_ROWS} AND created_at > ? AND json_extract(input, '$.body') = ? LIMIT 1`)
+    .bind(SIMONE, now - VOICE_REPEAT_MS, ask.body).first<{ body: string }>();
+  if (before) return before.body === ask.body ? "already" : "conflict";
+
+  const message: SimoneMessage & { agent: "simone" } = {
+    source: "voice", agent: "simone", body: ask.body, subject: `By voice: ${words(ask.body).slice(0, 8).join(" ")}`.slice(0, 180),
+  };
+  const c = SIMONE_DECLARED;
+  // The count and the insert are one statement, so parallel posts with a stolen key cannot pass the cap together.
+  await db.batch([
+    db.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, intake_kind,
+        execution_assignment, risk, sensitivity, audience, cost_mode)
+      SELECT ?, 'ops', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'PLAN_ONLY'
+      WHERE (SELECT COUNT(*) FROM tasks WHERE ${VOICE_ROWS} AND created_at > ?) < ?
+      ON CONFLICT(id) DO NOTHING`)
+      .bind(id, SIMONE, VOICE_TITLE, JSON.stringify(message), now, c.intakeKind, c.executionAssignment, c.risk,
+        c.sensitivity, c.audience, SIMONE, now - 3_600_000, VOICE_HOURLY_CAP),
+    db.prepare(`INSERT INTO task_events (id, task_id, ts, event) SELECT ?, id, ?, 'intake' FROM tasks WHERE id = ?
+      ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_intake`, now, id),
+  ]);
+  const row = await stored();
+  if (row) return row.body === ask.body ? "saved" : "conflict";
+  const hour = await db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE ${VOICE_ROWS} AND created_at > ?`)
+    .bind(SIMONE, now - 3_600_000).first<{ n: number }>();
+  return (hour?.n ?? 0) >= VOICE_HOURLY_CAP ? "capped" : "unsaved";
+}
+
+/**
+ * THE VOICE DOOR ANSWERS SIRI BEFORE ANY MODEL READS (22 Dec 2026), so the first read of a spoken ask happens here, at
+ * the claim, before Simone is handed it: nothing acts on it unread. As at every door it may only tighten the declared row.
+ */
+async function readVoiceAsk(env: Env, id: string, message: SimoneMessage & { first_read?: unknown }, now: number) {
+  if (message.first_read) return;
+  const { classification: c, read } = await classifyAtDoor(env, "simone", { title: message.subject, prompt: message.body }, { declared: SIMONE_DECLARED, now });
+  await env.DB.prepare(`UPDATE tasks SET intake_kind = ?, execution_assignment = ?, risk = ?, sensitivity = ?, audience = ?,
+      input = json_set(input, '$.first_read', json(?)) WHERE id = ?`)
+    .bind(c.intakeKind, c.executionAssignment, c.risk, c.sensitivity, c.audience, JSON.stringify(read), id).run();
+}
+
 export async function simoneMessageStatus(env: Env, id: string) {
   const row = await env.DB.prepare(
     `SELECT status, output FROM tasks WHERE id = ? AND employee_id = ? AND ${CHIEF}
-       AND (json_extract(input, '$.source') IN ('tell_simone', 'boss_page') OR json_extract(input, '$.console') = 1)`,
+       AND (json_extract(input, '$.source') IN ('tell_simone', 'boss_page', 'voice') OR json_extract(input, '$.console') = 1)`,
   ).bind(id, SIMONE).first<{ status: string; output: string | null }>();
   if (!row) return null;
   const result = row.output ? JSON.parse(row.output) : null;
@@ -289,7 +350,7 @@ export async function replySimone(env: Env, result: { id: string; lease: number;
     db.prepare(
       `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
        SELECT ?, id, lane, 'Simone', 'simone_result', json_extract(input, '$.subject'), ?, ?, 1
-       FROM tasks WHERE ${current} AND json_extract(input, '$.source') = 'boss_inbound_mail'
+       FROM tasks WHERE ${current} AND json_extract(input, '$.source') IN ('boss_inbound_mail', 'voice')
          AND json_extract(input, '$.console') IS NULL
        ON CONFLICT(id) DO NOTHING`,
     ).bind(noticeId, text, now, result.id, SIMONE, result.lease),
@@ -314,6 +375,8 @@ export async function replySimone(env: Env, result: { id: string; lease: number;
   return Boolean(writes.at(-1)?.meta.changes);
 }
 
+export const VOICE_NO_HANDOFF = "I did not hand this to anyone: something you say by voice never starts another agent’s work. Type it in Tell Simone if you want that done.";
+
 /** Materialize only verbatim owner instructions, using the team’s normal permission envelopes and queue. */
 export async function handoffSimone(env: Env, request: { id: string; lease: number; assignments: unknown; text?: string; work?: string[] }) {
   const row = await env.DB.prepare(
@@ -323,6 +386,10 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
   if (message.source === "simone_daily") return null;
+  // A colleague's task is filed as a typed ask, which its tools trust: a spoken ask never becomes one (22 Dec 2026).
+  if (message.source === "voice") {
+    return { handoffs: [], refused: [VOICE_NO_HANDOFF], unavailable: 0, reply: { text: request.text, work: request.work } };
+  }
   const roster = await activeRoster(env);
   const proposed = readAssignments(message.simone_handoff_plan ?? request.assignments, { message, roster });
   if (!proposed?.length) return null;

@@ -155,3 +155,24 @@ describe("Kendra's two alarms go as an alarm with nothing for her to do (13 Nov 
     expect(calls.filter((u) => u === "https://api.resend.com/emails")).toHaveLength(1);
   });
 });
+
+describe("a reply to an ask said by voice", () => {
+  const notice = { id: "tn_voice", kind: "simone_result", from_name: "Simone", task_id: "tsk_voice", needs_her: 1, subject: "By voice: call the printer Friday", body: "Noted." };
+  const task = { id: "tsk_voice", input: JSON.stringify({ agent: "simone", source: "voice", body: "Call the printer Friday." }) };
+
+  it("goes to her own address as a new message, with no thread and no Re:", async () => {
+    const sent: { to: unknown; subject: string; headers?: Record<string, string> }[] = [];
+    const fetchImpl = async (_url: unknown, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
+    expect(await sendNotice(notice, { fetchImpl: fetchImpl as never, to: "o@example.com", task: task as never })).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect([sent[0]!.to].flat()).toEqual(["o@example.com"]);
+    expect(sent[0]!.subject).toMatch(/^By voice: call the printer Friday( ·|$)/);
+    expect(sent[0]!.headers?.["In-Reply-To"]).toBeUndefined();
+  });
+
+  it("is not sent for any other source", async () => {
+    const other = { ...task, input: JSON.stringify({ agent: "simone", source: "boss", body: "x" }) };
+    expect(await sendNotice(notice, { fetchImpl: (async () => { throw new Error("sent"); }) as never, to: "o@example.com", task: other as never }))
+      .toBe("The original Simone mail task could not be read");
+  });
+});
