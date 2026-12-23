@@ -38,7 +38,7 @@ describe("the cause, from evidence only", () => {
     // The error page's own noindex, and Google failing to fetch it, do not make it a fault either.
     const ev = gone(2);
     expect(faults("a.test", ev)).toEqual([]);
-    expect(why(ev)).toMatchObject({ kind: "unknown", words: "not known yet", short: null, seen: "the home page is removed on purpose" });
+    expect(why(ev)).toMatchObject({ kind: "unknown", words: "not known yet", short: null, seen: "the home page is removed on purpose; 3 of the 3 pages that lost most are removed on purpose" });
   });
   it("a sitemap gone with a closed site is no fault; on a live site it is one", () => {
     const dead = { ok: false, status: 410 };

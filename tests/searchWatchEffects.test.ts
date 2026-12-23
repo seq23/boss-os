@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { classify } from "../src/shared/boss/searchWatch/cause.mjs";
 import { cardFor, MANUAL, PENALTY, respond, YOURS } from "../src/shared/boss/searchWatch/effects.mjs";
 import { advance, emptyState } from "../src/shared/boss/searchWatch/run.mjs";
-import { addDays, step } from "../src/shared/boss/searchWatch/rules.mjs";
+import { addDays, step, type SiteState } from "../src/shared/boss/searchWatch/rules.mjs";
 import { fallShape } from "../src/shared/boss/searchWatch/shape.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
 
@@ -308,11 +308,11 @@ describe("a fall whose plain numbers would mislead", () => {
   const tail = "Cause not known yet. Page engine paused.";
 
   it("already falling when the records start gives the date and no starting number", async () => {
-    // The first replayed day is 24 Mar (day 82): a fall opened up to ten days on began before it.
+    // The first replayed day is 23 Mar (day 81): a fall opened up to ten days on began before it.
     const { r, line } = await first(series([80, 100]));
-    expect(line).toBe(`own.test: already falling when our records start (24 Mar), 0 Google views a day now. ${tail}`);
-    expect((await first(series([88, 100]))).line).toContain("already falling when our records start (24 Mar)");
-    expect((await first(series([89, 100]))).line).toContain("down from 100 Google views a day to 0 (fall seen 4 Apr)");
+    expect(line).toBe(`own.test: already falling when our records start (23 Mar), 0 Google views a day now. ${tail}`);
+    expect((await first(series([88, 100]))).line).toContain("already falling when our records start (23 Mar)");
+    expect((await first(series([89, 100]))).line).toContain("down from 100 Google views a day to 0 (fall seen 3 Apr)");
     // Said again later, it still gives no starting number.
     const back = series([80, 100], [130, 0], [20, 100]);
     const later = advance(r.state, { "own.test": back, steady: series([230, 50]) }, at(232));
@@ -342,7 +342,8 @@ describe("a fall whose plain numbers would mislead", () => {
     expect(shape(series([100, 0], [41, 100]), 141)).toBe("new");
     expect(shape(series([100, 0], [42, 100]), 142)).toBeNull();
     expect(shape(series([1, 100], [80, 0], [19, 100]), 100)).toBe("thin");
-    expect(shape(series([1, 100], [80, 0], [20, 100]), 101)).toBeNull();
+    expect(shape(series([1, 100], [80, 0], [20, 100]), 101)).toBe("rise"); // 21 days with views: not thin, still a short rise
+    expect(shape(series([1, 100], [80, 0], [21, 100]), 102)).toBeNull();
     expect(shape(series([5, 1]), 5)).toBeNull(); // no day before the low stretch: never "for 0 days"
   });
 
@@ -355,7 +356,7 @@ describe("a fall whose plain numbers would mislead", () => {
   });
 
   it("a stronger rule joining a fall keeps the mark that it began before the records", () => {
-    const state = { item: { opened: at(80), since: at(80), level: "yellow", rule: "SLOW", from: 100, told: false, edge: at(82) }, fired: {} };
+    const state: SiteState = { item: { opened: at(80), since: at(80), level: "yellow", rule: "SLOW", from: 100, told: false, edge: at(82) }, fired: {} };
     const r = step(state, { read: true, rules: { RED: { from: 100, to: 0 } }, avg7: 0, median7: 0 }, at(90));
     expect(r.state.item).toMatchObject({ rule: "RED", edge: at(82) });
   });
