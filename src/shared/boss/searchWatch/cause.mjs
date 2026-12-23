@@ -53,6 +53,14 @@ export function readPage(html, headers = {}) {
 /** 410 is a page taken down on purpose. It is never a fault, whatever its error page or Google's check says. */
 const GONE = 410;
 
+const isHome = (url) => { try { return new URL(url).pathname === "/"; } catch { return false; } };
+
+/** The home page and many others all gone at once may be a choice or a fault, so it is named as possibly one. */
+function allGone(ev, c) {
+  const others = (ev.pages ?? []).filter((p) => p.status === GONE && !isHome(p.url)).length;
+  return ev.home?.status === GONE && others >= c.badPages ? `the home page and ${others} other pages all answer 410 (gone), a possible fault unless that was on purpose` : null;
+}
+
 /** What Google's own page check found broken, out of `total` pages checked. */
 function indexFaults(index, total, c) {
   const out = [];
@@ -68,6 +76,7 @@ const stillThere = (ev) => { const gone = removedPages(ev); return (ev.index ?? 
 /** What was taken down on purpose, said apart from the faults. */
 export function removed(ev, c = CAUSE) {
   const out = [];
+  if (allGone(ev, c)) return out;
   if (ev.home?.status === GONE) out.push("the home page is removed on purpose");
   const n = (ev.pages ?? []).filter((p) => p.status === GONE).length;
   if (n >= c.badPages) out.push(`${n} of the ${ev.pages.length} pages that lost most are removed on purpose`);
@@ -77,12 +86,15 @@ export function removed(ev, c = CAUSE) {
 /** The faults there today that are ours and fixable, in plain words. Empty when none was found. */
 export function faults(domain, ev, c = CAUSE) {
   const out = [];
+  const gone = allGone(ev, c);
+  if (gone) out.push(gone); // first, so the two items a line keeps never leave it out
   if (ev.robots?.blocked) out.push("robots.txt now blocks Google");
   const home = ev.home;
   if (home && home.status >= 400 && home.status !== GONE) out.push(`the home page answers ${home.status}`);
   if (home && home.noindex && home.status < 400) out.push("the home page tells Google not to index it");
   if (home?.to && host(home.to) !== domain) out.push(`the home page now sends visitors to ${host(home.to)}`);
-  if (ev.sitemap && !ev.sitemap.ok && ev.sitemap.status) out.push(`the sitemap answers ${ev.sitemap.status}`);
+  const closed = ev.sitemap?.status === GONE && home?.status === GONE; // its sitemap went with it
+  if (ev.sitemap && !ev.sitemap.ok && ev.sitemap.status && !closed) out.push(`the sitemap answers ${ev.sitemap.status}`);
   if (ev.sitemap?.ok && !ev.sitemap.count) out.push("the sitemap lists no pages");
   const pages = ev.pages ?? [];
   // An error page's own tags say nothing about the site, so only pages that answer are read for them.
@@ -108,7 +120,7 @@ export function classify(domain, ev, c = CAUSE) {
   // Only Google's check says when: a page it already failed to fetch before the fall was broken then.
   const index = stillThere(ev);
   const dated = indexFaults(index.filter((i) => ev.before && i.lastCrawlTime && i.lastCrawlTime.slice(0, 10) <= ev.before), index.length, c);
-  if (dated.length) return found("technical", `a technical fault: ${dated.slice(0, 2).join("; ")}`, dated[0]);
+  if (dated.length) return { ...found("technical", `a technical fault: ${dated.slice(0, 2).join("; ")}`, dated[0]), seen: allGone(ev, c) };
   const broken = faults(domain, ev, c);
   if (broken.length) return unnamed("technical", ...broken);
   if (ev.queries?.topShare >= c.oneSearch) return found("one_search", `one search, "${ev.queries.top}", had made up ${Math.round(ev.queries.topShare * 100)}% of the views`, `one search had made up ${Math.round(ev.queries.topShare * 100)}% of its views`);

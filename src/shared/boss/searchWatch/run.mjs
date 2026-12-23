@@ -12,6 +12,7 @@
  * - Google's data running late stops the clock at the last day it has.
  */
 import { addDays, daysBetween, pageTrend, risingFast, stepAll, THRESHOLDS } from "./rules.mjs";
+import { fallShape, SHAPE } from "./shape.mjs";
 
 export const UNREAD_STOP = 0.25;
 export const SURGE_QUIET_DAYS = 28;
@@ -72,13 +73,15 @@ export function advance(prior, rawSeries, today, { pages = {}, listed = {}, ours
   }
 
   if (base.firstRun) {
+    // A fall opened right at the first replayed day began before it: its "before" figure is not the peak.
+    for (const s of Object.values(state.sites)) if (s.item && s.item.opened <= addDays(floor, SHAPE.edgeDays)) s.item.edge = floor;
     for (const [site, s] of Object.entries(state.sites)) {
       if (!s.item || !series[site] || events.some((e) => e.site === site)) continue;
       const { item } = s;
       const red = item.level === "red";
       if (!red && !item.told) continue;
       item.told = true;
-      events.push({ day: upTo, type: "standing", site, level: item.level, rule: item.rule, from: item.from, to: judged[site].avg7, opened: item.opened, say: true, pause: red });
+      events.push({ day: upTo, type: "standing", site, level: item.level, rule: item.rule, from: item.from, to: judged[site].avg7, opened: item.opened, since: item.since, say: true, pause: red });
     }
   }
 
@@ -102,6 +105,12 @@ export function advance(prior, rawSeries, today, { pages = {}, listed = {}, ours
       state.leaving[site] = upTo;
       events.push({ day: upTo, type: "pages_leaving", site, from: trend.before, to: trend.now, say: false, pause: false });
     }
+  }
+
+  for (const e of events) {
+    if (!e.opened || !series[e.site]) continue;
+    const edge = e.edge ?? state.sites[e.site]?.item?.edge;
+    e.shape = edge ? { kind: "edge", since: edge } : fallShape(series[e.site], e, t);
   }
 
   state.lastDay = upTo;
