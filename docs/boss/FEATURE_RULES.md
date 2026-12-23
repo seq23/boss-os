@@ -877,5 +877,8 @@ Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simon
 1. The scheduled daily run may call only the tools on the one allow list. It has no helper and no browser.
 2. A mail or calendar read in the daily run is answered as checked facts, never as the message's words. The reader that sorts mail has no tools at all.
 3. A reader that fails, answers out of shape or times out means "mail not read", never "no mail", and the words are never passed on instead.
-4. A calendar title is shown only for an event she made herself; record lists leave out invitation titles, meeting names and forwarded mail subjects.
-5. Runs she starts herself are unchanged.
+4. A calendar title is shown only for an event she made herself. The copy an accepted invitation puts on her calendar (old or new), an event Gmail made and anything on another calendar are someone else's words, so no title.
+5. Record lists leave out invitation titles, meeting names and forwarded mail subjects. A task in the daily run carries a standing duty's name or a plain "Task" / "Mail task", never its own title or its error text.
+6. A message cut at the length limit, holding a file or picture that was not opened, or with no words that could be read is marked `partly_read`; it is never reported as needing nothing. A further page of results that cannot be passed on is still reported as more.
+7. The daily run is never given the Antigravity lane, which keeps a web tool. With no other lane it ends as `MAIL_NOT_READ`.
+8. Runs she starts herself are unchanged.

@@ -78,6 +78,23 @@ export const SIMONE_RECORD_READS = {
 } as const;
 
 /**
+ * A TASK'S STORED TITLE AND ERROR CAN BE ANOTHER PERSON'S WORDS (a mail's subject becomes a title, and travels on into
+ * a handoff). A daily run therefore never sees a stored title: a task that came from mail is "Mail task", a standing
+ * duty's task carries the duty's own name, anything else is "Task". Only a duty's task keeps its error text.
+ */
+async function dailyTaskFacts(db: D1Database, ids: string[]) {
+  const input = "CASE WHEN json_valid(t.input) THEN t.input END";
+  const { results } = await db.prepare(`SELECT t.id,
+      (json_extract(${input}, '$.mail_id') IS NOT NULL OR json_extract(${input}, '$.source') IS 'boss_inbound_mail') AS mail,
+      (SELECT d.name FROM standing_duties d WHERE d.id = json_extract(${input}, '$.duty_id')) AS duty
+    FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(ids)).all<{ id: string; mail: number; duty: string | null }>();
+  return new Map(results.map((r) => [r.id, {
+    title: r.mail ? "Mail task" : r.duty ?? "Task", keepsError: !r.mail && r.duty !== null,
+  }]));
+}
+
+/**
  * WHAT A SPOKEN ASK MAY LEAD TO (22 Dec 2026). A phone on a desk, a car speaker or a copied Siri key can say anything,
  * so a `voice` task gets this list and nothing else: read business records and her calendar, note an ask or a reminder,
  * and leave a draft for her tap. A tool added later is refused until it is named here. Sending, inviting, the calendar,
@@ -227,7 +244,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     case "google_accounts":
       return { ok: true, rows: (await simoneAccounts(env, now)).filter(({ enabled }) => enabled) } as const;
     case "gmail": case "calendar": case "drive": case "docs": case "sheets":
-      return { ...await simoneWorkspace(env, request.tool, request.task, now) };
+      return { ...await simoneWorkspace(env, request.tool, request.task, now, daily) };
   }
   // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): run, pause, stop, a redirect note and caps that
   // only lower Noelle's limits (noelleControl.mjs). Nothing here touches Noelle's walls; those change only by the owner's PR.
@@ -379,6 +396,11 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (Object.hasOwn(SIMONE_RECORD_READS, request.tool)) {
     const read = SIMONE_RECORD_READS[request.tool as keyof typeof SIMONE_RECORD_READS];
     const rows = typeof read === "string" ? (await env.DB.prepare(read).all()).results : await read(env.DB);
+    if (daily && request.tool === "team") {
+      const listed = rows as { id: string }[];
+      const facts = await dailyTaskFacts(env.DB, listed.map(({ id }) => id));
+      return { ok: true, rows: listed.map((row) => ({ ...row, title: facts.get(row.id)?.title ?? "Task" })) } as const;
+    }
     const hidden = daily ? DAILY_HIDDEN_COLUMNS[request.tool] : undefined;
     if (hidden) {
       return { ok: true, rows: (rows as Record<string, unknown>[])
@@ -406,8 +428,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const { results: events } = await env.DB.prepare(`SELECT ts, event FROM task_events
       WHERE task_id = ? ORDER BY ts DESC, id DESC LIMIT 10`).bind(request.task).all();
     if (containsCredential(JSON.stringify({ task, events }), env)) return { ok: false, code: "SECRET_OUTPUT" } as const;
+    const fact = daily ? (await dailyTaskFacts(env.DB, [request.task])).get(request.task) : undefined;
+    const hide = daily && !fact?.keepsError;
     return { ok: true, receipt: request.task, task: {
-      ...task, error: task.error?.slice(0, 600) ?? null, repo_failure: task.repo_failure?.slice(0, 600) ?? null,
+      ...task, ...(daily ? { title: fact?.title ?? "Task" } : {}),
+      error: hide ? null : task.error?.slice(0, 600) ?? null,
+      repo_failure: hide ? null : task.repo_failure?.slice(0, 600) ?? null,
     }, events } as const;
   }
   if (request.tool === "calendar_free_busy") {

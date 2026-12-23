@@ -137,6 +137,95 @@ describe("a daily run gets facts, never an outsider's words", () => {
     expect(parseCalendar(JSON.stringify({ items: [{ id: "x", summary: PLANTED }] }))).toEqual({ count: 1, events: [] });
   });
 
+  it("counts an accepted invitation's copy, old or new, and any other calendar as someone else's words", () => {
+    const at = { start: { dateTime: "2026-12-23T10:00:00-06:00" }, end: { dateTime: "2026-12-23T11:00:00-06:00" } };
+    const items = [
+      { id: "a", ...at, organizer: { self: true }, summary: "Dentist" },
+      { id: "b", ...at, organizer: { self: true }, summary: PLANTED, description: "You said yes from your Go? card in Boss OS." },
+    ];
+    const read = (more: object) => (sealResult("calendar", { ok: true, receipt: "calendar", evidence: JSON.stringify({ items }), ...more }) as any).facts.events;
+    expect(read({}).map((e: any) => [e.title, e.id, e.own])).toEqual([["Dentist", "a", true], [null, null, false]]);
+    expect(read({ otherCalendar: true }).map((e: any) => e.title)).toEqual([null, null]);
+  });
+
+  /** One message read by a reader that finds nothing to do, and what the reader was shown. */
+  const quiet = (payload: object, more: Record<string, unknown> = {}) => {
+    let shown = "";
+    const evidence = JSON.stringify({ id: "m1", threadId: "t-m1", payload, ...more });
+    const out = sealResult("gmail", { ok: true, evidence }, { ask: (prompt: string) => {
+      shown = prompt;
+      return { text: answer(["m1"]) };
+    } }) as any;
+    return { said: out.facts.messages[0], shown };
+  };
+  const b64 = (text: string) => Buffer.from(text).toString("base64url");
+  const html = (text: string) => ({ mimeType: "text/html", body: { size: text.length, data: b64(text) } });
+  const file = (filename: string, mimeType: string, headers: object[] = []) =>
+    ({ mimeType, filename, headers, body: { size: 900, attachmentId: "att" } });
+  const PARTLY = { partly_read: true, needs_attention: null };
+
+  it("says a message cut at the limit was only partly read, never that it needs nothing", () => {
+    expect(quiet(part("x".repeat(6_000))).said).toMatchObject({ needs_attention: false });
+    expect(quiet(part("x".repeat(6_000))).said).not.toHaveProperty("partly_read");
+    expect(quiet(part("x".repeat(6_001))).said).toMatchObject(PARTLY);
+    expect(quiet({ headers: [{ name: "Subject", value: "s".repeat(301) }], ...part("hello") }).said).toMatchObject(PARTLY);
+    const flagged = sealResult("gmail", { ok: true, evidence: gmail("m1", { text: "x".repeat(9_000) }) },
+      { ask: () => ({ text: answer(["m1"], { needs_attention: true }) }) }) as any;
+    expect(flagged.facts.messages[0]).toMatchObject({ partly_read: true, needs_attention: true });
+  });
+
+  it("shares the limit between many messages and marks each one the share cuts", () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `m${i}`);
+    const evidence = JSON.stringify({ messages: ids.map((id, i) => ({ id, payload: part("x".repeat(i ? 3_000 : 3_001)) })) });
+    const out = sealResult("gmail", { ok: true, evidence }, { ask: () => ({ text: answer(ids) }) }) as any;
+    expect(out.facts.messages.map((m: any) => Boolean(m.partly_read))).toEqual(ids.map((_, i) => i === 0));
+  });
+
+  it("reads bulky HTML as its words, not its markup", () => {
+    const styled = `<html><head><style>${".a{color:red}".repeat(900)}</style></head><body><p>Payment due Friday</p></body></html>`;
+    const only = quiet(html(styled));
+    expect(only.shown).toContain("Payment due Friday");
+    expect(only.shown).not.toContain("color:red");
+    expect(only.said).not.toHaveProperty("partly_read");
+    const both = quiet({ mimeType: "multipart/alternative", parts: [part("View this in a browser"), html(styled)] });
+    expect(both.shown).toContain("Payment due Friday");
+  });
+
+  it("tells the reader of a file it did not open, and says the message was partly read", () => {
+    const bare = quiet({ mimeType: "multipart/mixed", parts: [file("invoice.pdf", "application/pdf")] }, { snippet: "" });
+    expect(bare.shown).toContain('"unopened_files":[{"name":"invoice.pdf","type":"application/pdf"}]');
+    expect(bare.said).toMatchObject(PARTLY);
+    expect(quiet({ mimeType: "multipart/mixed", parts: [part("see attached"), file("a.pdf", "application/pdf")] }).said).toMatchObject(PARTLY);
+    const logo = file("logo.png", "image/png", [{ name: "Content-ID", value: "<logo>" }]);
+    expect(quiet({ mimeType: "multipart/related", parts: [part("hello"), logo] }).said).not.toHaveProperty("partly_read");
+    expect(quiet({ mimeType: "multipart/related", parts: [logo] }).said).toMatchObject(PARTLY);
+    // A body Google did not send along, a raw message and a header-only answer were not read either.
+    expect(quiet({ mimeType: "text/plain", body: { size: 80_000, attachmentId: "big" } }).said).toMatchObject(PARTLY);
+    expect(quiet({ headers: [] }).said).toMatchObject(PARTLY);
+    const raw = sealResult("gmail", { ok: true, evidence: JSON.stringify({ id: "m1", raw: b64("Subject: s\r\n\r\nhi") }) },
+      { ask: () => ({ text: answer(["m1"]) }) }) as any;
+    expect(raw.facts.messages[0]).toMatchObject(PARTLY);
+    expect(quiet({ mimeType: "text/plain", body: { size: 0 } }).said).not.toHaveProperty("partly_read");
+  });
+
+  it("marks a message read through the workspace mail tool the same way", () => {
+    const read = (message: object) => (sealResult("read_workspace_mail", { ok: true, message: { id: "m1", ...message } },
+      { ask: () => ({ text: answer(["m1"]) }) }) as any).facts.messages[0];
+    expect(read({ body: "hello" })).not.toHaveProperty("partly_read");
+    expect(read({ body: "" })).toMatchObject(PARTLY);
+    expect(read({ body: "x".repeat(6_001) })).toMatchObject(PARTLY);
+  });
+
+  it("says there is more mail when the next page's token is not one it may pass on", () => {
+    const listed = (token?: string) => (sealResult("gmail", { ok: true,
+      evidence: JSON.stringify({ messages: [{ id: "m1" }], ...(token ? { nextPageToken: token } : {}) }) },
+    { ask: () => ({ why: "not asked" }) }) as any).facts;
+    expect(listed("abc-token")).toMatchObject({ next_page: null, more: true });
+    expect(listed("123")).toMatchObject({ next_page: "123" });
+    expect(listed("123")).not.toHaveProperty("more");
+    expect(listed()).not.toHaveProperty("more");
+  });
+
   it("refuses an answer that lists one id twice", () => {
     expect(checkReader(answer(["m1", "m1"]), ["m1", "m2"])).toBeNull();
   });
@@ -148,5 +237,8 @@ describe("a daily run gets facts, never an outsider's words", () => {
     expect(prompt("simone_daily")).not.toContain("Use browse to open");
     expect(prompt("simone_daily")).not.toContain("Use helper with a task");
     expect(prompt("simone_daily")).toContain("MAIL_NOT_READ");
+    for (const said of ["CALENDAR_NOT_READ", "GOOGLE_ACCOUNT_OFF", "GOOGLE_COULD_NOT_CHECK", "MAIL_READER_REQUIRED", "partly_read", "partly read"]) {
+      expect(prompt("simone_daily")).toContain(said);
+    }
   });
 });

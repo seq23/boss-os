@@ -13,7 +13,7 @@ export const DAILY_OTHER_TOOLS = Object.freeze([
   // Records.
   "morning", "invitations", "errands", "meeting_prep", "kdp", "kdp_watch", "kdp_publish_attempts", "mail_tail",
   "duties", "commitments", "team", "scorecard", "operations", "team_task", "google_accounts", "read_brain",
-  "deal_parties", "list_open_asks", "calendar_free_busy", "calendar_busy", "calendar_agenda",
+  "list_open_asks", "calendar_free_busy", "calendar_busy", "calendar_agenda",
   // Her documents and public pages.
   "drive", "docs", "sheets", "search_workspace_drive", "read_workspace_drive",
   "github", "research_last30days", "video_notes",
@@ -25,9 +25,10 @@ export const DAILY_OTHER_TOOLS = Object.freeze([
 
 export const DAILY_TOOLS = Object.freeze(new Set([...DAILY_OTHER_TOOLS, ...DAILY_FACT_TOOLS]));
 
-/** Record columns that hold other people's words (an invitation's title, a forwarded subject): blank in a daily run. */
+/** Record columns that hold other people's words (an invitation's title, a forwarded subject, a reading of support mail): blank in a daily run. */
 export const DAILY_HIDDEN_COLUMNS = Object.freeze({
   invitations: Object.freeze(["title"]),
   meeting_prep: Object.freeze(["attendee", "title"]),
   mail_tail: Object.freeze(["subject"]),
+  kdp_watch: Object.freeze(["determination", "next_action"]),
 });
