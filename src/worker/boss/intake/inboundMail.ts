@@ -32,7 +32,7 @@ import { driveIdsIn, readEverything, recordingsIn, EMPTY_FILES, type FilesRead }
 import { asksIn, gotItLines, filesForTask } from "./gotIt";
 import { firstRead, briefForTask, unclearLines, type FirstRead } from "./firstRead";
 import { takenOverJob, addToTakenOver, takenOverReply } from "../service/takeover";
-import { taskBodyFrom, ownWords, herWords, readableText } from "../../../shared/boss/intake/messageBody.mjs";
+import { taskBodyFrom, ownWords, herWords, quoteOnly, readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { parseMail, decodeHeader, type ParsedMail } from "../../../shared/mail/parseMail.mjs";
 import { triage, triageLines, shortTitle, type TriageJob } from "../../../shared/boss/intake/triage.mjs";
 import { parseResearchPage } from "../../../shared/boss/research/page.mjs";
@@ -138,6 +138,7 @@ import { nudgeFromWords, nudgeAddressesIn } from "../lp/nudge";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { claimOutageNote, clearOutage } from "./outage";
+import { repliesToSpokenMail } from "../agents/simoneAsks";
 /** Central "HH:MM" for Noelle's call hours (H3c). */
 const callClock = (ts: number) => { const w = wallClock(ts); return `${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`; };
 
@@ -907,6 +908,14 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   }
   const threadRefs = { ...recordedRefs, refs: [...new Set(explicitRefs)] };
   const laneTail = refTail(threadRefs.refs.filter((r) => !ownerText.toLowerCase().includes(r)));
+  // Our own mail about something said by voice, sent back with nothing of hers in it, opens no new work: the only
+  // words in it are the spoken note's, which she has not confirmed.
+  if (parsed && !oversize && !parsed.mail?.attachments.length && !recordings.length
+    && repliesToSpokenMail(subject) && quoteOnly(read?.readable ?? "")) {
+    const reply = "Nothing new was opened. I saw no words of yours above the quoted note. Confirm or close it under Tell Simone, or reply with what you want done above the quote.";
+    await finish({ outcome: "QUOTED_VOICE_NOTE", why: reply, employeeId: SIMONE, objectKey, reply });
+    return { mailId, outcome: "QUOTED_VOICE_NOTE", employeeId: SIMONE, taskId: null, reply, messageId, signer: "Simone" };
+  }
   // A thread explicitly held by the owner is still her work. Keep the reply with that task
   // before opening a new Simone run. Only the authenticated words above the quote are appended.
   if (writtenByOwner) {

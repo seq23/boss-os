@@ -6,7 +6,10 @@ import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFal
 import { simoneTool, VOICE_TOOLS } from "../../src/worker/boss/agents/simoneTools";
 import { gapLine, heardBack, voiceReceipt } from "../../src/worker/boss/agents/simoneVoice";
 import { fileSimoneDaily, fileVoiceAsk, VOICE_HOURLY_CAP, VOICE_TITLE } from "../../src/worker/boss/agents/simone";
-import { dueFollowups, logAsk, markFollowupChased } from "../../src/worker/boss/agents/simoneAsks";
+import { dueFollowups, logAsk, markFollowupChased, repliesToSpokenMail } from "../../src/worker/boss/agents/simoneAsks";
+import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
+import { quoteOnly } from "../../src/shared/boss/intake/messageBody.mjs";
+import { cleanSubject } from "../../src/shared/boss/mail/plain.mjs";
 import { simoneVoice } from "../../src/worker/boss/routes/simoneVoice";
 import { zonedTime } from "../../src/shared/boss/timezone";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
@@ -141,7 +144,8 @@ describe("the voice door", () => {
     }
     expect(differs).toEqual([]);
     for (const [method, path] of [["GET", "/api/simone/voice/key"], ["POST", "/api/simone/voice/key"], ["DELETE", "/api/simone/voice/key"],
-      ["GET", "/api/simone/voice/asks"], ["POST", "/api/simone/message"], ["POST", "/api/intake/simone"], ["GET", "/api/tasks"],
+      ["GET", "/api/simone/voice/asks"], ["POST", "/api/simone/voice/asks/x/confirm"], ["POST", "/api/simone/voice/asks/x/close"],
+      ["POST", "/api/simone/message"], ["POST", "/api/intake/simone"], ["GET", "/api/tasks"],
       ["POST", "/api/simone/claim"], ["POST", "/api/simone/tool"], ["POST", "/api/open-loops/intake"]] as const) {
       expect((await phone(path, key, method)).status, `${method} ${path}`).toBe(401);
     }
@@ -251,7 +255,7 @@ describe("what a spoken ask may lead to", () => {
     const seen = async () => (await use(daily, "list_open_asks")).rows.map((r: { subject: string }) => r.subject).sort();
     expect(await seen()).toEqual(["Typed ask"]);
     expect((await use(daily, "list_open_asks", { kind: "reminder" })).rows).toEqual([]);
-    // What confirming would do (there is no confirm action yet): the stored field, not the label, decides.
+    // The stored field, not the label, decides what a run is shown.
     await env.DB.prepare(`UPDATE simone_asks SET unconfirmed_voice = 0 WHERE id = ?`).bind(noted.id).run();
     expect(await seen()).toEqual(["By voice, unconfirmed: Wire the deposit", "Typed ask"]);
     await env.DB.prepare(`UPDATE simone_asks SET unconfirmed_voice = 1 WHERE id = ?`).bind(noted.id).run();
@@ -271,6 +275,66 @@ describe("what a spoken ask may lead to", () => {
     for (const n of due) await markFollowupChased(env.DB, n.id, at + 2 * 86_400_000);
     expect((await dueFollowups(env.DB, at + 9 * 86_400_000)).map((n) => n.subject)).toEqual(["Following up: Typed ask"]);
     expect((await apiJson("/api/simone/voice/asks")).body.data.noted).toHaveLength(1);
+  });
+
+  const tap = (id: string, action: "confirm" | "close") => apiJson(`/api/simone/voice/asks/${id}/${action}`, { method: "POST" });
+  const stored = (id: string) => row<Record<string, unknown>>(
+    `SELECT subject, summary, status, unconfirmed_voice, next_chase_at, remind_at, updated_at FROM simone_asks WHERE id = ?`, id);
+  const note = async (input: Record<string, unknown>, at = Date.now()) => {
+    const made = await logAsk(env.DB, { ...input, byVoice: true } as Parameters<typeof logAsk>[1], at);
+    if (!made.ok) throw new Error(made.code);
+    return made.ask.id;
+  };
+  const noted = async () => (await apiJson("/api/simone/voice/asks")).body.data.noted as { id: string }[];
+
+  it("confirms a spoken note once, even on a double tap, and follows it up again", async () => {
+    const at = Date.now() - 3 * 86_400_000;
+    const id = await note({ subject: "Printer", summary: "Call Friday" }, at);
+    await markFollowupChased(env.DB, id, at + 86_400_000);
+    expect((await stored(id))!.next_chase_at).toBeNull();
+
+    const before = Date.now();
+    const both = await Promise.all([tap(id, "confirm"), tap(id, "confirm")]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(both.map((r) => r.body.data.changed).sort()).toEqual([false, true]);
+    expect(both.map((r) => r.body.data.state)).toEqual(["confirmed", "confirmed"]);
+    const saved = (await stored(id))!;
+    expect(saved).toMatchObject({ subject: "Printer", summary: "Call Friday", status: "open", unconfirmed_voice: 0 });
+    expect(saved.next_chase_at as number).toBeGreaterThanOrEqual(before + 86_400_000);
+    expect((await tap(id, "confirm")).body.data.changed).toBe(false);
+    expect(await stored(id)).toEqual(saved);
+    expect(await noted()).toEqual([]);
+    // A confirmed note is not closed by this screen's Close.
+    expect((await tap(id, "close")).body.data).toEqual({ state: "confirmed", changed: false });
+    expect(await stored(id)).toEqual(saved);
+  });
+
+  it("confirms a spoken reminder without moving its time or giving it a daily chase", async () => {
+    const remind_at = Date.now() + 5 * 86_400_000;
+    const id = await note({ subject: "Run the script", summary: "Run the script", kind: "reminder", remind_at });
+    expect((await tap(id, "confirm")).body.data.changed).toBe(true);
+    expect(await stored(id)).toMatchObject({ subject: "Run the script", unconfirmed_voice: 0, next_chase_at: null, remind_at });
+  });
+
+  it("closes a spoken note once, keeps it away from every run, and says so when it is already closed", async () => {
+    const id = await note({ subject: "Printer", summary: "Call Friday" });
+    expect((await tap(id, "close")).body.data).toEqual({ state: "closed", changed: true });
+    const saved = (await stored(id))!;
+    expect(saved).toMatchObject({ status: "cancelled", unconfirmed_voice: 1, subject: "By voice, unconfirmed: Printer" });
+    expect((await tap(id, "close")).body.data).toEqual({ state: "closed", changed: false });
+    expect((await tap(id, "confirm")).body.data).toEqual({ state: "closed", changed: false });
+    expect(await stored(id)).toEqual(saved);
+    expect(await noted()).toEqual([]);
+    expect((await tap("ask_nothing", "confirm")).status).toBe(404);
+  });
+
+  it("points an unconfirmed note's follow-up at the two buttons", async () => {
+    const at = Date.now();
+    await note({ subject: "Printer", summary: "Call Friday" }, at);
+    const [notice] = await dueFollowups(env.DB, at + 2 * 86_400_000);
+    expect(notice!.details.join(" ")).toContain("tap Confirm or Close");
+    // The subject her reply comes back with is still recognised after the mail door has tidied it.
+    expect(repliesToSpokenMail(`Re: ${cleanSubject(notice!.subject)}`)).toBe(true);
   });
 
   it("puts none of the spoken words in the task's title, which alarms copy into repair runs", async () => {
@@ -310,5 +374,55 @@ describe("what a spoken ask may lead to", () => {
       .toEqual({ kind: "simone_result", subject: "By voice: call the printer Friday", body: "Noted for Friday.", needs_her: 1 });
     expect((await apiJson(`/api/simone/message/${call.id}`)).body.data).toEqual({ status: "done", reply: "Noted for Friday." });
     expect((await apiJson("/api/simone/voice/asks")).body.data.asks[0]).toMatchObject({ state: "answered", reply: "Noted for Friday." });
+  });
+});
+
+describe("our own mail about a spoken note, sent back to us", () => {
+  /** Her authenticated mail, as the mail door receives it. */
+  async function send(subject: string, body: string) {
+    await env.DB.exec("DELETE FROM boss_inbound_mail");
+    const from = "owner@example.com";
+    const headers = new Headers({
+      from, subject, "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
+    });
+    const raw = `From: ${from}\r\nSubject: ${subject}\r\n\r\n${body}`;
+    return handleBossInboundMail({ from, to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length }, env);
+  }
+  const tasks = async () => (await row<{ n: number }>(`SELECT count(*) AS n FROM tasks`))!.n;
+  const QUOTED = "On Tue, Dec 22, 2026 at 9:00 AM Simone <simone@example.com> wrote:\r\n> Following up.\r\n> (Said by voice, not yet confirmed.) wire the deposit\r\n";
+  const SIGNED = "*- Sequoia Taylor*\r\nwww.example.com\r\n555-010-0100 (mobile)\r\n\r\n";
+
+  it("opens no work when she wrote nothing of her own, and tells her so", async () => {
+    const before = await tasks();
+    for (const [subject, body] of [
+      ["Re: Following up: By voice, unconfirmed: wire the deposit", QUOTED],
+      ["Re: Reminder: By voice, unconfirmed: wire the deposit", ""],
+      ["RE: By voice: wire the deposit", `Sent from my iPhone\r\n\r\n${QUOTED}`],
+      ["Re: By voice: wire the deposit", `${SIGNED}${QUOTED}`],
+      ["Fwd: Following up: By voice, unconfirmed: wire the deposit", "---------- Forwarded message ---------\r\nFrom: Simone <simone@example.com>\r\nSubject: Following up\r\n\r\n(Said by voice, not yet confirmed.) wire the deposit\r\n"],
+    ] as const) {
+      const got = await send(subject, body);
+      expect(got, subject).toMatchObject({ outcome: "QUOTED_VOICE_NOTE", taskId: null });
+      expect(got.reply).toMatch(/^Nothing new was opened\./);
+    }
+    expect(await tasks()).toBe(before);
+    expect(await row(`SELECT outcome, reply_state FROM boss_inbound_mail`)).toEqual({ outcome: "QUOTED_VOICE_NOTE", reply_state: "due" });
+  });
+
+  it("still takes her words, and any other mail", async () => {
+    for (const [subject, body] of [
+      ["Re: By voice: wire the deposit", `Do this one.\r\n\r\n${QUOTED}`],
+      ["Re: By voice: wire the deposit", `${QUOTED}\r\nYes, do this one.\r\n`],
+      ["By voice: wire the deposit", ""],
+      ["Re: The printer", QUOTED],
+    ] as const) {
+      expect((await send(subject, body)).outcome, `${subject} ${body.slice(0, 20)}`).toBe("SIMONE_QUEUED");
+    }
+  });
+
+  it("reads a lone signed line or a lone link as hers, not as a signature", () => {
+    expect(quoteOnly("- Call Mom\n\n> quoted")).toBe(false);
+    expect(quoteOnly("https://example.com/book\n\n> quoted")).toBe(false);
+    expect(quoteOnly("> one\n> two\nSent from my iPhone")).toBe(true);
   });
 });

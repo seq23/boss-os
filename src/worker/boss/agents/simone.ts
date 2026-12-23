@@ -21,6 +21,7 @@ import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthorit
 import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
+import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -193,7 +194,7 @@ export async function fileVoiceAsk(env: Env, ask: { body: string; id?: string },
   if (before) return before.body === ask.body ? "already" : "conflict";
 
   const message: SimoneMessage & { agent: "simone" } = {
-    source: "voice", agent: "simone", body: ask.body, subject: `By voice: ${words(ask.body).slice(0, 8).join(" ")}`.slice(0, 180),
+    source: "voice", agent: "simone", body: ask.body, subject: `${BY_VOICE_ANSWER_SUBJECT}${words(ask.body).slice(0, 8).join(" ")}`.slice(0, 180),
   };
   const c = SIMONE_DECLARED;
   // The count and the insert are one statement, so parallel posts with a stolen key cannot pass the cap together.

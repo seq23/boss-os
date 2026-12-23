@@ -364,6 +364,8 @@ export const api = {
   turnOffVoiceKey: () => call<{ on: boolean; madeAt: number | null }>("/simone/voice/key", { method: "DELETE" }),
   voiceAsks: () => listOf<VoiceAsk>("/simone/voice/asks", "asks"),
   voiceNoted: () => listOf<VoiceNoted>("/simone/voice/asks", "noted"),
+  settleVoiceNote: (id: string, action: "confirm" | "close") =>
+    post(`/simone/voice/asks/${encodeURIComponent(id)}/${action}`) as Promise<{ state: "confirmed" | "closed"; changed: boolean }>,
   simoneAccounts: () => call<{ accounts: SimoneGoogleAccount[] }>("/simone/accounts"),
   connectSimoneAccount: () => call<{ url: string }>("/simone/accounts/connect", post("", {})),
   switchSimoneAccount: (address: string, enabled: boolean) =>

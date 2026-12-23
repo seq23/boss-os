@@ -242,6 +242,19 @@ export function herWords(text) {
 }
 
 /**
+ * NOTHING BUT A QUOTE: she answered or forwarded and wrote nothing of her own. A phone's "Sent from my" line and a
+ * signature block are not writing; a lone "- Call Mom" is. Words typed between or under ">" lines still count. Pure.
+ */
+export function quoteOnly(text) {
+  const above = herWords(text).split("\n").map(unadorn).filter(Boolean);
+  if (!above.every((line) => SIGNATURE_LINE.test(line))) return false;
+  if (above.filter((line) => !/^sent from my \w+/i.test(line)).length === 1) return false;
+  const lines = String(text ?? "").split(/\r?\n/);
+  const first = lines.findIndex((line) => /^\s*>/.test(line));
+  return first < 0 || lines.slice(first).every((line) => /^\s*>/.test(line) || !unadorn(line) || SIGNATURE_LINE.test(unadorn(line)));
+}
+
+/**
  * What goes on the work card: readable, decoded, and without the trailer.
  *
  * ONE FUNCTION, so the intake and the guard that checks the intake can never mean two different

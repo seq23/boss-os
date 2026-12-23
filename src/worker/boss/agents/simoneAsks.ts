@@ -32,6 +32,15 @@ export interface SimoneAskRow {
 /** Kept on what a spoken ask records, so a mis-heard name or number is never read later as confirmed. */
 const BY_VOICE_SUBJECT = "By voice, unconfirmed: ";
 const BY_VOICE = "(Said by voice, not yet confirmed.)";
+/** The subject of her answer mail for a spoken message (agents/simone.ts fileVoiceAsk). */
+export const BY_VOICE_ANSWER_SUBJECT = "By voice: ";
+
+/** A reply to, or a forward of, one of our own mails about something said by voice: its subject is our stamp. Pure. */
+export function repliesToSpokenMail(subject: string): boolean {
+  if (!/^\s*(re|fwd?|fw)\s*:/i.test(subject)) return false;
+  const rest = subject.replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, "").replace(/^(following up|reminder):\s*/i, "");
+  return rest.startsWith(BY_VOICE_SUBJECT) || rest.startsWith(BY_VOICE_ANSWER_SUBJECT);
+}
 
 export interface FollowupNotice {
   id: string;
@@ -149,6 +158,37 @@ export async function listVoiceNoted(db: D1Database) {
   return results ?? [];
 }
 
+/**
+ * Her Confirm or Close on a note said by voice (signed-in screen only). One guarded write: only an open, unconfirmed
+ * note changes, so a second tap, or a note already settled elsewhere, changes nothing and says where it stands.
+ * Confirm takes the stamps off and, for an ask, starts the daily follow-up again. It starts no work.
+ */
+export async function settleVoiceNote(
+  db: D1Database,
+  input: { id: string; action: "confirm" | "close" },
+  now = Date.now(),
+): Promise<{ ok: true; state: "confirmed" | "closed"; changed: boolean } | { ok: false; code: "ASK_NOT_FOUND" }> {
+  const read = () => db.prepare(`SELECT * FROM simone_asks WHERE id = ?`).bind(input.id).first<SimoneAskRow>();
+  const row = await read();
+  if (!row) return { ok: false, code: "ASK_NOT_FOUND" };
+  const unstamp = (text: string, stamp: string) => (text.startsWith(stamp) ? text.slice(stamp.length).trimStart() : text);
+  const write = input.action === "confirm"
+    ? db.prepare(
+      `UPDATE simone_asks SET unconfirmed_voice = 0, subject = ?, summary = ?,
+         next_chase_at = CASE WHEN kind = 'ask' THEN ? ELSE next_chase_at END, updated_at = ?
+       WHERE id = ? AND status = 'open' AND unconfirmed_voice = 1`,
+    ).bind(unstamp(row.subject, BY_VOICE_SUBJECT), unstamp(row.summary, BY_VOICE), now + DAILY_CHASE_MS, now, input.id)
+    : db.prepare(
+      `UPDATE simone_asks SET status = 'cancelled', updated_at = ?
+       WHERE id = ? AND status = 'open' AND unconfirmed_voice = 1`,
+    ).bind(now, input.id);
+  const changed = (await write.run()).meta.changes === 1;
+  if (changed) return { ok: true, state: input.action === "confirm" ? "confirmed" : "closed", changed };
+  const current = await read();
+  if (!current) return { ok: false, code: "ASK_NOT_FOUND" };
+  return { ok: true, state: current.status === "open" ? "confirmed" : "closed", changed };
+}
+
 export async function completeAsk(
   db: D1Database,
   input: { id: string; proof?: string | null; status?: "done" | "cancelled" },
@@ -197,7 +237,7 @@ export function followupNotice(row: SimoneAskRow): FollowupNotice {
       kind: "ask",
       subject: `Following up: ${row.subject}`,
       happened: "I noted this from something said by voice. It is not confirmed, and nothing more has been done with it.",
-      details: [row.summary, "I will not chase it again. It stays listed under Tell Simone. To have it done, type it to me there."],
+      details: [row.summary, "I will not chase it again. It stays listed under Tell Simone, where you can tap Confirm or Close."],
     };
   }
   return {

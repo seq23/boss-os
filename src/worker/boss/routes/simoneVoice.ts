@@ -6,11 +6,11 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
-import { ok } from "../lib/http";
+import { AppError, ok } from "../lib/http";
 import {
   VOICE_MAX_CHARS, makeVoiceKey, recentVoiceAsks, turnOffVoiceKey, voiceKeyOk, voiceKeyStatus, voiceReceipt,
 } from "../agents/simoneVoice";
-import { listVoiceNoted } from "../agents/simoneAsks";
+import { listVoiceNoted, settleVoiceNote } from "../agents/simoneAsks";
 import { fileVoiceAsk } from "../agents/simone";
 
 export const simoneVoice = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -67,3 +67,12 @@ simoneVoice.get("/asks", async (c) => {
   c.header("Cache-Control", "no-store");
   return ok(c, { asks: await recentVoiceAsks(c.env.DB), noted: await listVoiceNoted(c.env.DB) });
 });
+
+for (const action of ["confirm", "close"] as const) {
+  simoneVoice.post(`/asks/:id/${action}`, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const settled = await settleVoiceNote(c.env.DB, { id: c.req.param("id"), action });
+    if (!settled.ok) throw new AppError(404, settled.code, "That note is not there any more.");
+    return ok(c, { state: settled.state, changed: settled.changed });
+  });
+}
