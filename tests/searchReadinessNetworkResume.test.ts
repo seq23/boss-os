@@ -168,6 +168,8 @@ echo "$SR_SCOPE_REPO" >> ${JSON.stringify(join(home, "passes"))}
 ${o.findings ? `mkdir -p "${join(home, ".boss-os/site-audit")}/sr-$SR_SCOPE_REPO" && cp ${JSON.stringify(join(home, "fixture-findings.json"))} "${join(home, ".boss-os/site-audit")}/sr-$SR_SCOPE_REPO/findings.json"` : ""}
 sleep ${o.fixSleep ?? 0}
 set -- $(cat ${JSON.stringify(join(home, "fix-rcs"))}); rc=$1; [ $# -gt 1 ] && shift; echo "$*" > ${JSON.stringify(join(home, "fix-rcs"))}
+# exit 13 is a spent AI plan: like the real pass, it leaves the note saying when to come back.
+if [ "$rc" = 13 ]; then echo "$(( $(date +%s) + 3600 ))" > ${JSON.stringify(join(home, ".boss-os/search-readiness/retry-after"))}; fi
 exit $rc
 `);
   writeFileSync(join(ops, "sr-run-stopped.mjs"), `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(join(home, "reported"))}, process.argv[2] + "\\n");`);
@@ -440,8 +442,6 @@ describe("search-readiness-fix.sh waits out the network and resumes by itself", 
 
   it("spent AI usage preserves the mark and resumes after its reset", () => {
     const t = runnerTree({ plans: [FOUR], fixRcs: [13] });
-    mkdirSync(t.state, { recursive: true });
-    writeFileSync(join(t.state, "retry-after"), String(Math.floor(Date.now() / 1000) + 3600));
     const r = t.run();
     expect(r.rc, r.out).toBe(0);
     expect(r.out).toContain("AI_USAGE_EXHAUSTED");
