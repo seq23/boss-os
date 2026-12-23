@@ -2287,6 +2287,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .onoff-warn { color: var(--reject); }
 .onoff-line > summary { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
 .onoff-line:not([open]) .onoff-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.onoff-notes { display: flex; flex-direction: column; gap: 2px; }
 .onoff-tabs { display: flex; gap: 8px; }
 .onoff-tab { flex: 1; }
 .onoff-tab[aria-pressed="true"] { border-color: var(--ink); font-weight: 700; }

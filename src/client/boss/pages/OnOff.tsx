@@ -140,7 +140,7 @@ export function OnOffView({ view }: { view: SwitchView }) {
           <ul className="onoff-list">
             {saidOff.map((i) => (
               <li key={i.id} data-testid="onoff-item" data-job={i.id}>
-                <details className="onoff-item onoff-line"><summary><Head item={i} /></summary><Notes item={i} now={now} /></details>
+                <details className="onoff-item onoff-line"><summary><Head item={i} /></summary><div className="onoff-notes"><Notes item={i} now={now} /></div></details>
               </li>
             ))}
           </ul>
