@@ -64,6 +64,15 @@ function proseOnly(html) {
 }
 
 /**
+ * A one-sentence paragraph directly before a list or table introduces it: the reader that quotes it
+ * is quoting the list's own first line, not a passage written as prose.
+ */
+function withoutLeadIns(prose) {
+  return prose.replace(/<p\b[^>]*>((?:(?!<p\b)[\s\S])*?)<\/p\s*>(?=\s*\u0000)/gi,
+    (paragraph, inner) => (/[.!?]["'\u201d\u2019)]*\s+\S/.test(visibleText(inner).trim()) ? paragraph : " "));
+}
+
+/**
  * A d2 fail must point at the passage it means: the reader copies its first sentence and code finds
  * it. "prose" = it is there outside every list and table (the fail stands); "formatted" = it is only
  * inside one (the page already does what d2 asks); "unproven" = no usable quote, so nothing is known.
@@ -71,7 +80,7 @@ function proseOnly(html) {
 export function quoteVerdict(html, quote) {
   const q = squash(quote ?? "");
   if (q.length < 12) return "unproven";
-  if (proseOnly(html).split("\u0000").some((part) => squash(visibleText(part)).includes(q))) return "prose";
+  if (withoutLeadIns(proseOnly(html)).split("\u0000").some((part) => squash(visibleText(part)).includes(q))) return "prose";
   return squash(visibleText(html)).includes(q) ? "formatted" : "unproven";
 }
 

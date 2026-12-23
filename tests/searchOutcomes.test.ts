@@ -151,6 +151,15 @@ describe("quality sampling", () => {
     expect(q.pages[0].failing).not.toContain("d2");
     expect(row.status).toBe("pass");
   });
+  it("passes the one line that introduces a list, and no other line of prose", async () => {
+    const intro = "Most of the week is preparation before meetings and follow-up after them.";
+    const list = "<ul><li>Monday: sets the priorities</li><li>Friday: reviews the week</li></ul>";
+    const { q, row } = await d2Read(`<p><b>${intro}</b></p>${list}`, intro);
+    expect(q.pages[0].failing).not.toContain("d2");
+    expect(row.status).toBe("pass");
+    expect(quoteVerdict(`<p>${intro}</p><p>Ask the executive what matters.</p>${list}`, intro)).toBe("prose");
+    expect(quoteVerdict(`<p>${intro} Then clear the calendar.</p>${list}`, intro)).toBe("prose");
+  });
   it("never passes a fail whose quote is missing, too short or not on the page", async () => {
     for (const quote of [undefined, "First", "A sentence this page does not contain."]) {
       const { q, row } = await d2Read("<p>First call the insurer, then send the photos.</p>", quote);
