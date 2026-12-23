@@ -121,16 +121,33 @@ test("the Siri key, a TEST ask by voice, Speak and Read aloud", async ({ page, r
     }];
     await r.fulfill({ response: res, json });
   });
+  // The note is added to the list only, so the tap's answer is stood in for too: one failure, then saved.
+  // The real confirm and close routes are proven in tests/boss/simoneVoice.test.ts.
+  let taps = 0;
+  await page.route("**/api/boss/simone/voice/asks/note_1/confirm", async (r) => {
+    taps += 1;
+    if (taps === 1) return r.abort();
+    await r.fulfill({ json: { ok: true, data: { ok: true, state: "confirmed", changed: true } } });
+  });
   await page.getByTestId("tell-simone-fab").click();
   const box = page.getByTestId("tell-sheet").getByTestId("tell-simone");
   const asks = box.getByTestId("voice-asks");
   const noted = asks.getByTestId("voice-noted");
   await expect(noted).toContainText("Noted by voice, not confirmed");
-  await expect(noted).toContainText("There is no confirm button yet");
+  await expect(noted).toContainText("Confirm keeps one as a real note she follows up on");
   await expect(noted).toContainText("TEST call the printer about the four hundred postcards");
   await expect(noted).not.toContainText("unconfirmed:");
-  await expect(noted.getByRole("button")).toHaveCount(0);
+  await expect(noted.getByRole("button", { name: "Confirm" })).toBeVisible();
+  await expect(noted.getByRole("button", { name: "Close" })).toBeVisible();
   await shoot(page, noted, "tell-simone-noted", (f) => info.outputPath(f));
+  await noted.getByRole("button", { name: "Confirm" }).click();
+  await expect(noted.getByRole("alert")).toContainText("Could not save that");
+  // The tap cut off above is the one console error this journey expects; anything else still fails it.
+  await expect.poll(() => errors).toEqual(["Failed to load resource: net::ERR_FAILED"]);
+  errors.length = 0;
+  await shoot(page, noted, "tell-simone-noted-failed", (f) => info.outputPath(f));
+  await noted.getByRole("button", { name: "Confirm" }).click();
+  await expect(box.getByRole("status").filter({ hasText: "Confirmed. Simone follows up on it" })).toBeVisible();
   await expect(asks).toContainText(SAID);
   await expect(asks).toContainText("Answered");
   await expect(asks).toContainText(REPLY);
