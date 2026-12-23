@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { NOT_READ, buildModel, openrouterUsage, renderHtml, renderMarkdown, todayCell, workersUsage } from "../scripts/ops/lib/ai-map.mjs";
+import { NOT_READ, buildModel, callsModel, openrouterUsage, renderHtml, renderMarkdown, todayCell, workersUsage } from "../scripts/ops/lib/ai-map.mjs";
 import { loadSources, renderModel, wranglerAi } from "../scripts/ops/lib/ai-map-sources.mjs";
 import { CASES, problemsFor, selfTest } from "../scripts/ops/lib/ai-map-selftest.mjs";
 
@@ -64,6 +64,26 @@ describe("ai map: what it derives", () => {
     const chains = clone(real.chains);
     chains.kinds["4"].order = chains.kinds["4"].order.filter((o: any) => o.lane !== "workers_ai_cf2");
     expect(sharers(modelWith(chains), "cf2")).not.toContain("search-loop");
+  });
+  it("every masked-only step prints \"(masked text only)\" on the page, from chains.json and the West Peek OS order", () => {
+    const md = renderMarkdown(renderModel(real));
+    const html = renderHtml(renderModel(real));
+    const lp = md.split("\n").find((l) => l.startsWith("- **West Peek OS LP:**")) || "";
+    for (const lane of ["gemini_free", "workers_ai_main", "openrouter_free"]) expect(lp).toContain(`\`${lane}\` (masked text only)`);
+    expect(lp).not.toMatch(/`(claude_seat|claude_api|codex_seat|agy_gemini)` \(masked/);
+    expect(md).toContain("gemini_free (masked text only) [");
+    expect(html).toContain("<code>gemini_free</code> (masked text only)");
+  });
+  it("a step flagged maskedOnly in chains.json is printed masked", () => {
+    const chains = clone(real.chains);
+    chains.kinds["4"].order[0].maskedOnly = true;
+    const first = chains.kinds["4"].order[0].lane;
+    expect(renderMarkdown(modelWith(chains))).toMatch(new RegExp(`1\\. \`${first}\` \\(masked text only\\)`));
+  });
+  it("the model-call scan knows Perplexity and Fireworks", () => {
+    expect(callsModel("fetch('https://api.perplexity.ai/chat/completions')")).toBe(true);
+    expect(callsModel("fetch('https://api.fireworks.ai/inference/v1/chat')")).toBe(true);
+    expect(callsModel("fetch('https://example.com/x')")).toBe(false);
   });
 });
 

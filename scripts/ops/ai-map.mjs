@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allProblems, openrouterUsage, renderHtml, renderMarkdown, workersUsage } from "./lib/ai-map.mjs";
+import { allProblems, openrouterUsage, renderHtml, renderMarkdown, renderProblems, workersUsage } from "./lib/ai-map.mjs";
 import { loadSources, readSiblings, renderModel } from "./lib/ai-map-sources.mjs";
 import { selfTest } from "./lib/ai-map-selftest.mjs";
 
@@ -82,7 +82,7 @@ if (has("--live")) {
 }
 
 if (has("--check")) {
-  const problems = problemsOf(src);
+  const problems = [...problemsOf(src), ...renderProblems({ chains: src.chains, wpos: src.wpos, model, md, html })];
   if (tryRead(MD) !== md) problems.push(`${MD} differs from a fresh render: run npm run ai-map and commit it`);
   if (tryRead(HTML) !== html) problems.push(`${HTML} differs from a fresh render: run npm run ai-map and commit it`);
   report(problems, src, "ai-map:check");
@@ -92,5 +92,5 @@ writeFileSync(join(root, MD), md);
 writeFileSync(join(root, HTML), html);
 console.log(`wrote ${MD} and ${HTML}`);
 console.log(census(src));
-const problems = problemsOf(src);
+const problems = [...problemsOf(src), ...renderProblems({ chains: src.chains, wpos: src.wpos, model, md, html })];
 if (problems.length) { for (const p of problems) console.log(`  - ${p}`); process.exit(1); }

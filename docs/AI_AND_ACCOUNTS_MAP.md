@@ -7,11 +7,11 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 
 ## 1. By account: what shares it
 
-### Owner Account (SL Taylor), Workers Paid since 16 Sep 2026
+### Owner Account (main)
 
 - **Provider:** Cloudflare; account id starts `8d147e`
 - **Lanes:** `workers_ai_main`; models: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `@cf/google/gemma-4-26b-a4b-it`
-- **Limit:** 10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her cap on overage: $10 a month is fine, over that she is told that day.
+- **Limit:** On Workers Paid since 16 Sep 2026. 10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her cap on overage: $10 a month is fine, over that she is told that day.
 - **At the limit:** Nothing stops it by itself: Workers Paid keeps answering and bills the overage. Only search-loop's own reader stops early (own sites at 9,000 neurons, friend sites at 6,000). Alex has no neuron ceiling of its own, only a per-visitor rate limit.
 - **Who pays:** She does (card on the account), after the 10,000 free neurons.
 - **Today:** not read (run with --live)
@@ -210,13 +210,13 @@ Scripts on her Mac that start a Claude, Codex or Antigravity session, or read th
 West Peek's own system keeps its own order file (snapshotted in docs/model-plan). It runs on the West Peek Claude seat first, then its API credit, then free lanes.
 
 - **Repo:** `west-peek-os`
-- **kind wpos_lp:** 1. `claude_seat` [Claude plan seat] → 2. `codex_seat` [Codex] → 3. `agy_gemini` [Antigravity allowance] → 4. `gemini_free` [Google AI Studio free keys] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `claude_api` [Claude API]
+- **kind wpos_lp:** 1. `claude_seat` [Claude plan seat] → 2. `codex_seat` [Codex] → 3. `agy_gemini` [Antigravity allowance] → 4. `gemini_free` (masked text only) [Google AI Studio free keys] → 5. `workers_ai_cf2` (masked text only) [second Cloudflare account] → 6. `openrouter_free` (masked text only) [OpenRouter free models] → 7. `claude_api` [Claude API]
 - **West Peek OS HIGH_STAKES:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `agy_claude` [Antigravity allowance] → 4. `agy_gemini` [Antigravity allowance] → 5. `codex_seat` [Codex]
 - **West Peek OS HARD_INTERNAL:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_claude` [Antigravity allowance] → 5. `agy_gemini` [Antigravity allowance]
 - **West Peek OS READING:** 1. `gemini_free` [Google AI Studio free keys] → 2. `workers_ai_cf2` [second Cloudflare account] → 3. `workers_ai_main` [Owner Account] → 4. `openrouter_free` [OpenRouter free models] → 5. `agy_gemini` [Antigravity allowance] → 6. `claude_seat` [Claude plan seat] → 7. `claude_api` [Claude API]
 - **West Peek OS BULK_WRITING:** 1. `gemini_free` [Google AI Studio free keys] → 2. `openrouter_free` [OpenRouter free models] → 3. `agy_gemini` [Antigravity allowance] → 4. `claude_seat` [Claude plan seat] → 5. `claude_api` [Claude API]
 - **West Peek OS FIRST_READ:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `agy_claude` [Antigravity allowance] → 4. `agy_gemini` [Antigravity allowance] → 5. `codex_seat` [Codex]
-- **West Peek OS LP:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_gemini` [Antigravity allowance] → 5. `gemini_free` [Google AI Studio free keys] → 6. `workers_ai_main` [Owner Account] → 7. `openrouter_free` [OpenRouter free models]
+- **West Peek OS LP:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_gemini` [Antigravity allowance] → 5. `gemini_free` (masked text only) [Google AI Studio free keys] → 6. `workers_ai_main` (masked text only) [Owner Account] → 7. `openrouter_free` (masked text only) [OpenRouter free models]
 - **West Peek OS chiefs:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_claude` [Antigravity allowance] → 5. `agy_gemini` [Antigravity allowance] → 6. `workers_ai_main` [Owner Account]
 - **Accounts it can draw on:** Claude plan seat, Codex, Antigravity allowance, Google AI Studio free keys, second Cloudflare account, OpenRouter free models, Claude API, Owner Account
 - **Limit:** West Peek's API key is capped at $100 a month; the Workers AI binding on its Worker shares its account's 10,000 neurons.
@@ -250,7 +250,7 @@ Each of these sites calls Workers AI directly on its own account through an [ai]
 | Ask Pearl (Porch & Party) | Turning a typed admin question into a look-up; the question may name a customer | 1. workers_ai_cf2 (@cf/google/gemma-4-26b-a4b-it) [second Cloudflare account]<br>2. workers_ai_main (@cf/google/gemma-4-26b-a4b-it) [Owner Account] |
 | First read (9 Dec) | Understanding and routing every email and ask: who it is for, which business or site, what to do | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. workers_ai_cf2 [second Cloudflare account]<br>6. openrouter_free [OpenRouter free models]<br>7. gemini_free [Google AI Studio free keys]<br>8. claude_api (sonnet) [Claude API] |
 | Agents' own sessions (9 Dec; free lanes 14 Dec) | Simone and Noelle working with your tools, accounts and brains | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. gemini_free [Google AI Studio free keys]<br>6. workers_ai_cf2 [second Cloudflare account]<br>7. openrouter_free [OpenRouter free models]<br>8. claude_api (sonnet) [Claude API] |
-| Real LP data (West Peek OS) | LP names, commitments, fund terms | 1. claude_seat (opus) [Claude plan seat]<br>2. codex_seat [Codex]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. gemini_free [Google AI Studio free keys]<br>5. workers_ai_cf2 [second Cloudflare account]<br>6. openrouter_free [OpenRouter free models]<br>7. claude_api (opus) [Claude API] |
+| Real LP data (West Peek OS) | LP names, commitments, fund terms | 1. claude_seat (opus) [Claude plan seat]<br>2. codex_seat [Codex]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. gemini_free (masked text only) [Google AI Studio free keys]<br>5. workers_ai_cf2 (masked text only) [second Cloudflare account]<br>6. openrouter_free (masked text only) [OpenRouter free models]<br>7. claude_api (opus) [Claude API] |
 
 ## 4. Search Loop sites and the lanes each can reach
 
@@ -291,18 +291,18 @@ Read from the installed launchd plists on her Mac.
 
 | Secret name | Account | Read by workflows in |
 |---|---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | 302-studios, WKYS, aplayer-mode, approvalprep, boss-os, creator-studios, cynthia-brown-dds-site, dailystory, dream-wedding-builder, justbeingmercedes, keepmyproof, mercedes-creator-dashboard, peace-be-still, search-loop, sprylabs-hpc-site, west-peek-os, westpeek-live |
-| `CLOUDFLARE_API_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | 302-studios, WKYS, aplayer-mode, approvalprep, boss-os, creator-studios, cynthia-brown-dds-site, dailystory, dream-wedding-builder, horse-legal-guide-velocity, how-we-know, justbeingmercedes, keepmyproof, mercedes-creator-dashboard, peace-be-still, search-loop, sprylabs-hpc-site, west-peek-os, westpeek-live |
-| `CLOUDFLARE_EDGE_CACHE_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | local-guides-generator |
-| `CLOUDFLARE_WORKERS_AI_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | dailystory, search-loop |
-| `BOSS_JOBS_CLOUDFLARE_API_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | boss-os |
-| `BOSS_RUNNER_CLOUDFLARE_API_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | boss-os |
-| `SEARCH_LOOP_CF_ACCOUNT_ID` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | WKYS, WPP-llm, approvalprep, dianne-place-recovery-services, dream-wedding-builder, heygetonmylevel, hicks-consulting-canonical, horse-legal-guide-velocity, keepmyproof, local-guides-citation-velocity, p-n-p, peace-be-still, search-loop, taylor-made-milestones |
-| `SEARCH_LOOP_CF_WORKERS_AI_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | WKYS, WPP-llm, approvalprep, dianne-place-recovery-services, dream-wedding-builder, heygetonmylevel, hicks-consulting-canonical, horse-legal-guide-velocity, keepmyproof, local-guides-citation-velocity, p-n-p, peace-be-still, search-loop, taylor-made-milestones |
-| `SEARCH_LOOP_CF_USAGE_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | WKYS, WPP-llm, dianne-place-recovery-services, dream-wedding-builder, heygetonmylevel, hicks-consulting-canonical, p-n-p, peace-be-still, taylor-made-milestones |
-| `SEARCH_LOOP_CF_ANALYTICS_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | approvalprep, dailystory, horse-legal-guide-velocity, keepmyproof, local-guides-citation-velocity |
-| `CLOUDFLARE_ANALYTICS_READ_TOKEN` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | vault or code only |
-| `CLOUDFLARE_ZONE_ID` | Owner Account (SL Taylor), Workers Paid since 16 Sep 2026 | approvalprep |
+| `CLOUDFLARE_ACCOUNT_ID` | Owner Account (main) | 302-studios, WKYS, aplayer-mode, approvalprep, boss-os, creator-studios, cynthia-brown-dds-site, dailystory, dream-wedding-builder, justbeingmercedes, keepmyproof, mercedes-creator-dashboard, peace-be-still, search-loop, sprylabs-hpc-site, west-peek-os, westpeek-live |
+| `CLOUDFLARE_API_TOKEN` | Owner Account (main) | 302-studios, WKYS, aplayer-mode, approvalprep, boss-os, creator-studios, cynthia-brown-dds-site, dailystory, dream-wedding-builder, horse-legal-guide-velocity, how-we-know, justbeingmercedes, keepmyproof, mercedes-creator-dashboard, peace-be-still, search-loop, sprylabs-hpc-site, west-peek-os, westpeek-live |
+| `CLOUDFLARE_EDGE_CACHE_TOKEN` | Owner Account (main) | local-guides-generator |
+| `CLOUDFLARE_WORKERS_AI_TOKEN` | Owner Account (main) | dailystory, search-loop |
+| `BOSS_JOBS_CLOUDFLARE_API_TOKEN` | Owner Account (main) | boss-os |
+| `BOSS_RUNNER_CLOUDFLARE_API_TOKEN` | Owner Account (main) | boss-os |
+| `SEARCH_LOOP_CF_ACCOUNT_ID` | Owner Account (main) | WKYS, WPP-llm, approvalprep, dianne-place-recovery-services, dream-wedding-builder, heygetonmylevel, hicks-consulting-canonical, horse-legal-guide-velocity, keepmyproof, local-guides-citation-velocity, p-n-p, peace-be-still, search-loop, taylor-made-milestones |
+| `SEARCH_LOOP_CF_WORKERS_AI_TOKEN` | Owner Account (main) | WKYS, WPP-llm, approvalprep, dianne-place-recovery-services, dream-wedding-builder, heygetonmylevel, hicks-consulting-canonical, horse-legal-guide-velocity, keepmyproof, local-guides-citation-velocity, p-n-p, peace-be-still, search-loop, taylor-made-milestones |
+| `SEARCH_LOOP_CF_USAGE_TOKEN` | Owner Account (main) | WKYS, WPP-llm, dianne-place-recovery-services, dream-wedding-builder, heygetonmylevel, hicks-consulting-canonical, p-n-p, peace-be-still, taylor-made-milestones |
+| `SEARCH_LOOP_CF_ANALYTICS_TOKEN` | Owner Account (main) | approvalprep, dailystory, horse-legal-guide-velocity, keepmyproof, local-guides-citation-velocity |
+| `CLOUDFLARE_ANALYTICS_READ_TOKEN` | Owner Account (main) | vault or code only |
+| `CLOUDFLARE_ZONE_ID` | Owner Account (main) | approvalprep |
 | `CF2_ACCOUNT_ID` | second Cloudflare account (CF2) | WPP-llm, dianne-place-recovery-services, horse-legal-guide-velocity, local-guides-generator, p-n-p, search-loop, taylor-made-milestones |
 | `CF2_WORKERS_AI_TOKEN` | second Cloudflare account (CF2) | WPP-llm, dianne-place-recovery-services, horse-legal-guide-velocity, local-guides-generator, p-n-p, search-loop, taylor-made-milestones |
 | `GEMINI_API_KEY` | Google AI Studio free keys | cynthia-brown-dds-site, dailystory, horse-legal-guide-velocity, how-we-know, local-guides-generator, search-loop |

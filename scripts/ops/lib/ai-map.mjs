@@ -1,7 +1,7 @@
 /**
  * ai-map.mjs: the pure half of the AI and accounts map (living-map shape, see the living-map skill).
  *
- * Her ask, 23 Dec 2026: "we need a definitive document that writes down all of this stuff ....what
+ * Her ask, 22 Dec 2026: "we need a definitive document that writes down all of this stuff ....what
  * processes use what. etc..". The hand-kept list is src/shared/aiMap/manifest.json (accounts and their
  * limits, the AI secret names, the named processes). Everything else is READ from code and never typed:
  * src/shared/models/chains.json (lanes, kinds, orders, Claude API caps), the West Peek OS order snapshot,
@@ -14,7 +14,7 @@
 
 export const MODEL_PATTERNS = [
   /\benv\.AI\b/, /\bclaude\s+-p\b/, /\bcodex\s+exec\b/, /\bagy\s+-p\b/, /models\/chains/, /api\.anthropic\.com/,
-  /generativelanguage\.googleapis\.com/, /openrouter\.ai/, /api\.openai\.com/,
+  /generativelanguage\.googleapis\.com/, /openrouter\.ai/, /api\.openai\.com/, /perplexity\.ai/, /fireworks\.ai/,
 ];
 
 /** Code files only; tests, fixtures, validators, docs, generated pages and type stubs name models without calling them. */
@@ -115,22 +115,24 @@ export function kindProblems(chains, m, kindsText) {
 // ─── what reaches what ──────────────────────────────────────────────────────
 
 /** [{ lane, model, kind, step, of }] each process can reach, in the order it walks them. */
+export const MASKED = "(masked text only)";
+const isMasked = (s) => !!(s && (s.maskedOnly || s.masked_only));
 export function reach(process_, chains, wpos) {
   const out = [];
   const u = process_.uses || {};
   const kinds = [u.chainsKind, ...asArray(u.chainsKinds)].filter((x) => x !== undefined).map(String);
   for (const id of kinds) {
     const order = asArray(chains.kinds?.[id]?.order);
-    order.forEach((s, i) => out.push({ lane: s.lane, model: s.model || null, via: `kind ${id}`, step: i + 1, of: order.length }));
+    order.forEach((s, i) => out.push({ lane: s.lane, model: s.model || null, masked: isMasked(s), via: `kind ${id}`, step: i + 1, of: order.length }));
   }
   if (u.wposKinds) {
     for (const [k, v] of Object.entries(wpos?.kinds || {})) {
       if (k === "$comment") continue;
       const lanes = asArray(v.lanes);
-      lanes.forEach((s, i) => out.push({ lane: s.lane, model: s.model || null, via: `West Peek OS ${k}`, step: i + 1, of: lanes.length }));
+      lanes.forEach((s, i) => out.push({ lane: s.lane, model: s.model || null, masked: isMasked(s), via: `West Peek OS ${k}`, step: i + 1, of: lanes.length }));
     }
     const chief = asArray(wpos?.chief_session?.lanes);
-    chief.forEach((s, i) => out.push({ lane: s.lane || s, model: s.model || null, via: "West Peek OS chiefs", step: i + 1, of: chief.length }));
+    chief.forEach((s, i) => out.push({ lane: s.lane || s, model: s.model || null, masked: isMasked(s), via: "West Peek OS chiefs", step: i + 1, of: chief.length }));
   }
   for (const d of asArray(u.direct)) out.push({ lane: d.lane, model: d.model || null, via: "direct call", step: 1, of: 1 });
   return out;
@@ -232,7 +234,33 @@ export function siblingProblems(snap, m) {
   for (const name of m.siblingRepos) if (!read.includes(name) && !asArray(snap.notOnThisMac).includes(name)) p.push(`sibling repo ${name} is in neither the read list nor notOnThisMac: refresh the snapshot`);
   for (const name of read) if (!m.siblingRepos.includes(name)) p.push(`siblings.json holds ${name}, which the manifest does not list`);
   if (!snap.tierRules?.own || !snap.tierRules?.friend) p.push("siblings.json has no tier table from search-loop src/tier.mjs");
+  const sl = m.processes.find((x) => x.id === "search-loop");
+  if (read.includes("search-loop") && sl?.uses?.chainsKind !== undefined) {
+    if (snap.engineKind == null) p.push("siblings.json holds no ENGINE_KIND from search-loop src/llm.mjs: refresh the snapshot");
+    else if (String(snap.engineKind) !== String(sl.uses.chainsKind)) p.push(`the manifest types Search Loop's kind as ${sl.uses.chainsKind} but search-loop's ENGINE_KIND is ${snap.engineKind}`);
+  }
   if (!(snap.workersMain?.accountCeiling > 0)) p.push("siblings.json has no main-account ceiling from search-loop");
+  return p;
+}
+
+/** The printed page must carry every "masked text only" step (West Peek OS real LP data may reach free lanes only masked). */
+export function renderProblems({ chains, wpos, model, md, html }) {
+  const p = [];
+  const need = (what, mdText, htmlText) => {
+    if (!md.includes(mdText)) p.push(`the markdown prints ${what} without "${MASKED}"`);
+    if (!html.includes(htmlText)) p.push(`the web page prints ${what} without "${MASKED}"`);
+  };
+  for (const [id, k] of Object.entries(chains?.kinds || {})) asArray(k.order).forEach((s, i) => {
+    if (!isMasked(s)) return;
+    const cell = model.kinds.find((x) => x.id === id)?.order[i] || "";
+    const what = `kind ${id} step ${i + 1} (${s.lane})`;
+    if (!cell.includes(MASKED)) p.push(`the kinds table prints ${what} without "${MASKED}"`);
+    else need(what, cell, esc(cell));
+  });
+  for (const pr of model.processes) for (const r of pr.reaches) {
+    if (!r.masked || !(r.via.startsWith("kind") || r.via.startsWith("West Peek OS") || r.via === "direct call")) continue;
+    need(`${pr.name}, ${r.via} step ${r.step} (${r.lane})`, `\`${r.lane}\` ${MASKED}`, `<code>${esc(r.lane)}</code> ${MASKED}`);
+  }
   return p;
 }
 
@@ -306,7 +334,7 @@ const shortAcct = (m, id) => (m.accounts.find((a) => a.id === id)?.name || id).r
 
 function orderCells(chains, m, kindId) {
   const owner = laneOwners(m);
-  return asArray(chains.kinds[kindId].order).map((s, i) => `${i + 1}. ${s.lane}${s.model ? ` (${s.model})` : ""} [${shortAcct(m, owner[s.lane])}]`);
+  return asArray(chains.kinds[kindId].order).map((s, i) => `${i + 1}. ${s.lane}${s.model ? ` (${s.model})` : ""}${isMasked(s) ? ` ${MASKED}` : ""} [${shortAcct(m, owner[s.lane])}]`);
 }
 
 /** Build the whole model the two renderers print. */
@@ -397,7 +425,7 @@ export function renderMarkdown(model) {
     L.push(`- **Repo:** \`${p.repo}\``);
     const steps = p.reaches.filter((r) => r.via.startsWith("kind") || r.via.startsWith("West Peek OS") || r.via === "direct call");
     const kindsUsed = [...new Set(steps.map((r) => r.via))];
-    for (const v of kindsUsed) L.push(`- **${v}:** ${steps.filter((r) => r.via === v).map((r) => `${r.step}. \`${r.lane}\` [${shortAcct(m, r.account)}]`).join(" → ")}`);
+    for (const v of kindsUsed) L.push(`- **${v}:** ${steps.filter((r) => r.via === v).map((r) => `${r.step}. \`${r.lane}\`${r.masked ? ` ${MASKED}` : ""} [${shortAcct(m, r.account)}]`).join(" → ")}`);
     L.push(`- **Accounts it can draw on:** ${p.accounts.map((id) => shortAcct(m, id)).join(", ") || "none"}`);
     L.push(`- **Limit:** ${p.limit}`);
     L.push(`- **At the limit:** ${p.atLimit}`);
@@ -459,7 +487,7 @@ export function renderHtml(model) {
     const steps = p.reaches.filter((r) => r.via.startsWith("kind") || r.via.startsWith("West Peek OS") || r.via === "direct call");
     const kindsUsed = [...new Set(steps.map((r) => r.via))];
     parts.push(`<article class="card"><h3>${esc(p.name)}</h3><p>${esc(p.plain)}</p><p class="meta">Repo <code>${esc(p.repo)}</code> · draws on ${esc(p.accounts.map((id) => shortAcct(m, id)).join(", ") || "none")}</p>`);
-    for (const v of kindsUsed) parts.push(`<p class="chain"><b>${esc(v)}</b> ${steps.filter((r) => r.via === v).map((r) => `<span class="step">${r.step}. <code>${esc(r.lane)}</code> <i>${esc(shortAcct(m, r.account))}</i></span>`).join('<span class="arrow">→</span>')}</p>`);
+    for (const v of kindsUsed) parts.push(`<p class="chain"><b>${esc(v)}</b> ${steps.filter((r) => r.via === v).map((r) => `<span class="step">${r.step}. <code>${esc(r.lane)}</code>${r.masked ? ` ${MASKED}` : ""} <i>${esc(shortAcct(m, r.account))}</i></span>`).join('<span class="arrow">→</span>')}</p>`);
     parts.push(`<dl><dt>Limit</dt><dd>${esc(p.limit)}</dd><dt>At the limit</dt><dd>${esc(p.atLimit)}</dd></dl>`);
     if (p.id === "search-loop" && model.tierRules.own) {
       const t = model.tierRules;

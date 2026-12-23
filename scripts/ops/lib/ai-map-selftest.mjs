@@ -2,8 +2,8 @@
  * ai-map-selftest.mjs: the negative cases. Each one feeds the checks something wrong and expects the
  * named problem; the real sources are expected clean beside them. The vitest file runs the same table.
  */
-import { allProblems, buildModel } from "./ai-map.mjs";
-import { loadSources } from "./ai-map-sources.mjs";
+import { MASKED, allProblems, buildModel, renderHtml, renderMarkdown, renderProblems } from "./ai-map.mjs";
+import { loadSources, renderModel } from "./ai-map-sources.mjs";
 
 const clone = (x) => structuredClone(x);
 const firstWithBinding = (src) => Object.entries(src.snapshot.repos).find(([, r]) => r.aiBinding)[0];
@@ -29,6 +29,8 @@ export const CASES = [
   ["an email address in the manifest", (s) => { s.m.accounts[0].pays += " mail a@b.com"; }, "email address"],
   ["a full 32-character account id", (s) => { s.m.accounts[0].pays += " 0123456789abcdef0123456789abcdef"; }, "32-character id"],
   ["a process with no code cited", (s) => { s.m.processes[0].code = []; }, "cites no code"],
+  ["the manifest types Search Loop's kind differently from search-loop's own ENGINE_KIND", (s) => { s.m.processes.find((x) => x.id === "search-loop").uses.chainsKind = "3"; }, "ENGINE_KIND is"],
+  ["a snapshot that lost search-loop's ENGINE_KIND", (s) => { delete s.snapshot.engineKind; }, "holds no ENGINE_KIND"],
   ["a kind with no plain words", (s) => { delete s.kindsText.kinds["1"]; }, "kind 1 has no words"],
 ];
 
@@ -51,5 +53,15 @@ export async function selfTest(root) {
   s.chains.kinds["4"].order.push({ lane: "workers_ai_main" });
   const model = buildModel({ chains: s.chains, m: s.m, wpos: s.wpos, kindsText: s.kindsText, snapshot: s.snapshot, live: null, workflowSecretsBy: s.workflowSecretsBy, bindings: s.bindings });
   if (!model.accounts.find((a) => a.id === "cf_main").sharedBy.some((x) => x.id === "search-loop")) failures.push("adding workers_ai_main to kind 4 did not put Search Loop on the main account");
-  return { ok: !failures.length, n: CASES.length + 2, failures };
+  // The page must say "masked text only" on every masked step: render for real, then damage the output.
+  const rm = renderModel(real);
+  const mdText = renderMarkdown(rm);
+  const htmlText = renderHtml(rm);
+  const rp = (md, html) => renderProblems({ chains: real.chains, wpos: real.wpos, model: rm, md, html });
+  if (!mdText.includes(MASKED)) failures.push(`the real page prints no "${MASKED}" at all (real chains.json marks free lanes maskedOnly)`);
+  if (rp(mdText, htmlText).length) failures.push(`the real page is missing a masked label: ${rp(mdText, htmlText)[0]}`);
+  if (!rp(mdText.split(MASKED).join(""), htmlText).some((x) => x.includes("markdown"))) failures.push("a markdown page with the masked labels removed was not refused");
+  if (!rp(mdText, htmlText.split(MASKED).join("")).some((x) => x.includes("web page"))) failures.push("a web page with the masked labels removed was not refused");
+  if (!Object.values(real.chains.kinds).some((k) => k.order.some((x) => x.maskedOnly))) failures.push("chains.json has no maskedOnly step, so the masked check proves nothing");
+  return { ok: !failures.length, n: CASES.length + 6, failures };
 }

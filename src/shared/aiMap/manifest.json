@@ -1,5 +1,5 @@
 {
-  "_note": "The AI and accounts map's one hand-kept list: which AI account each lane runs on, what each account allows, and which named process leans on it. Everything else on the map is READ from code (chains.json, the West Peek OS order snapshot, wrangler [ai] bindings, workflow secret names, search-loop's tier table, launchd plists) by scripts/ops/ai-map.mjs, never typed here. Asked for 23 Dec 2026: \"we need a definitive document that writes down all of this stuff ....what processes use what. etc..\". Public repo: account ids appear as their first 6 characters only, secrets by name only. A new lane, account, AI secret name, [ai] binding or model-calling file goes here in the same PR (npm run ai-map:check fails until it does).",
+  "_note": "The AI and accounts map's one hand-kept list: which AI account each lane runs on, what each account allows, and which named process leans on it. Everything else on the map is READ from code (chains.json, the West Peek OS order snapshot, wrangler [ai] bindings, workflow secret names, search-loop's tier table, launchd plists) by scripts/ops/ai-map.mjs, never typed here. Asked for 22 Dec 2026: \"we need a definitive document that writes down all of this stuff ....what processes use what. etc..\". Public repo: account ids appear as their first 6 characters only, secrets by name only. A new lane, account, AI secret name, [ai] binding or model-calling file goes here in the same PR (npm run ai-map:check fails until it does).",
   "providerDocs": {
     "cloudflare": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
     "openrouter": "https://openrouter.ai/docs/api-reference/limits",
@@ -14,13 +14,13 @@
   "accounts": [
     {
       "id": "cf_main",
-      "name": "Owner Account (SL Taylor), Workers Paid since 16 Sep 2026",
+      "name": "Owner Account (main)",
       "company": "Cloudflare",
       "idPrefix": "8d147e",
       "lanes": [
         "workers_ai_main"
       ],
-      "limit": "10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her cap on overage: $10 a month is fine, over that she is told that day.",
+      "limit": "On Workers Paid since 16 Sep 2026. 10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her cap on overage: $10 a month is fine, over that she is told that day.",
       "atLimit": "Nothing stops it by itself: Workers Paid keeps answering and bills the overage. Only search-loop's own reader stops early (own sites at 9,000 neurons, friend sites at 6,000). Alex has no neuron ceiling of its own, only a per-visitor rate limit.",
       "pays": "She does (card on the account), after the 10,000 free neurons.",
       "live": {
