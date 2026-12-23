@@ -25,6 +25,7 @@ export type SwitchView = {
   groups: (SwitchCount & { key: string; label: string })[];
   items: SwitchItem[];
   unlisted: { id: string; name: string; repo: string; state: SwitchState; friends: boolean }[];
+  unlisted_complete: boolean;
 };
 export type SwitchRead = { v: any; at: number };
 export const STALE_MS: number;

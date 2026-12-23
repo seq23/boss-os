@@ -31,6 +31,14 @@ describe("the page claims only what was read", () => {
     expect(t).toContain("0 on · 0 off · 1 not checked · 1 of your jobs");
     expect(t).toContain("Could not read: GitHub, Buffer, Pin feeds, Your Mac and Cloudflare timers.");
     expect(t).not.toContain("Social posts: OFF");
+    expect(t).toContain("Not on the list yet: not checked");
+  });
+
+  it("counts the jobs not on the list only after a whole read", () => {
+    const whole = { "reader:github": fresh({ ok: true, error: null, ok_at: NOW }), "pending:github": fresh({ n: 0 }) };
+    expect(text(view([], whole))).toContain("Not on the list yet: 0");
+    const extra = { "unlisted:spry/.github/workflows/x.yml": fresh({ name: "x", repo: "spry", state: "active" }) };
+    expect(text(view([], { ...whole, ...extra, "pending:github": fresh({ n: 3 }) }))).toContain("Not on the list yet: at least 1");
   });
 
   it("a job on that a note says is off is listed first, under its own heading", () => {

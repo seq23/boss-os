@@ -110,6 +110,7 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
   const failed: string[] = [];
   let seen = 0;
   let opened = 0;
+  let pending = 0;
   for (const repo of repos) {
     let workflows: { name: string; path: string; state: string }[] = [];
     try {
@@ -142,6 +143,7 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
           writes.push(s.put(`timed:${id}`, timed.v));
         } catch { /* not opened: asked again next hour, and an earlier answer still stands */ }
       }
+      if (!timed) pending++;
       if (timed?.v?.timed) {
         unlisted.add(`unlisted:${id}`);
         writes.push(s.put(`unlisted:${id}`, { name: w.name, repo, state: w.state }));
@@ -150,6 +152,8 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
     for (const old of await s.keys(`unlisted:${repo}/`)) if (!unlisted.has(old.key)) writes.push(s.drop(old.key));
     if (writes.length) await db.batch(writes);
   }
+  // Files not opened yet (the cap, or a failed open): until there are none, the count of unlisted jobs is partial.
+  await s.put("pending:github", { n: pending }).run();
   if (!seen) return "GitHub listed no jobs.";
   return failed.length ? `Could not read ${failed.join(", ")}.` : null;
 }

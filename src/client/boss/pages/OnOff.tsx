@@ -86,6 +86,10 @@ function Card({ testid, title, items, now, under, note }: { testid: string; titl
   );
 }
 
+/** A count only when the whole read answered; a partial one says so, never 0. */
+const unlistedWords = ({ unlisted, unlisted_complete }: SwitchView) =>
+  unlisted_complete ? String(unlisted.length) : unlisted.length ? `at least ${unlisted.length}` : "not checked";
+
 export function OnOffView({ view }: { view: SwitchView }) {
   const [by, setBy] = useState<"type" | "business">("type");
   const now = view.now;
@@ -130,7 +134,7 @@ export function OnOffView({ view }: { view: SwitchView }) {
       <Card testid="onoff-west-peek" title="West Peek" note="See only" items={view.items.filter((i) => i.owner === "west-peek")} now={now} under={(i) => label(i.group)} />
       <Card testid="onoff-friends" title="Friends' sites" note="See only" items={view.items.filter((i) => i.owner === "friends")} now={now} under={(i) => i.business} />
       <details className="brain-expander onoff-card" data-testid="onoff-unlisted">
-        <summary><span className="onoff-head"><span className="onoff-name">Not on the list yet: {view.unlisted.length}</span></span><span className="email-map-count">Timed jobs on GitHub that this page does not describe</span></summary>
+        <summary><span className="onoff-head"><span className="onoff-name">Not on the list yet: {unlistedWords(view)}</span></span><span className="email-map-count">Timed jobs on GitHub that this page does not describe</span></summary>
         <ul className="onoff-list">
           {view.unlisted.map((u) => (
             <li key={u.id} className="onoff-item">

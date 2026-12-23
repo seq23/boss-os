@@ -85,6 +85,14 @@ describe("the hourly read", () => {
     expect((await itemFor(GH.id)).state).toBe("on");
     const view = await switchView(env as any);
     expect(view.unlisted.map((u: any) => u.name)).toEqual(["New timed job"]);
+    expect(view.unlisted_complete).toBe(true);
+  });
+
+  it("a job file that would not open leaves the count of unlisted jobs open", async () => {
+    const whole = fakeFetch().impl;
+    const impl = (url: string, init?: RequestInit) => (url.includes("brand-new.yml") ? Promise.resolve(new Response("", { status: 500 })) : whole(url, init));
+    await readSwitches(withKeys(), Date.now(), impl);
+    expect((await switchView(env as any)).unlisted_complete).toBe(false);
   });
 
   it("a refused GitHub key is Not checked, never off", async () => {
@@ -93,6 +101,7 @@ describe("the hourly read", () => {
     expect((await itemFor(GH.id)).state).toBe("unknown");
     const place = (await switchView(env as any)).places.find((p: any) => p.label === "GitHub")!;
     expect(place.ok).toBe(false);
+    expect((await switchView(env as any)).unlisted_complete).toBe(false);
   });
 
   it("an old read stops counting: what was off yesterday is Not checked today", async () => {
@@ -102,7 +111,7 @@ describe("the hourly read", () => {
   });
 
   it("writes no queue from a half answer", async () => {
-    const half = (query: string) => (query.includes("posts(") ? new Response(JSON.stringify({ data: { posts: null }, errors: [{ message: "limit" }] })) : null);
+    const half = (query: string) => (query.includes("posts(") ? new Response(JSON.stringify({ data: { posts: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } }, errors: [{ message: "limit" }] })) : null);
     const out = await readSwitches(withKeys(), Date.now(), fakeFetch({ buffer: half }).impl);
     expect(out.errors.buffer).toBeTruthy();
     expect(await stored("buffer:chan")).toBeUndefined();

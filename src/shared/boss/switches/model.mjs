@@ -229,5 +229,7 @@ export function viewFor({ manifest, reads, duties, friends, map, held, now }) {
     groups: GROUPS.map((g) => ({ ...g, ...tally(yours.filter((i) => i.group === g.key)) })),
     items: all,
     unlisted: unlisted.sort((a, b) => a.name.localeCompare(b.name)),
+    // Only a whole read can say "this many": a repo not read, or a file not opened, leaves the count open.
+    unlisted_complete: places.find((p) => p.label === "GitHub").ok && reads.get("pending:github")?.v?.n === 0,
   };
 }
