@@ -1,0 +1,12 @@
+export type Unread = { ok: false; why: string };
+type Opts = { fetchImpl?: typeof fetch; scope?: string };
+export function gscToken(json: string, opts?: Opts): Promise<{ ok: true; token: string } | Unread>;
+export function listSites(token: string, opts?: Opts): Promise<{ ok: true; sites: string[] } | Unread>;
+export function query(token: string, siteUrl: string, body: object, opts?: Opts): Promise<{ ok: true; rows: any[] } | Unread>;
+export function dailyViews(token: string, siteUrl: string, startDate: string, endDate: string, opts?: Opts): Promise<{ ok: true; byDate: Record<string, number> } | Unread>;
+export function pacificDay(date?: Date): string;
+export function pagesWithViews(token: string, siteUrl: string, startDate: string, endDate: string, opts?: Opts): Promise<{ ok: true; count: number } | Unread>;
+export function siteName(siteUrl: string): string;
+export function inspect(token: string, siteUrl: string, inspectionUrl: string, opts?: Opts): Promise<{ ok: true; result: any } | Unread>;
+export function listSitemaps(token: string, siteUrl: string, opts?: Opts): Promise<{ ok: true; sitemaps: any[] } | Unread>;
+export function submitSitemap(token: string, siteUrl: string, sitemapUrl: string, opts?: Opts): Promise<{ ok: true } | Unread>;

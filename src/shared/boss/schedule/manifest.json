@@ -1437,6 +1437,10 @@
       "owner": "Danielle",
       "kind": "plumbing"
     },
+    "search-watch": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
     "property-gsc": {
       "owner": "Danielle",
       "kind": "reads-meaning",
@@ -6502,6 +6506,33 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "search-watch",
+      "name": "Search watch",
+      "what": "Every morning: has any site lost its Google views, and why.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 05:15"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-search-watch.yml",
+        "clock": "worker",
+        "event": "job-search-watch",
+        "crons": [
+          "CRON_TZ=America/Chicago 15 5 * * *"
+        ]
+      },
+      "output": {
+        "metric": "properties judged",
+        "floor": 1,
+        "runs": 1
       }
     },
     {

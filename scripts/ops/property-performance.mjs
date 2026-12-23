@@ -10,6 +10,10 @@
  * attached — a habit rather than a system. Weekly, compared against the previous week, is the
  * shortest window where a change means anything.
  *
+ * Views count here too, not only clicks (22 Dec 2026). A sudden or slow loss of views is caught
+ * daily by search-watch.mjs; this stays the weekly read of queries and pages. One reader for both:
+ * src/shared/boss/searchWatch/gsc.mjs.
+ *
  * ─── It reports MOVEMENT, not totals ────────────────────────────────────────
  *
  * A table of impressions is a dashboard: she reads it, feels something, and does nothing. What can
@@ -25,48 +29,23 @@
  * is the architecture rather than an inconvenience, and it is why this runs as her.
  */
 
-const SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+import { gscToken, listSites, query } from "../../src/shared/boss/searchWatch/gsc.mjs";
+
 const JSON_OUT = process.argv.includes("--json");
 const MIN_IMPRESSIONS = Number(process.env.GSC_MIN_IMPRESSIONS ?? 50);
 
-const b64 = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-async function accessToken(creds) {
-  const { createSign } = await import("node:crypto");
-  const now = Math.floor(Date.now() / 1000);
-  const h = b64(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  // As itself: Search Console properties are shared with the service account address directly,
-  // exactly like the spreadsheets. No impersonation, no domain-wide delegation.
-  const c = b64(JSON.stringify({
-    iss: creds.client_email, scope: SCOPE,
-    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
-  }));
-  const s = createSign("RSA-SHA256");
-  s.update(`${h}.${c}`);
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${h}.${c}.${b64(s.sign(creds.private_key))}`,
-    }),
-  });
-  if (!res.ok) throw new Error(`token exchange failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
-  return (await res.json()).access_token;
-}
-
 const day = (offset) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
 
-async function query(token, site, dimension, startDate, endDate) {
-  const res = await fetch(
-    `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`,
-    {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ startDate, endDate, dimensions: [dimension], rowLimit: 500 }),
-    },
-  );
-  if (!res.ok) return null;
-  return (await res.json()).rows ?? [];
+/** Rows for one dimension, or null when Google could not be read (never an empty week). */
+async function rowsBy(token, site, dimension, startDate, endDate) {
+  const r = await query(token, site, { startDate, endDate, dimensions: [dimension], rowLimit: 500 });
+  return r.ok ? r.rows : null;
+}
+
+/** Views (impressions) as Search Console totals them: by date, so rare searches are not left out. */
+async function totalViews(token, site, startDate, endDate) {
+  const rows = await rowsBy(token, site, "date", startDate, endDate);
+  return rows && rows.reduce((n, r) => n + r.impressions, 0);
 }
 
 /**
@@ -109,24 +88,19 @@ function compare(current, previous) {
 async function main() {
   const creds = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON ?? "null");
   if (!creds) { console.error("No service account in the environment."); process.exitCode = 1; return; }
-  const token = await accessToken(creds);
+  const auth = await gscToken(JSON.stringify(creds));
+  if (!auth.ok) throw new Error(auth.why);
+  const { token } = auth;
 
-  const sitesRes = await fetch("https://searchconsole.googleapis.com/webmasters/v3/sites", {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  if (!sitesRes.ok) {
+  const list = await listSites(token);
+  if (!list.ok) {
     throw new Error(
-      `Search Console refused (${sitesRes.status}). The service account must be added as a user on ` +
+      `Search Console refused (${list.why}). The service account must be added as a user on ` +
       `each property: Search Console → Settings → Users and permissions → Add user → ` +
       `${creds.client_email} (Full or Restricted).`,
     );
   }
-  const sites = ((await sitesRes.json()).siteEntry ?? []).map((s) => s.siteUrl);
-  if (sites.length === 0) {
-    console.log(`No properties are shared with ${creds.client_email}.`);
-    console.log("Add it in Search Console → Settings → Users and permissions on each property.");
-    return;
-  }
+  const { sites } = list;
 
   // This week ends 3 days ago because the data does; the week before it is the comparison.
   const thisWeek = [day(10), day(3)];
@@ -134,11 +108,13 @@ async function main() {
 
   const report = [];
   for (const site of sites) {
-    const [qNow, qPrev, pNow, pPrev] = await Promise.all([
-      query(token, site, "query", ...thisWeek),
-      query(token, site, "query", ...lastWeek),
-      query(token, site, "page", ...thisWeek),
-      query(token, site, "page", ...lastWeek),
+    const [qNow, qPrev, pNow, pPrev, views, viewsPrev] = await Promise.all([
+      rowsBy(token, site, "query", ...thisWeek),
+      rowsBy(token, site, "query", ...lastWeek),
+      rowsBy(token, site, "page", ...thisWeek),
+      rowsBy(token, site, "page", ...lastWeek),
+      totalViews(token, site, ...thisWeek),
+      totalViews(token, site, ...lastWeek),
     ]);
     if (qNow === null) continue;
 
@@ -149,6 +125,9 @@ async function main() {
       site,
       clicks: (qNow ?? []).reduce((n, r) => n + r.clicks, 0),
       clicks_prev: (qPrev ?? []).reduce((n, r) => n + r.clicks, 0),
+      // null is "not read", never zero. A site can lose its views while its few clicks hold.
+      views,
+      views_prev: viewsPrev,
       /*
        * THE THREE THINGS THAT HAVE DIFFERENT FIXES.
        * Rising = do more of it. Impressions up with no clicks = the title or snippet is wrong, not
@@ -170,7 +149,7 @@ async function main() {
     const delta = r.clicks - r.clicks_prev;
     const arrow = delta > 0 ? "↑" : delta < 0 ? "↓" : "→";
     console.log(`${r.site}`);
-    console.log(`  ${r.clicks} clicks ${arrow} ${delta >= 0 ? "+" : ""}${delta}`);
+    console.log(`  ${r.clicks} clicks ${arrow} ${delta >= 0 ? "+" : ""}${delta}; views ${r.views ?? "not read"} (week before ${r.views_prev ?? "not read"})`);
     for (const q of r.rising) console.log(`    rising    "${q.key}" +${q.clicks_delta} clicks`);
     for (const q of r.seen_not_clicked) console.log(`    seen only "${q.key}" +${q.impressions_delta} impressions, 0 clicks — title/snippet, not ranking`);
     for (const q of r.falling) console.log(`    falling   "${q.key}" ${q.clicks_delta} clicks`);

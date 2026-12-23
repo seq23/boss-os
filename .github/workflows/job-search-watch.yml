@@ -1,0 +1,33 @@
+name: job · Search watch · daily 05:15 CT
+
+# The daily check that no site of hers has lost its Google views (owner, 22 Dec 2026: "figure out how
+# to auotmatically find out and fix"). Not part of the weekly property check (job-properties.yml):
+# that one runs Wednesdays at 06:45, after the morning email, and a fall found a week late is the
+# thing this exists to stop.
+#
+# FIRED BY BOSS OS'S OWN CLOCK, NOT GITHUB'S. The Worker's five-minute cron reads this job's time from
+# its Schedule row (src/shared/boss/schedule/manifest.json, trigger.clock "worker") and sends the
+# repository_dispatch below. No `schedule:` here: one clock, never two.
+#
+# The job's memory is the state folder `search-watch` (seeded once in R2, see OPERATIONS.md).
+on:
+  repository_dispatch:
+    types: [job-search-watch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: job-search-watch
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/cloud-job.yml
+    secrets: inherit
+    with:
+      job: search-watch
+      timeout: 30
+      state: search-watch
+      command: node scripts/ops/search-watch.mjs --act

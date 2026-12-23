@@ -130,7 +130,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    opening sentence built from the same counts as the blocks → the missed-gate block → Decide (three cards, every other one
    named by number) → Still yours to answer (people first, five lines; invitations and failed payments are one line each and
    never "they've waited") → Moving without you (three, in words, never a command's output) → Systems (one line and up to three
-   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks →
+   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks → Your sites' Google views (only when something changed; see Search watch) →
    her own list → Valerie's list. "Drop for good" is only on what comes back until she acts: decisions, waiting items and
    catch-ups. Spirit, briefing headlines and growth while Noelle is off are on their screens; the ancestral hour stays. A
    marked TEST and an agent another system runs are never hers to answer. The older order: Decide → New deals since yesterday (one
@@ -403,6 +403,37 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    (no row carries it today: spryexecutiveos.com, the first, was dropped from Search Readiness entirely
    on 7 Nov 2026 and sits under `dropped` in sites.json). Whisper Almanac is a named gap until its
    site exists. Pinned by `tests/searchReadinessGroups.test.ts`.
+
+## Search watch: a site that loses its Google views
+
+Owner, 22 Dec 2026: "all the sites where the views went down u need to diagnose and fix and figure out how to
+auotmatically find out and fix"; "yes build alarm". The weekly check compared clicks only and missed falls in views.
+
+- **One job**, `search-watch` (`scripts/ops/search-watch.mjs`, `job-search-watch.yml`, 05:15 Central), reads every
+  Search Console property by day. One reader, `src/shared/boss/searchWatch/gsc.mjs`, shared with the weekly
+  search check. A property it could not read is "not read", never zero and never "fine". Each run compares
+  Google's list with the site registry, names every site it could not read or Google does not list, and stops by
+  name (`GSC_PARTLY_READ`) when more than a quarter are unread.
+- **The fall rule** is code (`searchWatch/rules.mjs`); a model decides none of it. Only a sharp fall (RED) is told the
+  same day and pauses publishing. A smaller one is told only if the site is still down a week later. Week-on-week and
+  slow falls, and pages leaving Google, are recorded only. One message a fall, one when it ends. The thresholds were
+  chosen on the same 17 weeks they were replayed on: **review them on 20 Feb 2027**.
+- **Rising very fast** is a quiet warning, never a pause: a week of 100 views a day or more, at least four times the
+  week four weeks before, on a site whose largest sitemap lists 150 pages or more. At most once in four weeks.
+- **It changes three things, on her own sites only, and no page.** (a) It sets a falling site's own
+  `search-loop.config.json` to `off`, with fixed words (no view numbers: that file is public), the date and the way back
+  written beside it. This stops the search-loop page engine only, not pages published any other way; views back gives `slow`, 14 days later the old mode. A mode set
+  by hand is never changed. (b) A technical cause on her own site with a repo opens one repair card in the repo repair
+  lane, inside that lane's limits. (c) A missing or stale sitemap is resubmitted. Removing, merging or hiding pages is
+  hers to decide.
+- **Who is told.** View numbers go only in her private email. Nothing is ever changed on a client's or friend's site:
+  she gets one line about it in that email, and it is never named in this repo. `wekeepyouspry.com` and
+  `virtualagency-os.com` are reported and never acted on.
+- **One step back**: `POST /api/search-watch/publishing` `{ "domain", "action": "undo", "date" }`, or the two edits
+  written in that site's config.
+
+Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
+`searchWatchEffects`.
 
 ## Brains: one document per business, read first
 

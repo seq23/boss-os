@@ -138,6 +138,9 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // Every morning 06:30 on her Mac (com.seq.night-shift-report, seq-bin night-shift report; 22 Dec 2026): what the overnight
   // plan shift finished with proof, what waits on her, what failed. Written only when a shift ran, so never "expected".
   { name: "night_shift", label: "Night shift", expect: null },
+  // Every day 05:15 Central (cloud, search-watch.mjs; 22 Dec 2026): a site that lost its Google views, why, and what was
+  // done. No lines on a quiet day, so it takes no room; missing means the watch did not run.
+  { name: "search_watch", label: "Your sites' Google views", expect: DAILY, catchUpWhy: "runs in the cloud (GitHub job search-watch, 05:15 Central); not a Mac script to re-run" },
 ].map((s) => Object.freeze(s)));
 export const MORNING_SECTIONS = Object.freeze(MORNING_SECTION_SPECS.map((s) => s.name));
 

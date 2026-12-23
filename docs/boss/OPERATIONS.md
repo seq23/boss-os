@@ -978,6 +978,10 @@ Owner-approved: a job that does not need her Mac runs on GitHub Actions, so a cl
 - **Simone's morning email (your-day)** moved 1 Nov 2026 (`job-your-day.yml`, 06:40 + a 07:50 safety
   tick, state `your-day,sent-mail-pending,held-mail`) after a cloud dry build matched the Mac's line for
   line (the only difference: the P&P feed's read time, a minute apart).
+- **Search watch** (`job-search-watch.yml`, state `search-watch`, 22 Dec 2026; rules in FEATURE_RULES). Seed
+  `job-state/dirs/search-watch.tgz` once, or the first run stops with `STATE_NOT_SEEDED`. Its first run pauses every
+  eligible site of her own that is already far down. `node scripts/ops/search-watch.mjs` without `--act` is a dry run: it
+  writes and sends nothing.
 - **Read a run's private log**: `npm run -s vault:run -- npx wrangler r2 object get boss-os-documents/job-state/logs/<job>/<stamp>.log --remote --pipe`.
 
 ## The Scorecard (1 Nov 2026)

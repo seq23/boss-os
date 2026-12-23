@@ -84,6 +84,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `mail/` (shared, worker), `notify.mjs`, `your-day.mjs`, `task-notices.mjs` → Emails to her
 - `life-review`, `rest-guard`, `hours-measure` → Her personal life
 - `searchReadiness/`, `searchLoop/`, `search-readiness-audit.mjs` → Search Readiness
+- `searchWatch/`, `search-watch.mjs` → Search watch: a site that loses its Google views
 - `brains/` (shared, worker, scripts), `cohesion-check.mjs` → Brains
 - `t2rGroups/`, `t2r-groups.mjs` → Time-2-Read groups & institutions
 - `emailMap/` or any file that sends → The Email Map · `socialMap/` or any file that posts → The Social Map

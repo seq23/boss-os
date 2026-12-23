@@ -2630,6 +2630,10 @@
     }
   ],
   "exempt": {
+    "search-watch": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "approvalprep-release": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
