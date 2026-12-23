@@ -49,13 +49,19 @@ describe("Step 1: NOT WORKING / COULDN'T CHECK / NOT CHECKED alarms pass on firs
 describe("Step 2: Simone's rewritten role description", () => {
   const persona = readFileSync(path.join(ROOT, "scripts/ops/simone/persona.md"), "utf8");
 
-  it("captures personal + Spry full scope, West Peek light by habit / full on word, and monthly catch-all supervision", () => {
+  it("captures personal + Spry full scope, West Peek light by habit / full on word, and daily supervision with a monthly quality check", () => {
     expect(persona).toMatch(/personal life and Spry Labs.*fully/i);
     expect(persona).toMatch(/West Peek.*light by habit/i);
     expect(persona).toMatch(/full(?:y)? whenever Sequoia asks by explicit word/i);
     expect(persona).toMatch(/Noelle’s boss/i);
     expect(persona).toMatch(/hand off busy work/i);
-    expect(persona).toMatch(/monthly or quarterly catch-all/i);
+    expect(persona).toMatch(/work owed got done is mine every day, for every job/i);
+    expect(persona).toMatch(/monthly spot-check[^.]*never whether it happened/i);
+    expect(persona).not.toMatch(/supervision is a monthly/i);
+    // A job that never reported work owed is not held for ever; the role names what the list says for it and for a wait.
+    expect(persona).toMatch(/RAN AGAIN, work owed not counted, never as fixed/);
+    expect(persona).toMatch(/STILL WAITING/);
+    expect(persona).not.toMatch(/stays on my list until it is proven/i);
     expect(persona).toMatch(/different model/i);
     expect(persona).toMatch(/KDP way/i);
     expect(persona).toMatch(/Search Console and Ahrefs/i);
