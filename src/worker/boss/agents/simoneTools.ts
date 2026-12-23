@@ -22,6 +22,7 @@ import { readJsonObject } from "../router/types";
 import { stopDeliverable } from "../today/deliverables";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
+import { DAILY_FACT_TOOLS, DAILY_HIDDEN_COLUMNS, DAILY_TOOLS } from "../../../shared/boss/simoneDaily.mjs";
 import { GmailSession } from "../outreach/gmail";
 import { brainEditsFromMail, oneBrain } from "../brains/store";
 import { saveNote } from "../growth/playbookNotes";
@@ -75,6 +76,23 @@ export const SIMONE_RECORD_READS = {
     try { return [JSON.parse(raw, (k, v) => (/^(decision|restart)Token$/.test(k) ? undefined : v))]; } catch { return [{ status: "not_read", note: "Scorecard state unreadable." }]; }
   }),
 } as const;
+
+/**
+ * A TASK'S STORED TITLE AND ERROR CAN BE ANOTHER PERSON'S WORDS (a mail's subject becomes a title, and travels on into
+ * a handoff). A daily run therefore never sees a stored title: a task that came from mail is "Mail task", a standing
+ * duty's task carries the duty's own name, anything else is "Task". Only a duty's task keeps its error text.
+ */
+async function dailyTaskFacts(db: D1Database, ids: string[]) {
+  const input = "CASE WHEN json_valid(t.input) THEN t.input END";
+  const { results } = await db.prepare(`SELECT t.id,
+      (json_extract(${input}, '$.mail_id') IS NOT NULL OR json_extract(${input}, '$.source') IS 'boss_inbound_mail') AS mail,
+      (SELECT d.name FROM standing_duties d WHERE d.id = json_extract(${input}, '$.duty_id')) AS duty
+    FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(ids)).all<{ id: string; mail: number; duty: string | null }>();
+  return new Map(results.map((r) => [r.id, {
+    title: r.mail ? "Mail task" : r.duty ?? "Task", keepsError: !r.mail && r.duty !== null,
+  }]));
+}
 
 /**
  * WHAT A SPOKEN ASK MAY LEAD TO (22 Dec 2026). A phone on a desk, a car speaker or a copied Siri key can say anything,
@@ -175,7 +193,8 @@ type OperatingRow = { state: string; coverage: string };
 const tally = (rows: OperatingRow[], key: keyof OperatingRow) =>
   rows.reduce<Record<string, number>>((counts, row) => ({ ...counts, [row[key]]: (counts[row[key]] ?? 0) + 1 }), {});
 
-export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown }, now = Date.now()) {
+export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown },
+  now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
   const activeRun = SIMONE_LIVE_RUN;
   const lease = [request.id, SIMONE, request.lease] as const;
@@ -189,8 +208,16 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       AND json_extract(input, '$.simone_tool_steps') >= ?`).bind(...lease, SIMONE_TOOL_STEPS).first();
     return { ok: false, code: exhausted ? "SIMONE_STEP_CAP" : "STALE_SIMONE_RUN" } as const;
   }
-  const spoken = (JSON.parse(active.input) as SimoneMessage).source === "voice";
+  const source = (JSON.parse(active.input) as SimoneMessage).source;
+  const spoken = source === "voice";
   if (spoken && !VOICE_TOOLS.has(request.tool)) return { ok: false, code: "VOICE_ASK_CANNOT_DO_THIS" } as const;
+  // THE SCHEDULED DAILY PASS (22 Dec 2026): only the tools on its own list, and a tool that returns other people's
+  // words only for a runner that says it seals them into facts, so an older Mac checkout gets nothing to read.
+  const daily = source === "simone_daily";
+  if (daily && !DAILY_TOOLS.has(request.tool)) return { ok: false, code: "DAILY_RUN_CANNOT_DO_THIS" } as const;
+  if (daily && DAILY_FACT_TOOLS.includes(request.tool) && request.sealed !== true) {
+    return { ok: false, code: "MAIL_READER_REQUIRED" } as const;
+  }
   switch (request.tool) {
     case "github":
     case "browse":
@@ -217,7 +244,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     case "google_accounts":
       return { ok: true, rows: (await simoneAccounts(env, now)).filter(({ enabled }) => enabled) } as const;
     case "gmail": case "calendar": case "drive": case "docs": case "sheets":
-      return { ...await simoneWorkspace(env, request.tool, request.task, now) };
+      return { ...await simoneWorkspace(env, request.tool, request.task, now, daily) };
   }
   // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): run, pause, stop, a redirect note and caps that
   // only lower Noelle's limits (noelleControl.mjs). Nothing here touches Noelle's walls; those change only by the owner's PR.
@@ -369,6 +396,16 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (Object.hasOwn(SIMONE_RECORD_READS, request.tool)) {
     const read = SIMONE_RECORD_READS[request.tool as keyof typeof SIMONE_RECORD_READS];
     const rows = typeof read === "string" ? (await env.DB.prepare(read).all()).results : await read(env.DB);
+    if (daily && request.tool === "team") {
+      const listed = rows as { id: string }[];
+      const facts = await dailyTaskFacts(env.DB, listed.map(({ id }) => id));
+      return { ok: true, rows: listed.map((row) => ({ ...row, title: facts.get(row.id)?.title ?? "Task" })) } as const;
+    }
+    const hidden = daily ? DAILY_HIDDEN_COLUMNS[request.tool] : undefined;
+    if (hidden) {
+      return { ok: true, rows: (rows as Record<string, unknown>[])
+        .map((row) => ({ ...row, ...Object.fromEntries(hidden.map((column) => [column, null])) })) } as const;
+    }
     return { ok: true, rows } as const;
   }
   if (request.tool === "team_task") {
@@ -391,8 +428,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const { results: events } = await env.DB.prepare(`SELECT ts, event FROM task_events
       WHERE task_id = ? ORDER BY ts DESC, id DESC LIMIT 10`).bind(request.task).all();
     if (containsCredential(JSON.stringify({ task, events }), env)) return { ok: false, code: "SECRET_OUTPUT" } as const;
+    const fact = daily ? (await dailyTaskFacts(env.DB, [request.task])).get(request.task) : undefined;
+    const hide = daily && !fact?.keepsError;
     return { ok: true, receipt: request.task, task: {
-      ...task, error: task.error?.slice(0, 600) ?? null, repo_failure: task.repo_failure?.slice(0, 600) ?? null,
+      ...task, ...(daily ? { title: fact?.title ?? "Task" } : {}),
+      error: hide ? null : task.error?.slice(0, 600) ?? null,
+      repo_failure: hide ? null : task.repo_failure?.slice(0, 600) ?? null,
     }, events } as const;
   }
   if (request.tool === "calendar_free_busy") {
@@ -458,8 +499,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     }
     if (!await simoneAccountGate(env, calendar.toLowerCase(), "calendar", now)) return { ok: false, code: "GOOGLE_ACCOUNT_OFF" } as const;
     try {
-      const read = request.tool === "calendar_agenda" ? calendarAgenda : clashes;
-      const result = await read(env, calendar.toLowerCase(), start, end);
+      const result = request.tool === "calendar_agenda"
+        ? await calendarAgenda(env, calendar.toLowerCase(), start, end, true, daily)
+        : await clashes(env, calendar.toLowerCase(), start, end, daily);
       if (!result.ok) return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
       if (containsCredential(JSON.stringify(result), env)) return { ok: false, code: "SECRET_OUTPUT" } as const;
       return { ...result, receipt: request.tool } as const;
