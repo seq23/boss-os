@@ -519,7 +519,7 @@
     "Creator studio emails to you are cancelled, including P&P Studio. Sign-in codes still come."
   ],
   "about": "Every scheduled job across her systems, in Central time: Boss OS duties, the Mac's launchd jobs, GitHub Actions and Cloudflare crons in her repos, and West Peek OS's jobs. Client repos are never listed (clientRepoProblems). The Schedule page renders this and nothing else; tests/schedule.test.ts and npm run schedule:check hold it to the real triggers.",
-  "updated": "2026-11-22",
+  "updated": "2026-12-23",
   "businesses": [
     {
       "key": "brokerage",
@@ -1764,6 +1764,18 @@
         "evidence": "How We Know per-comment read receipt"
       }
     },
+    "yt-comparison-youtube": {
+      "owner": "Monique",
+      "kind": "plumbing"
+    },
+    "topbarz-backup-songs": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "schedule-check": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
     "switch-read": {
       "owner": "Kendra",
       "kind": "plumbing",
@@ -1771,14 +1783,6 @@
     },
     "switch-report": {
       "owner": "Kendra",
-      "kind": "plumbing"
-    },
-    "topbarz-backup-songs": {
-      "owner": "Kendra",
-      "kind": "plumbing"
-    },
-    "yt-comparison-youtube": {
-      "owner": "Monique",
       "kind": "plumbing"
     }
   },
@@ -2171,9 +2175,9 @@
     },
     {
       "id": "approvalprep-pinterest-refill",
-      "kind": "social",
       "name": "Pinterest Refill",
       "what": "Pinterest posts and numbers.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
@@ -2193,7 +2197,8 @@
         "metric": "pins queued",
         "floor": 1,
         "runs": 3
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "approvalprep-post-deploy-live-check",
@@ -3800,9 +3805,9 @@
     },
     {
       "id": "dream-wedding-builder-pinterest-drip",
-      "kind": "social",
       "name": "Pinterest drip",
       "what": "Pinterest posts and numbers.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
@@ -3821,7 +3826,8 @@
       "output": {
         "floor": 0,
         "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "dream-wedding-builder-search-intelligence",
@@ -8778,10 +8784,9 @@
     },
     {
       "id": "heygetonmylevel-search-loop",
-      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on learn.levels.time-2-read.com.",
-      "paused": "Time-2-Read (heygetonmylevel included) is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
+      "paused": "Time-2-Read (heygetonmylevel included) is parked for growth (her words 11 Dec 2026). GitHub still published pages 19-22 Dec; switched off on GitHub 23 Dec on her word.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "github",
@@ -8800,7 +8805,8 @@
       "output": {
         "floor": 0,
         "reason": "Publishes only searches that pass its quality gate; the weekly search-loop-week report and Search Readiness f7-f10 judge what it made."
-      }
+      },
+      "kind": "search"
     },
     {
       "id": "approvalprep-email-nurture",
@@ -9230,10 +9236,8 @@
     },
     {
       "id": "heygetonmylevel-entity-backlink-watch",
-      "kind": "search",
       "name": "Entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
-      "paused": "Time-2-Read (heygetonmylevel included) is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "github",
@@ -9252,7 +9256,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "search"
     },
     {
       "id": "heygetonmylevel-post-deploy-live-check",
@@ -9281,12 +9286,10 @@
     },
     {
       "id": "heygetonmylevel-search-console-daily",
-      "kind": "search",
       "name": "Search Console daily",
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
-      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 01:55"
@@ -9303,16 +9306,15 @@
       "output": {
         "floor": 0,
         "reason": "A reader: what it finds feeds another job, which carries the floor."
-      }
+      },
+      "kind": "search"
     },
     {
       "id": "heygetonmylevel-weekly-outcome-report",
-      "kind": "research",
       "name": "Weekly outcome report",
       "what": "Measures the week and keeps one self-closing issue for anything that dropped (no email of its own).",
       "business": "time-2-read",
       "brand": "Time-2-Read",
-      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 06:40",
@@ -9332,7 +9334,8 @@
         "metric": "weekly summaries written",
         "floor": 1,
         "runs": 2
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "dailystory-guides-deploy",
@@ -9439,9 +9442,9 @@
     },
     {
       "id": "dream-wedding-builder-brand-social-posts",
-      "kind": "social",
       "name": "Brand social posts",
       "what": "Mondays, with a Wednesday second look: draws the week's Instagram and TikTok posts (2 carousels + 1 planner video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
@@ -9462,7 +9465,8 @@
       "output": {
         "floor": 0,
         "reason": "Switched off prints OUTPUT ... OFF; on, it queues up to 3 posts per channel or makes a named stop."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "dream-wedding-builder-brand-social-metrics",
@@ -9491,9 +9495,9 @@
     },
     {
       "id": "approvalprep-brand-social-posts",
-      "kind": "social",
       "name": "Brand social posts",
       "what": "Mondays, with a Wednesday second look: draws the week's Instagram posts (2 carousels + 1 Letter Studio video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
@@ -9514,7 +9518,8 @@
       "output": {
         "floor": 0,
         "reason": "Switched off prints OUTPUT ... OFF; on, it queues up to 3 posts or makes a named stop."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "approvalprep-brand-social-metrics",
@@ -9543,9 +9548,9 @@
     },
     {
       "id": "approvalprep-threads-posts",
-      "kind": "social",
       "name": "Threads posts",
       "what": "Daily: keeps the next 7 evenings filled on Threads @approvalprep, one post at 19:30 CT through ApprovalPrep's own Buffer, from data/threads/posts.json; recycles evergreen posts once the bank is spent, so it never stops.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
@@ -9564,7 +9569,8 @@
       "output": {
         "floor": 0,
         "reason": "Queues 0 when the next 7 evenings are already filled; it prints OUTPUT: queued N, scheduled ahead M, and 0 queued with fewer than 7 ahead and no named note is the named stop THREADS_NOTHING_QUEUED."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "approvalprep-linkedin-posts",
@@ -9619,9 +9625,9 @@
     },
     {
       "id": "peace-be-still-threads-posts",
-      "kind": "social",
       "name": "Threads posts",
       "what": "Daily: keeps the next 4 evenings filled on Threads @peacebestillapp, one post at 21:30 CT through Peace Be Still's own Buffer, from data/threads/posts.json; recycles evergreen posts once the bank is spent, so it never stops.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "github",
@@ -9640,13 +9646,14 @@
       "output": {
         "floor": 0,
         "reason": "Queues 0 when the next 4 evenings are already filled; it prints OUTPUT: queued N, scheduled ahead M, and 0 queued with fewer than 4 ahead and no named note is the named stop THREADS_NOTHING_QUEUED."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "peace-be-still-instagram-posts",
-      "kind": "social",
       "name": "Instagram + Facebook posts",
       "what": "Daily: keeps the next 3 picture posts (Sun, Tue and Thu at 20:00 CT) queued on Instagram @peacebestillapp and the Facebook Page, the same pictures and caption, through Peace Be Still's own Buffer, from data/instagram/posts.json; writes data/social/metrics.json for the scorecard row pbs-social.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "github",
@@ -9665,7 +9672,8 @@
       "output": {
         "floor": 0,
         "reason": "Queues 0 when the next 3 slots are already queued on each channel; it prints OUTPUT: queued N (instagram I, facebook F), scheduled ahead M, and 0 queued with too few ahead and no named note is the named stop IG_NOTHING_QUEUED."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "how-we-know-loop-money-author",
@@ -10255,7 +10263,6 @@
     },
     {
       "id": "302-studios-demo-reset",
-      "kind": "research",
       "name": "Demo reset",
       "what": "Puts the demo studio back to its starting state each night.",
       "business": "spry",
@@ -10276,11 +10283,11 @@
       "output": {
         "floor": 0,
         "reason": "Upkeep of the demo: it either runs or goes red."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-golden-set",
-      "kind": "research",
       "name": "Golden set",
       "what": "Runs the full browser tests.",
       "business": "spry",
@@ -10301,11 +10308,11 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-journeys",
-      "kind": "research",
       "name": "Customer journeys",
       "what": "Walks the site in a real browser to find dead ends.",
       "business": "spry",
@@ -10326,11 +10333,11 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-parity",
-      "kind": "research",
       "name": "Parity",
       "what": "Runs the full browser tests.",
       "business": "spry",
@@ -10351,11 +10358,11 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-selftest-longvideo",
-      "kind": "research",
       "name": "Long video self test",
       "what": "Checks that long video editing still works.",
       "business": "spry",
@@ -10376,11 +10383,11 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "creator-studios-selftest-longvideo",
-      "kind": "research",
       "name": "Long video self test",
       "what": "Checks that long video editing still works.",
       "business": "spry",
@@ -10401,11 +10408,11 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "wkys-alex-live-check",
-      "kind": "always",
       "name": "Alex live check",
       "what": "Checks every six hours that the live site still answers.",
       "business": "spry",
@@ -10426,11 +10433,11 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "always"
     },
     {
       "id": "wkys-directory-monthly-check",
-      "kind": "research",
       "name": "Directory monthly check",
       "what": "Checks the tool directory once a month.",
       "business": "spry",
@@ -10451,7 +10458,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-job-brand-finder",
@@ -11223,7 +11231,6 @@
     },
     {
       "id": "302-studios-wrangler-jsonc",
-      "kind": "research",
       "name": "302 Studios timers",
       "what": "The studio's own timers.",
       "business": "spry",
@@ -11248,11 +11255,11 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-site-wrangler-jsonc",
-      "kind": "research",
       "name": "302 Studios site timers",
       "what": "The selling site's own timers.",
       "business": "spry",
@@ -11273,11 +11280,11 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "yt-comparison-youtube",
-      "kind": "social",
       "name": "Localgirl23 YouTube",
       "what": "Posts the day's comparison video to the localgirl23 YouTube channel.",
       "business": "personal",
@@ -11297,11 +11304,11 @@
         "floor": 0,
         "reason": "Its own log records each upload; the channel is judged on its Scorecard."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "LIGHT",
+      "kind": "social"
     },
     {
       "id": "topbarz-backup-songs",
-      "kind": "always",
       "name": "Top Barz song backup",
       "what": "Copies the Top Barz songs and line to a private Drive folder each night, 13 to 31 Dec 2026.",
       "business": "personal",
@@ -11321,7 +11328,36 @@
         "floor": 0,
         "reason": "A backup: its own log records each night's copy."
       },
-      "macWindow": "HEAVY"
+      "macWindow": "HEAVY",
+      "kind": "always"
+    },
+    {
+      "id": "schedule-check",
+      "name": "Schedule matches what runs",
+      "what": "Checks the Schedule page against GitHub: every job switched on or off as shown, at the time shown.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "github",
+      "slots": [
+        "daily 04:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-schedule-check.yml",
+        "clock": "worker",
+        "event": "job-schedule-check",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 4 * * *"
+        ]
+      },
+      "output": {
+        "metric": "scheduled files checked",
+        "floor": 1,
+        "runs": 1,
+        "reason": "Zero files read is NAMED STOP [NOTHING_CHECKED], and a repo GitHub will not answer for is a problem: both are red runs."
+      }
     }
   ]
 }

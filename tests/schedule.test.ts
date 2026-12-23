@@ -7,7 +7,7 @@
  * on her Mac against the live duties, the plists launchd holds, and every repo's default branch.
  * Each rule is also proven negatively: break the manifest, watch it fail.
  */
-import { categoriesFromMap } from "../src/shared/boss/repos/categories.mjs";
+import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
 import { clockRows } from "../src/shared/boss/schedule/clock.mjs";
 import { isContainerEvent, runnerRowProblems } from "../src/shared/boss/schedule/runner.mjs";
 import { execFileSync } from "node:child_process";
@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   canonical, chicagoOffset, cronEvents, cronProblems, displayWindow, dutyProblems, dutySlots, gatedCrons, isDeployedWrangler, activeCrons,
   installerJobs, launchdProblems, plistEvents, unloadedLabels, readSchedule, scheduleCategoryProblems, shapeProblems, weekProblems, wranglerCrons, workflowCrons, workflowEntry, workflowDispatchTypes,
+  disabledWorkflows, pausedProblems, repoCronFilesApi, repoProblems, unseenRepoProblems,
 } from "../scripts/ops/lib/schedule.mjs";
 import { composeSpryWeekly, hostAllowed, loopSection, SPRY_WEEKLY } from "../src/shared/boss/spryWeekly/compose.mjs";
 import { firedBy, jobTitle } from "../src/client/boss/pages/Schedule";
@@ -69,22 +70,22 @@ describe("the Schedule manifest", () => {
     ]);
   });
 
-  it("every repo a row names must sit in one of her repo categories; an unreadable map stops by name", () => {
-    const map = (rows: [string, string][]) => categoriesFromMap({ rows: rows.map(([repo, category]) => ({ repo, category })) });
-    const full: [string, string][] = [["alpha-repo", "mine"], ["friend-repo", "friends"], ["boss-os", "system"]];
-    const cats = map(full);
+  it("every repo a row names must sit in one of her repo categories; unreadable categories stop by name", () => {
+    const cats = parseRepoCategories("## Repo categories\n**Mine**\n- A: alpha-repo, beta-repo (note)\n**Friends & clients**\n- F: friend-repo\n**The system**\n- seq-bin, boss-os\n## Next\n");
     const rows = { rows: [{ trigger: { repo: "alpha-repo" } }, { trigger: { repo: "friend-repo" } }, { trigger: { repo: "boss-os" } }] };
     expect(scheduleCategoryProblems(rows, [], cats)).toEqual([]);
     expect(scheduleCategoryProblems({ rows: [...rows.rows, { trigger: { repo: "stray-repo" } }] }, [], cats).join(" ")).toMatch(/stray-repo/);
     expect(scheduleCategoryProblems(rows, ["any-scanned-repo"], cats)).toEqual([]); // scans are not judged, rows are
-    // A parked or retired repo is never swept as hers: it is shown with the friends and is off limits.
-    const off = map([...full, ["sleepy-repo", "parked"], ["old-repo", "retired"]]) as any;
-    expect(off.parked).toEqual(["sleepy-repo", "old-repo"]);
-    expect(off.friends).toEqual(["friend-repo", "sleepy-repo", "old-repo"]);
-    expect(off.mine).toEqual(["alpha-repo"]);
-    // Rule 0: no rows, or a category with nothing in it, is a problem, never a quiet empty list.
-    expect(scheduleCategoryProblems(rows, [], categoriesFromMap({ rows: [] }))[0]).toMatch(/NAMED STOP \[NO_REPO_CATEGORIES\]/);
-    expect(scheduleCategoryProblems(rows, [], map(full.slice(0, 2)))[0]).toMatch(/NAMED STOP \[NO_REPO_CATEGORIES\]/);
+    // A client line whose note runs past its parentheses into prose still names its repo (1 Nov 2026).
+    const messy = parseRepoCategories("## Repo categories\n**Mine**\n- A: alpha-repo\n**Friends & clients**\n- Clients: client-repo (site **x.org** — note). **Client's Place: x.org is the main site (owner, 1 Nov: \"ok\"); more** (note), other-client\n**The system**\n- boss-os\n");
+    expect((messy as any).friends).toEqual(["client-repo", "other-client"]);
+    // 8 Nov 2026: a repo named only inside a note, and a heading that carries its own list, were both
+    // read as "in no category" (dianne-place-recovery-services swept as hers; creator-network flagged).
+    const live = parseRepoCategories("## Repo categories\n**Mine**\n- A: alpha-repo\n**Friends & clients**\n- Friends: pal-repo (Pal), Pal's Place / Other Name (one business; repo noted-repo)\n**Support systems** (not businesses; serve both): KDP, alpha-repo, standby-repo (on standby)\n**The system**\n- boss-os\n");
+    expect([...(live as any).friends].sort()).toEqual(["noted-repo", "pal-repo"]);
+    expect((live as any).system).toEqual(["KDP", "alpha-repo", "standby-repo", "boss-os"]);
+    expect(scheduleCategoryProblems({ rows: [{ trigger: { repo: "standby-repo" } }, { trigger: { repo: "noted-repo" } }] }, [], live)).toEqual([]);
+    expect(scheduleCategoryProblems(rows, [], parseRepoCategories("# no section"))[0]).toMatch(/NAMED STOP \[NO_REPO_CATEGORIES\]/);
   });
 
   it("every launchd job the installer writes has a row, at the Central time the installer writes", () => {
@@ -283,7 +284,7 @@ describe("the Schedule page", () => {
 
   it("the approved plan is committed and points at the page", () => {
     const doc = readFileSync(path.join(ROOT, m.approved.doc), "utf8");
-    expect(doc).toContain("☰ More → On and off");
+    expect(doc).toContain("☰ More → Schedule");
     expect(doc).toContain(m.approved.artifact);
     // No per-line wording pin (8 Nov 2026): the doc is the plan as approved and is "not edited when a time
     // moves (the page is)", so a pin on its words made a real move (How We Know's food nights, 2 Nov)
@@ -440,5 +441,73 @@ describe("schedule-check sees a launchd job that is installed and not loaded (23
     expect(unloadedLabels(m, jobs, list + "-\t0\tcom.seq.boss-ai-visibility\n", disabled)).toEqual([]);
     expect(unloadedLabels(m, jobs, null, disabled).map((u: any) => u.state)).toEqual(["unknown", "unknown", "unknown"]);
     expect(unloadedLabels(m, jobs, "", "")).toHaveLength(3);
+  });
+});
+
+describe("the check against GitHub can fail, and never calls an unread job on or off (23 Dec 2026)", () => {
+  const WF = ".github/workflows/post.yml";
+  const row = (over = {}) => ({ id: "site-post", slots: ["daily 09:00"], trigger: { repo: "site", file: WF }, ...over });
+  const b64 = (s: string) => ({ content: Buffer.from(s).toString("base64") });
+  const timed = 'on:\n  schedule:\n    - cron: "0 15 * * *"\n';
+  /** A pretend GitHub: one switched-on timed workflow, one switched-off one, one wrangler cron. */
+  const hub = (over: Record<string, unknown> = {}) => (p: string): any => {
+    const answers: Record<string, unknown> = {
+      "repos/o/site/actions/workflows?per_page=100": { workflows: [{ path: WF, state: "active" }, { path: ".github/workflows/off.yml", state: "disabled_manually" }] },
+      "repos/o/site/git/trees/HEAD?recursive=1": { tree: [WF, ".github/workflows/off.yml", "wrangler.toml", "README.md"].map((path) => ({ type: "blob", path })) },
+      [`repos/o/site/contents/${WF}`]: b64(timed),
+      "repos/o/site/contents/wrangler.toml": b64('name = "site-worker"\n[triggers]\ncrons = ["30 7 * * *"]\n'),
+      ...over,
+    };
+    if (!(p in answers) || answers[p] instanceof Error) throw answers[p] ?? new Error(`404 ${p}`);
+    return answers[p];
+  };
+
+  it("reads workflows and wrangler crons, leaving switched-off workflows out", () => {
+    const files = repoCronFilesApi("o", "site", { api: hub() });
+    expect(files.map((f: any) => f.file)).toEqual([WF, "wrangler.toml"]);
+  });
+
+  it("throws, never returns a short list, when GitHub does not give the whole truth", () => {
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ "repos/o/site/actions/workflows?per_page=100": new Error("502") }) })).toThrow(/switched off/);
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ "repos/o/site/git/trees/HEAD?recursive=1": { truncated: true, tree: [] } }) })).toThrow(/every file/);
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ [`repos/o/site/contents/${WF}`]: {} }) })).toThrow(/no content/);
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ [`repos/o/site/contents/${WF}`]: new Error("403") }) })).toThrow(/403/);
+    expect(disabledWorkflows("o", "site", { api: () => ({ message: "Not Found" }) })).toBeNull();
+  });
+
+  it("says could not check for a repo GitHub would not answer for, and counts no file", () => {
+    const m = { rows: [row()] };
+    const filesOf = () => { throw new Error("rate limited"); };
+    const silent = repoProblems(m, ["site"], { disabledOf: () => null, filesOf, offset: -6 });
+    const unread = repoProblems(m, ["site"], { disabledOf: () => new Set(), filesOf, offset: -6 });
+    // Even when the files themselves can be read, an unknown on/off list means nothing is judged or counted.
+    const half = repoProblems(m, ["site"], { disabledOf: () => null, filesOf: () => [{ file: WF, crons: ["0 15 * * *"], dispatch: [] }], offset: -6 });
+    for (const got of [silent, unread, half]) {
+      expect(got.files).toBe(0);
+      expect(got.problems).toHaveLength(1);
+      expect(got.problems[0]).toMatch(/^site: could not check/);
+    }
+  });
+
+  it("flags a paused row only when the workflow still runs, and an unpaused row that is switched off", () => {
+    const m = { rows: [row({ paused: "off for now" })] };
+    const stillTimed = [{ file: WF, crons: ["0 15 * * *"] }];
+    expect(pausedProblems(m, "site", new Set(), stillTimed)).toHaveLength(1);
+    expect(pausedProblems(m, "site", new Set(), [{ file: WF, crons: [] }])).toEqual([]);
+    expect(pausedProblems(m, "site", new Set(), [])).toEqual([]);
+    expect(pausedProblems(m, "site", new Set())).toHaveLength(1);
+    expect(pausedProblems({ rows: [row({ paused: "off", trigger: { repo: "site", file: WF, clock: "worker" } })] }, "site", new Set(), [])).toHaveLength(1);
+    expect(pausedProblems({ rows: [row()] }, "site", new Set([WF]), [])[0]).toMatch(/switched off on GitHub/);
+  });
+
+  it("notes a private repo it cannot see from GitHub, and fails a public one that is gone", async () => {
+    const m = { rows: [row(), row({ id: "gone-post", trigger: { repo: "gone", file: WF } })] };
+    const priv = await unseenRepoProblems(m, ["gone"], { onGithub: true, isPublic: async () => false });
+    expect(priv.problems).toEqual([]);
+    expect(priv.notes[0]).toMatch(/^NOT CHECKED site: /);
+    const pub = await unseenRepoProblems(m, ["gone"], { onGithub: true, isPublic: async () => true });
+    expect(pub.problems).toEqual(["site-post: repo site is not one of hers any more (archived, renamed or a client's)"]);
+    const mac = await unseenRepoProblems(m, ["gone"], { isPublic: async () => false });
+    expect(mac.problems).toHaveLength(1);
   });
 });

@@ -106,7 +106,7 @@ describe("the Social Map covers every account and posting job", () => {
     expect(classifyProbe(404)).toBe("dead");
     expect(classifyProbe(200, "<title>User not found</title>")).toBe("dead");
     expect(classifyProbe(200, "<html>a profile</html>")).toBe("ok");
-    const one = { ...clone(), rows: [m.rows.find((r) => r.id === "ap-pinterest")!] };
+    const one = { ...clone(), rows: [{ ...m.rows.find((r) => r.id === "ap-pinterest")!, status: "live_auto" }] };
     const r404 = await checkUrls(one, { fetchImpl: (async () => new Response("", { status: 404 })) as typeof fetch });
     expect(r404.problems[0]).toMatch(/ap-pinterest: .* answers 404 as gone, but the map says live_auto/);
     const r403 = await checkUrls(one, { fetchImpl: (async () => new Response("", { status: 403 })) as typeof fetch });
@@ -116,7 +116,7 @@ describe("the Social Map covers every account and posting job", () => {
   it("a live_auto row whose feed went stale or whose workflow failed is caught", async () => {
     const now = Date.parse("2026-11-08T12:00:00Z");
     expect(newestPubDate("<pubDate>Wed, 04 Nov 2026 11:00:00 GMT</pubDate><pubDate>Sun, 08 Nov 2026 11:00:00 GMT</pubDate>")).toBe(Date.parse("2026-11-08T11:00:00Z"));
-    const one = { ...clone(), rows: [m.rows.find((r) => r.id === "dw-pinterest")!] };
+    const one = { ...clone(), rows: [{ ...m.rows.find((r) => r.id === "dw-pinterest")!, status: "live_auto" }] };
     const stale = (async () => new Response("<rss><pubDate>Sun, 01 Nov 2026 11:00:00 GMT</pubDate></rss>", { status: 200 })) as typeof fetch;
     const fresh = (async () => new Response("<rss><pubDate>Sun, 08 Nov 2026 11:00:00 GMT</pubDate></rss>", { status: 200 })) as typeof fetch;
     const ok = () => ({ conclusion: "success", status: "completed", createdAt: "2026-11-08T07:20:00Z" });

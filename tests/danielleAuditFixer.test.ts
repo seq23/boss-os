@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { fakeRun } from "./fixtures/settlePrs";
 // @ts-expect-error — plain .mjs with no types; the functions under test are the ones the runner calls.
 import { runVerdict, settlePrs, matchInFlight } from "../scripts/ops/site-audit-lib.mjs";
-import { categoriesFromMap, isParkedRepo } from "../src/shared/boss/repos/categories.mjs";
+import { parseRepoCategories, isParkedRepo } from "../src/shared/boss/repos/categories.mjs";
 import { mayAutoFix, NO_AUTO_FIX_REPOS } from "../src/shared/boss/siteAudit/repoPolicy.mjs";
 
 const ROOT = join(__dirname, "..");
@@ -319,8 +319,8 @@ describe("a fix is read from the PR's own repo", () => {
     expect(land.env.CLOUDFLARE_API_TOKEN).toBeUndefined();
   });
 
-  it("a parked repo (the Repos map) is never read or called ready", () => {
-    const cats = categoriesFromMap({ rows: Object.entries({ mine: ["alpha"], friends: ["pal"], parked: ["sleepy-site", "other-sleepy"], system: ["boss-os"] }).flatMap(([category, repos]) => repos.map((repo) => ({ repo, category }))) });
+  it("a parked repo (the brain's Repo categories) is never read or called ready", () => {
+    const cats = parseRepoCategories("## Repo categories\n**Mine**\n- A: alpha\n**Friends & clients**\n- F: pal\n- Parked indefinitely (her ruling): sleepy-site, other-sleepy\n**The system**\n- boss-os\n");
     expect(isParkedRepo("seq23/sleepy-site", cats)).toBe(true);
     expect(isParkedRepo("pal", cats)).toBe(false);
     const t = fakeRun();
