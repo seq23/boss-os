@@ -4,7 +4,7 @@
  *
  * On 25 Oct 2026 the run ended "fixed=0 left=316" and exited 0: a network outage had stopped every
  * pass, and nothing told anyone. scripts/ops/search-readiness-fix.sh names every stop
- * with workable briefs left. Self-resuming waits become Open Loops notes;
+ * with workable briefs left. Waits that the next nightly run retries become Open Loops notes;
  * other stops open the existing repair path:
  * a "failed_task" repair on Danielle's desk (emp_repo), which she builds and lands herself
  * (repairs never wait on the owner), and which reaches the owner only through Danielle's own
@@ -28,8 +28,8 @@ export function waitingNote(code, sentence, cleared = false) {
     title: "Search Readiness is waiting to resume",
     finish_line: "the Search Readiness fix queue reaches zero",
     next_step: code === "AI_USAGE_EXHAUSTED"
-      ? "Wait for the AI usage reset; the scheduled resume runs the queue again."
-      : "Wait for the network to return; the scheduled resume runs the queue again.",
+      ? "Wait for the AI usage reset; the next 22:15 Central run tries the queue again."
+      : "Wait for the network to return; the next 22:15 Central run tries the queue again.",
     ...(cleared ? { cleared: true } : {}),
   };
 }

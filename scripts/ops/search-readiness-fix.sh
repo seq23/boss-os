@@ -46,12 +46,13 @@ write_status() {
       if (next.line) console.log(next.line);
     });' "$STATUS" "$@"
 }
-# THE RUN RESUMES BY ITSELF (25 Oct 2026). A network outage stopped every pass at 18:20 that day, the
-# run ended "fixed=0 left=316" with exit 0, and nothing restarted it until a person did at 20:10.
+# AN UNFINISHED RUN IS NEVER RECORDED AS DONE (25 Oct 2026, 23 Dec 2026). A network outage once ended a
+# run "fixed=0 left=316" with exit 0, and nothing restarted it until a person did.
 # MARK says "a run is unfinished" from the moment one starts until it reaches its end; RUN_LOCK is
-# held by the live one (lib/flock.sh: the kernel lets go when the run dies, so there is no stale lock). com.seq.boss-sr-resume (install-agent-launchd.sh) is a launchd KeepAlive on
-# MARK's path: while MARK exists launchd runs `--resume-if-unfinished` at most every 15 minutes, which
-# resumes a run nobody holds and never starts a second beside a live one.
+# held by the live one (lib/flock.sh: the kernel lets go when the run dies, so there is no stale lock).
+# The 15-minute resume job (com.seq.boss-sr-resume) is switched off by her ruling of 14 Dec 2026. What
+# tries again is the nightly 22:15 Central tick: a run waiting on AI usage or the network ends
+# NAMED WAIT (75), so the duty stays due.
 MARK="$STATE_DIR/run-unfinished.json"
 RUN_LOCK="$STATE_DIR/run.lock.flock"   # the old directory lock was run.lock (lib/flock.sh honours it while it lives)
 mkdir -p "$LOG_DIR" "$STATE_DIR"
@@ -178,7 +179,7 @@ report_stop() {
   if npm run --silent vault:run -- node scripts/ops/sr-run-stopped.mjs "$code" "$sentence" >> "$LOG" 2>&1; then
     REPORTED="$receipt"
     case "$code" in
-      AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE) say "  NOTE: $code — scheduled resume is armed";;
+      AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE) say "  NOTE: $code — an Open Loops row; the next 22:15 run tries again";;
       SR_AWAITING_HOST_PUBLISH) say "  NOTE: $code — an Open Loops row for her publish, not a repair";;
       *) say "  reported to Danielle's repair desk: $code";;
     esac
@@ -187,15 +188,19 @@ report_stop() {
   fi
 }
 
-# The network stayed down past the whole wait: the run is UNFINISHED, not over. The mark stays,
-# the stop is reported, and the KeepAlive tick resumes it.
+# Out of AI usage, or the network stayed down past the whole wait: the run is UNFINISHED, not over.
+# The mark stays and the stop is reported. Exit 0 told duty-run the week's repair had run, so nothing
+# tried again for seven days; 75 with NAMED WAIT records nothing and leaves the duty due.
 stop_unfinished() {
   say "NAMED STOP [$1] $2"
   mark "$1"
   report_stop "$1" "$2"
   mark "$1"
   case "$1" in
-    AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE) exit 0;;
+    AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE)
+      # Unprefixed: duty-run.sh reads only a line that starts with NAMED WAIT.
+      echo "NAMED WAIT [$1] the repair is not finished and nothing is recorded as done; the next 22:15 Central run tries again." | tee -a "$LOG"
+      exit 75;;
     *) exit 13;;
   esac
 }
@@ -207,14 +212,13 @@ clear_waiting_notes() {
   done
 }
 net_gate() {
-  wait_for_network "$1" || stop_unfinished NETWORK_UNREACHABLE "api.github.com did not answer for ${SR_NET_WAIT_MAX_S:-7200}s ($1). This is the network, not the gh login; the run resumes by itself within 15 minutes of the network coming back."
+  wait_for_network "$1" || stop_unfinished NETWORK_UNREACHABLE "api.github.com did not answer for ${SR_NET_WAIT_MAX_S:-7200}s ($1). This is the network, not the gh login; the next 22:15 Central run tries again."
 }
 
 main() {
   if [ "${1:-}" = "--resume-if-unfinished" ]; then resume_if_unfinished; return $?; fi
-  # A RUN THAT ALREADY ENDED WITH WORK LEFT CAN BE HANDED BACK TO THE STANDING RESUME JOB (28 Oct
-  # 2026): write the unfinished mark by hand, same shape resume_if_unfinished expects, so
-  # com.seq.boss-sr-resume picks it up within 15 minutes instead of waiting for next Tuesday.
+  # A RUN THAT ALREADY ENDED WITH WORK LEFT CAN BE MARKED UNFINISHED BY HAND (28 Oct 2026), in the shape
+  # --resume-if-unfinished expects. Nothing runs that by itself while the resume job is switched off.
   if [ "${1:-}" = "--rearm" ]; then
     RUN_STARTED="$(date +%Y-%m-%dT%H:%M:%S)"
     mark "rearmed"
@@ -222,6 +226,13 @@ main() {
     return 0
   fi
   take_run_lock
+  # No pass of this run has started yet, so a usage-limit note found here is an earlier run's. Left in
+  # place it ended the 16 Dec 2026 run before its first pass (the note had expired on 14 Dec). If the
+  # limit still holds, the first pass writes a new note within seconds and the round stops on that.
+  if [ -f "$STATE_DIR/retry-after" ]; then
+    say "cleared an earlier run's usage-limit note ($(cat "$STATE_DIR/retry-after"))"
+    rm -f "$STATE_DIR/retry-after"
+  fi
   REPORTED="$(mark_field reported)"
   [ "${1:-}" = "--resume" ] && say "resuming an unfinished run (last state: $(mark_field reason))"
   RUN_STARTED="$(date +%Y-%m-%dT%H:%M:%S)"

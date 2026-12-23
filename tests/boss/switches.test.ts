@@ -20,6 +20,9 @@ const ROWS = (schedule as { rows: any[] }).rows;
 const GH = ROWS.find((r) => r.trigger?.file?.startsWith(".github/workflows/") && r.trigger.clock !== "worker" && !r.trigger.launchd && !r.trigger.duty && r.system !== "west-peek-os" && !r.trigger.wpos && r.system !== "cloudflare")!;
 const MAC = ROWS.find((r) => r.trigger?.launchd?.length === 1 && !r.trigger.file?.startsWith(".github/") && r.trigger.clock !== "worker" && r.system !== "west-peek-os" && !r.trigger.wpos && r.system !== "cloudflare")!;
 
+/** Every repo the Schedule names a workflow in: a key given all of them lists all of them. */
+const REPOS: string[] = [...new Set<string>(ROWS.filter((r) => r.trigger?.file?.startsWith(".github/workflows/") && r.trigger.repo).map((r) => r.trigger.repo))];
+
 const keys = Object.fromEntries(BUFFER_ACCOUNTS.map((a) => [a.env, `key-${a.env}`]));
 const withKeys = () => ({ ...env, ...keys, GITHUB_SEQ23_PAT: "gh-test" }) as any;
 
@@ -34,15 +37,16 @@ function fakeFetch(over: Fake = {}) {
     if (url.startsWith("https://api.github.com")) {
       const broken = over.github?.();
       if (broken) return broken;
-      if (url.includes("/user/repos")) return json([{ name: GH.trigger.repo, owner: { login: "seq23" } }]);
+      if (url.includes("/user/repos")) return json(REPOS.map((name) => ({ name, owner: { login: "seq23" } })));
       if (url.includes("/actions/workflows")) {
+        if (!url.includes(`/repos/seq23/${GH.trigger.repo}/`)) return json({ total_count: 0, workflows: [] });
         return json({ total_count: 3, workflows: [
           { name: "Listed", path: GH.trigger.file, state: "active" },
           { name: "New timed job", path: ".github/workflows/brand-new.yml", state: "active" },
           { name: "Pressed by hand", path: ".github/workflows/by-hand.yml", state: "active" },
         ] });
       }
-      if (url.includes("brand-new.yml")) return new Response("on:\n  schedule:\n    - cron: '0 5 * * *'\n");
+      if (url.includes("brand-new.yml") || url.includes(GH.trigger.file)) return new Response("on:\n  schedule:\n    - cron: '0 5 * * *'\n");
       return new Response("on: workflow_dispatch\n");
     }
     if (url.startsWith("https://api.buffer.com")) {
@@ -88,6 +92,39 @@ describe("the hourly read", () => {
     const view = await switchView(env as any);
     expect(view.unlisted.map((u: any) => u.name)).toEqual(["New timed job"]);
     expect(view.unlisted_complete).toBe(true);
+  });
+
+  it("a listed job whose timer was taken out of its file reads off, with no next run", async () => {
+    const whole = fakeFetch().impl;
+    const impl = (url: string, init?: RequestInit) => (url.includes(GH.trigger.file) ? Promise.resolve(new Response("on: workflow_dispatch\n")) : whole(url, init));
+    await readSwitches(withKeys(), Date.now(), impl);
+    const item = await itemFor(GH.id);
+    expect(item).toMatchObject({ state: "off", when: "" });
+    expect(item.reasons.map((r: any) => r.why)).toContain("Its timer was taken out of its file.");
+  });
+
+  it("a repo full of other jobs never leaves a Schedule job's timer unread", async () => {
+    const order = [...REPOS.filter((r) => r !== GH.trigger.repo), GH.trigger.repo];
+    const many = Array.from({ length: 200 }, (_, n) => ({ name: `Job ${n}`, path: `.github/workflows/job-${n}.yml`, state: "active" }));
+    const whole = fakeFetch().impl;
+    const answer = (v: unknown) => Promise.resolve(new Response(JSON.stringify(v)));
+    const impl = (url: string, init?: RequestInit) => {
+      if (url.includes("/user/repos")) return answer(order.map((name) => ({ name, owner: { login: "seq23" } })));
+      if (url.includes(`/repos/seq23/${order[0]}/actions/workflows?`)) return answer({ total_count: 200, workflows: url.includes("page=1") ? many.slice(0, 100) : url.includes("page=2") ? many.slice(100) : [] });
+      if (url.includes(GH.trigger.file)) return Promise.resolve(new Response("on: workflow_dispatch\n"));
+      return whole(url, init);
+    };
+    await readSwitches(withKeys(), Date.now(), impl);
+    expect((await itemFor(GH.id)).state).toBe("off");
+  });
+
+  it("a repo on the Schedule that the key was never given is named, not left silent", async () => {
+    const missing = REPOS.find((r) => r !== GH.trigger.repo)!;
+    const whole = fakeFetch().impl;
+    const impl = (url: string, init?: RequestInit) => (url.includes("/user/repos") ? Promise.resolve(new Response(JSON.stringify(REPOS.filter((r) => r !== missing).map((name) => ({ name, owner: { login: "seq23" } }))))) : whole(url, init));
+    const out = await readSwitches(withKeys(), Date.now(), impl);
+    expect(out.errors.github).toBe(`Could not read ${missing}.`);
+    expect((await switchView(env as any)).places.find((p: any) => p.label === "GitHub")).toMatchObject({ ok: false });
   });
 
   it("a job file that would not open leaves the count of unlisted jobs open", async () => {
@@ -145,7 +182,7 @@ describe("the hourly read", () => {
   it("asks the database for a handful of things, however many workflows GitHub lists", async () => {
     const many = Array.from({ length: 200 }, (_, n) => ({ name: `Job ${n}`, path: `.github/workflows/job-${n}.yml`, state: "active" }));
     const whole = fakeFetch().impl;
-    const impl = (url: string, init?: RequestInit) => (url.includes("/actions/workflows?") ? Promise.resolve(new Response(JSON.stringify({ total_count: 200, workflows: url.includes("page=1") ? many.slice(0, 100) : url.includes("page=2") ? many.slice(100) : [] }))) : whole(url, init));
+    const impl = (url: string, init?: RequestInit) => (url.includes(`/repos/seq23/${GH.trigger.repo}/actions/workflows?`) ? Promise.resolve(new Response(JSON.stringify({ total_count: 200, workflows: url.includes("page=1") ? many.slice(0, 100) : url.includes("page=2") ? many.slice(100) : [] }))) : whole(url, init));
     let queries = 0;
     const counted = (statement: any): any => ({
       real: statement,
@@ -229,6 +266,24 @@ describe("the report from her Mac", () => {
   it("an empty report is refused and writes nothing", async () => {
     const res = await api("/api/switches/report", { method: "POST", body: { launchd: [] } });
     expect(res.status).toBe(400);
+    expect(await stored("reader:mac")).toBeUndefined();
+  });
+
+  it("keeps Cloudflare's answer and failure apart from her Mac's", async () => {
+    const cf = ROWS.find((r) => r.system === "cloudflare")!;
+    const report = { cloudflare: [{ repo: cf.trigger.repo, file: cf.trigger.file, crons: [], missing: true }] };
+    expect((await api("/api/switches/report", { method: "POST", body: report })).status).toBe(200);
+    expect(await stored("reader:cloudflare")).toBeTruthy();
+    expect(await stored("reader:mac")).toBeUndefined();
+    const item = await itemFor(cf.id);
+    expect(item).toMatchObject({ state: "off", said_off: false });
+    expect(item.reasons.map((r: any) => r.why)).toContain("Its Worker is not on Cloudflare.");
+
+    await env.DB.prepare(`DELETE FROM switch_reads`).run();
+    const res = await api("/api/switches/report", { method: "POST", body: { cloudflare_error: "Cloudflare not read: Cloudflare answered 403" } });
+    expect(res.status).toBe(200);
+    const places = (await switchView(env as any)).places;
+    expect(places.find((p: any) => p.label === "Cloudflare timers")!.error).toContain("403");
     expect(await stored("reader:mac")).toBeUndefined();
   });
 

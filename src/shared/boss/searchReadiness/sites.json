@@ -870,6 +870,7 @@
   },
   {
    "domain": "approvalprep.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "approvalprep",
    "owner_titles": [
     {
@@ -1049,6 +1050,7 @@
    "category": "side_business",
    "group": "divine_9",
    "business": "Time-2-Read",
+   "search_off": { "date": "2026-12-23", "words": "i wont turn on search here" },
    "entity_parent": "spry-labs",
    "kind": "brand",
    "roles": [],
@@ -1352,6 +1354,7 @@
   },
   {
    "domain": "billionairehighperformancecoach.com",
+   "new_pages_paused": "2026-12-22",
    "repo": "sprylabs-hpc-site",
    "category": "side_business",
    "group": "divine_9",
@@ -1367,7 +1370,7 @@
       "/download.html"
      ],
      "source_file": "download.html",
-     "sha256": "69b072fc38037ff0b7246238b44b87e15876048d24d5e85f0a9a872f347f89f3",
+     "pin_file": "data/page_contracts/bhpc_download_pin.json",
      "buy_link": "https://sprylabs.gumroad.com/l/billionaire-high-performance-coach",
      "rule": "PROTECTED (owner, 25 Oct 2026): the page behind the portfolio's only two verified sales. A failure on it is fixed on its own, deliberately, in a single-page change: check the Gumroad buy link answers before and after, and never touch it in a bulk or cosmetic fix. Cosmetic-only items are skipped on it.",
      "accepted_exceptions": [
@@ -1410,7 +1413,9 @@
   },
   {
    "domain": "keepmyproof.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "keepmyproof",
+   "ai_referral_off": "you ruled no analytics on this site (6 Nov 2026)",
    "category": "side_business",
    "group": "divine_9",
    "business": "KeepMyProof",
@@ -1439,6 +1444,7 @@
   },
   {
    "domain": "peacebestillapp.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "peace-be-still",
    "category": "side_business",
    "group": "divine_9",
@@ -1493,6 +1499,7 @@
   },
   {
    "domain": "wekeepyouspry.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "WKYS",
    "category": "side_business",
    "group": "divine_9",

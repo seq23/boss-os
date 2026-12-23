@@ -12,7 +12,7 @@ import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pick
 import { diagnoseDrop } from "../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
 import { categoriesFromMap } from "../src/shared/boss/repos/categories.mjs";
 import { renderStandings } from "../src/shared/boss/searchReadiness/page.mjs";
-import { qualitySample, pickSample, similarity } from "../src/shared/boss/searchReadiness/page-quality-sample.mjs";
+import { qualitySample, pickSample, similarity, quoteVerdict } from "../src/shared/boss/searchReadiness/page-quality-sample.mjs";
 import { consolidationQueue, nextFirstSeen } from "../src/shared/boss/searchReadiness/consolidation-queue.mjs";
 import { CHECKS, loadChecklist, loadSites, morningLines, workQueue, fixBriefs } from "../src/shared/boss/searchReadiness/audit.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
@@ -126,6 +126,54 @@ describe("quality sampling", () => {
     expect(q).toMatchObject({ status: "not_read", sampled: 0, pending: [weak.url, "https://theaccidentguides.com/b"], why: "free allowance exhausted" });
     expect(redLines([{ site, quality: q }])[0]?.line).toContain("couldn't be checked");
     expect(CHECKS.steps_and_tables({ quality: q }).status).toBe("not_checked");
+  });
+  const d2Read = async (body: string, quote?: string) => {
+    const one = page("https://theaccidentguides.com/a", body, "Filing a claim");
+    const q = await qualitySample({ site, checklist, pages: [one], read: async (request) => {
+      expect(request.instruction).toContain("copied character for character");
+      const source = JSON.parse(request.source);
+      const text = JSON.stringify({ checks: [...source.rules.map(({ id }: { id: string }) => (id === "d2" ? { id, status: "fail", quote } : { id, status: "pass" })),
+        { id: "editorial", status: "pass" }, { id: "filler", status: "pass" }] });
+      expect(request.accept?.(text)).toBe(true);
+      return { status: "ok", provider: "workers-ai", text, inTokens: 1, outTokens: 1 };
+    } });
+    return { q, row: CHECKS.steps_and_tables({ quality: q }) };
+  };
+  it("fails steps and tables only on prose the reader quoted and code can find", async () => {
+    const prose = "<p>First call the <a href=\"/x\">insurer</a>. Then send the photos, and after that wait for the adjuster.</p><ul><li>Home</li></ul>";
+    const { q, row } = await d2Read(prose, "First call the insurer.");
+    expect(q.pages[0].failing).toContain("d2");
+    expect(row.status).toBe("fail");
+  });
+  // A tag around the quoted words proves nothing: the reader failed the page, so code may only say
+  // "not checked", never "pass".
+  it.each([
+    ["a nested list", "<ol><li>Gather papers<ul><li>Photos of the damage</li></ul></li><li>Call the insurer the same day</li></ol>", "Call the insurer the same day"],
+    ["a FAQ answer", "<dl><dt>What first?</dt><dd><p>First call the insurer, then send the photos, then wait for the adjuster.</p></dd></dl>", "First call the insurer, then send the photos"],
+    ["a card in a list", "<ul><li><h3>Plans</h3><p>Plan A costs less than B but covers less than C.</p></li></ul>", "Plan A costs less than B"],
+    ["a layout table", "<table><tr><td><p>First call the insurer, then send the photos, then wait for the adjuster.</p></td></tr></table>", "First call the insurer, then send the photos"],
+    ["one sentence of steps above an unrelated list", "<p>First call the insurer, then send the photos, then wait for the adjuster.</p><ul><li>Home</li></ul>", "First call the insurer, then send the photos"],
+  ])("never turns a fail into a pass: %s", async (_shape, body, quote) => {
+    const { q, row } = await d2Read(body, quote);
+    expect(q.pages[0].unproven).toEqual(["d2"]);
+    expect(q.pages[0].failing).not.toContain("d2");
+    expect(row.status).toBe("not_checked");
+  });
+  it("leaves only the one line that introduces a list unchecked, and fails any other line of prose", async () => {
+    const intro = "Most of the week is preparation before meetings and follow-up after them.";
+    const list = "<ul><li>Monday: sets the priorities</li><li>Friday: reviews the week</li></ul>";
+    const { q } = await d2Read(`<p><b>${intro}</b></p>${list}`, intro);
+    expect(q.pages[0].unproven).toEqual(["d2"]);
+    expect(quoteVerdict(`<p>${intro}</p><p>Ask the executive what matters.</p>${list}`, intro)).toBe("prose");
+    expect(quoteVerdict(`<p>${intro} Then clear the calendar.</p>${list}`, intro)).toBe("prose");
+  });
+  it("never passes a fail whose quote is missing, too short or not on the page", async () => {
+    for (const quote of [undefined, "First", "A sentence this page does not contain."]) {
+      const { q, row } = await d2Read("<p>First call the insurer, then send the photos.</p>", quote);
+      expect(q.pages[0].unproven, String(quote)).toEqual(["d2"]);
+      expect(row.status, String(quote)).toBe("not_checked");
+    }
+    expect(quoteVerdict("<p>먼저 보험사에 전화하고, 그다음 사진을 보낸 뒤 담당자를 기다립니다.</p>", "먼저 보험사에 전화하고, 그다음 사진을 보낸 뒤")).toBe("prose");
   });
   it("compares copied text and rotates the sample without including utility pages", () => {
     expect(similarity("A careful guide explains the rules in plain words.", "A careful guide explains the rules in plain words.")).toBe(1);

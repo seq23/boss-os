@@ -64,14 +64,17 @@ switchRoutes.post("/report", async (c) => {
   for (const w of list(body.cloudflare)) {
     const id = `${text(w?.repo, 80)}/${text(w?.file, 200)}`;
     if (!timers.has(id) || !Array.isArray(w.crons)) continue;
-    writes.push({ key: `cf:${id}`, value: { crons: w.crons.slice(0, 20).map((x: unknown) => text(x, 60)) } });
+    writes.push({ key: `cf:${id}`, value: { crons: w.crons.slice(0, 50).map((x: unknown) => text(x, 60)), missing: w.missing === true || undefined } });
   }
   const error = text(body.error, 200) || null;
-  if (!writes.length && !error) throw badRequest("That report named no job on the Schedule.");
+  const cloudflareError = text(body.cloudflare_error, 200) || null;
+  if (!writes.length && !error && !cloudflareError) throw badRequest("That report named no job on the Schedule.");
 
   const now = Date.now();
   const s = switchStore(c.env.DB, now);
   if (writes.length) await c.env.DB.batch(writes.map((w) => s.put(w.key, w.value)));
-  await s.report("mac", error);
+  // Each place answers for itself: a place this report said nothing about keeps its last word.
+  if (error || writes.some((w) => w.key.startsWith("launchd:"))) await s.report("mac", error);
+  if (cloudflareError || writes.some((w) => w.key.startsWith("cf:"))) await s.report("cloudflare", cloudflareError);
   return ok(c, { written: writes.length });
 });

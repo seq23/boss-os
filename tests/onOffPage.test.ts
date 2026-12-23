@@ -42,7 +42,7 @@ describe("the page claims only what was read", () => {
     expect(t).toContain("Social posts: NOT CHECKED.");
     expect(t).toContain("Nothing we could read is on that you said off.");
     expect(t).toContain("0 on · 0 off · 1 not checked · 1 of your jobs");
-    expect(t).toContain("Could not read: GitHub, Buffer, Pin feeds, Your Mac and Cloudflare timers.");
+    expect(t).toContain("Could not read: GitHub, Buffer, Pin feeds, Your Mac, Cloudflare timers.");
     expect(t).not.toContain("Social posts: OFF");
     expect(t).toContain("Not on the list yet: not checked");
   });
@@ -63,6 +63,9 @@ describe("the page claims only what was read", () => {
     expect(t.indexOf("On, but you said off")).toBeGreaterThan(-1);
     expect(t.indexOf("On, but you said off")).toBeLessThan(t.indexOf("By type"));
     expect(t).toContain("Paused while Noelle is off.");
+    // One line per job in the red box: the note is there when the line is opened.
+    // (the raw markup, not the text)
+    expect(html(v)).toMatch(/data-testid="onoff-said-off".*?<details class="onoff-item onoff-line"><summary>/s);
   });
 
   it("West Peek and friends' sites are See only and outside her counts", () => {
@@ -78,7 +81,27 @@ describe("the page claims only what was read", () => {
 
   it("an always-on check that is off is said at the top", () => {
     const v = view([row("backup", { kind: "always" })], { [`gh:backup/${WF}`]: fresh({ state: "disabled_manually" }) });
-    expect(text(v)).toContain("1 always-on check is off.");
+    expect(text(v)).toContain("1 always-on check is off with no reason written down: backup.");
+    const noted = view([row("backup", { kind: "always", paused: "Paused on purpose." })], { [`gh:backup/${WF}`]: fresh({ state: "disabled_manually" }) });
+    expect(text(noted)).not.toContain("always-on");
+  });
+
+  it("some on and some off reads SOME OFF, and the headline counts only jobs that post", () => {
+    const both = { [`gh:a/${WF}`]: fresh({ state: "active" }), [`gh:b/${WF}`]: fresh({ state: "disabled_manually" }) };
+    const mixed = text(view([row("a", { kind: "social" }), row("b", { kind: "social" })], both));
+    expect(mixed).toContain("Social posts: SOME OFF.");
+    expect(mixed).toContain("Social posts SOME OFF 1 on · 1 off");
+    // "a" only writes drafts and is on; the one that posts is off.
+    expect(text(view([row("a", { kind: "social", posts: false }), row("b", { kind: "social" })], both))).toContain("Social posts: OFF.");
+  });
+
+  it("the Checked time is the oldest read on the page, not the newest", () => {
+    const read = (ms: number) => ({ v: { ok: true, ok_at: ms }, at: NOW });
+    const v = view([], {
+      "reader:github": read(NOW), "reader:buffer": read(NOW), "reader:pins": read(NOW),
+      "reader:mac": read(NOW - 3 * 3600_000), "reader:cloudflare": read(NOW),
+    });
+    expect(text(v)).toContain("Checked 4:40am Central or later.");
   });
 
   it("a group is OFF only when every job in it was seen off", () => {
