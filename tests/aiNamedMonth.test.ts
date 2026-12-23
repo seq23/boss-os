@@ -51,6 +51,8 @@ describe("the verdict per site", () => {
   it("OUTAGE: a card not read, no answers, or a count that cannot be is never 'not named'", () => {
     expect(verdictOf("keepmyproof.com", { state: "not read", why: "no week read yet" }).verdict).toBe("not read");
     expect(verdictOf("keepmyproof.com", undefined).verdict).toBe("not read");
+    // a card the card-maker itself calls "not read" stays unread even when it still carries counts that look fine
+    expect(verdictOf("keepmyproof.com", { ...card({ mentioned: 3 }), state: "not read", why: "stale" }).verdict).toBe("not read");
     expect(verdictOf("keepmyproof.com", card({ mentioned: 0, answered: 0 })).verdict).toBe("not read");
     expect(verdictOf("keepmyproof.com", card({ mentioned: 40, prompts: 12 })).verdict).toBe("not read");
     expect(verdictOf("keepmyproof.com", card({ mentioned: 0, runAt: NOW - 10 * 86_400_000 })).verdict).toBe("not read");
