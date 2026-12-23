@@ -40,4 +40,5 @@ export function cardFor(inv: any, opts: { origin: string; ask?: string; today: s
 export function outputLine(n: number): string;
 
 export declare const GO_CARD_NOTE: string;
-export declare const herOwnEvent: (event: { organizer?: { self?: boolean }; eventType?: string; description?: string } | null | undefined) => boolean;
+export declare const MAIL_WORDS: string;
+export declare const herOwnEvent: (event: { organizer?: { self?: boolean }; eventType?: string; description?: string; extendedProperties?: { private?: Record<string, string> } } | null | undefined) => boolean;

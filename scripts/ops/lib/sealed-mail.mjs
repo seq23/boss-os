@@ -42,13 +42,22 @@ const day = (ms) => {
 const decode = (data) => (typeof data === "string" ? Buffer.from(data, "base64url").toString("utf8") : "");
 const mimeOf = (part) => String(part.mimeType ?? "text/plain").toLowerCase();
 const textual = (type) => type.startsWith("text/") || type === "message/delivery-status";
-/** The words of a message, HTML without its markup. Of two versions of one body: the last with words, which is the one a mail client shows. */
+const calendarPart = (part) => /^(text\/calendar|application\/ics)$/.test(mimeOf(part));
+const holdsCalendar = (part) => calendarPart(part) || (part.parts ?? []).some(holdsCalendar);
+
+/**
+ * The words of a message, HTML without its markup. Of two versions of one body: the last written one with words, which
+ * is the one a mail client shows. A calendar file sent as a version is read only when there is nothing written.
+ */
 const partText = (part) => {
   if (!part) return "";
   const type = mimeOf(part);
   const own = textual(type) ? decode(part.body?.data) : "";
-  const found = [type === "text/html" ? htmlToText(own) : own, ...(part.parts ?? []).map(partText)].filter((t) => t.trim());
-  return type === "multipart/alternative" ? found.at(-1) ?? "" : found.join("\n");
+  const within = (part.parts ?? []).map((child) => ({ child, text: partText(child) })).filter((c) => c.text.trim());
+  if (type === "multipart/alternative") {
+    return (within.filter((c) => !calendarPart(c.child)).at(-1) ?? within.at(-1))?.text ?? "";
+  }
+  return [type === "text/html" ? htmlToText(own) : own, ...within.map((c) => c.text)].filter((t) => t.trim()).join("\n");
 };
 const header = (message, name) =>
   String((message.payload?.headers ?? []).find((h) => String(h?.name).toLowerCase() === name)?.value ?? "");
@@ -61,7 +70,8 @@ function unopened(part, hasWords) {
   if (part.parts?.length) return part.parts.flatMap((child) => unopened(child, hasWords));
   const type = mimeOf(part);
   const holds = part.filename || part.body?.attachmentId || Number(part.body?.size) > 0;
-  if (!holds || (textual(type) && part.body?.data)) return [];
+  // A calendar file is never counted as read: the reader is shown the written words instead of it.
+  if (!holds || (textual(type) && !calendarPart(part) && part.body?.data)) return [];
   if (hasWords && type.startsWith("image/") &&
       (part.headers ?? []).some((h) => String(h?.name).toLowerCase() === "content-id")) return [];
   return [{ name: String(part.filename ?? "").slice(0, 120), type: type.slice(0, 60) }];
@@ -82,6 +92,9 @@ function fromGmail(message) {
   const body = message.raw ? decode(message.raw) : partText(message.payload);
   const words = Boolean(body.trim());
   const files = message.raw || !message.payload ? [] : unopened(message.payload, words);
+  if (message.payload && !message.payload.parts && holdsCalendar(message.payload) && !files.length) {
+    files.push({ name: "", type: mimeOf(message.payload) });
+  }
   // Nothing to read at all is only a fact when Google sent a body and it is empty.
   const empty = Boolean(message.payload?.body) && !message.payload.parts && !Number(message.payload.body.size) &&
     !message.payload.body.data && !message.snippet;
@@ -175,11 +188,15 @@ export function checkReader(text, ids) {
   return found;
 }
 
-function readMessages(messages, ask) {
+function readMessages(messages, ask, names) {
   if (!messages.length) return { count: 0, messages: [] };
   const answer = ask(readerPrompt(messages), { extraArgs: READER_FLAGS, timeoutMs: READER_TIMEOUT_MS });
   const sorted = answer?.text ? checkReader(answer.text, messages.map((m) => m.keep.id)) : null;
   const each = share(messages.length);
+  if (sorted) {
+    names?.push(...messages.map(({ keep, words }) =>
+      ({ id: keep.id, sender: words.from.slice(0, 300), subject: words.subject.slice(0, SUBJECT_TEXT) })));
+  }
   return sorted && {
     count: messages.length,
     messages: messages.map(({ keep, words }) => {
@@ -223,7 +240,7 @@ export function parseCalendar(evidence, hers = true) {
 }
 
 /** The only answer a daily run gets from a fact tool. Built from scratch: nothing is copied over from the read. */
-export function sealResult(tool, result, { ask = claudeSeat } = {}) {
+export function sealResult(tool, result, { ask = claudeSeat, names = null } = {}) {
   try {
     const receipt = typeof result.receipt === "string" ? result.receipt : "gmail";
     if (tool === "calendar") {
@@ -242,12 +259,12 @@ export function sealResult(tool, result, { ask = claudeSeat } = {}) {
         messages: [{
           keep: { id: m.id, thread_id: id(m.threadId), date: day(m.date), labels: [] },
           words: { from: String(m.from ?? ""), subject: String(m.subject ?? ""), text: body,
-            partly: !body.trim() },
+            partly: !body.trim() || m.unopened === true },
         }],
       };
     }
     if (!parsed) return MAIL_NOT_READ();
-    const facts = parsed.facts ?? readMessages(parsed.messages, ask);
+    const facts = parsed.facts ?? readMessages(parsed.messages, ask, names);
     return facts ? { ok: true, receipt, sealed: true, facts } : MAIL_NOT_READ();
   } catch {
     return tool === "calendar" ? CALENDAR_NOT_READ() : MAIL_NOT_READ();

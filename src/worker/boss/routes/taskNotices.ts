@@ -27,6 +27,7 @@ import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
 import { UPDATES_DAYS, updateRow, updatesSummary, updatesLine } from "../../../shared/boss/mail/noticeGate.mjs";
 import { notesLine } from "../../../shared/boss/mail/ownerLayout.mjs";
+import { about, fill, namesFor, withoutNames } from "../agents/mailNames";
 
 export const taskNotices = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -54,6 +55,19 @@ export const MAX_SEND_ATTEMPTS = 5;
  */
 export const MAX_HOLDS = 10;
 
+/** `page` is her Updates list: it is not an email, so no mail gate applies and the title is filled too. */
+async function named<T>(db: D1Database, rows: T[], page = false): Promise<T[]> {
+  type Said = { subject?: unknown; body?: unknown; holds?: unknown };
+  const names = await namesFor(db, rows.flatMap((r) => [(r as Said).subject, (r as Said).body]));
+  return rows.map((row) => {
+    const { subject, body, holds } = row as Said;
+    if (page) return { ...row, subject: fill(subject, names), body: fill(body, names) };
+    const plain = Number(holds) > 0;
+    return { ...row, subject: withoutNames(subject),
+      body: plain ? withoutNames(body) : [fill(body, names), ...about(subject, body, names)].join("\n") };
+  });
+}
+
 taskNotices.get("/pending", async (c) => {
   const rows = await c.env.DB
     .prepare(
@@ -73,7 +87,9 @@ taskNotices.get("/pending", async (c) => {
     .bind(MAX_SEND_ATTEMPTS, MAX_HOLDS)
     .first<{ n: number; held_out: number; held: number }>();
   return ok(c, {
-    items: rows.results ?? [],
+    // Names go in here, on the way to her; the stored row keeps the placeholder. A notice the send gate has
+    // already held goes without them, so it still reaches her.
+    items: await named(c.env.DB, rows.results ?? []),
     // Named rather than hidden: a notice nobody will retry is a thing she was not told.
     gave_up: stuck?.n ?? 0,
     // Of those, how many stopped on the hold ceiling; and how many are held now but still offered.
@@ -154,7 +170,7 @@ export async function readUpdates(db: D1Database, now = Date.now()) {
                WHERE needs_her = 0 AND created_at >= ? ORDER BY created_at DESC LIMIT 200`)
     .bind(now - UPDATES_DAYS * 86_400_000)
     .all<Record<string, unknown>>();
-  const rows = (results ?? []).map((r) => updateRow(r));
+  const rows = (await named(db, results ?? [], true)).map((r) => updateRow(r));
   const summary = updatesSummary(rows);
   /*
    * THE WEEK'S NOTES (owner, 7 Nov 2026: "a weekly count of Notes shows when a new layout is
