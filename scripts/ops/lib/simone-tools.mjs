@@ -172,7 +172,18 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         }
         // Last, after every read: nothing below this line holds other people's words for a daily run.
         if (daily && result.ok && DAILY_FACT_TOOLS.includes(tool)) {
-          result = sealResult(tool, result, { ask: options.askReader });
+          const names = [];
+          result = sealResult(tool, result, { ask: options.askReader, names });
+          // The sender and subject go to Boss OS, never to the run. Only a message whose name was saved gets a
+          // placeholder, which code fills in when something is delivered to her.
+          if (result.ok && names.length) {
+            const kept = await api("POST", "/names", { id: call.id, lease: call.lease, names })
+              .then((r) => new Set(r.saved ?? [])).catch(() => new Set());
+            // A count only: how the Mac shows, after a run, that names were really filed.
+            console.error(`simone_daily filed names: ${kept.size}`);
+            result = { ...result, facts: { ...result.facts,
+              messages: result.facts.messages.map((m) => (kept.has(m.id) ? { ...m, ref: `[[mail:${m.id}]]` } : m)) } };
+          }
           // Tool name and outcome only, never anything from the message: the live proof that the daily run reads this way.
           console.error(`simone_daily sealed ${tool}: ${result.ok ? "read" : result.code}`);
         }

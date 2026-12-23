@@ -6,11 +6,12 @@ import type { Env, Vars } from "../env";
 import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { machineTokenOk, sha256 } from "./openLoops";
+import { about, fill, hasPlaceholder, namesFor, withoutNames } from "../agents/mailNames";
 import { recordAgentDecision } from "./decisions";
 import { simoneDecision, simoneWhy } from "../../../shared/boss/decisions/decisions.mjs";
 import { readJsonObject } from "../router/types";
 import { CONNECT_REASONS, ConnectRefused, connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
-import { simoneTool } from "../agents/simoneTools";
+import { saveMailNames, simoneTool } from "../agents/simoneTools";
 import { guardedSimoneTool } from "../agents/actionLog";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
@@ -24,7 +25,7 @@ export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
   "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/release", "/api/simone/reply", "/api/simone/wake",
-  "/api/simone/memory-copy",
+  "/api/simone/memory-copy", "/api/simone/names",
 ]);
 
 export function readSimoneText(body: { text?: unknown } | null) {
@@ -89,7 +90,8 @@ simone.post("/message", async (c) => {
 simone.get("/message/:id", async (c) => {
   const result = await simoneMessageStatus(c.env, c.req.param("id"));
   if (!result) throw notFound("No Simone message with that id.");
-  return ok(c, result);
+  // Her page only; the stored reply keeps the placeholder.
+  return ok(c, result.reply ? { ...result, reply: fill(result.reply, await namesFor(c.env.DB, [result.reply])) } : result);
 });
 
 simone.post("/claim", async (c) => {
@@ -121,6 +123,16 @@ simone.post("/reply", async (c) => {
   return ok(c, b.assignments === undefined
     ? { replied: await replySimone(c.env, b) }
     : await finishSimoneHandoff(c.env, { ...b, assignments: b.assignments }));
+});
+
+/** The Mac's reading step hands over who sent each message and its subject. No run tool can call or read this. */
+simone.post("/names", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const b = await c.req.json<{ id?: unknown; lease?: unknown; names?: unknown }>().catch(() => null);
+  if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || !Array.isArray(b.names)) {
+    throw badRequest("A Simone task, lease and names are required.");
+  }
+  return ok(c, await saveMailNames(c.env, { id: b.id, lease: b.lease as number, names: b.names }));
 });
 
 simone.post("/tool", async (c) => {
@@ -239,7 +251,18 @@ async function followupsAllowed(c: Context<{ Bindings: Env; Variables: Vars }>):
 
 simone.post("/followups/due", async (c) => {
   if (!(await followupsAllowed(c))) throw new AppError(401, "Locked");
-  return ok(c, { followups: await dueFollowups(c.env.DB, Date.now()) });
+  const due = await dueFollowups(c.env.DB, Date.now());
+  // This answer is mailed to her and no run reads it, so the names go in here; a failed read sends nothing yet.
+  const names = await namesFor(c.env.DB, due.flatMap((f) => [f.subject, f.happened, ...(f.details ?? [])]));
+  return ok(c, { followups: due.map((f) => {
+    const details = f.details ?? [];
+    const said = [f.happened, ...details].join("\n");
+    const named = { ...f, subject: withoutNames(f.subject), happened: fill(f.happened, names),
+      details: [...details.map((d) => fill(d, names)), ...about(f.subject, said, names)] };
+    if (!hasPlaceholder(`${f.subject}\n${said}`)) return named;
+    // The copy with no outside words: the Mac sends it if the gate would not pass the named one.
+    return { ...named, plain: { happened: withoutNames(f.happened), details: details.map(withoutNames) } };
+  }) });
 });
 
 simone.post("/followups/chased", async (c) => {

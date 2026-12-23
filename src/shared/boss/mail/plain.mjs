@@ -973,7 +973,7 @@ export function linksIn({ text, html }) {
  * needed", a dump of bare links, a link to an API path.
  */
 /** What is refused inside research prose too: ids, commands, /api paths, "I could not read". */
-function proseProblems(seen) {
+export function proseProblems(seen) {
   const problems = [];
   const hit = (name, re) => { const m = re.exec(seen); if (m) problems.push(`${name}: "${m[0].trim()}"`); };
   hit("internal id", new RegExp(ID_RE.source, "i"));

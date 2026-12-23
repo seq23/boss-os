@@ -226,6 +226,9 @@ const SNAPSHOT_TABLES = [
   "boss_mail_refs",
   "boss_commands",
   "boss_sent_mail", "boss_mail_senders",
+  // 0431 — the sender and subject behind a name ref in a stored message. Lose them and an Updates post
+  // or a notice written before the restore shows the ref with no name behind it.
+  "boss_mail_names",
   "warm_references",
   "waiting_on",
   "preseed_watch",
