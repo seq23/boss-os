@@ -27,6 +27,7 @@ cat > "$SW_PLIST" <<SWEOF
   <key>RunAtLoad</key><true/>
 </dict></plist>
 SWEOF
+node "$REPO/scripts/ops/plist-central.mjs" "$SW_PLIST" || { echo "NAMED STOP [PLIST_TZ] could not move $SW_PLIST to this Mac's zone; not loaded." >&2; exit 1; }
 plutil -lint "$SW_PLIST" >/dev/null
 "${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" "$SW_PLIST" || exit 1   # the one reload (seq-bin): pauses kept
 echo "Installed $SW_LABEL: hourly (switch-report.mjs, read only)."
