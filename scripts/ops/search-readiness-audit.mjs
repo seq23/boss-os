@@ -50,6 +50,7 @@ import { pickSample, qualitySample, QUALITY } from "../../src/shared/boss/search
 import { consolidationQueue, nextFirstSeen, CONSOLIDATION } from "../../src/shared/boss/searchReadiness/consolidation-queue.mjs";
 import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { isOwnSite, leadVerdict } from "../../src/shared/boss/searchReadiness/site-leads.mjs";
+import { timePrRuns } from "../../src/shared/boss/searchReadiness/prTiming.mjs";
 import { readLeads } from "./lib/site-leads-read.mjs";
 import { macContext } from "./lib/scorecard-readers.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
@@ -380,8 +381,7 @@ async function readRepo(name) {
   const indexnowKey = indexnowKeys[0] ?? null;
   const scriptsMentioningGscTruth = files.filter((f) => /\.(m?js|py|ts|sh)$/.test(f) && /gsc|search/i.test(f)).slice(0, 40).filter((f) => /gsc_truth|gsc_search_analytics/.test(show(f) ?? ""));
   const view = spawnSync("gh", ["repo", "view", `${OWNER}/${name}`, "--json", "visibility", "--jq", ".visibility"], { encoding: "utf8" });
-  const runs = spawnSync("gh", ["run", "list", "-R", `${OWNER}/${name}`, "--event", "pull_request", "--status", "completed", "--limit", "5", "--json", "createdAt,updatedAt"], { encoding: "utf8" });
-  let prRunMinutes = null; try { prRunMinutes = JSON.parse(runs.stdout || "[]").map((x) => (Date.parse(x.updatedAt) - Date.parse(x.createdAt)) / 60_000); } catch { /* gh not signed in */ }
+  const prTimes = timePrRuns((args) => spawnSync("gh", args, { encoding: "utf8" }), `${OWNER}/${name}`);
   // k6: the newest run of the weekly entity-backlink-watch, per workflow file (null = never ran).
   const entityWatchRuns = {};
   for (const w of workflows.filter((x) => ENTITY_WATCH_RE.test(x.name))) {
@@ -392,7 +392,7 @@ async function readRepo(name) {
   // Unread stays undefined (not_checked, with the reason), never an empty list that reads as "none".
   const loop = fetchLoopWeeks(name);
   const loopWeeks = loop.problem ? undefined : loop.weeks;
-  const v = { ok: true, ref, files, show, workflows, entityWatchRuns, loopWeeks, loopWhy: loop.problem ?? null, fresh, indexnowKey, indexnowKeys, scriptsMentioningGscTruth, visibility: view.status === 0 ? view.stdout.trim() : null, prRunMinutes, llmRouting: show("config/llm_routing.json"), claudeMd: show("CLAUDE.md") };
+  const v = { ok: true, ref, files, show, workflows, entityWatchRuns, loopWeeks, loopWhy: loop.problem ?? null, fresh, indexnowKey, indexnowKeys, scriptsMentioningGscTruth, visibility: view.status === 0 ? view.stdout.trim() : null, ...prTimes, llmRouting: show("config/llm_routing.json"), claudeMd: show("CLAUDE.md") };
   repoCache.set(name, v);
   return v;
 }

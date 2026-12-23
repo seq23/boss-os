@@ -764,9 +764,11 @@ export const CHECKS = {
   merge_gate_fast(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const d = r.prRunMinutes;
-    if (!d?.length) return notChecked("no completed pull-request runs to time");
-    const med = [...d].sort((a, b) => a - b)[Math.floor(d.length / 2)];
-    return med <= 5 ? pass(`median PR check ${med.toFixed(1)} min`) : fail(`median PR check ${med.toFixed(1)} min (target 5)`);
+    if (!d?.length) return notChecked(r.prRunWhy ?? "no completed pull-request runs to time");
+    const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    const med = median(d);
+    const wait = r.prWaitMinutes?.length ? `; median wait for a free machine ${median(r.prWaitMinutes).toFixed(1)} min, not counted` : "";
+    return med <= 5 ? pass(`median PR check ${med.toFixed(1)} min running${wait}`) : fail(`median PR check ${med.toFixed(1)} min running (target 5)${wait}`);
   },
   companion_routes(ctx) {
     const pieces = okPages(ctx).filter((p) => new URL(p.url).pathname !== "/" && !isUtility(p.url));

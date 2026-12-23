@@ -1448,7 +1448,7 @@
     "mode": "auto",
     "type": "merge_gate_fast",
     "source": "github",
-    "how": "The repo's pull-request checks (last five completed runs) finish in five minutes or less, median.",
+    "how": "The repo's pull-request checks (last five finished runs) run in five minutes or less, median: jobs timed start to finish, the wait for a free machine reported beside it and not counted.",
     "applies_to": [
      "guide",
      "hyperlocal",
