@@ -305,11 +305,13 @@ exit 13
 }
 
 describe("search-readiness-fix.sh: a round fully waiting on a spent allowance stops now, mark kept", () => {
-  it("every pass in the round returns 13 with retry-after written: AI_USAGE_EXHAUSTED, exit 0, never SR_QUEUE_STALLED, the mark stays", () => {
+  it("every pass in the round returns 13 with retry-after written: AI_USAGE_EXHAUSTED, NAMED WAIT (75, never done), never SR_QUEUE_STALLED, the mark stays", () => {
     const t = runnerTree({ plans: [FOUR] });
     const { rc, out } = t.run();
-    expect(rc, out).toBe(0);
+    expect(rc, out).toBe(75);
     expect(out).toMatch(/NAMED STOP \[AI_USAGE_EXHAUSTED\]/);
+    // duty-run.sh reads only a line that STARTS with NAMED WAIT.
+    expect(out).toMatch(/^NAMED WAIT \[AI_USAGE_EXHAUSTED\]/m);
     expect(out).not.toMatch(/SR_QUEUE_STALLED/);
     expect(out).not.toMatch(/fixed nothing; stopping/);
     expect(existsSync(t.mark)).toBe(true);
@@ -338,7 +340,7 @@ describe("search-readiness-fix.sh: a round fully waiting on a spent allowance st
     const retryAfter = `${Math.floor(Date.now() / 1000) + 1800} no reset time given`;
     const t = runnerTree({ plans: [FOUR], retryAfter });
     const { rc, out } = t.run();
-    expect(rc, out).toBe(0);
+    expect(rc, out).toBe(75);
     expect(out).toContain("NAMED STOP [AI_USAGE_EXHAUSTED]");
     expect(out).toContain(retryAfter);
     expect(out).not.toMatch(/SR_ROUNDS_SPENT|SR_QUEUE_STALLED|round [234]/);
