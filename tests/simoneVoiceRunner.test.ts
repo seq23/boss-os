@@ -24,7 +24,7 @@ async function claudeRun(source: string) {
   let args = "", settings = { permissions: { allow: [] as string[], deny: [] as string[] }, sandbox: { filesystem: { allowWrite: [] as string[] } } };
   await runAgent(call(source), "PROMPT", async () => ({ ok: true }), "claude_seat", null, {
     runAsImpl: async (_who: string, options: { env: Record<string, string> }) => {
-      args = options.env.AI_RUN_CLAUDE_ARGS;
+      args = String(options.env.AI_RUN_CLAUDE_ARGS);
       settings = JSON.parse(readFileSync(args.match(/--settings (\S+)/)![1], "utf8"));
       return { code: 0, stdout: "", stderr: "" };
     },
