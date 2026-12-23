@@ -17,15 +17,17 @@ export const hasPlaceholder = (text: unknown) => new RegExp(PLACEHOLDER.source).
 
 /**
  * One line of someone's words, as plain text: no control, direction or invisible characters, no square brackets
- * (so no placeholder and no written-out link), and nothing a mail page or mail app turns into a link. A scheme is
- * left out, a dot before a domain ending is spaced and "@" is written "at". Capped.
+ * (so no placeholder and no written-out link), and nothing a mail page or mail app turns into a link. "@" is
+ * written "at", a dot with text right after it gets a space behind it, and a colon is written as the look-alike
+ * "∶" (a time such as 10:30 stays). Nothing is cut out, so nothing can join up into a link, and neither break
+ * depends on a space the mail door would close up (it closes a space in front of punctuation). Capped.
  */
 const line = (value: unknown, cap: number) => {
   const text = String(value ?? "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ")
     .replace(/\[/g, "(").replace(/\]/g, ")")
-    .replace(/(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|sms):)/gi, "")
     .replace(/@/g, " at ")
-    .replace(/(?<=[\p{L}\p{N}_-])[.。．｡](?=\p{L}{2})/gu, " . ")
+    .replace(/[.。．｡](?![\s\d.。．｡,;:!?)"'”’]|$)/gu, "$& ")
+    .replace(/(?<!\d)[:：﹕]|[:：﹕](?!\d)/gu, "∶")
     .replace(/\s+/g, " ").trim();
   return text.length > cap ? `${text.slice(0, cap - 1)}…` : text;
 };

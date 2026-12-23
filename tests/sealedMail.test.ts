@@ -381,7 +381,24 @@ describe("an outsider's words never hold her mail or become a link", () => {
       expect((await namedFrom(sender, "Hi")).get(REF), sender).toBe("the email from someone titled “Hi”");
     }
     for (const sender of ["https://example.com <x@example.com>", "example.com <x@example.com>", "[Pay](example.com) <x@example.com>"]) {
-      expect((await namedFrom(sender, "Hi")).get(REF), sender).not.toMatch(/https|example\.com|\[/);
+      expect((await namedFrom(sender, "Hi")).get(REF), sender).not.toMatch(/https:|example\.com|\[/);
+    }
+    expect((await namedFrom("Dana Lee <d@example.com>", "Lunch at 10:30")).get(REF)).toContain("Lunch at 10:30");
+  });
+
+  // Checked as sent: the mail door takes marks out of the text and closes up spaces in front of punctuation.
+  it("leaves nothing to link in a name or subject as sent, however the address was written", async () => {
+    const WRITTEN = ["xhttps://ttps://example.org/pay", "https:*//example.org/pay", "https` //example.org",
+      "https `: //example.org", "https：//example.org", "mailto*:?to=pay%40example%2Eorg", "see example .org",
+      "see example\u200b.org"];
+    let n = 0;
+    for (const words of WRITTEN) {
+      for (const [sender, subject] of [["Dana Lee <dana@example.com>", words], [`${words} <x@example.com>`, "Hi"]] as const) {
+        const out = await remind([await reminder(`l${n += 1}`, sender, subject)]);
+        expect(out.mails, words).toHaveLength(1);
+        expect(linked(out.mails[0]), words).toEqual([]);
+        expect(out.mails[0].text, words).not.toMatch(/[a-z]:\/\/|mailto:\?|example\.org/i);
+      }
     }
   });
 
