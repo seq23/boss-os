@@ -81,10 +81,11 @@ if (args.includes("--replay")) {
     if (siteInfo(site).tell) warned += rises.length;
   }
   const said = events.filter((e) => e.say);
-  const hers = said.filter((e) => e.type === "outage" || siteInfo(e.site).tell);
+  // A client's fall reaches her as one line too; a client's recovery does not.
+  const hers = said.filter((e) => e.type === "outage" || siteInfo(e.site).tell || (siteInfo(e.site).kind === "client" && e.type !== "recovered"));
   const unread = Object.values(series).filter((s) => !s).length;
   console.log(`OUTPUT ${list.sites.length - unread} properties replayed, ${unread} not read; ${days} days to ${today}`);
-  console.log(`said ${said.length} (${said.filter((e) => e.type !== "recovered").length} falls, ${said.filter((e) => e.type === "recovered").length} recoveries); recorded only ${events.length - said.length}; to her (client and dropped sites left out) ${hers.length} messages and ${warned} quiet warnings; thresholds ${JSON.stringify(THRESHOLDS.red)}`);
+  console.log(`said ${said.length} (${said.filter((e) => e.type !== "recovered").length} falls, ${said.filter((e) => e.type === "recovered").length} recoveries); recorded only ${events.length - said.length}; to her ${hers.length} messages and ${warned} quiet warnings; thresholds ${JSON.stringify(THRESHOLDS.red)}`);
   process.exit(0);
 }
 
