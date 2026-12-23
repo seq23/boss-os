@@ -388,6 +388,9 @@ echo "Installed $CAPR_LABEL — resumes an unfinished capital chain within 15 mi
 # whenever the Mac comes up. On 9 Nov the Mac was off through 05:30-06:40 and launchd never replays a
 # slot missed across a shutdown, so "deals" missed the email. Its own installer, so it can be
 # reinstalled alone (install-morning-catchup.sh); scripts/ops/morning-catchup.mjs does the work.
+# "On and off": what this Mac can see, hourly (scripts/ops/switch-report.mjs, read only).
+BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-switch-report.sh"
+
 chmod +x "$REPO/scripts/ops/install-morning-catchup.sh"
 BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-morning-catchup.sh"
 CATCHUP_LABEL="com.seq.boss-slot-catchup"   # the one catch-up job (13 Dec 2026)

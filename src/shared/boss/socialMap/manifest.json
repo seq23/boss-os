@@ -1833,7 +1833,8 @@
       "repo": "boss-os",
       "path": "scripts/ops/lib/noelle-reads.mjs",
       "why": "Reads Buffer's queue counts (a GraphQL read) so Noelle knows what is already scheduled; it never posts. P&P posts go through the Studio's own routes."
-    }
+    },
+    {"repo": "boss-os", "path": "src/worker/boss/switches/read.ts", "why": "Only reads what is waiting in the Buffer queues for the On and off page; it posts, edits and schedules nothing."}
   ],
   "schedule_exempt": [
     {
@@ -1859,6 +1860,10 @@
     {
       "id": "approvalprep-brand-social-metrics",
       "why": "Reads Buffer's sent posts and the site's Instagram/TikTok visits for the scorecard; posts nothing."
-    }
+    },
+    {"id": "302-studios-job-clip-cut", "why": "Cuts or uploads a video only when a studio owner asks, to that owner's own channel; never one of her accounts."},
+    {"id": "302-studios-job-ytupload", "why": "Cuts or uploads a video only when a studio owner asks, to that owner's own channel; never one of her accounts."},
+    {"id": "creator-studios-job-clip-cut", "why": "Cuts or uploads a video only when a studio owner asks, to that owner's own channel; never one of her accounts."},
+    {"id": "creator-studios-job-ytupload", "why": "Cuts or uploads a video only when a studio owner asks, to that owner's own channel; never one of her accounts."}
   ]
 }

@@ -26,6 +26,15 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_DOMAIN?: string;
   /** Boss OS's own clock (boss/cron/dispatch.ts): repository_dispatch on seq23/boss-os. Optional: absent is a named stop, never a Worker that will not start. */
   GITHUB_SEQ23_PAT?: string;
+  // One per Buffer account; the On and off page only reads their queues.
+  BUFFER_ACCESS_TOKEN?: string;
+  BUFFER_APPROVALPREP_ACCESS_TOKEN?: string;
+  BUFFER_BRANDS_ACCESS_TOKEN?: string;
+  BUFFER_PEACEBESTILL_ACCESS_TOKEN?: string;
+  BUFFER_API_KEY_CAMILLE_ROSE?: string;
+  BUFFER_API_KEY_MARCUS_VALE?: string;
+  BUFFER_API_KEY_MAYA_REYES?: string;
+  BUFFER_API_KEY_NIA_BROOKS?: string;
   /** Service binding to boss-jobs-runner (workers/jobs-runner), the private container runner. Passed through by bossMount.toBossEnv. */
   JOBS_RUNNER?: { fetch: (req: Request) => Promise<Response> };
   /** The boss-os-clock GitHub App (4 Dec 2026, cron/githubApp.ts): its own quota for the clock. */

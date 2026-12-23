@@ -12,10 +12,11 @@
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { recordAiWeek, aiMisses } from "../../src/worker/boss/growth/aiAnswers";
-import { ENGINES, RUN_DAY_UTC, RUN_HOUR_UTC, missId } from "../../src/shared/boss/growth/aiAnswers.mjs";
+import { recordAiWeek, aiMisses, namedSites } from "../../src/worker/boss/growth/aiAnswers";
+import { AI_SITES, ENGINES, RUN_DAY_UTC, RUN_HOUR_UTC, missId } from "../../src/shared/boss/growth/aiAnswers.mjs";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { setSetting } from "../../src/worker/boss/lib/settings";
+import { apiJson } from "./helpers";
 import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
 
@@ -315,5 +316,57 @@ describe("the four gems, stored", () => {
     expect((await all(`SELECT extras FROM ai_answer_reads`))[0].extras).not.toBeNull();
     const [third] = await recordAiWeek(env, [gemWeek({ wrong: false })], NOW + 120_000);
     expect(third).toMatchObject({ unchanged: true });
+  });
+});
+
+/**
+ * THE MONTHLY WERE-WE-NAMED CHECK reads GET /api/boss/growth/ai-named (22 Dec 2026): every one of the eight hosts, not
+ * only a business's first (the Growth page shows one host per business, so a second site was never shown), with the same
+ * aiCard the Growth page uses. A host with no row is "not read", and the route needs her session.
+ */
+describe("GET /api/boss/growth/ai-named", () => {
+  const outer = {
+    WP_OS_DB: env.DB, WP_OS_DOCUMENTS: env.VAULT, WP_OS_KV: env.SESSIONS, WP_OS_ENV: "local",
+    BOSS_PASSCODE: env.BOSS_PASSCODE, BOSS_SESSION_SECRET: env.SESSION_SECRET,
+    ASSETS: { fetch: async () => new Response("<html>spa</html>", { headers: { "content-type": "text/html" } }) },
+  } as unknown as Env;
+  const BHPC = "billionairehighperformancecoach.com";
+  const insert = (site: string, o: { mentioned: number; answered?: number; runAt?: number }) =>
+    env.DB.prepare(`INSERT INTO ai_answer_reads (site, week, status, stop, run_at, prompts, answered, cited, mentioned, recommended, engines, extras, read_at) VALUES (?, '2026-W52', 'read', NULL, ?, 12, ?, 0, ?, 0, ?, NULL, ?)`)
+      .bind(site, o.runAt ?? NOW, o.answered ?? 36, o.mentioned, JSON.stringify({ chatgpt: { answered: 12, mentioned: o.mentioned, cited: 0 }, gemini: { answered: 12, mentioned: 0, cited: 0 }, google_ai_overview: { answered: 12, mentioned: 0, cited: 0 } }), NOW).run();
+
+  it("returns all eight hosts, the second a-player-mode site included; a host with no row is not read, never zero", async () => {
+    await insert(BHPC, { mentioned: 1 });
+    await insert(KMP, { mentioned: 0 });
+    const sites = await namedSites(env.DB, NOW);
+    expect(sites.map((s: any) => s.host).sort()).toEqual(Object.keys(AI_SITES).sort());
+    const by = Object.fromEntries(sites.map((s: any) => [s.host, s]));
+    expect(by[BHPC]).toMatchObject({ business: "a-player-mode", state: "read", mentioned: 1 });
+    expect(by[KMP]).toMatchObject({ state: "read", mentioned: 0, answered: 36 });
+    expect(by["approvalprep.com"]).toMatchObject({ state: "not read", why: "no week read yet" });
+  });
+
+  it("a read week older than 8 days is not read, never last week's number again", async () => {
+    await insert(KMP, { mentioned: 2, runAt: NOW - 10 * DAY });
+    const k: any = (await namedSites(env.DB, NOW)).find((s: any) => s.host === KMP);
+    expect(k.state).toBe("not read");
+  });
+
+  it("with her session the real route serves all eight hosts, the second a-player-mode site included", async () => {
+    await insert(BHPC, { mentioned: 1 });
+    const { status, body } = await apiJson("/api/growth/ai-named");
+    expect(status).toBe(200);
+    expect(body.data.sites.map((s: any) => s.host).sort()).toEqual(Object.keys(AI_SITES).sort());
+    expect(body.data.sites.find((s: any) => s.host === BHPC)).toMatchObject({ state: "read", mentioned: 1 });
+  });
+
+  it("needs her session: a machine token or no login is refused and serves no site", async () => {
+    await insert(KMP, { mentioned: 1 });
+    await setSetting(env.DB, TOKEN_KEY, await sha256(`olt_${"a1".repeat(32)}`));
+    const url = "https://boss.sequoiataylor.com/api/boss/growth/ai-named";
+    expect((await handleRequest(new Request(url), outer)).status).toBe(401);
+    const tok = await handleRequest(new Request(url, { headers: { authorization: `Bearer olt_${"a1".repeat(32)}` } }), outer);
+    expect(tok.status).toBe(401);
+    expect(await tok.text()).not.toContain(KMP);
   });
 });

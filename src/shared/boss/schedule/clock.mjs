@@ -219,6 +219,7 @@ const clock12 = (hhmm) => {
 /** One Schedule slot in plain words (Central): "Mon & Fri 8:00 am", "Every day 6:15 am", "Every 5 minutes". Pure. */
 export function slotWords(slot) {
   if (slot === "always") return "Always on";
+  if (slot === "woken") return "When another system wakes it";
   let m = /^every (\d+)([sm])$/.exec(slot);
   if (m) { const mins = m[2] === "s" ? Math.round(Number(m[1]) / 60) : Number(m[1]); return mins <= 1 ? "Every minute" : `Every ${mins} minutes`; }
   m = /^hourly :(\d\d)$/.exec(slot);

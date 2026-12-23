@@ -1,3 +1,5 @@
+import type { SwitchView } from "@shared/boss/switches/model.mjs";
+
 export class ApiError extends Error {
   constructor(message: string, public hint?: string, public status?: number) {
     super(message);
@@ -162,6 +164,8 @@ export const api = {
   /** The weekly briefing (routes/weeklyBriefing.ts): the newest issue, or the one filed under a Monday. */
   weeklyBriefing: (day?: string) =>
     call<{ issue: any | null; issues: { for_day: string; issue_no: number; status: string }[]; duty: { suspended: number; last_run_at: number | null; next_due_at: number | null; task_status: string | null; task_error: string | null } | null }>(`/weekly-briefing${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+  /** On and off (routes/switches.ts): every job's state as last read where it runs. */
+  switches: () => call<SwitchView>("/switches"),
   runDutyNow: (id: string) =>
     call<{ fired: boolean; duty: string; reason?: string; note?: string; task_id?: string }>(`/duties/${id}/run-now`, post("")),
   unlock: (passcode: string) => call<{ unlocked: boolean }>("/auth/unlock", post("", { passcode })),
