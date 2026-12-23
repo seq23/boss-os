@@ -1246,7 +1246,8 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     // Seen: in the site's row with its reason, and in the run's summary line.
     expect(summaryLines(rows)[0]).toContain("no site problem; off on purpose (f2)");
     const html = renderStandings({ day: "2026-12-23", sites: rows }, checklist);
-    expect(html).toMatch(/data-off-on-purpose>Off on purpose: [^<]*Paused\./);
+    // The row names the item (f2), then says it is off on purpose and why.
+    expect(html).toMatch(/data-off-on-purpose><b>f2<\/b> Off on purpose: [^<]*Paused\./);
   });
 
   it("a known limit shows the day it is measured again beside the failing item, and says nothing once that day has come (j9)", () => {
