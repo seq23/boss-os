@@ -493,6 +493,12 @@ describe("our own mail about a spoken note, sent back to us", () => {
     expect(got.outcome).toBe("SIMONE_QUEUED");
   });
 
+  it("takes a first mail under the same subject as new mail, not as a reply to ours", async () => {
+    down();
+    const got = await send("By voice: wire the deposit", "> call the printer\r\n");
+    expect(got.outcome).not.toBe("QUOTED_VOICE_NOTE");
+  });
+
   it("lifts off only what the mail itself marks as quoted", () => {
     expect(outsideQuote("Call Mom\n\nOn Tue, Dec 22, 2026 at 9:00 AM Simone <simone@example.com> wrote:\n> quoted")).toBe("Call Mom");
     expect(outsideQuote("> one\n> two\nYes")).toBe("Yes");
