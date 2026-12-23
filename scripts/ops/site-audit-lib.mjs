@@ -433,7 +433,7 @@ export function settlePrs(payload, { run = defaultRun, landBin = process.env.AUD
      */
     const prRepo = prRepoOf(f.pr_url) ?? String(f.repo);
     if (!mayAutoFix(f.repo) || !mayAutoFix(prRepo)) { f.land = "refused_policy"; continue; }
-    if (parked(f.repo) || parked(prRepo)) { f.land = "refused_policy"; f.land_detail = `${parked(prRepo) ? prRepo : f.repo} is parked in the personal brain's Repo categories`; continue; }
+    if (parked(f.repo) || parked(prRepo)) { f.land = "refused_policy"; f.land_detail = `${parked(prRepo) ? prRepo : f.repo} is parked on the Repos map`; continue; }
     /*
      * HER YES ON AN `owner_approval` SITE (Hicks, owner 3 Nov 2026). A fix to already-published
      * Resources posts lands like any other ("if it has repairs for already published resources they

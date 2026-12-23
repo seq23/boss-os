@@ -353,8 +353,8 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    off on purpose: f2 says so with that reason and does not fail; off with no recorded reason fails
    (23 Dec 2026). A known limit is shown with the day it is measured again. The Wednesday Spry Labs
    email carries one "Search loop" line per Spry Labs site of hers.
-   **Repo categories decide where a site shows** (`siteSection`; the one list is the personal brain's
-   "## Repo categories", read on the Mac from ~/Brains/personal.md by `scripts/ops/lib/repo-categories.mjs`;
+   **Repo categories decide where a site shows** (`siteSection`; the one list is the Repos map,
+   `src/shared/boss/maps/repos.json`, grouped by `categoriesFromMap` (`scripts/ops/lib/repo-categories.mjs`);
    owner, 1 Nov 2026): her sites in "Where every site stands" and her email; Friends & clients in a
    separate "Friends' sites" section, in her email only when one needs her (a named stop). A report-only
    client repo's briefs are `client_repo`, never worked. Client data never feeds her own networks.
@@ -683,7 +683,7 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
 1. **One list.** `src/shared/boss/schedule/manifest.json`: the approved week (one line per job, her
    words, "emails you"), "Every day", "Not shown", and every scheduled job (`rows`) with its slots in
    Central and its real trigger (a duty, launchd labels, a repo file and its crons, or a West Peek OS
-   job). The page (☰ More → Schedule, `/?tab=schedule`, `src/client/boss/pages/Schedule.tsx`) renders
+   job). The page (☰ More → On and off, `/?tab=schedule`, `src/client/boss/pages/Schedule.tsx`) renders
    it and nothing else. The approved plan as approved is `docs/boss/WEEKLY_SCHEDULE.md`.
 2. **A new or moved job goes on it in the same PR.** The test fails when an installer launchd job or a
    migration-built duty has no row or runs at another time; `npm run schedule:check` (on her Mac)
@@ -704,8 +704,8 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    `worstMin`); `plist-central.mjs` puts seq-bin's `mac-window run <class> <label>` in front of every job
    (a job woken outside its window waits and runs once when it opens), every installer reloads through
    seq-bin's `launchd-reload` (a paused job keeps its pause), and `npm run mac-day:check` proves the plists.
-4. **Every repo a row names sits in one of her repo categories** (`parseRepoCategories`,
-   `src/shared/boss/repos/categories.mjs`; pinned by `tests/schedule.test.ts`): friends' and clients'
+4. **Every repo a row names sits in one of her repo categories** (`categoriesFromMap` over the Repos
+   map, `src/shared/boss/repos/categories.mjs`; pinned by `tests/schedule.test.ts`): friends' and clients'
    repos are shown apart, never as hers (the Email Map groups them under Friends' sites).
 5. **The Spry Labs weekly** (Wednesdays 10:25 Central, on the private container runner, event
    `container-spry-weekly`; launchd `com.seq.boss-spry-weekly` retired 14 Dec 2026,
@@ -713,6 +713,31 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    sends no email, and uploads a `spry-weekly-summary` artifact (`src/shared/boss/spryWeekly/sources.mjs`);
    Camille sends ONE email, a short section per business. A report that did not arrive is a plain line
    and a fix job, never silence (rule 0).
+6. **On and off** (23 Dec 2026, "shouldnt there be all jobs in one place?"). The page opens on what is on
+   (`src/client/boss/pages/OnOff.tsx`, `GET /api/boss/switches`), the week sits under it as "When things
+   run". It shows; it switches nothing yet. Pinned by `tests/switchModel.test.ts` and
+   `tests/boss/switches.test.ts`:
+   - Six groups (every row's `kind`, filed by what the job does; rows sharing a workflow file name share a
+     group), a by-business view, West Peek and friends' sites "See only" and
+     left out of her counts, and timed GitHub jobs the list does not describe under "Not on the list yet".
+   - A state is read where the job runs: hourly by the Worker (GitHub workflow states, Buffer queues, pin
+     feeds) and by her Mac (`scripts/ops/switch-report.mjs`: its loaded jobs and the Cloudflare timers, two
+     places that answer apart). A GitHub job also needs a timer still in its file, unless the Worker's clock
+     starts it. A Worker the account does not list is "not deployed" (off); a repo on the Schedule that the
+     GitHub key does not list is named as not read.
+     **On** = one way of starting it was seen open; **Off** = every way was seen closed; anything unread or
+     old is **Not checked**, never Off.
+   - A Buffer account the page cannot check (no key on the server, no answer, or not read lately) is listed
+     as **Not checked** with its queues, never Off and never left out. The page says how many listed
+     accounts were checked, and that posts from an account with no key here do not show.
+   - A note that says off (a `paused` sentence, the business map, a switched-off duty, the Mac's paused
+     list) is a reason beside the state, never the state: a job that is on anyway is listed first as
+     "On, but you said off", one line each, opened for its note.
+   - A group with some on and some off says **SOME OFF**. The headline counts only jobs that post (a row with
+     `posts: false` writes or prepares). "Checked" is the oldest read on the page. An always-on check that is
+     off with no note is named at the top.
+   - The read only reads: GitHub GET calls and Buffer queries. While "stop everything" is on, nothing is
+     read, so states age into Not checked.
 
 ## The validator matrix: every validator × repo
 

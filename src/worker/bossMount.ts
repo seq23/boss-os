@@ -14,7 +14,7 @@
  */
 import type { Env } from "./env";
 import { useSettings } from "../shared/boss/settings/ownerAddresses.mjs";
-import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage } from "./boss/index";
+import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage, runSwitchRead as runBossSwitchRead } from "./boss/index";
 import { OPERATIONS_ENABLED, operatingStopped } from "./boss/lib/operatingStop";
 import type { Env as BossEnv, TaskMessage } from "./boss/env";
 import { handleTask, handleDeadLetter } from "./boss/queue/consumer";
@@ -146,6 +146,14 @@ export function toBossEnv(env: Env): BossEnv {
     CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
     // Boss OS's own clock (21 Nov 2026): GitHub's schedule event stopped being a clock.
     GITHUB_SEQ23_PAT: env.GITHUB_SEQ23_PAT,
+    BUFFER_ACCESS_TOKEN: env.BUFFER_ACCESS_TOKEN,
+    BUFFER_APPROVALPREP_ACCESS_TOKEN: env.BUFFER_APPROVALPREP_ACCESS_TOKEN,
+    BUFFER_BRANDS_ACCESS_TOKEN: env.BUFFER_BRANDS_ACCESS_TOKEN,
+    BUFFER_PEACEBESTILL_ACCESS_TOKEN: env.BUFFER_PEACEBESTILL_ACCESS_TOKEN,
+    BUFFER_API_KEY_CAMILLE_ROSE: env.BUFFER_API_KEY_CAMILLE_ROSE,
+    BUFFER_API_KEY_MARCUS_VALE: env.BUFFER_API_KEY_MARCUS_VALE,
+    BUFFER_API_KEY_MAYA_REYES: env.BUFFER_API_KEY_MAYA_REYES,
+    BUFFER_API_KEY_NIA_BROOKS: env.BUFFER_API_KEY_NIA_BROOKS,
     JOBS_RUNNER: env.JOBS_RUNNER,
     BOSS_CLOCK_GITHUB_APP_ID: env.BOSS_CLOCK_GITHUB_APP_ID,
     BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY: env.BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY,
@@ -359,4 +367,4 @@ export async function drainBossTasks(
   return { ran, failed, dead, ...(reaped ? { reaped } : {}) };
 }
 
-export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage };
+export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead };

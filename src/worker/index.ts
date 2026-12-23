@@ -13,7 +13,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, toBossEnv as toBossEnvForCron } from "./bossMount";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -441,6 +441,13 @@ export default {
       }).catch((err) => {
         console.error("boss kendra failed", err);
       }),
+    );
+    // On and off reads each job's state where it runs (23 Dec 2026). It only reads. While her stop is on it
+    // waits like every hourly lane, and the page then says "Not checked", never "off".
+    ctx.waitUntil(
+      runBossSwitchRead(toBossEnvForCron(env), now.getTime())
+        .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
+        .catch((err) => console.error("boss switch read failed", err)),
     );
     ctx.waitUntil(
       runBossNightly(toBossEnvForCron(env)).catch((err) => {

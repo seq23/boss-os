@@ -1775,11 +1775,21 @@
     "schedule-check": {
       "owner": "Kendra",
       "kind": "plumbing"
+    },
+    "switch-read": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "call": "runBossSwitchRead"
+    },
+    "switch-report": {
+      "owner": "Kendra",
+      "kind": "plumbing"
     }
   },
   "rows": [
     {
       "id": "agent",
+      "kind": "always",
       "name": "Agent claim and task notices",
       "what": "Your Mac picks up work Boss OS queued for it, and says when a task is stuck.",
       "business": "personal",
@@ -1813,6 +1823,7 @@
     },
     {
       "id": "agent-poll",
+      "kind": "always",
       "name": "Agent poll",
       "what": "Checks every five minutes, at any hour but 07:00-10:00, for work queued for the Mac (the briefing at 04:00 included).",
       "business": "personal",
@@ -1836,6 +1847,7 @@
     },
     {
       "id": "aplayer-mode-services-api-wrangler-jsonc",
+      "kind": "research",
       "name": "A Player Mode API tick",
       "what": "A Player Mode API tick",
       "business": "spry",
@@ -1860,6 +1872,7 @@
     },
     {
       "id": "aplayer-mode-supabase-keep-alive",
+      "kind": "always",
       "name": "Supabase keep-alive",
       "what": "Keeps the database from going to sleep.",
       "business": "spry",
@@ -1884,6 +1897,7 @@
     },
     {
       "id": "aplayer-mode-weekly-outcome-report",
+      "kind": "research",
       "name": "Weekly Outcome Report",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "business": "spry",
@@ -1910,6 +1924,7 @@
     },
     {
       "id": "approvalprep-release",
+      "kind": "always",
       "name": "Release (staging, TEST, production)",
       "what": "Every 30 minutes and on each push to main: builds ApprovalPrep, deploys staging with Stripe TEST, runs the TEST checkout smoke, then ships the same build to production (approvalprep #254).",
       "business": "spry",
@@ -1934,6 +1949,7 @@
     },
     {
       "id": "approvalprep-citation-os-weekly",
+      "kind": "search",
       "name": "Citation OS Weekly",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -1958,6 +1974,7 @@
     },
     {
       "id": "approvalprep-competitor-watch-refresh",
+      "kind": "research",
       "name": "Intelligence - Competitor Watch Refresh",
       "what": "Intelligence - Competitor Watch Refresh",
       "business": "spry",
@@ -1982,6 +1999,7 @@
     },
     {
       "id": "approvalprep-content-opportunity-analysis",
+      "kind": "search",
       "name": "Intelligence - Content Opportunity Analysis",
       "what": "Publishes the next pages.",
       "business": "spry",
@@ -2007,6 +2025,7 @@
     },
     {
       "id": "approvalprep-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -2031,6 +2050,7 @@
     },
     {
       "id": "approvalprep-growth-maintenance-analysis",
+      "kind": "research",
       "name": "Intelligence - Growth Maintenance Analysis",
       "what": "Intelligence - Growth Maintenance Analysis",
       "business": "spry",
@@ -2055,6 +2075,7 @@
     },
     {
       "id": "approvalprep-intelligence-ingest-free-sources",
+      "kind": "search",
       "name": "Intelligence - Ingest Free Sources",
       "what": "Intelligence - Ingest Free Sources",
       "business": "spry",
@@ -2079,6 +2100,7 @@
     },
     {
       "id": "approvalprep-notification-dispatch",
+      "kind": "always",
       "name": "Notification Dispatch",
       "what": "Notification Dispatch",
       "business": "spry",
@@ -2103,6 +2125,7 @@
     },
     {
       "id": "approvalprep-page-refresh-queue",
+      "kind": "search",
       "name": "Intelligence - Page Refresh Queue",
       "what": "Intelligence - Page Refresh Queue",
       "business": "spry",
@@ -2127,6 +2150,7 @@
     },
     {
       "id": "approvalprep-pinterest-metrics",
+      "kind": "research",
       "name": "Pinterest Metrics",
       "what": "Pinterest posts and numbers.",
       "business": "spry",
@@ -2173,10 +2197,12 @@
         "metric": "pins queued",
         "floor": 1,
         "runs": 3
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "approvalprep-post-deploy-live-check",
+      "kind": "always",
       "name": "Post-deploy live check",
       "what": "Checks the live site still works.",
       "business": "spry",
@@ -2201,6 +2227,7 @@
     },
     {
       "id": "approvalprep-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated pages (the shared search loop), in the old release slot.",
       "business": "spry",
@@ -2225,6 +2252,7 @@
     },
     {
       "id": "approvalprep-spry-weekly-summary",
+      "kind": "research",
       "name": "Spry Labs weekly summary",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "business": "spry",
@@ -2250,6 +2278,7 @@
     },
     {
       "id": "archive-audit",
+      "kind": "research",
       "name": "Archive audit",
       "what": "Nothing goes stale quietly, and everything delivered can be found.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -2275,6 +2304,7 @@
     },
     {
       "id": "authority-backlink-network-authority-post-publish-distributi",
+      "kind": "search",
       "name": "Authority Network Post-Publish Distribution",
       "what": "Publishes the next pages.",
       "business": "spry",
@@ -2300,6 +2330,7 @@
     },
     {
       "id": "authority-backlink-network-authority-v4-autopilot",
+      "kind": "social",
       "name": "Authority Network V4.2 Autopilot + Social Auto-Post",
       "what": "Authority Network V4.2 Autopilot + Social Auto-Post",
       "business": "spry",
@@ -2324,6 +2355,7 @@
     },
     {
       "id": "authority-backlink-network-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -2348,6 +2380,7 @@
     },
     {
       "id": "authority-backlink-network-journalist-query-scan",
+      "kind": "outreach",
       "name": "Journalist Query Scan",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -2374,6 +2407,7 @@
     },
     {
       "id": "authority-backlink-network-post-deploy-live-check",
+      "kind": "always",
       "name": "Post-Deploy Live Check",
       "what": "Checks the live site still works.",
       "business": "spry",
@@ -2398,6 +2432,7 @@
     },
     {
       "id": "authority-backlink-network-self-heal",
+      "kind": "always",
       "name": "Bounded Self-Healing",
       "what": "Fixes small breakages on its own, within limits.",
       "business": "spry",
@@ -2422,6 +2457,7 @@
     },
     {
       "id": "authority-backlink-network-social-autopost",
+      "kind": "social",
       "name": "Social Auto-Post Only",
       "what": "Social Auto-Post Only",
       "business": "spry",
@@ -2452,6 +2488,7 @@
     },
     {
       "id": "authority-backlink-network-uscis-changelog",
+      "kind": "search",
       "name": "USCIS Form and Fee Changelog",
       "what": "USCIS Form and Fee Changelog",
       "business": "spry",
@@ -2476,6 +2513,7 @@
     },
     {
       "id": "boss-os-wrangler-toml",
+      "kind": "research",
       "name": "Hourly checks",
       "what": "Checks for work that needs attention. Starting at 5:00 am, it also prepares the Open Loops and 8Raise ledger sections for your morning email.",
       "business": "personal",
@@ -2500,6 +2538,7 @@
     },
     {
       "id": "boss-os-mail-alarm",
+      "kind": "research",
       "name": "Email acknowledgment check",
       "what": "Raises an alert if your email goes five minutes without a \u201cGot it\u201d reply. It also starts scheduled jobs when they\u2019re due.",
       "business": "personal",
@@ -2524,6 +2563,7 @@
     },
     {
       "id": "brains-pull",
+      "kind": "always",
       "name": "Brains copy",
       "what": "Copies the company brains to the Mac every hour.",
       "business": "personal",
@@ -2567,6 +2607,7 @@
     },
     {
       "id": "succession-book",
+      "kind": "research",
       "name": "Succession Book rebuild",
       "what": "Rebuilds Scooter's emergency book from the brains, the handoff notes and GitHub; keeps it behind the Boss OS passcode and in her Drive.",
       "business": "personal",
@@ -2593,6 +2634,7 @@
     },
     {
       "id": "where-map",
+      "kind": "always",
       "name": "Where things live check",
       "what": "Looks for every place and command on the where-things-live map on the Mac, and rewrites the README pointer to it.",
       "business": "personal",
@@ -2619,6 +2661,7 @@
     },
     {
       "id": "open-loops-owners",
+      "kind": "always",
       "name": "Open Loops owners",
       "what": "Gives every open loop still owned by a tool, or by a seat that no longer works, the seat whose job it is.",
       "business": "personal",
@@ -2645,6 +2688,7 @@
     },
     {
       "id": "brokerage-sourcing",
+      "kind": "research",
       "name": "Brokerage sourcing sweep",
       "what": "Finds new institutional buyers for late-stage tech secondaries.",
       "business": "brokerage",
@@ -2666,6 +2710,7 @@
     },
     {
       "id": "buyer-hunt",
+      "kind": "research",
       "name": "Buyers for what you are selling",
       "what": "One Tuesday email, two sections: people in your own mail who want what you are selling, and funds that report holding it.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -2692,6 +2737,7 @@
     },
     {
       "id": "catchups",
+      "kind": "research",
       "name": "Who to catch up with",
       "what": "Who is worth a catch-up, only when there is a live reason.",
       "business": "west-peek-ventures",
@@ -2719,6 +2765,7 @@
     },
     {
       "id": "post-land-check",
+      "kind": "always",
       "name": "Post-land check",
       "what": "Each night one fresh reviewer checks the day's merged changes that skipped review, and proves each changed form on production with a marked TEST submission.",
       "business": "personal",
@@ -2742,6 +2789,7 @@
     },
     {
       "id": "whats-broken-night",
+      "kind": "always",
       "name": "What's broken: night pass",
       "what": "Every night: lands each stuck PR that is green and complete (land-after; one needing a reviewer is listed for her, never landed), hands red PRs and PRs whose description land refuses to the Codex workers, and fixes red mains, through the CI sweep engine in its own state folder. Replaces the Tue/Sat CI sweep, its retry and its resume.",
       "business": "personal",
@@ -2765,6 +2813,7 @@
     },
     {
       "id": "whats-broken-list",
+      "kind": "always",
       "name": "What's broken: morning list",
       "what": "Every morning at 06:25: reads only last night's records (red mains from the sweep's last probe, every stuck PR and what the night did with it) into one HANDOFF block and one banner; no record, a stale one or an unread night says NOT READ, never all green.",
       "business": "personal",
@@ -2795,6 +2844,7 @@
     },
     {
       "id": "drive-backup",
+      "kind": "always",
       "name": "Drive backup",
       "what": "Nightly backup of the Mac-only files to Google Drive.",
       "business": "personal",
@@ -2819,6 +2869,7 @@
     },
     {
       "id": "mac-snapshot",
+      "kind": "always",
       "name": "Mac snapshot",
       "what": "Encrypted (AES-256) snapshot of the Mac-only files, the vault and its key, to sequoialtaylor's Drive; newest 2 kept.",
       "business": "personal",
@@ -2843,6 +2894,7 @@
     },
     {
       "id": "restore-drill",
+      "kind": "always",
       "name": "Restore drill",
       "what": "On the 1st, restores the newest real backups into a scratch folder and proves they read: the nightly Drive backup (files match the Mac byte for byte), the encrypted Mac snapshot (opens with its passphrase, the vault is inside) and a fresh export of the Boss OS database (loads into SQLite, integrity ok, its tables have rows). A failed drill is a named stop on Open Loops and a banner.",
       "business": "personal",
@@ -2867,6 +2919,7 @@
     },
     {
       "id": "tz-watch",
+      "kind": "always",
       "name": "Time zone watch",
       "what": "Re-runs the launchd installers when the Mac changes zone, so every job stays on its Central time.",
       "business": "personal",
@@ -2890,6 +2943,7 @@
     },
     {
       "id": "pr-watch",
+      "kind": "always",
       "name": "What's broken \u2014 day watch",
       "what": "Every 30 minutes in the day (10:00-21:59 CT), whats-broken day finds open pull requests that have sat red or unmerged 30+ minutes: lands the green ones through land-after (never a head the night pass already started in the last 24 h) and names the rest in HANDOFF, with one banner a day per PR (none for a PR the 06:25 list already named).",
       "business": "personal",
@@ -2913,6 +2967,7 @@
     },
     {
       "id": "token-report",
+      "kind": "research",
       "name": "Token report",
       "what": "Each night counts the tokens every Claude job on the Mac used that day (her sessions, builders, reviewers, helpers and the Boss OS helpers) and why (which tool results filled their context), and compares the last 7 days with the 28 Nov 2026 baseline: a cut under a third is NOT WORKING.",
       "business": "personal",
@@ -2938,6 +2993,7 @@
     },
     {
       "id": "night-shift-report",
+      "kind": "research",
       "name": "Night shift report",
       "what": "At 06:30 it reads every approved plan's step list and the night's ledger, and writes one report of what got done while you slept, what is stuck and what waits on you; the morning email carries the same block.",
       "business": "personal",
@@ -2963,6 +3019,7 @@
     },
     {
       "id": "housekeeping",
+      "kind": "always",
       "name": "Mac housekeeping",
       "what": "Turns unsaved work, backup stops and the monthly rules clean-up into Open Loops rows.",
       "business": "personal",
@@ -2986,6 +3043,7 @@
     },
     {
       "id": "disk-sweep",
+      "kind": "always",
       "name": "Mac disk sweep",
       "what": "Removes leaked Chrome code-sign clones, old repair-fixture folders and merged worktrees; one alert under 15 GB free.",
       "business": "personal",
@@ -3009,6 +3067,7 @@
     },
     {
       "id": "disk-sweep-low",
+      "kind": "always",
       "name": "Mac low-space guard",
       "what": "Every 30 minutes reads free space once; under 15 GB it runs the same full disk sweep as disk-sweep (leaked clones, fixtures, merged worktrees, one alert a day), otherwise it does nothing. Runs at night too, when the heavy jobs fill the disk.",
       "business": "personal",
@@ -3032,6 +3091,7 @@
     },
     {
       "id": "agent-search-guard",
+      "kind": "search",
       "name": "Search for Agents money guard",
       "what": "Reads the account's AI Search usage; switches Search for Agents off on the one trial site at 80% of a free allowance, or after two days unable to read it, with a Notices line.",
       "business": "personal",
@@ -3072,6 +3132,7 @@
     },
     {
       "id": "ai-search-week",
+      "kind": "research",
       "name": "Search for Agents: worth it?",
       "what": "Every Monday before your morning email: one line per site with Search for Agents on (searches its agent search answered, what re-reading the site cost, and whether ChatGPT showed the site that week) in Notices; in the week of 4 Jan 2027 the totals since 1 Dec for your keep or stop per site.",
       "business": "personal",
@@ -3097,6 +3158,7 @@
     },
     {
       "id": "skill-check",
+      "kind": "research",
       "name": "Weekly skill firing test",
       "what": "Runs 80 sample asks through claude -p and records whether the right one of the 20 most-used skills loads; a misfire opens one seq-bin issue for a person to fix the description.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -3122,6 +3184,7 @@
     },
     {
       "id": "claude-scout",
+      "kind": "research",
       "name": "Weekly Claude scout",
       "what": "Reads the public Claude release notes, Anthropic's Claude Code, Agent SDK, skills and plugin repos, and new community Claude skill and agent repos; drops anything already on Saved Links Review, in the repo library or carded before; and writes one card per new find (use, already have, watch or skip, with why and how it applies) for the coordinator to publish. A stop opens one seq-bin issue.",
       "business": "personal",
@@ -3145,6 +3208,7 @@
     },
     {
       "id": "skills-quarterly",
+      "kind": "research",
       "name": "Quarterly skills check",
       "what": "On 1 Jan, 1 Apr, 1 Jul and 1 Oct (launchd gates the month; the slot shows the 1st), proposes keep or replace for every skill and any skill to add, from skill loads, the weekly skill check, Anthropic's official skills and the quarter's scout cards, for her monthly review; it files one seq-bin issue and never edits a skill.",
       "business": "personal",
@@ -3169,6 +3233,7 @@
     },
     {
       "id": "lessons-adopt",
+      "kind": "research",
       "name": "Lessons adopted each Saturday",
       "what": "Backfills any missing nightly lessons day, groups the last 7 days of failures and her chat corrections, and opens one worker PR per lesson seen twice or more that adds a code check, each logged to Decided for you; a lesson already in the ledger is never opened twice.",
       "business": "personal",
@@ -3192,6 +3257,7 @@
     },
     {
       "id": "chatgpt-searches",
+      "kind": "research",
       "name": "ChatGPT hidden searches",
       "what": "Each night asks the week's buyer questions for the sites due that night in ChatGPT Temporary Chats (her Chrome), records the searches ChatGPT ran, what it read and cited and whether her site showed up, and sends each site's gaps to its search pages as new searches; a limit or sign-out moves the rest to the next night.",
       "business": "spry",
@@ -3217,6 +3283,7 @@
     },
     {
       "id": "cohesion",
+      "kind": "research",
       "name": "Cohesion check",
       "what": "Checks memory, repo notes, skills and the brain copy, so Monday's email has its line.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -3244,6 +3311,7 @@
     },
     {
       "id": "creator-network-daily-creator-network",
+      "kind": "search",
       "name": "Daily Creator Network",
       "what": "Daily Creator Network",
       "paused": "Parked (creator-network, 1 and 10 Nov 2026); switched off on GitHub 4 Dec 2026.",
@@ -3269,6 +3337,7 @@
     },
     {
       "id": "creator-network-weekly-owner-report",
+      "kind": "research",
       "name": "Weekly Owner Report",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "paused": "Parked (creator-network, 1 and 10 Nov 2026); switched off on GitHub 4 Dec 2026.",
@@ -3296,6 +3365,7 @@
     },
     {
       "id": "creator-studios-golden-set",
+      "kind": "research",
       "name": "golden-set",
       "what": "Runs the full browser tests.",
       "business": "spry",
@@ -3320,6 +3390,7 @@
     },
     {
       "id": "creator-studios-parity",
+      "kind": "research",
       "name": "parity",
       "what": "Runs the full browser tests.",
       "business": "spry",
@@ -3344,6 +3415,7 @@
     },
     {
       "id": "creator-studios-wrangler-jsonc",
+      "kind": "social",
       "name": "Studio briefs, recaps and posting",
       "what": "Each studio's hourly posting sync, morning brief and Monday recap for its owner. The P&P Studio recap and briefs to you are removed (1 Nov 2026); sign-in codes still come.",
       "business": "spry",
@@ -3377,6 +3449,7 @@
     },
     {
       "id": "credentials",
+      "kind": "always",
       "name": "Logins check",
       "what": "Checks the logins this system runs on, and says when one dies.",
       "business": "personal",
@@ -3406,6 +3479,7 @@
     },
     {
       "id": "ai-keys-check",
+      "kind": "always",
       "name": "AI keys check",
       "what": "Once a quarter, on the first business day of January, April, July and October: one free read-only call per AI key on the AI keys map, so the map shows each key's last 4 characters and whether it still works. It wakes on the 1st-5th of every month and stops at once on any other day.",
       "business": "personal",
@@ -3429,6 +3503,7 @@
     },
     {
       "id": "crossmatch",
+      "kind": "research",
       "name": "LP and buyer crossmatch",
       "what": "Flags firms that are on both your Fund I LP list and your brokerage buyer list.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -3453,6 +3528,7 @@
     },
     {
       "id": "dailystory-entity-backlink-watch",
+      "kind": "search",
       "name": "entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
       "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
@@ -3478,6 +3554,7 @@
     },
     {
       "id": "dailystory-lifecycle-emails",
+      "kind": "customer-email",
       "name": "lifecycle emails",
       "what": "lifecycle emails",
       "business": "time-2-read",
@@ -3502,6 +3579,7 @@
     },
     {
       "id": "dailystory-monitor-runware-generate",
+      "kind": "always",
       "name": "Monitor Runware Generate Image",
       "what": "Watches a service and flags a failure.",
       "business": "time-2-read",
@@ -3526,6 +3604,7 @@
     },
     {
       "id": "dailystory-prerender-live-check",
+      "kind": "search",
       "name": "Prerender live check",
       "what": "Checks the live site still works.",
       "business": "time-2-read",
@@ -3550,6 +3629,7 @@
     },
     {
       "id": "dailystory-search-console-daily",
+      "kind": "search",
       "name": "Search Console Daily",
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
@@ -3575,6 +3655,7 @@
     },
     {
       "id": "dailystory-supabase-keep-alive",
+      "kind": "always",
       "name": "Supabase keep-alive",
       "what": "Keeps the database from going to sleep.",
       "business": "time-2-read",
@@ -3599,6 +3680,7 @@
     },
     {
       "id": "dev-housekeeping",
+      "kind": "always",
       "name": "Dev housekeeping",
       "what": "Clears caches and old logs.",
       "paused": "We are doing this all today (overhaul 11: dead job, last ran 1 Oct); held on the Mac's paused list (until her word).",
@@ -3623,6 +3705,7 @@
     },
     {
       "id": "dream-wedding-builder-email-health",
+      "kind": "always",
       "name": "Email health (marketing email really sends)",
       "what": "Asks the live site whether the last free-sample email run sent; goes red on a named stop or when no run is recorded in 3 hours.",
       "business": "spry",
@@ -3647,6 +3730,7 @@
     },
     {
       "id": "dream-wedding-builder-ci",
+      "kind": "always",
       "name": "CI - Build and Validate",
       "what": "Builds the site and runs its checks.",
       "business": "spry",
@@ -3671,6 +3755,7 @@
     },
     {
       "id": "dream-wedding-builder-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -3695,6 +3780,7 @@
     },
     {
       "id": "dream-wedding-builder-full-safe-autonomy",
+      "kind": "research",
       "name": "Full Safe Autonomy",
       "what": "Full Safe Autonomy",
       "business": "spry",
@@ -3740,10 +3826,12 @@
       "output": {
         "floor": 0,
         "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "dream-wedding-builder-search-intelligence",
+      "kind": "search",
       "name": "Search Intelligence - Observe Diagnose Repair Retest",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -3768,6 +3856,7 @@
     },
     {
       "id": "dream-wedding-builder-self-heal",
+      "kind": "always",
       "name": "Bounded Self-Healing",
       "what": "Fixes small breakages on its own, within limits.",
       "business": "spry",
@@ -3792,6 +3881,7 @@
     },
     {
       "id": "dream-wedding-builder-spry-weekly-summary",
+      "kind": "research",
       "name": "Spry Labs weekly summary",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "business": "spry",
@@ -3817,6 +3907,7 @@
     },
     {
       "id": "dream-wedding-builder-wrangler-jsonc",
+      "kind": "customer-email",
       "name": "Delivery retry",
       "what": "Delivery retry",
       "business": "spry",
@@ -3841,6 +3932,7 @@
     },
     {
       "id": "eightraise-budget",
+      "kind": "research",
       "name": "8Raise credits",
       "what": "Reads and logs the month's 8Raise credits for the morning email.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -3871,6 +3963,7 @@
     },
     {
       "id": "errand-reminders",
+      "kind": "always",
       "name": "Errand reminders",
       "what": "Asks if you still want to go, 28 hours before a booking, and tells you once when your Mac has not checked in for three hours.",
       "business": "personal",
@@ -3903,6 +3996,7 @@
     },
     {
       "id": "exec-intel",
+      "kind": "research",
       "name": "Executive Intelligence Report",
       "what": "Camille's morning briefing: markets, news and what matters today.",
       "business": "personal",
@@ -3929,6 +4023,7 @@
     },
     {
       "id": "exec-weekly",
+      "kind": "research",
       "name": "Weekly Secondaries Briefing",
       "what": "Monday's weekly briefing: what moved last week in private-company secondaries, what it means for you, what to verify, prepare, watch or decide. The Monday email carries a brief block and one button to the page.",
       "business": "personal",
@@ -3956,6 +4051,7 @@
     },
     {
       "id": "filing-research",
+      "kind": "research",
       "name": "Buyers for what you are selling: the funds section",
       "what": "Danielle reads the public SEC fund filings for funds that hold what you are selling: the second section of Tuesday's email.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -3981,6 +4077,7 @@
     },
     {
       "id": "grid-watch",
+      "kind": "search",
       "name": "Grid watch",
       "what": "What is going on across the sites, and the one thing that needs you.",
       "business": "spry",
@@ -4017,6 +4114,7 @@
     },
     {
       "id": "how-we-know-entity-backlink-watch",
+      "kind": "search",
       "name": "site \u00b7 entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4042,6 +4140,7 @@
     },
     {
       "id": "how-we-know-loop-demand",
+      "kind": "research",
       "name": "Demand read",
       "what": "Daily: reads which videos strangers click and stay on; on Mondays emails you the verdict.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4067,6 +4166,8 @@
     },
     {
       "id": "how-we-know-loop-food-author",
+      "kind": "social",
+      "posts": false,
       "name": "Food author",
       "what": "Mondays and Thursdays: writes the next food episode's script ($0 free models).",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4092,6 +4193,8 @@
     },
     {
       "id": "how-we-know-loop-whisper-author",
+      "kind": "social",
+      "posts": false,
       "name": "Whisper Almanac author",
       "what": "Whisper Almanac: writes the next whispered sleep episode and the week's affirmations, $0 free models",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4117,6 +4220,7 @@
     },
     {
       "id": "how-we-know-loop-fri-measure",
+      "kind": "research",
       "name": "Friday measure",
       "what": "Fridays: reads how long people watched and what each video earned; can pause the line if it falls too far.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4142,6 +4246,7 @@
     },
     {
       "id": "how-we-know-loop-fri-publish",
+      "kind": "social",
       "name": "Friday publish",
       "what": "Fridays: makes the week's finished episodes public.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4167,6 +4272,7 @@
     },
     {
       "id": "how-we-know-loop-imagery-harvest",
+      "kind": "research",
       "name": "Footage harvest",
       "what": "Friday night: adds rights-cleared footage to the pool the episodes draw from.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4192,6 +4298,8 @@
     },
     {
       "id": "how-we-know-loop-mon-draft",
+      "kind": "social",
+      "posts": false,
       "name": "Monday draft",
       "what": "Just after midnight on Monday: drafts next week's videos and checks them before anything is made.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4217,6 +4325,7 @@
     },
     {
       "id": "how-we-know-loop-monthly-review",
+      "kind": "research",
       "name": "Monthly review",
       "what": "On the 1st: reads the month's numbers and says what to change (emails you).",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4242,6 +4351,7 @@
     },
     {
       "id": "how-we-know-loop-quarterly-taxonomy-refresh",
+      "kind": "research",
       "name": "Topic list refresh",
       "what": "On the 1st of a quarter: refreshes the list of candidate topics.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4267,6 +4377,7 @@
     },
     {
       "id": "how-we-know-loop-reach",
+      "kind": "research",
       "name": "Reach",
       "what": "Daily: adds captions, other languages and search details to videos already up.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4292,6 +4403,8 @@
     },
     {
       "id": "how-we-know-loop-repackage",
+      "kind": "social",
+      "posts": false,
       "name": "Repackage and upkeep",
       "what": "Every evening repackages published episodes; most mornings at 11:30, after the day's episode is up, does the upkeep.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4319,6 +4432,7 @@
     },
     {
       "id": "how-we-know-loop-sat-score",
+      "kind": "research",
       "name": "Saturday scoring",
       "what": "Saturdays: scores each topic's demand against its competition.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4344,6 +4458,7 @@
     },
     {
       "id": "how-we-know-loop-shorts-cloud",
+      "kind": "social",
       "name": "Daily Short",
       "what": "Every evening: publishes the next Short.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4370,6 +4485,7 @@
     },
     {
       "id": "how-we-know-loop-sun-digest",
+      "kind": "research",
       "name": "Weekly digest",
       "what": "Works out How We Know's week; its verdict goes into Wednesday's Spry Labs weekly (no email of its own).",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4396,6 +4512,7 @@
     },
     {
       "id": "how-we-know-loop-sun-rank",
+      "kind": "research",
       "name": "Sunday ranking",
       "what": "Sundays: ranks next week's topics.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4421,6 +4538,7 @@
     },
     {
       "id": "how-we-know-loop-upload-cloud",
+      "kind": "social",
       "name": "Daily upload",
       "what": "Every morning: uploads the day's episode.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4447,6 +4565,7 @@
     },
     {
       "id": "how-we-know-search-console-daily",
+      "kind": "search",
       "name": "search console \u00b7 daily truth, coverage and sitemap status",
       "what": "Reads Search Console and finds what to improve.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4472,6 +4591,7 @@
     },
     {
       "id": "whisperalmanac-site-search-console-daily",
+      "kind": "search",
       "name": "Search Console daily",
       "what": "Reads Search Console for whisperalmanac.com and finds what to improve.",
       "paused": "Her pause, 4 Dec 2026: Whisper Almanac is paused until further notice (spry brain); switched off on GitHub.",
@@ -4497,6 +4617,7 @@
     },
     {
       "id": "how-we-know-site-post-deploy-check",
+      "kind": "always",
       "name": "site \u00b7 post-deploy live check",
       "what": "Checks the live site still works.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4522,6 +4643,7 @@
     },
     {
       "id": "howweknow-backfill",
+      "kind": "social",
       "name": "Upload lane",
       "what": "Uploads the episodes that are ready.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4546,6 +4668,8 @@
     },
     {
       "id": "howweknow-batch",
+      "kind": "social",
+      "posts": false,
       "name": "Night narration",
       "what": "Narrates and renders the episodes overnight.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4571,6 +4695,8 @@
     },
     {
       "id": "howweknow-batch-resume",
+      "kind": "social",
+      "posts": false,
       "name": "Night narration resume",
       "what": "Resumes a night a restart interrupted.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4595,6 +4721,8 @@
     },
     {
       "id": "howweknow-food",
+      "kind": "social",
+      "posts": false,
       "name": "Food episode night",
       "what": "Narrates and renders the week's food episode.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4620,6 +4748,8 @@
     },
     {
       "id": "howweknow-food-resume",
+      "kind": "social",
+      "posts": false,
       "name": "Food night resume",
       "what": "Resumes a food night that died.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4644,6 +4774,8 @@
     },
     {
       "id": "howweknow-nightquit",
+      "kind": "social",
+      "posts": false,
       "name": "Quit apps before narration",
       "what": "Quits Chrome, Signal and Spotify so the voice model has memory.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4668,6 +4800,7 @@
     },
     {
       "id": "pbs-library-fill",
+      "kind": "research",
       "name": "Peace Be Still library fill",
       "what": "Voices the KJV and RV1909 read aloud (Psalms first), checks each file, shelves it on Drive; How We Know pauses while it runs.",
       "paused": "Library finished 27 Nov; 0 files per run since (her yes 4 Dec); held on the Mac's paused list (retired).",
@@ -4694,6 +4827,7 @@
     },
     {
       "id": "hunt-ondemand",
+      "kind": "research",
       "name": "Buyer hunt on request",
       "what": "Runs a buyer hunt when you ask for one.",
       "business": "brokerage",
@@ -4717,6 +4851,7 @@
     },
     {
       "id": "inbound-supply",
+      "kind": "research",
       "name": "New supply, matched",
       "what": "Reads new deals in the mailbox and matches them against everyone who wanted them.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -4748,6 +4883,7 @@
     },
     {
       "id": "interest-nudge",
+      "kind": "research",
       "name": "Interest nudge",
       "what": "Three people worth a note, chosen by their company.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -4773,6 +4909,7 @@
     },
     {
       "id": "kdp-publish",
+      "kind": "research",
       "name": "Kindle: publish",
       "what": "Reads each book's sales and Kindle Unlimited pages, puts approved Kindle books up on Amazon and follows them to Live; Chrome opens at once with no note first, an email when one is live or stops.",
       "paused": "All books published; more books is Noelle's strategy call when she is back (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -4798,6 +4935,7 @@
     },
     {
       "id": "kdp-surface",
+      "kind": "research",
       "name": "Kindle: what Amazon sent",
       "what": "Reads everything Amazon sent and says what it means.",
       "paused": "Fails nightly for lack of AI room; back after the cloud move (her yes 4 Dec); held on the Mac's paused list (until her word).",
@@ -4823,6 +4961,7 @@
     },
     {
       "id": "ledger-hunt",
+      "kind": "research",
       "name": "Ledger hunt",
       "what": "Who to route it to, the same day your mail names a side.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -4858,6 +4997,7 @@
     },
     {
       "id": "deal-grid",
+      "kind": "research",
       "name": "The deal grid and Monique found",
       "what": "Every buy and sell in your inbox as one row, and what Monique found for them.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -4889,6 +5029,7 @@
     },
     {
       "id": "capital-resume",
+      "kind": "research",
       "name": "Capital chain resume",
       "what": "Picks up an unfinished capital chain (the deal grid's producer).",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -4918,6 +5059,7 @@
     },
     {
       "id": "link-prospects",
+      "kind": "outreach",
       "name": "Backlink prospecting",
       "what": "Finds sites worth asking for a link.",
       "business": "spry",
@@ -4939,6 +5081,7 @@
     },
     {
       "id": "local-guides-citation-velocity-daily-citation-intelligence",
+      "kind": "search",
       "name": "Daily Citation Intelligence",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -4963,6 +5106,7 @@
     },
     {
       "id": "local-guides-citation-velocity-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -4987,6 +5131,7 @@
     },
     {
       "id": "local-guides-citation-velocity-post-deploy-live-check",
+      "kind": "always",
       "name": "post-deploy live check",
       "what": "Checks the live site still works.",
       "business": "spry",
@@ -5011,6 +5156,7 @@
     },
     {
       "id": "local-guides-citation-velocity-query-evidence-refresh",
+      "kind": "search",
       "name": "Query Evidence Refresh",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -5035,6 +5181,7 @@
     },
     {
       "id": "local-guides-citation-velocity-search-intelligence-loop",
+      "kind": "search",
       "name": "Search Intelligence Closed Loop",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -5059,6 +5206,7 @@
     },
     {
       "id": "local-guides-citation-velocity-search-outcomes-weekly",
+      "kind": "search",
       "name": "Search Outcomes Weekly",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "business": "spry",
@@ -5093,6 +5241,7 @@
     },
     {
       "id": "local-guides-generator-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -5118,6 +5267,7 @@
     },
     {
       "id": "local-guides-generator-production-http-evidence",
+      "kind": "always",
       "name": "Production HTTP Evidence",
       "what": "Production HTTP Evidence",
       "business": "spry",
@@ -5142,6 +5292,7 @@
     },
     {
       "id": "local-guides-generator-rotating-refresh",
+      "kind": "search",
       "name": "Rotating Refresh",
       "what": "Rotating Refresh",
       "business": "spry",
@@ -5166,6 +5317,7 @@
     },
     {
       "id": "local-guides-generator-senior-tick",
+      "kind": "research",
       "name": "Senior lead tick",
       "what": "Senior lead tick",
       "business": "spry",
@@ -5190,6 +5342,7 @@
     },
     {
       "id": "local-guides-generator-weekly-outcome-report",
+      "kind": "research",
       "name": "Weekly Outcome Report",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "business": "spry",
@@ -5216,6 +5369,7 @@
     },
     {
       "id": "local-jobs",
+      "kind": "research",
       "name": "West Peek OS Mac jobs (fallback)",
       "what": "Runs West Peek OS's Mac-only jobs, and Porter's site builds or partner sessions only after one waited 30 minutes for the GitHub runner (local-jobs-github, 14 Dec 2026), at any hour the Mac is on, 07:00-10:00 included: the Mac's quiet hours do not apply to West Peek OS work (her ruling 14 Dec 2026; mac-window's round-the-clock list names it).",
       "business": "west-peek-ventures",
@@ -5240,6 +5394,7 @@
     },
     {
       "id": "lp-daily",
+      "kind": "always",
       "name": "Monique reads every reply to your Fund I drip",
       "what": "Every morning she reads the replies to the Fund I drip (it runs in Twin), keeps the running list of positive replies on the Deals page, and holds a reply for each warm LP in your morning email.",
       "business": "west-peek-ventures",
@@ -5276,6 +5431,7 @@
     },
     {
       "id": "business-loop-wkys",
+      "kind": "research",
       "name": "We Keep You Spry: the morning status read (Noelle's business)",
       "what": "A read-only script for Noelle's business reads the signals of We Keep You Spry: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
@@ -5328,6 +5484,7 @@
     },
     {
       "id": "business-loop-time-2-read",
+      "kind": "research",
       "name": "Time-2-Read: the morning status read (Noelle's business)",
       "what": "A read-only script for Noelle's business reads the signals of Time-2-Read: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "time-2-read",
@@ -5380,6 +5537,7 @@
     },
     {
       "id": "business-loop-industry-guides",
+      "kind": "research",
       "name": "Industry Guides: the morning status read (Noelle's business)",
       "what": "A read-only script for Noelle's business reads the signals of Industry Guides: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
@@ -5432,6 +5590,7 @@
     },
     {
       "id": "business-loop-youtube",
+      "kind": "research",
       "name": "YouTube: the morning status read (Noelle's business)",
       "what": "A read-only script for Noelle's business reads the signals of YouTube: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
@@ -5484,6 +5643,7 @@
     },
     {
       "id": "business-loop-kdp",
+      "kind": "research",
       "name": "KDP books: the morning status read (Noelle's business)",
       "what": "A read-only script for Noelle's business reads the signals of KDP books: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
@@ -5536,6 +5696,7 @@
     },
     {
       "id": "legal-watch",
+      "kind": "research",
       "name": "Constance's monthly legal watch",
       "what": "Constance, General Counsel, re-counts the risk brain's rules, puts every open legal gap and every legal date inside 45 days on Open Loops with a dated next step, and adds new questions for a lawyer.",
       "business": "personal",
@@ -5584,6 +5745,7 @@
     },
     {
       "id": "life-review",
+      "kind": "research",
       "name": "Imani's Sunday life review",
       "what": "Imani reads your calendars and personal mail and lists what is due at home this week: bills, renewals, birthdays, follow-ups and life admin; one section of Sunday's morning email.",
       "business": "personal",
@@ -5646,6 +5808,7 @@
     },
     {
       "id": "hours-measure",
+      "kind": "research",
       "name": "Simone re-measures your hours",
       "what": "Simone counts the messages you typed to Claude last week, the share that were corrections and where they went, against the 20-30 Nov baseline; one section of Monday's morning email.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -5684,6 +5847,7 @@
     },
     {
       "id": "rest-guard",
+      "kind": "always",
       "name": "Imani's rest guard",
       "what": "Checked every hour from 12:50 PM to 11:50 PM Central: after 12 hours of typing to Claude in a day, Imani sends you one gentle note and holds anything that only asks you for something until the next morning. Nothing is stopped.",
       "business": "personal",
@@ -5716,6 +5880,7 @@
     },
     {
       "id": "inbox-tidy",
+      "kind": "research",
       "name": "Simone cleans out your inbox",
       "what": "Every morning she keeps what you read and files the rest of your personal inbox under Tidy labels; nothing is deleted, and any day can be undone.",
       "business": "personal",
@@ -5766,6 +5931,7 @@
     },
     {
       "id": "mac-cleanup",
+      "kind": "always",
       "name": "Mac cleanup",
       "what": "Keeps the Mac's disk from filling up.",
       "business": "personal",
@@ -5790,6 +5956,7 @@
     },
     {
       "id": "red-jobs",
+      "kind": "always",
       "name": "Kendra's red Mac jobs",
       "what": "Lists every Mac job whose last run stopped, with the reason its log gave, for the morning email.",
       "business": "personal",
@@ -5819,6 +5986,7 @@
     },
     {
       "id": "mail-tail",
+      "kind": "always",
       "name": "Mailbox tail",
       "what": "Reads new brokerage mail as it arrives.",
       "business": "brokerage",
@@ -5842,6 +6010,7 @@
     },
     {
       "id": "runtime-sync",
+      "kind": "always",
       "name": "Jobs' checkout kept current",
       "what": "Keeps the copy of Boss OS her Mac's jobs run from on the latest version, and saves anything left in it.",
       "business": "personal",
@@ -5864,7 +6033,32 @@
       "macWindow": "ANY"
     },
     {
+      "id": "switch-report",
+      "kind": "always",
+      "name": "Mac on and off report",
+      "what": "Tells the On and off page which jobs her Mac has switched on. It only reads.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "every 3600s"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-switch-report"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "It only tells the page what is switched on; a late report shows there as Not checked."
+      },
+      "macWindow": "ANY"
+    },
+    {
       "id": "mailbox-sweep",
+      "kind": "always",
       "name": "Mailbox sweep",
       "what": "Missed deals, cooling buyers and connectors from the week's mail.",
       "business": "brokerage",
@@ -5890,6 +6084,7 @@
     },
     {
       "id": "meet-listener",
+      "kind": "research",
       "name": "Meet listener",
       "what": "Notices when a Meet call ends so it can be read.",
       "business": "west-peek-ventures",
@@ -5912,6 +6107,7 @@
     },
     {
       "id": "meeting-prep",
+      "kind": "research",
       "name": "Meeting prep",
       "what": "A prep note the evening before each call.",
       "business": "personal",
@@ -5961,6 +6157,7 @@
     },
     {
       "id": "mercedes-creator-dashboard-wrangler-jsonc",
+      "kind": "research",
       "name": "mercedes-creator-dashboard",
       "what": "Old studio repo: its crons are still written here, but the studio now runs from creator-studios and this one is not deployed.",
       "paused": "Replaced by creator-studios, which deploys the live studio and sets its schedule.",
@@ -5990,6 +6187,7 @@
     },
     {
       "id": "network",
+      "kind": "research",
       "name": "Network contacts sync",
       "what": "Brings the contacts list up to date.",
       "business": "west-peek-ventures",
@@ -6014,6 +6212,7 @@
     },
     {
       "id": "outside-locks",
+      "kind": "always",
       "name": "Outside locks",
       "what": "Locks someone else put on your accounts, checked weekly.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -6039,6 +6238,7 @@
     },
     {
       "id": "p-n-p-authority-daily",
+      "kind": "search",
       "name": "Daily Authority Cycle",
       "what": "Daily Authority Cycle",
       "business": "porch-and-party",
@@ -6063,6 +6263,7 @@
     },
     {
       "id": "p-n-p-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "porch-and-party",
@@ -6087,6 +6288,7 @@
     },
     {
       "id": "p-n-p-inventory-poll",
+      "kind": "always",
       "name": "Inventory Poll",
       "what": "Inventory Poll",
       "business": "porch-and-party",
@@ -6111,6 +6313,7 @@
     },
     {
       "id": "p-n-p-live-check",
+      "kind": "always",
       "name": "Post-deploy live check",
       "what": "Checks the live site still works.",
       "business": "porch-and-party",
@@ -6135,6 +6338,7 @@
     },
     {
       "id": "p-n-p-monthly-audit",
+      "kind": "search",
       "name": "Monthly Authority Audit",
       "what": "Monthly Authority Audit",
       "business": "porch-and-party",
@@ -6159,6 +6363,7 @@
     },
     {
       "id": "p-n-p-self-heal",
+      "kind": "always",
       "name": "Bounded Self-Healing",
       "what": "Fixes small breakages on its own, within limits.",
       "business": "porch-and-party",
@@ -6183,6 +6388,7 @@
     },
     {
       "id": "p-n-p-workers-pnp-mailer-wrangler-toml",
+      "kind": "customer-email",
       "name": "P&P reminders",
       "what": "P&P reminders",
       "business": "porch-and-party",
@@ -6209,6 +6415,7 @@
     },
     {
       "id": "people-worth-a-call",
+      "kind": "research",
       "name": "People worth a call",
       "what": "Monique names a handful of people, with the reason for each.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -6235,6 +6442,7 @@
     },
     {
       "id": "pnp-corporate-outreach",
+      "kind": "outreach",
       "name": "Office Christmas outreach",
       "what": "Camille writes to offices about holiday events, under the sending limits.",
       "paused": "P&P office outreach off until next fall; Noelle decides the start (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -6266,6 +6474,7 @@
     },
     {
       "id": "pnp-fb-groups",
+      "kind": "social",
       "name": "Facebook group posts",
       "what": "Posts about Porch & Party 901 in the Facebook groups she is in that allow business posts, at most 3 a week, one different post per group with a real job photo; dry (writes, posts nothing) until the p-n-p config says live.",
       "business": "porch-and-party",
@@ -6289,6 +6498,7 @@
     },
     {
       "id": "pnp-marketplace",
+      "kind": "social",
       "name": "Marketplace listings",
       "what": "Renews and posts the Facebook Marketplace listings; emails only when a run fails.",
       "business": "porch-and-party",
@@ -6315,6 +6525,7 @@
     },
     {
       "id": "pnp-photo-ask",
+      "kind": "research",
       "name": "Marketplace listings: real job photos first",
       "what": "Checks both real-job-photo sources before the listings run, and asks her for more at most once a week when nothing new has come in for two weeks (owner ruling, 1 Nov 2026).",
       "business": "porch-and-party",
@@ -6353,6 +6564,7 @@
     },
     {
       "id": "slot-catchup",
+      "kind": "research",
       "name": "Catch-up",
       "what": "Every 30 minutes and whenever the Mac comes up: a daily or weekly Mac job whose time passed while the Mac slept or was off gets one run, and a daily job with no run in 36 hours is named in the morning email. At 06:05 and 06:14, before the 06:40 email, and once from 10:00: any morning email section still missing gets one safe re-run, or a named stop.",
       "business": "personal",
@@ -6379,6 +6591,7 @@
     },
     {
       "id": "scorecard",
+      "kind": "research",
       "name": "Scorecard",
       "what": "Reads every initiative's real number and judges it on Mondays: version B once, then pause; no number goes to repairs. Between Mondays it sounds the outcome alarms: a row on track whose number drops past its floor is a line in that morning's email.",
       "business": "personal",
@@ -6426,6 +6639,7 @@
     },
     {
       "id": "scorecard-sweep",
+      "kind": "research",
       "name": "Scorecard stray sweep",
       "what": "Kendra compares everything running with the Scorecard; anything with no row gets a default row, logged.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -6450,6 +6664,7 @@
     },
     {
       "id": "practice-week",
+      "kind": "research",
       "name": "Practice: the week ahead",
       "what": "Imani plans the week's practice.",
       "business": "personal",
@@ -6471,6 +6686,7 @@
     },
     {
       "id": "preseed-watch",
+      "kind": "research",
       "name": "Pre-seed watch",
       "what": "New pre-seed rounds worth knowing about.",
       "business": "west-peek-ventures",
@@ -6498,6 +6714,7 @@
     },
     {
       "id": "properties",
+      "kind": "research",
       "name": "Spry heartbeat and properties",
       "what": "Checks every Spry Labs site and its numbers.",
       "business": "spry",
@@ -6524,6 +6741,7 @@
     },
     {
       "id": "search-watch",
+      "kind": "search",
       "name": "Search watch",
       "what": "Every morning: has any site lost its Google views, and why.",
       "business": "spry",
@@ -6551,6 +6769,7 @@
     },
     {
       "id": "landing-times",
+      "kind": "research",
       "name": "Landing speed, PR to live",
       "what": "How long changes take from PR opened to live, and where the time went.",
       "business": "personal",
@@ -6579,6 +6798,7 @@
     },
     {
       "id": "property-gsc",
+      "kind": "search",
       "name": "Search Console week, per property",
       "what": "Reads what Google Search saw last week for every site.",
       "business": "spry",
@@ -6600,6 +6820,7 @@
     },
     {
       "id": "property-uptime",
+      "kind": "always",
       "name": "Is every site up",
       "what": "Opens each site's front page every morning.",
       "business": "spry",
@@ -6621,6 +6842,7 @@
     },
     {
       "id": "prospect-discovery",
+      "kind": "research",
       "name": "Prospect discovery",
       "what": "New LP prospect names each week from free sources.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -6653,6 +6875,7 @@
     },
     {
       "id": "prospects",
+      "kind": "outreach",
       "name": "Prospect emails",
       "what": "Monique's approved note and up to three follow-ups (day 3, 7, 14), weekdays only, under the limits.",
       "paused": "Monique off until The Table overhaul (her words 11 Dec); sent 8 LP prospect emails on 11 Dec while she believed Monique was off; held on the Mac's paused list (until her word).",
@@ -6678,6 +6901,7 @@
     },
     {
       "id": "lp8-drip",
+      "kind": "outreach",
       "name": "One-list LP emails",
       "what": "Four emails to each person on your one private LP list (day 0, 3, 7 and 14, one thread), at most 6 new a weekday, only once you approved the words; a reply, bounce or block anywhere at their firm stops everyone there.",
       "paused": "Monique off until The Table overhaul (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -6703,6 +6927,7 @@
     },
     {
       "id": "repo-change",
+      "kind": "research",
       "name": "Repo changes",
       "what": "Danielle lands the code changes you asked for.",
       "business": "personal",
@@ -6726,6 +6951,7 @@
     },
     {
       "id": "risk-watch",
+      "kind": "research",
       "name": "Risk watch",
       "what": "Money and mail, watched daily: failed payments in either mailbox, GitHub's metered bill, Cloudflare use against its plan, Stripe payouts, renewals, paid AI calls and sender health; quiet unless something moves.",
       "business": "personal",
@@ -6750,6 +6976,7 @@
     },
     {
       "id": "scooter-sheet",
+      "kind": "research",
       "name": "Scooter's LP sheet",
       "what": "Brings Scooter's LP tracker up to date before Wednesday's sync.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -6775,6 +7002,7 @@
     },
     {
       "id": "scooter-watch",
+      "kind": "research",
       "name": "Scooter watch",
       "what": "Watches the partner mailbox for what needs a hand.",
       "business": "west-peek-ventures",
@@ -6798,6 +7026,7 @@
     },
     {
       "id": "scooter-watch-digest",
+      "kind": "research",
       "name": "Scooter watch digest",
       "what": "The week's partner-mail digest.",
       "business": "west-peek-ventures",
@@ -6822,6 +7051,7 @@
     },
     {
       "id": "search-readiness-repair",
+      "kind": "research",
       "name": "Search Readiness fix",
       "what": "Fixes Monday's Search Readiness gaps at source and leaves each fix ready for the hand read.",
       "business": "spry",
@@ -6851,6 +7081,7 @@
     },
     {
       "id": "seat-claimer",
+      "kind": "research",
       "name": "West Peek OS seat",
       "what": "Picks up West Peek OS work for the Claude seat.",
       "business": "west-peek-ventures",
@@ -6873,6 +7104,7 @@
     },
     {
       "id": "seller-hunt",
+      "kind": "research",
       "name": "Sellers for what your LPs want to buy",
       "what": "One Thursday email, the mirror of Tuesday for your buy orders: people in your own mail who hold or can source it, and funds that report holding it.",
       "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
@@ -6899,6 +7131,7 @@
     },
     {
       "id": "sheila-creator-dashboard-wrangler-jsonc",
+      "kind": "research",
       "name": "sheila-creator-dashboard",
       "what": "Old studio repo: its crons are still written here, but the studio now runs from creator-studios and this one is not deployed.",
       "paused": "Replaced by creator-studios, which deploys the live studio and sets its schedule.",
@@ -6928,6 +7161,7 @@
     },
     {
       "id": "shorts-arm",
+      "kind": "research",
       "name": "Shorts lane check",
       "what": "Makes sure the evening Shorts have something to publish.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -6952,6 +7186,7 @@
     },
     {
       "id": "simone-commands",
+      "kind": "research",
       "name": "Simone's inbox",
       "what": "Reads what you emailed Simone and does it.",
       "business": "personal",
@@ -7061,6 +7296,7 @@
     },
     {
       "id": "site-audit-repair",
+      "kind": "research",
       "name": "Ahrefs audit fix",
       "what": "Crawls the Ahrefs audits, fixes what they found and lands it.",
       "business": "spry",
@@ -7090,6 +7326,7 @@
     },
     {
       "id": "ai-visibility",
+      "kind": "research",
       "name": "AI answers read",
       "what": "Reads OpenSEO's weekly ChatGPT, Gemini and Google AI Overviews answers for the six selling sites, scores each site on Growth and starts one fix per miss. Its last step, once a month, writes the were-we-named record (named, not named or not read for each site) to ~/Work/ai-named, with no model and no spend.",
       "business": "spry",
@@ -7121,6 +7358,7 @@
     },
     {
       "id": "sites-audit",
+      "kind": "research",
       "name": "Sites audit",
       "what": "Runs the Search Readiness checklist and reviews a page sample; feeds Tuesday's fix.",
       "business": "spry",
@@ -7150,6 +7388,7 @@
     },
     {
       "id": "spry-weekly",
+      "kind": "research",
       "name": "Spry Labs weekly",
       "what": "One email: a short section for each Spry Labs business's week.",
       "business": "spry",
@@ -7190,6 +7429,7 @@
     },
     {
       "id": "sprylabs-hpc-site-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -7214,6 +7454,7 @@
     },
     {
       "id": "sprylabs-hpc-site-weekly-outcome-report",
+      "kind": "research",
       "name": "Weekly Outcome Report",
       "what": "Measures the week and hands it to the Spry Labs weekly email (no email of its own).",
       "business": "spry",
@@ -7240,6 +7481,7 @@
     },
     {
       "id": "sprylabs-hpc-site-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated pages on spryexecutiveos.com (the shared search loop).",
       "business": "spry",
@@ -7266,6 +7508,7 @@
     },
     {
       "id": "sr-resume",
+      "kind": "research",
       "name": "Search Readiness resume",
       "what": "Picks up an unfinished Search Readiness fix.",
       "paused": "Held on the Mac's paused list since 14 Dec 2026 (overhaul slim-down, her go); back only on her word.",
@@ -7290,6 +7533,7 @@
     },
     {
       "id": "t2r-groups",
+      "kind": "research",
       "name": "Time-2-Read groups",
       "what": "Monique writes to homeschool pods, libraries and programs.",
       "paused": "Monique off until The Table overhaul; Time-2-Read parked for outreach (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -7316,6 +7560,7 @@
     },
     {
       "id": "t2r-numbers",
+      "kind": "research",
       "name": "Time-2-Read numbers",
       "what": "Reads Time-2-Read's paying subscribers, monthly revenue and signups into the brain.",
       "business": "time-2-read",
@@ -7343,6 +7588,7 @@
     },
     {
       "id": "growth-scoreboard",
+      "kind": "research",
       "name": "Growth scoreboard",
       "what": "Counts each growth business's money, requests, sales, installs and visits by channel and language for the Growth Director.",
       "business": "spry",
@@ -7371,6 +7617,7 @@
     },
     {
       "id": "growth-director",
+      "kind": "research",
       "name": "Noelle: Director of Growth (Claude Code)",
       "what": "Noelle, the Director of Growth, on your Mac. Her daily check runs in the cloud (the row below, growth-director-daily); every day the existing jobs publish her queues. Sundays at one slot between 10:00 and 20:58 (never on the hour) her weekly expert run, one per focus business and per autopilot business a trigger stepped in: she reads the numbers and rivals, plans with her expert panel, changes strategy, makes and queues next week's pieces and sets 1-2 tests; her card for each reaches you through Simone for Monday morning. Every 4 weeks she judges the focus businesses; on the 1st, a deeper market read. Your email to boss@ naming her, or your message on her Boss OS page, is answered within 30 minutes from 10:00 to 22:59 (outside that: \"Noelle is on it at 10:00 Central\"). Never spends, accepts terms for you or uses a paid API (her guard); she opens her own accounts (your ruling, 16 Dec 2026).",
       "paused": "Noelle's 30-minute check off while she is off (4 Dec); held on the Mac's paused list (until her word).",
@@ -7400,6 +7647,7 @@
     },
     {
       "id": "growth-director-daily",
+      "kind": "research",
       "name": "Noelle's daily check (cloud)",
       "what": "Every morning in the cloud: Noelle's posting queues (any under three posts ahead, and any channel not read), yesterday's results (posts that did not publish, her newest run), the open wrong facts in AI answers, and the LinkedIn posts banked next. One short block in your morning email. While Noelle is off on the business map it does nothing and says so. Reads only; sends nothing.",
       "business": "spry",
@@ -7427,6 +7675,7 @@
     },
     {
       "id": "weekly-learn",
+      "kind": "research",
       "name": "Simone's weekly learn (cloud)",
       "what": "Every Monday in the cloud: last week's duties that worked and the ones that did not, Noelle's growth bets judged this week, tools on trial a week (keep or drop) and tools adopted a week ago (did it help?). One short block in Monday's morning email. Reads only; sends nothing; never moves a tool's status, which is yours to move.",
       "business": "personal",
@@ -7454,6 +7703,7 @@
     },
     {
       "id": "run-log",
+      "kind": "research",
       "name": "Run and cost log (cloud)",
       "what": "Every morning in the cloud: yesterday's duty runs per agent, the Claude API spend tied to each, and an estimate of the minutes of your time they saved (estimates in src/shared/boss/agents/minutesSaved.json). One short block in the morning email. Reads only; sends nothing.",
       "business": "personal",
@@ -7481,6 +7731,7 @@
     },
     {
       "id": "growth-director-watch",
+      "kind": "research",
       "name": "Growth: check Noelle's Sunday run",
       "what": "Boss OS checks each night at 22:05 whether Noelle's Sunday run was recorded. A Sunday with none is a line in Monday's morning email and a named stop; other days nothing is due (it also books and closes the Sunday reply sitting).",
       "business": "spry",
@@ -7501,6 +7752,7 @@
     },
     {
       "id": "tool-scout",
+      "kind": "research",
       "name": "Tools worth knowing about",
       "what": "Kendra looks for tools worth your time.",
       "business": "personal",
@@ -7522,6 +7774,7 @@
     },
     {
       "id": "quality-read",
+      "kind": "research",
       "name": "Monthly quality read",
       "what": "One real output of each deliverable is read beside its best example.",
       "business": "personal",
@@ -7543,6 +7796,7 @@
     },
     {
       "id": "waiting-on",
+      "kind": "research",
       "name": "Waiting on",
       "what": "Nothing that waits goes unowned.",
       "business": "personal",
@@ -7570,6 +7824,7 @@
     },
     {
       "id": "west-peek-os-wrangler-toml",
+      "kind": "always",
       "name": "WPOS job tick",
       "what": "WPOS job tick",
       "business": "west-peek-ventures",
@@ -7594,6 +7849,7 @@
     },
     {
       "id": "westpeek-live-browser-e2e",
+      "kind": "always",
       "name": "Browser suite",
       "what": "Runs the full browser tests.",
       "business": "west-peek-ventures",
@@ -7618,6 +7874,7 @@
     },
     {
       "id": "wpos-calendar-sync",
+      "kind": "research",
       "name": "Reading the partners' calendars for Meet calls",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7638,6 +7895,7 @@
     },
     {
       "id": "wpos-daily-intelligence",
+      "kind": "research",
       "name": "Reading the intelligence sources",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7659,6 +7917,7 @@
     },
     {
       "id": "wpos-deck-reading",
+      "kind": "research",
       "name": "Reading decks that arrived",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7679,6 +7938,7 @@
     },
     {
       "id": "wpos-diagnostics-sweep",
+      "kind": "always",
       "name": "Diagnostics sweep",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7699,6 +7959,7 @@
     },
     {
       "id": "wpos-employee-work-sweep",
+      "kind": "research",
       "name": "Working the cards employees own",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7719,6 +7980,7 @@
     },
     {
       "id": "wpos-fund-first-close-readiness",
+      "kind": "research",
       "name": "Fund I: first-close readiness, weekly (Preston)",
       "what": "Every Tuesday Preston reads the fund records and opens the week's first-close card on his desk. Nothing is sent outside the firm. Runs in West Peek OS, by its own agent; Boss OS only lists it here so the calendar shows everything.",
       "business": "west-peek-ventures",
@@ -7739,6 +8001,7 @@
     },
     {
       "id": "wpos-meet-ingest",
+      "kind": "research",
       "name": "Reading Meet calls that ended",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7759,6 +8022,7 @@
     },
     {
       "id": "wpos-meeting-brief",
+      "kind": "research",
       "name": "Meeting briefs for the next 36 hours",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7779,6 +8043,7 @@
     },
     {
       "id": "wpos-monthly-room-proposal",
+      "kind": "research",
       "name": "Rooms: mint the month's packets, and catch anything the request path m",
       "what": "Rooms: mint the month's packets, and catch anything the requ",
       "business": "west-peek-ventures",
@@ -7799,6 +8064,7 @@
     },
     {
       "id": "wpos-network-sync",
+      "kind": "research",
       "name": "Loading the community from Network OS",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7819,6 +8085,7 @@
     },
     {
       "id": "wpos-no-action-card-purge",
+      "kind": "always",
       "name": "Stowed card purge",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7839,6 +8106,7 @@
     },
     {
       "id": "wpos-productions-customer-ideas",
+      "kind": "research",
       "name": "West Peek Productions: 10 customer ideas a month (Walker, for Scooter)",
       "what": "West Peek Productions: 10 customer ideas a month (Walker, fo",
       "business": "west-peek-ventures",
@@ -7860,6 +8128,7 @@
     },
     {
       "id": "wpos-productions-hire-search",
+      "kind": "research",
       "name": "West Peek Productions: the weekly hire search (Walker, for Scooter)",
       "what": "West Peek Productions: the weekly hire search (Walker, for S",
       "business": "west-peek-ventures",
@@ -7880,6 +8149,7 @@
     },
     {
       "id": "wpos-productions-intro-note",
+      "kind": "research",
       "name": "West Peek Productions: Walker introduces himself to Scooter (once)",
       "what": "West Peek Productions: Walker introduces himself to Scooter ",
       "business": "west-peek-ventures",
@@ -7900,6 +8170,7 @@
     },
     {
       "id": "wpos-productions-monthly",
+      "kind": "research",
       "name": "West Peek Productions: the month in one note (Walker, for Scooter)",
       "what": "West Peek Productions: the month in one note (Walker, for Sc",
       "business": "west-peek-ventures",
@@ -7921,6 +8192,7 @@
     },
     {
       "id": "wpos-productions-press-pitches",
+      "kind": "outreach",
       "name": "West Peek Productions: 5 press pitch drafts a month (Walker, for Scoot",
       "what": "West Peek Productions: 5 press pitch drafts a month (Walker,",
       "business": "west-peek-ventures",
@@ -7942,6 +8214,7 @@
     },
     {
       "id": "wpos-tlc-brand-batch",
+      "kind": "outreach",
       "name": "The Learning Club: Monday brand batch (Wynn)",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -7962,6 +8235,7 @@
     },
     {
       "id": "wpos-tlc-daily",
+      "kind": "outreach",
       "name": "The Learning Club: daily (booking packs, swap flags, go-ahead, drip)",
       "what": "The Learning Club: daily (booking packs, swap flags, go-ahea",
       "business": "west-peek-ventures",
@@ -7982,6 +8256,7 @@
     },
     {
       "id": "wpos-tlc-drip",
+      "kind": "outreach",
       "name": "The Learning Club: drip every half hour (Wynn)",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -8003,6 +8278,7 @@
     },
     {
       "id": "wpos-tlc-roundup",
+      "kind": "research",
       "name": "Wynn's Monday roundup",
       "what": "One weekly TLC roundup email to Sequoia",
       "business": "west-peek-ventures",
@@ -8024,6 +8300,7 @@
     },
     {
       "id": "wpos-tlc-topics",
+      "kind": "research",
       "name": "The Learning Club: three topics ahead (Parker)",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -8044,6 +8321,7 @@
     },
     {
       "id": "wpos-tlc-trend-story",
+      "kind": "research",
       "name": "The Learning Club: the trend story, quarterly (Wynn)",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -8064,6 +8342,7 @@
     },
     {
       "id": "wpos-wednesday-prep",
+      "kind": "research",
       "name": "Wednesday sync prep packets",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -8085,6 +8364,7 @@
     },
     {
       "id": "wpos-weekly-mp-review",
+      "kind": "research",
       "name": "Weekly MP operating review",
       "what": "A West Peek OS job.",
       "business": "west-peek-ventures",
@@ -8105,6 +8385,7 @@
     },
     {
       "id": "wpos-wren-weekly-learn",
+      "kind": "research",
       "name": "Weekly learn: what worked and what did not (Wren)",
       "what": "Every Monday Wren reads the last seven days and writes at most six lines for her Monday email to Sequoia. It reads only and decides nothing. Runs in West Peek OS, by its own agent; Boss OS only lists it here so the calendar shows everything.",
       "business": "west-peek-ventures",
@@ -8125,6 +8406,7 @@
     },
     {
       "id": "wpp-llm-ci",
+      "kind": "always",
       "name": "CI - Build and Validate",
       "what": "Builds the site and runs its checks.",
       "business": "spry",
@@ -8149,6 +8431,7 @@
     },
     {
       "id": "wpp-llm-credential-check",
+      "kind": "always",
       "name": "Credential Check - Secrets and Public Key Readiness",
       "what": "Credential Check - Secrets and Public Key Readiness",
       "business": "spry",
@@ -8173,6 +8456,7 @@
     },
     {
       "id": "wpp-llm-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -8197,6 +8481,7 @@
     },
     {
       "id": "wpp-llm-query-intelligence",
+      "kind": "search",
       "name": "Query Intelligence - GSC Gemini and $0 Signals",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -8221,6 +8506,7 @@
     },
     {
       "id": "wpp-llm-search-repair-retest",
+      "kind": "search",
       "name": "Search Repair and Retest - Diagnose, Bounded Repair, Delayed Retest",
       "what": "Search Repair and Retest - Diagnose, Bounded Repair, Delayed Retest",
       "business": "spry",
@@ -8245,6 +8531,7 @@
     },
     {
       "id": "wpp-llm-self-heal",
+      "kind": "always",
       "name": "Bounded Self-Healing",
       "what": "Fixes small breakages on its own, within limits.",
       "business": "spry",
@@ -8269,6 +8556,7 @@
     },
     {
       "id": "your-day",
+      "kind": "always",
       "name": "Your morning email",
       "what": "Simone sends this once a day, when your briefing is ready. If the briefing is still being prepared or the send fails, a later run tries again.",
       "business": "personal",
@@ -8312,6 +8600,7 @@
     },
     {
       "id": "youtube-comment-watch",
+      "kind": "research",
       "name": "YouTube comment watch",
       "what": "Reads the How We Know channel's comments; acts only on your word.",
       "paused": "YouTube comment check off while the channels are paused (4 Dec); held on the Mac's paused list (until her word).",
@@ -8343,6 +8632,7 @@
     },
     {
       "id": "search-loop-mode-sync",
+      "kind": "search",
       "name": "Search loop switch",
       "what": "Copies the one normal / slow / off switch for every site's search loop.",
       "business": "personal",
@@ -8367,6 +8657,7 @@
     },
     {
       "id": "wpp-llm-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on westpeek; replaced its own release, query and repair lanes.",
       "business": "spry",
@@ -8391,6 +8682,7 @@
     },
     {
       "id": "local-guides-generator-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Checks and repairs the six guide sites' pages and fills missing guides (the shared search loop).",
       "business": "spry",
@@ -8415,6 +8707,7 @@
     },
     {
       "id": "p-n-p-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on porchandparty901.com, each ending in the quote request.",
       "business": "porch-and-party",
@@ -8439,6 +8732,7 @@
     },
     {
       "id": "local-guides-citation-velocity-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on theindustryguides.com.",
       "business": "spry",
@@ -8463,6 +8757,7 @@
     },
     {
       "id": "dream-wedding-builder-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on the wedding sites. Publishes Monday and Thursday, checks the other days.",
       "business": "spry",
@@ -8510,10 +8805,12 @@
       "output": {
         "floor": 0,
         "reason": "Publishes only searches that pass its quality gate; the weekly search-loop-week report and Search Readiness f7-f10 judge what it made."
-      }
+      },
+      "kind": "search"
     },
     {
       "id": "approvalprep-email-nurture",
+      "kind": "customer-email",
       "name": "Email nurture tick",
       "what": "Sends the free-sample email series steps that are due (one email per 3 days per address, stops on purchase or unsubscribe).",
       "business": "spry",
@@ -8540,6 +8837,7 @@
     },
     {
       "id": "gov-digest",
+      "kind": "research",
       "name": "Contracts and grants digest (Camille)",
       "what": "Camille scans SAM.gov and NYC City Record each morning from 5:00, sends each lane its Monday digest from 7:00 (free Gemini only, pricing in code), and builds the Amber Grant kits from the 15th, ready by the 20th. The hourly tick decides the times in Central.",
       "business": "personal",
@@ -8571,6 +8869,7 @@
     },
     {
       "id": "hicks-quarterly-update",
+      "kind": "customer-email",
       "name": "Hicks quarterly website update (draft for your OK)",
       "what": "Camille drafts the quarterly website update for Hicks Consulting from live Google numbers, research wins and the fixes since your last email, and sends it to you to approve, change or skip. First Monday of Feb, May, Aug and Nov from 8:00; the hourly tick decides the day in Central.",
       "business": "personal",
@@ -8601,6 +8900,7 @@
     },
     {
       "id": "owner-mail-watch",
+      "kind": "research",
       "name": "Emails to you that fail",
       "what": "Kendra reads every app's failed emails to you and raises an alarm when one fails twice in a row.",
       "business": "personal",
@@ -8632,6 +8932,7 @@
     },
     {
       "id": "keepmyproof-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity backlink watch",
       "what": "Checks that every profile linking to KeepMyProof still works and names it right.",
       "business": "spry",
@@ -8656,6 +8957,7 @@
     },
     {
       "id": "keepmyproof-facts-refresh",
+      "kind": "research",
       "name": "Facts refresh",
       "what": "Re-reads the official sources behind the state pages and drops any fact whose quote is gone.",
       "business": "spry",
@@ -8680,6 +8982,7 @@
     },
     {
       "id": "keepmyproof-monthly-watch",
+      "kind": "research",
       "name": "Monthly watch",
       "what": "On the 1st: finds a competitor's new pages and re-counts complaints in rival apps' reviews.",
       "business": "spry",
@@ -8704,6 +9007,7 @@
     },
     {
       "id": "keepmyproof-open-loops",
+      "kind": "always",
       "name": "Release gate to Open Loops",
       "what": "Puts each thing still blocking the app-store release on Open Loops, and closes it the day it clears.",
       "business": "spry",
@@ -8728,6 +9032,7 @@
     },
     {
       "id": "keepmyproof-search-console-daily",
+      "kind": "search",
       "name": "Search Console daily",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -8752,6 +9057,7 @@
     },
     {
       "id": "keepmyproof-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on keepmyproof.com.",
       "business": "spry",
@@ -8776,6 +9082,7 @@
     },
     {
       "id": "keepmyproof-syndicate",
+      "kind": "social",
       "name": "WordPress.com posts",
       "what": "Posts one KeepMyProof guide a day to its own WordPress.com blog, linking back (Blogger retired 10 Dec 2026).",
       "paused": "Search recovery, 22 Dec 2026: no new daily WordPress.com post while KeepMyProof's Google views recover; schedule off in keepmyproof #172.",
@@ -8801,6 +9108,7 @@
     },
     {
       "id": "authority-backlink-network-deploy-publications",
+      "kind": "always",
       "name": "Deploy the publications",
       "what": "Every 3 hours: puts the three publications' newest pages live on their own Cloudflare account.",
       "business": "spry",
@@ -8825,6 +9133,7 @@
     },
     {
       "id": "how-we-know-loop-daily-runway",
+      "kind": "always",
       "name": "Runway check",
       "what": "Every evening: writes tomorrow's scripts when the calendar is running low, so the Mac never sits idle.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -8850,6 +9159,7 @@
     },
     {
       "id": "sprylabs-hpc-site-aplayermode-pin-drip",
+      "kind": "social",
       "name": "A Player Mode pin queue",
       "what": "Mondays: refills A Player Mode's Pinterest queue and counts the visits each pin brought.",
       "paused": "Pinterest dropped for A Player Mode in the 5 Dec 2026 channel review (founders don't choose a coach on Pinterest; 0 pin visits since October); switched off on GitHub.",
@@ -8875,6 +9185,7 @@
     },
     {
       "id": "sprylabs-hpc-site-aplayermode-linkedin",
+      "kind": "social",
       "name": "LinkedIn posts",
       "what": "Weekdays: one banked post on the A Player Mode LinkedIn page through LinkedIn's Posts API, from aplayermode/data/linkedin/posts.json (Noelle banks them). Dormant until LinkedIn grants page access.",
       "paused": "Paused 4 Dec 2026 until LinkedIn grants page API access; switched off on GitHub.",
@@ -8900,6 +9211,7 @@
     },
     {
       "id": "sprylabs-hpc-site-search-measurements",
+      "kind": "search",
       "name": "Search measurements",
       "what": "Reads Search Console for both Spry Labs sites; the weekly report and the Spry Labs weekly read it.",
       "business": "spry",
@@ -8944,10 +9256,12 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "search"
     },
     {
       "id": "heygetonmylevel-post-deploy-live-check",
+      "kind": "always",
       "name": "Post-deploy live check",
       "what": "Checks the live site still works.",
       "business": "time-2-read",
@@ -8992,7 +9306,8 @@
       "output": {
         "floor": 0,
         "reason": "A reader: what it finds feeds another job, which carries the floor."
-      }
+      },
+      "kind": "search"
     },
     {
       "id": "heygetonmylevel-weekly-outcome-report",
@@ -9019,10 +9334,12 @@
         "metric": "weekly summaries written",
         "floor": 1,
         "runs": 2
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "dailystory-guides-deploy",
+      "kind": "search",
       "name": "Guides deploy",
       "what": "Daily: puts the newest Time-2-Read question pages live on guides.time-2-read.com.",
       "business": "time-2-read",
@@ -9047,6 +9364,7 @@
     },
     {
       "id": "dailystory-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on guides.time-2-read.com.",
       "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
@@ -9072,6 +9390,7 @@
     },
     {
       "id": "join-west-peek-main-forms-mailer",
+      "kind": "always",
       "name": "Forms test submission",
       "what": "Sends a signed test through the West Peek site forms and alarms if it does not arrive: westpeek.ventures daily, the other two sites on Mondays. It wakes at 7 and 8 AM and runs only at 8 (the cloud clock does not move with daylight saving). At :25 every hour it watches for new leads, and at :55 it checks that the :25 watch is still finishing its runs.",
       "business": "west-peek-ventures",
@@ -9101,6 +9420,7 @@
     },
     {
       "id": "invitations",
+      "kind": "research",
       "name": "Invitations: a Go? card for each one",
       "what": "Simone reads new mail in every inbox and your calendars and puts one Go? card per invitation in your morning email and on Today: Yes, go / No / Not sure.",
       "business": "personal",
@@ -9145,10 +9465,12 @@
       "output": {
         "floor": 0,
         "reason": "Switched off prints OUTPUT ... OFF; on, it queues up to 3 posts per channel or makes a named stop."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "dream-wedding-builder-brand-social-metrics",
+      "kind": "research",
       "name": "Brand social metrics",
       "what": "Daily: posts the brands Buffer sent and visits from Instagram and TikTok, for the scorecard.",
       "business": "spry",
@@ -9196,10 +9518,12 @@
       "output": {
         "floor": 0,
         "reason": "Switched off prints OUTPUT ... OFF; on, it queues up to 3 posts or makes a named stop."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "approvalprep-brand-social-metrics",
+      "kind": "research",
       "name": "Brand social metrics",
       "what": "Daily: posts the brands Buffer sent and visits from Instagram and TikTok, for the scorecard.",
       "business": "spry",
@@ -9245,10 +9569,12 @@
       "output": {
         "floor": 0,
         "reason": "Queues 0 when the next 7 evenings are already filled; it prints OUTPUT: queued N, scheduled ahead M, and 0 queued with fewer than 7 ahead and no named note is the named stop THREADS_NOTHING_QUEUED."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "approvalprep-linkedin-posts",
+      "kind": "social",
       "name": "LinkedIn posts",
       "what": "Weekdays: one banked post on the ApprovalPrep LinkedIn page through LinkedIn's Posts API, from data/linkedin/posts.json (Noelle banks them). Dormant until LinkedIn grants page access.",
       "paused": "Paused 4 Dec 2026 until LinkedIn grants page API access; switched off on GitHub.",
@@ -9274,6 +9600,7 @@
     },
     {
       "id": "peace-be-still-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on peacebestillapp.com.",
       "business": "spry",
@@ -9319,7 +9646,8 @@
       "output": {
         "floor": 0,
         "reason": "Queues 0 when the next 4 evenings are already filled; it prints OUTPUT: queued N, scheduled ahead M, and 0 queued with fewer than 4 ahead and no named note is the named stop THREADS_NOTHING_QUEUED."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "peace-be-still-instagram-posts",
@@ -9344,10 +9672,13 @@
       "output": {
         "floor": 0,
         "reason": "Queues 0 when the next 3 slots are already queued on each channel; it prints OUTPUT: queued N (instagram I, facebook F), scheduled ahead M, and 0 queued with too few ahead and no named note is the named stop IG_NOTHING_QUEUED."
-      }
+      },
+      "kind": "social"
     },
     {
       "id": "how-we-know-loop-money-author",
+      "kind": "social",
+      "posts": false,
       "name": "Money author",
       "what": "How We Know: writes the next Money-lane episode from the public record, $0 free models.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -9373,6 +9704,7 @@
     },
     {
       "id": "peace-be-still-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity backlink watch",
       "what": "Peace Be Still: weekly check of who links to and names the app.",
       "business": "spry",
@@ -9397,6 +9729,7 @@
     },
     {
       "id": "peace-be-still-fill-cloud",
+      "kind": "research",
       "name": "Library fill (cloud)",
       "what": "Peace Be Still: fills the read-aloud library on GitHub while the launch fill runs.",
       "paused": "The read-aloud library finished 27 Nov 2026 (the Mac fill was retired with her yes 4 Dec); switched off on GitHub after its last run 5 Dec.",
@@ -9422,6 +9755,7 @@
     },
     {
       "id": "peace-be-still-search-console-daily",
+      "kind": "search",
       "name": "Search Console read",
       "what": "Peace Be Still: weekly Search Console numbers for peacebestillapp.com.",
       "business": "spry",
@@ -9446,6 +9780,7 @@
     },
     {
       "id": "peace-be-still-worker-wrangler-jsonc",
+      "kind": "research",
       "name": "App worker tick",
       "what": "Peace Be Still: the app worker's hourly tick (day boundaries decided in Central).",
       "business": "spry",
@@ -9470,6 +9805,7 @@
     },
     {
       "id": "dailystory-ops-reports",
+      "kind": "research",
       "name": "Ops reports",
       "what": "Time-2-Read: the monthly and quarterly operations reports.",
       "business": "time-2-read",
@@ -9496,6 +9832,7 @@
     },
     {
       "id": "local-guides-generator-edge-cache",
+      "kind": "search",
       "name": "Edge cache warm",
       "what": "Local guides: warms the edge cache for the guide sites once a day.",
       "business": "spry",
@@ -9520,6 +9857,7 @@
     },
     {
       "id": "pbs-fill-pace",
+      "kind": "research",
       "name": "Library fill pace",
       "what": "Peace Be Still: reads the December fill's progress and sends a notice if it falls behind pace (pbs-fill-dec sheet).",
       "paused": "Held on the Mac's paused list (14 Dec 2026): pbs-library-fill is retired, so its fill-pace alarm is stale.",
@@ -9544,6 +9882,7 @@
     },
     {
       "id": "resume-paused",
+      "kind": "research",
       "name": "Resume paused jobs",
       "what": "Brings each dated job on the one paused list back on its date and takes its line off the list. Never paused itself.",
       "business": "personal",
@@ -9567,6 +9906,7 @@
     },
     {
       "id": "wkys-search-loop",
+      "kind": "search",
       "name": "Search loop",
       "what": "We Keep You Spry: the shared search loop finds easy searches and proposes question pages; the site's own accepted-content list decides what publishes.",
       "business": "spry",
@@ -9591,6 +9931,7 @@
     },
     {
       "id": "wkys-vendor-prices-check",
+      "kind": "research",
       "name": "Vendor prices check (quarterly)",
       "what": "We Keep You Spry: once a quarter, checks the vendor prices the Blueprints quote are still current.",
       "business": "spry",
@@ -9615,6 +9956,7 @@
     },
     {
       "id": "wkys-writer-live-check",
+      "kind": "always",
       "name": "Writer live check",
       "what": "We Keep You Spry: a daily read-only check that production's Blueprint writer route answers (no paid model call).",
       "business": "spry",
@@ -9640,6 +9982,7 @@
     },
     {
       "id": "wkys-entity-backlink-watch",
+      "kind": "search",
       "name": "Entity backlink watch",
       "what": "We Keep You Spry: once a week, checks that every profile the site links itself to still opens and that the live homepage still names them.",
       "business": "spry",
@@ -9664,6 +10007,7 @@
     },
     {
       "id": "wkys-signwell-live-check",
+      "kind": "always",
       "name": "SignWell live check",
       "what": "We Keep You Spry: once a day, signs one TEST document through the real signing service and deletes it, so a broken signing step is seen before a customer meets it.",
       "business": "spry",
@@ -9688,6 +10032,7 @@
     },
     {
       "id": "wkys-weekly-outcome-report",
+      "kind": "research",
       "name": "Weekly Outcome Report",
       "what": "We Keep You Spry: compares the site's two latest Search Console weeks and keeps one open issue in its repo while the week is red (no email of its own).",
       "business": "spry",
@@ -9712,6 +10057,7 @@
     },
     {
       "id": "wkys-search-console-evidence",
+      "kind": "search",
       "name": "Search Console evidence",
       "what": "We Keep You Spry: a daily read-only pull of Search Console numbers for the site.",
       "business": "spry",
@@ -9736,6 +10082,7 @@
     },
     {
       "id": "wkys-db-backup",
+      "kind": "always",
       "name": "WKYS database backup",
       "what": "We Keep You Spry: nightly encrypted backup of the shared database to its own private bucket, a morning check that last night's backup exists, and a monthly restore drill.",
       "business": "spry",
@@ -9766,6 +10113,7 @@
     },
     {
       "id": "creator-studios-pnp-ledger",
+      "kind": "research",
       "name": "P&P Studio growth ledger",
       "what": "Porch & Party Studio: writes the day's growth ledger.",
       "business": "porch-and-party",
@@ -9790,6 +10138,7 @@
     },
     {
       "id": "local-jobs-github",
+      "kind": "always",
       "name": "West Peek OS jobs on GitHub",
       "what": "West Peek OS: claims Porter's site builds and partner sessions every five minutes on a GitHub runner, on West Peek's plan token; the Mac is the fallback (14 Dec 2026, \"go github\").",
       "business": "west-peek-ventures",
@@ -9814,6 +10163,7 @@
     },
     {
       "id": "west-peek-os-ci-nightly",
+      "kind": "always",
       "name": "Nightly validation",
       "what": "West Peek OS: runs the repo's full gate (types, tests, validators, client build) on main every night, as well as on every push.",
       "business": "west-peek-ventures",
@@ -9838,6 +10188,7 @@
     },
     {
       "id": "local-guides-generator-town-page-filter-yearly",
+      "kind": "search",
       "name": "Town page filter (yearly)",
       "what": "Once a year, renders all six guide sites and scores every town page for swapped-town-name, thin or duplicate text.",
       "business": "spry",
@@ -9862,6 +10213,7 @@
     },
     {
       "id": "dailystory-discount-live-check",
+      "kind": "always",
       "name": "Discount code live check",
       "what": "Time-2-Read: one marked TEST discount-code redemption through the live endpoints, with a TEST account and code deleted again; no real customer or charge touched.",
       "business": "time-2-read",
@@ -9886,6 +10238,7 @@
     },
     {
       "id": "sprylabs-hpc-site-apm-store-live",
+      "kind": "always",
       "name": "A Player Mode App Store switch",
       "what": "Reads Apple's public lookup once a day; when the app appears, it switches aplayermode.com's App Store link on (her words 4 Dec 2026).",
       "business": "spry",
@@ -9930,7 +10283,8 @@
       "output": {
         "floor": 0,
         "reason": "Upkeep of the demo: it either runs or goes red."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-golden-set",
@@ -9954,7 +10308,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-journeys",
@@ -9978,7 +10333,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-parity",
@@ -10002,7 +10358,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-selftest-longvideo",
@@ -10026,7 +10383,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "creator-studios-selftest-longvideo",
@@ -10050,7 +10408,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "wkys-alex-live-check",
@@ -10074,7 +10433,8 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      }
+      },
+      "kind": "always"
     },
     {
       "id": "wkys-directory-monthly-check",
@@ -10098,6 +10458,775 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      },
+      "kind": "research"
+    },
+    {
+      "id": "302-studios-job-brand-finder",
+      "kind": "research",
+      "name": "Brand finder",
+      "what": "Looks for brands a creator could work with.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-brand_finder.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-clip-cut",
+      "kind": "research",
+      "name": "Clip cut",
+      "what": "Cuts short clips from a long video.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-clip_cut.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-clip-discover",
+      "kind": "research",
+      "name": "Clip discover",
+      "what": "Finds the moments worth clipping.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-clip_discover.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-cut",
+      "kind": "research",
+      "name": "Video cut",
+      "what": "Cuts a video.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-cut.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-extract",
+      "kind": "research",
+      "name": "Extract",
+      "what": "Pulls the words and frames out of a video.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-extract.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-fullvideo",
+      "kind": "research",
+      "name": "Full video",
+      "what": "Builds a full video.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-fullvideo.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-help-screenshots",
+      "kind": "research",
+      "name": "Help screenshots",
+      "what": "Takes the pictures for the help pages.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-help_screenshots.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-longedit",
+      "kind": "research",
+      "name": "Long edit",
+      "what": "Edits a long video.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-longedit.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-metrics",
+      "kind": "research",
+      "name": "Metrics",
+      "what": "Reads how posts and videos did.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-metrics.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-niche",
+      "kind": "research",
+      "name": "Niche",
+      "what": "Studies a creator's niche.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-niche.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-pastvideos",
+      "kind": "research",
+      "name": "Past videos",
+      "what": "Reads a creator's older videos.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-pastvideos.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-photopack",
+      "kind": "research",
+      "name": "Photo pack",
+      "what": "Makes a set of photos.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-photopack.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-research",
+      "kind": "research",
+      "name": "Research",
+      "what": "Researches ideas for a creator.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-research.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-sponsor",
+      "kind": "research",
+      "name": "Sponsor",
+      "what": "Looks for sponsors for a creator.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-sponsor.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-voice",
+      "kind": "research",
+      "name": "Voice",
+      "what": "Learns how a creator sounds.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-voice.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "302-studios-job-ytupload",
+      "kind": "social",
+      "name": "YouTube upload",
+      "what": "Uploads a video to the creator's YouTube channel.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/job-ytupload.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-brand-finder",
+      "kind": "research",
+      "name": "Brand finder",
+      "what": "Looks for brands a creator could work with.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-brand_finder.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-clip-cut",
+      "kind": "research",
+      "name": "Clip cut",
+      "what": "Cuts short clips from a long video.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-clip_cut.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-clip-discover",
+      "kind": "research",
+      "name": "Clip discover",
+      "what": "Finds the moments worth clipping.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-clip_discover.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-cut",
+      "kind": "research",
+      "name": "Video cut",
+      "what": "Cuts a video.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-cut.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-extract",
+      "kind": "research",
+      "name": "Extract",
+      "what": "Pulls the words and frames out of a video.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-extract.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-fullvideo",
+      "kind": "research",
+      "name": "Full video",
+      "what": "Builds a full video.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-fullvideo.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-help-screenshots",
+      "kind": "research",
+      "name": "Help screenshots",
+      "what": "Takes the pictures for the help pages.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-help_screenshots.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-longedit",
+      "kind": "research",
+      "name": "Long edit",
+      "what": "Edits a long video.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-longedit.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-metrics",
+      "kind": "research",
+      "name": "Metrics",
+      "what": "Reads how posts and videos did.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-metrics.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-niche",
+      "kind": "research",
+      "name": "Niche",
+      "what": "Studies a creator's niche.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-niche.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-pastvideos",
+      "kind": "research",
+      "name": "Past videos",
+      "what": "Reads a creator's older videos.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-pastvideos.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-photopack",
+      "kind": "research",
+      "name": "Photo pack",
+      "what": "Makes a set of photos.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-photopack.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-research",
+      "kind": "research",
+      "name": "Research",
+      "what": "Researches ideas for a creator.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-research.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-sponsor",
+      "kind": "research",
+      "name": "Sponsor",
+      "what": "Looks for sponsors for a creator.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-sponsor.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-voice",
+      "kind": "research",
+      "name": "Voice",
+      "what": "Learns how a creator sounds.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-voice.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
+      }
+    },
+    {
+      "id": "creator-studios-job-ytupload",
+      "kind": "social",
+      "name": "YouTube upload",
+      "what": "Uploads a video to the creator's YouTube channel.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "woken"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/job-ytupload.yml",
+        "crons": [],
+        "woken": true
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Runs only when a studio asks for it, and the studio that asked judges the result."
       }
     },
     {
@@ -10126,7 +11255,8 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "302-studios-site-wrangler-jsonc",
@@ -10150,7 +11280,8 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
-      }
+      },
+      "kind": "research"
     },
     {
       "id": "yt-comparison-youtube",
@@ -10173,7 +11304,8 @@
         "floor": 0,
         "reason": "Its own log records each upload; the channel is judged on its Scorecard."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "LIGHT",
+      "kind": "social"
     },
     {
       "id": "topbarz-backup-songs",
@@ -10196,10 +11328,12 @@
         "floor": 0,
         "reason": "A backup: its own log records each night's copy."
       },
-      "macWindow": "HEAVY"
+      "macWindow": "HEAVY",
+      "kind": "always"
     },
     {
       "id": "schedule-check",
+      "kind": "always",
       "name": "Schedule matches what runs",
       "what": "Checks the Schedule page against GitHub: every job switched on or off as shown, at the time shown.",
       "business": "personal",

@@ -2080,7 +2080,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .maps-from { font-size: 14px; color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; }
 .maps-lapse { color: var(--reject); }
 .maps-move { color: var(--gold-deep); }
-/* The Schedule (☰ More → Schedule, 1 Nov 2026): the approved week, one section per day. */
+/* The Schedule (☰ More → On and off, 1 Nov 2026): the approved week, one section per day. */
 .schedule-day > summary { display: flex; flex-direction: column; gap: 2px; }
 .schedule-rows { display: flex; flex-direction: column; margin-top: 8px; }
 .schedule-row { display: grid; grid-template-columns: 76px 1fr; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -2268,3 +2268,27 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 /* Spirit: the moons ahead. An eclipse is marked with the pink rail. */
 .lunation-ahead { padding: 10px 0 10px 12px; border-left: var(--rail) solid var(--line); margin-top: 8px; }
 .lunation-ahead.eclipse { border-left-color: var(--blush-deep); background: var(--blush); border-radius: 0 8px 8px 0; }
+
+/* ON AND OFF (23 Dec 2026): the switchboard above the week. A state is always a word; colour only repeats it. */
+.onoff-card > summary, .onoff-tab { min-height: 44px; }
+.onoff-card > summary { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.onoff-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.onoff-name { min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-size: 15px; }
+.onoff-state, .onoff-note { flex: none; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+.onoff-note { color: var(--muted); font-weight: 400; }
+.onoff-on { color: var(--ok); }
+.onoff-off { color: var(--ink); }
+.onoff-unknown { color: var(--muted); }
+.onoff-list { list-style: none; margin: 0; padding: 0; }
+.onoff-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.onoff-under { margin: 14px 0 4px; font-family: var(--display); font-size: 17px; color: var(--ink); }
+.onoff-title { margin: 0 0 4px; font-family: var(--display); font-size: 19px; color: var(--reject); }
+.onoff-alert { border-color: var(--reject); }
+.onoff-warn { color: var(--reject); }
+.onoff-line > summary { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
+.onoff-line:not([open]) .onoff-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.onoff-notes { display: flex; flex-direction: column; gap: 2px; }
+.onoff-tabs { display: flex; gap: 8px; }
+.onoff-tab { flex: 1; }
+.onoff-tab[aria-pressed="true"] { border-color: var(--ink); font-weight: 700; }
+.onoff-when { margin: 18px 0 8px; font-family: var(--display); font-size: 22px; color: var(--ink); }

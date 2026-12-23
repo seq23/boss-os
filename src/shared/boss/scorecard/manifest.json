@@ -3437,6 +3437,138 @@
     "schedule-check": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "302-studios-job-brand-finder": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-clip-cut": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-clip-discover": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-cut": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-extract": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-fullvideo": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-help-screenshots": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-longedit": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-metrics": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-niche": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-pastvideos": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-photopack": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-research": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-sponsor": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-voice": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "302-studios-job-ytupload": {
+      "kind": "system",
+      "why": "Runs only when the studio asks for it; the studio that asked judges the result."
+    },
+    "creator-studios-job-brand-finder": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-clip-cut": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-clip-discover": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-cut": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-extract": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-fullvideo": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-help-screenshots": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-longedit": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-metrics": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-niche": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-pastvideos": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-photopack": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-research": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-sponsor": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-voice": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "creator-studios-job-ytupload": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "switch-report": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
     }
   },
   "scoreboard": {

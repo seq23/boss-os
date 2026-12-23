@@ -24,7 +24,7 @@ const ri = process.argv.indexOf("--results");
 const newest = existsSync(DIR) ? readdirSync(DIR).filter((f) => /^results-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().pop() : null;
 const resultsPath = ri >= 0 ? process.argv[ri + 1] : newest ? join(DIR, newest) : null;
 const results = resultsPath ? JSON.parse(readFileSync(resultsPath, "utf8")) : null;
-// Her sites and her friends' sites are shown apart, by the repo categories in the personal brain.
+// Her sites and her friends' sites are shown apart, by the repo categories on the Repos map.
 const categories = readRepoCategories();
 if (categories.problem) console.log(`note: ${categories.problem}; every site is listed as hers`);
 const html = renderChecklistPage(checklist, loadTemplate(), { results, categories });

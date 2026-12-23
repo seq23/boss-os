@@ -6,7 +6,7 @@
  *   - her hand-written template, kept on her Mac only (~/Work/succession/book.template.md by default;
  *     SUCCESSION_TEMPLATE overrides). It holds her own words and the "[Sequoia fills]" answers, so it is
  *     never in this public repo;
- *   - her repo categories (the personal brain) and the App Store apps table (the spry brain), both
+ *   - her repo categories (the Repos map) and the App Store apps table (the spry brain), both
  *     through the Boss OS brain API; the live `gh repo list seq23`;
  *     and this repo's Repos, Domains, Social and Email maps.
  *   The other brains and ~/HANDOFF.md PINNED are read by hand into the template's own words when it
@@ -35,7 +35,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseRepoCategories } from "../../src/shared/boss/repos/categories.mjs";
+import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { DIVINE_9_GOALS } from "../../src/shared/boss/scorecard/businessGoals.mjs";
 import { seatAddresses, isRetiredSeat } from "../../src/shared/boss/seats/office.mjs";
 import { homeRows, runbookRows } from "../../src/shared/boss/maps/where.mjs";
@@ -93,7 +93,7 @@ export function fillBlocks(template, blocks) {
   return out;
 }
 
-/** Where a repo belongs: her categories (the personal brain) first, then the Repos map. */
+/** Where a repo belongs: parked or a friend's by her categories first, else its Repos map row. */
 export function repoCategory(name, cats, mapRow) {
   if (!cats.problem) {
     if ((cats.parked ?? []).includes(name)) return "parked";
@@ -529,9 +529,8 @@ export async function run({ argv = process.argv.slice(2), env = process.env, fet
   const templatePath = env.SUCCESSION_TEMPLATE ?? join(home, "Work", "succession", "book.template.md");
   if (!existsSync(templatePath)) throw new Stop("NO_TEMPLATE", `${templatePath.replace(home, "~")} is not on this Mac.`);
   const api = await session(env.BOSS_PASSCODE, fetchImpl);
-  const personal = await api.get("/brains/personal").catch(() => null);
   const spry = await api.get("/brains/spry").catch(() => null);
-  const cats = personal?.body_md ? parseRepoCategories(personal.body_md) : { problem: "the personal brain was not returned, so her repo categories could not be read" };
+  const cats = readRepoCategories();
   const live = JSON.parse(exec("gh", ["repo", "list", "seq23", "--limit", "300", "--json", "name,visibility,isArchived,description"], { encoding: "utf8" }));
   const md = buildBook({
     template: readFileSync(templatePath, "utf8"),

@@ -29,6 +29,7 @@ describe("the Worker's scheduled() handler", () => {
       "runBossDecided(",
       "runBossKendra(",
       "runBossNightly(",
+      "runBossSwitchRead(",
     ];
     for (const call of lanes) {
       expect(hourly, `the hourly tick no longer calls ${call}`).toContain(call);

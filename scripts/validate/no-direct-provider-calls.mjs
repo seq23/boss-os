@@ -108,6 +108,9 @@ const BOSS_ROUTER = new Set([
 // Google Workspace data transport uses OAuth bearer headers. Its pathname and origin are
 // fixed in the account broker. SDK imports and model host checks still apply to that file.
 const WORKSPACE_BEARER = "src/worker/boss/agents/simoneAccounts.ts";
+// The On and off page's reader: bearer headers to GitHub (workflow states) and Buffer (queues), never
+// to a model. SDK imports and model host checks still apply to it.
+const SWITCH_READER_BEARER = "src/worker/boss/switches/read.ts";
 
 export function checkSources(files, checkStale = false) {
   const violations = [];
@@ -120,7 +123,7 @@ export function checkSources(files, checkStale = false) {
     if (MODEL_HOSTNAMES.test(source)) {
       violations.push(`${rel}: model API hostname outside Boss OS's model router`);
     }
-    if (rel !== WORKSPACE_BEARER && /\bfetch\s*\(/.test(source) && BEARER.test(source)) {
+    if (rel !== WORKSPACE_BEARER && rel !== SWITCH_READER_BEARER && /\bfetch\s*\(/.test(source) && BEARER.test(source)) {
       violations.push(`${rel}: fetch + Bearer authorization outside Boss OS's model router (bearer-token model call)`);
     }
   }
@@ -151,6 +154,7 @@ function selfTest() {
     "src/worker/boss/lanes/writer.ts": 'import { route } from "../router/route";\nawait route(env, input);',
   };
   const failures = [];
+  if (checkSources({ [SWITCH_READER_BEARER]: 'await fetch("https://api.github.com/x", { headers: { authorization: "Bearer " + t } });' }).length !== 0) failures.push("the job-state reader was flagged");
   if (checkSources(clean).length !== 0) failures.push("clean fixture was flagged (the router must be the allowed path)");
 
   const cases = {
@@ -158,6 +162,7 @@ function selfTest() {
     "scoped provider SDK import": { ...clean, "src/worker/boss/sneaky.ts": 'import { Anthropic } from "@anthropic-ai/sdk";' },
     "model hostname literal outside the router": { ...clean, "src/worker/ai/sneaky.ts": 'const url = "https://api.openai.com/v1/chat/completions";' },
     "model host in the Google Workspace broker": { ...clean, [WORKSPACE_BEARER]: 'await fetch("https://api.openai.com/v1/responses")' },
+    "model host in the job-state reader": { ...clean, [SWITCH_READER_BEARER]: 'await fetch("https://api.anthropic.com/v1/messages")' },
     "bearer-token model call in the client": { ...clean, "src/client/sneaky.tsx": 'await fetch(url, { headers: { authorization: "Bearer " + key } });' },
     "a router file in a look-alike folder": { ...clean, "src/worker/boss/routerx/openai.ts": 'await fetch("https://api.openai.com/v1")' },
   };

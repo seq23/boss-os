@@ -5,10 +5,12 @@ import { scheduleRepos } from "@shared/boss/maps/chain.mjs";
 import { FromRepoLine, repoOnly } from "./Maps";
 import { slotWords } from "@shared/boss/schedule/clock.mjs";
 import { mapEntries, findEntry, reasonOf } from "@shared/boss/businessMap.mjs";
+import { OnOff } from "./OnOff";
 
 /**
  * THE SCHEDULE (owner approved the rebalanced week, 1 Nov 2026: "a Schedule page in Boss OS, next to
- * the Email Map ... it stays true on its own"). ☰ More → Schedule, /?tab=schedule.
+ * the Email Map ... it stays true on its own"). ☰ More → On and off, /?tab=schedule. Since 23 Dec 2026 it opens on
+ * what is on (pages/OnOff.tsx); the week is underneath as "When things run".
  *
  * Rendered from the ONE list, src/shared/boss/schedule/manifest.json, never a copy. Phone first
  * (390px), calm: the approved week as she approved it — one section per day, each line with its
@@ -89,9 +91,11 @@ export function Schedule() {
   const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short" }).toLowerCase().slice(0, 3);
   return (
     <div className="brains" data-testid="schedule">
-      <p className="brain-summary">{summaryLine()}</p>
       <FromRepoLine tab="schedule" />
       {only ? null : <>
+      <OnOff />
+      <h2 className="onoff-when">When things run</h2>
+      <p className="brain-summary">{summaryLine()}</p>
       <p className="brain-hint">Tap a day to open it. "✉ emails you" marks the jobs that write to you.</p>
       {SCHEDULE.week.map((d) => {
         const mails = d.items.filter((i) => i.emails).length;
