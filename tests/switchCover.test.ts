@@ -34,7 +34,7 @@ describe("the covered-by list", () => {
   });
 
   it("files every Buffer account and every pin feed", () => {
-    const feeds = (socialMap as unknown as { accounts: { business?: string; posts?: { check?: { kind?: string } } }[] }).accounts
+    const feeds = (socialMap as unknown as { rows: { business?: string; posts?: { check?: { kind?: string } } }[] }).rows
       .filter((a) => a.posts?.check?.kind === "feed").map((a) => a.business ?? "");
     expect(feeds.length).toBeGreaterThan(0);
     const unfiled = [...BUFFER_ACCOUNTS.map((a) => a.business), ...feeds].filter((b) => !(b in FEED_CLASS));
