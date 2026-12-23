@@ -28,6 +28,6 @@ jobs:
     secrets: inherit
     with:
       job: search-watch
-      timeout: 20
+      timeout: 30
       state: search-watch
       command: node scripts/ops/search-watch.mjs --act

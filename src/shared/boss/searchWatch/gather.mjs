@@ -102,10 +102,12 @@ export async function gather(domain, fellOn, ctx, c = CAUSE) {
   const was = await range(...before, "page");
   const is = await range(addDays(today, -8), addDays(today, -2), "page");
   if (was.ok && is.ok) {
-    for (const url of losers(was.rows, is.rows, c.sample)) {
-      const page = await fetchPage(url, fetchImpl);
+    // Together: Google's page check takes seconds a page, and many sites can be down on one morning.
+    const sample = await Promise.all(losers(was.rows, is.rows, c.sample).map(async (url) => ({
+      url, got: await Promise.all([fetchPage(url, fetchImpl), inspect(token, siteUrl, url, { fetchImpl })]),
+    })));
+    for (const { url, got: [page, seen] } of sample) {
       if (page.ok) ev.pages.push({ ...page, text: undefined });
-      const seen = await inspect(token, siteUrl, url, { fetchImpl });
       if (seen.ok) ev.index.push({ url, ...seen.result });
     }
     if (was.rows.length && !ev.pages.length) unchecked.push("the pages that lost views");
