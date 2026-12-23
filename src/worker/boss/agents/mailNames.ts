@@ -4,40 +4,43 @@
  * only into a message on its way to her. What is stored (asks, task output, notices, drafts) keeps the placeholder,
  * so a later run reads back the id and never the words.
  */
-import { PROSE_MARK, proseProblems } from "../../../shared/boss/mail/plain.mjs";
+import { PROSE_MARK } from "../../../shared/boss/mail/plain.mjs";
 
 /** Both halves are made by code. Read in one pass, so words put in for one placeholder are never read for another. */
 const PLACEHOLDER = /\[\[(mail|task):([A-Za-z0-9_-]{4,64})\]\]/g;
-const NEUTRAL: Record<string, string> = { mail: "an email", task: "a task" };
+const NEUTRAL: Record<string, string> = { mail: "an email you have open", task: "a task" };
 const SENDER_TEXT = 80;
 const SUBJECT_TEXT = 140;
 
 export const placeholder = (kind: "mail" | "task", id: string) => `[[${kind}:${id}]]`;
 export const hasPlaceholder = (text: unknown) => new RegExp(PLACEHOLDER.source).test(String(text ?? ""));
 
-/** One line of someone's words: no control, direction or invisible characters, no placeholder of its own, capped. */
+/**
+ * One line of someone's words, as plain text: no control, direction or invisible characters, no square brackets
+ * (so no placeholder and no written-out link), and nothing a mail page or mail app turns into a link. A scheme is
+ * left out, a dot before a domain ending is spaced and "@" is written "at". Capped.
+ */
 const line = (value: unknown, cap: number) => {
-  const text = String(value ?? "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\[\[|\]\]/g, "")
+  const text = String(value ?? "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ")
+    .replace(/\[/g, "(").replace(/\]/g, ")")
+    .replace(/(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|sms):)/gi, "")
+    .replace(/@/g, " at ")
+    .replace(/(?<=[\p{L}\p{N}_-])[.。．｡](?=\p{L}{2})/gu, " . ")
     .replace(/\s+/g, " ").trim();
   return text.length > cap ? `${text.slice(0, cap - 1)}…` : text;
 };
 
-/** A name the send gate would hold the whole message for is left out, so her reminder still goes. */
-const sendable = (text: string) => proseProblems(text).length === 0;
-
 function mailName(sender: string, subject: string) {
-  const from = line(sender.replace(/\s*<[^>]*>\s*$/, "").replace(/^["']|["']$/g, "") || sender, SENDER_TEXT) || "someone";
+  // The display name only. A sender with none, or with an address for one, is "someone": never the address.
+  const shown = sender.includes("<") ? sender.replace(/<[^>]*>?/g, "").replace(/["']/g, "").trim() : sender.trim();
+  const from = (shown.includes("@") ? "" : line(shown, SENDER_TEXT)) || "someone";
   const titled = line(subject, SUBJECT_TEXT);
-  const whole = titled ? `the email from ${from} titled “${titled}”` : `the email from ${from} with no subject`;
-  if (sendable(whole)) return whole;
-  const short = `the email from ${from} (its subject cannot be shown here)`;
-  return sendable(short) ? short : NEUTRAL.mail!;
+  return titled ? `the email from ${from} titled “${titled}”` : `the email from ${from} with no subject`;
 }
 
 function taskName(title: string) {
   const text = line(title, SUBJECT_TEXT);
-  const whole = `the task “${text}”`;
-  return text && sendable(whole) ? whole : NEUTRAL.task!;
+  return text ? `the task “${text}”` : NEUTRAL.task!;
 }
 
 /** The names behind every placeholder in these texts. A failed read throws: the message waits and is tried again. */
@@ -68,7 +71,7 @@ export const fill = (text: unknown, names: Map<string, string>) => String(text ?
     return name ? `${PROSE_MARK}${name}${PROSE_MARK}` : NEUTRAL[kind]!;
   });
 
-/** Subject lines and held notices: no outside words at all. */
+/** Subject lines, and the plain copy the Mac sends when the gate would not pass a name: no outside words at all. */
 export const withoutNames = (text: unknown) => String(text ?? "").replace(PLACEHOLDER, (_t, kind: string) => NEUTRAL[kind]!);
 
 /** "About: …" lines for what a subject line stood in for and the body does not already name. */

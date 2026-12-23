@@ -6,7 +6,7 @@ import type { Env, Vars } from "../env";
 import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { machineTokenOk, sha256 } from "./openLoops";
-import { about, fill, namesFor, withoutNames } from "../agents/mailNames";
+import { about, fill, hasPlaceholder, namesFor, withoutNames } from "../agents/mailNames";
 import { recordAgentDecision } from "./decisions";
 import { simoneDecision, simoneWhy } from "../../../shared/boss/decisions/decisions.mjs";
 import { readJsonObject } from "../router/types";
@@ -254,11 +254,15 @@ simone.post("/followups/due", async (c) => {
   const due = await dueFollowups(c.env.DB, Date.now());
   // This answer is mailed to her and no run reads it, so the names go in here; a failed read sends nothing yet.
   const names = await namesFor(c.env.DB, due.flatMap((f) => [f.subject, f.happened, ...(f.details ?? [])]));
-  return ok(c, { followups: due.map((f) => ({
-    ...f, subject: withoutNames(f.subject), happened: fill(f.happened, names),
-    details: [...(f.details ?? []).map((d) => fill(d, names)),
-      ...about(f.subject, [f.happened, ...(f.details ?? [])].join("\n"), names)],
-  })) });
+  return ok(c, { followups: due.map((f) => {
+    const details = f.details ?? [];
+    const said = [f.happened, ...details].join("\n");
+    const named = { ...f, subject: withoutNames(f.subject), happened: fill(f.happened, names),
+      details: [...details.map((d) => fill(d, names)), ...about(f.subject, said, names)] };
+    if (!hasPlaceholder(`${f.subject}\n${said}`)) return named;
+    // The copy with no outside words: the Mac sends it if the gate would not pass the named one.
+    return { ...named, plain: { happened: withoutNames(f.happened), details: details.map(withoutNames) } };
+  }) });
 });
 
 simone.post("/followups/chased", async (c) => {

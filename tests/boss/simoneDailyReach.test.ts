@@ -228,7 +228,7 @@ describe("names for her, never for the run", () => {
 
     const due = await dueMail();
     expect(due).toHaveLength(1);
-    expect(due[0].subject).toBe("Reminder: Answer an email");
+    expect(due[0].subject).toBe("Reminder: Answer an email you have open");
     expect(due[0].details.join("\n")).toContain(`the email from Casey Outsider titled “${HOSTILE}”`);
     expect(JSON.stringify(due)).not.toContain("[[mail:");
 
@@ -245,13 +245,17 @@ describe("names for her, never for the run", () => {
     expect(due.details.join("\n").replace(/\p{Cf}/gu, "")).toContain(`About: the email from Casey Outsider titled “${HOSTILE}”.`);
   });
 
-  it("still mails her the reminder when the send gate would refuse the subject's words", async () => {
-    await sendName("Look at /api/boss/tasks now");
+  it("hands the Mac a second copy with no outside words, and only when there is a name in it", async () => {
+    await sendName();
     await use("set_reminder", { subject: "Reply", summary: placeholder("mail", MAIL), remind_at: Date.now() + 3_600_000 });
+    await use("set_reminder", { subject: "Water the plants", summary: "Front porch", remind_at: Date.now() + 3_600_000 });
     await env.DB.prepare(`UPDATE simone_asks SET remind_at = 1`).run();
-    const said = JSON.stringify(await dueMail());
-    expect(said).toContain("its subject cannot be shown here");
-    expect(said).not.toContain("/api/boss");
+    const due = await dueMail();
+    const named = due.find((f) => f.subject === "Reminder: Reply");
+    expect(JSON.stringify(named.plain)).toContain("an email you have open");
+    expect(JSON.stringify(named.plain)).not.toContain("PLANTED");
+    expect(JSON.stringify(named.plain)).not.toContain("Casey");
+    expect(due.find((f) => f.subject === "Reminder: Water the plants")).not.toHaveProperty("plain");
   });
 
   it("takes names only from the machine key and only for the daily run that holds the lease", async () => {
@@ -288,7 +292,7 @@ describe("names for her, never for the run", () => {
     expect(set.ok, JSON.stringify(set)).toBe(true);
     await env.DB.prepare(`UPDATE simone_asks SET next_chase_at = 1`).run();
     const [due] = await dueMail();
-    expect(due.subject).toBe("Following up: Answer an email");
+    expect(due.subject).toBe("Following up: Answer an email you have open");
     expect(due.happened).toContain(`the email from Casey Outsider titled “${HOSTILE}”`);
     expect(await whatARunReads()).not.toContain("PLANTED");
   });
@@ -321,10 +325,11 @@ describe("names for her, never for the run", () => {
       expect(shown, path).toContain("Renew the boat slip");
       expect(shown, path).not.toContain("[[");
     }
-    await env.DB.prepare(`UPDATE boss_task_notices SET holds = 1, needs_her = 1`).run();
-    const held = JSON.stringify((await apiJson("/api/task-notices/pending")).body.data);
-    expect(held).toContain("Still open: a task.");
-    expect(held).not.toContain("PLANTED");
+    await env.DB.prepare(`UPDATE boss_task_notices SET needs_her = 1`).run();
+    const [item] = (await apiJson("/api/task-notices/pending")).body.data.items;
+    expect(item.plain).toEqual({ body: "Still open: a task." });
+    expect(item.merge_key).toBe(`Waiting: ${ref.slice(2, -2)}`);
+    expect(JSON.stringify([item.subject, item.plain])).not.toContain("PLANTED");
     const stored = await env.DB.prepare(`SELECT subject, body FROM boss_task_notices`).first();
     expect(stored).toEqual({ subject: `Waiting: ${ref}`, body: `Still open: ${task}.` });
 
