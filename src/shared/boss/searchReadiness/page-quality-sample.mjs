@@ -72,15 +72,27 @@ function withoutLeadIns(prose) {
     (paragraph, inner) => (/[.!?]["'\u201d\u2019)]*\s+\S/.test(visibleText(inner).trim()) ? paragraph : " "));
 }
 
+const HEADING = /<(h[1-6])\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
+
 /**
  * A d2 fail must point at the passage it means: the reader copies its first sentence and code finds
  * it. "prose" = it is there outside every list and table (the fail stands); "formatted" = it is only
  * inside one, or is the lead-in to one (not checked); "unproven" = no usable quote (not checked).
+ * A quoted heading is a label, not a passage, so the block under it decides: a list or table is
+ * "formatted", running text is "prose".
  */
 export function quoteVerdict(html, quote) {
   const q = squash(quote ?? "");
   if (q.length < 12) return "unproven";
-  if (withoutLeadIns(proseOnly(html)).split("\u0000").some((part) => squash(visibleText(part)).includes(q))) return "prose";
+  const prose = withoutLeadIns(proseOnly(html));
+  const holds = (part) => squash(visibleText(part)).includes(q);
+  const headings = [...prose.matchAll(HEADING)].filter((m) => holds(m[2]));
+  const body = headings.length ? prose.replace(HEADING, " \u0000 ") : prose;
+  if (body.split("\u0000").some(holds)) return "prose";
+  for (const m of headings) {
+    const under = visibleText(prose.slice(m.index + m[0].length).replace(HEADING, " "));
+    if (under && !under.startsWith("\u0000")) return "prose";
+  }
   return squash(visibleText(html)).includes(q) ? "formatted" : "unproven";
 }
 
