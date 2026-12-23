@@ -165,7 +165,7 @@ DIGEST_ROLE="$(role_of site_audit.mail_digest)" || { say "NAMED STOP [NO_AI_ROLE
 NO_AUTO_FIX="$(node -e 'import("'"$REPO"'/src/shared/boss/siteAudit/repoPolicy.mjs").then(m=>console.log(m.NO_AUTO_FIX_REPOS.join(" ")))' 2>/dev/null)"
 [ -n "$NO_AUTO_FIX" ] || { say "NAMED STOP [NO_POLICY] could not read the off-limits list; refusing to run without it."; exit 11; }
 say "off limits to the fixer: $NO_AUTO_FIX"
-# Parked repos (the personal brain's Repo categories "Parked …" lines), read by the one parser.
+# Parked repos (the Repos map's parked and retired rows), read by the one reader.
 say "parked (off limits too): $(node -e 'import("'"$REPO"'/scripts/ops/lib/repo-categories.mjs").then(m=>{const p=m.parkedRepos();console.log(p.problem?`none read (${p.problem})`:p.parked.join(" ")||"none")})' 2>/dev/null)"
 
 # THE PREVIOUS FILE IS REMOVED BEFORE THE RUN, NOT AFTER.

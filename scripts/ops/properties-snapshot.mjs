@@ -10,7 +10,7 @@
  *
  *   · the sites and what each is about: src/shared/boss/searchReadiness/sites.json (`grid_repos`),
  *     HER OWN ONLY. A friend's or client's site (`category: "client"`) is left out: the prompt says
- *     "her sites", and the prospects land on her own list (personal brain, Repo categories);
+ *     "her sites", and the prospects land on her own list (the Repos map's categories);
  *   · "newest performance first": last week's Search Console clicks per site, read by
  *     scripts/ops/property-performance.mjs (the service account in the vault). When that cannot be
  *     read the file says `not read: <reason>` and keeps the list's own order: never 0, never a guess.

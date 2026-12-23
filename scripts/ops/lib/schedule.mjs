@@ -20,6 +20,7 @@
  *   "hourly :23"           every hour at :23
  *   "daily 06:00-22:40/20m"  every 20 minutes from 06:00 to 22:40 (four or more evenly spaced times)
  *   "every 300s"           launchd StartInterval;  "every 15m" a cron/interval;  "always" KeepAlive
+ *   "woken"                no time of its own: another system starts it (repository_dispatch; trigger.woken)
  * Days are written in the order mon..sun; a set of all seven is "daily".
  */
 import { execFileSync } from "node:child_process";
@@ -118,7 +119,7 @@ export function installerJobs(sh) {
 }
 
 /** The labels this Mac's launchd holds that the Schedule must carry (her own families only). */
-export const LAUNCHD_FAMILIES = /^(com\.seq\.|com\.howweknow\.|ventures\.westpeek\.)/;
+export const LAUNCHD_FAMILIES = /^(com\.seq\.|com\.howweknow\.|ventures\.westpeek\.|xyz\.topbarz\.)/;
 
 /** Every plist of her families in a LaunchAgents-like folder, as XML text (binary plists converted): `{ label: text }`. */
 export function installedPlists(dir = path.join(homedir(), "Library", "LaunchAgents"), families = LAUNCHD_FAMILIES) {
@@ -252,7 +253,7 @@ export function readSchedule(root) {
   return JSON.parse(readFileSync(path.join(root, "src/shared/boss/schedule/manifest.json"), "utf8"));
 }
 
-const SLOT_RE = /^(always|every \d+[sm]|hourly :\d\d|(daily|(mon|tue|wed|thu|fri|sat|sun)(,(mon|tue|wed|thu|fri|sat|sun))*|day\d{1,2}(,day\d{1,2})*) \d\d:\d\d(-\d\d:\d\d\/\d+m)?)$/;
+const SLOT_RE = /^(always|woken|every \d+[sm]|hourly :\d\d|(daily|(mon|tue|wed|thu|fri|sat|sun)(,(mon|tue|wed|thu|fri|sat|sun))*|day\d{1,2}(,day\d{1,2})*) \d\d:\d\d(-\d\d:\d\d\/\d+m)?)$/;
 
 /** The shape every row must have; a row the page cannot show fully is a problem by name. */
 export function shapeProblems(m) {
@@ -271,12 +272,13 @@ export function shapeProblems(m) {
     for (const s of r.slots ?? []) if (!SLOT_RE.test(s)) out.push(`${r.id}: slot "${s}" is not a slot`);
     const t = r.trigger ?? {};
     if (!t.duty && !t.launchd && !t.repo && !t.wpos) out.push(`${r.id}: names no trigger (duty, launchd, repo file or West Peek OS job)`);
-    if (t.repo && (!t.file || !Array.isArray(t.crons) || !t.crons.length)) out.push(`${r.id}: a repo trigger needs its file and its crons`);
+    if (t.repo && (!t.file || !Array.isArray(t.crons) || (!t.woken && !t.crons.length))) out.push(`${r.id}: a repo trigger needs its file and its crons`);
+    if (Boolean(t.woken) !== (r.slots ?? []).includes("woken") || (t.woken && (t.crons?.length || r.slots?.length !== 1))) out.push(`${r.id}: a woken job has the one slot "woken", trigger.woken and no crons`);
   }
   return out;
 }
 
-/** Every repo a schedule row or scan names sits in one of her repo categories (the personal brain). */
+/** Every repo a schedule row or scan names sits in one of her repo categories (the Repos map). */
 export function scheduleCategoryProblems(m, scanned = [], cats) {
   const asMap = { rows: m.rows.map((r) => ({ ...r, code: r.trigger?.repo ? [{ repo: r.trigger.repo }] : [] })) };
   return cats === undefined ? categoryProblems(asMap, scanned) : categoryProblems(asMap, scanned, cats);
@@ -425,7 +427,9 @@ export function cronProblems(m, repo, files, utcOffset = chicagoOffset()) {
     if (!sameSlots(real, want)) out.push(`${r.id}: says ${want.join(" + ")}, but its crons fire ${real.join(" + ")} Central now`);
   }
   const scheduled = new Set(files.filter((f) => f.crons.length).map((f) => f.file));
-  for (const r of rows) if (r.trigger.clock !== "worker" && !r.paused && !scheduled.has(r.trigger.file)) out.push(`${r.id}: ${repo}/${r.trigger.file} has no schedule any more (or is gone/disabled)`);
+  const woken = new Set(files.filter((f) => f.dispatch?.length).map((f) => f.file));
+  for (const r of rows) if (r.trigger.woken && !r.paused && !woken.has(r.trigger.file)) out.push(`${r.id}: ${repo}/${r.trigger.file} no longer listens for a wake-up call (or is gone/disabled)`);
+  for (const r of rows) if (!r.trigger.woken && r.trigger.clock !== "worker" && !r.paused && !scheduled.has(r.trigger.file)) out.push(`${r.id}: ${repo}/${r.trigger.file} has no schedule any more (or is gone/disabled)`);
   return out;
 }
 

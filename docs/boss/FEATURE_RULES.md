@@ -338,8 +338,8 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    site's newest `search-loop-week` artifact (`src/shared/boss/searchLoop/week.mjs`, fetched by
    `scripts/ops/lib/search-loop-week.mjs`); a site with none fails each by name, an unread one is not
    checked. The Wednesday Spry Labs email carries one "Search loop" line per Spry Labs site of hers.
-   **Repo categories decide where a site shows** (`siteSection`; the one list is the personal brain's
-   "## Repo categories", read on the Mac from ~/Brains/personal.md by `scripts/ops/lib/repo-categories.mjs`;
+   **Repo categories decide where a site shows** (`siteSection`; the one list is the Repos map,
+   `src/shared/boss/maps/repos.json`, grouped by `categoriesFromMap` (`scripts/ops/lib/repo-categories.mjs`);
    owner, 1 Nov 2026): her sites in "Where every site stands" and her email; Friends & clients in a
    separate "Friends' sites" section, in her email only when one needs her (a named stop). A report-only
    client repo's briefs are `client_repo`, never worked. Client data never feeds her own networks.
@@ -648,8 +648,8 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    `worstMin`); `plist-central.mjs` puts seq-bin's `mac-window run <class> <label>` in front of every job
    (a job woken outside its window waits and runs once when it opens), every installer reloads through
    seq-bin's `launchd-reload` (a paused job keeps its pause), and `npm run mac-day:check` proves the plists.
-4. **Every repo a row names sits in one of her repo categories** (`parseRepoCategories`,
-   `src/shared/boss/repos/categories.mjs`; pinned by `tests/schedule.test.ts`): friends' and clients'
+4. **Every repo a row names sits in one of her repo categories** (`categoriesFromMap` over the Repos
+   map, `src/shared/boss/repos/categories.mjs`; pinned by `tests/schedule.test.ts`): friends' and clients'
    repos are shown apart, never as hers (the Email Map groups them under Friends' sites).
 5. **The Spry Labs weekly** (Wednesdays 10:25 Central, on the private container runner, event
    `container-spry-weekly`; launchd `com.seq.boss-spry-weekly` retired 14 Dec 2026,

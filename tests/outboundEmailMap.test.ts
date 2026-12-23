@@ -1,6 +1,6 @@
 import { installerJobs, slotTimes } from "../scripts/ops/lib/schedule.mjs";
 import schedule from "../src/shared/boss/schedule/manifest.json";
-import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
+import { categoriesFromMap } from "../src/shared/boss/repos/categories.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -646,7 +646,7 @@ describe("the Email Map page's manifest covers every sender", () => {
     for (const n of ["boss-os", "uncited-repo", "parked-repo", ".wt-something", "_archive", "not-a-repo"]) {
       mkdirSync(path.join(base, n, n === "not-a-repo" ? "x" : ".git"), { recursive: true });
     }
-    const cats = parseRepoCategories("## Repo categories\n**Mine**\n- A: uncited-repo\n**Friends & clients**\n- Parked indefinitely (x): parked-repo\n**The system**\n- boss-os\n");
+    const cats = categoriesFromMap({ rows: Object.entries({ mine: ["uncited-repo"], parked: ["parked-repo"], system: ["boss-os"] }).flatMap(([category, repos]) => repos.map((repo) => ({ repo, category }))) });
     const found = siblingRepos(path.join(base, "boss-os"), cats);
     expect(found).toContain("uncited-repo");
     expect(found).not.toContain("parked-repo");
@@ -657,13 +657,13 @@ describe("the Email Map page's manifest covers every sender", () => {
     expect(sends("import smtplib  # mentioned only")).toBe(false);
   });
 
-  // Owner, 1 Nov 2026: the client-repo ban is replaced by her repo categories (personal brain).
+  // Owner, 1 Nov 2026: the client-repo ban is replaced by her repo categories (the Repos map).
   it("every cited or scanned repo must sit in a category; a Friends & clients repo is known by its category", () => {
-    const cats = parseRepoCategories("## Repo categories\n**Mine — hers**\n- Biz (x): mine-repo, other-mine\n**Friends & clients**\n- Friends: pal-repo (Pal)\n- Older (guess, confirm): old-site\n**The system**\n- boss-os (dash), seq-bin (~/bin: land, CI sweep)\n");
+    const cats = categoriesFromMap({ rows: Object.entries({ mine: ["mine-repo", "other-mine"], friends: ["pal-repo", "old-site"], system: ["boss-os", "seq-bin"] }).flatMap(([category, repos]) => repos.map((repo) => ({ repo, category }))) });
     const row = (repo: string) => ({ ...manifest.rows[0]!, id: `probe-${repo}`, code: [{ repo, paths: ["x.py"] }] });
     expect(categoryProblems({ rows: [row("mine-repo"), row("pal-repo"), row("~/bin"), row("external")] }, ["boss-os"], cats)).toEqual([]);
     expect(categoryProblems({ rows: [row("unknown-repo")] }, [], cats).join(" ")).toMatch(/unknown-repo/);
-    expect(categoryProblems({ rows: [] }, [], parseRepoCategories(""))[0]).toMatch(/NAMED STOP \[NO_REPO_CATEGORIES\]/);
+    expect(categoryProblems({ rows: [] }, [], categoriesFromMap({ rows: [] }))[0]).toMatch(/NAMED STOP \[NO_REPO_CATEGORIES\]/);
     expect(isClientRepo("seq23/pal-repo", cats)).toBe(true);
     expect(isClientRepo("old-site", cats)).toBe(true);
     expect(isClientRepo("mine-repo", cats)).toBe(false);

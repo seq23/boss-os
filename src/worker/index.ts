@@ -13,7 +13,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, toBossEnv as toBossEnvForCron } from "./bossMount";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -383,6 +383,13 @@ export default {
       }
       return;
     }
+    // On and off reads each job's state where it runs (23 Dec 2026). It only reads, so it runs while work is
+    // stopped too: that is when she most needs to see what is really off.
+    ctx.waitUntil(
+      runBossSwitchRead(toBossEnvForCron(env), now.getTime())
+        .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
+        .catch((err) => console.error("boss switch read failed", err)),
+    );
     if (await operatingStopped(env.WP_OS_DB)) return;
     // The copied West Peek fund jobs (runDueJobs) no longer run here: West Peek OS runs them itself
     // and the pause migration in #531 switched off diagnostics_sweep, deck_reading and network_sync
