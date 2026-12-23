@@ -7,14 +7,17 @@ export interface SimoneCall {
   message: { body: string; context?: string; source?: string; simone_done?: { lease: number; text: string; work: string[] }[]; unit?: string };
 }
 
-export function codexAgentArgs(output: string, socket: string): string[];
+export function codexAgentArgs(output: string, socket: string, options?: { spoken?: boolean }): string[];
+export function voiceWalls(settingsJson: string): string;
+export function runAgent(call: SimoneCall, prompt: string, api: (method: string, path: string, body?: unknown) => Promise<unknown>, lane?: string, model?: string | null,
+  deps?: { runAsImpl?: (who: string, options: { env: Record<string, string> }) => Promise<{ code: number | null; stdout?: string; stderr?: string }> }): Promise<SimoneAttempt>;
 export function codexWebReceipts(log: string): string[];
 export function completedTools(log: string): string[];
 export function simonePrompt(call: any): string;
 export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster'> & { message: { body: string; thread_jobs?: unknown[] } }): { assignments: { employee: string; words: string }[]; dropped: string[] };
 export function simoneMemory(home: string): Promise<string>;
 export const SIMONE_TOOLS: readonly string[];
-export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string): NodeJS.ProcessEnv;
+export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string, options?: { credit?: boolean; spoken?: boolean }): NodeJS.ProcessEnv;
 export function claudeStreamLimit(log: string): boolean;
 export function isCodexUsageLimit(stdout: string, stderr?: string): boolean;
 export function launcherStop(result: {
@@ -32,6 +35,7 @@ export function runOnCodex(options: {
   work: string;
   socket: string;
   prompt: string;
+  spoken?: boolean;
   execImpl?: (file: string, args: string[], options: Record<string, unknown>) => Promise<{ stdout: string; stderr: string }> & { child?: { stdin?: { on: (e: string, cb: () => void) => void; end: (s: string) => void } } };
 }): Promise<SimoneAttempt>;
 
