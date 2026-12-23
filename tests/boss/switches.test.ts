@@ -1,0 +1,144 @@
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { api, apiJson } from "./helpers";
+import schedule from "../../src/shared/boss/schedule/manifest.json";
+import { BUFFER_ACCOUNTS, readSwitches } from "../../src/worker/boss/switches/read";
+import { switchView } from "../../src/worker/boss/routes/switches";
+
+/**
+ * ON AND OFF READS WHERE THE JOBS RUN, AND NEVER GUESSES (23 Dec 2026).
+ *
+ * Her words: "social posts should not be running bc noelle is off?!!!!". A page that says "off" while a job
+ * runs is worse than no page, so every test here is a way that could happen: a reader that is down, a half
+ * answer, a report that names nothing, a job nobody listed.
+ */
+
+const ROWS = (schedule as { rows: any[] }).rows;
+/** A real Schedule row that only GitHub starts. */
+const GH = ROWS.find((r) => r.trigger?.file?.startsWith(".github/workflows/") && r.trigger.clock !== "worker" && !r.trigger.launchd && !r.trigger.duty && r.system !== "west-peek-os" && !r.trigger.wpos && r.system !== "cloudflare")!;
+const MAC = ROWS.find((r) => r.trigger?.launchd?.length === 1 && !r.trigger.file?.startsWith(".github/") && r.trigger.clock !== "worker" && r.system !== "west-peek-os" && !r.trigger.wpos && r.system !== "cloudflare")!;
+
+const keys = Object.fromEntries(BUFFER_ACCOUNTS.map((a) => [a.env, `key-${a.env}`]));
+const withKeys = () => ({ ...env, ...keys, GITHUB_SEQ23_PAT: "gh-test" }) as any;
+
+type Call = { url: string; method: string; body: string };
+type Fake = { github?: () => Response | null; buffer?: (query: string) => Response | null };
+
+function fakeFetch(over: Fake = {}) {
+  const calls: Call[] = [];
+  const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+  const impl = async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method ?? "GET", body: String(init?.body ?? "") });
+    if (url.startsWith("https://api.github.com")) {
+      const broken = over.github?.();
+      if (broken) return broken;
+      if (url.includes("/user/repos")) return json([{ name: GH.trigger.repo, owner: { login: "seq23" } }]);
+      if (url.includes("/actions/workflows")) {
+        return json({ total_count: 3, workflows: [
+          { name: "Listed", path: GH.trigger.file, state: "active" },
+          { name: "New timed job", path: ".github/workflows/brand-new.yml", state: "active" },
+          { name: "Pressed by hand", path: ".github/workflows/by-hand.yml", state: "active" },
+        ] });
+      }
+      if (url.includes("brand-new.yml")) return new Response("on:\n  schedule:\n    - cron: '0 5 * * *'\n");
+      return new Response("on: workflow_dispatch\n");
+    }
+    if (url.startsWith("https://api.buffer.com")) {
+      const { query } = JSON.parse(String(init?.body));
+      const broken = over.buffer?.(query);
+      if (broken) return broken;
+      if (query.includes("organizations")) return json({ data: { account: { organizations: [{ id: "org" }] } } });
+      if (query.includes("channels(")) return json({ data: { channels: [{ id: "chan", name: "test channel", service: "instagram", isQueuePaused: false }] } });
+      return json({ data: { posts: { edges: [{ node: { channelId: "chan", status: "scheduled" } }], pageInfo: { hasNextPage: false, endCursor: null } } } });
+    }
+    return new Response(`<rss><item><pubDate>${new Date().toUTCString()}</pubDate></item></rss>`);
+  };
+  return { impl, calls };
+}
+
+const stored = async (key: string) =>
+  (await env.DB.prepare(`SELECT value FROM switch_reads WHERE key = ?`).bind(key).first<{ value: string }>())?.value;
+const itemFor = async (id: string) => (await switchView(env as any)).items.find((i: any) => i.id === id) as any;
+
+beforeEach(async () => {
+  await env.DB.prepare(`DELETE FROM switch_reads`).run();
+});
+
+describe("the hourly read", () => {
+  it("has its table from migration 0432", async () => {
+    expect(await env.DB.prepare(`SELECT migration FROM schema_version WHERE migration = '0432_switch_reads'`).first()).toEqual({ migration: "0432_switch_reads" });
+  });
+
+  it("only reads: GitHub with GET, Buffer with queries", async () => {
+    const f = fakeFetch();
+    await readSwitches(withKeys(), Date.now(), f.impl);
+    const gh = f.calls.filter((c) => c.url.startsWith("https://api.github.com"));
+    const buffer = f.calls.filter((c) => c.url.startsWith("https://api.buffer.com"));
+    expect(gh.length).toBeGreaterThan(2);
+    expect(gh.every((c) => c.method === "GET")).toBe(true);
+    expect(buffer.length).toBeGreaterThan(2);
+    expect(buffer.every((c) => JSON.parse(c.body).query.startsWith("query"))).toBe(true);
+  });
+
+  it("shows an active workflow as on, and a timed workflow nobody listed as not on the list", async () => {
+    await readSwitches(withKeys(), Date.now(), fakeFetch().impl);
+    expect((await itemFor(GH.id)).state).toBe("on");
+    const view = await switchView(env as any);
+    expect(view.unlisted.map((u: any) => u.name)).toEqual(["New timed job"]);
+  });
+
+  it("a refused GitHub key is Not checked, never off", async () => {
+    const out = await readSwitches(withKeys(), Date.now(), fakeFetch({ github: () => new Response("{}", { status: 401 }) }).impl);
+    expect(out.errors.github).toContain("401");
+    expect((await itemFor(GH.id)).state).toBe("unknown");
+    const place = (await switchView(env as any)).places.find((p: any) => p.label === "GitHub")!;
+    expect(place.ok).toBe(false);
+  });
+
+  it("an old read stops counting: what was off yesterday is Not checked today", async () => {
+    await env.DB.prepare(`INSERT INTO switch_reads (key, value, read_at) VALUES (?,?,?)`)
+      .bind(`gh:${GH.trigger.repo}/${GH.trigger.file}`, JSON.stringify({ state: "disabled_manually" }), Date.now() - 3 * 3600_000).run();
+    expect(await itemFor(GH.id)).toMatchObject({ state: "unknown", was: "off" });
+  });
+
+  it("writes no queue from a half answer", async () => {
+    const half = (query: string) => (query.includes("posts(") ? new Response(JSON.stringify({ data: { posts: null }, errors: [{ message: "limit" }] })) : null);
+    const out = await readSwitches(withKeys(), Date.now(), fakeFetch({ buffer: half }).impl);
+    expect(out.errors.buffer).toBeTruthy();
+    expect(await stored("buffer:chan")).toBeUndefined();
+  });
+
+  it("does not repeat a read inside the hour", async () => {
+    const now = Date.now();
+    await readSwitches(withKeys(), now, fakeFetch().impl);
+    const again = fakeFetch();
+    expect((await readSwitches(withKeys(), now + 60_000, again.impl)).ran).toBe(false);
+    expect(again.calls).toEqual([]);
+  });
+});
+
+describe("the report from her Mac", () => {
+  const label = () => MAC.trigger.launchd[0];
+
+  it("is believed only for jobs the Schedule lists", async () => {
+    const res = await api("/api/switches/report", { method: "POST", body: { launchd: [{ label: label(), loaded: true }, { label: "com.seq.made-up", loaded: false }] } });
+    expect(res.status).toBe(200);
+    expect(await stored(`launchd:${label()}`)).toBeTruthy();
+    expect(await stored("launchd:com.seq.made-up")).toBeUndefined();
+    expect((await itemFor(MAC.id)).state).toBe("on");
+  });
+
+  it("an empty report is refused and writes nothing", async () => {
+    const res = await api("/api/switches/report", { method: "POST", body: { launchd: [] } });
+    expect(res.status).toBe(400);
+    expect(await stored("reader:mac")).toBeUndefined();
+  });
+
+  it("is read back as one page", async () => {
+    const { status, body } = await apiJson<any>("/api/switches");
+    expect(status).toBe(200);
+    const page = body.data ?? body;
+    expect(page.items.map((i: any) => i.id)).toEqual(expect.arrayContaining(ROWS.map((r) => r.id)));
+    expect(page.groups).toHaveLength(6);
+  });
+});

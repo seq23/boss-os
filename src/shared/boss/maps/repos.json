@@ -17,6 +17,7 @@
     "friends": "Friends' businesses",
     "personal": "You and the system"
   },
+  "outside_launchd": ["com.seq.yt-comparison-youtube"],
   "outside": "Outside any repo: a login or a domain no code of yours holds.",
   "rows": [
     {
@@ -253,7 +254,8 @@
       "label": "Top Barz voting",
       "category": "friends",
       "business": "friends",
-      "what": "voting.topbarz.com, Scooter's voting site."
+      "what": "voting.topbarz.com, Scooter's voting site.",
+      "launchd": ["xyz.topbarz.backup-songs"]
     },
     {
       "repo": "cynthia-brown-dds-site",
