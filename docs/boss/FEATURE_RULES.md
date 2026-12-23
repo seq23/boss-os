@@ -812,3 +812,23 @@ Her words: "i need simone to deliver me these things with this same quality ... 
 6. Brokerage is paused since 4 Dec 2026: every action reads verify, prepare, watch, wait or decide. No contact, call, email, pitch, send, reach out or seller qualifying. No fee, commission, return or projection, no price target. No astrology.
 7. The Monday email block (morning section `weekly`) is asked at under 120 words, has no table and one button to the page; 121 to 150 words is kept whole with a note on the page (margin rule), and a block over 150 words, with a table or with a link, is replaced by one sentence saying so. The footer reads: "Internal research, not an offer or a recommendation. Do not forward." The words "available", "allocation" and "you can get" never appear.
 8. A run that delivers nothing is `failed` and the page says so; an issue that is ungraded, missing a part or below the floor is `partial` and says what is wrong at the top. A worse retry never replaces a better issue already filed.
+
+## Simone by voice: Siri, Speak and Read aloud
+
+Her words, 22 Dec 2026: "why dont we add this: Talk to Simone by voice" and "the part where i can talk to her via my siri?". Code: `src/worker/boss/agents/simoneVoice.ts`, `src/worker/boss/routes/simoneVoice.ts`, `src/client/boss/lib/voice.ts`, `scripts/shortcut/boss-simone.mjs`. Tests: `tests/boss/simoneVoice.test.ts`, `tests/simoneVoiceRunner.test.ts`, `tests/voiceSpeech.test.ts`, `e2e/boss-voice.spec.ts`.
+
+1. One door, `POST /api/boss/simone/voice`, one write-only key. The key is made in Settings, shown once, stored hashed and turned off with one button. It reads nothing and every other route refuses it.
+2. "Saved. I heard: …" is said only after the row is read back. A retry of the same ask is one ask. At most 20 an hour and 2,000 characters.
+3. A voice ask only adds something for Simone to do. It never sends mail, invites, changes her calendar, a brain or a duty, and a spoken "yes" approves nothing. The Worker enforces the allow list on the Mac and cloud paths.
+4. No recording reaches Boss OS. Speak is offered only on the device or through Safari's own dictation; Read aloud uses only a voice on the device. $0: no paid voice.
+5. The shortcut file holds no key. After changing it, rebuild and sign it with `node scripts/shortcut/boss-simone.mjs` (needs a Mac).
+
+### Her iPhone setup, one minute
+
+1. Open Boss OS on the phone, Settings, tap **Make Siri key**, then **Copy key**.
+2. Tap **Add shortcut**, open the downloaded file, tap **Add Shortcut**, paste the key when it asks.
+3. Phone unlocked: open Shortcuts, run **Boss Simone** once and say something that starts with TEST. Tap **Always Allow** if asked.
+4. iPhone Settings: let Siri work when locked; "Improve Siri & Dictation" off.
+5. Lock the phone and say "Hey Siri, Boss Simone".
+
+Lost phone: Settings, **Turn off Siri key**. Not proven until tried on her phone: the Siri phrase, a locked run, CarPlay and Speak Text. Siri does not read Simone's answer back yet; it is in Tell Simone and in email.

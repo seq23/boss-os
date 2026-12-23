@@ -1755,6 +1755,20 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .tell-simone-job > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .tell-simone-who { font-weight: 700; white-space: nowrap; }
 .tell-simone-reply { margin: 0; white-space: pre-wrap; font-size: 14px; color: var(--ink); }
+.tell-simone-reply, .tell-simone-hearing, .voice-ask-said { overflow-wrap: anywhere; }
+.tell-simone-hearing { margin: 0; color: var(--ink); }
+.tell-simone-read { justify-self: start; }
+.voice-asks, .voice-ask { display: grid; gap: 6px; min-width: 0; }
+.voice-ask { border-top: 1px solid var(--line); padding-top: 8px; }
+.voice-ask p { margin: 0; }
+.voice-ask-said { font-weight: 700; color: var(--ink); }
+.voice-key { display: grid; gap: 8px; min-width: 0; }
+.voice-key p, .voice-key ol { margin: 0; }
+.voice-key ol { padding-left: 20px; display: grid; gap: 6px; color: var(--ink); }
+.voice-key code { display: block; overflow-wrap: anywhere; user-select: all; padding: 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink); }
+.voice-key .btn { justify-self: start; }
+.voice-key a.btn { color: var(--ink); text-decoration: none; text-align: center; }
+.tell-simone-btns > .btn:disabled { opacity: 0.55; cursor: default; }
 
 /*
  * ─── THE PHONE SWEEP (31 Oct 2026) ─────────────────────────────────────────

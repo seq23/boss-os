@@ -9,6 +9,7 @@ import { simoneVoice } from "../../src/worker/boss/routes/simoneVoice";
 import { zonedTime } from "../../src/shared/boss/timezone";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { all, apiJson, row } from "./helpers";
+import { ASK_PROMPT, KEY_QUESTION, shortcut } from "../../scripts/shortcut/boss-simone.mjs";
 
 const ASK = "call the printer Friday";
 const COUNT = `SELECT count(*) AS n FROM tasks WHERE json_extract(input, '$.source') = 'voice'`;
@@ -33,6 +34,35 @@ const post = (key: string | null, body: unknown) => phone("/api/simone/voice", k
 afterEach(() => vi.useRealTimers());
 
 describe("the voice door", () => {
+  it("takes the Siri shortcut's own request as written, and the shortcut holds no key", async () => {
+    const made = shortcut();
+    const [keyBox, ask, send, pick, speak] = made.WFWorkflowActions.map((a) => a.WFWorkflowActionParameters);
+    expect(keyBox.WFTextActionText).toBe("");
+    expect(made.WFWorkflowImportQuestions).toEqual([{ ActionIndex: 0, Category: "Parameter", ParameterKey: "WFTextActionText", Text: KEY_QUESTION, DefaultValue: "" }]);
+    expect(ask.WFAskActionPrompt).toBe(ASK_PROMPT);
+    expect(JSON.stringify(made)).not.toContain("bsv_");
+
+    // Fill the variables the way the phone does: each marker becomes that earlier action's output.
+    const key = await makeKey();
+    const outputs: Record<string, string> = { [keyBox.UUID]: key, [ask.UUID]: ASK };
+    const fill = (token: any) => Object.values(token.Value.attachmentsByRange ?? {}).reduce(
+      (text: string, at: any) => text.replace("\uFFFC", outputs[at.OutputUUID]!), token.Value.string) as string;
+    const fields = (d: any) => Object.fromEntries(d.Value.WFDictionaryFieldValueItems.map((i: any) => [fill(i.WFKey), fill(i.WFValue)]));
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request(send.WFURL.replace("boss.sequoiataylor.com/api/boss", "boss.test/api"), {
+      method: send.WFHTTPMethod,
+      headers: { ...fields(send.WFHTTPHeaders), "content-type": "application/json" },
+      body: JSON.stringify(fields(send.WFJSONValues)),
+    }), env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(201);
+    expect(send.WFURL).toBe("https://boss.sequoiataylor.com/api/boss/simone/voice");
+    // What it speaks is the field the door answers with, taken from what the request returned.
+    expect([pick.WFDictionaryKey, pick.WFInput.Value.OutputUUID, speak.WFText.Value.attachmentsByRange["{0, 1}"].OutputUUID])
+      .toEqual(["say", send.UUID, pick.UUID]);
+    expect(((await res.json()) as Record<string, string>)[pick.WFDictionaryKey]).toMatch(/^Saved\. I heard: call the printer Friday\./);
+  });
+
   it("keeps only the key's hash, saves the ask and reads it back before it says Saved", async () => {
     const key = await makeKey();
     expect(key).toMatch(/^bsv_[a-f0-9]{64}$/);
