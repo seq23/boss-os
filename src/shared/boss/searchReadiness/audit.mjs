@@ -930,11 +930,14 @@ export const CHECKS = {
     // An endpoint takes a request. A helper that only builds a mailto link (detoxdenver.org,
     // lib/contactMessage.ts, 23 Dec 2026) receives nothing, so it has no lead to block.
     const takes = (f) => { const t = r.show?.(f); return t == null || /\b(onRequest\w*|request|req|POST)\b/i.test(t); };
-    const leadFiles = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f) && takes(f)).slice(0, 15);
-    if (!leadFiles.length) return pass("no lead endpoint in this repo");
+    const named = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f)).slice(0, 15);
+    if (!named.length) return pass("no lead endpoint in this repo");
     const listy = src.filter((f) => /(lead|block|junk|spam|deny|ban)/i.test(f)).slice(0, 25);
-    const hard = [...new Set([...leadFiles, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
+    // A list written into public code is a finding wherever it sits, endpoint or helper.
+    const hard = [...new Set([...named, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
     if (hard.length) return fail(`a blocked-domain list is written into public code: ${list(hard, 3)}`, { evidence: hard });
+    const leadFiles = named.filter(takes);
+    if (!leadFiles.length) return pass("no lead endpoint in this repo");
     const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(r.show?.(f) ?? "")).slice(0, 3);
     return reads.length ? pass(`the lead endpoint reads BLOCKED_LEAD_DOMAINS (${reads.join(", ")})`) : fail(`no lead endpoint reads BLOCKED_LEAD_DOMAINS (${list(leadFiles, 3)})`);
   },
