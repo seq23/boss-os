@@ -597,6 +597,8 @@ export const CHECKS = {
     const bad = pages.filter((p) => p.failing.includes("d2")).map((p) => `${p.url}: steps, tables or lists are missing for the content type`);
     if (bad.length) return fail(list(bad), { evidence: bad });
     if (sample?.status === "not_read" || !pages.length) return notChecked("the page-quality reader could not check the full sample");
+    const unsure = pages.filter((p) => p.unproven?.includes("d2")).map((p) => p.url);
+    if (unsure.length) return notChecked(`the reader named no passage it could be checked against: ${list(unsure)}`);
     return pass("the page-quality reader found no missing steps, tables or lists on the sampled pages");
   },
   dates_visible(ctx) {
@@ -925,11 +927,17 @@ export const CHECKS = {
   blocked_lead_domains(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const src = (r.files ?? []).filter((f) => /\.(m?js|ts|py)$/.test(f) && !/(^|\/)(node_modules|dist|build|tests?|__tests__)\//.test(f) && !/\.test\./.test(f));
-    const leadFiles = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f)).slice(0, 15);
-    if (!leadFiles.length) return pass("no lead endpoint in this repo");
+    // An endpoint takes a request. A helper that only builds a mailto link (detoxdenver.org,
+    // lib/contactMessage.ts, 23 Dec 2026) receives nothing, so it has no lead to block.
+    const takes = (f) => { const t = r.show?.(f); return t == null || /\b(onRequest\w*|request|req|POST)\b/i.test(t); };
+    const named = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f)).slice(0, 15);
+    if (!named.length) return pass("no lead endpoint in this repo");
     const listy = src.filter((f) => /(lead|block|junk|spam|deny|ban)/i.test(f)).slice(0, 25);
-    const hard = [...new Set([...leadFiles, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
+    // A list written into public code is a finding wherever it sits, endpoint or helper.
+    const hard = [...new Set([...named, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
     if (hard.length) return fail(`a blocked-domain list is written into public code: ${list(hard, 3)}`, { evidence: hard });
+    const leadFiles = named.filter(takes);
+    if (!leadFiles.length) return pass("no lead endpoint in this repo");
     const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(r.show?.(f) ?? "")).slice(0, 3);
     return reads.length ? pass(`the lead endpoint reads BLOCKED_LEAD_DOMAINS (${reads.join(", ")})`) : fail(`no lead endpoint reads BLOCKED_LEAD_DOMAINS (${list(leadFiles, 3)})`);
   },
@@ -1120,7 +1128,7 @@ export const CHECKS = {
     const hits = (p) => {
       const base = pageUrl(p);
       const targets = [...links(p.html, base).map((l) => l.url), ...tags(p.html, "form").map((f) => { try { return new URL(f.action ?? "", base).href; } catch { return ""; } })];
-      return targets.some((t) => actionMatches(t, action, base));
+      return targets.some((t) => actionsFor(cfg, p.html).some((a) => actionMatches(t, a, base)));
     };
     const bad = pages.filter((p) => !hits(p)).map(pageUrl);
     return bad.length ? fail(`${bad.length} of ${pages.length} sampled pages do not lead to the site's one action (${action}): ${list(bad, 3)}`, { evidence: bad }) : pass(`all ${pages.length} sampled content pages lead to ${action}`);
@@ -1203,6 +1211,16 @@ export function loopConfigFor(repo, domain) {
 export function oneActionOf(cfg) {
   const v = cfg?.node?.action?.url;
   return v && String(v).trim() ? String(v).trim() : null;
+}
+
+/**
+ * Where this page may lead: the site's one action, and the same action in the page's own language
+ * when the config names it (`languages.<code>.action.url`, which is what the engine builds into it).
+ */
+export function actionsFor(cfg, html) {
+  const code = /<html\b[^>]*?\slang\s*=\s*['"]?([a-z]{2,3})(?![a-z])/i.exec(String(html))?.[1]?.toLowerCase();
+  const own = String((code && cfg?.node?.languages?.[code]?.action?.url) ?? "").trim();
+  return [oneActionOf(cfg), own].filter(Boolean);
 }
 
 /** Does a link or form target reach the one action? Same host (or the action's own host) and path prefix. */
@@ -1836,4 +1854,29 @@ export function queueRunLine({ started, fixed, left, protectedLeft = 0, noRepo =
  */
 export function passingItems(siteResults) {
   return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass").map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
+}
+
+/*
+ * The protected page's pin lives in the site's own repo, beside the page, so the change that edits
+ * the page is the change that moves the pin (23 Dec 2026: three merged changes to /download left the
+ * hash typed here stale, and every Monday called them "content changed"). A pin that was not read is
+ * said as such, never taken as a match.
+ */
+export function protectedPin(pp, show) {
+  try {
+    const sha = JSON.parse(show?.(pp.pin_file) ?? "").sha256;
+    return /^[0-9a-f]{64}$/.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One protected page's failure in words, or null when it is as pinned and still sells. */
+export function protectedFinding(p) {
+  if (p.status !== 200) return `answered ${p.status}`;
+  if (p.sha256_matches === null) return "not checked for changes: its pin was not read from the site's repo";
+  if (!p.sha256_matches) return "content changed (differs from the pin in the site's repo)";
+  if (p.buy_link_on_page === false) return "the Gumroad buy link is gone";
+  if (p.buy_link_status && p.buy_link_status !== 200) return `the Gumroad buy link answered ${p.buy_link_status}`;
+  return null;
 }
