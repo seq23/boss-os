@@ -423,6 +423,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    on 7 Nov 2026 and sits under `dropped` in sites.json). Whisper Almanac is a named gap until its
    site exists. Pinned by `tests/searchReadinessGroups.test.ts`.
 
+**Links between our own sites (owner, 23 Dec 2026, replaces the 11 Oct followed-links ruling for g1).**
+A link from one grid site to another grid domain may carry nofollow, and no repair ever strips it,
+removes the link or makes it followed. g1 fails such a link only when it says sponsored or ugc.
+Pinned by `tests/searchReadinessOwnLinks.test.ts`.
+
 ## Search watch: a site that loses its Google views
 
 Owner, 22 Dec 2026: "all the sites where the views went down u need to diagnose and fix and figure out how to
