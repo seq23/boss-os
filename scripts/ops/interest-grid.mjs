@@ -717,7 +717,7 @@ export async function bossSession() {
   if (!process.env.BOSS_PASSCODE) { console.error("  Boss OS not reached [NO_PASSCODE] — run under the vault: npm run capital:grid"); return null; }
   const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   }).catch(() => null);
   if (!unlock?.ok) { console.error(`  Boss OS not reached [UNLOCK_FAILED ${unlock?.status ?? "no response"}]`); return null; }
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];

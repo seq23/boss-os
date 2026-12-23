@@ -47,7 +47,7 @@ async function unlock() {
   if (!process.env.BOSS_PASSCODE) stop(4, "NO_PASSCODE", "this runs through the vault: npm run vault:run -- node scripts/ops/youtube-comment-watch.mjs");
   const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   });
   if (!res.ok) stop(5, "UNLOCK_FAILED", `Boss OS refused the passcode (${res.status}).`);
   cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];

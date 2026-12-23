@@ -144,7 +144,7 @@ async function postPointer(kind, crossings, sentAt) {
   }
   const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   }).catch(() => null);
   if (!unlock?.ok) {
     console.error(`  pointer NOT posted [UNLOCK_FAILED] — Boss OS refused the passcode (${unlock?.status ?? "no response"}).`);

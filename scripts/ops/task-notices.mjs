@@ -172,7 +172,7 @@ async function unlock() {
   }
   const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   });
   if (!res.ok) stop(5, "UNLOCK_FAILED", `Boss OS refused the passcode (${res.status}).`);
   cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];

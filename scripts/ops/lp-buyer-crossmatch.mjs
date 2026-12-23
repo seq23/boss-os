@@ -292,7 +292,7 @@ async function main() {
 async function unlock() {
   const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   });
   if (!res.ok) throw new Error(`unlock failed (${res.status})`);
   return (res.headers.get("set-cookie") ?? "").split(";")[0];

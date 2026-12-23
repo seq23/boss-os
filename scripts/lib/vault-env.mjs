@@ -72,11 +72,11 @@ export function vaultLookup(wanted, names = vaultNames()) {
 export function envForRepoRun(base, allowed, known = vaultNames()) {
   const out = {};
   for (const [k, v] of Object.entries(base ?? {})) {
-    if (known.has(k) || /^ANTHROPIC_/i.test(k) || /^CLAUDE_(API|AUTH|CODE_OAUTH|OAUTH|TOKEN)/i.test(k) || k === "BOSS_PASSCODE") continue;
+    if (known.has(k) || /^ANTHROPIC_/i.test(k) || /^CLAUDE_(API|AUTH|CODE_OAUTH|OAUTH|TOKEN)/i.test(k) || k === "BOSS_PASSCODE" || k === "BOSS_JOB_KEY") continue;
     out[k] = v;
   }
   for (const name of allowed ?? []) {
-    if (typeof base?.[name] === "string" && !/^ANTHROPIC_/i.test(name) && name !== "BOSS_PASSCODE") out[name] = base[name];
+    if (typeof base?.[name] === "string" && !/^ANTHROPIC_/i.test(name) && name !== "BOSS_PASSCODE" && name !== "BOSS_JOB_KEY") out[name] = base[name];
   }
   return out;
 }

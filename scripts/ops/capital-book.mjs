@@ -47,7 +47,7 @@ async function pull() {
   }
   const session = await fetch(`${BASE}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode }),
+    body: JSON.stringify({ passcode, jobKey: process.env.BOSS_JOB_KEY }),
   });
   const cookie = session.headers.get("set-cookie");
   if (!session.ok || !cookie) {

@@ -13,6 +13,8 @@ export interface Env extends WorkerReadingCredentials {
   /** "cloud" (default) or "private". A cloud runtime never snapshots LOCAL_ONLY tables. */
   BOSS_DOMAIN?: string;
   BOSS_PASSCODE: string;
+  /** What scheduled jobs sign in with (auth.ts). Unset: they sign in with the passcode. */
+  BOSS_JOB_KEY?: string;
   SESSION_SECRET: string;
   /** WHO MAY INSTRUCT BOSS OS: the owner's addresses, comma list. Absent = nobody (settings/ownerAddresses.mjs). */
   BOSS_EXTRA_OWNER_SENDERS?: string;

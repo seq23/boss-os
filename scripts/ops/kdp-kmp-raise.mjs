@@ -53,7 +53,7 @@ export async function raise({ folder, slug = null, approvedInChat = null, on = n
   if (!existsSync(join(dir, "listing.json")) || !existsSync(join(dir, "cover.jpg"))) throw stop("NO_DRAFT", `no draft for ${slug ?? folder} on this Mac; run ${slug ? `kdp-build.mjs --slug ${slug}` : `kdp-kmp-draft.mjs --folder ${folder}`} first.`, 2);
   const meta = JSON.parse(await readFile(join(dir, "listing.json"), "utf8"));
   if (!env.BOSS_PASSCODE) throw stop("NO_PASSCODE", "run through the vault: npm run kdp:kmp-raise", 3);
-  const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+  const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
   if (!u.ok) throw stop("UNLOCK_REFUSED", `Boss OS refused the passcode (${u.status}).`, 3);
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const r = await fetchImpl(`${ORIGIN}/api/boss/judgement`, {

@@ -884,6 +884,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   width: min(300px, 78vw);
 }
 .lock input:focus { outline: none; border-color: var(--gold); }
+/* The browser's own greyed-out text is too faint to read, above all in the dark. */
+.lock .btn:disabled { color: var(--muted); cursor: default; }
 
 .skel { height: 66px; background: var(--card); border-radius: 3px; margin-bottom: 10px; opacity: 0.6; }
 

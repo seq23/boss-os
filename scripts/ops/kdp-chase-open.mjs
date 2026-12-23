@@ -31,7 +31,7 @@ async function main() {
   const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   });
   if (!unlock.ok) {
     console.log(`KDP-CHASE: UNKNOWN — unlock failed (${unlock.status}).`);

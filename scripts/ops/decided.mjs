@@ -57,7 +57,7 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, out = co
   const origin = env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
   let res;
   try {
-    const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+    const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
     if (!u.ok) return stop(5, "UNLOCK_FAILED", `Boss OS refused the passcode (${u.status}); nothing was logged`);
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     res = await fetchImpl(`${origin}/api/boss/decisions`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(a.body) });

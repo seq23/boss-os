@@ -213,7 +213,7 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
     return g?.ok ? (await g.json())?.data?.body_md ?? null : null;
   };
   try {
-    const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+    const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
     cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     md = u.ok ? await readBrain() : null;
   } catch (e) { lines.push(`risk brain: ${String(e?.message ?? e).slice(0, 120)}`); }

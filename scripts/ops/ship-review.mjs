@@ -600,7 +600,7 @@ export async function judge({ routes, base, shots, out, env = process.env, fetch
 async function bossApi(env, fetchImpl) {
   const origin = env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
   if (!env.BOSS_PASSCODE) throw stop(3, "NO_PASSCODE", "run through the vault: npm run vault:run -- node scripts/ops/ship-review.mjs …");
-  const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+  const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
   if (!u.ok) throw stop(3, "UNLOCK_FAILED", `Boss OS refused the passcode (${u.status})`);
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const call = async (method, path, body) => {

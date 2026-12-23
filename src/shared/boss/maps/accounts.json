@@ -1257,7 +1257,7 @@
   ],
   "internal_keys": [
     {
-      "pattern": "^BOSS_(PASSCODE|OPEN_LOOPS_TOKEN|OS_SECRET_HANDOFF_KEY)$",
+      "pattern": "^BOSS_(PASSCODE|JOB_KEY|OPEN_LOOPS_TOKEN|OS_SECRET_HANDOFF_KEY)$",
       "why": "Boss OS's own passcode and machine tokens."
     },
     {

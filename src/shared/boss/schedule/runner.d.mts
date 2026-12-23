@@ -1,4 +1,5 @@
 export declare const RUNNER_BASE_SECRETS: readonly string[];
+export declare const RUNNER_OPTIONAL_SECRETS: readonly string[];
 export declare const CONTAINER_EVENT_PREFIX: string;
 export declare const RUNNER_MAX_TIMEOUT_MIN: number;
 export declare const STATE_DIR_RE: RegExp;
