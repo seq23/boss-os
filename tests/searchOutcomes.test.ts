@@ -167,6 +167,26 @@ describe("quality sampling", () => {
     expect(quoteVerdict(`<p>${intro}</p><p>Ask the executive what matters.</p>${list}`, intro)).toBe("prose");
     expect(quoteVerdict(`<p>${intro} Then clear the calendar.</p>${list}`, intro)).toBe("prose");
   });
+  it("does not fail a quoted heading whose block is a list or a table", async () => {
+    const heading = "Cuando la mente no para";
+    const list = "<ul><li>Repite una sola frase.</li><li>Nombra la preocupación una vez.</li></ul>";
+    for (const block of [list, `<table><tr><td>Uno</td></tr></table>`, `<div>${list}</div>`, `<p>Prueba esto:</p>${list}`]) {
+      const html = `<section><h2>${heading}</h2>\n${block}\n</section>`;
+      expect(quoteVerdict(html, heading), block).toBe("formatted");
+    }
+    const { q } = await d2Read(`<h2>${heading}</h2>${list}`, heading);
+    expect(q.pages[0].unproven).toEqual(["d2"]);
+  });
+  it("still fails a quoted heading with a real paragraph under it", async () => {
+    const heading = "Cuando la mente no para";
+    const paragraph = "<p>Primero respira hondo. Luego nombra la preocupación y déjala con Dios.</p>";
+    expect(quoteVerdict(`<h2>${heading}</h2>${paragraph}`, heading)).toBe("prose");
+    expect(quoteVerdict(`<h2>${heading}</h2>${paragraph}<ul><li>Uno</li></ul>`, heading)).toBe("prose");
+    expect(quoteVerdict(`<h2>${heading}</h2><h3>Primero</h3>${paragraph}`, heading)).toBe("prose");
+    expect(quoteVerdict(`<h2>${heading}</h2><ul><li>Uno</li></ul><p>${heading}, haz esto primero y aquello después.</p>`, heading)).toBe("prose");
+    const { row } = await d2Read(`<h2>${heading}</h2>${paragraph}`, heading);
+    expect(row.status).toBe("fail");
+  });
   it("never passes a fail whose quote is missing, too short or not on the page", async () => {
     for (const quote of [undefined, "First", "A sentence this page does not contain."]) {
       const { q, row } = await d2Read("<p>First call the insurer, then send the photos.</p>", quote);

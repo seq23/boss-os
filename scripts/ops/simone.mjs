@@ -657,7 +657,11 @@ async function main() {
     console.error(String(e?.message ?? e).startsWith("NAMED STOP") ? e.message : "NAMED STOP [AGENT_REPLIES_UNREAD] Simone couldn't read the stored replies");
     checkFailed = true;
   }
-  try { await runOperationsCheck(api); } catch {
+  try {
+    const checked = await runOperationsCheck(api);
+    // Counts only; the post-land check reads this line.
+    if (checked?.coverage) console.log(checked.coverage);
+  } catch {
     console.error("NAMED STOP [OPERATIONS_CHECK_UNAVAILABLE] Simone couldn't complete the operating check");
     checkFailed = true;
   }

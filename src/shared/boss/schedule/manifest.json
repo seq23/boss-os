@@ -8753,12 +8753,13 @@
       "id": "dream-wedding-builder-search-loop",
       "kind": "search",
       "name": "Search loop",
-      "what": "Finds easy searches and publishes gated question pages (the shared search loop) on the wedding sites.",
+      "what": "Finds easy searches and publishes gated question pages (the shared search loop) on the wedding sites. Publishes Monday and Thursday, checks the other days.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
       "slots": [
-        "daily 06:11"
+        "mon,thu 06:11",
+        "sun,tue,wed,fri,sat 06:11"
       ],
       "emails": false,
       "heavy": false,
@@ -8766,7 +8767,8 @@
         "repo": "dream-wedding-builder",
         "file": ".github/workflows/search-loop.yml",
         "crons": [
-          "CRON_TZ=America/Chicago 11 6 * * *"
+          "CRON_TZ=America/Chicago 11 6 * * 1,4",
+          "CRON_TZ=America/Chicago 11 6 * * 0,2,3,5,6"
         ]
       },
       "output": {

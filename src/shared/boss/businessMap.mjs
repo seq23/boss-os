@@ -122,3 +122,20 @@ export function pausedBy(kind, id, map = MAP) {
   }
   return null;
 }
+
+/** True when a business/brand slug is explicitly paused, parked, or off on the business map. Pure. */
+export function isPausedBusiness(business, map = MAP) {
+  if (!business || !map) return false;
+  const entry = findEntry(business, map);
+  return Boolean(entry && entry.status !== "live");
+}
+
+/** True when a Schedule manifest row is paused, retired, or belongs to a paused/parked business on the map. Pure. */
+export function isPausedRow(row, map = MAP) {
+  if (!row) return false;
+  if (row.paused || row.retired) return true;
+  if (row.id && map && pausedBy("rows", row.id, map)) return true;
+  if (isPausedBusiness(row.business, map)) return true;
+  if (isPausedBusiness(row.brand, map)) return true;
+  return false;
+}

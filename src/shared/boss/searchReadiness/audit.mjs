@@ -15,7 +15,7 @@
  * the fetching and the writing. `scripts/ops/search-readiness-page.mjs` renders the page from the
  * same checklist.json, so the page and the checks are one definition.
  */
-import { isSiteProblem, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
+import { isSiteProblem, knownLimit, knownWords, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
 import { dayWords } from "../businessMap.mjs";
 import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
@@ -136,6 +136,47 @@ export function expandCoverage(site, repoCities = null) {
   }
   throw new Error(`${site.domain}: unknown coverage model "${c.model}"`);
 }
+
+/**
+ * A coverage target is met when it is live and in the sitemap. One exception, named address by address
+ * in sites.json `coverage.folded`: a page folded into another by a 301 is also met while that redirect
+ * still lands, live and listed, on the page named (`foldedLanded` below).
+ */
+export const coverageMet = (t) => (t.inSitemap && t.status === 200) || t.foldedLanded === true;
+
+/** Whether one folded target's redirect holds: its own exact path, this site, the named page, 200, listed. */
+export function foldedLanded(site, target, res, sitemapPaths) {
+  const f = (site.coverage?.folded ?? []).find((x) => x.path === target.path);
+  if (!f || !res?.redirected || res.status !== 200) return false;
+  const at = new URL(res.final);
+  return bare(at.hostname) === bare(site.domain) && at.pathname === f.to && sitemapPaths.has(f.to.replace(/\/+$/, ""));
+}
+
+/**
+ * No answer to go on: a timeout or dropped connection (no number), a server error, a rate limit.
+ * A 404 is an answer.
+ */
+const unanswered = (status) => typeof status !== "number" || status >= 500 || status === 429;
+
+/** Whether robots.txt or a sitemap went unanswered, so "not in the sitemap" is not known. */
+export const sitemapsUnread = (robotsStatus, sitemap) => unanswered(robotsStatus) || sitemap.children.some((c) => unanswered(c.status));
+
+/** One coverage target against its live answer. `unread` = it could not be told, so never "missing". */
+export function readCoverageTarget(site, target, res, sitemapPaths, unreadSitemap) {
+  const inSitemap = sitemapPaths.has(target.path.replace(/\/+$/, ""));
+  const read = {
+    ...target, inSitemap, foldedLanded: foldedLanded(site, target, res, sitemapPaths),
+    status: res.redirected ? `redirect → ${res.final}` : res.status, error: res.error,
+    html: res.status === 200 ? res.text : null, redirected: res.redirected,
+  };
+  // Only a page that could still be met once the sitemap answers: live itself, or folded into one that is.
+  const couldBeListed = res.status === 200 && (!res.redirected || (site.coverage?.folded ?? []).some((f) => f.path === target.path));
+  read.unread = !coverageMet(read) && (unanswered(res.status) || (unreadSitemap && couldBeListed));
+  return read;
+}
+
+/** The targets known to be missing: not met, and the answer that settles it was read. */
+export const coverageGaps = (targets) => targets.filter((t) => !coverageMet(t) && !t.unread);
 
 /** What is wrong with a site's coverage entry. `[]` = checkable. Pure; the guard test calls it. */
 export function coverageProblems(site) {
@@ -763,11 +804,17 @@ export const CHECKS = {
   },
   link_concentration(ctx) {
     const bad = [], perUrl = {};
-    for (const p of okPages(ctx)) {
+    // Links the owner keeps (sites.json `accepted_links`): one page, one target domain, up to a count.
+    const kept = (ctx.site?.accepted_links ?? []).filter((a) => a.item === "g3");
+    const read = okPages(ctx);
+    if (!read.length) return notChecked("no page was read");
+    for (const p of read) {
       const ext = links(p.html, p.url).filter((l) => l.host !== ctx.host.replace(/^www\./, ""));
       if (ext.length < 4) continue;
       const by = {}; for (const l of ext) { by[l.host] = (by[l.host] ?? 0) + 1; perUrl[l.url] = (perUrl[l.url] ?? 0) + 1; }
-      for (const [h, n] of Object.entries(by)) if (ctx.portfolio.includes(h) && n / ext.length > 0.25) bad.push(`${p.url}: ${h} has ${n} of ${ext.length} outbound links`);
+      const path = new URL(p.url).pathname;
+      const accepted = (h, n) => kept.some((a) => a.path === path && a.to === h && n <= a.count);
+      for (const [h, n] of Object.entries(by)) if (ctx.portfolio.includes(h) && n / ext.length > 0.25 && !accepted(h, n)) bad.push(`${p.url}: ${h} has ${n} of ${ext.length} outbound links`);
     }
     for (const [u, n] of Object.entries(perUrl)) if (n > 10) bad.push(`${u} linked ${n} times across the sample`);
     return bad.length ? fail(list(bad), { evidence: bad }) : pass("no target over a quarter of a page's outbound links");
@@ -786,9 +833,11 @@ export const CHECKS = {
   merge_gate_fast(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const d = r.prRunMinutes;
-    if (!d?.length) return notChecked("no completed pull-request runs to time");
-    const med = [...d].sort((a, b) => a - b)[Math.floor(d.length / 2)];
-    return med <= 5 ? pass(`median PR check ${med.toFixed(1)} min`) : fail(`median PR check ${med.toFixed(1)} min (target 5)`);
+    if (!d?.length) return notChecked(r.prRunWhy ?? "no pull request with finished checks to time");
+    const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    const med = median(d);
+    const wait = r.prWaitMinutes?.length ? `; median wait for a free machine ${median(r.prWaitMinutes).toFixed(1)} min, not counted` : "";
+    return med <= 5 ? pass(`median PR check ${med.toFixed(1)} min running${wait}`) : fail(`median PR check ${med.toFixed(1)} min running (target 5)${wait}`);
   },
   companion_routes(ctx) {
     const pieces = okPages(ctx).filter((p) => new URL(p.url).pathname !== "/" && !isUtility(p.url));
@@ -833,9 +882,11 @@ export const CHECKS = {
     const c = ctx.coverage; if (!c) return notChecked("coverage not expanded");
     if (c.error) return notChecked(c.error);
     if (!c.targets.length) return pass("no place-based targets for this site (coverage model not_local)");
-    const missing = c.targets.filter((t) => !t.inSitemap || t.status !== 200);
+    const missing = coverageGaps(c.targets);
+    const unread = c.targets.filter((t) => t.unread).length;
     const byKind = {}; for (const t of missing) byKind[t.kind] = (byKind[t.kind] ?? 0) + 1;
     const totalByKind = {}; for (const t of c.targets) totalByKind[t.kind] = (totalByKind[t.kind] ?? 0) + 1;
+    const metByKind = {}; for (const t of c.targets.filter(coverageMet)) metByKind[t.kind] = (metByKind[t.kind] ?? 0) + 1;
 
     // A url_pattern that does not match the site's real routing misses EVERY
     // page of its kind, and the plain count reads it as a coverage gap. That
@@ -855,8 +906,8 @@ export const CHECKS = {
       if (totalByKind[k] < 4 || (byKind[k] ?? 0) !== totalByKind[k]) return false;
       const others = Object.keys(totalByKind).filter((o) => o !== k);
       const otherTotal = others.reduce((n, o) => n + totalByKind[o], 0);
-      const otherMissing = others.reduce((n, o) => n + (byKind[o] ?? 0), 0);
-      return otherTotal >= 4 && otherMissing / otherTotal <= 0.1;
+      const otherMet = others.reduce((n, o) => n + (metByKind[o] ?? 0), 0);
+      return otherTotal >= 4 && otherMet / otherTotal >= 0.9;
     });
     if (suspectKinds.length) {
       const k = suspectKinds[0];
@@ -865,7 +916,7 @@ export const CHECKS = {
         {
           missing: missing.map((t) => t.url),
           evidence: [
-            `every ${k} URL expanded from url_patterns.${k} is missing, and ${Object.keys(totalByKind).filter((o) => o !== k).map((o) => `${totalByKind[o] - (byKind[o] ?? 0)} of ${totalByKind[o]} ${o}`).join(", ")} are live and in the sitemap.`,
+            `every ${k} URL expanded from url_patterns.${k} is missing, and ${Object.keys(totalByKind).filter((o) => o !== k).map((o) => `${metByKind[o] ?? 0} of ${totalByKind[o]} ${o}`).join(", ")} are live and in the sitemap.`,
             `A site that had built none of one kind would not have built the others, so read the real URL shape off the live site and correct url_patterns.${k} in sites.json before treating this as a coverage gap.`,
             ...missing.filter((t) => t.kind === k).slice(0, 5).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`),
           ],
@@ -873,8 +924,10 @@ export const CHECKS = {
       );
     }
     return missing.length
-      ? fail(`${missing.length} of ${c.targets.length} coverage pages missing (${Object.entries(byKind).map(([k, n]) => `${n} ${k.replace("_", " × ")}`).join(", ")})`, { missing: missing.map((t) => t.url), evidence: missing.slice(0, 20).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`) })
-      : pass(`all ${c.targets.length} coverage pages live and in the sitemap`);
+      ? fail(`${missing.length} of ${c.targets.length} coverage pages missing (${Object.entries(byKind).map(([k, n]) => `${n} ${k.replace("_", " × ")}`).join(", ")})${unread ? `; ${unread} not read` : ""}`, { missing: missing.map((t) => t.url), evidence: missing.slice(0, 20).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`) })
+      : unread
+        ? notChecked(`${unread} of ${c.targets.length} coverage pages not read: the page or a sitemap did not answer`)
+        : pass(`all ${c.targets.length} coverage pages live and in the sitemap`);
   },
   repo_public(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1127,7 +1180,11 @@ export const CHECKS = {
     // A stopped, frozen or unknown engine is broken, whatever the config says.
     if (!p.ok && !noNewPagesExpected(w.week)) return fail(p.why);
     if (!since) return unknown();
-    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`, { newPagesOnly: true });
+    if (cfg?.node?.mode === "off") {
+      const why = offReason(cfg.node);
+      if (why) return { status: "skipped", offOnPurpose: true, detail: `Off on purpose: ${cfg.path} sets mode "off" and says why: ${why}` };
+      return fail(`${cfg.path} sets mode "off" and records no reason, so the site publishes nothing`, { newPagesOnly: true });
+    }
     return p.ok ? pass(p.why) : fail(p.why, { newPagesOnly: true });
   },
   loop_discovery_weekly(ctx) {
@@ -1254,6 +1311,13 @@ export function loopConfigFor(repo, domain) {
     return { path, raw, cfg, node: cfg };
   }
   return broken;
+}
+
+/** Why a config says mode "off", from the key its repo records it under (cut to fit a row); null when it records none. */
+function offReason(node) {
+  const why = [node?.mode_reason, node?._mode_why, node?.mode_note].find((v) => typeof v === "string" && v.trim())?.trim();
+  if (!why) return null;
+  return why.length > 240 ? `${why.slice(0, 240).trimEnd()}…` : why;
 }
 
 /** The site's one action: the config's `action.url` (a URL or a path), or null. */
@@ -1584,7 +1648,7 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
       // the queue, so it is never hidden, but it is not workable: no pass is spent on it.
       // A known limit with review_after stops excusing the item on that date, so a limit set from a
       // measurement is measured again rather than kept for ever (26 Oct 2026).
-      const limit = (s.site.known_limits ?? []).find((k) => k.item === r.id && !(k.review_after && Date.parse(k.review_after) <= now)) ?? null;
+      const limit = knownLimit(s.site, r.id, now);
       const prot = (s.site.protected_pages ?? []).filter((pp) => [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])].join(" ").includes(pp.path));
       briefs.push({
         id: `sr-${s.site.domain}-${r.id}`,
@@ -1615,6 +1679,8 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
         disposition: !s.site.repo ? "no_repo" : !mayAutoFix(s.site.repo) ? "client_repo" : s.site.sunsetting ? "sunsetting" : heldForOwner(s.site, { approved: s.approved, texts: [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])] }) ? "owner_approval" : s.site.client_approval ? "client_draft" : limit ? "known_limit" : r.named_stop ? "named_stop" : "fix",
         ...(limit ? { known_limit: limit.why } : {}),
         ...(r.named_stop ? { named_stop: r.named_stop } : {}),
+        // On every brief of the site, so a repair of some other item never cuts them either.
+        ...(s.site.accepted_links?.length ? { accepted_links: s.site.accepted_links } : {}),
       });
     }
   }
@@ -1790,13 +1856,14 @@ function goldTop(gold, allResults, categories) {
 }
 
 /** One line per site, for the log and the report: "domain: N failing (ids)". */
-export function summaryLines(siteResults) {
+export function summaryLines(siteResults, { now = Date.now() } = {}) {
   return siteResults.map((s) => {
     const t = tally(s.results);
     const f = t.problems.map((r) => r.id);
+    const known = f.flatMap((id) => { const k = knownLimit(s.site, id, now); return k ? [`${id}: ${knownWords(k)}`] : []; });
     const late = t.late.map((r) => r.id);
     const miss = s.results.find((r) => r.id === "j9" && r.status === "fail")?.missing?.length ?? 0;
-    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}`;
+    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}${t.offOnPurpose.length ? `; off on purpose (${t.offOnPurpose.map((r) => r.id).join(" ")})` : ""}${known.length ? `; ${known.join(", ")}` : ""}`;
   });
 }
 
@@ -1901,11 +1968,12 @@ export function queueRunLine({ started, fixed, left, protectedLeft = 0, noRepo =
  * after the check it was about passed: "no Search Console property for howweknowdeep.com" (the
  * property had been shared all along; that night's token was refused) and two "dead sitemaps" that
  * answered 200 with their URLs once PR #91 landed. Both were relayed to her as things to do. Every
- * audit now posts the items that PASSED on each site, and Boss OS retires the older open findings
+ * audit now posts the items that PASSED on each site (or are off on purpose, which is no finding
+ * either), and Boss OS retires the older open findings
  * for that site and item. `[{ project, item }]`, one per passing item per site.
  */
 export function passingItems(siteResults) {
-  return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass").map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
+  return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass" || r.offOnPurpose).map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
 }
 
 /*

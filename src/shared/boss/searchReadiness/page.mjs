@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { siteSection } from "./audit.mjs";
+import { knownLimit, knownWords } from "./verdicts.mjs";
 
 export const TEMPLATE_PATH = join(dirname(fileURLToPath(import.meta.url)), "page-template.html");
 export const loadTemplate = () => readFileSync(TEMPLATE_PATH, "utf8");
@@ -58,7 +59,7 @@ export function standingsSummary(results, { categories = null, section = "mine" 
   return { sites: sites.length, checks: pass + failing, failing, notChecked, day: results?.day ?? null };
 }
 
-function standingRows(sites, title) {
+function standingRows(sites, title, now) {
   return [...sites]
     // Grouped by business (owner, 7 Nov 2026: an Industry Guides vertical such as dentistryguides.com
     // is never a business of its own), then the most failing first within it.
@@ -69,15 +70,17 @@ function standingRows(sites, title) {
       const judged = res.filter((r) => r.status === "pass" || r.status === "fail").length;
       const fails = res.filter((r) => r.status === "fail");
       const cell = fails.length
-        ? fails.map((r) => `<b>${esc(r.id)}</b> ${esc(title[r.id] ?? "")}`).join("<br>")
+        ? fails.map((r) => { const k = knownLimit(s.site, r.id, now); return `<b>${esc(r.id)}</b> ${esc(title[r.id] ?? "")}${k ? ` <span class="muted">(${esc(knownWords(k))})</span>` : ""}`; }).join("<br>")
         : '<span class="ok">nothing failing</span>';
       // Not on the search loop yet: said once, informational (the rollout owns adoption, wave by wave).
-      const loopNote = res.find((r) => r.status === "skipped")?.detail;
+      const loopNote = res.find((r) => r.status === "skipped" && !r.offOnPurpose)?.detail;
+      // Switched off on purpose: said in the site's row with the config's own reason.
+      const off = res.find((r) => r.offOnPurpose);
       // The leads line under the site's name (3 Nov 2026): her own sites only; a client site has none.
       const leads = s.leads?.line ? `<br><span class="${s.leads.red ? "bad" : "muted"}" data-leads="${esc(s.leads.status)}">${esc(s.leads.line)}</span>` : "";
       // Which searches win (engine v1.6.0 lanes, 3 Nov 2026): "not read" or "lanes start with engine v1.6", never 0.
       const lanes = s.lanes?.line ? `<br><span class="muted" data-lanes>${esc(s.lanes.line)}</span>` : "";
-      return `      <tr data-site="${esc(s.site?.domain ?? "")}"><td>${siteName(s.site)}${leads}${lanes}${outcomeCell(s)}</td><td><code>${esc(s.site?.repo ?? "no repo")}</code></td><td>${passed} of ${judged}</td><td>${cell}${loopNote ? `<br><span class="muted">${esc(loopNote)}</span>` : ""}</td></tr>`;
+      return `      <tr data-site="${esc(s.site?.domain ?? "")}"><td>${siteName(s.site)}${leads}${lanes}${outcomeCell(s)}</td><td><code>${esc(s.site?.repo ?? "no repo")}</code></td><td>${passed} of ${judged}</td><td>${cell}${loopNote ? `<br><span class="muted">${esc(loopNote)}</span>` : ""}${off ? `<br><span class="muted" data-off-on-purpose><b>${esc(off.id)}</b> ${esc(off.detail)}</span>` : ""}</td></tr>`;
     });
 }
 
@@ -127,6 +130,8 @@ export function renderStandings(results, checklist, { categories = null } = {}) 
   const mine = all.filter((s) => siteSection(s.site, categories) === "mine");
   const friends = all.filter((s) => siteSection(s.site, categories) === "friends");
   const fsum = standingsSummary(results, { categories, section: "friends" });
+  // A known limit is said only while it still held on the day of the results.
+  const now = results?.day ? Date.parse(`${results.day}T12:00:00Z`) : Date.now();
   return [
     `  <h2 id="standings">Where every site stands</h2>`,
     // Outcome and quality red lines first (2 Nov 2026): did Google keep showing the site, are the pages worth quoting.
@@ -135,11 +140,11 @@ export function renderStandings(results, checklist, { categories = null } = {}) 
     ...(() => { const g = (results?.gold_lines ?? []).filter((r) => mine.some((s) => s.site?.domain === r.domain)); return g.length ? [`  <ul class="gold-lines" data-gold="${g.length}">`, ...g.map((r) => `    <li class="gold">Slipping: ${esc(r.line)}</li>`), `  </ul>`] : []; })(),
     ...(categories?.problem ? [`  <p class="muted">Your repo categories could not be read (${esc(categories.problem)}), so every site is listed here.</p>`] : []),
     `  <p data-standings="${sum.sites}/${sum.checks}/${sum.failing}">The Monday audit of ${esc(sum.day ?? "the latest week")}: <b>${sum.sites} sites, ${sum.checks} automatic checks with a verdict, ${sum.failing} failing</b>${sum.notChecked ? ` (${sum.notChecked} could not be checked that week)` : ""}. Every failure is a fix brief Danielle works on Tuesday.</p>`,
-    ...table(standingRows(mine, title)),
+    ...table(standingRows(mine, title, now)),
     ...(friends.length ? [
       `  <h2 id="friends-sites">Friends' sites</h2>`,
       `  <p data-friends-standings="${fsum.sites}/${fsum.checks}/${fsum.failing}">Friends' and clients' sites, audited the same way. Their results stay in their own repos; you hear about one only when it needs you. <b>${fsum.sites} sites, ${fsum.failing} checks failing.</b></p>`,
-      ...table(standingRows(friends, title)),
+      ...table(standingRows(friends, title, now)),
     ] : []),
   ].join("\n");
 }
