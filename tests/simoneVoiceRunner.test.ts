@@ -25,7 +25,7 @@ async function claudeRun(source: string) {
   await runAgent(call(source), "PROMPT", async () => ({ ok: true }), "claude_seat", null, {
     runAsImpl: async (_who: string, options: { env: Record<string, string> }) => {
       args = String(options.env.AI_RUN_CLAUDE_ARGS);
-      settings = JSON.parse(readFileSync(args.match(/--settings (\S+)/)![1], "utf8"));
+      settings = JSON.parse(readFileSync(String(args.match(/--settings (\S+)/)?.[1]), "utf8"));
       return { code: 0, stdout: "", stderr: "" };
     },
   });
