@@ -36,7 +36,7 @@ afterEach(() => vi.useRealTimers());
 describe("the voice door", () => {
   it("takes the Siri shortcut's own request as written, and the shortcut holds no key", async () => {
     const made = shortcut();
-    const [keyBox, ask, send, pick, speak] = made.WFWorkflowActions.map((a) => a.WFWorkflowActionParameters);
+    const [keyBox, ask, send, pick, speak] = made.WFWorkflowActions.map((a) => a.WFWorkflowActionParameters) as any[];
     expect(keyBox.WFTextActionText).toBe("");
     expect(made.WFWorkflowImportQuestions).toEqual([{ ActionIndex: 0, Category: "Parameter", ParameterKey: "WFTextActionText", Text: KEY_QUESTION, DefaultValue: "" }]);
     expect(ask.WFAskActionPrompt).toBe(ASK_PROMPT);
