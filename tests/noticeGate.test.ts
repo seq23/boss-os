@@ -165,9 +165,9 @@ describe("a reply to an ask said by voice", () => {
     const fetchImpl = async (_url: unknown, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
     expect(await sendNotice(notice, { fetchImpl: fetchImpl as never, to: "o@example.com", task: task as never })).toBeNull();
     expect(sent).toHaveLength(1);
-    expect([sent[0].to].flat()).toEqual(["o@example.com"]);
-    expect(sent[0].subject).toMatch(/^By voice: call the printer Friday( ·|$)/);
-    expect(sent[0].headers?.["In-Reply-To"]).toBeUndefined();
+    expect([sent[0]!.to].flat()).toEqual(["o@example.com"]);
+    expect(sent[0]!.subject).toMatch(/^By voice: call the printer Friday( ·|$)/);
+    expect(sent[0]!.headers?.["In-Reply-To"]).toBeUndefined();
   });
 
   it("is not sent for any other source", async () => {
