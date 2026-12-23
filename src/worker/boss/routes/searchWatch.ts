@@ -2,7 +2,7 @@
  * THE SEARCH WATCH'S ONE HAND ON A SITE (22 Dec 2026): pause its page publishing, ease it, give it
  * back. The cloud job can read public repos but cannot write them, so it asks here.
  *
- *   POST /publishing  { domain, action: hold | ease | release | undo, date, reason }
+ *   POST /publishing  { domain, action: hold | ease | release | undo, date }
  *
  * The repo comes from the site registry, never from the caller. The only file written is that repo's
  * search-loop.config.json, and only when it names the same site. Nothing else can be changed, and no
@@ -20,7 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type Fetch = typeof fetch;
 
-export async function setPublishing(env: Env, body: { domain: string; action: string; date: string; reason?: string }, fetchImpl: Fetch = fetch): Promise<{ done: boolean; why: string }> {
+export async function setPublishing(env: Env, body: { domain: string; action: string; date: string }, fetchImpl: Fetch = fetch): Promise<{ done: boolean; why: string }> {
   const site = siteInfo(body.domain);
   if (!site.act || !site.repo) return { done: false, why: "not a site Boss OS may act on" };
   if (!env.GITHUB_SEQ23_PAT) return { done: false, why: "no GitHub key" };

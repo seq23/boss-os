@@ -5,18 +5,19 @@
  *
  * - A run judges every day since the last one, so a missed day loses nothing and no day is told twice.
  * - A property that cannot be read, or that had views and now answers with no rows, is "not read".
- *   It is never zero, and after UNREAD_SAID days in a row it is said once.
+ *   It is never zero. A site on our list that Google's list does not hold is not read either
+ *   (`missing`). Every run names them all, and more than UNREAD_STOP of them stops the run by name.
  * - The first run has no memory: it rebuilds it from the days Search Console still holds, says nothing
  *   about falls already over, and reports each fall still open once ("standing").
  * - Google's data running late stops the clock at the last day it has.
  */
 import { addDays, daysBetween, pageTrend, risingFast, stepAll, THRESHOLDS } from "./rules.mjs";
 
-export const UNREAD_SAID = 3;
+export const UNREAD_STOP = 0.25;
 export const SURGE_QUIET_DAYS = 28;
 export const HISTORY_DAYS = 119;
 
-export const emptyState = () => ({ version: 1, lastDay: null, sites: {}, seen: {}, unread: {}, surge: {}, leaving: {}, outageSaid: null });
+export const emptyState = () => ({ version: 1, lastDay: null, sites: {}, seen: {}, surge: {}, leaving: {}, outageSaid: null });
 
 /** The days a warning about fast-rising views would have been given, for the replay. */
 export function surgeDays(byDate, from, to, t = THRESHOLDS) {
@@ -38,12 +39,18 @@ export function readable(state, series) {
   return out;
 }
 
-export function advance(prior, rawSeries, today, { pages = {}, listed = {}, t = THRESHOLDS } = {}) {
+export const partlyRead = ({ notRead, judged }) => notRead.length > UNREAD_STOP * (notRead.length + judged);
+
+/** `ours` is every site our list says is watched; `dropped` is what it says is not. */
+export function advance(prior, rawSeries, today, { pages = {}, listed = {}, ours = [], dropped = [], t = THRESHOLDS } = {}) {
   const state = { ...emptyState(), ...structuredClone(prior ?? {}) };
   const series = readable(state, rawSeries);
+  for (const site of ours) series[site] ??= null;
+  for (const site of dropped) delete series[site];
   const notRead = Object.keys(series).filter((s) => !series[s]).sort();
+  const missing = notRead.filter((s) => !(s in rawSeries));
   const newest = Object.values(series).flatMap((d) => (d ? Object.keys(d) : [])).sort().at(-1) ?? null;
-  const base = { state, events: [], notRead, judged: Object.keys(series).length - notRead.length, firstRun: !state.lastDay, late: false, upTo: null };
+  const base = { state, events: [], notRead, missing, judged: Object.keys(series).length - notRead.length, firstRun: !state.lastDay, late: false, upTo: null };
   if (!newest) return base;
 
   const upTo = [today, addDays(newest, t.lagDays)].sort()[0];
@@ -81,13 +88,8 @@ export function advance(prior, rawSeries, today, { pages = {}, listed = {}, t = 
     events.push({ day: upTo, type: "outage", say: true, pause: false, ...outage });
   }
 
-  for (const site of notRead) {
-    state.unread[site] = (state.unread[site] ?? 0) + 1;
-    if (state.unread[site] === UNREAD_SAID) events.push({ day: upTo, type: "unread", site, say: true, pause: false });
-  }
   for (const [site, byDate] of Object.entries(series)) {
     if (!byDate) continue;
-    delete state.unread[site];
     if (Object.keys(byDate).length) state.seen[site] = true;
     const due = (kind) => !state[kind][site] || daysBetween(state[kind][site], upTo) >= SURGE_QUIET_DAYS;
     const rise = risingFast(byDate, addDays(upTo, -t.lagDays), t);

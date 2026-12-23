@@ -6,7 +6,7 @@
  * was undone by hand is never put back.
  */
 import { daysBetween } from "./rules.mjs";
-import { UNREAD_SAID, emptyState } from "./run.mjs";
+import { emptyState } from "./run.mjs";
 import { EASE_DAYS } from "./hold.mjs";
 import { siteInfo } from "./sites.mjs";
 
@@ -177,12 +177,16 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
       lines.push(`${e.site}: Google views are back, ${views(e.to)} a day (it had fallen from ${views(e.from)}).${pages}`);
     } else if (e.type === "outage") {
       lines.push(`${e.red} of ${e.of} sites dropped together: more likely Google or a shared problem than any one site. No single site was blamed or paused for it.`);
-    } else if (e.type === "unread" && info(e.site).tell) {
-      lines.push(`${e.site}: Google views have not been read for ${UNREAD_SAID} days. That is not zero: not read.`);
     } else if (e.type === "surge" && info(e.site).tell) {
       lines.push(`${e.site}: rising very fast, from ${Math.round(e.from)} to ${Math.round(e.to)} Google views a day in four weeks, with ${e.listed} pages listed. Worth a look at what is being published.`);
     }
   }
+
+  // Every run, by name and whoever's they are: a site that was not looked at is never a quiet day.
+  const missing = run.missing ?? [];
+  const refused = run.notRead.filter((s) => !missing.includes(s));
+  if (refused.length) lines.push(`Not read today: ${refused.join(", ")}. That is not zero: a fall there would not be seen.`);
+  if (missing.length) lines.push(`Not on Google's list, so not watched: ${missing.join(", ")}.`);
 
   const earlier = prior?.morning?.day === today ? prior.morning.lines : [];
   state.morning = { day: today, lines: [...new Set([...earlier, ...lines])] };

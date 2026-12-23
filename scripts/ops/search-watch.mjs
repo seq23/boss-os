@@ -9,14 +9,15 @@
  *   node scripts/ops/search-watch.mjs --act                                   (the cloud job)
  *   ... --replay [--days 119] [--all]   what would have been said, day by day
  *   ... --today YYYY-MM-DD --state <dir>
- * A run that reads nothing, or finds Google's data late, stops by name and is never green.
+ * A run that reads nothing, leaves more than a quarter of the sites unread, or finds Google's data
+ * late, stops by name and is never green.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { addDays, listedPages, replay, risingFast, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
-import { advance, surgeDays } from "../../src/shared/boss/searchWatch/run.mjs";
-import { publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
+import { advance, partlyRead, surgeDays } from "../../src/shared/boss/searchWatch/run.mjs";
+import { DROPPED, OURS, publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
 import { dailyViews, gscToken, listSitemaps, listSites, pacificDay, pagesWithViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
 import { classify } from "../../src/shared/boss/searchWatch/cause.mjs";
 import { gather, github } from "../../src/shared/boss/searchWatch/gather.mjs";
@@ -105,7 +106,7 @@ for (const [site, url] of Object.entries(urls)) {
   if (risingFast(series[site], end)) listed[site] = listedPages(await listSitemaps(auth.token, url));
 }
 
-const run = advance(prior, series, today, { pages, listed });
+const run = advance(prior, series, today, { pages, listed, ours: OURS, dropped: DROPPED });
 for (const e of run.events) {
   const who = e.site ? publicName(e.site) : `${e.red} of ${e.of} sites red`;
   console.log(`${e.day} ${e.say ? "SAY  " : "noted"} ${e.type}${e.rule ? ` ${e.rule}` : ""} ${who}${e.from ? ` ${Math.round(e.from)} -> ${Math.round(e.to ?? 0)}` : ""}${e.pause ? " [pause]" : ""}`);
@@ -153,4 +154,5 @@ if (act) {
   keep(out.state);
 }
 console.log(`OUTPUT ${run.judged} properties judged, ${run.notRead.length} not read, ${out.lines.length} morning lines, to ${run.upTo}${run.firstRun ? " (first run)" : ""}${act ? "" : " (dry run: nothing written, paused or sent)"}`);
+if (partlyRead(run)) stop("GSC_PARTLY_READ", `${run.notRead.length} of ${run.notRead.length + run.judged} sites were not read: ${run.notRead.map(publicName).join(", ")}`);
 if (run.late) stop("GSC_DATA_LATE", `Google's newest day ends the watch at ${run.upTo}, not ${today}`);

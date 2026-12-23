@@ -17,5 +17,9 @@ export function siteInfo(domain) {
   return { kind: row.category, repo: row.repo, tell: !client, act: !client && !HANDS_OFF.includes(domain) };
 }
 
+export const DROPPED = Object.freeze(SITES.dropped.map((s) => s.domain));
+/** Every site the list says is watched: what Google's own list is compared with. */
+export const OURS = Object.freeze(SITES.grid_repos.map((s) => s.domain).filter((d) => !DROPPED.includes(d)));
+
 /** What may be printed where anyone can read it. */
 export const publicName = (domain) => (siteInfo(domain).tell ? domain : "(a site not named here)");

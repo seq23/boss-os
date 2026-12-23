@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { addDays } from "../src/shared/boss/searchWatch/rules.mjs";
-import { advance, emptyState, surgeDays } from "../src/shared/boss/searchWatch/run.mjs";
+import { advance, emptyState, partlyRead, surgeDays } from "../src/shared/boss/searchWatch/run.mjs";
 
 /** `[days, views a day]` runs from 1 Jan; a zero day has no row, as Google answers. Invented. */
 const series = (...runs: [number, number][]) => {
@@ -40,16 +45,26 @@ describe("one day of the watch", () => {
     expect(r.events[1].day).toBe(at(34));
   });
 
-  it("a site that had views and now answers with no rows is not read, never zero, and is said on day three", () => {
+  it("a site that had views and now answers with no rows is not read, never zero, on every run", () => {
     let state: any = advance(running(39, ["x"]), { x: series([60, 100]), steady }, at(40)).state;
-    const out: any[] = [];
     for (let d = 41; d <= 45; d++) {
       const r = advance(state, { x: {}, steady }, at(d));
       state = r.state;
       expect(r.notRead).toEqual(["x"]);
-      out.push(...kinds(r));
+      expect(r.missing).toEqual([]);
     }
-    expect(out).toEqual([["unread", "x", true]]);
+  });
+
+  it("a site on our list that Google never returns is not read, and a dropped one is not counted", () => {
+    const r = advance(null, { steady, x: null, old: null }, at(40), { ours: ["steady", "never", "x"], dropped: ["old"] });
+    expect(r.notRead).toEqual(["never", "x"]);
+    expect(r.missing).toEqual(["never"]);
+    expect(r.judged).toBe(1);
+  });
+
+  it("stops over a quarter unread, and not at a quarter", () => {
+    const part = (unread: number, judged: number) => partlyRead({ notRead: Array(unread).fill("s"), judged });
+    expect([part(0, 4), part(1, 3), part(2, 2), part(8, 1), part(9, 27), part(10, 27)]).toEqual([false, false, true, true, false, true]);
   });
 
   it("a property that is refused or gone from the list is not read", () => {
@@ -102,5 +117,31 @@ describe("the replay's quiet warnings", () => {
     const x = series([30, 20], [100, 600]);
     expect(surgeDays(x, at(30), at(50)).map((r) => r.day)).toEqual([at(32)]);
     expect(surgeDays(series([200, 100]), at(50), at(190))).toEqual([]);
+  });
+});
+
+describe("the whole job, against a made-up Search Console", () => {
+  const key = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const run = (unread: number) => {
+    const state = mkdtempSync(join(tmpdir(), "gfalls-"));
+    try {
+      return spawnSync(process.execPath, ["--import", "./tests/fixtures/searchWatch/fake-google.mjs", "scripts/ops/search-watch.mjs", "--today", "2026-12-22", "--state", state], {
+        encoding: "utf8", timeout: 60_000,
+        env: { PATH: process.env.PATH, FAKE_UNREAD: String(unread), GSC_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "a@b.test", private_key: key }) },
+      });
+    } finally { rmSync(state, { recursive: true, force: true }); }
+  };
+
+  it("stops by name when more than a quarter of the sites are unread, and names them", () => {
+    const r = run(20);
+    expect(r.stdout).toContain("NAMED STOP [GSC_PARTLY_READ] 20 of ");
+    expect(r.stdout).toContain("WOULD SAY Not read today: ");
+    expect(r.status).toBe(2);
+  });
+  it("names one unread site and carries on", () => {
+    const r = run(1);
+    expect(r.stdout).toContain("WOULD SAY Not read today: ");
+    expect(r.stdout).not.toContain("NAMED STOP");
+    expect(r.status).toBe(0);
   });
 });

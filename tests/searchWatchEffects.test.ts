@@ -12,7 +12,7 @@ const SITES: Record<string, any> = {
 const info = (s: string) => SITES[s] ?? { tell: false, act: false, repo: null };
 const item = (level = "red", opened = "2026-12-20") => ({ item: { level, opened }, fired: {} });
 const fall = (site: string, more: any = {}) => ({ day: TODAY, type: "alarm", site, level: "red", rule: "RED", from: 946, to: 3, opened: "2026-12-20", say: true, pause: true, ...more });
-const run = (sites: Record<string, any>, events: any[] = [], prior: any = null, notRead: string[] = []) => ({ state: { ...structuredClone(prior ?? emptyState()), lastDay: TODAY, sites }, events, notRead });
+const run = (sites: Record<string, any>, events: any[] = [], prior: any = null, notRead: string[] = [], missing: string[] = []) => ({ state: { ...structuredClone(prior ?? emptyState()), lastDay: TODAY, sites }, events, notRead, missing });
 
 function hands(over: any = {}) {
   const calls: string[] = [];
@@ -221,20 +221,24 @@ describe("the sitemap", () => {
 });
 
 describe("the other lines", () => {
-  it("says an outage, an unread site and a surge, and never names a client", async () => {
+  it("says an outage and a surge, and names no client in either", async () => {
     const events = [
       { type: "outage", say: true, red: 7, of: 37 },
-      { type: "unread", site: "own.test", say: true },
-      { type: "unread", site: "client.test", say: true },
       { type: "surge", site: "own.test", from: 65, to: 1568, listed: 195, say: true },
       { type: "surge", site: "client.test", from: 65, to: 1568, listed: 195, say: true },
     ];
     const out = await go(run({}, events), null, hands());
-    expect(out.lines).toHaveLength(3);
+    expect(out.lines).toHaveLength(2);
     expect(out.lines[0]).toContain("7 of 37 sites dropped together");
-    expect(out.lines[1]).toContain("That is not zero: not read.");
-    expect(out.lines[2]).toContain("from 65 to 1568 Google views a day in four weeks, with 195 pages listed");
+    expect(out.lines[1]).toContain("from 65 to 1568 Google views a day in four weeks, with 195 pages listed");
     expect(out.lines.join(" ")).not.toContain("client.test");
+  });
+  it("names every site it could not read and every one Google does not list, whoever's it is", async () => {
+    const out = await go(run({}, [], null, ["client.test", "gone.test", "own.test"], ["gone.test"]), null, hands());
+    expect(out.lines).toEqual([
+      "Not read today: client.test, own.test. That is not zero: a fall there would not be seen.",
+      "Not on Google's list, so not watched: gone.test.",
+    ]);
   });
   it("a second run the same day keeps the morning's lines", async () => {
     const first = await go(run({ "own.test": item() }, [fall("own.test")]), null, hands());
