@@ -102,5 +102,10 @@ describe("Read aloud", () => {
       expect(readAloud(win, "private", () => {})).toBeTruthy();
       expect(speak).not.toHaveBeenCalled();
     }
+    // Safari is allowed to read before its voice list arrives, never with a voice that is not on the phone.
+    const { win, speak } = reader([{ localService: false, lang: "en-US" }]);
+    win.navigator = { vendor: "Apple Computer, Inc.", userAgent: "Safari" };
+    expect(readAloud(win, "private", () => {})).toBe(VOICE_NOTES.awayVoice);
+    expect(speak).not.toHaveBeenCalled();
   });
 });

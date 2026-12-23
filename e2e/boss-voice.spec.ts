@@ -167,4 +167,14 @@ test("the Siri key, a TEST ask by voice, Speak and Read aloud", async ({ page, r
   expect(after.status()).toBe(401);
   expect((await after.json()).say).toContain("Not saved.");
   expect(errors, "console errors on the voice journey").toEqual([]);
+
+  // A read that fails is "could not check", never "no key" and never an empty list of what she said.
+  await page.route("**/api/boss/simone/voice/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"ok":false}' }));
+  await page.reload();
+  await openSettings(page);
+  await expect(page.getByTestId("voice-key").getByText("Could not check the Siri key")).toBeVisible();
+  await expect(page.getByTestId("voice-key").getByText("No Siri key yet.")).toHaveCount(0);
+  await page.reload();
+  await page.getByTestId("tell-simone-fab").click();
+  await expect(box.getByText("Could not read what you said by voice")).toBeVisible();
 });
