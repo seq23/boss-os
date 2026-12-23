@@ -110,9 +110,27 @@ test("the Siri key, a TEST ask by voice, Speak and Read aloud", async ({ page, r
   await page.reload();
 
   // Tell Simone: what was said by voice, its state and the whole answer; Read aloud is a tap.
+  // A note Simone takes from spoken words comes only from a run, so the walk adds one to the real answer.
+  await page.route("**/api/boss/simone/voice/asks", async (r) => {
+    const res = await r.fetch();
+    const json = await res.json();
+    (json.data ?? json).noted = [{
+      id: "note_1", kind: "reminder", created_at: Date.now(), remind_at: Date.now() + 3 * 86_400_000,
+      subject: "By voice, unconfirmed: TEST call the printer about the four hundred postcards for the spring table",
+      summary: "(Said by voice, not yet confirmed.) TEST ask them to hold the order until the new logo is in.",
+    }];
+    await r.fulfill({ response: res, json });
+  });
   await page.getByTestId("tell-simone-fab").click();
   const box = page.getByTestId("tell-sheet").getByTestId("tell-simone");
   const asks = box.getByTestId("voice-asks");
+  const noted = asks.getByTestId("voice-noted");
+  await expect(noted).toContainText("Noted by voice, not confirmed");
+  await expect(noted).toContainText("There is no confirm button yet");
+  await expect(noted).toContainText("TEST call the printer about the four hundred postcards");
+  await expect(noted).not.toContainText("unconfirmed:");
+  await expect(noted.getByRole("button")).toHaveCount(0);
+  await shoot(page, noted, "tell-simone-noted", (f) => info.outputPath(f));
   await expect(asks).toContainText(SAID);
   await expect(asks).toContainText("Answered");
   await expect(asks).toContainText(REPLY);
