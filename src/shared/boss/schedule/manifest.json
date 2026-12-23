@@ -7091,7 +7091,7 @@
     {
       "id": "ai-visibility",
       "name": "AI answers read",
-      "what": "Reads OpenSEO's weekly ChatGPT, Gemini and Google AI Overviews answers for the six selling sites, scores each site on Growth and starts one fix per miss.",
+      "what": "Reads OpenSEO's weekly ChatGPT, Gemini and Google AI Overviews answers for the six selling sites, scores each site on Growth and starts one fix per miss. Its last step, once a month, writes the were-we-named record (named, not named or not read for each site) to ~/Work/ai-named, with no model and no spend.",
       "business": "spry",
       "brand": "Spry Labs",
       "system": "mac",

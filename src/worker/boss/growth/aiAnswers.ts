@@ -3,7 +3,7 @@ import type { Env, Vars } from "../env";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import {
-  AI_SITES, LANES, MAX_FIX_ATTEMPTS, NEXT_LANE, NO_LOOP_NOTE, WEEK_MAX_AGE_DAYS, expectedWeek, extrasOf, missId, pageOnHost, prefixOk, readSite,
+  AI_SITES, LANES, aiCard, MAX_FIX_ATTEMPTS, NEXT_LANE, NO_LOOP_NOTE, WEEK_MAX_AGE_DAYS, expectedWeek, extrasOf, missId, pageOnHost, prefixOk, readSite,
   type SiteRead,
 } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { loadRoster } from "./run";
@@ -21,6 +21,8 @@ import { machineTokenOk } from "../routes/openLoops";
  *                    week is stored whether or not she runs (G16e), and nothing here asks a model.
  *   GET  /ai-lanes   (session) each site's open misses and their lanes, for the reading session's
  *                    prompt (lanes are code-owned once set: the model only fills a new miss's lane).
+ *   GET  /ai-named   (session) every selling site's newest read week as the Growth page's AI answers card
+ *                    (aiCard), for the monthly were-we-named check; a site with no fresh week is "not read".
  *   GET  /ai-misses  (machine token; public address /api/boss/growth/ai-misses) the "own" misses per
  *                    host for the search loop, exactly as
  *                    ~/Work/ai-visibility/CONTRACT.md (docs/OPERATIONS.md "AI answers loop").
@@ -194,6 +196,15 @@ aiAnswerRoutes.post("/ai-week", async (c) => {
   const out = await recordAiWeek(c.env, sites as WeekEntry[]);
   return ok(c, { sites: out, read: out.filter((x) => x.status === "read").length }, 201);
 });
+
+/** Every selling site's card, from the stored weeks of the last five weeks: the one reading the Growth page uses, for ALL hosts (the page shows only a business's first). */
+export async function namedSites(db: D1Database, now = Date.now()) {
+  const reads = (await db.prepare(`SELECT site, week, status, stop, run_at, prompts, answered, cited, mentioned, recommended, engines, extras FROM ai_answer_reads WHERE read_at >= ? ORDER BY week DESC`)
+    .bind(now - 5 * 7 * 86_400_000).all<any>()).results ?? [];
+  return Object.entries(AI_SITES).map(([host, v]) => ({ host, business: v.business, ...aiCard(reads.filter((r) => r.site === host), now) }));
+}
+
+aiAnswerRoutes.get("/ai-named", async (c) => ok(c, { sites: await namedSites(c.env.DB) }));
 
 aiAnswerRoutes.get("/ai-lanes", async (c) => {
   const rows = (await c.env.DB.prepare(`SELECT site, prompt_id, lane, fix_attempts, lanes_tried FROM ai_misses WHERE fixed_week IS NULL ORDER BY site, prompt_id`).all<any>()).results ?? [];

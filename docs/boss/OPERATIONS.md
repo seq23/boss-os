@@ -1248,6 +1248,14 @@ Overviews answered while citing the site, and how many named it. Every miss gets
   copy had broken on the sixth site. A stash that is missing or short is a named stop (`OPENSEO_STASH_UNREAD`,
   `OPENSEO_SHORT_READ`), never the session's numbers. Then `ai-visibility-report.mjs post` checks every block
   (`readSite`, src/shared/boss/growth/aiAnswers.mjs) and posts the week to `POST /api/boss/growth/ai-week`.
+  **The monthly were-we-named record (22 Dec 2026, her row z7y3hm).** The last step of `ai-visibility.sh`
+  runs `scripts/ops/ai-named-month.mjs` (code only, no model, no spend): it reads `GET /api/boss/growth/ai-named`
+  (all eight hosts, the same `aiCard` as the Growth page) and writes `~/Work/ai-named/<YYYY-MM>.json` and `.md`, once a
+  Central month. Per site: named, not named (answers came back, none named it) or not read (never "not named"). A
+  month with a site not read is `partial` and the next Tuesday rewrites it; a complete month is never redone. Nothing
+  read at all writes nothing: `NAMED STOP [NAMED_CHECK_NOTHING_READ]`, an Open Loops row (intake stop `AI_NAMED_CHECK`,
+  cleared by the next good run). Its failure never changes the weekly job's exit code, so the paid reading session is
+  not run again for it, and it prints no `OUTPUT` line (the report's `OUTPUT n sites_read` stays the last).
 - **Honest stops, never a zero.** Plugin not loaded, OpenSEO unreachable, out of credits, no tracker, no answers,
   a run older than 8 days (`OPENSEO_NOT_YET`), fewer observations than prompts × engines (short read), OpenSEO's own
   summary disagreeing with the recount, bad JSON for one site: that site is "not read: <why>", the others still

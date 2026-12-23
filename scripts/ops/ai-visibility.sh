@@ -125,6 +125,15 @@ ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 REPORT_RC=${PIPESTATUS[0]}
 rm -rf "$WORK"
 [ "$REPORT_RC" -eq 0 ] || { say "NAMED STOP [AI_VISIBILITY_REPORT] rc=$REPORT_RC — see the NAMED STOP lines above."; exit "$REPORT_RC"; }
+
+# Step 3: the monthly were-we-named record (her row z7y3hm, due 22 Dec 2026). Code only: it reads the weeks just posted
+# and writes ~/Work/ai-named/<YYYY-MM>.json, once a month (a complete month is never redone). It prints no OUTPUT line
+# (the report's `OUTPUT n sites_read` stays the last one duty-run reads) and its failure never changes this exit code:
+# the paid reading session above must not run again for it. A failure is its own NAMED STOP in this log and an Open
+# Loops row (AI_NAMED_CHECK); the next Tuesday retries.
+(cd "$REPO" && npm run --silent vault:run -- node scripts/ops/ai-named-month.mjs) 2>&1 | tee -a "$RUN_LOG"
+NAMED_RC=${PIPESTATUS[0]}
+[ "$NAMED_RC" -eq 0 ] || say "NAMED STOP [AI_NAMED_CHECK] the monthly were-we-named step exited $NAMED_RC (see its lines above); the weekly read is unaffected and the next run retries."
 exit 0
 }
 
