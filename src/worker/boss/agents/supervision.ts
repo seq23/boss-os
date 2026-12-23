@@ -124,8 +124,10 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   const notFine = live.filter((i) => PROBLEM.has(i.state)).length;
   const filed = new Set([...causes.values()].flatMap((c) => c.jobs));
   const jobs = (schedule as unknown as { workerJobs?: Record<string, { schedule?: string }> }).workerJobs ?? {};
-  const replaces = checks.filter((c) => c.id.startsWith("worker-check:")
-    && filed.has(jobs[c.id.slice("worker-check:".length)]?.schedule ?? "")).map((c) => ` — ${c.evidence}`);
+  const replaces = checks.filter((c) => c.id.startsWith("worker-check:")).filter((c) => {
+    const job = c.id.slice("worker-check:".length);
+    return filed.has(jobs[job]?.schedule ?? job);
+  }).map((c) => ` — ${c.evidence}`);
   return {
     items,
     replaces,

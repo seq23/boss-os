@@ -24,9 +24,15 @@ async function aDuty() {
 }
 const judged = (duties: Parameters<typeof judgeJobs>[0]) => judgeJobs(duties, [], Date.now());
 
-const ran = (dutyId: string, log: string, more: Record<string, unknown> = {}) => apiJson("/api/duties/ran", { method: "POST", body: {
-  duty_id: dutyId, local_job: "fixture.mjs", outcome: "ok", output_count: 0, output_metric: "items", ...workLines(log), ...more,
-} });
+/** The route finds the duty from the script's name, so the fixture script is put on the duty first. */
+const ran = async (dutyId: string, log: string, more: Record<string, unknown> = {}) => {
+  await env.DB.prepare("UPDATE standing_duties SET task_input = json_set(COALESCE(task_input, '{}'), '$.local_job', 'fixture.mjs') WHERE id = ?")
+    .bind(dutyId).run();
+  const res = await apiJson("/api/duties/ran", { method: "POST", body: {
+    local_job: "fixture.mjs", outcome: "ok", output_count: 0, output_metric: "items", ...workLines(log), ...more,
+  } });
+  expect(res.status).toBe(201);
+};
 
 const alarms = async () => (await env.DB.prepare(
   "SELECT alarm_key, owner, hers, status, text, subject_id, task_id FROM system_alarms WHERE alarm_key LIKE 'output:owed:%' ORDER BY alarm_key",
@@ -37,7 +43,7 @@ describe("the outcome rule", () => {
 
   it("a job that exits 0 with work waiting is hers until it is proven, and reaches the owner after one working day", async () => {
     const duty = await aDuty();
-    expect((await ran(duty.id, "OUTPUT 0 repairs\nOWED 49 repairs", { exit_code: 0 })).status).toBeLessThan(300);
+    await ran(duty.id, "OUTPUT 0 repairs\nOWED 49 repairs", { exit_code: 0 });
     const monday = Date.UTC(2027, 0, 4, 14);
     await env.DB.prepare("UPDATE duty_runs SET finished_at = ?").bind(monday).run();
     const first = await superviseJobs(env, [], monday);
