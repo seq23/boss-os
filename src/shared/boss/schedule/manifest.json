@@ -1769,6 +1769,11 @@
       "kind": "plumbing",
       "call": "runBossSwitchRead"
     },
+    "stop-read": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "call": "runBossStopRead"
+    },
     "switch-report": {
       "owner": "Kendra",
       "kind": "plumbing"
