@@ -632,7 +632,7 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
 1. **One list.** `src/shared/boss/schedule/manifest.json`: the approved week (one line per job, her
    words, "emails you"), "Every day", "Not shown", and every scheduled job (`rows`) with its slots in
    Central and its real trigger (a duty, launchd labels, a repo file and its crons, or a West Peek OS
-   job). The page (☰ More → Schedule, `/?tab=schedule`, `src/client/boss/pages/Schedule.tsx`) renders
+   job). The page (☰ More → On and off, `/?tab=schedule`, `src/client/boss/pages/Schedule.tsx`) renders
    it and nothing else. The approved plan as approved is `docs/boss/WEEKLY_SCHEDULE.md`.
 2. **A new or moved job goes on it in the same PR.** The test fails when an installer launchd job or a
    migration-built duty has no row or runs at another time; `npm run schedule:check` (on her Mac)
@@ -657,6 +657,21 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    sends no email, and uploads a `spry-weekly-summary` artifact (`src/shared/boss/spryWeekly/sources.mjs`);
    Camille sends ONE email, a short section per business. A report that did not arrive is a plain line
    and a fix job, never silence (rule 0).
+6. **On and off** (23 Dec 2026, "shouldnt there be all jobs in one place?"). The page opens on what is on
+   (`src/client/boss/pages/OnOff.tsx`, `GET /api/boss/switches`), the week sits under it as "When things
+   run". It shows; it switches nothing yet. Pinned by `tests/switchModel.test.ts` and
+   `tests/boss/switches.test.ts`:
+   - Six groups (every row's `kind`), a by-business view, West Peek and friends' sites "See only" and
+     left out of her counts, and timed GitHub jobs the list does not describe under "Not on the list yet".
+   - A state is read where the job runs: hourly by the Worker (GitHub workflow states, Buffer queues, pin
+     feeds) and by her Mac (`scripts/ops/switch-report.mjs`: its loaded jobs and the Cloudflare timers).
+     **On** = one way of starting it was seen open; **Off** = every way was seen closed; anything unread or
+     old is **Not checked**, never Off.
+   - A note that says off (a `paused` sentence, the business map, a switched-off duty, the Mac's paused
+     list) is a reason beside the state, never the state: a job that is on anyway is listed first as
+     "On, but you said off".
+   - The read only reads: GitHub GET calls and Buffer queries. While "stop everything" is on, nothing is
+     read, so states age into Not checked.
 
 ## The validator matrix: every validator × repo
 

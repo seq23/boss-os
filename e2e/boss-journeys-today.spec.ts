@@ -315,7 +315,7 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(more.locator(".more-group-label")).toHaveText(["People & growth", "Maps", "Health", "Rarely"]);
       await expect(more.locator(".more-item").first()).toHaveText("Growth");
       await expect(more.locator(".more-item").nth(1)).toHaveText("Team");
-      for (const t of ["Team", "Brains", "Email Map", "Schedule", "Vault", "Systems"]) await expect(more.getByRole("button", { name: t, exact: true })).toBeVisible();
+      for (const t of ["Team", "Brains", "Email Map", "On and off", "Vault", "Systems"]) await expect(more.getByRole("button", { name: t, exact: true })).toBeVisible();
       await expect(more.getByRole("button", { name: "Open settings" })).toHaveText("Settings");
       for (const t of ["Memory", "Trading", "Operations"]) await expect(more.getByRole("button", { name: t, exact: true })).toHaveCount(0);
       await nav.getByRole("button", { name: "☰ More", exact: true }).click();

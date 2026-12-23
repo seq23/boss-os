@@ -1,7 +1,7 @@
 # The weekly schedule (approved 1 Nov 2026)
 
 Sequoia approved this week on 1 Nov 2026 ([the approved page](https://claude.ai/artifact/3LT9vq9eGNvjHb5wndVH5W)).
-**The living version is the Schedule page in Boss OS: ☰ More → Schedule** (`/?tab=schedule`), rendered from
+**The living version is the Schedule page in Boss OS: ☰ More → On and off** (`/?tab=schedule`), rendered from
 `src/shared/boss/schedule/manifest.json`. `tests/schedule.test.ts` and `npm run schedule:check` fail when a job
 runs at a time that page does not show. This file is the approved plan as she approved it; it is not edited
 when a time moves (the page is), with one exception: on 1 Nov 2026 the jobs the week did not move were

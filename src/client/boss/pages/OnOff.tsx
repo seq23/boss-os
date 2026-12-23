@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../api";
+import type { SwitchItem, SwitchState, SwitchView } from "@shared/boss/switches/model.mjs";
+
+/**
+ * ON AND OFF (23 Dec 2026, her words: "shouldnt there be all jobs in one place?"). Every job with its state as read where
+ * it runs (GET /api/switches, shared/boss/switches/model.mjs). This page shows; it switches nothing. A state is a word
+ * (ON, OFF, NOT CHECKED), never a colour alone, and a job nobody could read is never shown as off.
+ */
+const WORD: Record<SwitchState, string> = { on: "ON", off: "OFF", unknown: "NOT CHECKED" };
+
+const central = (ms: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", ...o }).format(new Date(ms));
+
+/** "7:40am" today, "Tue 6:00pm" this week, "12 Dec 6:00pm" before that. Central. */
+export function clockWords(ms: number, now: number): string {
+  const time = central(ms, { hour: "numeric", minute: "2-digit" }).replace(/\s?([AP]M)$/, (_, m) => m.toLowerCase());
+  const day = (t: number) => central(t, { year: "numeric", month: "2-digit", day: "2-digit" });
+  if (day(ms) === day(now)) return time;
+  return now - ms < 6 * 86_400_000 ? `${central(ms, { weekday: "short" })} ${time}` : `${central(ms, { day: "numeric" })} ${central(ms, { month: "short" })} ${time}`;
+}
+
+type Count = { on: number; off: number; unknown: number; total: number };
+
+const count = (items: SwitchItem[]): Count => ({
+  on: items.filter((i) => i.state === "on").length,
+  off: items.filter((i) => i.state === "off").length,
+  unknown: items.filter((i) => i.state === "unknown").length,
+  total: items.length,
+});
+
+/** One word for many jobs: ON if any was seen on, OFF only when every one was seen off. */
+export function stateOf(c: Count): SwitchState {
+  if (c.on > 0) return "on";
+  return c.total > 0 && c.off === c.total ? "off" : "unknown";
+}
+
+export const countWords = (c: Count) => `${c.on} on · ${c.off} off${c.unknown ? ` · ${c.unknown} not checked` : ""}`;
+
+const names = (items: SwitchItem[]) => {
+  const all = [...new Set(items.map((i) => i.business))];
+  return all.length > 4 ? `${all.slice(0, 4).join(", ")} and ${all.length - 4} more` : all.join(", ");
+};
+
+/** The smaller side, named, so a closed card already says which businesses differ from the rest. */
+export function otherSide(items: SwitchItem[]): string | null {
+  const c = count(items);
+  if (!c.on || !c.off) return null;
+  return c.on <= c.off ? `Still on: ${names(items.filter((i) => i.state === "on"))}` : `Off: ${names(items.filter((i) => i.state === "off"))}`;
+}
+
+const State = ({ state }: { state: SwitchState }) => <span className={`onoff-state onoff-${state}`}>{WORD[state]}</span>;
+
+function Job({ item, now }: { item: SwitchItem; now: number }) {
+  return (
+    <li className="onoff-item" data-testid="onoff-item" data-job={item.id}>
+      <span className="onoff-head"><span className="onoff-name">{item.name}</span><State state={item.state} /></span>
+      <span className="brain-card-line">{item.what}</span>
+      {item.state === "on" && item.said_off ? <span className="brain-card-line onoff-warn">On, but you said off.</span> : null}
+      {item.reasons.map((r, i) => <span key={i} className="brain-card-line">{r.from}: {r.why}{r.until ? ` Until ${r.until}.` : ""}</span>)}
+      {item.state === "unknown" && item.was && item.at ? <span className="brain-card-line">Last seen {item.was}, {clockWords(item.at, now)}.</span> : null}
+      {item.state === "on" && item.when ? <span className="brain-card-line">{item.when}</span> : null}
+      {item.state !== "unknown" && item.at ? <span className="email-map-count">Checked {clockWords(item.at, now)}</span> : null}
+    </li>
+  );
+}
+
+/** A closed card: a name, one word, the counts. Opening it lists every job, under a heading per business or type. */
+function Card({ testid, title, items, now, under, note }: { testid: string; title: string; items: SwitchItem[]; now: number; under: (i: SwitchItem) => string; note?: string }) {
+  const c = count(items);
+  const heads = [...new Set(items.map(under))].sort((a, b) => a.localeCompare(b));
+  const other = otherSide(items);
+  return (
+    <details className="brain-expander onoff-card" data-testid={testid}>
+      <summary>
+        <span className="onoff-head"><span className="onoff-name">{title}</span>{note ? <span className="onoff-note">{note}</span> : c.total ? <State state={stateOf(c)} /> : <span className="onoff-note">No jobs</span>}</span>
+        <span className="email-map-count" data-testid={`${testid}-count`}>{countWords(c)}</span>
+        {other ? <span className="email-map-count">{other}</span> : null}
+      </summary>
+      {heads.map((h) => (
+        <section key={h} aria-label={h}>
+          <h4 className="onoff-under">{h}</h4>
+          <ul className="onoff-list">{items.filter((i) => under(i) === h).map((i) => <Job key={i.id} item={i} now={now} />)}</ul>
+        </section>
+      ))}
+    </details>
+  );
+}
+
+export function OnOffView({ view }: { view: SwitchView }) {
+  const [by, setBy] = useState<"type" | "business">("type");
+  const now = view.now;
+  const yours = view.items.filter((i) => i.owner === "yours");
+  const saidOff = yours.filter((i) => view.said_off.includes(i.id));
+  const group = (key: string) => view.groups.find((g) => g.key === key);
+  const social = group("social");
+  const search = group("search");
+  const safetyOff = yours.filter((i) => i.group === "always" && i.state === "off").length;
+  const unread = view.places.filter((p) => !p.ok);
+  const lastRead = Math.max(0, ...view.places.map((p) => (p.ok && p.at ? p.at : 0)));
+  const label = (key: string) => view.groups.find((g) => g.key === key)?.label ?? key;
+  const businesses = [...new Set(yours.map((i) => i.business))].sort((a, b) => a.localeCompare(b));
+  return (
+    <>
+      <p className="brain-summary" data-testid="onoff-answer">
+        {social ? `Social posts: ${WORD[stateOf(social)]}. ` : ""}{search ? `Search: ${WORD[stateOf(search)]}.` : ""}
+      </p>
+      <p className="brain-summary" data-testid="onoff-look">
+        {saidOff.length ? `${saidOff.length} ${saidOff.length === 1 ? "job is" : "jobs are"} on that you said off.` : view.totals.unknown ? "Nothing we could read is on that you said off." : "Nothing is on that you said off."}
+        {safetyOff ? ` ${safetyOff} always-on ${safetyOff === 1 ? "check is" : "checks are"} off.` : ""}
+      </p>
+      <p className="brain-hint" data-testid="onoff-counts">{countWords(view.totals)} · {view.totals.total} of your jobs</p>
+      <p className="brain-hint" data-testid="onoff-checked">
+        {unread.length
+          ? `Could not read: ${unread.map((p) => p.label).join(", ")}. What comes from there says Not checked once its last read is too old.`
+          : `Checked ${clockWords(lastRead, now)} Central.`}
+      </p>
+      {saidOff.length ? (
+        <section className="brain-expander onoff-alert" data-testid="onoff-said-off" aria-label="On, but you said off">
+          <h3 className="onoff-title">On, but you said off</h3>
+          <ul className="onoff-list">{saidOff.map((i) => <Job key={i.id} item={i} now={now} />)}</ul>
+        </section>
+      ) : null}
+      <div className="onoff-tabs" role="group" aria-label="Sort the jobs">
+        <button type="button" className="btn onoff-tab" aria-pressed={by === "type"} onClick={() => setBy("type")}>By type</button>
+        <button type="button" className="btn onoff-tab" aria-pressed={by === "business"} onClick={() => setBy("business")}>By business</button>
+      </div>
+      {by === "type"
+        ? view.groups.map((g) => <Card key={g.key} testid={`onoff-group-${g.key}`} title={g.label} items={yours.filter((i) => i.group === g.key)} now={now} under={(i) => i.business} />)
+        : businesses.map((b) => <Card key={b} testid="onoff-business" title={b} items={yours.filter((i) => i.business === b)} now={now} under={(i) => label(i.group)} />)}
+      <Card testid="onoff-west-peek" title="West Peek" note="See only" items={view.items.filter((i) => i.owner === "west-peek")} now={now} under={(i) => label(i.group)} />
+      <Card testid="onoff-friends" title="Friends' sites" note="See only" items={view.items.filter((i) => i.owner === "friends")} now={now} under={(i) => i.business} />
+      <details className="brain-expander onoff-card" data-testid="onoff-unlisted">
+        <summary><span className="onoff-head"><span className="onoff-name">Not on the list yet: {view.unlisted.length}</span></span><span className="email-map-count">Timed jobs on GitHub that this page does not describe</span></summary>
+        <ul className="onoff-list">
+          {view.unlisted.map((u) => (
+            <li key={u.id} className="onoff-item">
+              <span className="onoff-head"><span className="onoff-name">{u.name}</span><State state={u.state} /></span>
+              <span className="brain-card-line">{u.repo}{u.friends ? " · a friend's site" : ""}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <details className="brain-expander onoff-card" data-testid="onoff-places">
+        <summary><span className="onoff-head"><span className="onoff-name">Where this was read</span></span><span className="email-map-count">{view.places.length - unread.length} of {view.places.length} places answered</span></summary>
+        <ul className="onoff-list">
+          {view.places.map((p) => (
+            <li key={p.label} className="onoff-item">
+              <span className="onoff-name">{p.label}</span>
+              <span className="brain-card-line">{p.ok && p.at ? `Read ${clockWords(p.at, now)}.` : `Not read: ${p.error}.${p.at ? ` Last good read ${clockWords(p.at, now)}.` : ""}`}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p className="brain-hint">This page shows what is on. It does not switch anything yet.</p>
+    </>
+  );
+}
+
+export function OnOff() {
+  const [view, setView] = useState<SwitchView | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    api.switches().then(setView).catch(() => setFailed(true));
+  }, []);
+  useEffect(load, [load]);
+  return (
+    <div className="brains" data-testid="onoff">
+      {failed ? (
+        <>
+          <p className="brain-summary" role="alert" data-testid="onoff-failed">Could not read what is on. Nothing here is known right now.</p>
+          <button type="button" className="btn onoff-tab" onClick={load}>Try again</button>
+        </>
+      ) : view ? <OnOffView view={view} /> : <p className="brain-hint" role="status">Reading what is on…</p>}
+    </div>
+  );
+}

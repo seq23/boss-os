@@ -283,7 +283,7 @@ describe("the Schedule page", () => {
 
   it("the approved plan is committed and points at the page", () => {
     const doc = readFileSync(path.join(ROOT, m.approved.doc), "utf8");
-    expect(doc).toContain("☰ More → Schedule");
+    expect(doc).toContain("☰ More → On and off");
     expect(doc).toContain(m.approved.artifact);
     // No per-line wording pin (8 Nov 2026): the doc is the plan as approved and is "not edited when a time
     // moves (the page is)", so a pin on its words made a real move (How We Know's food nights, 2 Nov)
