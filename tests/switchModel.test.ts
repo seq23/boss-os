@@ -142,7 +142,7 @@ describe("what her Mac reports", () => {
 });
 
 describe("review 1088: what a job's own file and name say", () => {
-  const job = (trigger: any) => ({ id: "k", name: "K", kind: "social", business: "keepmyproof", system: "github", trigger, note: "" });
+  const job = (trigger: any) => ({ id: "k", name: "K", kind: "social", business: "keepmyproof", system: "github", slots: [], trigger, note: "" });
   const fresh = (v: any) => ({ v, at: NOW });
   const reads = (extra: Record<string, any>) => new Map(Object.entries({ "reader:github": fresh({ ok: true }), "wf:app/post.yml": fresh({ state: "active" }), ...extra }));
   const one = (row: any, extra: Record<string, any>) =>
