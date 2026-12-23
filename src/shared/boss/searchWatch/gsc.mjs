@@ -71,3 +71,20 @@ export async function pagesWithViews(token, siteUrl, startDate, endDate, opts) {
 }
 
 export const siteName = (siteUrl) => siteUrl.replace("sc-domain:", "").replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+/** Google's own record of one address (2,000 a day per property; the watch asks about ten). */
+export async function inspect(token, siteUrl, inspectionUrl, opts = {}) {
+  const r = await call("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", token, { ...opts, body: { inspectionUrl, siteUrl } });
+  return r.ok ? { ok: true, result: r.data.inspectionResult?.indexStatusResult ?? {} } : r;
+}
+
+export async function listSitemaps(token, siteUrl, opts) {
+  const r = await call(`${API}/${encodeURIComponent(siteUrl)}/sitemaps`, token, opts);
+  return r.ok ? { ok: true, sitemaps: r.data.sitemap ?? [] } : r;
+}
+
+/** Hand Google the sitemap again. Needs the `webmasters` scope, not the read-only one. */
+export async function submitSitemap(token, siteUrl, sitemapUrl, opts = {}) {
+  const r = await call(`${API}/${encodeURIComponent(siteUrl)}/sitemaps/${encodeURIComponent(sitemapUrl)}`, token, { ...opts, method: "PUT" });
+  return r.ok ? { ok: true } : r;
+}

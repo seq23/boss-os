@@ -1,0 +1,91 @@
+/**
+ * ONE DAY OF THE SEARCH WATCH, pure. Takes what was remembered and what was read, returns what
+ * happened and what to remember. It reads nothing and does nothing itself, so every rule below has a
+ * test (tests/searchWatchRun.test.ts).
+ *
+ * - A run judges every day since the last one, so a missed day loses nothing and no day is told twice.
+ * - A property that cannot be read, or that had views and now answers with no rows, is "not read".
+ *   It is never zero, and after UNREAD_SAID days in a row it is said once.
+ * - The first run has no memory: it rebuilds it from the days Search Console still holds, says nothing
+ *   about falls already over, and reports each fall still open once ("standing").
+ * - Google's data running late stops the clock at the last day it has.
+ */
+import { addDays, daysBetween, pageTrend, stepAll, THRESHOLDS } from "./rules.mjs";
+
+export const UNREAD_SAID = 3;
+export const SURGE_QUIET_DAYS = 28;
+export const HISTORY_DAYS = 119;
+
+export const emptyState = () => ({ version: 1, lastDay: null, sites: {}, seen: {}, unread: {}, surge: {}, outageSaid: null });
+
+/** What the reader answered, with "had views, now none" and "no longer listed" turned into not read. */
+export function readable(state, series) {
+  const out = {};
+  for (const [site, byDate] of Object.entries(series)) {
+    out[site] = byDate && (Object.keys(byDate).length || !state.seen[site]) ? byDate : null;
+  }
+  for (const site of Object.keys(state.seen)) if (!(site in out)) out[site] = null;
+  return out;
+}
+
+export function advance(prior, rawSeries, today, { pages = {}, t = THRESHOLDS } = {}) {
+  const state = structuredClone(prior ?? emptyState());
+  const series = readable(state, rawSeries);
+  const notRead = Object.keys(series).filter((s) => !series[s]).sort();
+  const newest = Object.values(series).flatMap((d) => (d ? Object.keys(d) : [])).sort().at(-1) ?? null;
+  const base = { state, events: [], notRead, judged: Object.keys(series).length - notRead.length, firstRun: !state.lastDay, late: false, upTo: null };
+  if (!newest) return base;
+
+  const upTo = [today, addDays(newest, t.lagDays)].sort()[0];
+  base.late = upTo < today;
+  base.upTo = upTo;
+  if (state.lastDay && state.lastDay >= upTo) return base;
+
+  const floor = addDays(upTo, -HISTORY_DAYS);
+  const from = state.lastDay && state.lastDay >= floor ? addDays(state.lastDay, 1) : floor;
+  const events = [];
+  let outage = null;
+  let judged = {};
+  for (let day = from; day <= upTo; day = addDays(day, 1)) {
+    const r = stepAll(state.sites, series, day, t);
+    state.sites = r.states;
+    outage = r.outage;
+    judged = r.judged;
+    if (!base.firstRun || day === upTo) events.push(...r.events.map((e) => ({ day, ...e })));
+  }
+
+  if (base.firstRun) {
+    for (const [site, s] of Object.entries(state.sites)) {
+      if (!s.item || !series[site] || events.some((e) => e.site === site)) continue;
+      const { item } = s;
+      const red = item.level === "red";
+      if (!red && !item.told) continue;
+      item.told = true;
+      events.push({ day: upTo, type: "standing", site, level: item.level, rule: item.rule, from: item.from, to: judged[site].avg7, opened: item.opened, say: true, pause: red });
+    }
+  }
+
+  if (!outage) state.outageSaid = null;
+  else if (!state.outageSaid) {
+    state.outageSaid = upTo;
+    events.push({ day: upTo, type: "outage", say: true, pause: false, ...outage });
+  }
+
+  for (const site of notRead) {
+    state.unread[site] = (state.unread[site] ?? 0) + 1;
+    if (state.unread[site] === UNREAD_SAID) events.push({ day: upTo, type: "unread", site, say: true, pause: false });
+  }
+  for (const [site, byDate] of Object.entries(series)) {
+    if (!byDate) continue;
+    delete state.unread[site];
+    if (Object.keys(byDate).length) state.seen[site] = true;
+    const trend = pageTrend(pages[site], t);
+    if (trend.trend === "surge" && (!state.surge[site] || daysBetween(state.surge[site], upTo) >= SURGE_QUIET_DAYS)) {
+      state.surge[site] = upTo;
+      events.push({ day: upTo, type: "surge", site, now: trend.now, before: trend.before, say: true, pause: false });
+    }
+  }
+
+  state.lastDay = upTo;
+  return { ...base, events };
+}

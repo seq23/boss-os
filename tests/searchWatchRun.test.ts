@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { addDays } from "../src/shared/boss/searchWatch/rules.mjs";
+import { advance, emptyState } from "../src/shared/boss/searchWatch/run.mjs";
+
+/** `[days, views a day]` runs from 1 Jan; a zero day has no row, as Google answers. Invented. */
+const series = (...runs: [number, number][]) => {
+  const out: Record<string, number> = {};
+  let day = "2026-01-01";
+  for (const [n, v] of runs) for (let i = 0; i < n; i++, day = addDays(day, 1)) if (v) out[day] = v;
+  return out;
+};
+const at = (n: number) => addDays("2026-01-01", n);
+const kinds = (r: any) => r.events.map((e: any) => [e.type, e.site ?? null, e.say]);
+/** A site that keeps the clock moving: without it, a fallen site would look like late data. */
+const steady = series([200, 50]);
+const running = (lastDay: number, seen: string[] = []) => ({ ...emptyState(), lastDay: at(lastDay), seen: Object.fromEntries(seen.map((s) => [s, true])) });
+
+describe("one day of the watch", () => {
+  it("the first run says each fall still open once, and nothing about one already over", () => {
+    const series_ = { open: series([30, 100]), over: series([30, 100], [10, 0], [40, 100]), steady };
+    const r = advance(null, series_, at(80));
+    expect(r.firstRun).toBe(true);
+    expect(kinds(r)).toEqual([["standing", "open", true]]);
+    expect(r.events[0]).toMatchObject({ level: "red", pause: true, from: 100 });
+    expect(advance(r.state, series_, at(81)).events).toEqual([]);
+  });
+
+  it("a second run the same day says nothing and changes nothing", () => {
+    const s = { x: series([30, 100]), steady };
+    const one = advance(running(32), s, at(34));
+    expect(kinds(one)).toEqual([["alarm", "x", false], ["raised", "x", true]]);
+    const two = advance(one.state, s, at(34));
+    expect(two.events).toEqual([]);
+    expect(two.state).toEqual(one.state);
+  });
+
+  it("days the job missed are judged on the next run, once", () => {
+    const r = advance(running(20), { x: series([30, 100]), steady }, at(45));
+    expect(kinds(r)).toEqual([["alarm", "x", false], ["raised", "x", true]]);
+    expect(r.events[1].day).toBe(at(34));
+  });
+
+  it("a site that had views and now answers with no rows is not read, never zero, and is said on day three", () => {
+    let state: any = advance(running(39, ["x"]), { x: series([60, 100]), steady }, at(40)).state;
+    const out: any[] = [];
+    for (let d = 41; d <= 45; d++) {
+      const r = advance(state, { x: {}, steady }, at(d));
+      state = r.state;
+      expect(r.notRead).toEqual(["x"]);
+      out.push(...kinds(r));
+    }
+    expect(out).toEqual([["unread", "x", true]]);
+  });
+
+  it("a property that is refused or gone from the list is not read", () => {
+    const state = running(39, ["x", "gone"]);
+    expect(advance(state, { x: null, steady }, at(40)).notRead).toEqual(["gone", "x"]);
+  });
+
+  it("nothing read at all judges nothing and keeps the memory", () => {
+    const state = running(39, ["x"]);
+    const r = advance(state, { x: null }, at(40));
+    expect(r).toMatchObject({ judged: 0, events: [], upTo: null });
+    expect(r.state).toEqual(state);
+  });
+
+  it("late Google data stops the clock instead of reading as a fall", () => {
+    const r = advance(running(30), { x: series([30, 100]), y: series([30, 40]) }, at(40));
+    expect(r).toMatchObject({ late: true, events: [], upTo: at(31) });
+    expect(r.state.lastDay).toBe(at(31));
+  });
+
+  it("many sites red together is said once as the data or Google, not as site falls", () => {
+    const down = series([30, 100]);
+    const s = { a: down, b: down, c: down, steady };
+    const one = advance(running(33), s, at(34));
+    expect(kinds(one)).toEqual([["outage", null, true]]);
+    expect(advance(one.state, s, at(35)).events).toEqual([]);
+  });
+
+  it("hundreds of new pages at once is one quiet warning, not one a day", () => {
+    const s = { x: series([200, 100]) };
+    const pages = { x: { now: 500, before: 100 } };
+    const one = advance(running(40), s, at(41), { pages });
+    expect(kinds(one)).toEqual([["surge", "x", true]]);
+    expect(advance(one.state, s, at(42), { pages }).events).toEqual([]);
+    expect(kinds(advance(one.state, s, at(69), { pages }))).toEqual([["surge", "x", true]]);
+    expect(advance(running(40), s, at(41), { pages: { x: null } }).events).toEqual([]);
+  });
+});
