@@ -25,6 +25,7 @@ import { weekFor, publishingOn, noNewPagesExpected, capOk, checksRan, aiMeasured
 import { mayAutoFix } from "../siteAudit/repoPolicy.mjs";
 import { heldForOwner } from "./ownerApproval.mjs";
 import { leadsMorningLines } from "./site-leads.mjs";
+import { cameBackNote } from "./fix-ledger.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const CHECKLIST_PATH = join(HERE, "checklist.json");
@@ -1636,7 +1637,7 @@ export function runChecks(checklist, ctx) {
  * (`scripts/ops/ahrefs-audit-fix.sh`, prompt section "The Search Readiness fix queue") reads them.
  * A failure on a protected page is flagged `protected` with its rule; it is never bundled.
  */
-export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
+export function fixBriefs(checklist, siteResults, { now = Date.now(), cameBack = {} } = {}) {
   const byId = Object.fromEntries(checklist.items.map((i) => [i.id, i]));
   const briefs = [];
   for (const s of siteResults) {
@@ -1679,6 +1680,8 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
         disposition: !s.site.repo ? "no_repo" : !mayAutoFix(s.site.repo) ? "client_repo" : s.site.sunsetting ? "sunsetting" : heldForOwner(s.site, { approved: s.approved, texts: [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])] }) ? "owner_approval" : s.site.client_approval ? "client_draft" : limit ? "known_limit" : r.named_stop ? "named_stop" : "fix",
         ...(limit ? { known_limit: limit.why } : {}),
         ...(r.named_stop ? { named_stop: r.named_stop } : {}),
+        // A repeat (failed, passed, failed again: fix-ledger.mjs, 23 Dec 2026), marked before the brief is written.
+        ...(cameBack[`${s.site.domain}|${r.id}`] ? { came_back: cameBack[`${s.site.domain}|${r.id}`], came_back_note: cameBackNote(cameBack[`${s.site.domain}|${r.id}`]) } : {}),
         // On every brief of the site, so a repair of some other item never cuts them either.
         ...(s.site.accepted_links?.length ? { accepted_links: s.site.accepted_links } : {}),
       });

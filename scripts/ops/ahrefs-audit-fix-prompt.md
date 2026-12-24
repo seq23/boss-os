@@ -148,6 +148,11 @@ prove it with the repo's own validators, open the PR and get it green. Record ea
 (`j9: 87 coverage pages missing`), so `(project, headline)` stays unique. Missing coverage pages are
 built by the site's own generator (its city or area list), never hand-written one by one.
 
+**A brief with `came_back` set is a repeat (23 Dec 2026).** The item passed after an earlier fix and failed again
+(`came_back_note` says when). Do not just repair the page a second time: find what made it return (a generator or
+template that rewrites the fix, a deploy that reverts it, a config the repair never touched), fix that, and say in
+the PR body what returned it. If you cannot find the cause, say so in the finding and leave the page fix in the PR.
+
 **A brief with `protected` set is a protected page** (the Spry Labs download page). Fix it on its
 own, in a single-page PR that touches nothing else: open its Gumroad buy link before and after and
 confirm both answer, and never fold it into a bulk or cosmetic change.

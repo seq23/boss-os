@@ -102,6 +102,14 @@ describe("sites.json lead sources", () => {
     expect(mine.filter((s: any) => !s.lead_source).map((s: any) => s.domain)).toEqual([]);
   });
 
+  it("KeepMyProof carries no Cloudflare analytics source: her ruling of 6 Nov 2026 is no analytics on that site", () => {
+    const kmp = sitesJson.grid_repos.find((s: any) => s.domain === "keepmyproof.com");
+    expect(kmp).toBeTruthy();
+    expect(kmp.lead_source.kind).toBe("none");
+    expect(JSON.stringify(kmp)).not.toContain("cf_web_analytics");
+    expect(kmp.lead_source.track_with).toContain("no analytics");
+  });
+
   it("the shape check catches each broken source", () => {
     const broken: [string, any][] = [
       ["unknown kind", { kind: "guess", action: "x", code: "x" }],

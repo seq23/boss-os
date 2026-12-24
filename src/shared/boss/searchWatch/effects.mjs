@@ -71,16 +71,17 @@ const staleSitemap = (found, today) => {
 
 /**
  * `run` is what `advance` returned and `prior` what it was given. `deps`:
- * `{ check(site, opened), publish(site, action), card({title, prompt}), resubmit(site, url), save(state), info }`.
+ * `{ check(site, opened), publish(site, action), card({title, prompt}), resubmit(site, url), alarm(body), save(state), info }`.
+ * `alarm` is optional: given, every fall she has been told of has ONE alarm with an owner (see below).
  * `save` gets the memory with what was DONE but not the new day, so a run that dies later says it all
  * again tomorrow without doing any of it twice.
  */
-export async function respond(run, prior, today, { check, publish, card, resubmit, save, info = siteInfo }) {
+export async function respond(run, prior, today, { check, publish, card, resubmit, alarm, save, info = siteInfo }) {
   const state = run.state;
-  for (const key of ["holds", "pending", "cards", "owed", "causes"]) state[key] ??= {};
+  for (const key of ["holds", "pending", "cards", "owed", "causes", "alarms"]) state[key] ??= {};
   const lines = [];
-  const did = { paused: 0, eased: 0, released: 0, cards: 0, sitemaps: 0, failed: 0 };
-  const keep = () => save({ ...(prior ?? emptyState()), holds: state.holds, pending: state.pending, cards: state.cards, owed: state.owed });
+  const did = { paused: 0, eased: 0, released: 0, cards: 0, sitemaps: 0, alarms: 0, failed: 0 };
+  const keep = () => save({ ...(prior ?? emptyState()), holds: state.holds, pending: state.pending, cards: state.cards, owed: state.owed, alarms: state.alarms });
   const fall = (site) => state.sites[site]?.item ?? null;
 
   const ask = async (site, action) => {
@@ -207,12 +208,41 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     if (await open(site, owed.opened, { title: owed.title, prompt: owed.prompt })) if (info(site).tell) lines.push(`${site}: the repair card is now open.`);
   }
 
+  // ONE ALARM A FALL (owner, 23 Dec 2026). Read from the memory, not from today's event, so a fall that was
+  // standing before this existed, or whose post failed, is raised on the next run and never twice: the
+  // memory holds the day each raised alarm's fall was opened. Her own sites only; a client's fall is told in
+  // her email and never raised. The owner and the words are decided on the Worker, not here.
+  if (alarm) {
+    for (const [site, { item: it }] of Object.entries(state.sites)) {
+      if (!it || !info(site).tell || state.alarms[site]?.opened === it.opened) continue;
+      if (!it.told) continue; // a quiet (recorded-only) fall is not alarmed; it is alarmed once she is told
+      const c = state.causes[site]?.opened === it.opened ? state.causes[site] : null;
+      let r;
+      try {
+        r = await alarm({ action: "raise", domain: site, opened: it.opened, from: it.from, to: falls.get(site)?.to ?? null, technical: c?.kind === "technical", cause: c && c.kind !== "unknown" ? c.words : "" });
+      } catch { r = { done: false }; }
+      if (r?.done) { state.alarms[site] = { opened: it.opened }; did.alarms++; } else did.failed++;
+      await keep();
+    }
+  }
+
   // Recovery is read from the memory, not from today's event, so a failed step is tried again.
   const easing = new Map();
   for (const [site, held] of Object.entries(state.holds)) {
     if (!state.sites[site] || run.notRead.includes(site)) continue;
     if (!held.eased && !fall(site)) easing.set(site, await ask(site, "ease"));
     else if (held.eased && daysBetween(held.eased, today) >= EASE_DAYS && fall(site)?.level !== "red") await ask(site, "release");
+  }
+
+  // A fall that ended closes its alarm. A site that was not read keeps its alarm: a failed read is not a recovery.
+  if (alarm) {
+    for (const [site, a] of Object.entries(state.alarms)) {
+      if (!state.sites[site] || run.notRead.includes(site) || fall(site)?.opened === a.opened) continue;
+      let r;
+      try { r = await alarm({ action: "clear", domain: site, opened: a.opened }); } catch { r = { done: false }; }
+      if (r?.done) delete state.alarms[site]; else did.failed++;
+      await keep();
+    }
   }
 
   for (const e of run.events) {

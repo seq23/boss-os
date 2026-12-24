@@ -3,6 +3,7 @@
  * back. The cloud job can read public repos but cannot write them, so it asks here.
  *
  *   POST /publishing  { domain, action: hold | ease | release | undo, date }
+ *   POST /falls       { action: raise | clear, domain, opened, from, to, technical?, cause? } — one alarm a fall
  *
  * The repo comes from the site registry, never from the caller. The only file written is that repo's
  * search-loop.config.json, and only when it names the same site. Nothing else can be changed, and no
@@ -13,6 +14,9 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
 import { ACTIONS, applyHold, CONFIG } from "../../../shared/boss/searchWatch/hold.mjs";
 import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
+import { fallKey, fallOwner, fallText, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
+import { offDesk } from "../../../shared/boss/intake/mail.mjs";
+import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 
 export const searchWatch = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -56,4 +60,48 @@ searchWatch.post("/publishing", async (c) => {
     throw badRequest("domain, action and date are required");
   }
   return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date }));
+});
+
+export interface FallBody { action?: unknown; domain?: unknown; opened?: unknown; from?: unknown; to?: unknown; technical?: unknown; cause?: unknown }
+export type FallResult = { done: boolean; why: string; owner?: string };
+
+/**
+ * One alarm per fall. The caller is not trusted: the domain must be one of her own listed sites (a client's
+ * or friend's is told in her email and never raised here), the owner is decided here from the site registry
+ * and the business map, never from the caller, and an alarm closed by hand or by recovery is never reopened.
+ */
+export async function fallAlarm(env: Env, b: FallBody, now = Date.now(), noelleOff = Boolean(offDesk("Noelle"))): Promise<FallResult> {
+  const domain = b.domain;
+  if (!validDomain(domain) || !validDay(b.opened) || (b.action !== "raise" && b.action !== "clear")) throw new Error("bad");
+  const site = siteInfo(domain as string);
+  if (!site.tell) return { done: false, why: "not a site named here" };
+  const key = fallKey(domain as string, b.opened as string);
+  if (b.action === "clear") {
+    const cleared = await clearAlarm(env, key, RECOVERED, now);
+    return { done: true, why: cleared ? "closed" : "nothing open" };
+  }
+  const from = Number(b.from);
+  const to = b.to == null ? null : Number(b.to); // not known on a retry day: said without it, never as nought
+  if (!Number.isFinite(from) || from < 0 || (to !== null && (!Number.isFinite(to) || to < 0))) throw new Error("bad");
+  const row = await env.DB.prepare(`SELECT status FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ status: string }>();
+  if (row && row.status !== "open") return { done: true, why: "closed" }; // closed by hand or by recovery: never reopened
+  const technical = b.technical === true && site.act && Boolean(site.repo);
+  const owner = fallOwner({ technical, noelleOff });
+  const cause = typeof b.cause === "string" ? b.cause : "";
+  const text = fallText({ domain: domain as string, opened: b.opened as string, from, to, owner, cause });
+  // repair:false: the site-fall repair card (technical) or the owner (growth) is the work; a second repair would be a second owner.
+  const r = await raiseAlarm(env, { key, kind: "output_floor", text, subject_id: domain as string, owner: owner.seat, first_at: Date.parse(`${b.opened}T12:00:00Z`), repair: false }, now);
+  await env.DB.prepare(`UPDATE system_alarms SET owner = ? WHERE alarm_key = ? AND status = 'open'`).bind(owner.seat, key).run();
+  return { done: true, why: r.action, owner: owner.name };
+}
+
+searchWatch.post("/falls", async (c) => {
+  const b = (await c.req.json().catch(() => null)) as FallBody | null;
+  if (!b) throw badRequest("action, domain and opened are required");
+  try {
+    return ok(c, await fallAlarm(c.env, b));
+  } catch (err) {
+    if (err instanceof Error && err.message === "bad") throw badRequest("action (raise|clear), domain, opened (YYYY-MM-DD), from and to are required");
+    throw err;
+  }
 });
