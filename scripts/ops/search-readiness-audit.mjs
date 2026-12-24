@@ -666,7 +666,8 @@ async function main() {
   }
 
   // A slow fall has an owner too (owner, 23 Dec 2026). Never fails the audit; a post not sent goes again next run.
-  if (!only && !DRY) await sendSlips(boss, siteResults, day);
+  // The morning line names who owns each fall's fix (owner, 23 Dec 2026: "an alarm with a named owner").
+  if (!only && !DRY) { const slips = await sendSlips(boss, siteResults, day); for (const g of gold) g.owner ??= slips.owners[g.domain]; }
 
   const fails = siteResults.reduce((n, s) => n + s.results.filter((r) => r.status === "fail").length, 0);
   say(`\nRED LINES (${red.length}):${red.length ? "" : " none"}`);
@@ -702,7 +703,7 @@ async function sendSlips(boss, siteResults, day) {
   writeJson(path, out.memory);
   for (const l of out.lines) say(`  SLIP ALARM ${l}`);
   say(`SLIP ALARMS: ${out.did.raised} raised or kept, ${out.did.closed} closed, ${out.did.failed} not sent`);
-  return out.did;
+  return { ...out.did, owners: out.owners };
 }
 
 /** A Boss OS session cookie, or { ok: false, why }. */

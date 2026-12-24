@@ -43,6 +43,13 @@ describe("week by week", () => {
     expect(p.posts.at(-1)).toMatchObject({ action: "raise", from: 280, to: 140 });
   });
 
+  it("names who owns each raised alarm, and nobody for a refused one", async () => {
+    const raised = await feedSlips({ memory: null, siteResults: [result(verdictAt(147, 10, 5))], day: iso(T0 + 147 * DAY), post: poster().post, info });
+    expect(Object.values(raised.owners)).toEqual(["Noelle"]);
+    const refused = await feedSlips({ memory: null, siteResults: [result(verdictAt(147, 10, 5))], day: iso(T0 + 147 * DAY), post: poster({ done: false, why: "no" }).post, info });
+    expect(refused.owners).toEqual({});
+  });
+
   it("closes once views are back, then forgets, so a later slip is new", async () => {
     const p = poster();
     const memory = { version: 1, sites: { "own.test": { opened: "2026-04-01", from: 280 } } };
@@ -84,7 +91,9 @@ describe("week by week", () => {
 describe("the audit runner", () => {
   const runner = readFileSync("scripts/ops/search-readiness-audit.mjs", "utf8");
   it("sends after a full real run only, and renews Google's sign-in inside the site loop", () => {
-    expect(runner).toContain("if (!only && !DRY) await sendSlips(boss, siteResults, day)");
+    expect(runner).toContain("if (!only && !DRY) { const slips = await sendSlips(boss, siteResults, day); for (const g of gold) g.owner ??= slips.owners[g.domain]; }");
+    // The owners reach the morning lines: sendSlips runs before morningLines is built.
+    expect(runner.indexOf("await sendSlips(boss, siteResults, day)")).toBeLessThan(runner.indexOf("morningLines(checklist, siteResults"));
     const loop = runner.slice(runner.indexOf("for (const site of sites) {"));
     expect(loop.indexOf("await gscToken()")).toBeGreaterThan(0);
     expect(loop.indexOf("await gscToken()")).toBeLessThan(loop.indexOf("await auditSite("));
