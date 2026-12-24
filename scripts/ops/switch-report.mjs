@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WHAT HER MAC CAN SEE, TOLD TO "ON AND OFF" (23 Dec 2026). Hourly, from her Mac, READ ONLY:
+ * WHAT HER MAC CAN SEE, TOLD TO "ON AND OFF" (23 Dec 2026), AND WHAT IT WAS ASKED TO DO (24 Dec 2026). Every 10 minutes:
  *
  *   - which of the Schedule's Mac jobs are loaded (`launchctl list`), which the paused list holds, and which
  *     would come back after a restart (file still in LaunchAgents and not disabled);
@@ -9,7 +9,7 @@
  *     (GET .../workers/scripts and .../scripts/{name}/schedules, https://developers.cloudflare.com/api/resources/workers/subresources/scripts/).
  *     A Worker the account does not list is "not deployed", not a failed read.
  *
- * It starts, stops and changes nothing. What it cannot read it does not report, and says so: the page then shows
+ * It then does only what the page asked, and only through ~/bin/pause-job (applyPlan below). What it cannot read it does not report, and says so: the page then shows
  * "Not checked", never "off".
  *
  *   npm run vault:run -- node scripts/ops/switch-report.mjs [--dry-run]
@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import schedule from "../../src/shared/boss/schedule/manifest.json" with { type: "json" };
 import { bossApi } from "./lib/duty-kit.mjs";
+import { MAC_WHY_PREFIX, NEVER_PAUSE, SELF_LABEL } from "../../src/shared/boss/switches/flip.mjs";
 
 /** The labels `launchctl list` names (third column). */
 export const loadedLabels = (out) => new Set(String(out).split("\n").slice(1).map((l) => l.split("\t")[2]?.trim()).filter(Boolean));
@@ -104,6 +105,34 @@ export async function buildReport({ manifest, launchctlList, launchctlDisabled, 
   return { launchd, cloudflare: cf, error: clip(problems), cloudflare_error: clip(cfProblems) };
 }
 
+/**
+ * What to run on her Mac for the page's wants (24 Dec step 2). PURE: it reads a plan and the Mac's own state and
+ * returns the `pause-job` commands, so a test can fail each case. The one sanctioned door is `~/bin/pause-job`
+ * (it unloads the job, moves its file out of LaunchAgents and writes the paused list; resume undoes that).
+ *   - off: only a label on the Schedule, never a safety job or this job itself, only if it is loaded now, and never
+ *     one a person or another tool already paused (it is already off, and not ours to put back).
+ *   - restore: only a pause that THIS page made (the paused list's why starts with "Boss OS switch").
+ */
+export function applyPlan({ work, paused, loaded, manifestLabels, today = new Date().toISOString().slice(0, 10) }) {
+  const known = new Set(manifestLabels);
+  const never = new Set([...NEVER_PAUSE, SELF_LABEL]);
+  const commands = [];
+  const skipped = [];
+  for (const { label, holders } of work.off ?? []) {
+    if (!known.has(label) || never.has(label)) skipped.push({ label, why: "not ours to switch off" });
+    else if (paused.has(label)) skipped.push({ label, why: "already paused" });
+    else if (!loaded.has(label)) skipped.push({ label, why: "not loaded, already off" });
+    else commands.push({ label, args: [label, "manual", `${MAC_WHY_PREFIX} (${(holders ?? []).join(", ").replace(/[^\w:, -]/g, "") || "owner"}) ${today}`] });
+  }
+  for (const label of work.restore ?? []) {
+    const p = paused.get(label);
+    if (!known.has(label) || never.has(label)) skipped.push({ label, why: "not ours to switch on" });
+    else if (!p || !p.why.startsWith(MAC_WHY_PREFIX)) skipped.push({ label, why: p ? "paused by someone else, left paused" : "not paused" });
+    else commands.push({ label, args: ["--resume", label] });
+  }
+  return { commands, skipped };
+}
+
 async function main() {
   const home = homedir();
   const uid = process.getuid();
@@ -121,7 +150,7 @@ async function main() {
     if (!r.ok || !j?.result) throw new Error(`Cloudflare answered ${r.status}`);
     return j.result;
   };
-  const report = await buildReport({
+  const reads = {
     manifest: schedule,
     launchctlList: () => run(["list"]),
     launchctlDisabled: () => run(["print-disabled", `gui/${uid}`]),
@@ -135,7 +164,34 @@ async function main() {
       if (!Array.isArray(schedules)) throw new Error("Cloudflare sent no timer list");
       return schedules.map((s) => s.cron);
     },
-  });
+  };
+  let report = await buildReport(reads);
+  // Apply what the page asked for, then read again so the page shows the real state at once. If the asks cannot be
+  // fetched, or the Mac cannot be read, nothing is changed.
+  let applied = 0;
+  if (!process.argv.includes("--dry-run") && !report.error) {
+    try {
+      const door = await bossApi();
+      const work = (await door.get("/switches/wants")) ?? {};
+      const plan = applyPlan({
+        work,
+        paused: pausedList(reads.readPaused()),
+        loaded: loadedLabels(reads.launchctlList()),
+        manifestLabels: [...new Set(schedule.rows.flatMap((r) => r.trigger?.launchd ?? []))],
+      });
+      for (const c of plan.commands) {
+        try {
+          execFileSync(join(home, "bin/pause-job"), c.args, { encoding: "utf8", timeout: 60_000 });
+          applied += 1;
+        } catch (err) {
+          console.error(`switch apply failed for ${c.label}: ${String(err.message).slice(0, 160)}`);
+        }
+      }
+      if (applied) report = await buildReport(reads);
+    } catch (err) {
+      console.error(`switch asks not applied: ${String(err.message).slice(0, 160)}`);
+    }
+  }
   const summary = `${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
   if (process.argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
   else await (await bossApi()).post("/switches/report", report);

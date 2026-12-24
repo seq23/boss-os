@@ -17,6 +17,19 @@ export type SwitchItem = {
   reasons: SwitchReason[];
   said_off: boolean;
   when: string;
+  /** What the Off button can do (flip.mjs). Absent on Buffer queues and pin feeds: they have no switch here. */
+  flip?: SwitchFlip;
+};
+export type SwitchFlip = {
+  /** Each switch this page can reach; `off` is what was READ BACK (true off, false on, null not seen). */
+  reach: { key: string; kind: "duty" | "launchd"; off: boolean | null }[];
+  /** Parts of the job this page has no switch for, in words. They are never shown as stopped. */
+  cannot: string[];
+  holders: string[];
+  turning_off: boolean;
+  turning_on: boolean;
+  partly: boolean;
+  confirm: string;
 };
 export type SwitchCount = { on: number; off: number; unknown: number; total: number };
 export type SwitchView = {
@@ -47,5 +60,6 @@ export function viewFor(input: {
   map: any;
   held: (rowId: string) => boolean;
   accounts?: readonly { env: string; label: string; business: string; owner: SwitchOwner }[];
+  wants?: { key: string; holder: string; was_on: number | null; lifted_at: number | null }[];
   now: number;
 }): SwitchView;

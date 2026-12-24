@@ -1,0 +1,179 @@
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { api, apiJson } from "./helpers";
+import schedule from "../../src/shared/boss/schedule/manifest.json";
+import { targetsOf } from "../../src/shared/boss/switches/flip.mjs";
+import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../../src/worker/boss/duties/ownerEdits";
+import { reconcileWants, loadWants, macWork } from "../../src/worker/boss/switches/flip";
+import { switchView } from "../../src/worker/boss/routes/switches";
+import { runStopRead } from "../../src/worker/boss/index";
+
+/**
+ * OFF REALLY STOPS A JOB (24 Dec 2026, On and off step 2). Her words: "i feel like the other session wp xmas
+ * blitz 1 can just do 1-4 and u do the rest". Each case is a way a tap could say "off" for a job that still
+ * runs, or put back a job she had off. Nothing here leaves the machine: the Mac is a posted report.
+ */
+const ROWS = (schedule as { rows: any[] }).rows;
+const KDP = "kdp-publish";
+const DUTY = "duty_kdp_publish";
+const LABEL = "com.seq.kdp-publish";
+const db = () => (env as any).DB as D1Database;
+const setting = (key: string, value: string, at = Date.now()) =>
+  db().prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(key, value, at).run();
+const duty = () => db().prepare(`SELECT suspended, suspended_reason FROM standing_duties WHERE id = ?`).bind(DUTY).first<{ suspended: number; suspended_reason: string | null }>();
+const setDuty = (suspended: number, reason: string | null) => db().prepare(`UPDATE standing_duties SET suspended = ?, suspended_reason = ? WHERE id = ?`).bind(suspended, reason, DUTY).run();
+const macSees = (loaded: boolean) => api("/api/switches/report", { method: "POST", body: { launchd: [{ label: LABEL, loaded }] } });
+const tap = (row: string, what: "off" | "on", body: unknown = { confirm: true }) => apiJson(`/api/switches/${row}/${what}`, { method: "POST", body });
+
+beforeEach(async () => {
+  await db().prepare(`DELETE FROM switch_wants`).run();
+  await db().prepare(`DELETE FROM switch_reads`).run();
+  await db().prepare(`DELETE FROM settings WHERE key IN ('owner_operating_stop','noelle_control','stop_everything_keeps_search')`).run();
+  await setDuty(0, null);
+});
+
+describe("the migration", () => {
+  it("has its table from migration 0434", async () => {
+    expect(await db().prepare(`SELECT migration FROM schema_version WHERE migration = '0434_boss_switch_wants'`).first()).toEqual({ migration: "0434_boss_switch_wants" });
+    await db().prepare(`SELECT key, holder, at, was_on, lifted_at FROM switch_wants LIMIT 1`).all();
+  });
+});
+
+describe("a tap is checked before anything is asked", () => {
+  it("an unknown row is a 404, and Off without the second tap is a 400 that asks for nothing", async () => {
+    expect((await tap("no-such-job", "off")).status).toBe(404);
+    expect((await tap(KDP, "off", {})).status).toBe(400);
+    expect((await apiJson(`/api/switches/${KDP}/off`, { method: "POST" })).status).toBe(400);
+    expect((await tap(KDP, "off", { confirm: "yes" })).status).toBe(400);
+    expect(await loadWants(db())).toEqual([]);
+    expect((await duty())?.suspended).toBe(0);
+  });
+
+  it("a job with no switch here, or one that is not hers, is a 409 and asks for nothing", async () => {
+    const view = await switchView(env as any);
+    const ghOnly = view.items.find((i) => i.owner === "yours" && ROWS.some((r) => r.id === i.id && targetsOf(r).reach.length === 0))!;
+    const theirs = view.items.find((i) => i.owner !== "yours" && ROWS.some((r) => r.id === i.id))!;
+    expect(ghOnly && theirs).toBeTruthy();
+    for (const id of [ghOnly.id, theirs.id]) {
+      expect((await tap(id, "off")).status, id).toBe(409);
+      expect((await tap(id, "on")).status, id).toBe(409);
+    }
+    expect(await loadWants(db())).toEqual([]);
+  });
+
+  it("a forged holder, key or label in the body is ignored: the holder is always her tap and the keys the Schedule's", async () => {
+    const r = await tap(KDP, "off", { confirm: true, holder: "stop:everything", key: "duty:duty_other", keys: ["launchd:com.seq.post-land-check"], label: "com.seq.other", was_on: 0 });
+    expect(r.status).toBe(200);
+    const wants = await loadWants(db());
+    expect(new Set(wants.map((w) => w.holder))).toEqual(new Set(["owner"]));
+    expect(wants.map((w) => w.key).sort()).toEqual([`duty:${DUTY}`, `launchd:${LABEL}`]);
+  });
+});
+
+describe("Off asks, the read back says", () => {
+  it("pauses the duty at once but shows Turning off, never off, until the Mac read agrees", async () => {
+    await macSees(true);
+    const off = await tap(KDP, "off");
+    expect(off.status).toBe(200);
+    expect((await duty())?.suspended).toBe(1);
+    expect(off.body.data.flip.turning_off).toBe(true);
+    const item = (await switchView(env as any)).items.find((i) => i.id === KDP)!;
+    expect(item.state).not.toBe("off");
+    expect(await macWork(env as any)).toEqual({ off: [{ label: LABEL, holders: ["owner"] }], restore: [] });
+    await macSees(false);
+    const after = (await switchView(env as any)).items.find((i) => i.id === KDP)!;
+    expect(after.state).toBe("off");
+    expect((after as any).flip.turning_off).toBe(false);
+  });
+
+  it("On puts back only what was on: the duty at once, the Mac label when its read shows it loaded again", async () => {
+    await macSees(true);
+    await tap(KDP, "off");
+    await macSees(false);
+    const on = await tap(KDP, "on");
+    expect(on.status).toBe(200);
+    expect((await duty())?.suspended).toBe(0);
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+    // Until the Mac reads it loaded and not paused, the ask to put it back stays.
+    await reconcileWants(env as any);
+    expect((await loadWants(db())).map((w) => w.key)).toEqual([`launchd:${LABEL}`]);
+    await macSees(true);
+    await reconcileWants(env as any);
+    expect(await loadWants(db())).toEqual([]);
+  });
+
+  it("a job that was already off before the tap is never switched on by Undo", async () => {
+    await setDuty(1, SIMONE_DUTY_PAUSE_REASON);
+    await macSees(false);
+    await tap(KDP, "off");
+    await tap(KDP, "on");
+    expect(await duty()).toEqual({ suspended: 1, suspended_reason: SIMONE_DUTY_PAUSE_REASON });
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [] });
+    expect(await loadWants(db())).toEqual([]);
+  });
+
+  it("a duty she paused by hand is not resumed by a lift unless this page paused it", async () => {
+    await macSees(true);
+    await tap(KDP, "off");
+    await setDuty(1, "Paused by someone else");
+    await tap(KDP, "on");
+    expect(await duty()).toEqual({ suspended: 1, suspended_reason: "Paused by someone else" });
+  });
+
+  it("a missing Mac read at tap time is not guessed as on: nothing is put back for it", async () => {
+    await tap(KDP, "off");
+    await tap(KDP, "on");
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [] });
+  });
+});
+
+describe("a stop and her own tap share one hold", () => {
+  it("Stop everything holds the duty; her Off then On leaves it held; lifting the stop puts it back", async () => {
+    await macSees(true);
+    await setting("owner_operating_stop", "stopped");
+    await reconcileWants(env as any);
+    expect((await duty())?.suspended).toBe(1);
+    expect((await loadWants(db())).some((w) => w.holder === "stop:everything" && w.key === `duty:${DUTY}`)).toBe(true);
+
+    await tap(KDP, "off");
+    const on = await tap(KDP, "on");
+    expect(on.body.data.still_held_by).toEqual(["Stop everything"]);
+    expect((await duty())?.suspended).toBe(1);
+
+    await setting("owner_operating_stop", "running");
+    await reconcileWants(env as any);
+    expect((await duty())?.suspended).toBe(0);
+    expect(OWNER_DUTY_PAUSE_REASON).toBeTruthy();
+  });
+
+  it("the cron's read-back wrapper reconciles first, so a lifted hold is put back without a tap", async () => {
+    await db().prepare(`INSERT INTO switch_wants (key, holder, at, was_on, lifted_at) VALUES (?,?,?,?,?)`).bind(`duty:${DUTY}`, "owner", Date.now() - 5000, 1, Date.now() - 1000).run();
+    await setDuty(1, OWNER_DUTY_PAUSE_REASON);
+    await runStopRead(env as any);
+    expect((await duty())?.suspended).toBe(0);
+    expect(await loadWants(db())).toEqual([]);
+  });
+
+  it("a reconcile that fails is logged and never stops the read back", async () => {
+    await db().prepare(`ALTER TABLE switch_wants RENAME TO switch_wants_away`).run();
+    try {
+      await expect(runStopRead(env as any)).resolves.toEqual({ ran: false, failed: [] });
+    } finally {
+      await db().prepare(`ALTER TABLE switch_wants_away RENAME TO switch_wants`).run();
+    }
+  });
+});
+
+describe("the words before a stop", () => {
+  it("name what stays on first, and Search stays on unless her setting says no", async () => {
+    const yes = await apiJson("/api/stop-state/confirm");
+    expect(yes.status).toBe(200);
+    expect(yes.body.data.keeps_search).toBe(true);
+    expect(yes.body.data.everything.startsWith("Stays on:")).toBe(true);
+    expect(yes.body.data.everything).toMatch(/Search jobs/);
+    await setting("stop_everything_keeps_search", "no");
+    const no = await apiJson("/api/stop-state/confirm");
+    expect(no.body.data.keeps_search).toBe(false);
+    expect(no.body.data.everything).not.toMatch(/Search jobs/);
+  });
+});

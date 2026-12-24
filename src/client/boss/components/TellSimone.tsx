@@ -17,6 +17,7 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   const [changingStop, setChangingStop] = useState(false);
   // "Stop everything" pauses all of Boss OS, so it takes a second tap (#582 review finding 7).
   const [confirmingStop, setConfirmingStop] = useState(false);
+  const [stopWords, setStopWords] = useState<string | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -59,6 +60,16 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
     });
     return () => { active = false; };
   }, [page]);
+
+  // The words before a stop come from the same table that does the stopping: what stays on first, then what is switched off.
+  // If they cannot be read, the sentence says so and promises nothing.
+  function openStopConfirm() {
+    setStopWords(null);
+    setConfirmingStop(true);
+    api.stopConfirm()
+      .then((r) => setStopWords(r.everything))
+      .catch(() => setStopWords("Could not read what stays on. Some jobs may keep running; the On and off page shows which."));
+  }
 
   async function changeStop(next: boolean) {
     setChangingStop(true);
@@ -123,13 +134,13 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
         <div className="btn-row tell-simone-btns">
           {stopped || !confirmingStop ? (
             <button type="button" className="btn" disabled={changingStop}
-              onClick={() => (stopped ? void changeStop(false) : setConfirmingStop(true))}>
+              onClick={() => (stopped ? void changeStop(false) : openStopConfirm())}>
               {stopped ? "Resume Boss OS operations" : "Stop everything"}
             </button>
           ) : (
             <>
-              <span role="status">This pauses every agent and job in Boss OS, your morning email included, until you resume.</span>
-              <button type="button" className="btn" data-testid="confirm-stop" disabled={changingStop} onClick={() => void changeStop(true)}>
+              <span role="status" data-testid="stop-confirm-words">{stopWords ?? "Reading what stays on…"}</span>
+              <button type="button" className="btn" data-testid="confirm-stop" disabled={changingStop || stopWords === null} onClick={() => void changeStop(true)}>
                 Yes, stop everything
               </button>
               <button type="button" className="btn" disabled={changingStop} onClick={() => setConfirmingStop(false)}>Cancel</button>

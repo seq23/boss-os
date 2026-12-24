@@ -22,6 +22,7 @@ export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions"]
 const SNAPSHOT_TABLES = [
   // On and off (migration 0432): the last read of where each job runs. A cache the next read rebuilds.
   "switch_reads",
+  "switch_wants",
   // Camille's contracts and grants digest (migration 0413): bidder profiles, notices, bid cards, the outbox,
   // run and feed-call records. Losing them to a rebuild would resend or forget a lane's answers.
   "gov_entities", "gov_items", "gov_cards", "gov_outbox", "gov_runs", "gov_feed_calls",

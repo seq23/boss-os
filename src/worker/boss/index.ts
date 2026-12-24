@@ -552,6 +552,14 @@ export async function runSwitchRead(env: Env, now = Date.now()) {
 
 /** The read back after a stop. It reads even while everything is stopped, and only reads (switches/stopRead.ts). */
 export async function runStopRead(env: Env, now = Date.now()) {
+  // First make the wants match what she asked and the duties match the wants (switches/flip.ts). Its failure is
+  // logged and never stops the read back: the page keeps saying "on" until a read says otherwise.
+  try {
+    const { reconcileWants } = await import("./switches/flip");
+    await reconcileWants(env, now);
+  } catch (err) {
+    console.error(`switch_wants_reconcile_failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
   const { runStopRead: read } = await import("./switches/stopRead");
   return read(env, now);
 }

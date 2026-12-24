@@ -17,3 +17,10 @@ export function buildReport(reads: {
   error: string | null;
   cloudflare_error: string | null;
 }>;
+export function applyPlan(input: {
+  work: { off?: { label: string; holders?: string[] }[]; restore?: string[] };
+  paused: Map<string, { until: string; why: string }>;
+  loaded: Set<string>;
+  manifestLabels: string[];
+  today?: string;
+}): { commands: { label: string; args: string[] }[]; skipped: { label: string; why: string }[] };

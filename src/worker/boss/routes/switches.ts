@@ -3,14 +3,18 @@
  *
  *   GET  /          every job with its state as last read where it runs (shared/boss/switches/model.mjs)
  *   POST /report    her Mac says which of its jobs are loaded and which Cloudflare timers exist
- *                   (scripts/ops/switch-report.mjs, hourly)
+ *                   (scripts/ops/switch-report.mjs)
+ *   POST /:row/off  her tap: hold this job off (a WANT; the real off is switches/flip.ts, shown only once read back)
+ *   POST /:row/on   her tap: let go of her own hold; it comes back only if it was on, and only when no stop holds it
+ *   GET  /wants     what her Mac should pause and put back (scripts/ops/switch-report.mjs)
  *
- * Nothing here switches anything. A report is believed only for jobs the Schedule already lists, its time is
- * this Worker's clock (never the sender's), and an empty report is refused: a list nobody read is not "off".
+ * A report is believed only for jobs the Schedule already lists, its time is this Worker's clock (never the
+ * sender's), and an empty report is refused: a list nobody read is not "off". A tap names a Schedule row and
+ * never a holder or a key: the holder is always "owner" and the keys come from the Schedule.
  */
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
-import { badRequest, ok } from "../lib/http";
+import { badRequest, conflict, notFound, ok } from "../lib/http";
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import repos from "../../../shared/boss/maps/repos.json";
 import { BUSINESS_MAP } from "../../../shared/boss/businessMap.mjs";
@@ -18,6 +22,8 @@ import { heldRowIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { categoriesFromMap } from "../../../shared/boss/repos/categories.mjs";
 import { viewFor, type SwitchRead } from "../../../shared/boss/switches/model.mjs";
 import { BUFFER_ACCOUNTS, switchStore } from "../switches/read";
+import { HOLDERS, targetsOf } from "../../../shared/boss/switches/flip.mjs";
+import { addWant, liftWant, loadWants, macWork, reconcileWants } from "../switches/flip";
 
 export const switchRoutes = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -41,7 +47,7 @@ export async function switchView(env: Env, now = Date.now()) {
   if (cats.problem !== undefined) throw new Error(`The Repos map could not be read: ${cats.problem}`);
   // The same hold the Worker's clock honours (cron/dispatch.ts). A `paused` sentence alone stops nothing.
   const held = heldRowIds(schedule, BUSINESS_MAP);
-  return viewFor({ manifest: schedule as { rows: any[] }, reads, duties, friends: new Set(cats.friends), map: BUSINESS_MAP, held: (id) => held.has(id), accounts: BUFFER_ACCOUNTS, now });
+  return viewFor({ manifest: schedule as { rows: any[] }, reads, duties, friends: new Set(cats.friends), map: BUSINESS_MAP, held: (id) => held.has(id), accounts: BUFFER_ACCOUNTS, wants: await loadWants(env.DB), now });
 }
 
 switchRoutes.get("/", async (c) => ok(c, await switchView(c.env)));
@@ -78,3 +84,35 @@ switchRoutes.post("/report", async (c) => {
   if (cloudflareError || writes.some((w) => w.key.startsWith("cf:"))) await s.report("cloudflare", cloudflareError);
   return ok(c, { written: writes.length });
 });
+
+/** What her Mac should pause and put back. It acts only on labels the Schedule names (flip.ts). */
+switchRoutes.get("/wants", async (c) => ok(c, await macWork(c.env)));
+
+/**
+ * A tap. The row must be on the Schedule and hers; the keys are the Schedule's own, never the caller's.
+ * `confirm: true` is the second tap that names what stays on (the page shows `flip.confirm` first).
+ */
+async function tapped(c: any, on: boolean) {
+  const row = ROWS.find((r) => r.id === c.req.param("rowId"));
+  if (!row) throw notFound("That job is not on the Schedule.");
+  const body = await c.req.json().catch(() => null);
+  if (!on && body?.confirm !== true) throw badRequest("Off needs the second tap.", "Read what stays on, then confirm.");
+  const view = await switchView(c.env);
+  const item = view.items.find((i) => i.id === row.id);
+  if (!item || item.owner !== "yours") throw conflict("This job is not yours to switch from here.", "West Peek and friends' jobs have their own owners.");
+  const { reach, cannot } = targetsOf(row);
+  if (!reach.length) throw conflict("Nothing on this page can switch it off.", cannot.join(" "));
+  const now = Date.now();
+  const before = await loadWants(c.env.DB);
+  for (const t of reach) {
+    if (on) await liftWant(c.env, t.key, "owner", now);
+    else await addWant(c.env, t.key, "owner", now, before);
+  }
+  await reconcileWants(c.env, now);
+  const after = await switchView(c.env, now);
+  const flip = after.items.find((i) => i.id === row.id)?.flip;
+  const others = [...new Set((await loadWants(c.env.DB)).filter((w) => reach.some((t) => t.key === w.key) && w.holder !== "owner" && w.lifted_at == null).map((w) => HOLDERS[w.holder] ?? w.holder))];
+  return ok(c, { flip, still_held_by: others, cannot });
+}
+switchRoutes.post("/:rowId/off", (c) => tapped(c, false));
+switchRoutes.post("/:rowId/on", (c) => tapped(c, true));
