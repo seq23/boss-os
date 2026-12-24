@@ -21,6 +21,10 @@ const DOMAIN = /^[a-z0-9][a-z0-9.-]{0,80}$/;
 export const validDomain = (d) => typeof d === "string" && DOMAIN.test(d);
 export const validDay = (d) => typeof d === "string" && DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`));
 export const fallKey = (domain, opened) => `${FALL_PREFIX}${domain}:${opened}`;
+/** A slow fall the weekly audit saw. Its own key, so the watch's sharper fall can take the row over. */
+export const slipKey = (domain, opened) => `${FALL_PREFIX}${domain}:slow-${opened}`;
+/** After an alarm closes, the audit's four-week window still holds that fall for this long (28 days and Google's 3-day lag). */
+export const SLIP_QUIET_DAYS = 31;
 
 /**
  * Who works it. A technical fault with a repo the watch may act on is Danielle's (its repair card is the
@@ -31,9 +35,15 @@ export function fallOwner({ technical, noelleOff }) {
   return noelleOff ? { ...HOLDER, held: true } : { ...GROWTH_OWNER, held: false };
 }
 
+const whose = (owner) => (owner.held ? "Noelle's, held by Simone while Noelle is off." : `${owner.name}'s.`);
+const likely = (cause) => (cause ? `Likely cause: ${String(cause).slice(0, 160).replace(/[.\s]+$/, "")}.` : "Cause not known yet.");
+
+/** A slow fall's sentence: four-week totals, as the weekly audit counts them. */
+export function slipText({ domain, opened, from, to, owner, cause }) {
+  return `${whose(owner)} ${domain}: Google showed it ${views(to)} times in the last four weeks, down from ${views(from)} before the slip (first seen ${shortDay(opened)}). ${likely(cause)} Stays open until the views are back or the cause is written.`;
+}
+
 /** The one sentence Kendra and the owner read. `cause` is our own cause check's words, or empty. */
 export function fallText({ domain, opened, from, to, owner, cause }) {
-  const why = cause ? `Likely cause: ${String(cause).slice(0, 160).replace(/[.\s]+$/, "")}.` : "Cause not known yet.";
-  const who = owner.held ? `Noelle's, held by Simone while Noelle is off.` : `${owner.name}'s.`;
-  return `${who} ${domain}: Google views fell from ${views(from)} a day${to == null ? "" : ` to ${views(to)}`} (fall seen ${shortDay(opened)}). ${why} Stays open until the views are back or the cause is written.`;
+  return `${whose(owner)} ${domain}: Google views fell from ${views(from)} a day${to == null ? "" : ` to ${views(to)}`} (fall seen ${shortDay(opened)}). ${likely(cause)} Stays open until the views are back or the cause is written.`;
 }

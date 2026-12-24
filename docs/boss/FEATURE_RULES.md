@@ -498,11 +498,17 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   A client's or friend's fall is told in her email and never raised. A Search Console read that failed is not a fall.
 - **A site's visits not counted by ruling.** KeepMyProof carries no analytics source in `sites.json` (her ruling of
   6 Nov 2026: no analytics there), so the leads line says "not tracked yet" and never reads a Cloudflare beacon.
-- **Not caught here**: a slow fall under the red and half-fall floors (Porch & Party's 123 against 203 over four weeks)
-  is not a watch fall; the weekly audit's "slipping" line is its only signal until she reviews the thresholds (20 Feb 2027).
+- **A slow fall feeds the same one alarm** (24 Dec 2026). One under the watch's floors is seen by the Monday audit: views a
+  quarter or more down two audits running, gold or red. The audit posts it to the same route with `source: "slip"`
+  (`searchReadiness/slip-alarm.mjs`; memory in `slip-alarms.json`; sent again with `sites:audit -- --slips`). **A site has
+  one alarm**: a slip joins the one already open; one closed in the last 31 days keeps it quiet, because the audit's
+  four weeks still hold that fall; a sharp fall seen later takes the slip's row over. Noelle's, or Simone's while Noelle
+  is off. It closes when four-week views are back within a quarter of what they were before the slip, never because both
+  windows are now low. A site not read is neither raised nor closed, and a client's or friend's is never raised. In
+  `sites.json` Porch & Party is a client, so its fall is an email line only.
 
 Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
-`searchWatchEffects`, `searchWatchAlarm`, `tests/boss/searchWatchFalls.test.ts`.
+`searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `tests/boss/searchWatchFalls.test.ts`.
 
 ## Brains: one document per business, read first
 
