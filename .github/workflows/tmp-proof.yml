@@ -1,0 +1,28 @@
+# Throwaway mutation proof (never merged): the charter test must go red without migration 0435.
+name: tmp proof
+on:
+  push:
+    branches: [tmp/finish-check-rules-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: green with migration 0435
+        run: npx vitest run -c vitest.boss.config.ts tests/boss/noelleRun.test.ts -t "her charter says"
+      - name: red without migration 0435
+        run: |
+          mv migrations/0435_boss_noelle_page_limit_is_a_default.sql "$RUNNER_TEMP/"
+          if npx vitest run -c vitest.boss.config.ts tests/boss/noelleRun.test.ts -t "her charter says" > out.log 2>&1; then
+            echo "PROOF FAILED: the test stayed green without the migration"; exit 1
+          fi
+          grep -E "search page limit|Tests +[0-9]" out.log | head -5
+          grep -q "search page limit" out.log
+          echo "RED AS EXPECTED"
