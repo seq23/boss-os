@@ -76,7 +76,9 @@ test("Simone replies in both message boxes at 390 px", async ({ page }, info) =>
   // One tap only asks: nothing pauses until "Yes, stop everything" (#582 review finding 7).
   const stopButton = box.getByRole("button", { name: "Stop everything", exact: true });
   await stopButton.click();
-  await expect(box.getByText(/This pauses every agent and job in Boss OS/)).toBeVisible();
+  // The words name what stays on first (Search, by default), then what is switched off; they come from the Worker, not from this page.
+  await expect(box.getByTestId("stop-confirm-words")).toContainText(/^Stays on:/);
+  await expect(box.getByTestId("confirm-stop")).toBeEnabled();
   await expect(box.getByText("Boss OS operations are paused.")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
   await capture("simone-stop-confirm-390.png");
