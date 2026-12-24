@@ -1245,56 +1245,56 @@
    ]
   },
   {
-    "id": "either-partner-approves",
-    "checkpoint": "always",
-    "short": "West Peek (17 Dec 2026): the fund deck needs BOTH her and Scooter; anything going out for West Peek needs her OR Scooter's approval. Either partner approves anything sent to os@joinwestpeek.com; brand emails keep their structure (her first, priced ones then both). Boss OS is looser (auto-send-after-gates); its LP/brokerage emails still need her yes.",
-    "rule": "West Peek (her words 17 Dec 2026: \"westpeek fund deck (both have to approve) ; anything going out for west peek —needs either mine or scooter's approval (new rule. boss os i dont care as much, but for west peek os scooter wants me or him to look at anything going out)\"): the West Peek fund deck needs BOTH partners to approve, and its PDF is made only when both have; anything going out for West Peek needs the approval of her OR Scooter before it goes, because Scooter wants one of them to look at anything going out. One yes from either partner is enough, whoever asked: for plans, previews, going live, blocked cards and anything sent to os@joinwestpeek.com; Scooter never waits for her approval on these (this replaced \"only the partner who asked can approve\", 13 Dec 2026). Brand emails keep the structure she kept on 13 Dec 2026: she approves every draft first and any with prices then go to both. Boss OS is looser: its own posts and outreach follow auto-send-after-gates, and its emails to prospective LPs and brokerage people still wait for her yes. Today's code: partnerOwnership.ts lets either partner approve an os@ card; West Peek OS's TLC hands-off mode (off until she switches it on) would let sponsor emails and replies go on a policy's decision without either partner, which this rule does not allow; that clash is open.",
-    "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026); u dont have to change the brand emails structure ---the way we had it is fine (13 Dec 2026)",
-    "history": [
-     "17 Dec 2026: new rule from her: anything going out for West Peek needs her or Scooter's approval; the fund deck still needs both; Boss OS is looser."
-    ],
-    "enforce": [
-      {
-        "by": "code",
-        "where": "~/GitHub/west-peek-os/src/shared/work/partnerOwnership.ts",
-        "marker": "EITHER-PARTNER-APPROVES"
-      },
-      {
-        "by": "model"
-      }
-    ],
-    "tests": [
-      {
-        "where": "~/GitHub/west-peek-os/tests/partnerHandOff.test.ts",
-        "marker": "either partner approves, by address or id; nobody else does, and a typed name is nobody"
-      }
-    ]
+   "id": "either-partner-approves",
+   "checkpoint": "always",
+   "short": "West Peek (17 Dec 2026): the fund deck needs BOTH her and Scooter; anything going out for West Peek needs her OR Scooter's approval. Either partner approves anything sent to os@joinwestpeek.com; brand emails keep their structure (her first, priced ones then both). Boss OS is looser (auto-send-after-gates); its LP/brokerage emails still need her yes.",
+   "rule": "West Peek (her words 17 Dec 2026: \"westpeek fund deck (both have to approve) ; anything going out for west peek —needs either mine or scooter's approval (new rule. boss os i dont care as much, but for west peek os scooter wants me or him to look at anything going out)\"): the West Peek fund deck needs BOTH partners to approve, and its PDF is made only when both have; anything going out for West Peek needs the approval of her OR Scooter before it goes, because Scooter wants one of them to look at anything going out. One yes from either partner is enough, whoever asked: for plans, previews, going live, blocked cards and anything sent to os@joinwestpeek.com; Scooter never waits for her approval on these (this replaced \"only the partner who asked can approve\", 13 Dec 2026). Brand emails keep the structure she kept on 13 Dec 2026: she approves every draft first and any with prices then go to both. Boss OS is looser: its own posts and outreach follow auto-send-after-gates, and its emails to prospective LPs and brokerage people still wait for her yes. Today's code: partnerOwnership.ts lets either partner approve an os@ card; West Peek OS's TLC hands-off mode (off until she switches it on) would let sponsor emails and replies go on a policy's decision without either partner, which this rule does not allow; that clash is open.",
+   "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026); u dont have to change the brand emails structure ---the way we had it is fine (13 Dec 2026)",
+   "history": [
+    "17 Dec 2026: new rule from her: anything going out for West Peek needs her or Scooter's approval; the fund deck still needs both; Boss OS is looser."
+   ],
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/src/shared/work/partnerOwnership.ts",
+     "marker": "EITHER-PARTNER-APPROVES"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "tests": [
+    {
+     "where": "~/GitHub/west-peek-os/tests/partnerHandOff.test.ts",
+     "marker": "either partner approves, by address or id; nobody else does, and a typed name is nobody"
+    }
+   ]
   },
   {
-    "id": "external-email-approval-preview",
-    "checkpoint": "always",
-    "short": "An approval email that would send externally: subject starts [ACTION: WILL SEND EXTERNAL EMAIL] and it shows exact From, To, Cc, Subject and the full verbatim body.",
-    "rule": "Every approval email sent to her or Scooter that would send an external email MUST start its subject line with [ACTION: WILL SEND EXTERNAL EMAIL] and include the exact From, To, Cc, Subject and complete word-for-word verbatim email body to be sent (never a summary or code-only blurb).",
-    "words": "also incl in your plan needs to be some sort of rule or way of doing this that every email that goes external needs to have a warning in the subject line to me for aprpoval and the actual word for wrod text u intend to send (14 Dec 2026)",
-    "enforce": [
-      {
-        "by": "model"
-      }
-    ]
+   "id": "external-email-approval-preview",
+   "checkpoint": "always",
+   "short": "An approval email that would send externally: subject starts [ACTION: WILL SEND EXTERNAL EMAIL] and it shows exact From, To, Cc, Subject and the full verbatim body.",
+   "rule": "Every approval email sent to her or Scooter that would send an external email MUST start its subject line with [ACTION: WILL SEND EXTERNAL EMAIL] and include the exact From, To, Cc, Subject and complete word-for-word verbatim email body to be sent (never a summary or code-only blurb).",
+   "words": "also incl in your plan needs to be some sort of rule or way of doing this that every email that goes external needs to have a warning in the subject line to me for aprpoval and the actual word for wrod text u intend to send (14 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
   },
   {
-    "id": "partner-action-marked",
-    "checkpoint": "reply",
-    "short": "A partner email where he has something to do: subject starts ACTION REQUIRED:, and the body marks (A) NOT LIVE UNTIL YOU REPLY and (B) YOUR TO-DO.",
-    "rule": "Every email to a partner (Scooter or her) that leaves him something to do starts its subject with ACTION REQUIRED: and, in the body, puts each item under a clearly marked heading: NOT LIVE UNTIL YOU REPLY (built but held until he gives information) or YOUR TO-DO (work only he can do, such as a setting in his own account). An email with nothing for him carries neither.",
-    "words": "the subject shouoldhave 'ACTION REQUIRED:' WHEN THERE ARE THINGS FOR HIM TO DO ... AND IN THE BODY OF THE EMAIL U SHOULD CLEARLY DENOTE WHEN THERE ARE THINGS A) NOT LIVE YET UNTIL HE GIVES MORE INFO AND B) HE HAS WORK TO DO (14 Dec 2026)",
-    "enforce": [
-      {
-        "by": "code",
-        "where": "~/GitHub/west-peek-os/src/shared/email/partnerAction.ts",
-        "marker": "ACTION_REQUIRED"
-      }
-    ]
+   "id": "partner-action-marked",
+   "checkpoint": "reply",
+   "short": "A partner email where he has something to do: subject starts ACTION REQUIRED:, and the body marks (A) NOT LIVE UNTIL YOU REPLY and (B) YOUR TO-DO.",
+   "rule": "Every email to a partner (Scooter or her) that leaves him something to do starts its subject with ACTION REQUIRED: and, in the body, puts each item under a clearly marked heading: NOT LIVE UNTIL YOU REPLY (built but held until he gives information) or YOUR TO-DO (work only he can do, such as a setting in his own account). An email with nothing for him carries neither.",
+   "words": "the subject shouoldhave 'ACTION REQUIRED:' WHEN THERE ARE THINGS FOR HIM TO DO ... AND IN THE BODY OF THE EMAIL U SHOULD CLEARLY DENOTE WHEN THERE ARE THINGS A) NOT LIVE YET UNTIL HE GIVES MORE INFO AND B) HE HAS WORK TO DO (14 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/src/shared/email/partnerAction.ts",
+     "marker": "ACTION_REQUIRED"
+    }
+   ]
   },
   {
    "id": "never-past-captcha",
@@ -1752,7 +1752,9 @@
      "by": "model"
     }
    ],
-   "history": ["11 Dec 2026: her ruling on the SPRY AI Blueprint design rounds."]
+   "history": [
+    "11 Dec 2026: her ruling on the SPRY AI Blueprint design rounds."
+   ]
   },
   {
    "id": "intent-not-keywords",
@@ -1790,6 +1792,20 @@
    "history": [
     "13 Dec 2026: frozen weekly cadence after Antigravity (60% in 21h) and Codex (100% in 38.5h) quota audits.",
     "17 Dec 2026: the code links gained a where and a marker so rules:check reads them; the Ahrefs, lessons-adopt and Carbon parts are judged."
+   ]
+  },
+  {
+   "id": "sweep-assembly-line",
+   "checkpoint": "always",
+   "short": "The nightly sweep fixes what it finds on an assembly line until morning: every open repair note is worked, several at once, until the queue is empty or 06:30 Central; partner repairs start the minute they are found, any hour; it stops only when plan usage runs out (never the paid API) and never merges. A queue that grows two nights running, or a live failure older than 24 h, leads the morning email in red (her words 24 Dec 2026: \"THE SWEEP SHOULD FIX THINGS IN AN ASSEMBLY LINE UNTIL MORNING THEN\").",
+   "rule": "The nightly sweep (post-land-check, then night-repair) does not stop at finding: it fixes. night-repair has no per-night attempt cap: it keeps starting workers, several in parallel, each note in its own worktree, until the queue is empty or morning (06:30 Central), settling finished PRs while new ones run. Partner-tail repairs are worked at once, at any hour, in parallel. It stops on the worker lane's usage limit (NAMED STOP 75), never on a count, and never uses the paid API. It never merges: green PRs wait for the hand read. When open repair notes grow two nights running or a live failure is older than 24 hours, the morning email and the what's-broken list lead with a red 🔴 STUCK — NEEDS YOU line. This replaces night-repair's three-attempts-a-night cap; the 21 Dec usage concern is kept by the usage-limit stop.",
+   "words": "THE SWEEP SHOULD FIX THINGS IN AN ASSEMBLY LINE UNTIL MORNING THEN; nothing should get choked; we should be able to work on wahtever and however many and they move thru like an assembly line (24 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/seq-bin/night-repair",
+     "marker": "assembly line"
+    }
    ]
   }
  ],
