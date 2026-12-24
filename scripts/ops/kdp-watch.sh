@@ -3,9 +3,9 @@
 #
 # RETIRED FROM THE SCHEDULE, 14 September 2026. `duty_kdp_publication` chased case #51496198 until
 # the books were Live; six of seven went Live on the 12th and she closed the commitment by email on
-# the 14th. Migration 0244 retires the duty and the installer removes `com.seq.kdp-watch`. The
-# script stays for a hand run (`npm run kdp:check`) and it asks the register FIRST — see below —
-# so it can never again chase a case that is closed. The standing surface duty (`kdp-surface.sh`)
+# the 14th. Migration 0244 retires the duty and the installer removes `com.seq.kdp-watch`. Since
+# 23 December 2026 a hand run (`npm run kdp:check`) stops too, at NAMED STOP [RETIRED], exit 12 —
+# see below. The file is kept as history. The standing surface duty (`kdp-surface.sh`)
 # is what reads Amazon's mail from here on.
 #
 # THE CANONICAL COPY IS THIS FILE, IN THE REPO. `~/bin/kdp-watch.sh` is a symlink to it, installed
@@ -51,6 +51,15 @@ case $LOCK_RC in
   1) say "NAMED STOP [ALREADY_RUNNING] another run holds $LOCK"; exit 0 ;;
   *) say "NAMED STOP [LOCK_FAILED] cannot lock $LOCK"; exit 3 ;;
 esac
+
+# RETIRED, 23 December 2026: switched off, kept whole. Nothing below runs: no register read, no mail
+# read, no Claude, no email. To bring it back, empty RETIRED and give kdp-watch-permissions.json a way
+# to answer the case that cannot write to just anyone (its send tool is denied since the same day).
+RETIRED="retired 23 Dec 2026: case #51496198 closed on 14 Sep 2026; kdp-surface.sh reads Amazon's mail now"
+if [ -n "$RETIRED" ]; then
+  say "NAMED STOP [RETIRED] $RETIRED. Nothing was read, filed or sent."
+  exit 12
+fi
 
 # ─── A RUN THAT CANNOT RUN MUST STILL REACH HER SCREEN ───────────────────────
 #

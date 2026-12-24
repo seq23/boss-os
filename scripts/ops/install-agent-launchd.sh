@@ -994,8 +994,8 @@ echo "Installed $SRR_LABEL — resumes an unfinished Search Readiness run within
 # (Mon/Wed/Fri 09:23); it now makes sure that job is gone, because on 14 September it fired for a
 # duty production no longer had and emailed her about a case that had closed two days earlier.
 #
-# The script and prompt stay in the repo as history and can still be run by hand (`npm run
-# kdp:check`); they read `chase.open` from Boss OS first and stop when there is nothing to chase.
+# The script, prompt and permissions file stay in the repo as history. Since 23 December 2026 a hand
+# run (`npm run kdp:check`) stops at NAMED STOP [RETIRED]: it reads no mail and sends nothing.
 # The standing surface duty below is what she asked for going forward.
 KDP_LABEL="com.seq.kdp-watch"
 KDP_PLIST="$HOME/Library/LaunchAgents/$KDP_LABEL.plist"

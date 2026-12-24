@@ -173,7 +173,9 @@ const D = "mcp__claude_ai_Google_Drive__";
 /** Each job's own file and what its prompt uses (read from the prompt; removing one must fail). */
 export const JOBS = Object.freeze([
   { name: "kdp-watch", scripts: ["scripts/ops/kdp-watch.sh"], prompt: "scripts/ops/kdp-watch-prompt.md",
-    needs: [G + "search_threads", G + "get_thread", G + "send_message", "Read(~/.boss-os/kdp/**)", "Edit(~/.boss-os/kdp/determination.json)", "Bash(npm run browser:read:*)"] },
+    // Retired 23 Dec 2026 (kdp-watch.sh stops at [RETIRED]): the file is kept, and it may never send mail.
+    needs: [G + "search_threads", G + "get_thread", "Read(~/.boss-os/kdp/**)", "Edit(~/.boss-os/kdp/determination.json)", "Bash(npm run browser:read:*)"],
+    mustDeny: [G + "send_message"] },
   { name: "mailbox-sweep", scripts: ["scripts/ops/mailbox-sweep.sh"], prompt: "scripts/ops/mailbox-sweep-prompt.md",
     needs: [G + "search_threads", G + "get_thread", "Read(~/.boss-os/contacts/**)", "Edit(~/.boss-os/mailbox/findings.json)", "Bash(npm run browser:read:*)"] },
   { name: "credential-check", scripts: ["scripts/ops/credential-check.mjs"], needs: [G + "search_threads"] },

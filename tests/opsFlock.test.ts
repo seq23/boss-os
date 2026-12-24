@@ -156,6 +156,15 @@ describe("every scripts/ops job that must run once at a time takes the kernel lo
       holder.kill("SIGKILL");
     }
   }, 30000);
+
+  it("the retired KDP watch stops at [RETIRED] with exit 12, before the register, Claude or any mail", () => {
+    const home = scratch();
+    const r = spawnSync("/bin/bash", [join(ops, "kdp-watch.sh")], { env: { ...process.env, HOME: home, PATH: "/usr/bin:/bin" }, encoding: "utf8", timeout: 20000 });
+    expect(r.stdout).toMatch(/NAMED STOP \[RETIRED\]/);
+    expect(r.stdout).not.toMatch(/register:|browser:|starting/);
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(12);
+    expect(existsSync(join(home, ".boss-os"))).toBe(false);
+  }, 30000);
 });
 
 describe("boss-mail-tail's fix agent holds the kernel lock for its whole life (its old mkdir/pid lock is gone)", () => {

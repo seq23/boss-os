@@ -69,10 +69,13 @@ describe("the pages say Paused", () => {
   });
   it("the Social Map: an account whose every posting job is paused says paused (the LinkedIn pages, the creator Buffer)", () => {
     expect(pausedJobProblems(m, social)).toEqual([]);
-    for (const id of ["ap-linkedin", "apm-linkedin", "hwk-youtube", "creator-buffer"]) expect(social.rows.find((r: any) => r.id === id)?.status, id).toBe("paused");
+    for (const id of ["ap-linkedin", "ap-pinterest", "apm-linkedin", "hwk-youtube", "creator-buffer"]) expect(social.rows.find((r: any) => r.id === id)?.status, id).toBe("paused");
     const wrong = clone(social);
     wrong.rows.find((r: any) => r.id === "ap-linkedin")!.status = "planned";
     expect(pausedJobProblems(m, wrong)).toEqual(["ap-linkedin: every job that posts to it is paused on the Schedule (approvalprep-linkedin-posts), so its status is paused, not planned"]);
+    const pinsLive = clone(social);
+    pinsLive.rows.find((r: any) => r.id === "ap-pinterest")!.status = "live_auto";
+    expect(pausedJobProblems(m, pinsLive)).toEqual(["ap-pinterest: every job that posts to it is paused on the Schedule (approvalprep-pinterest-refill), so its status is paused, not live_auto"]);
     expect(pausedJobProblems({ rows: [] }, social)[0]).toMatch(/cannot see anything/);
   });
 });

@@ -156,7 +156,7 @@ it("loads the owner’s notes, latest handoff and task sheets fresh for each run
   }
 });
 
-it("KDP watch passes the job’s locked args to Claude and allows only the case tools", async () => {
+it("the retired KDP watch keeps its locked args and may never send mail", async () => {
   const { readFile } = await import("node:fs/promises");
   const { execFileSync } = await import("node:child_process");
   const [watch, options] = await Promise.all([
@@ -172,12 +172,12 @@ it("KDP watch passes the job’s locked args to Claude and allows only the case 
   expect(JSON.parse(options).permissions).toMatchObject({ defaultMode: "dontAsk", allow: [
     "mcp__claude_ai_Gmail__search_threads",
     "mcp__claude_ai_Gmail__get_thread",
-    "mcp__claude_ai_Gmail__send_message",
     "Read(~/.boss-os/kdp/**)",
     "Edit(~/.boss-os/kdp/determination.json)",
     "Bash(cd ~/.boss-os/runtime)",
     "Bash(npm run browser:read:*)",
   ] });
+  expect(JSON.parse(options).permissions.deny).toContain("mcp__claude_ai_Gmail__send_message");
 });
 
 it("opens a fresh Codex fallback with its own broker, cached search and isolated command access", async () => {

@@ -98,7 +98,8 @@ export function uncoveredJobs(schedule, manifest) {
  * AN ACCOUNT WHOSE EVERY POSTING JOB IS PAUSED IS PAUSED (4 Dec 2026: the LinkedIn posters and How We Know's loops were
  * switched off on GitHub while this page still said "Planned" and "Posts by itself"). The Schedule's `paused` is held to
  * GitHub's live workflow state by schedule-check.mjs; this holds each row's status to the Schedule. A paused row whose
- * jobs run is allowed ("its route is broken" is paused too). Rule 0: a Schedule with no paused job named here is fine,
+ * jobs run is allowed ("its route is broken" is paused too). A `research` job only reads numbers, so one still
+ * running never hides a paused poster (23 Dec 2026: ApprovalPrep's Pinterest metrics job hid its paused refill). Rule 0: a Schedule with no paused job named here is fine,
  * an empty Schedule is not.
  */
 export function pausedJobProblems(schedule, manifest) {
@@ -106,8 +107,10 @@ export function pausedJobProblems(schedule, manifest) {
   if (!rows.length) return ["the Schedule manifest has no rows (the guard cannot see anything)"];
   const paused = new Set(rows.filter((r) => r.paused).map((r) => r.id));
   const off = new Set(["paused", "dead", "never"]);
-  return (manifest.rows ?? []).filter((r) => (r.posts?.jobs ?? []).length && r.posts.jobs.every((id) => paused.has(id)) && !off.has(r.status))
-    .map((r) => `${r.id}: every job that posts to it is paused on the Schedule (${r.posts.jobs.join(", ")}), so its status is paused, not ${r.status}`);
+  const reads = new Set(rows.filter((r) => r.kind === "research").map((r) => r.id));
+  const posting = (r) => (r.posts?.jobs ?? []).filter((id) => !reads.has(id));
+  return (manifest.rows ?? []).filter((r) => posting(r).length && posting(r).every((id) => paused.has(id)) && !off.has(r.status))
+    .map((r) => `${r.id}: every job that posts to it is paused on the Schedule (${posting(r).join(", ")}), so its status is paused, not ${r.status}`);
 }
 
 /** The URL key two lists compare by: lower-case host without www., no query noise, no trailing slash. */
