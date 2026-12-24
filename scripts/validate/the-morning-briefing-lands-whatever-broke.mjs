@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { BRIEFING_CAP_MINUTE, FREE_LANE_LAST_START, FREE_LANE_WORST_MIN, morningRecovery } from "../../src/shared/boss/briefing/morning.mjs";
+import { BRIEFING_CAP_MINUTE, BRIEFING_WRITE_UNTIL_MINUTE, MAX_SEAT_ATTEMPTS, morningRecovery } from "../../src/shared/boss/briefing/morning.mjs";
+import { LAST_TICK_MINUTE } from "../ops/daily-briefing-mail.mjs";
 import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
 import { CLAIM_POLLS, REAP_FLOOR_MS } from "../../src/worker/boss/backends/claimDeadline.ts";
 import { briefingDueMinute } from "./the-agent-polls-without-overlap.mjs";
@@ -11,7 +12,7 @@ const files = {
   reaper: read("src/worker/boss/backends/reap.ts"),
   wrangler: read("wrangler.toml"),
   recovery: read("src/worker/boss/duties/briefingFreeLane.ts"),
-  freeSearch: read("src/worker/boss/research/freeSearch.ts"),
+  ladder: read("src/worker/boss/duties/briefingLadder.ts"),
   state: read("src/worker/boss/duties/briefingMorning.ts"),
   deliver: read("src/worker/boss/duties/deliverReport.ts"),
   today: read("src/worker/boss/routes/today.ts"),
@@ -24,12 +25,13 @@ const recoveryMinute = dueMinute + claimMin;
 const seatMin = JSON.parse(read("src/shared/boss/schedule/manifest.json")).rows
   .find((row) => row.trigger.duty === "duty_exec_intel")?.worstMin?.minutes;
 
+const failed = { taskStatus: "failed", seatReady: true, macClaiming: true, attemptsToday: 1, lastAttemptMinute: dueMinute };
 const cases = [
   { name: "healthy seat", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { reportStatus: "complete" }, minute: dueMinute + seatMin, action: "none" },
-  { name: "unclaimed run", before: { taskStatus: "running", liveRunUntil: recoveryMinute }, after: { taskStatus: "failed" }, minute: recoveryMinute + 5, action: "free_lane" },
-  { name: "silent claimed run", before: { taskStatus: "running", liveRunUntil: dueMinute + 5 + REAP_FLOOR_MS / 60_000 }, after: { taskStatus: "failed" }, minute: dueMinute + 10 + REAP_FLOOR_MS / 60_000, action: "free_lane" },
-  { name: "reported failure", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { taskStatus: "failed", reportStatus: "failed" }, minute: dueMinute + seatMin, action: "free_lane" },
-  { name: "duty never fired", before: {}, after: {}, minute: recoveryMinute, action: "free_lane" },
+  { name: "unclaimed run", before: { taskStatus: "running", liveRunUntil: recoveryMinute }, after: failed, minute: recoveryMinute + 5, action: "seat_retry" },
+  { name: "silent claimed run", before: { taskStatus: "running", liveRunUntil: dueMinute + 5 + REAP_FLOOR_MS / 60_000 }, after: failed, minute: dueMinute + 10 + REAP_FLOOR_MS / 60_000, action: "seat_retry" },
+  { name: "reported failure", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { ...failed, reportStatus: "failed" }, minute: dueMinute + seatMin, action: "seat_retry" },
+  { name: "duty never fired", before: {}, after: { seatReady: true }, minute: recoveryMinute, action: "seat_retry" },
 ];
 
 function problems(source, decide = morningRecovery) {
@@ -39,16 +41,21 @@ function problems(source, decide = morningRecovery) {
     const base = { dueMinute, recoveryMinute, seatWorstMin: seatMin };
     const writing = decide({ ...base, ...scenario.before, nowMinute: dueMinute });
     const recovery = decide({ ...base, ...scenario.after, nowMinute: scenario.minute });
-    const landsAt = scenario.minute + (scenario.action === "free_lane" ? FREE_LANE_WORST_MIN : 0);
+    const landsAt = scenario.minute + (scenario.action === "seat_retry" ? seatMin : 0);
     if (writing.action !== "none" || recovery.action !== scenario.action || landsAt > BRIEFING_CAP_MINUTE) {
       out.push(`${scenario.name} misses the email cutoff or dispatches the wrong writer.`);
     }
   }
-  const failure = { taskStatus: "failed", macClaiming: true, attemptsToday: 1, seatWorstMin: seatMin, dueMinute };
-  if (decide({ ...failure, nowMinute: recoveryMinute }).action !== "seat_retry" ||
-      decide({ ...failure, nowMinute: FREE_LANE_LAST_START }).action !== "free_lane" ||
-      decide({ ...failure, nowMinute: FREE_LANE_LAST_START + 1 }).action !== "nothing_lands") {
-    out.push("Seat retries must leave the full free-lane window, and recovery must end at its last safe start.");
+  const late = { ...failed, seatWorstMin: seatMin, dueMinute };
+  if (decide({ ...late, nowMinute: BRIEFING_WRITE_UNTIL_MINUTE - 1 }).action !== "seat_retry" ||
+      decide({ ...late, nowMinute: BRIEFING_WRITE_UNTIL_MINUTE }).action !== "nothing_lands" ||
+      BRIEFING_WRITE_UNTIL_MINUTE - 1 + 2 * seatMin > LAST_TICK_MINUTE) {
+    out.push("Seat retries must run until the writing window closes, with room for a last run before the last email check.");
+  }
+  if (decide({ ...late, seatReady: false, nowMinute: recoveryMinute }).action !== "none" ||
+      decide({ ...late, attemptsToday: MAX_SEAT_ATTEMPTS, nowMinute: recoveryMinute }).action !== "nothing_lands" ||
+      decide({ ...late, taskStatus: "queued", nowMinute: recoveryMinute }).action !== "none") {
+    out.push("A spent seat, a queued run or a full day of attempts must not start another writer.");
   }
   const fiveMinute = source.tick.split("if (event?.cron === MAIL_ALARM_CRON) {")[1]?.split("\n      return;")[0] ?? "";
   if (!/if \(!\(await operatingStopped/.test(fiveMinute) ||
@@ -60,27 +67,19 @@ function problems(source, decide = morningRecovery) {
   }
   if (!/readBriefingMorning\(env, now\)/.test(source.recovery) ||
       !/morningRecovery\(/.test(source.state) ||
-      !/\bif \(!taskId\) \{\s*const materialised = await materialiseDueDuties\([^\n]*"briefing_free_lane"/.test(source.recovery) ||
-      !/return await writeBriefingOnFreeLane\(/.test(source.recovery)) {
-    out.push("Recovery must read the shared decision and can dispatch a free write even without a prior task.");
+      !/await materialiseDueDuties\(env, now, BRIEFING_DUTY\)/.test(source.recovery)) {
+    out.push("Recovery must read the shared decision and ask a plan seat again, even without a prior task.");
   }
-  if (!/const outcome = await walkFreeSearchRungs(?:<[^>]+>)?\([\s\S]*?if \(outcome\.state === "out"\)/.test(source.recovery) ||
-      !/for \(const \[i, rung\] of FREE_SEARCH_RUNGS\.entries\(\)\)/.test(source.freeSearch) ||
-      !/return \{ state: "out", capped:/.test(source.freeSearch)) {
-    out.push("The briefing must exhaust the shared free search walk before recording a stop.");
-  }
-  const events = [...source.recovery.matchAll(/\bevent\(\{ phase: "([^"]+)"([^\n]*)/g)];
-  if (!events.some(([, phase, detail]) => phase === "stopped" && /\bcode\b/.test(detail)) ||
-      events.some(([, phase, detail]) => phase !== "stopped" && /\bcode\b/.test(detail)) ||
-      !/const freeStop = lastFree\?\.detail\.phase === "stopped" &&/.test(source.state)) {
-    out.push("Only a terminal free-lane stop may record a stop code or end morning recovery.");
+  if (/(?<!function )\bwriteBriefingOnFreeLane\(/.test(source.recovery) ||
+      !/export const BRIEFING_CLOUD_FALLBACK = false;/.test(source.ladder)) {
+    out.push("The briefing is written by plan seats only: no free model and no paid API.");
   }
   if (!/readBriefingMorning\(env, now\)/.test(source.today) ||
-      !/readBriefingMorning\(env, now\)/.test(source.deliver) ||
+      !/readBriefingMorning\(env, now[,)]/.test(source.deliver) ||
       !/recovery_pending\s*\?\?/.test(source.email) || !/morningMinute\(now\) >= BRIEFING_CAP_MINUTE/.test(source.email)) {
     out.push("Delivery, Today and the email must use the shared morning decision and cutoff.");
   }
-  if (Object.values(source).some((s) => /(?:const|function)\s+(?:BRIEFING_CAP\b|FREE_LANE_WORST_MIN\b|briefingRetryWindowOpen\b|retryFailedBriefing\b)/.test(s)) ||
+  if (Object.values(source).some((s) => /(?:const|function)\s+(?:BRIEFING_CAP\b|briefingRetryWindowOpen\b|retryFailedBriefing\b)/.test(s)) ||
       /materialiseDueDuties\(/.test(source.deliver)) {
     out.push("An independent cutoff or seat retry survived alongside morning recovery.");
   }
@@ -97,14 +96,13 @@ if (process.argv.includes("--self-test")) {
     () => problems({ ...files, reaper: files.reaper.replace("await ensureTodaysBriefing(env, now)", "void 0") }).length > 0,
     () => problems({ ...files, mount: files.mount.replace("return reapSilentRuns(env, now);", "return { examined: 0, reaped: [] };") }).length > 0,
     () => problems({ ...files, wrangler: files.wrangler.replaceAll("*/5 * * * *", "0 * * * *") }).length > 0,
-    () => problems({ ...files, recovery: files.recovery.replaceAll('"briefing_free_lane"', '"seat"') }).length > 0,
-    () => problems({ ...files, recovery: files.recovery.replace("await walkFreeSearchRungs<DeliveredReport>(", "await runGroundedResearch(") }).some((failure) => failure.includes("shared free search walk")),
-    () => problems({ ...files, freeSearch: files.freeSearch.replace("FREE_SEARCH_RUNGS.entries()", "FREE_SEARCH_RUNGS.slice(0, 1).entries()") }).some((failure) => failure.includes("shared free search walk")),
-    () => problems({ ...files, recovery: files.recovery.replace('phase: "rung", backend_id', 'phase: "rung", code: "FREE_SEARCH_CAP", backend_id') }).some((failure) => failure.includes("Only a terminal")),
-    () => problems({ ...files, state: files.state.replace('lastFree?.detail.phase === "stopped" &&', 'lastFree?.detail.code &&') }).some((failure) => failure.includes("Only a terminal")),
+    () => problems({ ...files, recovery: files.recovery.replace("await materialiseDueDuties(env, now, BRIEFING_DUTY)", "await materialiseDueDuties(env, now)") }).some((failure) => failure.startsWith("Recovery must")),
+    () => problems({ ...files, recovery: files.recovery + "\nawait writeBriefingOnFreeLane(env, task);" }).some((failure) => failure.startsWith("The briefing is written")),
+    () => problems({ ...files, ladder: files.ladder.replace("BRIEFING_CLOUD_FALLBACK = false", "BRIEFING_CLOUD_FALLBACK = true") }).some((failure) => failure.startsWith("The briefing is written")),
     () => problems({ ...files, email: files.email.replace("recovery_pending", "ignored") }).length > 0,
     () => problems({ ...files, deliver: files.deliver + "\nconst briefingRetryWindowOpen = () => true;" }).length > 0,
-    () => problems(files, (input) => input.nowMinute === FREE_LANE_LAST_START ? { action: "seat_retry" } : morningRecovery(input)).length > 0,
+    () => problems(files, (input) => input.nowMinute === BRIEFING_WRITE_UNTIL_MINUTE ? { action: "seat_retry" } : morningRecovery(input)).length > 0,
+    () => problems(files, (input) => morningRecovery({ ...input, seatReady: true })).some((failure) => failure.startsWith("A spent seat")),
   ];
   const passed = checks.filter((check) => check()).length;
   if (passed !== checks.length) failures.push(`Self-test caught ${passed}/${checks.length} mutations.`);

@@ -217,7 +217,7 @@ export function composeHeldBrief(day, { to = ownerTo() } = {}) {
 
 /** Why there is no report, in one plain sentence. */
 export function noBriefWhy(briefing, unavailable) {
-  if (unavailable === "quota") return "every AI plan seat that could write it is out of room.";
+  if (unavailable === "quota") return "every AI plan that could write it is out of room.";
   const raw = [briefing?.status === "failed" ? briefing.summary : "", briefing?.recovery_why, briefing?.reason].find(said);
   const first = raw ? String(segment("en", String(raw).trim().split(/\n+/)[0])[0] ?? "").trim() : "";
   return first ? cleanText(first) : "no writer filed today's report.";
