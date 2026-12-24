@@ -82,13 +82,14 @@ export function outcomeOf({ off, run, reports, quiet, since, now, floor = 0, met
     return stop(named ?? "FAILED", named ? `The last run stopped: ${named}.` : "The last run failed.");
   }
   // A producing job (it has an output floor) that ran "ok", produced 0 and never read that nothing was owed: opened the same day.
-  if (floor > 0 && run.done === 0 && (run.owed === null || run.owed === OWED_UNREAD)) {
-    return stop("ZERO_OUTPUT", `It ran and produced 0 ${metric || "results"}, and nothing says there was nothing to do.`);
+  const zero = floor > 0 && run.done === 0;
+  if (run.owed === OWED_UNREAD || (run.owed === null && reports)) {
+    // What could not be read stays "could not check", never a counted zero; the empty run still reaches her that day.
+    return { state: "unread", proof: "The last run could not read how much work was owed.", ...(zero && { zero }) };
   }
-  if (run.owed === OWED_UNREAD) return { state: "unread", proof: "The last run could not read how much work was owed." };
   if (run.owed === null) {
-    return reports
-      ? { state: "unread", proof: "The last run could not read how much work was owed." }
+    return zero
+      ? stop("ZERO_OUTPUT", `It ran and produced 0 ${metric || "results"}, and nothing says there was nothing to do.`)
       : { state: "unproven", proof: "It ran, but does not say how much work was owed." };
   }
   if (run.owed === 0) return { state: "nothing_owed", proof: "It read the work owed: 0." };

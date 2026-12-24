@@ -167,7 +167,7 @@ export function pausedLines(items: Item[]): string[] {
  */
 async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number): Promise<void> {
   for (const item of items) {
-    if (item.code !== "ZERO_OUTPUT" && item.code !== "PAUSED_UNCHOSEN") continue;
+    if (item.code !== "ZERO_OUTPUT" && item.code !== "PAUSED_UNCHOSEN" && !item.zero) continue;
     const paused = item.code === "PAUSED_UNCHOSEN";
     const since = paused
       ? duties.find((d) => d.id === item.duty)?.paused_since
@@ -181,7 +181,7 @@ async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number):
     const who = OWNER_NAME[OWNER[item.group]];
     const name = item.name.replace(/[[\]]/g, "").slice(0, 100);
     const body = [
-      `What broke: "${name}": ${item.proof}${paused ? "" : " The run gave no reason, so the cause is not known yet."}`,
+      `What broke: "${name}": ${item.proof}${paused ? "" : item.zero ? " It made nothing." : " The run gave no reason, so the cause is not known yet."}`,
       `What was lost: ${paused ? "Its work is not being done while it is off." : "Nothing was made on that run."}`,
       `What is being done: Nothing is fixed yet. ${repair?.task_id ? `A repair is open and ${who} has it.` : `${who} has it on the list.`}`,
       `Recommendation: ${!paused ? "Let the repair run, and pause the job only if you no longer want this work"

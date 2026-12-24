@@ -4,7 +4,7 @@ export interface WorkRun {
   at: number; outcome: string; reason: string | null; done: number | null; owed: number | null;
   waitUntil: number | null; waitFor: string | null; downSince?: number | null;
 }
-export interface Outcome { state: OwedState; code?: string; proof: string; since?: number }
+export interface Outcome { state: OwedState; code?: string; proof: string; since?: number; zero?: boolean }
 export interface Item extends Outcome { id: string; name: string; group: Group; duty?: string; reports?: boolean; okAt?: number | null }
 export declare function outOfPlanRoom(code: unknown, line: unknown): boolean;
 export declare function namesOf(jobs: { name: string }[]): string;

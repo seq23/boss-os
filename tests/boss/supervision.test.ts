@@ -239,7 +239,7 @@ describe("the outcome rule", () => {
     const task = (await open())[0]!.task_id!;
     expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row }]);
 
-    await ran(duty.id, "");
+    await ran(duty.id, "", { output_count: 3 });
     await lastRunAt(monday + 26 * hour);
     const again = await superviseJobs(env, [], monday + 26 * hour);
     expect(again.note).toEqual([expect.stringMatching(/^RAN AGAIN, work owed not counted: .+\.$/)]);
@@ -251,7 +251,7 @@ describe("the outcome rule", () => {
 
   it("a good run from before a job was listed does not release it", async () => {
     const duty = await aDuty();
-    await ran(duty.id, "");
+    await ran(duty.id, "", { output_count: 3 });
     await lastRunAt(Date.now() - 60_000);
     await raiseAlarm(env, { key: `output:owed:jobs:${duty.row}`, kind: "output_floor", text: "NOT WORKING: fixture.", subject_id: duty.row });
     await superviseJobs(env, []);
@@ -326,7 +326,7 @@ describe("the outcome rule", () => {
     await superviseJobs(env, [], monday);
     await lastRunAt(monday + 25 * 3_600_000);
     await superviseJobs(env, [], monday + 25 * 3_600_000);
-    await env.DB.prepare("UPDATE standing_duties SET suspended = 1 WHERE id = ?").bind(duty.id).run();
+    await env.DB.prepare("UPDATE standing_duties SET suspended = 1, suspended_reason = ? WHERE id = ?").bind("Paused on the employee page", duty.id).run();
     const off = await superviseJobs(env, [], monday + 26 * 3_600_000);
     expect(off.note).toEqual([]);
     expect(await open()).toEqual([]);
@@ -507,6 +507,18 @@ describe("a job at zero, or paused by nobody, gets its own email that day", () =
     expect(mail?.subject).toMatch(/^Nobody chose to pause /);
     expect(mail?.body).toContain("Recommendation: Turn it back on, on its employee page");
     await pause(null, 0);
+  });
+
+  it("a count that could not be read on an empty run stays could-not-check, and is still emailed that day", async () => {
+    const duty = await aDuty();
+    await floor(duty.id, 1);
+    await ran(duty.id, "OUTPUT 0 repairs\nOWED unknown repairs", { exit_code: 0 });
+    const item = (await superviseJobs(env, [])).items.find((i) => i.id === duty.row)!;
+    await floor(duty.id, 0);
+    expect(item).toMatchObject({ state: "unread", zero: true });
+    const sent = await mails(duty.row);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toContain("could not read how much work was owed. It made nothing.");
   });
 
   it("two working days skip the weekend", () => {
