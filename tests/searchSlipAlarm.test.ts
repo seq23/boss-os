@@ -40,7 +40,8 @@ describe("week by week", () => {
     expect(verdictAt(200, 10, 5).status).toBe("green");
     expect(p.posts).toHaveLength(5);
     expect(new Set(p.posts.map((b) => `${b.action} ${b.source} ${b.opened} ${b.from}`)).size).toBe(1);
-    expect(p.posts.at(-1)).toMatchObject({ action: "raise", from: 280, to: 140 });
+    // The bar is the previous 28 days as read on the first slipping audit (day 133): 25 days at 10 and 3 at 5.
+    expect(p.posts.at(-1)).toMatchObject({ action: "raise", from: 265, to: 140 });
   });
 
   it("names who owns each raised alarm, and nobody for a refused one", async () => {
@@ -79,7 +80,7 @@ describe("week by week", () => {
       expect(up.did.failed).toBe(1);
       expect(up.lines[0]).toContain("SLIP_ALARM_NOT_SENT");
       const back = await feedSlips({ memory: up.memory, siteResults: [result(verdictAt(200, 10, 10))], day: "2026-07-20", post: p.post, info });
-      expect(back.memory.sites["own.test"].opened).toBe("2026-05-21");
+      expect(back.memory.sites["own.test"]?.opened).toBe("2026-05-21");
     }
   });
 
