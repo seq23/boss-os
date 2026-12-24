@@ -16,9 +16,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
  * on vitest 4). The two cannot share one config, so `vitest.config.ts` excludes tests/boss and
  * this file owns them. Both run under `npm run validate`.
  *
- * STORAGE IS ISOLATED PER TEST FILE NOW, NOT PER TEST (plugin: `isolatedStorage` and `singleWorker` no
- * longer exist). Each file gets a fresh database that tests/boss/setup.ts migrates; tests in one file
- * share it, so a test that needs a clean slate cleans up after itself.
+ * THE PLUGIN ISOLATES STORAGE PER TEST FILE ONLY (`isolatedStorage` and `singleWorker` no longer exist).
+ * Each file gets a fresh database that tests/boss/setup.ts migrates, and tests/boss/isolation.ts puts D1,
+ * KV and R2 back after every test, as the old pool did.
  *
  * BINDINGS KEEP THEIR ORIGINAL NAMES. These tests import Boss modules directly rather than going
  * through bossMount.ts, so they see DB/VAULT/SESSIONS/TASKS exactly as the artifact did. The

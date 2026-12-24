@@ -1,3 +1,5 @@
+// FIRST: its beforeEach must register before any other, so its snapshot is taken first and restored last.
+import "./isolation";
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll } from "vitest";
 
