@@ -188,9 +188,10 @@ const hooked = new WeakSet<object>();
 beforeEach(async ({ task }) => {
   const around = suitesAround(task);
   let stillIn = 0;
-  while (stillIn < frames.length && frames[stillIn].suite === around[stillIn]) stillIn++;
-  if (stillIn < frames.length) {
-    taken = frames[stillIn].before;
+  while (stillIn < frames.length && frames[stillIn]?.suite === around[stillIn]) stillIn++;
+  const left = frames[stillIn];
+  if (left) {
+    taken = left.before;
     frames.length = stillIn;
     await putBack();
   }
