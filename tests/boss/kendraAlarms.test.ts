@@ -268,6 +268,18 @@ describe("G1: an owner email she alone can fix reaches her Today", () => {
     expect((await herAlarms(E.DB)).map((a) => a.alarm_key)).toContain("mail:west-peek-os#test");
     expect((await alarm("mail:west-peek-os#test")).task_id).toBeNull();
   });
+
+  it("every one of hers is listed, the oldest included, and a code name or a date stamp is written as words", async () => {
+    for (let i = 0; i < 14; i++) {
+      await raiseAlarm(E, { key: `mail:b5-${i}#test`, kind: "owner_mail", text: `Sending key ${i} was refused.`, hers: true }, 1_700_000_000_000 + i * H);
+    }
+    await raiseAlarm(E, { key: "mail:b5-raw#test", kind: "owner_mail", text: "LP_REPLY_UNREAD since 2026-10-26T14:05:00Z.", hers: true }, 1_699_000_000_000);
+    const listed = await herAlarms(E.DB);
+    expect(listed.filter((a) => a.alarm_key.startsWith("mail:b5-"))).toHaveLength(15);
+    const raw = listed.find((a) => a.alarm_key === "mail:b5-raw#test")!.text;
+    expect(raw).not.toContain("LP_REPLY_UNREAD");
+    expect(raw).not.toContain("2026-10-26T");
+  });
 });
 
 describe("an agent duty is judged by what it delivered, not by tasks.output (8 Nov 2026, alarm output:duty_exec_intel)", () => {

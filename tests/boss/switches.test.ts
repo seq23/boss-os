@@ -228,6 +228,20 @@ describe("the hourly read", () => {
     expect(await itemFor("buffer:chan")).toMatchObject({ state: "unknown", was: "on" });
   });
 
+  it("a channel of the shared brands account is filed under the brand the Social Map gives it, not Spry Labs", async () => {
+    const two = (query: string) => query.includes("channels(")
+      ? new Response(JSON.stringify({ data: { channels: [
+          { id: "dw", name: "dreamweddingbuilder", service: "instagram", isQueuePaused: false },
+          { id: "cg", name: "dreamweddingbuilder", service: "tiktok", isQueuePaused: false },
+          { id: "other", name: "nobody-listed", service: "instagram", isQueuePaused: false },
+        ] } }))
+      : null;
+    await readSwitches({ ...oneKey(), BUFFER_ACCESS_TOKEN: undefined, BUFFER_BRANDS_ACCESS_TOKEN: "k" }, Date.now(), fakeFetch({ buffer: two }).impl);
+    expect(await itemFor("buffer:dw")).toMatchObject({ business: "Dream Wedding" });
+    expect(await itemFor("buffer:cg")).toMatchObject({ business: "The coder-girl persona" });
+    expect(await itemFor("buffer:other")).toMatchObject({ business: "Spry Labs (the side businesses)" });
+  });
+
   it("an account Buffer refuses is named by its account, never by the name of its key", async () => {
     const refused = () => new Response("{}", { status: 401 });
     const out = await readSwitches(withKeys(), Date.now(), fakeFetch({ buffer: refused }).impl);

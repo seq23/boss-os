@@ -2642,6 +2642,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "pbs-made-for-you": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "resume-paused": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
@@ -3961,6 +3965,20 @@
           ],
           "metric": "clicks",
           "days": 28
+        }
+      },
+      {
+        "id": "apm-new-users",
+        "business": "a-player-mode",
+        "kind": "installs",
+        "channel": "store",
+        "language": "all",
+        "label": "possible new app users, may include our own phones (RevenueCat)",
+        "reader": "revenuecat",
+        "params": {
+          "key": "REVENUECAT_V2_SECRET_KEY",
+          "metric": "new_customers",
+          "storeId": "com.aplayermode.app"
         }
       },
       {

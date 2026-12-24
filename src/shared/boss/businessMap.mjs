@@ -102,7 +102,9 @@ export function mapDecisionSettled(key, today, map = MAP) {
 /**
  * WHAT A PAUSE SILENCES (her ruling 5 Dec 2026, KDP paused and handed to Noelle). An entry that is not live
  * names, under `jobs`, the things it stops: `rows` (Schedule manifest row ids, which duty-run.sh skips through
- * scripts/ops/map-gate.mjs), `scorecard` (Scorecard rows the Monday run neither judges nor emails), `decide`
+ * scripts/ops/map-gate.mjs), `workflows` (Schedule
+ * rows that run on GitHub, which nothing skips: they are switched off there, and the Schedule check reports any
+ * that is on), `scorecard` (Scorecard rows the Monday run neither judges nor emails), `decide`
  * (approval resume kinds the morning email's Decide leaves out; they stay in the Inbox) and `outreach` (outreach
  * business keys: no email sends, no new partner research or prospect reads; Time-2-Read parked, 5 Dec 2026). Flipping
  * the entry back to live resumes all of them; no job keeps a pause of its own.
@@ -134,7 +136,7 @@ export function isPausedBusiness(business, map = MAP) {
 export function isPausedRow(row, map = MAP) {
   if (!row) return false;
   if (row.paused || row.retired) return true;
-  if (row.id && map && pausedBy("rows", row.id, map)) return true;
+  if (row.id && map && (pausedBy("rows", row.id, map) || pausedBy("workflows", row.id, map))) return true;
   if (isPausedBusiness(row.business, map)) return true;
   if (isPausedBusiness(row.brand, map)) return true;
   return false;

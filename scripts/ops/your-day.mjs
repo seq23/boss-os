@@ -1819,7 +1819,7 @@ export function lawLine(law) {
 
 export async function read(api, now) {
   // Read first: a missing address setting stops this by name before anything is read or written.
-  const herAddresses = addressList(`${ownerTo()},${process.env.BOSS_HER_ADDRESSES ?? `sequoia@westpeek.ventures,${brokerageMailbox()},st@time-2-read.com`}`);
+  const herAddresses = addressList(`${ownerTo()},${process.env.BOSS_HER_ADDRESSES ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`}`);
   const [today, diary, tasks, approvals, rc] = await Promise.all([api.get("/today"), api.get("/diary"), api.get("/tasks"), api.get("/approvals"), api.get("/repo-changes")]);
   // Every job still held, however old: the list above is the newest 100 only, so a held job older
   // than that had no card and no repair (13 Nov 2026).

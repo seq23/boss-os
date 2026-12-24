@@ -559,4 +559,90 @@ describe("self-resuming waits are notes, never repairs", () => {
       }
     }
   }, 60000);
+
+  /** The date n days before today, in this machine's own zone (what `date +%F` prints). */
+  const daysAgo = (n: number) => {
+    const d = new Date(); d.setDate(d.getDate() - n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const spentTree = () => runnerTree({ plans: [FOUR], fixRcs: [13], spentPlan: true });
+  const louder = (t: ReturnType<typeof runnerTree>) => t.read("reported").split("\n").filter((l) => l === "SR_AI_ROOM_OUT").length;
+  const resetPassed = (t: ReturnType<typeof runnerTree>) => writeFileSync(join(t.state, "retry-after"), String(Math.floor(Date.now() / 1000) - 60));
+
+  it("B8: the first and second night out of AI room stay a quiet wait (75), with the first night kept", () => {
+    const t = spentTree();
+    const first = t.run();
+    expect(first.rc, first.out).toBe(75);
+    const since = join(t.state, "ai-room-since");
+    expect(readFileSync(since, "utf8").trim()).toBe(daysAgo(0));
+    writeFileSync(since, daysAgo(1));
+    resetPassed(t);
+    const second = t.run("--resume-if-unfinished");
+    expect(second.rc, second.out).toBe(75);
+    expect(readFileSync(since, "utf8").trim()).toBe(daysAgo(1));
+    expect(louder(t)).toBe(0);
+  }, 60000);
+
+  it("B8: the third night is louder: NAMED STOP, failed run (13), one repair desk report, not filed as one more wait", async () => {
+    const t = spentTree();
+    t.run();
+    writeFileSync(join(t.state, "ai-room-since"), daysAgo(2));
+    resetPassed(t);
+    const third = t.run("--resume-if-unfinished");
+    expect(third.rc, third.out).toBe(13);
+    expect(third.out).not.toMatch(/^NAMED WAIT/m);
+    expect(existsSync(t.mark)).toBe(true);
+    const last = third.out.split("\n").filter((l) => l.includes("NAMED STOP [")).pop() ?? "";
+    expect(last).toMatch(new RegExp(`NAMED STOP \\[SR_AI_ROOM_OUT\\].*since ${daysAgo(2)} \\(3 nights\\)`));
+    const { outOfPlanRoom } = await import("../src/shared/boss/supervision/owed.mjs");
+    expect(outOfPlanRoom("SR_AI_ROOM_OUT", last)).toBe(false);
+    resetPassed(t);
+    expect(t.run("--resume-if-unfinished").rc).toBe(13);
+    expect(louder(t)).toBe(1);
+    const { reportStop } = await import("../scripts/ops/sr-run-stopped.mjs");
+    const posted: string[] = [];
+    expect(await reportStop({ post: async (path: string) => { posted.push(path); } }, "SR_AI_ROOM_OUT", last)).toBe("REPAIR");
+    expect(posted).toEqual(["/tasks"]);
+  }, 60000);
+
+  it("B8: nights the tick only waits for a far-off reset count too, and the warning is sent once", () => {
+    const t = spentTree();
+    t.run();
+    writeFileSync(join(t.state, "ai-room-since"), daysAgo(3));
+    writeFileSync(join(t.state, "retry-after"), String(Math.floor(Date.now() / 1000) + 5 * 86400));
+    for (let i = 0; i < 2; i++) {
+      const r = t.run("--resume-if-unfinished");
+      expect(r.rc, r.out).toBe(0);
+      expect(r.out).toMatch(/waiting until/);
+    }
+    expect(louder(t)).toBe(1);
+  }, 60000);
+
+  it("B8: a warning Boss OS never received is sent again the next night", () => {
+    const t = spentTree();
+    t.run();
+    writeFileSync(join(t.state, "ai-room-since"), daysAgo(3));
+    const stub = join(t.ops, "sr-run-stopped.mjs");
+    const working = readFileSync(stub, "utf8");
+    writeFileSync(stub, "process.exit(1);");
+    writeFileSync(join(t.state, "retry-after"), String(Math.floor(Date.now() / 1000) + 86400));
+    expect(t.run("--resume-if-unfinished").out).toContain("was not told about SR_AI_ROOM_OUT");
+    expect(existsSync(join(t.state, "ai-room-warned"))).toBe(false);
+    writeFileSync(stub, working);
+    t.run("--resume-if-unfinished");
+    expect(louder(t)).toBe(1);
+  }, 60000);
+
+  it("B8: a run that ends clears the wait, so the next one starts counting from one", () => {
+    const t = spentTree();
+    t.run();
+    writeFileSync(join(t.state, "ai-room-since"), daysAgo(9));
+    writeFileSync(join(t.state, "ai-room-warned"), "");
+    writeFileSync(join(t.home, "plans.json"), JSON.stringify([EMPTY]));
+    resetPassed(t);
+    const done = t.run("--resume-if-unfinished");
+    expect(existsSync(t.mark), done.out).toBe(false);
+    expect(existsSync(join(t.state, "ai-room-since"))).toBe(false);
+    expect(existsSync(join(t.state, "ai-room-warned"))).toBe(false);
+  }, 60000);
 });

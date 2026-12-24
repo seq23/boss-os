@@ -1331,6 +1331,11 @@
         "evidence": "Per-input review receipt"
       }
     },
+    "pbs-made-for-you": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.pbs-made-for-you"
+    },
     "pbs-mfy-soak-once": {
       "owner": "Kendra",
       "kind": "plumbing",
@@ -4829,6 +4834,32 @@
       },
       "macWindow": "HEAVY",
       "macWindowIn": "peace-be-still audio/run.sh (execs mac-window run HEAVY com.seq.pbs-library-fill --no-wait, one heavy slot; the voicing runs on GitHub since peace-be-still #107)"
+    },
+    {
+      "id": "pbs-made-for-you",
+      "kind": "research",
+      "name": "Made-for-you sessions",
+      "what": "Peace Be Still: makes the private voiced sessions people asked for, and fails by name when one is past the time the app showed.",
+      "paused": "Not installed on this Mac: the job has never logged a run here (checked 24 Dec 2026). Its installer is peace-be-still audio/launchd/install.sh.",
+      "business": "spry",
+      "brand": "Peace Be Still",
+      "system": "mac",
+      "slots": [
+        "every 900s"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.pbs-made-for-you"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "No request waiting is a normal pass; a late one is its own red run (MADE_FOR_YOU_LATE)."
+      },
+      "macWindow": "ANY",
+      "macWindowIn": "peace-be-still audio/made_for_you.py (renders only inside audio/fill.py window_minutes; outside it a pass only reports, so a late promise is seen at once)"
     },
     {
       "id": "hunt-ondemand",
@@ -9245,6 +9276,7 @@
       "what": "Checks who links to the site and that it is named right.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Search stays off for Time-2-Read, heygetonmylevel included (her words 23 Dec 2026: \"i wont turn on search here or do those channels\").",
       "system": "github",
       "slots": [
         "thu 07:00"
@@ -9295,6 +9327,7 @@
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Search stays off for Time-2-Read, heygetonmylevel included (her words 23 Dec 2026: \"i wont turn on search here or do those channels\").",
       "system": "github",
       "slots": [
         "mon 01:55"
@@ -9320,6 +9353,7 @@
       "what": "Measures the week and keeps one self-closing issue for anything that dropped (no email of its own).",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Search stays off for Time-2-Read, heygetonmylevel included (her words 23 Dec 2026: \"i wont turn on search here or do those channels\").",
       "system": "github",
       "slots": [
         "mon 06:40",
@@ -11306,8 +11340,10 @@
         ]
       },
       "output": {
-        "floor": 0,
-        "reason": "Its own log records each upload; the channel is judged on its Scorecard."
+        "metric": "videos scheduled",
+        "floor": 1,
+        "runs": 2,
+        "judged": "log"
       },
       "macWindow": "LIGHT",
       "kind": "social"

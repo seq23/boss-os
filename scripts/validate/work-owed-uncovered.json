@@ -71,6 +71,7 @@
   "owner-mail-watch",
   "pbs-fill-pace",
   "pbs-library-fill",
+  {"id": "pbs-made-for-you", "why": "Not installed on this Mac and never run; its script lives in the Peace Be Still repo and prints no OWED line, so nothing can count what it owed."},
   "people-worth-a-call",
   "pnp-corporate-outreach",
   "pnp-fb-groups",

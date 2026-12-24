@@ -12,6 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cronProblems, launchdPausedProblems, parsePausedList, pausedProblems, PAUSED_LIST, readPausedList, readSchedule } from "../scripts/ops/lib/schedule.mjs";
 import { pausedJobProblems, readManifest } from "../scripts/ops/lib/social-map.mjs";
+import { reasonsFor } from "../src/shared/boss/switches/model.mjs";
+import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { itemPaused, summaryLine, SCHEDULE } from "../src/client/boss/pages/Schedule";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -32,6 +34,38 @@ const OFF_4_DEC: Record<string, string[]> = {
 };
 const off = (repo: string) => new Set((OFF_4_DEC[repo] ?? []).map((f) => `.github/workflows/${f}`));
 
+/** Her 23 Dec 2026 ruling (Time-2-Read brain): no search for Time-2-Read, heygetonmylevel included. */
+const SEARCH_OFF_23_DEC = ["search-loop", "entity-backlink-watch", "search-console-daily", "weekly-outcome-report"];
+
+describe("a job the business map has parked stays off, with or without its own note", () => {
+  const searchOff = new Set(SEARCH_OFF_23_DEC.map((n) => `.github/workflows/${n}.yml`));
+  const ids = SEARCH_OFF_23_DEC.map((n) => `heygetonmylevel-${n}`);
+  it("each heygetonmylevel search job says why it is off, and the check is quiet once GitHub has them off", () => {
+    for (const id of ids) expect(m.rows.find((r: any) => r.id === id)?.paused, id).toBeTruthy();
+    expect(pausedProblems(m, "heygetonmylevel", searchOff)).toEqual([]);
+  });
+  it("the notes deleted to match what runs (23 Dec 2026, #1095) are still caught, by name", () => {
+    const bare = clone(m);
+    for (const r of bare.rows) if (ids.includes(r.id)) delete r.paused;
+    const found = pausedProblems(bare, "heygetonmylevel", new Set());
+    expect(found).toHaveLength(ids.length);
+    for (const id of ids) expect(found.join("\n")).toContain(`${id}: the business map has Time-2-Read`);
+  });
+  it("a Mac job the map parks under `rows` is skipped by duty-run.sh, so being installed is not reported", () => {
+    const row = clone(m).rows.find((r: any) => r.id === "t2r-groups");
+    delete row.paused;
+    const jobs = Object.fromEntries(row.trigger.launchd.map((l: string) => [l, []]));
+    expect(launchdPausedProblems({ rows: [row] }, jobs, new Map())).toEqual([]);
+  });
+
+  it("the Switches page gives the map as the reason for a GitHub job whose own note is gone", () => {
+    const row = clone(m).rows.find((r: any) => r.id === "heygetonmylevel-search-console-daily");
+    delete row.paused;
+    const reasons = reasonsFor(row, { map: BUSINESS_MAP, duties: new Map(), reads: new Map() });
+    expect(reasons.map((x: any) => x.from)).toEqual(["Your business map"]);
+  });
+});
+
 describe("the Schedule's paused rows agree with GitHub", () => {
   it("every workflow she switched off on 4 Dec has a paused row, and no paused row is switched on", () => {
     for (const repo of Object.keys(OFF_4_DEC)) expect(pausedProblems(m, repo, off(repo)), repo).toEqual([]);
@@ -39,7 +73,7 @@ describe("the Schedule's paused rows agree with GitHub", () => {
   });
   it("a paused row whose workflow runs, and a switched-off workflow shown running, are both caught", () => {
     const running = new Set([...off("approvalprep")].filter((f) => !f.endsWith("linkedin-posts.yml")));
-    expect(pausedProblems(m, "approvalprep", running)).toEqual(["approvalprep-linkedin-posts: the Schedule page shows it paused, but approvalprep/.github/workflows/linkedin-posts.yml is switched on on GitHub"]);
+    expect(pausedProblems(m, "approvalprep", running)).toEqual(["approvalprep-linkedin-posts: the Schedule page shows it paused, but approvalprep/.github/workflows/linkedin-posts.yml is switched on on GitHub. Switch it off there; do not delete the note"]);
     const unpaused = clone(m);
     delete unpaused.rows.find((r: any) => r.id === "how-we-know-loop-reach").paused;
     expect(pausedProblems(unpaused, "how-we-know", off("how-we-know"))).toEqual(["how-we-know-loop-reach: how-we-know/.github/workflows/loop-reach.yml is switched off on GitHub, but the Schedule page shows it running; give the row paused (why)"]);

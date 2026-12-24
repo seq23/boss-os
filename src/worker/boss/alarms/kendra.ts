@@ -20,6 +20,7 @@
  * The rules are pure, in src/shared/boss/alarms/rules.mjs. This file only reads and writes.
  */
 import type { Env } from "../env";
+import { cleanText } from "../../../shared/boss/mail/plain.mjs";
 import { newId } from "../lib/id";
 import { admitTask } from "../tasks/admit";
 import { logEvent } from "../lib/log";
@@ -614,10 +615,13 @@ export async function vaultBackupCheck(env: Env, now = Date.now()): Promise<Vaul
   return "told";
 }
 
-/** Open alarms only the owner can fix, for her Today. */
+/**
+ * Open alarms only the owner can fix, for her Today: every one, in plain words. A cap of ten dropped the oldest,
+ * which is the one that had waited on her longest, and code names and machine stamps meant nothing to her.
+ */
 export async function herAlarms(db: D1Database): Promise<{ text: string; alarm_key: string }[]> {
-  const { results } = await db.prepare(`SELECT text, alarm_key FROM system_alarms WHERE status = 'open' AND hers = 1 ORDER BY last_at DESC LIMIT 10`)
+  const { results } = await db.prepare(`SELECT text, alarm_key FROM system_alarms WHERE status = 'open' AND hers = 1 ORDER BY last_at DESC`)
     .all<{ text: string; alarm_key: string }>()
     .catch(() => ({ results: [] as { text: string; alarm_key: string }[] }));
-  return results ?? [];
+  return (results ?? []).map((a) => ({ ...a, text: cleanText(a.text) || a.text }));
 }

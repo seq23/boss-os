@@ -204,6 +204,14 @@ describe("people counts leave our own test runs out (RevenueCat)", () => {
     expect(numbersLine({ totals: { installs: 1 } })).toBe("1 possible new user (may include our own phones)");
   });
 
+  // B14: an app that shows RevenueCat money also has a people row, and it names its store id, so an app
+  // not yet in a store says so instead of counting test and review devices.
+  it("A Player Mode has a new-user row read from the same RevenueCat project as its money", () => {
+    const at = (id: string) => manifest.scoreboard.measures.find((x: any) => x.id === id);
+    expect(at("apm-new-users")).toMatchObject({ business: "a-player-mode", kind: "installs", params: { metric: "new_customers", key: at("apm-app-money").params.key, storeId: "com.aplayermode.app" } });
+    for (const m of manifest.scoreboard.measures.filter((x: any) => x.reader === "revenuecat" && x.kind === "installs")) expect(m.params.storeId).toBeTruthy();
+  });
+
   it("a reading stored before this is never shown, compared or summed as people; money is as it was", () => {
     const m = manifest.scoreboard.measures.find((x: any) => x.id === "pbs-new-users");
     const money = manifest.scoreboard.measures.find((x: any) => x.reader === "revenuecat" && x.params.metric === "revenue");

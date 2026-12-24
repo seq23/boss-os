@@ -243,6 +243,38 @@ async function readDutyRuns() { return (await readOperations())?.local_jobs; }
 async function readBriefDays() { return (await readOperations())?.brief_days; }
 const readManifest = () => { try { return JSON.parse(readFileSync(SCHEDULE, "utf8")); } catch { return null; } };
 
+/**
+ * THE FLOOR FOR A MAC JOB THAT IS NOT A DUTY (B11, 24 Dec 2026). A run that exits 0 and makes nothing
+ * is not red, so it was never said. A Schedule row whose `output` says `judged: "log"` prints one
+ * verdict line a run (`OUTPUT <n> …`, or `NAMED STOP […]`); the last `runs` of them all being OUTPUT
+ * lines under the floor is listed. A NAMED STOP breaks the streak: that run failed, and its exit code
+ * lists it on its own day. A log that cannot be read, holds no verdict or has stopped moving is listed
+ * too: unknown is never an all clear.
+ */
+export function lowOutput(manifest, { logs = logsFor, held = new Map(), map = BUSINESS_MAP, macRed = new Set(), now = Date.now() } = {}) {
+  const out = [];
+  for (const r of manifest?.rows ?? []) {
+    const o = r?.output;
+    if (o?.judged !== "log" || !(Number(o.floor) > 0) || isPausedRow(r, map)) continue;
+    const runs = Math.max(1, Number(o.runs) || 2);
+    for (const label of r.trigger?.launchd ?? []) {
+      if (held.has(label) || macRed.has(label)) continue;
+      const log = logs(label)[0];
+      const verdicts = log?.tail.match(/^(OUTPUT \d+|NAMED STOP \[).*$/gm) ?? [];
+      const last = verdicts.slice(-runs);
+      const quiet = log ? Math.floor((now - log.mtime) / 86_400_000) : 0;
+      const said = !log ? `its log could not be read, so whether it made anything is unknown`
+        : quiet > runs ? `its log has not moved in ${quiet} days`
+          : !verdicts.length ? `its log holds no run's result, so whether it made anything is unknown`
+            : last.length === runs && last.every((l) => l.startsWith("OUTPUT ") && Number(l.split(" ")[1]) < Number(o.floor))
+              ? `its last ${runs} runs made under ${o.floor} ${o.metric}` : null;
+      if (!said) continue;
+      out.push({ label, status: 0, kind: "stopped", code: "LOW_OUTPUT", name: r.name, log: log?.path ?? null, detail: scrub(last.at(-1) ?? ""), text: clip(`${r.name} ran without an error, but ${said}.`) });
+    }
+  }
+  return out;
+}
+
 export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, briefs = readBriefDays, manifest = readManifest, paused = readPausedList, map = BUSINESS_MAP, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
   const holds = paused();
   if (holds === null) log("NOTE [PAUSED_LIST_UNREAD] The Mac's paused-job list could not be read.");
@@ -264,7 +296,8 @@ export async function main({ list = () => execFileSync("launchctl", ["list"], { 
   let brief = [];
   try { brief = briefStreak(await briefs(), { now }) ?? []; } catch { brief = []; }
   if (brief.length && (held.has("duty_exec_intel") || held.has("duty:duty_exec_intel"))) brief = [];
-  const jobs = [...mac, ...duty, ...brief];
+  const low = lowOutput(mf, { logs, held, map, macRed: new Set(mac.map((j) => j.label)), now });
+  const jobs = [...mac, ...duty, ...brief, ...low];
   const s = sectionLines(jobs);
   // Unsure is said first, never folded into an all clear: the Mac's half was read, Boss OS's half was not.
   if (unread) s.lines.unshift({ text: "Boss OS could not be asked which of its duties failed, so this list may be missing some; Kendra checks it by hand.", links: [] });

@@ -5,6 +5,7 @@
  */
 const BY_CODE = Object.freeze({
   AI_USAGE_EXHAUSTED: "the AI plans it runs on were used up; it runs again at its next time",
+  SR_AI_ROOM_OUT: "the search repair job has waited three nights or more for AI room and is not finished",
   INVITES_MAILBOX_UNREAD: "it could not sign in to one of the mailboxes it reads",
   WHERE_MAP_DRIFT: "something on the map of where things live is no longer in that place on the Mac",
 });
