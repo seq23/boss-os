@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { readWorkerSource, resetFreeLanes, freeLanesFor } from "../src/worker/boss/router/freeModel";
 import { GEMINI_KEY_POOL } from "../src/shared/models/chains.mjs";
 
@@ -9,7 +9,7 @@ const googleAnswer = { candidates: [{ content: { parts: [{ text: "yes" }] } }] }
 const spent = () => Response.json({ error: { message: "GenerateRequestsPerDay" } }, { status: 429 });
 const keyOf = (call: any[]) => (call[1]?.headers as Record<string, string>)["x-goog-api-key"];
 const pool = { GEMINI_API_KEY: "k1", AP_GEMINI_API_KEY: "k2", KMP_GEMINI_API_KEY: "k3", WP_GEMINI_API_KEY: "k1" };
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<typeof console.warn>;
 
 beforeEach(() => { resetFreeLanes(); warn = vi.spyOn(console, "warn").mockImplementation(() => {}); });
 afterEach(() => { vi.unstubAllGlobals(); warn.mockRestore(); });

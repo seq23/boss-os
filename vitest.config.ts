@@ -27,6 +27,5 @@ export default defineConfig({
      * 17 files to 26, so concurrency is capped here rather than left to the default (CPU count).
      */
     maxWorkers: 4,
-    minWorkers: 1,
   },
 });

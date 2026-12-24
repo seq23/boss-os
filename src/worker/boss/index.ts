@@ -173,7 +173,8 @@ app.use("/api/*", async (c, next) => {
   if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path)) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
   if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
-  return requireSession(c, next);
+  // `await`, not a bare return: a refusal handed back un-awaited is reported by workerd as an unhandled rejection before hono catches it, which fails the run under vitest 4 (the plugin).
+  return await requireSession(c, next);
 });
 
 app.route("/api/today", today);
