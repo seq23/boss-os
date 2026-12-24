@@ -1159,7 +1159,7 @@
    "group": "support",
    "business": "Authority backlink network",
    "entity_parent": "own",
-   "entity_parent_why": "The three authority-network publications name NO parent: the owner withdrew the parent-company claim on 11 Oct 2026 ('followed links, no Spry Labs mention') and the network is separately owned (owner, 27 Oct 2026). authority-backlink-network enforces it with scripts/validators/validate_no_parent_company.py, which fails the build if the name or a parentOrganization key reappears in published output. 'own' is what that makes true; 'spry-labs' here asked the repo to republish a withdrawn claim.",
+   "entity_parent_why": "The three authority-network publications name NO parent: the owner withdrew the parent-company claim on 11 Oct 2026 ('followed links, no Spry Labs mention'; the followed-links half was reversed by the owner on 24 Dec 2026, links between her own sites are nofollow) and the network is separately owned (owner, 27 Oct 2026). authority-backlink-network enforces it with scripts/validators/validate_no_parent_company.py, which fails the build if the name or a parentOrganization key reappears in published output. 'own' is what that makes true; 'spry-labs' here asked the repo to republish a withdrawn claim.",
    "entity_file": "data/entities/professionalresourcelibrary.com.json",
    "kind": "authority",
    "roles": [
@@ -1188,7 +1188,7 @@
    "group": "support",
    "business": "Authority backlink network",
    "entity_parent": "own",
-   "entity_parent_why": "The three authority-network publications name NO parent: the owner withdrew the parent-company claim on 11 Oct 2026 ('followed links, no Spry Labs mention') and the network is separately owned (owner, 27 Oct 2026). authority-backlink-network enforces it with scripts/validators/validate_no_parent_company.py, which fails the build if the name or a parentOrganization key reappears in published output. 'own' is what that makes true; 'spry-labs' here asked the repo to republish a withdrawn claim.",
+   "entity_parent_why": "The three authority-network publications name NO parent: the owner withdrew the parent-company claim on 11 Oct 2026 ('followed links, no Spry Labs mention'; the followed-links half was reversed by the owner on 24 Dec 2026, links between her own sites are nofollow) and the network is separately owned (owner, 27 Oct 2026). authority-backlink-network enforces it with scripts/validators/validate_no_parent_company.py, which fails the build if the name or a parentOrganization key reappears in published output. 'own' is what that makes true; 'spry-labs' here asked the repo to republish a withdrawn claim.",
    "entity_file": "data/entities/founderoperatorlibrary.com.json",
    "kind": "authority",
    "roles": [
@@ -1217,7 +1217,7 @@
    "group": "support",
    "business": "Authority backlink network",
    "entity_parent": "own",
-   "entity_parent_why": "The three authority-network publications name NO parent: the owner withdrew the parent-company claim on 11 Oct 2026 ('followed links, no Spry Labs mention') and the network is separately owned (owner, 27 Oct 2026). authority-backlink-network enforces it with scripts/validators/validate_no_parent_company.py, which fails the build if the name or a parentOrganization key reappears in published output. 'own' is what that makes true; 'spry-labs' here asked the repo to republish a withdrawn claim.",
+   "entity_parent_why": "The three authority-network publications name NO parent: the owner withdrew the parent-company claim on 11 Oct 2026 ('followed links, no Spry Labs mention'; the followed-links half was reversed by the owner on 24 Dec 2026, links between her own sites are nofollow) and the network is separately owned (owner, 27 Oct 2026). authority-backlink-network enforces it with scripts/validators/validate_no_parent_company.py, which fails the build if the name or a parentOrganization key reappears in published output. 'own' is what that makes true; 'spry-labs' here asked the repo to republish a withdrawn claim.",
    "entity_file": "data/entities/memphisvendorlibrary.com.json",
    "kind": "authority",
    "roles": [
