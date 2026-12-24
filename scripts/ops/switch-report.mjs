@@ -278,7 +278,7 @@ async function main() {
       console.error(`switch asks not applied: ${String(err.message).slice(0, 160)}`);
     }
   }
-  const summary = `${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
+  const summary = `${makerIds().length} page jobs switchable, ${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
   if (process.argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
   else await (await bossApi()).post("/switches/report", report);
   console.log(`OUTPUT ${report.launchd.length + report.cloudflare.length} switch_reads (${summary})`);
