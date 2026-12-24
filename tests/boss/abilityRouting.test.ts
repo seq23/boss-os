@@ -28,7 +28,7 @@ const spend = (seat: string, until = Date.now() + 3600_000) => env.DB.prepare(`U
 const runsOn = (taskId: string) => all<any>(`SELECT backend_id, status, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
 const cloudAsked = (taskId: string) => all<any>(`SELECT 1 FROM routing_decisions WHERE task_id = ?`, taskId);
 /** Every provider key present, so "no free route was called" is proven by the network, not by a missing key. */
-const withKeys = () => { const e = Object.create(env); for (const k of ["GEMINI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) (e as any)[k] = "test-key-not-a-real-credential"; return e as typeof env; };
+const withKeys = () => { const e = ({ ...env } as any); for (const k of ["GEMINI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) (e as any)[k] = "test-key-not-a-real-credential"; return e as typeof env; };
 
 let restore: (() => void) | null = null;
 beforeEach(async () => { await seats(); });

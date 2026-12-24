@@ -160,7 +160,7 @@ describe("g. a voice note is her words", () => {
   ].join("\r\n");
 
   it("opens the archived recording during the run, and keeps unread audio on retry with a named stop", async () => {
-    const heard = Object.create(env);
+    const heard = ({ ...env } as any);
     let transcriptions = 0;
     // Only a transcription counts: Simone's door now also asks Workers AI for its first read (4 Dec 2026), which is not one.
     heard.AI = { run: async (model: string) => { if (model === WHISPER_MODEL) transcriptions++; return { text: "Find venues in Memphis for forty people." }; } };
@@ -175,7 +175,7 @@ describe("g. a voice note is her words", () => {
     });
     expect(transcriptions).toBe(1);
 
-    const deaf = Object.create(env);
+    const deaf = ({ ...env } as any);
     deaf.AI = undefined;
     const res2 = await handleBossInboundMail(mail({ raw: withAudio("Recording attached."), subject: "#camille voice", messageId: "<g-2@mail.gmail.com>" }), deaf as never);
     expect(res2).toMatchObject({ outcome: "SIMONE_QUEUED", reply: null });
@@ -190,7 +190,7 @@ describe("g. a voice note is her words", () => {
   });
 
   it("her reply says a voice note was heard, names one that could not be, and says nothing when there was none", async () => {
-    const heard = Object.create(env);
+    const heard = ({ ...env } as any);
     heard.AI = { run: async (model: string) => (model === WHISPER_MODEL ? { text: "Find venues in Memphis for forty people." } : { response: "{}" }) };
     const answer = async (e: any, raw: string, messageId: string, text: string) => {
       const res = await handleBossInboundMail(mail({ raw, subject: "#camille voice", messageId }), e as never);
@@ -207,7 +207,7 @@ describe("g. a voice note is her words", () => {
     const twice = await answer(heard, withAudio("Recording attached."), "<g-4@mail.gmail.com>", `Three venues. ${voiceHeardLine(1)}`);
     expect(twice.split(voiceHeardLine(1))).toHaveLength(2);
     // Heard nothing (no model): her reply names the recording that was not heard, and never claims it was.
-    const deaf = Object.create(env);
+    const deaf = ({ ...env } as any);
     deaf.AI = undefined;
     const unheard = await answer(deaf, withAudio("Recording attached."), "<g-5@mail.gmail.com>", "I read your note.");
     expect(unheard).toContain("New Recording 4.m4a");

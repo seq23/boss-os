@@ -20,7 +20,7 @@ const req = (jobKey: string | null, taskId: string) => ({
 
 function withAi(text = "Free tier answer.") {
   const calls: string[] = [];
-  const bound = Object.create(env) as typeof env;
+  const bound = { ...env } as typeof env;
   (bound as any).AI = { async run(model: string) { calls.push(model); return { response: text, usage: { prompt_tokens: 20, completion_tokens: 10 } }; } };
   return { bound, calls };
 }

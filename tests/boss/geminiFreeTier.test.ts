@@ -10,7 +10,7 @@ import { row, stubFetch } from "./helpers";
 let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; });
 
-const withKey = () => { const e = Object.create(env); (e as any).GEMINI_API_KEY = "test-key-not-a-real-credential"; return e as typeof env; };
+const withKey = () => { const e = ({ ...env } as any); (e as any).GEMINI_API_KEY = "test-key-not-a-real-credential"; return e as typeof env; };
 
 function geminiAnswer(text: string, sources: { uri: string; title: string }[] = []) {
   return new Response(JSON.stringify({

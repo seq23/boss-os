@@ -277,7 +277,7 @@ describe("a non-Claude route never receives a confidential span", () => {
   it("the router cuts every message before the request body exists — even an unclosed mark", async () => {
     const bodies: string[] = [];
     restore = stubFetch(async (req) => { bodies.push(await req.text()); return completionResponse("ok", 10, 10); });
-    const e = Object.create(env) as any; e.OPENROUTER_API_KEY = "k";
+    const e = { ...env } as any; e.OPENROUTER_API_KEY = "k";
     await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', exhausted_until = NULL WHERE id = 'bk_openrouter'`).run();
     await routeCompletion(e, {
       routeId: "rt_ops_default", lane: "ops", sensitivity: "private", risk: "low", intakeKind: "drafting",

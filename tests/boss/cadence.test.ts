@@ -360,5 +360,8 @@ describe("runScheduled — end to end on a quarter-hourly tick", () => {
     );
     expect(written.length).toBeGreaterThanOrEqual(1);
     expect(written.length).toBeLessThanOrEqual(14);
-  });
+    // Its own time budget, not Vitest's 5 s: nothing here asserts speed. These 14 nightly passes against D1
+    // took 3.4 s on the old pool and ran past 5 s under @cloudflare/vitest-plugin on a CI runner (5.3 s with
+    // the per-test storage hooks, which the timeout does not count, so they are not what tipped it over).
+  }, 15_000);
 });

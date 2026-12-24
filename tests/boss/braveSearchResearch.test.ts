@@ -17,7 +17,7 @@ let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; });
 
 const keys = (brave = true) => {
-  const e = Object.create(env);
+  const e = ({ ...env } as any);
   (e as any).GEMINI_API_KEY = "test-key-not-a-real-credential";
   if (brave) (e as any).BRAVE_SEARCH_API_KEY = "test-brave-key-not-real";
   return e as typeof env;

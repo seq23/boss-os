@@ -9,7 +9,7 @@ let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; });
 
 const keys = () => {
-  const e = Object.create(env);
+  const e = ({ ...env } as any);
   (e as any).GEMINI_API_KEY = "test-key-not-a-real-credential";
   (e as any).OPENROUTER_API_KEY = "test-key-not-a-real-credential";
   return e as typeof env;

@@ -29,7 +29,7 @@ function mail(o: { subject: string; body: string; messageId: string }) {
 type Seen = { hosts: string[]; prompts: string[]; jobsAtRead: number[]; freeCalls: number };
 /** An env whose only model is Claude on the API; Workers AI counts any call made to it. */
 function claudeEnv(seen: Seen) {
-  const e = Object.create(env);
+  const e = ({ ...env } as any);
   e.ANTHROPIC_API_KEY = "sk-test-not-real";
   e.AI = { run: async () => { seen.freeCalls += 1; return { response: "{}" }; } };
   return e;

@@ -1,3 +1,5 @@
+// FIRST: its beforeEach must register before any other, so its snapshot is taken first and restored last.
+import "./isolation";
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll } from "vitest";
 
@@ -7,7 +9,10 @@ import { beforeAll } from "vitest";
  */
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-});
+  // Its own budget, not Vitest's 10 s hook default: every migration file is applied to an empty D1 once per test
+  // file, and on a CI runner starting all its workers at once, the first file took longer than 10 s under
+  // @cloudflare/vitest-plugin. Nothing here asserts speed, and no other hook or test gets more time from this.
+}, 60_000);
 
 /*
  * THE NETWORK IS OFF IN THESE TESTS. A delivery now checks that cited sources answer a plain GET

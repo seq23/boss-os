@@ -17,7 +17,7 @@ it("routes the same synthetic deal email intact to Workers AI and free Gemini an
   await env.DB.prepare("UPDATE execution_backends SET status = 'enabled' WHERE id = 'bk_workers_ai'").run();
   expect((await api("/api/models/provision/bk_workers_ai", { method: "POST", body: {} })).status).toBe(201);
   const calls = new Map<string, string>();
-  const providers = Object.assign(Object.create(env), {
+  const providers = Object.assign(({ ...env } as any), {
     GEMINI_API_KEY: "test-key-not-a-real-credential",
     AI: { async run(_model: string, body: unknown) {
       calls.set("prv_workers_ai", JSON.stringify(body));

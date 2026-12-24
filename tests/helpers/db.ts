@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import type { Env } from "../../src/worker/env";
 
 /**
@@ -94,14 +94,18 @@ export interface TestDb {
 }
 
 function miniflareFor(persistDir: string): Miniflare {
-  return new Miniflare({
-    modules: true,
-    script: "export default { async fetch() { return new Response('unused'); } }",
-    d1Databases: { WP_OS_DB: D1_NAME },
-    // R2 is deliberately NOT persisted: every file must start with an empty document bucket.
-    r2Buckets: { WP_OS_DOCUMENTS: "wpos-test-documents" },
-    d1Persist: persistDir,
-  });
+  // Miniflare 5 takes a new options shape; its own converter reads the old one unchanged.
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default { async fetch() { return new Response('unused'); } }",
+      d1Databases: { WP_OS_DB: D1_NAME },
+      r2Buckets: { WP_OS_DOCUMENTS: "wpos-test-documents" },
+      // One root for every store, R2 too. Each file's directory is a copy of a template that never
+      // held a document, so every file still starts with an empty bucket.
+      resourcePersistencePath: persistDir,
+    }),
+  );
 }
 
 /**
@@ -142,7 +146,7 @@ let templatePromise: Promise<string> | undefined;
 async function templateDir(): Promise<string> {
   if (templatePromise) return templatePromise;
   templatePromise = (async () => {
-    const target = path.join(os.tmpdir(), `wpos-d1-template-${migrationsFingerprint()}`);
+    const target = path.join(os.tmpdir(), `wpos-d1-template-v5-${migrationsFingerprint()}`);
     if (existsSync(target)) return target;
 
     const scratch = ownTempDir("wpos-d1-building-");

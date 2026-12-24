@@ -156,7 +156,7 @@ describe("the first read is Claude first and never a free model (her rulings 9 D
   });
 
   it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, never a free lane, the Claude API only when her Mac is down", () => {
-    const e = Object.create(env);
+    const e = ({ ...env } as any);
     e.ANTHROPIC_API_KEY = "test"; e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test"; e.AI = { run: async () => ({ response: "" }) };
     const skippedHere = [
       "claude_seat:sonnet: skipped, a Worker cannot call this lane",
@@ -192,7 +192,7 @@ describe("the first read is Claude first and never a free model (her rulings 9 D
     setFirstReadRungs(null); // the real chain, not the suite's stand-in reader
     // Her Mac is up: seen a minute ago (a clean database has no device, which reads as down and opens the capped API).
     await env.DB.prepare(`INSERT OR REPLACE INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('dev_mac_outage', 'private', 'Mac', ?)`).bind(Date.now() - 60_000).run();
-    const e = Object.create(env);
+    const e = ({ ...env } as any);
     e.ANTHROPIC_API_KEY = undefined; e.GEMINI_API_KEY = "test"; e.OPENROUTER_API_KEY = "test";
     let freeCalls = 0;
     e.AI = { run: async () => { freeCalls += 1; return { response: ask("Find three venues in Memphis for forty people.") }; } };

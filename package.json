@@ -365,19 +365,19 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.8.71",
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20260911.1",
     "@playwright/test": "^1.61.1",
     "@types/node": "^22.20.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.2",
-    "happy-dom": "^15.11.7",
-    "miniflare": "^4.20251014.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "happy-dom": "^21.0.4",
+    "miniflare": "^5.20261217.1",
     "typescript": "^5.6.3",
-    "vite": "^5.4.10",
-    "vitest": "^2.1.4",
-    "wrangler": "^4.131.1",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0",
     "yaml": "^2.9.1"
   }
 }

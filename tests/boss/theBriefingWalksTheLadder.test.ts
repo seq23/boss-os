@@ -265,7 +265,7 @@ describe("scenario (b): both seats unavailable → the briefing stops by name; i
     const { taskId } = await briefingTask();
     const seen: string[] = [];
     restore = stubFetch((req) => { seen.push(new URL(req.url).hostname); return completionResponse("must not be reached"); });
-    const withKey = Object.create(env) as typeof env;
+    const withKey = { ...env } as typeof env;
     (withKey as any).OPENROUTER_API_KEY = "test-key";
     (withKey as any).OPENAI_API_KEY = "sk-test";
 
@@ -327,7 +327,7 @@ describe("scenario (c): both seats unavailable and OpenAI provisioned → the re
     const { taskId } = await briefingTask();
     const hosts: string[] = [];
     restore = stubFetch((req) => { hosts.push(new URL(req.url).hostname); return completionResponse("{}", 10, 10); });
-    const withKey = Object.create(env) as typeof env;
+    const withKey = { ...env } as typeof env;
     (withKey as any).OPENAI_API_KEY = "sk-test";
     (withKey as any).OPENROUTER_API_KEY = "test-key";
     await handleTask(withKey as any, { taskId, lane: "ops" });

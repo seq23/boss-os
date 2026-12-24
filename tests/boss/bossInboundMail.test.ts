@@ -1008,7 +1008,7 @@ describe("a reply that was never due says so, and is never counted as a failure"
     expect(await env.DB.prepare("SELECT id FROM boss_commands WHERE mail_id = ?").bind(mailId).first()).toBeNull();
     const { switchSimoneAccount } = await import("../../src/worker/boss/agents/simoneAccounts");
     const { DEFAULT_MAILBOX } = await import("../../src/shared/boss/commands/parse.mjs");
-    const withoutDrive = Object.create(env);
+    const withoutDrive = ({ ...env } as any);
     withoutDrive.GSC_SERVICE_ACCOUNT_JSON = undefined;
     const openMail = () => simoneTool(withoutDrive, { ...call, tool: "read_mail_material" });
     // The default production state (no sick-day email, nothing switched): her West Peek Drive link is

@@ -68,7 +68,7 @@ async function spendThisMonth(opsMicros: number, tradingMicros = 0) {
  */
 function withAi(text = "Free tier answer.") {
   const calls: string[] = [];
-  const bound = Object.create(env) as typeof env & { AI: { run: (m: string, i: unknown) => Promise<unknown> } };
+  const bound = { ...env } as typeof env & { AI: { run: (m: string, i: unknown) => Promise<unknown> } };
   (bound as any).AI = {
     async run(model: string) {
       calls.push(model);

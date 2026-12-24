@@ -222,7 +222,7 @@ describe("consent is a constraint, not a label", () => {
     await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled' WHERE id = 'bk_workers_ai'`).run();
     await apiJson("/api/models/provision/bk_workers_ai", { method: "POST", body: {} });
 
-    const bound = Object.create(env) as typeof env;
+    const bound = { ...env } as typeof env;
     (bound as any).AI = { async run() { return { response: "What is the first block?", usage: {} }; } };
 
     const result = await runCoachingTurn(bound as any, "bk_workers_ai", "You are the coach.", [], "I slept badly");
