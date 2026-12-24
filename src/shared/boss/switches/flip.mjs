@@ -11,7 +11,7 @@
  * stopped, and the read-back (model.mjs) keeps saying "on" while it is open.
  *
  * Several askers can hold one job off (her, "Noelle off", "Stop everything"). The job comes back only when the
- * last one lets go, and only if it was on when the first one asked. Pure: the Worker and the tests share it.
+ * last one lets go, and never if it was seen off when the first one asked. Pure: the Worker and the tests share it.
  */
 import { BY_HAND, JOBS, classesFor } from "./cover.mjs";
 
@@ -78,8 +78,13 @@ export function plan(wants) {
   const out = new Map();
   for (const [key, rows] of byKey) {
     if (rows.some((w) => w.lifted_at == null)) out.set(key, "hold");
-    // Back only when every asker saw it on: a job that was off, or not seen, is never switched on by us.
-    else out.set(key, rows.every((w) => w.was_on === 1) ? "restore" : "drop");
+    // A duty comes back only when every asker saw it on. A Mac job comes back unless an asker saw it off: asked
+    // while the Mac was asleep it is "not seen", the Mac still pauses it on waking, and it must still come back.
+    // Asking the Mac to put back a job this page never paused changes nothing there.
+    else {
+      const mac = parseKey(key)?.kind === "launchd";
+      out.set(key, rows.every((w) => (mac ? w.was_on !== 0 : w.was_on === 1)) ? "restore" : "drop");
+    }
   }
   return out;
 }

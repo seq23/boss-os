@@ -22,12 +22,23 @@ const setting = (key: string, value: string, at = Date.now()) =>
   db().prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(key, value, at).run();
 const duty = () => db().prepare(`SELECT suspended, suspended_reason FROM standing_duties WHERE id = ?`).bind(DUTY).first<{ suspended: number; suspended_reason: string | null }>();
 const setDuty = (suspended: number, reason: string | null) => db().prepare(`UPDATE standing_duties SET suspended = ?, suspended_reason = ? WHERE id = ?`).bind(suspended, reason, DUTY).run();
-const macSees = (loaded: boolean) => api("/api/switches/report", { method: "POST", body: { launchd: [{ label: LABEL, loaded }] } });
+const macSees = (loaded: boolean, more: Record<string, unknown> = {}) => api("/api/switches/report", { method: "POST", body: { launchd: [{ label: LABEL, loaded, ...more }] } });
+/** Moves the Turn on into the past, so a read posted now is plainly after it. Reads already taken move with it:
+ * a read from before the Turn on stays before it. */
+const askedAgo = async (ms: number) => {
+  await db().prepare(`UPDATE switch_wants SET lifted_at = lifted_at - ? WHERE lifted_at IS NOT NULL`).bind(ms).run();
+  await db().prepare(`UPDATE switch_reads SET read_at = read_at - ?`).bind(ms).run();
+};
+const DAY = 24 * 3600_000;
+const ALARM = `output:switch_restore:${LABEL}`;
+const alarm = () => db().prepare(`SELECT text, task_id, status FROM system_alarms WHERE alarm_key = ?`).bind(ALARM).first<{ text: string; task_id: string | null; status: string }>();
+const macKeys = async () => (await loadWants(db())).filter((w) => w.key === `launchd:${LABEL}`).length;
 const tap = (row: string, what: "off" | "on", body: unknown = { confirm: true }) => apiJson(`/api/switches/${row}/${what}`, { method: "POST", body });
 
 beforeEach(async () => {
   await db().prepare(`DELETE FROM switch_wants`).run();
   await db().prepare(`DELETE FROM switch_reads`).run();
+  await db().prepare(`DELETE FROM system_alarms WHERE alarm_key = ?`).bind(ALARM).run();
   await db().prepare(`DELETE FROM settings WHERE key IN ('owner_operating_stop','noelle_control','stop_everything_keeps_search')`).run();
   await setDuty(0, null);
 });
@@ -97,6 +108,7 @@ describe("Off asks, the read back says", () => {
     // Until the Mac reads it loaded and not paused, the ask to put it back stays.
     await reconcileWants(env as any);
     expect((await loadWants(db())).map((w) => w.key)).toEqual([`launchd:${LABEL}`]);
+    await askedAgo(1000);
     await macSees(true);
     await reconcileWants(env as any);
     expect(await loadWants(db())).toEqual([]);
@@ -120,10 +132,85 @@ describe("Off asks, the read back says", () => {
     expect(await duty()).toEqual({ suspended: 1, suspended_reason: "Paused by someone else" });
   });
 
-  it("a missing Mac read at tap time is not guessed as on: nothing is put back for it", async () => {
+  it("tapped Off while her Mac was asleep, Turn on still brings the Mac job back", async () => {
+    await tap(KDP, "off");
+    // Nothing read yet: the Mac wakes, pauses it, and reports that.
+    await macSees(false, { paused: { why: "Boss OS switch: owner" } });
+    await tap(KDP, "on");
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+  });
+});
+
+describe("a Mac job asked back on is kept until it is read back", () => {
+  const offThenOn = async () => {
+    await macSees(true);
     await tap(KDP, "off");
     await tap(KDP, "on");
-    expect(await macWork(env as any)).toEqual({ off: [], restore: [] });
+  };
+
+  it("a loaded read taken before Turn on is not a read back", async () => {
+    await offThenOn();
+    await reconcileWants(env as any);
+    expect(await macKeys()).toBe(1);
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+  });
+
+  it("a silent Mac: a day later an alarm, never a give-up, and no repair a Mac asleep cannot use", async () => {
+    await offThenOn();
+    await askedAgo(DAY - 60_000);
+    await reconcileWants(env as any);
+    expect(await alarm()).toBeNull();
+    await askedAgo(120_000);
+    await reconcileWants(env as any);
+    expect(await macKeys()).toBe(1);
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+    expect(await alarm()).toMatchObject({ status: "open", task_id: null });
+    expect((await alarm())?.text).toContain("has not reported on it since");
+  });
+
+  it("a Mac that answers and still shows it paused gets a repair, and the alarm closes on the read back", async () => {
+    await offThenOn();
+    await askedAgo(DAY + 1000);
+    await macSees(false, { paused: { why: "Boss OS switch: owner" } });
+    await reconcileWants(env as any);
+    expect(await macKeys()).toBe(1);
+    const open = await alarm();
+    expect(open?.text).toContain("still paused");
+    expect(open?.task_id).toBeTruthy();
+    await macSees(true);
+    await reconcileWants(env as any);
+    expect(await loadWants(db())).toEqual([]);
+    expect((await alarm())?.status).toBe("closed");
+  });
+
+  it("switching it Off again closes the alarm: it is asked off, not asked back", async () => {
+    await offThenOn();
+    await askedAgo(DAY + 1000);
+    await reconcileWants(env as any);
+    expect((await alarm())?.status).toBe("open");
+    await tap(KDP, "off");
+    expect((await alarm())?.status).toBe("closed");
+  });
+
+  it("paused by someone else by then: not this page's to resume, the ask is let go", async () => {
+    await offThenOn();
+    await askedAgo(1000);
+    await macSees(false, { paused: { why: "paused by hand" } });
+    await reconcileWants(env as any);
+    expect(await loadWants(db())).toEqual([]);
+  });
+
+  it("a job never seen on that this Mac cannot load is let go; one whose file is there is kept", async () => {
+    await tap(KDP, "off");
+    await tap(KDP, "on");
+    await askedAgo(1000);
+    await macSees(false, { returns: true });
+    await reconcileWants(env as any);
+    expect(await macKeys()).toBe(1);
+    await macSees(false);
+    await reconcileWants(env as any);
+    expect(await loadWants(db())).toEqual([]);
+    expect(await alarm()).toBeNull();
   });
 });
 

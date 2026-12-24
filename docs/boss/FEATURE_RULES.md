@@ -752,7 +752,10 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      here: the confirmation names them first ("Stays on:"), and they are never shown as stopped.
    - **Many holders, one hold.** Her Off, Noelle off and Stop everything can hold the same job; it comes back
      only when none holds it, and only if every asker saw it on (a job that was already off stays off).
-     A duty paused by Simone or by hand is never resumed by Undo.
+     A duty paused by Simone or by hand is never resumed by Undo. A Mac job differs in one way: it comes
+     back unless an asker saw it off, because a tap made while the Mac is asleep has no read and the Mac
+     still pauses it on waking. The page keeps asking until a report posted after Turn on shows it loaded;
+     a day without that raises a Systems alarm, and the ask is never dropped on a timer.
    - Search stays on in Stop everything unless the setting `stop_everything_keeps_search` is `no`.
    - Six groups (every row's `kind`, filed by what the job does; rows sharing a workflow file name share a
      group), a by-business view, West Peek and friends' sites "See only" and

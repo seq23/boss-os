@@ -13,15 +13,17 @@
  */
 import schedule from "../../../shared/boss/schedule/manifest.json" with { type: "json" };
 import { classesFor, JOBS } from "../../../shared/boss/switches/cover.mjs";
-import { parseKey, plan, targetsOf, wasOnFor, type Want } from "../../../shared/boss/switches/flip.mjs";
+import { MAC_WHY_PREFIX, parseKey, plan, targetsOf, wasOnFor, type Want } from "../../../shared/boss/switches/flip.mjs";
 import { MAC_STALE_MS } from "../../../shared/boss/switches/model.mjs";
+import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import type { Env } from "../env";
 import { OWNER_DUTY_PAUSE_REASON, pauseDuty } from "../duties/ownerEdits";
 import { asked } from "./stopRead";
 
 const ROWS = (schedule as { rows: any[] }).rows;
-/** A restore the Mac never confirmed is given up after this long, so a row never waits for ever. */
-const GIVE_UP_MS = 24 * 3600_000;
+/** A Mac job not read back this long after it was asked back on raises an alarm. The asking never stops. */
+const ALARM_AFTER_MS = 24 * 3600_000;
+const restoreAlarm = (label: string) => `output:switch_restore:${label}`;
 
 type Holder = "owner" | "stop:noelle" | "stop:everything";
 
@@ -110,21 +112,53 @@ export async function reconcileWants(env: Env, now = Date.now()): Promise<{ held
       } else if (what === "drop") {
         await forget(env, key);
       } else if (what === "restore") {
-        const r = await env.DB.prepare(`SELECT value, read_at FROM switch_reads WHERE key = ?`).bind(`launchd:${t.id}`).first<{ value: string; read_at: number }>();
-        let back = false;
-        try { const v = r ? JSON.parse(r.value) : null; back = !!r && now - r.read_at <= MAC_STALE_MS && v?.loaded === true && !v?.paused; } catch { back = false; }
-        const newest = Math.max(...wants.filter((w) => w.key === key).map((w) => w.lifted_at ?? 0));
-        // Read back as loaded: done. Not back after a day: give up and say so, never keep asking for ever.
-        if (back || now - newest > GIVE_UP_MS) {
-          if (!back) console.error(`switch_want_restore_gave_up: ${key}`);
-          await forget(env, key);
-        }
+        await restoreMac(env, key, t.id, wants.filter((w) => w.key === key), now);
+      } else {
+        await clearAlarm(env, restoreAlarm(t.id), "switched off again", now);
       }
     } catch (err) {
       console.error(`switch_want_failed: ${key}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
   return { held, restored };
+}
+
+/**
+ * A Mac job asked back on. The ask stays (the Mac reads it from macWork) until a report posted AFTER the ask
+ * shows the job loaded, or shows there is nothing of this page's to put back. After a day it also raises an
+ * alarm: the ask is never dropped on a timer, which would leave the job paused with nothing to resume it.
+ */
+async function restoreMac(env: Env, key: string, label: string, rows: Want[], now: number) {
+  const askedAt = Math.max(...rows.map((w) => w.lifted_at ?? 0));
+  const r = await env.DB.prepare(`SELECT value, read_at FROM switch_reads WHERE key = ?`).bind(key).first<{ value: string; read_at: number }>();
+  let seen: { loaded?: boolean; paused?: { why?: string }; returns?: boolean } | null = null;
+  // An older "loaded" may have been read before the Mac paused it, so it proves nothing.
+  if (r && r.read_at > askedAt) {
+    try { seen = JSON.parse(r.value); } catch { seen = null; }
+  }
+  const back = seen?.loaded === true && !seen.paused;
+  // Paused by a person or another tool: not ours to resume, the same as a duty.
+  const theirs = !!seen?.paused && !String(seen.paused.why).startsWith(MAC_WHY_PREFIX);
+  // Not loaded, not paused, no file to load it from, and never seen on: a job this Mac does not run.
+  const notRun = seen?.loaded === false && !seen.paused && !seen.returns && rows.every((w) => w.was_on !== 1);
+  if (back || theirs || notRun) {
+    if (!back) console.log(`switch_want_nothing_to_restore: ${key}`);
+    await forget(env, key);
+    await clearAlarm(env, restoreAlarm(label), back ? "read back as loaded" : "nothing of this page's to put back", now);
+    return;
+  }
+  if (now - askedAt <= ALARM_AFTER_MS) return;
+  const why = seen
+    ? `her Mac last reported it ${seen.paused ? "still paused" : "not loaded"}`
+    : "her Mac has not reported on it since";
+  // A repair agent cannot wake a Mac: one is asked for only when the Mac has answered and the job is still off.
+  await raiseAlarm(env, {
+    key: restoreAlarm(label),
+    kind: "output_floor",
+    text: `Mac job ${label} was asked back on more than a day ago and is not back: ${why}. The On and off page keeps asking until a read shows it loaded.`,
+    first_at: askedAt,
+    repair: seen !== null,
+  }, now);
 }
 
 async function forget(env: Env, key: string) {
