@@ -16,8 +16,9 @@ process.env.BOSS_OS_FALLBACK_MAIL_KEY = process.env.BOSS_OS_FALLBACK_MAIL_KEY ??
 
 const counting = () => {
   const calls: string[] = [];
-  const fetchImpl = (async (url: string) => { calls.push(String(url)); return new Response(JSON.stringify({ id: "re_synthetic" }), { status: 200 }); }) as unknown as typeof fetch;
-  return { calls, fetchImpl };
+  const bodies: string[] = [];
+  const fetchImpl = (async (url: string, init?: RequestInit) => { calls.push(String(url)); bodies.push(String(init?.body ?? "")); return new Response(JSON.stringify({ id: "re_synthetic" }), { status: 200 }); }) as unknown as typeof fetch;
+  return { calls, bodies, fetchImpl };
 };
 
 const loop = { id: "olp_synthetic", title: "A synthetic loop", finish_line: "Live", next_step: "Sign in to the store", owner: "sequoia", next_date: "2026-11-06" };
@@ -40,6 +41,23 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
       expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBe(ON_PAGE);
       expect(calls).toEqual([]);
     }
+  });
+
+  it("a job that failed goes to her as an alarm with its one recommendation", async () => {
+    const notice = {
+      kind: "job_failed", from_name: "Simone", task_id: "kdp-books-daily", needs_her: 1,
+      subject: "Synthetic office outreach produced nothing",
+      body: ["What broke: \"Synthetic office outreach\": It ran and produced 0 emails sent, and nothing says there was nothing to do.",
+        "What was lost: Nothing was made on that run.",
+        "What is being done: Nothing is fixed yet. A repair is open and Porter has it.",
+        "Recommendation: Let the repair run, and pause the job only if you no longer want this work"].join("\n"),
+    };
+    const laid = alarmNoticeEmail(notice);
+    expect(laid).not.toBeNull();
+    const { bodies, fetchImpl } = counting();
+    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBeNull();
+    const sent = bodies.join("\n");
+    for (const part of ["Synthetic office outreach produced nothing", "Let the repair run", "Sent again in two working days"]) expect(sent).toContain(part);
   });
 
   it("a notice that needs her still calls the mail sender (negative proof)", async () => {

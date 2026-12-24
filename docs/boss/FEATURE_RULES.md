@@ -270,6 +270,8 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    report follows if it is written by the 12:30 Central check. A report that could not be read is never called "no briefing".
    Simone's email keeps its three headlines and link. Pinned by `tests/dailyBriefingMail.test.ts`.
 
+**A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
+
 ## Her personal life: the life review, the rest guard, the hours re-measure
 
 Overhaul plan week 4 (4 Dec 2026; her words: "personal life is whatever u think an ai system can help track and
