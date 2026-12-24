@@ -52,6 +52,11 @@ describe("the map holds KDP paused, owned by Noelle, in her words", () => {
         const runs = new RegExp(`duty-run\\.sh ${id}\\.(sh|mjs) `);
         expect(runs.test(installer) || runs.test(row?.trigger?.command ?? ""), `${id} runs through duty-run.sh (Mac installer or its cloud row)`).toBe(true);
       }
+      // Nothing skips a `workflows` row, so each one must be a GitHub workflow the Schedule check can read.
+      for (const id of e.jobs.workflows ?? []) {
+        const file = (SCHEDULE as any).rows.find((r: any) => r.id === id)?.trigger?.file ?? "";
+        expect(file, `${id} is a GitHub workflow row`).toMatch(/^\.github\/workflows\//);
+      }
       for (const id of e.jobs.scorecard ?? []) expect((SCORECARD as any).rows.some((r: any) => r.id === id), `${id} is a Scorecard row`).toBe(true);
     }
     expect((findEntry("kdp") as any).jobs.scorecard).toEqual(KDP_SCORECARD);

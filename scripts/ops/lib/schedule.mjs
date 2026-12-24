@@ -358,14 +358,14 @@ export function parsePausedList(text) {
  * meant to be absent, and its row must say paused (why); a missing label nobody held is a problem; a
  * row that says paused while its job is installed and not held is showing her the wrong state.
  */
-export function launchdPausedProblems(m, jobs, held, map = BUSINESS_MAP) {
+export function launchdPausedProblems(m, jobs, held) {
   const out = [];
   for (const [label, r] of rowsByLabel(m)) {
     const h = held?.get(label);
     const installed = label in jobs;
     if (!installed && h) { if (!r.paused) out.push(`${r.id}: launchd ${label} is held on the paused list (${h.until}: ${h.why || "no reason given"}), but the Schedule page shows it running; give the row paused (why)`); continue; }
     if (!installed) { out.push(`launchd ${label} is on the Schedule and not installed on this Mac${held ? "" : " (the paused list could not be read)"}`); continue; }
-    if ((r.paused || pausedBy("rows", r.id, map)) && !h && [].concat(r.trigger.launchd).every((l) => l in jobs && !held?.get(l))) out.push(`${r.id}: it is noted off, but launchd ${label} is installed and on no paused list`);
+    if (r.paused && !h && [].concat(r.trigger.launchd).every((l) => l in jobs && !held?.get(l))) out.push(`${r.id}: the Schedule page shows it paused, but launchd ${label} is installed and on no paused list`);
   }
   return out;
 }
@@ -452,7 +452,7 @@ export function pausedProblems(m, repo, disabled, files = null, map = BUSINESS_M
     const off = disabled.has(r.trigger.file);
     const stillRuns = r.trigger.clock === "worker" || !timed || timed.has(r.trigger.file);
     // The business map is read beside the row's own note: deleting a note to match what runs (23 Dec 2026) must not pass.
-    const ruled = pausedBy("rows", r.id, map);
+    const ruled = pausedBy("workflows", r.id, map);
     if ((r.paused || ruled) && !off && stillRuns) out.push(`${r.id}: ${ruled ? `the business map has ${ruled.label} ${ruled.status}` : "the Schedule page shows it paused"}, but ${repo}/${r.trigger.file} is switched on on GitHub. Switch it off there; do not delete the note`);
     if (!r.paused && off) out.push(`${r.id}: ${repo}/${r.trigger.file} is switched off on GitHub, but the Schedule page shows it running; give the row paused (why)`);
   }

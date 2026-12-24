@@ -710,8 +710,8 @@ a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
 before anything opens), `scorecard` (not judged or emailed) and `decide` (approval kinds kept out of Decide, still in
 the Inbox); a roster business that is not live keeps its read-only daily loop but sends no morning line. Setting the
 entry back to `live` resumes all of it. Pinned by `tests/kdpPaused.test.ts`.
-A job the map lists under a parked, paused or off entry stays off even when its own `paused` note is gone:
-`npm run schedule:check` reports it as switched on where it should not be. The note is never deleted to match what
+A GitHub job the map lists under `jobs.workflows` of a parked, paused or off entry stays off even when its own
+`paused` note is gone: nothing skips it, so `npm run schedule:check` reports it as switched on where it should not be. The note is never deleted to match what
 runs (23 Dec 2026: three heygetonmylevel search jobs had been switched back on on GitHub and their notes were then
 removed). Pinned by `tests/schedulePaused.test.ts`.
 Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling

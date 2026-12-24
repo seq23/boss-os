@@ -12,6 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cronProblems, launchdPausedProblems, parsePausedList, pausedProblems, PAUSED_LIST, readPausedList, readSchedule } from "../scripts/ops/lib/schedule.mjs";
 import { pausedJobProblems, readManifest } from "../scripts/ops/lib/social-map.mjs";
+import { reasonsFor } from "../src/shared/boss/switches/model.mjs";
+import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { itemPaused, summaryLine, SCHEDULE } from "../src/client/boss/pages/Schedule";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -49,10 +51,18 @@ describe("a job the business map has parked stays off, with or without its own n
     expect(found).toHaveLength(ids.length);
     for (const id of ids) expect(found.join("\n")).toContain(`${id}: the business map has Time-2-Read`);
   });
-  it("the same holds for a job on the Mac: parked by the map, installed and not held", () => {
-    const row = { id: "heygetonmylevel-search-loop", trigger: { launchd: "com.seq.x" } };
-    expect(launchdPausedProblems({ rows: [row] }, { "com.seq.x": [] }, new Map())[0]).toMatch(/noted off, but launchd com\.seq\.x is installed/);
-    expect(launchdPausedProblems({ rows: [{ ...row, id: "nobody-parked-this" }] }, { "com.seq.x": [] }, new Map())).toEqual([]);
+  it("a Mac job the map parks under `rows` is skipped by duty-run.sh, so being installed is not reported", () => {
+    const row = clone(m).rows.find((r: any) => r.id === "t2r-groups");
+    delete row.paused;
+    const jobs = Object.fromEntries(row.trigger.launchd.map((l: string) => [l, []]));
+    expect(launchdPausedProblems({ rows: [row] }, jobs, new Map())).toEqual([]);
+  });
+
+  it("the Switches page gives the map as the reason for a GitHub job whose own note is gone", () => {
+    const row = clone(m).rows.find((r: any) => r.id === "heygetonmylevel-search-console-daily");
+    delete row.paused;
+    const reasons = reasonsFor(row, { map: BUSINESS_MAP, duties: new Map(), reads: new Map() });
+    expect(reasons.map((x: any) => x.from)).toEqual(["Your business map"]);
   });
 });
 
@@ -135,7 +145,7 @@ describe("launchd jobs held on the one paused list (11 Dec 2026)", () => {
     expect(launchdPausedProblems(mini("x"), {}, null)[0]).toMatch(/paused list could not be read/);
   });
   it("a row shown paused while its job is installed and not held is caught", () => {
-    expect(launchdPausedProblems(mini("old reason"), { "com.seq.x": [] }, new Map())[0]).toMatch(/noted off, but launchd com.seq.x is installed/);
+    expect(launchdPausedProblems(mini("old reason"), { "com.seq.x": [] }, new Map())[0]).toMatch(/shows it paused, but launchd com.seq.x is installed/);
     expect(launchdPausedProblems(mini(), { "com.seq.x": [] }, new Map())).toEqual([]);
   });
 });

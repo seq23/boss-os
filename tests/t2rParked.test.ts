@@ -26,6 +26,7 @@ const t2rLive = () => {
 const STOPPED_ROWS = ["business-loop-time-2-read", "t2r-groups"];
 const STOPPED_SCORECARD = ["t2r-institutional", "t2r-parent-signups"];
 const STOPPED_OUTREACH = ["time2read", "time2read_groups", "time2read_partners"];
+const OFF_ON_GITHUB = ["heygetonmylevel-search-loop", "heygetonmylevel-entity-backlink-watch", "heygetonmylevel-search-console-daily", "heygetonmylevel-weekly-outcome-report", "dailystory-search-loop", "dailystory-entity-backlink-watch", "dailystory-search-console-daily"];
 
 describe("the map holds Time-2-Read parked, in her words", () => {
   it("parked until she unparks it, her 5 Dec words as the ruling, and a note that says what stops and what stays live", () => {
@@ -34,11 +35,11 @@ describe("the map holds Time-2-Read parked, in her words", () => {
     expect(findEntry("Time2Read")!.key).toBe("time-2-read");
     expect(e.note).toMatch(/^Parked until further notice \(5 Dec 2026\)/);
     expect(e.note).toMatch(/What is live stays live: the app, checkout/);
-    expect(e.jobs).toEqual({ schedule: "time-2-read", rows: STOPPED_ROWS, scorecard: STOPPED_SCORECARD, outreach: STOPPED_OUTREACH });
+    expect(e.jobs).toEqual({ schedule: "time-2-read", rows: STOPPED_ROWS, workflows: OFF_ON_GITHUB, scorecard: STOPPED_SCORECARD, outreach: STOPPED_OUTREACH });
   });
 
   it("every row it stops is a Time-2-Read row on the Schedule and Scorecard; the read-only numbers job is not stopped", () => {
-    for (const id of STOPPED_ROWS) expect((SCHEDULE as any).rows.find((r: any) => r.id === id)?.business, id).toBe("time-2-read");
+    for (const id of [...STOPPED_ROWS, ...OFF_ON_GITHUB]) expect((SCHEDULE as any).rows.find((r: any) => r.id === id)?.business, id).toBe("time-2-read");
     for (const id of STOPPED_SCORECARD) expect((SCORECARD as any).rows.find((r: any) => r.id === id)?.business, id).toBe("time-2-read");
     expect(pausedBy("rows", "t2r-numbers")).toBeNull();
   });

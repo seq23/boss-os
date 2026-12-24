@@ -142,7 +142,7 @@ export function reasonsFor(row, ctx) {
   const out = [];
   const t = row.trigger ?? {};
   if (row.paused) out.push({ from: "The job's own note", why: row.paused });
-  const mapped = pausedBy("rows", row.id, ctx.map);
+  const mapped = pausedBy("rows", row.id, ctx.map) ?? pausedBy("workflows", row.id, ctx.map);
   if (mapped) out.push({ from: "Your business map", why: `${mapped.label} is ${mapped.status} ${reasonOf(findEntry(mapped.key, ctx.map))}` });
   if (t.duty && ctx.duties.get(t.duty)?.suspended) out.push({ from: "Boss OS", why: "Its duty is switched off." });
   for (const label of t.launchd ?? []) {
