@@ -1,0 +1,27 @@
+{
+ "node": "22",
+ "install": true,
+ "base": "HEAD~2",
+ "baseline": [
+  [
+   "npx",
+   "vitest",
+   "run",
+   "tests/businessMap.test.ts"
+  ]
+ ],
+ "mutants": {
+  "M1": [
+   "memphis back in the guides unit",
+   "src/shared/boss/business-map.json",
+   null,
+   "",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "tests/businessMap.test.ts"
+   ]
+  ]
+ }
+}
