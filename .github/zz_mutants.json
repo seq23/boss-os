@@ -1,0 +1,124 @@
+{
+ "node": "22",
+ "install": true,
+ "base": "HEAD~2",
+ "baseline": [
+  [
+   "npx",
+   "vitest",
+   "run",
+   "--config",
+   "vitest.boss.config.ts",
+   "tests/boss/outreachReplyGap.test.ts"
+  ],
+  [
+   "npx",
+   "vitest",
+   "run",
+   "--config",
+   "vitest.boss.config.ts",
+   "tests/boss/moniqueOutreach.test.ts",
+   "tests/boss/t2rGroups.test.ts"
+  ]
+ ],
+ "mutants": {
+  "G1": [
+   "tick ignores the hold",
+   "src/worker/boss/outreach/engine.ts",
+   "for (const b of gap ? [] : BUSINESSES)",
+   "for (const b of BUSINESSES)",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ],
+  "G2": [
+   "send door ignores the hold",
+   "src/worker/boss/outreach/gmail.ts",
+   "throw new Error(gapRefusal(gap));",
+   "void 0;",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ],
+  "G3": [
+   "late replies not matched",
+   "src/worker/boss/outreach/engine.ts",
+   "|| late.has(m.id))",
+   ")",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ],
+  "G4": [
+   "removed mailbox is an ordinary error",
+   "src/worker/boss/outreach/replyGap.ts",
+   "/unauthorized_client|invalid_grant[\\s\\S]*Invalid email or User ID/",
+   "/never-matches-anything/",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ],
+  "G5": [
+   "read-back passes with unread replies",
+   "src/worker/boss/routes/outreach.ts",
+   "if (read.held.replies) throw",
+   "if (false) throw",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ],
+  "G6": [
+   "read-back needs no note",
+   "src/worker/boss/routes/outreach.ts",
+   "if (note.length < 20)",
+   "if (note.length < 0)",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ],
+  "G7": [
+   "migration sets no hold",
+   "migrations/0436_boss_outreach_reply_gap.sql",
+   "2026-12-08T00:00:00Z",
+   "2027-01-08T00:00:00Z",
+   [
+    "npx",
+    "vitest",
+    "run",
+    "--config",
+    "vitest.boss.config.ts",
+    "tests/boss/outreachReplyGap.test.ts"
+   ]
+  ]
+ }
+}

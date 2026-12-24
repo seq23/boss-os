@@ -1,0 +1,25 @@
+name: tmp pictures
+# One-off: the outreach screen at phone and desktop widths, local database only. Never merged.
+on:
+  push:
+    branches: ['tmp/posting-switch-proof*']
+permissions:
+  contents: read
+jobs:
+  pics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/e2e/prepare-local.mjs && CI=true npx wrangler d1 migrations apply WP_OS_DB --local && node scripts/e2e/prepare-local.mjs --verify-only
+      - run: npx playwright test e2e/zz-pics.spec.ts --reporter=list
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pics
+          path: pics/
