@@ -450,7 +450,7 @@ describe("a producing job that reports done and produced nothing is opened that 
   // Replay of production's own record: "Office Christmas outreach", 2026-12-11, outcome ok, 0 emails sent, no work-owed line.
   it("replays the 11 December office outreach run that reported done and sent nothing", () => {
     const at = Date.UTC(2026, 11, 11, 15);
-    const run = { at, outcome: "ok", reason: null, done: 0, owed: null, waitUntil: null };
+    const run = { at, outcome: "ok", reason: null, done: 0, owed: null, waitUntil: null, waitFor: null };
     const facts = { off: false, run, reports: false, quiet: null, since: null, now: at + 3_600_000 };
     expect(outcomeOf({ ...facts, floor: 1, metric: "emails sent" })).toMatchObject({
       state: "stopped", code: "ZERO_OUTPUT", proof: "It ran and produced 0 emails sent, and nothing says there was nothing to do.",
