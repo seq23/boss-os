@@ -1,5 +1,8 @@
 Watch KDP Case #51496198 for a reply and act on it.
 
+> **RETIRED, 23 December 2026. Kept as history; nothing runs this file.** `kdp-watch.sh` stops at
+> `NAMED STOP [RETIRED]` before Claude starts, and its permissions file denies sending mail.
+
 > **RETIRED FROM THE SCHEDULE, 14 September 2026.** Six of the seven titles went Live on the 12th
 > and she closed the commitment by email on the 14th. `kdp-watch.sh` now asks Boss OS whether the
 > chase is open BEFORE running you, and stops if it is not — so if you are reading this, the

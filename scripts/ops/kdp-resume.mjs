@@ -71,6 +71,11 @@ async function main() {
 
   console.log("The covers were approved and Simone has not run since. Starting the watch now.");
   const run = spawnSync("bash", [`${REPO}/scripts/ops/kdp-watch.sh`], { stdio: "inherit" });
+  // 12 = kdp-watch.sh's NAMED STOP [RETIRED]: it reports nothing to Boss OS, so this says what to run instead.
+  if (run.status === 12) {
+    console.error("NAMED STOP [WATCH_RETIRED] the covers are approved and a title is blocked, but the case watch is retired, so nothing was started. Upload them with: npm run kdp:publish");
+    process.exit(12);
+  }
   if (run.status !== 0) {
     console.error(`NAMED STOP [WATCH_FAILED] the watch exited ${run.status}. Its own log says why, and it reports its own failure to Boss OS.`);
     process.exit(run.status ?? 1);

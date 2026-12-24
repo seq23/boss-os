@@ -105,7 +105,6 @@ through ~6:25 AM CT"*.
 ```
 com.seq.boss-agent       claims and runs agent work        5×/day
 com.seq.boss-network     mailbox → touch list              Sun 18:00
-com.seq.kdp-watch        the KDP case, read and chased      Mon/Wed/Fri 09:23
 com.seq.boss-mailbox     mailbox → findings                 Sun 18:30
 com.seq.boss-credentials are the logins still working?      daily 06:15
 com.seq.boss-lp          LP replies → Inbox digest          daily 07:45 (dormant)
@@ -758,7 +757,7 @@ npm run packet:remind -- --force  # build the Wednesday packet now
 npm run returns:contribute        # LP sends/replies + Search Console into the return ledger
 npm run crossmatch                # firms on both the LP list and the buyer list
 npm run canon:sync                # store the docs/boss/ documents in the vault, hashed
-npm run kdp:check                 # run Simone's KDP watch now, instead of waiting for Mon/Wed/Fri
+npm run kdp:check                 # RETIRED 23 Dec 2026: stops at [RETIRED], reads and sends nothing (use kdp:surface)
 npm run mailbox:sweep             # run Monique's mailbox sweep now, instead of waiting for Sunday
 npm run capital:scan -- --backfill    # read the whole spry.vc history into candidate messages
 npm run capital:scan                  # resume the open window or start from the last completed scan
@@ -775,7 +774,7 @@ npm run settings:push             # copies them from the vault to both Workers a
 npm run credentials:check         # are the logins still working? four real calls, about a cent
 npm run ai-keys:check -- --force  # the quarterly AI keys check now (free read-only calls); --dry-run writes nothing
 npm run kdp:covers                # put the covers in ~/.boss-os/kdp/covers/final/ in your Inbox
-npm run kdp:resume                # she approved; start Simone now rather than waiting for Friday
+npm run kdp:resume                # are approved covers waiting? the watch it started is retired; it names kdp:publish
 npm run lp:replies                # Monique's LP digest — the grant landed, so it runs
 npm run calendar:sync             # your calendars into the diary; API first, iCal as the backstop
 npm run kdp:surface               # Simone's daily Kindle triage, now instead of at 09:30
