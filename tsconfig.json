@@ -12,7 +12,7 @@
       "@cloudflare/workers-types",
       "vite/client",
       "node",
-      "@cloudflare/vitest-pool-workers"
+      "@cloudflare/vitest-plugin/types"
     ],
     "jsx": "react-jsx",
     "strict": true,
