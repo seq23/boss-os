@@ -118,8 +118,9 @@ describe("the weekly audit's slow fall joins the same alarm", () => {
   });
 
   it("joins a sharp fall already open", async () => {
-    await raise(OWN);
-    expect((await slip()).why).toBe("already open");
+    await raise(OWN, { technical: true });
+    // The morning line names who has the alarm the slip joined.
+    expect(await slip()).toEqual({ done: true, why: "already open", owner: "Danielle" });
     expect(await count(OWN)).toBe(1);
   });
 

@@ -15,7 +15,7 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
 import { ACTIONS, applyHold, CONFIG } from "../../../shared/boss/searchWatch/hold.mjs";
 import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
-import { FALL_PREFIX, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
+import { FALL_PREFIX, GROWTH_OWNER, HOLDER, TECHNICAL_OWNER, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 
@@ -63,6 +63,8 @@ searchWatch.post("/publishing", async (c) => {
   return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date }));
 });
 
+const ownerName = (seat: string | null) => [TECHNICAL_OWNER, GROWTH_OWNER, HOLDER].find((o) => o.seat === seat)?.name;
+
 export interface FallBody { action?: unknown; domain?: unknown; opened?: unknown; from?: unknown; to?: unknown; technical?: unknown; cause?: unknown; source?: unknown }
 export type FallResult = { done: boolean; why: string; owner?: string };
 
@@ -91,9 +93,11 @@ export async function fallAlarm(env: Env, b: FallBody, now = Date.now(), noelleO
   const row = await env.DB.prepare(`SELECT status FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ status: string }>();
   if (row && row.status !== "open") return { done: true, why: "closed" }; // closed by hand or by recovery: never reopened
   if (!row && slip) {
-    const other = await env.DB.prepare(`SELECT status FROM system_alarms WHERE alarm_key LIKE ? AND (status = 'open' OR closed_at >= ?) ORDER BY status DESC LIMIT 1`)
-      .bind(`${FALL_PREFIX}${domain}:%`, now - SLIP_QUIET_DAYS * 86_400_000).first<{ status: string }>();
-    if (other) return { done: true, why: other.status === "open" ? "already open" : "closed" };
+    const other = await env.DB.prepare(`SELECT status, owner FROM system_alarms WHERE alarm_key LIKE ? AND (status = 'open' OR closed_at >= ?) ORDER BY status DESC LIMIT 1`)
+      .bind(`${FALL_PREFIX}${domain}:%`, now - SLIP_QUIET_DAYS * 86_400_000).first<{ status: string; owner: string | null }>();
+    // The morning line names who has the open alarm the slip joined (owner, 23 Dec 2026: "an alarm with a named owner").
+    if (other?.status === "open") return { done: true, why: "already open", ...(ownerName(other.owner) ? { owner: ownerName(other.owner) } : {}) };
+    if (other) return { done: true, why: "closed" };
   }
   if (!row && !slip) {
     await env.DB.prepare(`UPDATE system_alarms SET alarm_key = ? WHERE id = (SELECT id FROM system_alarms WHERE alarm_key LIKE ? AND status = 'open' ORDER BY last_at DESC LIMIT 1)`)
