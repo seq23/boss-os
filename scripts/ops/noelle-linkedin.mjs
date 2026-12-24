@@ -28,7 +28,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sectionBody, stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
 
-export const API_VERSION = "202510";
+// LinkedIn refuses a version about a year after its release. 202611 ends 16 Nov 2027: move it before then, from the table at
+// https://learn.microsoft.com/en-us/linkedin/marketing/integrations/migrations
+export const API_VERSION = "202611";
 export const TOKEN_KEY = "LINKEDIN_AUTHORITY_ACCESS_TOKEN";
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const BANK = join(HERE, "noelle", "post-bank.json");

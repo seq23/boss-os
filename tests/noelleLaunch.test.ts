@@ -11,7 +11,7 @@ import { runLaunch } from "../scripts/ops/noelle-weekly.mjs";
 // @ts-expect-error plain JS module
 import { readPinterest, readYouTube, missingKeys, window28 } from "../scripts/ops/lib/growth-numbers.mjs";
 // @ts-expect-error plain JS module
-import { run as postRun, choose, mapRow, runGates, checkGates, playbookFrom, littleText } from "../scripts/ops/noelle-linkedin.mjs";
+import { run as postRun, choose, mapRow, runGates, checkGates, playbookFrom, littleText, API_VERSION } from "../scripts/ops/noelle-linkedin.mjs";
 // @ts-expect-error plain JS module
 import { decide } from "../scripts/ops/noelle-reply-check.mjs";
 // @ts-expect-error plain JS module
@@ -213,6 +213,9 @@ describe("the alias LinkedIn poster: real gates, her switch, never twice", () =>
     const r = await postRun(base({ fetchImpl, saveLedger: (l: any) => { saved = l; } }));
     expect(r.out).toMatch(/posted 1/);
     expect(JSON.parse(sent[1][1].body).author).toBe("urn:li:person:abc");
+    // The version it names is a supported one: 202510 was retired on 15 Oct 2026, 202511 on 16 Nov 2026.
+    expect(sent[1][1].headers["linkedin-version"]).toBe(API_VERSION);
+    expect(Number(API_VERSION)).toBeGreaterThanOrEqual(202611);
     expect(saved.posted[0]).toMatchObject({ id: "TEST-1", urn: "urn:li:share:1" });
     expect(choose({ posts: [good] }, saved)).toEqual({ ready: [], held: [] });
   });
