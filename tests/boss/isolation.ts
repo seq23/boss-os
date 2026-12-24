@@ -4,17 +4,20 @@
  * per-test rollback, would read each other's rows. D1, KV and R2 are copied before each test and put back
  * after it. What a file's `beforeAll` seeded is part of the copy; what a `beforeEach` or a test wrote is not.
  *
- *
  * WHEN IT PUTS BACK MATTERS. The old pool rolled back after the test body and before any `afterEach`, so what
- * an `afterEach` wrote stayed. This does the same: it wraps the body, because vitest has no hook between the
- * body and the first `afterEach`. Imported first by setup.ts, so its `beforeEach` runs before any other.
+ * an `afterEach` wrote stayed. Vitest has no hook of that name, so the restore is added as the LAST
+ * `afterEach` of the test's innermost suite: hooks run innermost first and newest first, so it runs before
+ * every other one. Imported first by setup.ts, so its `beforeEach` runs before any other.
+ *
+ * A `describe` HAD A COPY OF ITS OWN TOO: what its tests' `afterEach` wrote lasted to the end of the
+ * `describe`, not the file. The copy is taken at its first test and put back when a test outside it starts
+ * (no Boss suite seeds storage in a `beforeAll` inside a `describe`; one that did would need it kept).
  *
  * `env` IS NOT A PLAIN OBJECT EITHER: a property set on `Object.create(env)` lands on `env` itself and leaks
  * into the next test. A test that needs other bindings copies it: `{ ...env }`.
  */
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach } from "vitest";
-import { getFn, setFn } from "vitest/suite";
+import { beforeEach, TestRunner } from "vitest";
 
 const db = env.DB;
 const prepare = db.prepare.bind(db);
@@ -172,20 +175,34 @@ async function putBack(): Promise<void> {
   await restoreR2(before.r2);
 }
 
-/** The body as the file wrote it, so a repeat or a retry is not wrapped twice. */
-const bodies = new WeakMap<object, () => unknown>();
+/** The `describe`s the last test sat in, outermost first, each with the storage it started with. */
+const frames: { suite: unknown; before: Snapshot }[] = [];
+function suitesAround(task: { suite?: unknown }): unknown[] {
+  const around: unknown[] = [];
+  for (let s = task.suite as { suite?: unknown } | undefined; s; s = s.suite as typeof s) around.unshift(s);
+  return around;
+}
+
+/** The suites that already carry the restore hook. */
+const hooked = new WeakSet<object>();
 beforeEach(async ({ task }) => {
-  taken = await snapshot();
-  const body = bodies.get(task) ?? (getFn(task as never) as (() => unknown) | undefined);
-  if (!body) throw new Error("isolation: the test body could not be read, so storage cannot be rolled back after it");
-  bodies.set(task, body);
-  setFn(task as never, async () => {
-    try {
-      await body();
-    } finally {
-      await putBack();
-    }
-  });
+  const around = suitesAround(task);
+  let stillIn = 0;
+  while (stillIn < frames.length && frames[stillIn].suite === around[stillIn]) stillIn++;
+  if (stillIn < frames.length) {
+    taken = frames[stillIn].before;
+    frames.length = stillIn;
+    await putBack();
+  }
+  const started = await snapshot();
+  taken = started;
+  for (const suite of around.slice(stillIn)) frames.push({ suite, before: started });
+
+  const innermost = task.suite ?? task.file;
+  if (!hooked.has(innermost)) {
+    const hooks = TestRunner.getSuiteHooks(innermost);
+    if (!hooks) throw new Error("isolation: the suite's hooks could not be read, so storage cannot be rolled back");
+    hooks.afterEach.push(putBack);
+    hooked.add(innermost);
+  }
 });
-// Only when the body never ran: a later `beforeEach` threw.
-afterEach(putBack);
