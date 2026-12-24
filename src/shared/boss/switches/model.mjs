@@ -13,6 +13,7 @@
  * list) are REASONS, stacked beside the state. A job that is on while a note says off reads
  * "On, but you said off" and is listed first. Pure: the Worker hands it the reads.
  */
+import socialMap from "../socialMap/manifest.json" with { type: "json" };
 import { pausedBy, reasonOf, findEntry } from "../businessMap.mjs";
 import { nextRunWords, slotWords } from "../schedule/clock.mjs";
 import { HOLDERS, confirmFor, targetsOf } from "./flip.mjs";
@@ -279,7 +280,7 @@ function feedItems(ctx) {
     } else continue;
     if (v.listed_paused) why.push({ from: "The Social Map", why: "This account is listed there as paused." });
     out.push(feedItem(ctx, {
-      id: key, name, what: detail, business: v.business, owner: v.owner, cls: feedClass(v.business),
+      id: key, name, what: detail, business: queueBusiness(v), owner: v.owner, cls: feedClass(v.business),
       seen, fresh, at: r.at, reasons: why, saidOff: v.listed_paused === true,
     }));
   }
@@ -298,11 +299,23 @@ function feedItems(ctx) {
   return out;
 }
 
+/** One Buffer account (Spry brands) posts for several brands: the Social Map says whose each channel is. */
+function queueBusiness(v) {
+  if (v.business !== "spry") return v.business;
+  const plain = (s) => String(s ?? "").replace(/^@/, "").toLowerCase();
+  const row = socialMap.rows.find((r) => r.platform.toLowerCase() === v.service && plain(r.handle) === plain(v.name));
+  return row?.business ?? v.business;
+}
+
+/** The business map's name for a business, else the Social Map's (it has personas and brands the map does not). */
+const businessLabel = (business, map) =>
+  findEntry(business, map)?.label || socialMap.businesses.find((b) => b.key === business)?.label || business || "Not filed yet";
+
 function feedItem(ctx, { id, name, what, business, owner, cls, seen, fresh, at, reasons = [], saidOff: off = false }) {
   const verdict = sinceStop(
     { state: fresh && seen ? seen : "unknown", ...(at === undefined ? {} : { at }), ...(!fresh && seen ? { was: seen } : {}) }, cls, ctx);
   return {
-    id, name, what, group: "social", business: findEntry(business, ctx.map)?.label || business || "Not filed yet", owner: owner ?? "yours",
+    id, name, what, group: "social", business: businessLabel(business, ctx.map), owner: owner ?? "yours",
     ...verdict, reasons, said_off: off, when: "",
   };
 }

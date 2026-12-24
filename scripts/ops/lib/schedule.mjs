@@ -28,6 +28,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { centralToLocalOffset } from "../plist-central.mjs";
+import { BUSINESS_MAP, pausedBy } from "../../../src/shared/boss/businessMap.mjs";
 import { categoryProblems, isClientRepo, repoDir } from "./email-map.mjs";
 import { CENTRAL, zoneOffsetMs } from "../../../src/shared/boss/schedule/clock.mjs";
 import { isContainerEvent } from "../../../src/shared/boss/schedule/runner.mjs";
@@ -357,14 +358,14 @@ export function parsePausedList(text) {
  * meant to be absent, and its row must say paused (why); a missing label nobody held is a problem; a
  * row that says paused while its job is installed and not held is showing her the wrong state.
  */
-export function launchdPausedProblems(m, jobs, held) {
+export function launchdPausedProblems(m, jobs, held, map = BUSINESS_MAP) {
   const out = [];
   for (const [label, r] of rowsByLabel(m)) {
     const h = held?.get(label);
     const installed = label in jobs;
     if (!installed && h) { if (!r.paused) out.push(`${r.id}: launchd ${label} is held on the paused list (${h.until}: ${h.why || "no reason given"}), but the Schedule page shows it running; give the row paused (why)`); continue; }
     if (!installed) { out.push(`launchd ${label} is on the Schedule and not installed on this Mac${held ? "" : " (the paused list could not be read)"}`); continue; }
-    if (r.paused && !h && [].concat(r.trigger.launchd).every((l) => l in jobs && !held?.get(l))) out.push(`${r.id}: the Schedule page shows it paused, but launchd ${label} is installed and on no paused list`);
+    if ((r.paused || pausedBy("rows", r.id, map)) && !h && [].concat(r.trigger.launchd).every((l) => l in jobs && !held?.get(l))) out.push(`${r.id}: it is noted off, but launchd ${label} is installed and on no paused list`);
   }
   return out;
 }
@@ -441,7 +442,7 @@ export function cronProblems(m, repo, files, utcOffset = chicagoOffset()) {
  * own, never "all running". `files` is what repoCronFiles read: a paused workflow that is still switched on but has no
  * timer left (its `schedule:` removed, 22 Dec 2026) does not run, so it agrees; with no `files` it is flagged. Pure.
  */
-export function pausedProblems(m, repo, disabled, files = null) {
+export function pausedProblems(m, repo, disabled, files = null, map = BUSINESS_MAP) {
   const rows = m.rows.filter((r) => r.trigger?.repo === repo && /^\.github\/workflows\//.test(r.trigger.file ?? ""));
   if (!rows.length) return [];
   if (!disabled) return [`${repo}: which workflows are switched off could not be read from GitHub, so ${rows.length} row(s)' paused state is unchecked`];
@@ -450,7 +451,9 @@ export function pausedProblems(m, repo, disabled, files = null) {
   for (const r of rows) {
     const off = disabled.has(r.trigger.file);
     const stillRuns = r.trigger.clock === "worker" || !timed || timed.has(r.trigger.file);
-    if (r.paused && !off && stillRuns) out.push(`${r.id}: the Schedule page shows it paused, but ${repo}/${r.trigger.file} is switched on on GitHub`);
+    // The business map is read beside the row's own note: deleting a note to match what runs (23 Dec 2026) must not pass.
+    const ruled = pausedBy("rows", r.id, map);
+    if ((r.paused || ruled) && !off && stillRuns) out.push(`${r.id}: ${ruled ? `the business map has ${ruled.label} ${ruled.status}` : "the Schedule page shows it paused"}, but ${repo}/${r.trigger.file} is switched on on GitHub. Switch it off there; do not delete the note`);
     if (!r.paused && off) out.push(`${r.id}: ${repo}/${r.trigger.file} is switched off on GitHub, but the Schedule page shows it running; give the row paused (why)`);
   }
   return out;

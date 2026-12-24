@@ -9245,6 +9245,7 @@
       "what": "Checks who links to the site and that it is named right.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Search stays off for Time-2-Read, heygetonmylevel included (her words 23 Dec 2026: \"i wont turn on search here or do those channels\").",
       "system": "github",
       "slots": [
         "thu 07:00"
@@ -9295,6 +9296,7 @@
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Search stays off for Time-2-Read, heygetonmylevel included (her words 23 Dec 2026: \"i wont turn on search here or do those channels\").",
       "system": "github",
       "slots": [
         "mon 01:55"
@@ -9320,6 +9322,7 @@
       "what": "Measures the week and keeps one self-closing issue for anything that dropped (no email of its own).",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Search stays off for Time-2-Read, heygetonmylevel included (her words 23 Dec 2026: \"i wont turn on search here or do those channels\").",
       "system": "github",
       "slots": [
         "mon 06:40",

@@ -55,6 +55,8 @@ write_status() {
 # NAMED WAIT (75), so the duty stays due.
 MARK="$STATE_DIR/run-unfinished.json"
 RUN_LOCK="$STATE_DIR/run.lock.flock"   # the old directory lock was run.lock (lib/flock.sh honours it while it lives)
+AI_SINCE="$STATE_DIR/ai-room-since"   # the first night of this wait for AI room (YYYY-MM-DD)
+AI_WARNED="$STATE_DIR/ai-room-warned" # the louder warning reached Boss OS, once per wait
 mkdir -p "$LOG_DIR" "$STATE_DIR"
 LOG="$LOG_DIR/$(date +%Y-%m-%d-%H%M%S).log"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
@@ -142,6 +144,7 @@ resume_if_unfinished() {
     now_epoch="$(date +%s)"
     if [ -n "$retry_epoch" ] && [ "$now_epoch" -lt "$retry_epoch" ]; then
       say "resume check: waiting until $retry_at (the AI allowance resets then)"
+      warn_ai_room || true
       return 0
     fi
     rm -f "$STATE_DIR/retry-after"
@@ -154,7 +157,7 @@ resume_if_unfinished() {
   if [ -f "$MARK" ] && [ "$(mark_field pid)" = "$old" ]; then
     # The run never started (the duty is paused or removed): stop asking, say so once.
     say "NAMED STOP [RESUME_NOT_STARTED] duty-run did not start the run (rc=$rc; the duty may be paused); the unfinished mark is cleared so this does not repeat. See $LOG_DIR/../boss-duty/."
-    rm -f "$MARK" "$STATE_DIR/retry-after"
+    rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"
   fi
   return "$rc"
 }
@@ -188,6 +191,27 @@ report_stop() {
   fi
 }
 
+# SEVERAL NIGHTS OUT OF AI ROOM IS LOUDER THAN ONE (24 Dec 2026, PR 1101's gap). The first night is a
+# quiet Open Loops note. From the third it is a NAMED STOP on Danielle's repair desk, reported once, and
+# never worded as a usage limit, so the What's broken and Simone checks do not file it as one more wait.
+# Counted by date, so nights the resume tick only waited for a far-off reset count too.
+warn_ai_room() {
+  local n since sentence
+  [ -f "$AI_SINCE" ] || return 1
+  since="$(cat "$AI_SINCE")"
+  n="$(node -e 'const d=(x)=>Date.parse(x+"T00:00:00Z"); console.log(Math.round((d(process.argv[2])-d(process.argv[1]))/864e5)+1)' "$since" "$(date +%F)")"
+  [ "${n:-0}" -ge 3 ] 2>/dev/null || return 1
+  sentence="The Search Readiness fix is not finished: it has been waiting for the AI plans since $since ($n nights)."
+  say "NAMED STOP [SR_AI_ROOM_OUT] $sentence"
+  [ -f "$AI_WARNED" ] && return 0
+  if npm run --silent vault:run -- node scripts/ops/sr-run-stopped.mjs SR_AI_ROOM_OUT "$sentence" >> "$LOG" 2>&1; then
+    : > "$AI_WARNED"
+  else
+    say "  Boss OS was not told about SR_AI_ROOM_OUT; the next night tries again (see log)."
+  fi
+  return 0
+}
+
 # Out of AI usage, or the network stayed down past the whole wait: the run is UNFINISHED, not over.
 # The mark stays and the stop is reported. Exit 0 told duty-run the week's repair had run, so nothing
 # tried again for seven days; 75 with NAMED WAIT records nothing and leaves the duty due.
@@ -196,6 +220,11 @@ stop_unfinished() {
   mark "$1"
   report_stop "$1" "$2"
   mark "$1"
+  if [ "$1" = AI_USAGE_EXHAUSTED ]; then
+    [ -f "$AI_SINCE" ] || date +%F > "$AI_SINCE"
+    # Recorded as a failed run (13), so it shows as broken; the mark stays and the next night still tries.
+    warn_ai_room && exit 13
+  fi
   case "$1" in
     AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE)
       # Unprefixed: duty-run.sh reads only a line that starts with NAMED WAIT.
@@ -245,7 +274,7 @@ main() {
 
   wait_for_unscoped_pass
   audit
-  P="$(plan)" || { say "NAMED STOP [NO_QUEUE] the audit left no fix queue to plan from"; report_stop NO_QUEUE "the audit left no fix queue to plan from."; rm -f "$MARK" "$STATE_DIR/retry-after"; exit 3; }
+  P="$(plan)" || { say "NAMED STOP [NO_QUEUE] the audit left no fix queue to plan from"; report_stop NO_QUEUE "the audit left no fix queue to plan from."; rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"; exit 3; }
   START="$(echo "$P" | grep '^QUEUE' | field workable)"; START="${START:-0}"
   say "queue: $(echo "$P" | grep '^QUEUE')"
   LEFT="$START"; STALLED=0; ROUND=0; REFUSED=0; WAITING=0; WAIT_PRS=""
@@ -341,7 +370,7 @@ main() {
   if [ "$REFUSED" -gt 0 ]; then
     say "NAMED STOP [PERMISSION_DENIED] $REFUSED pass(es) had a command refused by scripts/ops/sr-fix-permissions.json (DENIED lines in $LOG); $LEFT workable left, $FIXED fixed of $START."
     report_stop PERMISSION_DENIED "$REFUSED pass(es) had a command refused by the worker's allow list; $LEFT workable left, $FIXED fixed of $START."
-    rm -f "$MARK" "$STATE_DIR/retry-after"
+    rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"
     exit 14
   fi
   # RULE 0, WITH WORK LEFT: never a quiet exit 0. Named, on Danielle's repair desk, and non-zero unless
@@ -353,13 +382,13 @@ main() {
     # waiting PR), so nothing goes on Danielle's repair desk and the run ended well.
     if [ "$CODE" = SR_WAITING_HAND_READ ]; then
       say "$WAITING of the $LEFT briefs left are fixed; their pull requests wait for the hand read: $WAIT_PRS. Nothing stalled and nothing was refused."
-      rm -f "$MARK" "$STATE_DIR/retry-after"
+      rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"
       exit 0
     fi
     [ "$WAITING" -eq 0 ] || WHY="$WHY; $WAITING of them fixed and waiting for the hand read"
     say "NAMED STOP [$CODE] $LEFT workable briefs left ($WHY; $FIXED fixed of $START). See $LOG."
     report_stop "$CODE" "$LEFT workable briefs left ($WHY; $FIXED fixed of $START)."
-    rm -f "$MARK" "$STATE_DIR/retry-after"
+    rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"
     # A STALLED QUEUE IS THE DUTY'S OWN END STATE, NOT A FAILED RUN (31 Oct 2026). The duty's success
     # criterion (migration 0305) is "round after round, until none is left OR A ROUND FIXES NOTHING".
     # Exiting 14 here recorded every such run as failed, so last_run_at never moved, the weekly duty
@@ -371,7 +400,7 @@ main() {
     exit 14
   fi
   clear_waiting_notes
-  rm -f "$MARK" "$STATE_DIR/retry-after"
+  rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"
   [ "$START" -gt 0 ] || say "NAMED STOP [QUEUE_EMPTY] nothing workable in the queue today; that is a result, not a skip."
   exit 0
 }

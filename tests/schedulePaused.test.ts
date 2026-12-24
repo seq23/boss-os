@@ -32,6 +32,30 @@ const OFF_4_DEC: Record<string, string[]> = {
 };
 const off = (repo: string) => new Set((OFF_4_DEC[repo] ?? []).map((f) => `.github/workflows/${f}`));
 
+/** Her 23 Dec 2026 ruling (Time-2-Read brain): no search for Time-2-Read, heygetonmylevel included. */
+const SEARCH_OFF_23_DEC = ["search-loop", "entity-backlink-watch", "search-console-daily", "weekly-outcome-report"];
+
+describe("a job the business map has parked stays off, with or without its own note", () => {
+  const searchOff = new Set(SEARCH_OFF_23_DEC.map((n) => `.github/workflows/${n}.yml`));
+  const ids = SEARCH_OFF_23_DEC.map((n) => `heygetonmylevel-${n}`);
+  it("each heygetonmylevel search job says why it is off, and the check is quiet once GitHub has them off", () => {
+    for (const id of ids) expect(m.rows.find((r: any) => r.id === id)?.paused, id).toBeTruthy();
+    expect(pausedProblems(m, "heygetonmylevel", searchOff)).toEqual([]);
+  });
+  it("the notes deleted to match what runs (23 Dec 2026, #1095) are still caught, by name", () => {
+    const bare = clone(m);
+    for (const r of bare.rows) if (ids.includes(r.id)) delete r.paused;
+    const found = pausedProblems(bare, "heygetonmylevel", new Set());
+    expect(found).toHaveLength(ids.length);
+    for (const id of ids) expect(found.join("\n")).toContain(`${id}: the business map has Time-2-Read`);
+  });
+  it("the same holds for a job on the Mac: parked by the map, installed and not held", () => {
+    const row = { id: "heygetonmylevel-search-loop", trigger: { launchd: "com.seq.x" } };
+    expect(launchdPausedProblems({ rows: [row] }, { "com.seq.x": [] }, new Map())[0]).toMatch(/noted off, but launchd com\.seq\.x is installed/);
+    expect(launchdPausedProblems({ rows: [{ ...row, id: "nobody-parked-this" }] }, { "com.seq.x": [] }, new Map())).toEqual([]);
+  });
+});
+
 describe("the Schedule's paused rows agree with GitHub", () => {
   it("every workflow she switched off on 4 Dec has a paused row, and no paused row is switched on", () => {
     for (const repo of Object.keys(OFF_4_DEC)) expect(pausedProblems(m, repo, off(repo)), repo).toEqual([]);
@@ -39,7 +63,7 @@ describe("the Schedule's paused rows agree with GitHub", () => {
   });
   it("a paused row whose workflow runs, and a switched-off workflow shown running, are both caught", () => {
     const running = new Set([...off("approvalprep")].filter((f) => !f.endsWith("linkedin-posts.yml")));
-    expect(pausedProblems(m, "approvalprep", running)).toEqual(["approvalprep-linkedin-posts: the Schedule page shows it paused, but approvalprep/.github/workflows/linkedin-posts.yml is switched on on GitHub"]);
+    expect(pausedProblems(m, "approvalprep", running)).toEqual(["approvalprep-linkedin-posts: the Schedule page shows it paused, but approvalprep/.github/workflows/linkedin-posts.yml is switched on on GitHub. Switch it off there; do not delete the note"]);
     const unpaused = clone(m);
     delete unpaused.rows.find((r: any) => r.id === "how-we-know-loop-reach").paused;
     expect(pausedProblems(unpaused, "how-we-know", off("how-we-know"))).toEqual(["how-we-know-loop-reach: how-we-know/.github/workflows/loop-reach.yml is switched off on GitHub, but the Schedule page shows it running; give the row paused (why)"]);
@@ -111,7 +135,7 @@ describe("launchd jobs held on the one paused list (11 Dec 2026)", () => {
     expect(launchdPausedProblems(mini("x"), {}, null)[0]).toMatch(/paused list could not be read/);
   });
   it("a row shown paused while its job is installed and not held is caught", () => {
-    expect(launchdPausedProblems(mini("old reason"), { "com.seq.x": [] }, new Map())[0]).toMatch(/shows it paused, but launchd com.seq.x is installed/);
+    expect(launchdPausedProblems(mini("old reason"), { "com.seq.x": [] }, new Map())[0]).toMatch(/noted off, but launchd com.seq.x is installed/);
     expect(launchdPausedProblems(mini(), { "com.seq.x": [] }, new Map())).toEqual([]);
   });
 });
