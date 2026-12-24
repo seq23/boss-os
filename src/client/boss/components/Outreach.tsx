@@ -59,7 +59,7 @@ export function OutreachDesk() {
         <div className="row" data-testid="outreach-replies-gap">
           <div className="row-main">
             <div className="row-title">Replies not read since {new Date(data.replies_unread_since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} <span className="pill">nothing sends</span></div>
-            <div className="row-sub">Some may ask to stop. They went to other inboxes or bounced, so they are read and recorded before anything sends again, even once a mailbox is connected.</div>
+            <div className="row-sub">One of them may ask to stop. Some went to other inboxes and some were never delivered, so nothing sends, even once a mailbox is connected, until what arrived has been read and recorded.</div>
           </div>
         </div>
       )}

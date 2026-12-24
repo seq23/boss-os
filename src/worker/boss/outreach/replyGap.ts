@@ -27,10 +27,10 @@ const dayMonth = (iso: string): string => {
 
 export const gapRefusal = (since: string): string =>
   `Nothing is sent: replies since ${dayMonth(since)} have not all been read. While no mailbox was connected they went to other inboxes or bounced. ` +
-  "Read them, add anyone who asked to stop to the do-not-email list, then record it (POST /api/boss/outreach/replies-read-back).";
+  "Read what arrived, add anyone who asked to stop to the do-not-email list, then record it (POST /api/boss/outreach/replies-read-back).";
 
 export const NO_MAILBOX =
-  "No mailbox connected: replies cannot be read and nothing is sent. It is checked again every hour and starts when a mailbox is connected.";
+  "No mailbox connected: replies cannot be read and nothing is sent. It is checked again every hour.";
 
 /** Google's answers for a mailbox that is not there (or no longer delegated to us); any other failure is its own error. */
 export const mailboxGone = (err: unknown): boolean =>
