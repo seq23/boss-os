@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
 // @ts-expect-error — plain .mjs ops script, no types
 import { uploadStatus, categoryStep } from "../scripts/ops/kdp-new-title.mjs";
@@ -16,9 +16,13 @@ import { uploadStatus, categoryStep } from "../scripts/ops/kdp-new-title.mjs";
 
 const doc = (body: string) => {
   const w = new Window();
+  // The script runs inside the page, where `Event` is the page's own. happy-dom refuses Node's.
+  vi.stubGlobal("Event", w.Event);
   w.document.body.innerHTML = body;
   return w.document as unknown as Document;
 };
+afterEach(() => vi.unstubAllGlobals());
+
 const INPUT = "#data-assets-cover-file-upload-AjaxInput";
 
 const coverSection = (state: { creatorCopy?: boolean; ok?: boolean; err?: string; thumb?: string; busy?: boolean }) => `
