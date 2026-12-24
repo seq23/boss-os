@@ -5,8 +5,8 @@
  *
  * WHICH MODELS, IN WHAT ORDER: the `agy_*` steps of chains.json kind "2", and nothing typed here.
  *
- * WHAT THE RUN MAY DO: read its own folder and the web. Her own agy settings allow everything and allow paid credits,
- * so every call carries its own settings object, and a run that does not report `request-review` back is refused.
+ * WHAT THE RUN MAY DO: read its own folder and the web. The machine's own agy settings are not trusted:
+ * every call carries its own settings object, and a run that does not report `request-review` back is refused.
  * Verified on the Mac 24 Dec 2026: an outside file, a command and a file write were all denied; a denied tool still
  * exits 0 with status SUCCESS and an empty answer, so an empty answer is a failure here.
  *
