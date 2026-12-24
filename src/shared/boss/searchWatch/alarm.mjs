@@ -36,7 +36,7 @@ export function fallOwner({ technical, noelleOff }) {
 }
 
 const whose = (owner) => (owner.held ? "Noelle's, held by Simone while Noelle is off." : `${owner.name}'s.`);
-const likely = (cause) => (cause ? `Likely cause: ${String(cause).slice(0, 160).replace(/[.\s]+$/, "")}.` : "Cause not known yet.");
+const likely = (cause) => (cause ? `Likely cause: ${String(cause).slice(0, 240).replace(/[.\s]+$/, "")}.` : "Cause not known yet.");
 
 /** A slow fall's sentence: four-week totals, as the weekly audit counts them. */
 export function slipText({ domain, opened, from, to, owner, cause }) {
