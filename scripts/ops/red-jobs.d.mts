@@ -21,3 +21,4 @@ export function dutyFailures(localJobs: unknown, opts?: { now?: number; manifest
 export const BRIEF_STREAK_RED: number;
 export function briefStreak(days: unknown, opts?: { now?: number }): RedJob[] | null;
 export function main(deps?: { list?: () => string; logs?: (label: string) => RedLog[]; duties?: () => Promise<unknown> | unknown; briefs?: () => Promise<unknown> | unknown; manifest?: () => any; paused?: () => PausedJobs | null; map?: unknown; now?: number; write?: (section: string, data: any) => void; log?: (s: string) => void; err?: (s: string) => void }): Promise<number>;
+export function lowOutput(manifest: any, opts?: { logs?: (label: string) => { path: string; mtime: number; tail: string }[]; held?: Map<string, unknown>; map?: any; macRed?: Set<string>; now?: number }): any[];

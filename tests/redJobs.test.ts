@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DUTY_WINDOW_MS, classify, dutyFailures, lastStop, main as runRedJobs, redRows, scrub, sectionLines, stopSentence } from "../scripts/ops/red-jobs.mjs";
+import { readFileSync } from "node:fs";
+import { DUTY_WINDOW_MS, classify, dutyFailures, lastStop, lowOutput, main as runRedJobs, redRows, scrub, sectionLines, stopSentence } from "../scripts/ops/red-jobs.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
@@ -259,5 +260,39 @@ describe("21 Dec 2026: what her email called stopped and was not", () => {
   });
   it("Search for Agents switched off everywhere is not a fault", () => {
     expect(job("NAMED STOP [NO_LIVE_SITES] Search for Agents is on for no site (0 instances, all paused)").kind).toBe("idle");
+  });
+});
+
+describe("B11: a Mac job that exits 0 and makes nothing", () => {
+  const label = "com.seq.yt-comparison-youtube";
+  const real = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
+  const row = real.rows.find((r: { id: string }) => r.id === "yt-comparison-youtube");
+  const manifest = { rows: [row] };
+  const NONE = "2026-12-20T13:00:00-06:00 START\nOUTPUT 0 uploads due today; nothing to upload";
+  const said = (tail: string | null, mtime = T, extra: object = {}) =>
+    lowOutput(manifest, { logs: () => (tail === null ? [] : [{ path: "/y.log", mtime, tail }]), now: T + 3600_000, ...extra }).map((j: { text: string }) => j.text);
+
+  it("the video job's real Schedule row has a floor of one video, judged from its log", () => {
+    expect(row.output).toEqual({ metric: "videos scheduled", floor: 1, runs: 2, judged: "log" });
+  });
+  it("two runs in a row with nothing made are listed, and the morning count includes them", async () => {
+    expect(said(`${NONE}\n${NONE}`)).toEqual(["Localgirl23 YouTube ran without an error, but its last 2 runs made under 1 videos scheduled."]);
+    const out: string[] = [];
+    await main({ list: () => `-\t0\t${label}`, logs: () => [{ path: "/y.log", mtime: T, tail: `${NONE}\n${NONE}` }], duties: CLEAN, manifest: () => manifest, now: T + 3600_000, write: () => {}, log: (l) => out.push(l), err: () => {} });
+    expect(out.at(-1)).toContain("OUTPUT 1 red jobs");
+  });
+  it("one quiet day, a day that made something, or a run that stopped by name is not a low streak", () => {
+    expect(said(NONE)).toEqual([]);
+    expect(said(`${NONE}\nOUTPUT 3 of 3 YouTube uploads scheduled`)).toEqual([]);
+    expect(said(`NAMED STOP [UPLOADS_FAILED] 9 of 10 YouTube uploads worked, 1 failed\n${NONE}`)).toEqual([]);
+  });
+  it("unknown is never an all clear: no log, no result in it, or a log that stopped moving", () => {
+    expect(said(null)[0]).toContain("its log could not be read");
+    expect(said("SKIP: today's batch already ran")[0]).toContain("holds no run's result");
+    expect(said("OUTPUT 3 of 3 YouTube uploads scheduled", T - 4 * 86_400_000)[0]).toContain("has not moved in 4 days");
+  });
+  it("a held job, or one already red, is not listed twice", () => {
+    expect(said(null, T, { held: new Map([[label, { until: "manual", why: "x" }]]) })).toEqual([]);
+    expect(said(null, T, { macRed: new Set([label]) })).toEqual([]);
   });
 });
