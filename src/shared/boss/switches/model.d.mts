@@ -34,6 +34,8 @@ export type SwitchFlip = {
 export type SwitchCount = { on: number; off: number; unknown: number; total: number };
 export type SwitchView = {
   now: number;
+  /** New pages by site (pages.mjs), added by routes/switches.ts. */
+  pages?: import("./pages.mjs").PageRow[];
   places: { label: string; ok: boolean; at: number | null; error: string | null }[];
   totals: SwitchCount;
   said_off: string[];

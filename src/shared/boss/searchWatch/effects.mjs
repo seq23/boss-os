@@ -9,6 +9,7 @@ import { daysBetween } from "./rules.mjs";
 import { emptyState } from "./run.mjs";
 import { EASE_DAYS } from "./hold.mjs";
 import { siteInfo } from "./sites.mjs";
+import { MAKERS, makersOf } from "../switches/pages.mjs";
 
 export const STALE_SITEMAP_DAYS = 30;
 export const MANUAL = "Look at Search Console > Security & Manual Actions > Manual actions.";
@@ -33,16 +34,36 @@ export function shapeWords(shape, to) {
   return shape.kind === "new" ? `new site, Google showed it for ${days}, ${after}` : `only ${days} with Google views before this, ${after}`;
 }
 
-export function pauseWords(r) {
-  if (r.done && (r.why === "paused" || r.why === "already paused")) return "New pages are paused.";
-  if (r.why === "already switched off by hand") return "New pages were already switched off.";
-  if (r.why === "no_switch") return "It has no page switch Boss OS can use, so nothing was paused.";
+/** The engine's settings file holds only the engine: a site with another page job never reads "New pages are paused". */
+const pagesOf = (site) => (makersOf(site).length > 1 ? "The search engine's new pages" : "New pages");
+
+/** The other page jobs: what is being switched off (the Worker's answer), and what is still left running. */
+function otherWords(site, r) {
+  const also = r.also ?? [];
+  const running = makersOf(site).filter((id) => !MAKERS[id].engine && !also.includes(MAKERS[id].what)).map((id) => MAKERS[id].what);
+  return (also.length ? ` Also being switched off: ${also.join(", ")}.` : "")
+    + (running.length ? ` Still running: ${running.join(", ")}. Pause the site on Jobs, On and off.` : "");
+}
+
+export function pauseWords(r, site) {
+  return `${engineWords(r, site)}${r.why === "not a site Boss OS may act on" ? "" : otherWords(site, r)}`;
+}
+
+function engineWords(r, site) {
+  if (r.done && (r.why === "paused" || r.why === "already paused")) return `${pagesOf(site)} are paused.`;
+  if (r.why === "already switched off by hand") return `${pagesOf(site)} were already switched off.`;
+  if (r.why === "no_switch") return "It has no page switch Boss OS can use in its settings, so the search engine was not paused.";
   if (r.why === "not a site Boss OS may act on") return "Its pages are handled elsewhere, so nothing was changed.";
   return `New pages could not be paused (${r.why}); trying again tomorrow.`;
 }
 
 /** The same outcome in a few words, for the first run's backlog. */
-export function pauseShort(r) {
+export function pauseShort(r, site) {
+  const more = r.why === "not a site Boss OS may act on" ? "" : otherWords(site, r);
+  return `${engineShort(r)}${more}`;
+}
+
+function engineShort(r) {
   if (r.done && (r.why === "paused" || r.why === "already paused")) return "Page engine paused.";
   if (r.why === "already switched off by hand") return "Page engine was already off.";
   if (r.why === "no_switch") return "No page switch, nothing paused.";
@@ -156,8 +177,8 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
         r = await ask(site, "hold");
         changed = r.done && r.why === "paused";
       }
-      note(pauseWords(r), pauseShort(r));
-    } else if (state.holds[site] && !state.holds[site].eased) note("New pages are paused.", "Page engine paused.");
+      note(pauseWords(r, site), pauseShort(r, site));
+    } else if (state.holds[site] && !state.holds[site].eased) note(`${pagesOf(site)} are paused.`, "Page engine paused.");
     else note("Nothing was paused.", "Nothing paused.");
 
     if (cause.kind === "technical" && who.tell && who.act && who.repo && state.cards[site] !== e.opened) {
@@ -200,7 +221,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     if (falls.has(site)) continue;
     if (fall(site)?.level !== "red") { delete state.pending[site]; await keep(); continue; }
     const r = await ask(site, "hold");
-    if (r.done && r.why === "paused" && info(site).tell) lines.push(`${site}: new pages are now paused.`);
+    if (r.done && r.why === "paused" && info(site).tell) lines.push(`${site}: ${makersOf(site).length > 1 ? "the search engine's new pages" : "new pages"} are now paused.${otherWords(site, r)}`);
   }
   for (const [site, owed] of Object.entries(state.owed)) {
     if (falls.has(site)) continue;

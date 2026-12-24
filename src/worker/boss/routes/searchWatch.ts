@@ -18,6 +18,8 @@ import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
 import { FALL_PREFIX, GROWTH_OWNER, HOLDER, TECHNICAL_OWNER, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
+import { MAKERS, makerKey, watchExtras, watchHolder } from "../../../shared/boss/switches/pages.mjs";
+import { addWant, liftWant, loadWants } from "../switches/flip";
 
 export const searchWatch = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -55,12 +57,30 @@ export async function setPublishing(env: Env, body: { domain: string; action: st
   }
 }
 
+/**
+ * The site's other page jobs. A settings-file hold reaches only the search engine, so a job that adds pages to
+ * THIS site and no other is held too (her Mac switches it off), and let go on release or undo. A job shared with
+ * sites that did not fall is never stopped by the watch. Returns what it asked to switch off, in her words.
+ */
+export async function holdOtherMakers(env: Env, domain: string, action: string, now = Date.now()): Promise<string[]> {
+  if (!siteInfo(domain).act || action === "ease") return [];
+  const ids = watchExtras(domain);
+  const holder = watchHolder(domain) as `watch:${string}`;
+  const before = await loadWants(env.DB);
+  for (const id of ids) {
+    if (action === "hold") await addWant(env, makerKey(id), holder, now, before);
+    else await liftWant(env, makerKey(id), holder, now);
+  }
+  return action === "hold" ? ids.map((id) => MAKERS[id]!.what) : [];
+}
+
 searchWatch.post("/publishing", async (c) => {
   const b = (await c.req.json().catch(() => null)) as { domain?: unknown; action?: unknown; date?: unknown } | null;
   if (!b || typeof b.domain !== "string" || typeof b.action !== "string" || !ACTIONS.includes(b.action) || typeof b.date !== "string" || !DATE.test(b.date)) {
     throw badRequest("domain, action and date are required");
   }
-  return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date }));
+  const result = await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date });
+  return ok(c, { ...result, also: await holdOtherMakers(c.env, b.domain, b.action) });
 });
 
 const ownerName = (seat: string | null) => [TECHNICAL_OWNER, GROWTH_OWNER, HOLDER].find((o) => o.seat === seat)?.name;

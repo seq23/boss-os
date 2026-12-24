@@ -4,7 +4,8 @@ export declare const PENALTY: string;
 export declare const YOURS: string;
 export declare function views(n: number | null | undefined): string;
 export declare function shortDay(iso: string): string;
-export declare function pauseWords(r: { done: boolean; why: string }): string;
+export declare function pauseWords(r: { done: boolean; why: string; also?: string[] }, site: string): string;
+export declare function pauseShort(r: { done: boolean; why: string; also?: string[] }, site: string): string;
 export declare function cardFor(site: string, repo: string, e: any, cause: { words: string; short?: string | null; seen?: string | null; kind?: string }): { title: string; prompt: string };
 export declare function respond(run: any, prior: any, today: string, deps: {
   check: (site: string, opened: string) => Promise<any>;

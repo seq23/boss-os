@@ -482,7 +482,10 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   week four weeks before, on a site whose largest sitemap lists 150 pages or more. At most once in four weeks.
 - **It changes three things, on her own sites only, and no page.** (a) It sets a falling site's own
   `search-loop.config.json` to `off`, with fixed words (no view numbers: that file is public), the date and the way back
-  written beside it. This stops the search-loop page engine only, not pages published any other way; views back gives `slow`, 14 days later the old mode. A mode set
+  written beside it. The setting stops the search-loop page engine; the fallen site's other page jobs that serve
+  no other site are held through On and off and let go on release or undo (24 Dec 2026). A job shared with
+  sites that did not fall is left running, and the line never says "New pages are paused" while one still runs.
+  Views back gives `slow`, 14 days later the old mode. A mode set
   by hand is never changed. (b) A technical fault on her own site with a repo opens one repair card in the repo repair
   lane, inside that lane's limits. (c) A missing or stale sitemap is resubmitted. Removing, merging or hiding pages is
   hers to decide.
@@ -813,6 +816,15 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      off with no note is named at the top.
    - The read only reads: GitHub GET calls, Buffer queries and public pages. While "stop everything" is
      on, the hourly read is off and the read back after a stop reads instead (`switches/stopRead.ts`).
+   - **New pages, by site** (24 Dec 2026, "yes fix everything and finish everythign"). The same page lists each of
+     her own sites with every job that adds pages there (`switches/pageMakers.json`: the search engine, content
+     releases, reposting to other places). Pause records one want per job (holder `pages:<domain>`); Turn on
+     lifts only that pause. A site reads **Paused** only when every job on its list is read back off; asked and
+     not read back is **Pausing**; a job not read lately is **Not checked**. A job shared with other sites pauses
+     them too, and the confirmation names them first. A site with no scheduled page job says why it cannot be
+     paused. Client and friends' sites are not listed, and social posts are not pages (their own switches). A
+     new own site fails the test until it is listed. Pinned by `tests/boss/pagePause.test.ts` and
+     `tests/pagePauseMac.test.ts`.
 
 ## The validator matrix: every validator × repo
 

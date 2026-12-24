@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type SwitchTapped } from "../api";
 import type { SwitchItem, SwitchState, SwitchView } from "@shared/boss/switches/model.mjs";
+import { PagePause } from "./PagePause";
 
 /**
  * ON AND OFF (23 Dec 2026, her words: "shouldnt there be all jobs in one place?"). Every job with its state as read where
@@ -192,6 +193,7 @@ export function OnOffView({ view, reload }: { view: SwitchView; reload?: () => v
           </ul>
         </section>
       ) : null}
+      {view.pages ? <PagePause sites={view.pages} reload={reload} /> : null}
       <div className="onoff-tabs" role="group" aria-label="Sort the jobs">
         <button type="button" className="btn onoff-tab" aria-pressed={by === "type"} onClick={() => setBy("type")}>By type</button>
         <button type="button" className="btn onoff-tab" aria-pressed={by === "business"} onClick={() => setBy("business")}>By business</button>

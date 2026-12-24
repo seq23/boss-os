@@ -14,6 +14,7 @@
 import schedule from "../../../shared/boss/schedule/manifest.json" with { type: "json" };
 import { classesFor, JOBS } from "../../../shared/boss/switches/cover.mjs";
 import { MAC_WHY_PREFIX, parseKey, plan, targetsOf, wasOnFor, type Want } from "../../../shared/boss/switches/flip.mjs";
+import { makerIds, makerKey } from "../../../shared/boss/switches/pages.mjs";
 import { MAC_STALE_MS } from "../../../shared/boss/switches/model.mjs";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import type { Env } from "../env";
@@ -30,15 +31,15 @@ const ghKey = (id: string) => `gh:${id.replace("/", "/.github/workflows/")}`;
 const ALARM_AFTER_MS = 24 * 3600_000;
 const restoreAlarm = (label: string) => `output:switch_restore:${label}`;
 
-type Holder = "owner" | "stop:noelle" | "stop:everything";
+type Holder = "owner" | "stop:noelle" | "stop:everything" | `pages:${string}` | `watch:${string}`;
 
 export async function loadWants(db: D1Database): Promise<(Want & { at: number })[]> {
   const { results } = await db.prepare(`SELECT key, holder, at, was_on, lifted_at FROM switch_wants`).all<Want & { at: number }>();
   return results ?? [];
 }
 
-/** Every key the Schedule can reach (duty and launchd): the only keys a want may name. */
-const KNOWN = new Set(ROWS.flatMap((r) => targetsOf(r).reach.map((t) => t.key)));
+/** Every key the Schedule can reach, and every job that adds pages to one of her sites: the only keys a want may name. */
+const KNOWN = new Set([...ROWS.flatMap((r) => targetsOf(r).reach.map((t) => t.key)), ...makerIds().map(makerKey)]);
 export const isKnownKey = (k: string) => KNOWN.has(k) && parseKey(k) !== null;
 
 /** Was this switch on just now? true/false from a fresh look, null when it was not seen (never guessed). */

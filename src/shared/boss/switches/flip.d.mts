@@ -3,6 +3,7 @@ export const SELF_LABEL: string;
 export const MAC_WHY_PREFIX: string;
 export const HOLDERS: Readonly<Record<string, string>>;
 export function isHolder(h: unknown): h is "owner" | "stop:noelle" | "stop:everything";
+export function holderName(h: string): string;
 export type Target = { key: string; kind: "duty" | "launchd" | "workflow"; id: string };
 export function targetsOf(row: { id?: string; system?: string; trigger?: any }): { reach: Target[]; cannot: string[] };
 export function parseKey(key: unknown): { kind: "duty" | "launchd" | "workflow"; id: string } | null;

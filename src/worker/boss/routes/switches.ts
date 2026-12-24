@@ -7,6 +7,8 @@
  *   POST /:row/off  her tap: hold this job off (a WANT; the real off is switches/flip.ts, shown only once read back)
  *   POST /:row/on   her tap: let go of her own hold; it comes back only if it was on, and only when no stop holds it
  *   GET  /wants     what her Mac should pause and put back (scripts/ops/switch-report.mjs)
+ *   POST /pages/:domain/off|on  pause or resume new pages on one of her sites: every job that adds pages there
+ *                   (shared/boss/switches/pages.mjs), read back like any other switch
  *
  * A report is believed only for jobs the Schedule already lists, its time is this Worker's clock (never the
  * sender's), and an empty report is refused: a list nobody read is not "off". A tap names a Schedule row and
@@ -23,7 +25,8 @@ import { categoriesFromMap } from "../../../shared/boss/repos/categories.mjs";
 import { viewFor, type SwitchRead } from "../../../shared/boss/switches/model.mjs";
 import { asked } from "../switches/stopRead";
 import { BUFFER_ACCOUNTS, switchStore } from "../switches/read";
-import { HOLDERS, targetsOf } from "../../../shared/boss/switches/flip.mjs";
+import { holderName, targetsOf } from "../../../shared/boss/switches/flip.mjs";
+import { makerKey, makersOf, noPauseReason, ownSites, pageHolder, pageRows, watchHolder } from "../../../shared/boss/switches/pages.mjs";
 import { addWant, liftWant, loadWants, macWork, reconcileWants } from "../switches/flip";
 
 export const switchRoutes = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -48,7 +51,8 @@ export async function switchView(env: Env, now = Date.now()) {
   if (cats.problem !== undefined) throw new Error(`The Repos map could not be read: ${cats.problem}`);
   // The same hold the Worker's clock honours (cron/dispatch.ts). A `paused` sentence alone stops nothing.
   const held = heldRowIds(schedule, BUSINESS_MAP);
-  return viewFor({ manifest: schedule as { rows: any[] }, reads, duties, friends: new Set(cats.friends), map: BUSINESS_MAP, held: (id) => held.has(id), accounts: BUFFER_ACCOUNTS, wants: await loadWants(env.DB), stops: await asked(env.DB), now });
+  const wants = await loadWants(env.DB);
+  return { pages: pageRows({ reads, wants, now }), ...viewFor({ manifest: schedule as { rows: any[] }, reads, duties, friends: new Set(cats.friends), map: BUSINESS_MAP, held: (id) => held.has(id), accounts: BUFFER_ACCOUNTS, wants, stops: await asked(env.DB), now }) };
 }
 
 switchRoutes.get("/", async (c) => ok(c, await switchView(c.env)));
@@ -112,8 +116,30 @@ async function tapped(c: any, on: boolean) {
   await reconcileWants(c.env, now);
   const after = await switchView(c.env, now);
   const flip = after.items.find((i) => i.id === row.id)?.flip;
-  const others = [...new Set((await loadWants(c.env.DB)).filter((w) => reach.some((t) => t.key === w.key) && w.holder !== "owner" && w.lifted_at == null).map((w) => HOLDERS[w.holder] ?? w.holder))];
+  const others = [...new Set((await loadWants(c.env.DB)).filter((w) => reach.some((t) => t.key === w.key) && w.holder !== "owner" && w.lifted_at == null).map((w) => holderName(w.holder)))];
   return ok(c, { flip, still_held_by: others, cannot });
 }
+/** A tap on a site. The domain must be one of hers and the keys are pageMakers.json's own, never the caller's. */
+async function pagesTapped(c: any, on: boolean) {
+  const domain: string = c.req.param("domain");
+  if (!ownSites().includes(domain)) throw notFound("That is not one of your sites.");
+  const keys = makersOf(domain).map(makerKey);
+  if (!keys.length) throw conflict("This site cannot be paused from here.", noPauseReason(domain) ?? "Its page jobs are not listed yet.");
+  const body = await c.req.json().catch(() => null);
+  if (!on && body?.confirm !== true) throw badRequest("Pause needs the second tap.", "Read what pauses, then confirm.");
+  const now = Date.now();
+  const before = await loadWants(c.env.DB);
+  for (const key of keys) {
+    if (!on) await addWant(c.env, key, pageHolder(domain) as `pages:${string}`, now, before);
+    else for (const h of [pageHolder(domain), watchHolder(domain)]) await liftWant(c.env, key, h as `pages:${string}`, now);
+  }
+  await reconcileWants(c.env, now);
+  const site = (await switchView(c.env, now)).pages.find((p) => p.domain === domain);
+  const mine = [pageHolder(domain), watchHolder(domain)];
+  const others = (await loadWants(c.env.DB)).filter((w) => keys.includes(w.key) && w.lifted_at == null && !mine.includes(w.holder));
+  return ok(c, { site, still_held_by: [...new Set(others.map((w) => holderName(w.holder)))] });
+}
+switchRoutes.post("/pages/:domain/off", (c) => pagesTapped(c, false));
+switchRoutes.post("/pages/:domain/on", (c) => pagesTapped(c, true));
 switchRoutes.post("/:rowId/off", (c) => tapped(c, false));
 switchRoutes.post("/:rowId/on", (c) => tapped(c, true));

@@ -18,6 +18,7 @@ export function buildReport(reads: {
   cloudflare_error: string | null;
 }>;
 export function scheduleWorkflows(rows: unknown[]): Set<string>;
+export function knownWorkflows(rows: unknown[]): Set<string>;
 type Gh = {
   state(id: string): string | Promise<string>;
   disable(id: string): unknown;
