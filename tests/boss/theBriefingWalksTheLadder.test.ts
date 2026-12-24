@@ -39,6 +39,7 @@ async function seatDisabled(id: string) {
 async function seatsReset() {
   await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', spent_micros = 0, window_started_at = NULL, monthly_ceiling_micros = 50000000, ceiling_source = 'plan' WHERE id = 'bk_claude_code'`).run();
   await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', spent_micros = 0, window_started_at = NULL, monthly_ceiling_micros = 0 WHERE id = 'bk_codex'`).run();
+  await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', spent_micros = 0, window_started_at = NULL, monthly_ceiling_micros = 0, exhausted_until = NULL WHERE id = 'bk_antigravity'`).run();
 }
 
 /** The briefing task exactly as the materialiser stamps it — read back from the shipped duty row. */
@@ -55,7 +56,7 @@ async function briefingTask(): Promise<{ taskId: string; input: Record<string, a
 }
 
 describe("the ordered candidate list, from the rows as migrated", () => {
-  it("reads bk_claude_code (Opus, by its plan alias) → bk_codex, and NOTHING below the seats is reachable (owner, 13 Nov 2026: the briefing is hard work)", async () => {
+  it("reads bk_claude_code (Opus, by its plan alias) → bk_codex → bk_antigravity, and NOTHING below the seats is reachable (owner, 13 Nov 2026: the briefing is hard work)", async () => {
     await seatsReset();
     const c = await resolveBriefingCandidates(env.DB, NOW);
     expect(c.length, "Rule 0: an empty ladder is a failure").toBeGreaterThan(4);
@@ -66,7 +67,8 @@ describe("the ordered candidate list, from the rows as migrated", () => {
     expect(c[1]!.cost).toBe("$0 (subscription)");
 
     // The rungs are still listed, so the printout shows what exists — and every one is unreachable.
-    const rungs = c.slice(2);
+    expect(c[2]).toMatchObject({ position: 3, kind: "seat", backend_id: "bk_antigravity", model: null, eligible: true, cost: "$0 (subscription)" });
+    const rungs = c.slice(3);
     expect(rungs.some((r) => r.kind === "paid_rung")).toBe(true);
     expect(rungs.filter((r) => r.eligible), "a cloud rung is reachable for the briefing").toEqual([]);
     expect(rungs.every((r) => /unreachable: the briefing never falls to a cloud rung/.test(r.why))).toBe(true);
@@ -87,6 +89,7 @@ describe("the ordered candidate list, from the rows as migrated", () => {
       backends: [
         { id: "bk_claude_code", status: "enabled", class: "agent_executed", monthly_ceiling_micros: 50_000_000 },
         { id: "bk_codex", status: "enabled", class: "agent_executed", monthly_ceiling_micros: 0 },
+        { id: "bk_antigravity", status: "enabled", class: "agent_executed", monthly_ceiling_micros: 0 },
         { id: "bk_openrouter", status: "enabled", class: "cloud_model", monthly_ceiling_micros: 5_000_000 },
       ],
       models: [
@@ -95,10 +98,10 @@ describe("the ordered candidate list, from the rows as migrated", () => {
       ],
     }, NOW);
     expect(c.map((x) => x.backend_id + ":" + (x.model ?? "default"))).toEqual([
-      "bk_claude_code:opus", "bk_codex:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
+      "bk_claude_code:opus", "bk_codex:default", "bk_antigravity:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
     ]);
     expect(c.filter((x) => x.kind !== "seat").every((x) => !x.eligible)).toBe(true);
-    expect(BRIEFING_SEATS.map((s) => s.backend_id)).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(BRIEFING_SEATS.map((s) => s.backend_id)).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
   });
 });
 
@@ -112,16 +115,16 @@ describe("the duty row carries the ladder, stamped by the materialiser from the 
     const out = await materialiseDueDuties(env as any, NOW, "duty_exec_intel");
     const retry = await row<any>(`SELECT input FROM tasks WHERE id = ?`, out.fired[0]!.task_id!);
     const input = JSON.parse(retry.input);
-    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "sonnet" });
-    expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_antigravity: null, bk_claude_code: "sonnet" });
+    expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(JSON.stringify(input.requested)).not.toMatch(/claude-(opus|sonnet)-\d/);
   });
 
   it("fires with backend_ladder, cloud_fallback and a model per seat", async () => {
     const { input } = await briefingTask();
-    expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(input.cloud_fallback).toBe(false);
-    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "opus" });
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_antigravity: null, bk_claude_code: "opus" });
     expect(input.delivers).toBe("executive_reports");
   });
 });
@@ -148,7 +151,7 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(parked[0]!.backend_id).toBe("bk_codex");
     const requested = JSON.parse(parked[0]!.requested);
     expect(requested.model, "a Claude model id reached the Codex seat").toBeUndefined();
-    expect(requested.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(requested.backend_ladder).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(requested.job_class).toBe("hard");
     expect(requested.instruction).toMatch(/EXECUTIVE INTELLIGENCE ENGINE/);
     expect(requested.instruction).toMatch(/Never invent/);
@@ -162,7 +165,7 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
 
   // 21 Dec 2026, measured: two thin Codex drafts on 12 Dec demoted Codex for a week; the ladder became Claude alone,
   // Claude ran out of usage on 14 Dec and the briefing waited four days with Codex idle beside it.
-  it("Codex demoted by two failed hard runs and Claude out: the briefing is still parked for Codex, never left waiting on Claude alone", async () => {
+  it("Codex demoted by two failed hard runs and Claude out: the briefing is parked for Antigravity with Codex behind it, never left waiting on Claude alone", async () => {
     for (const ago of [3, 2]) {
       await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?, NULL, 'bk_codex', ?, ?, ?, 'failed')`)
         .bind(uid("brn"), JSON.stringify({ job_class: "hard" }), NOW - ago * 3600_000 - 1000, NOW - ago * 3600_000).run();
@@ -173,10 +176,10 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     await handleTask(env as any, { taskId, lane: "ops" });
 
     const parked = await all<any>(`SELECT backend_id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
-    expect(parked.map((r) => r.backend_id), "Codex was not tried").toEqual(["bk_codex"]);
-    expect(JSON.parse(parked[0]!.requested).backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(parked.map((r) => r.backend_id), "no other seat was tried").toEqual(["bk_antigravity"]);
+    expect(JSON.parse(parked[0]!.requested).backend_ladder).toEqual(["bk_claude_code", "bk_antigravity", "bk_codex"]);
     const stops = await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event IN ('named_stop','usage_limit_wait')`, taskId);
-    expect(stops, "the briefing waited instead of walking to Codex").toHaveLength(0);
+    expect(stops, "the briefing waited instead of walking to the next seat").toHaveLength(0);
     await env.DB.prepare(`DELETE FROM backend_runs WHERE task_id IS NULL AND backend_id = 'bk_codex'`).run();
   });
 
@@ -187,7 +190,7 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(first.backend_id, "the briefing started on Codex's seat").toBe("bk_claude_code");
     expect(JSON.parse(first.requested).model).toBe("opus");
     expect(JSON.parse(first.requested).max_seconds, "the duty row's own 1500s leash (migration 0257) survives, not the CLI default 900s").toBe(1500);
-    expect(JSON.parse(first.requested).backend_ladder, "Codex is no longer the backup").toEqual(["bk_claude_code", "bk_codex"]);
+    expect(JSON.parse(first.requested).backend_ladder, "Codex is no longer the backup").toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'ladder_step'`, taskId)).toHaveLength(0);
   });
 
@@ -262,6 +265,7 @@ describe("scenario (b): both seats unavailable → the briefing stops by name; i
   it("makes no network call, writes no report, and fails with every seat's refusal on it", async () => {
     await seatCapped("bk_claude_code");
     await seatDisabled("bk_codex");
+    await seatDisabled("bk_antigravity");
     const { taskId } = await briefingTask();
     const seen: string[] = [];
     restore = stubFetch((req) => { seen.push(new URL(req.url).hostname); return completionResponse("must not be reached"); });
@@ -273,9 +277,10 @@ describe("scenario (b): both seats unavailable → the briefing stops by name; i
 
     expect(seen, "a request left the Worker for a cloud rung").toEqual([]);
     const steps = await all<any>(`SELECT event, detail FROM task_events WHERE task_id = ? AND event = 'ladder_step' ORDER BY ts`, taskId);
-    expect(steps.map((s) => JSON.parse(s.detail).backend_id)).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(steps.map((s) => JSON.parse(s.detail).backend_id)).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(JSON.parse(steps[0]!.detail).refused, "the briefing's own wording was read as deal material").not.toMatch(/privacy screen/);
-    expect(JSON.parse(steps[1]!.detail).next).toBeNull();
+    expect(JSON.parse(steps[1]!.detail).next).toBe("bk_antigravity");
+    expect(JSON.parse(steps[2]!.detail).next).toBeNull();
     const t = await row<any>(`SELECT status, error FROM tasks WHERE id = ?`, taskId);
     expect(t.status).toBe("failed");
     expect(t.error).toMatch(/bk_codex: /);
@@ -324,6 +329,7 @@ describe("scenario (c): both seats unavailable and OpenAI provisioned → the re
   it("never calls the research rung for the briefing, even provisioned with the lever open", async () => {
     await seatCapped("bk_codex");
     await seatDisabled("bk_claude_code");
+    await seatDisabled("bk_antigravity");
     const { taskId } = await briefingTask();
     const hosts: string[] = [];
     restore = stubFetch((req) => { hosts.push(new URL(req.url).hostname); return completionResponse("{}", 10, 10); });

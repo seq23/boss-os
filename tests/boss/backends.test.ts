@@ -133,7 +133,7 @@ afterEach(restoreSeed);
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe("Stage 1 — the registry as seeded", () => {
-  it("holds nine backends, and every enabled one has something built for it", async () => {
+  it("holds ten backends, and every enabled one has something built for it", async () => {
     const rows = await listBackends(env.DB);
     /*
      * SEVEN SINCE 0211. The two frontier providers were added for coaching alone, on her
@@ -143,7 +143,7 @@ describe("Stage 1 — the registry as seeded", () => {
      * and the new rows obey it: registering is not commissioning.
      */
     expect(rows.map((b) => b.id).sort()).toEqual([
-      "bk_anthropic", "bk_claude_code", "bk_codex", "bk_fireworks", "bk_gemini", "bk_local_runtime",
+      "bk_anthropic", "bk_antigravity", "bk_claude_code", "bk_codex", "bk_fireworks", "bk_gemini", "bk_local_runtime",
       "bk_openai", "bk_openrouter", "bk_workers_ai",
     ]);
     for (const b of rows) {
@@ -186,7 +186,7 @@ describe("Stage 1 — the registry as seeded", () => {
      */
     const enabled = rows.filter((b) => b.status === "enabled").map((b) => b.id).sort();
     // bk_gemini since 0338: its key (GEMINI_API_KEY) was set by the owner on 4 Nov 2026, free tier only.
-    expect(enabled).toEqual(["bk_claude_code", "bk_codex", "bk_gemini", "bk_openrouter"]);
+    expect(enabled).toEqual(["bk_antigravity", "bk_claude_code", "bk_codex", "bk_gemini", "bk_openrouter"]);
     const claude = rows.find((b) => b.id === "bk_claude_code")!;
     expect(claude.status_reason).toMatch(/Stage 2 shipped/);
 
@@ -717,6 +717,9 @@ describe("Stage 1 — eligibleFor", () => {
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     expect(result.order.filter((o) => o.cost_rank === 0).length).toBe(2);
 
+    // The third seat writes the daily briefing only: enabled, and never offered for a launch by hand.
+    expect(result.refused.find((r) => r.backend_id === "bk_antigravity")?.sentence).toMatch(/only the daily briefing/);
+
     // Fireworks is metered, so it is refused rather than quietly dropped from the list.
     const fireworks = result.refused.find((r) => r.backend_id === "bk_fireworks");
     expect(fireworks?.code).toBe("lever_free_only");
@@ -750,14 +753,14 @@ describe("Stage 1 — eligibleFor", () => {
   it("returns nothing permitted, and every reason, when nothing is enabled", async () => {
     // 0256 ships three backends enabled, so "nothing is enabled" is now a posture this test has to
     // create rather than inherit. Stating it here is what keeps the subject of the test honest.
-    await forceShut("bk_claude_code", "bk_codex", "bk_openrouter", "bk_gemini");
+    await forceShut("bk_claude_code", "bk_codex", "bk_openrouter", "bk_gemini", "bk_antigravity");
 
     const result = await eligibleFor(env as any, "research");
     expect(result.order).toHaveLength(0);
     // EIGHT since 0256 added bk_codex: every backend in the registry is refused BY NAME, which is
     // the property under test — a backend that is off must appear as a refusal with a sentence,
     // never be silently missing from the list.
-    expect(result.refused).toHaveLength(9); // nine since 0338 added bk_gemini
+    expect(result.refused).toHaveLength(10); // ten since 0438 added bk_antigravity
     expect(new Set(result.refused.map((r) => r.code))).toEqual(new Set(["backend_not_enabled"]));
     // The count above is only meaningful if it matches the registry, so tie the two together.
     expect(result.refused).toHaveLength((await listBackends(env.DB)).length);
@@ -780,7 +783,7 @@ describe("Stage 1 — /api/backends", () => {
     expect(text).not.toContain("test-key-not-a-real-credential");
 
     const body = JSON.parse(text);
-    expect(body.data.backends).toHaveLength(9);
+    expect(body.data.backends).toHaveLength(10);
     expect(body.data.lever.position).toBe("MODERATE");
     // Five route-order criteria, which is a different five and does not move.
     expect(body.data.route_order).toHaveLength(5);
@@ -906,6 +909,19 @@ describe("Stage 1 — PATCH /api/backends/:id", () => {
 // ─── Refusals are recorded, and never coloured as failures ───────────────────
 
 describe("Stage 1 — a refusal is recorded, and is not a failure", () => {
+  it("refuses the briefing-only seat for work launched by hand, and queues nothing", async () => {
+    const before = await row<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks`);
+    const { status, body } = await apiJson("/api/backends/dispatch", {
+      method: "POST",
+      body: { title: "Read this note", prompt: "Summarise the note.", kind: "research", backend_id: "bk_antigravity" },
+    });
+    expect(status).toBe(409);
+    expect(JSON.stringify(body)).toMatch(/only the daily briefing/);
+    expect((await row<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks`))!.n).toBe(before!.n);
+    const run = await row<any>(`SELECT status FROM backend_runs WHERE backend_id = 'bk_antigravity' ORDER BY started_at DESC LIMIT 1`);
+    expect(run.status).toBe("refused");
+  });
+
   it("writes a refused run when a backend is asked for a kind it may not take", async () => {
     await forceEnable("bk_claude_code");
     const taskId = await insertTask({ title: "Refactor the guard" });

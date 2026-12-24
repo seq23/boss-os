@@ -10,6 +10,7 @@ import { dayIdInZone, weekIdInZone, OWNER_TIMEZONE } from "@shared/boss/timezone
 import { readBriefingMorning } from "./briefingMorning";
 import { sourcesReachable, type Reach } from "./floors";
 import { normaliseGrade, couldNotVerify, notVerifiedLines } from "./briefingGrade";
+import { ANTIGRAVITY_SEAT } from "./seatOrder";
 import {
   applyMarketData, assessBriefing, checkedThrough, stripExcludedSections, briefingFloor, BRIEFING_FLOOR,
   type FloorVerdict, type MarketData,
@@ -466,7 +467,9 @@ export async function writtenByFromRun(env: Env, runId: string): Promise<Written
     ? `Claude Code on her Max seat${model ? ` (${model})` : ""}`
     : run.backend_id === "bk_codex"
       ? `Codex CLI on her ChatGPT Plus seat${model ? ` (${model})` : ""}`
-      : run.backend_id;
+      : run.backend_id === ANTIGRAVITY_SEAT
+        ? `Antigravity CLI on her Google plan${model ? ` (${model})` : ""}`
+        : run.backend_id;
   const ladder = Array.isArray(requested.backend_ladder) ? (requested.backend_ladder as string[]) : [];
   const at = ladder.indexOf(run.backend_id);
   return { kind: "seat", backend_id: run.backend_id, model, label, refused_seats: at > 0 ? ladder.slice(0, at) : [] };

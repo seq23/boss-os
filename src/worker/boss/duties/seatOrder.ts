@@ -10,6 +10,8 @@
 export const OPENAI_FIRST_KEY = "seat_order_openai_first";
 export const OPENAI_SEAT = "bk_codex";
 export const CLAUDE_SEAT = "bk_claude_code";
+/** Her Antigravity plan seat (24 Dec 2026): a writer of the daily briefing that is handed no firm context at all. */
+export const ANTIGRAVITY_SEAT = "bk_antigravity";
 
 export function orderSeats(ladder: string[], openaiFirst: boolean): string[] {
   if (!openaiFirst || !ladder.includes(CLAUDE_SEAT)) return ladder;

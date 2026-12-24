@@ -148,7 +148,7 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
    * ─── THE LADDER: HER TWO $0 SEATS FIRST, IN HER ORDER, AND EVERY LINK THAT MAKES IT WALKABLE ──
    *
    * "the Boss OS briefing is run using my two $0 lanes first, right — Claude and OpenAI?" The
-   * resolver is run over the replayed migrations and its first two rungs are pinned; then every
+   * resolver is run over the replayed migrations and its three seat rungs are pinned; then every
    * piece of code that turns the list into a walk is checked for, because a list nothing walks is
    * the state this repository found on 19 September.
    */
@@ -160,8 +160,11 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
     // the one check that may name its model (her ruling, 13 Nov 2026).
     if (!(rungs[0]?.backend_id === "bk_claude_code" && rungs[0]?.kind === "seat" && rungs[0]?.model === "opus")) problems.push(`Rung 1 is ${rungs[0]?.backend_id}/${rungs[0]?.model}, not bk_claude_code on opus (the plan alias, never a dated id).`);
     if (!(rungs[1]?.backend_id === "bk_codex" && rungs[1]?.kind === "seat" && rungs[1]?.model === null)) problems.push(`Rung 2 is ${rungs[1]?.backend_id}/${rungs[1]?.model}, not bk_codex on its own default.`);
-    if (!rungs.slice(0, 2).every((r) => r.cost === "$0 (subscription)")) problems.push("A seat is not priced as a subscription seat.");
-    const below = rungs.slice(2);
+    // Her ruling, 24 Dec 2026: the writers are Claude, Codex and Antigravity only. A third seat on her own
+    // plan, so a morning when Claude is out and Codex is spent still gets its briefing.
+    if (!(rungs[2]?.backend_id === "bk_antigravity" && rungs[2]?.kind === "seat")) problems.push(`Rung 3 is ${rungs[2]?.backend_id}, not bk_antigravity.`);
+    if (!rungs.slice(0, 3).every((r) => r.cost === "$0 (subscription)")) problems.push("A seat is not priced as a subscription seat.");
+    const below = rungs.slice(3);
     if (!below.some((r) => r.kind === "free_rung")) problems.push("No free rung below the seats.");
     // Her "nothing paid" rule (24 Oct 2026): no rung below the seats may be reachable for the briefing.
     if (below.some((r) => r.eligible)) problems.push(`A cloud rung below the seats is reachable (${below.filter((r) => r.eligible).map((r) => r.model).join(", ")}) — the briefing must stop by name, never pay.`);
@@ -407,7 +410,8 @@ async function selfTest() {
     { name: "a report route that stopped grading the delivery is caught", input: { ...good, files: { ...good.files, route: good.files.route.replace(/floorMiss/g, "nothing") } }, expect: 1 },
     { name: "a ladder whose first rung is Codex, not Claude's seat, is caught", input: { ...good, ladder: { ...good.ladder, candidates: [good.ladder.candidates[1], good.ladder.candidates[0], ...good.ladder.candidates.slice(2)] } }, expect: 1 },
     { name: "a duty row that lost a seat is caught", input: { ...good, ladder: { ...good.ladder, duty: { ...good.ladder.duty, backend_ladder: ["bk_codex"] } } }, expect: 1 },
-    { name: "a reachable paid rung under the seats is caught", input: { ...good, ladder: { ...good.ladder, candidates: [...good.ladder.candidates.slice(0, 2), ...good.ladder.candidates.slice(2).map((r, i) => (i === 0 ? { ...r, eligible: true } : r))] } }, expect: 1 },
+    { name: "a reachable paid rung under the seats is caught", input: { ...good, ladder: { ...good.ladder, candidates: [...good.ladder.candidates.slice(0, 3), ...good.ladder.candidates.slice(3).map((r, i) => (i === 0 ? { ...r, eligible: true } : r))] } }, expect: 1 },
+    { name: "a ladder that lost the third writer is caught", input: { ...good, ladder: { ...good.ladder, candidates: good.ladder.candidates.filter((r) => r.backend_id !== "bk_antigravity") } }, expect: 1 },
     { name: "a ladder with zero candidates is a hard failure", input: { ...good, ladder: { ...good.ladder, candidates: [] } }, expect: 1 },
     { name: "a duty row that falls to the cloud (cloud_fallback true) is caught", input: { ...good, ladder: { ...good.ladder, duty: { ...good.ladder.duty, cloud_fallback: true } } }, expect: 1 },
     { name: "a consumer that stopped walking the ladder is caught", input: { ...good, files: { ...good.files, consumer: good.files.consumer.replace("for (const backendId of ladder)", "for (const backendId of [ladder[0]])") } }, expect: 1 },
@@ -444,7 +448,7 @@ if (process.argv.includes("--self-test")) {
   console.log(
     `the-briefing-is-on-par: the live fixture (${input.fixture.day}) carries ${n} sections and ${src} article-level sources; ` +
     `every summary figure and headline number is cited inline, every [n] resolves, the dashboard is built from ` +
-    `${input.fixture.markets.quotes.length} feed quotes, nothing astrological, and the prompt, runner, launchd, migration and screen are wired; the ladder reads bk_claude_code → bk_codex, and no cloud rung is reachable. ` +
+    `${input.fixture.markets.quotes.length} feed quotes, nothing astrological, and the prompt, runner, launchd, migration and screen are wired; the ladder reads bk_claude_code → bk_codex → bk_antigravity, and no cloud rung is reachable. ` +
     `The floor passes the standard (${input.standards.standard.day_id}) and accepts the owner's sample and fails the thin days (${input.standards.thin.map((t) => t.day_id).join(", ")}). OK.`,
   );
 }

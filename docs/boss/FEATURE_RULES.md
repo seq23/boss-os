@@ -988,10 +988,16 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
 4. A dashboard change is recomputed from the quote's own prior close; a live quote is labelled live, not a close; a change that does not reconcile is left blank with its reason.
 5. Brokerage is paused: the briefing prepares, checks or waits, and never gives trade advice, fees or projections.
 6. Plan seats only (her words 24 Dec 2026: "if codex is exhausted it can use claude or antigravity -------a free model might not work
-   as well so its fine to skip it"). Claude on her plan writes it, then Codex; a spent or refused seat is skipped the same morning
+   as well so its fine to skip it"). Claude on her plan writes it, then Codex, then Antigravity on her Google plan: the order is
+   kind 2 of `src/shared/models/chains.json`, with Claude first. A spent or refused seat is skipped the same morning
    and the writing is asked again until 11:30 Central, at least 45 minutes apart after two tries. No free model and no paid API
    writes it. Her Mac takes no work from 07:00 to 10:00 Central, so no seat is asked then. With every seat out, one short email says so
-   (Emails to her 11). Antigravity as a third writer is not built yet.
+   (Emails to her 11).
+7. Antigravity writes the daily only, never the weekly. It is handed the public request, spec, market and sky files, never firm
+   context (brains, notices, practices), the reader file or a private span, so on a morning it writes, "What this means for you" and
+   "Since the last issue" are not written (item 1's gap lines say so) and no second reader grades or repairs the issue (the header says
+   it was not graded). It runs with AI credits off and no commands or file writes. A link is kept only when it resolves to the
+   publisher's own page and answers; a claim resting only on a dropped link is dropped with it.
 
 ## The weekly briefing: Monday's issue on private-company secondaries
 
