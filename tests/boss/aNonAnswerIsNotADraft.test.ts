@@ -33,7 +33,7 @@ afterEach(() => { restore?.(); restore = null; });
 
 /** The Workers AI binding this Worker does not have in test config, supplied by hand. */
 function withAi(text: string) {
-  const bound = Object.create(env) as typeof env & { AI: { run: (m: string, i: unknown) => Promise<unknown> } };
+  const bound = { ...env } as typeof env & { AI: { run: (m: string, i: unknown) => Promise<unknown> } };
   (bound as any).AI = {
     async run() { return { response: text, usage: { prompt_tokens: 20, completion_tokens: 10 } }; },
   };

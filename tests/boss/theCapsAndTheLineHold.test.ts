@@ -35,7 +35,7 @@ const baseRequest = {
 /** The Workers AI binding the test runtime does not have, supplied by hand. */
 function withAi(text = "Free tier answer.", usage = { prompt_tokens: 20, completion_tokens: 10 }) {
   const calls: string[] = [];
-  const bound = Object.create(env) as typeof env;
+  const bound = { ...env } as typeof env;
   (bound as any).AI = {
     async run(model: string) { calls.push(model); return { response: text, usage }; },
   };

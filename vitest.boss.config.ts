@@ -38,7 +38,12 @@ export default defineConfig(async () => {
       cloudflareTest({
         miniflare: {
           compatibilityDate: "2025-10-01",
-          compatibilityFlags: ["nodejs_compat"],
+          // Without the second flag workerd calls a rejection "unhandled" before an outer `await`
+          // has had its turn (`return rejectedPromise` in an async function), and vitest 4 fails the
+          // run on it. A rejection nothing ever handles is still reported. It is workerd's default
+          // from compatibility date 2026-03-03:
+          // https://developers.cloudflare.com/workers/configuration/compatibility-flags/
+          compatibilityFlags: ["nodejs_compat", "unhandled_rejection_after_microtask_checkpoint"],
           d1Databases: ["DB"],
           r2Buckets: ["VAULT"],
           kvNamespaces: ["SESSIONS"],

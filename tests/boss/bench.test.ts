@@ -20,7 +20,7 @@ afterEach(() => { restore?.(); restore = null; });
 
 function withAi(text = "A benchmark answer.") {
   const calls: string[] = [];
-  const bound = Object.create(env) as typeof env;
+  const bound = { ...env } as typeof env;
   (bound as any).AI = {
     async run(model: string) {
       calls.push(model);
@@ -149,7 +149,7 @@ describe("Stage 7 — the bench refuses to spend rather than guessing", () => {
 
   it("records a failed call as NOT RUN and writes no row for it", async () => {
     await provisionWorkersAi();
-    const bound = Object.create(env) as typeof env;
+    const bound = { ...env } as typeof env;
     (bound as any).AI = { async run() { throw new Error("model is cold"); } };
 
     const report = await runBench(bound, { modelIds: ["mdl_cf_llama31_8b"], workloadIds: ["wl_drafting"] });

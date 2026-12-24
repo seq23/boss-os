@@ -25,7 +25,7 @@ async function seatsReset() {
   await env.DB.prepare(`DELETE FROM settings WHERE key = 'spend_lever'`).run();
 }
 function withKey() {
-  const e = Object.create(env) as typeof env;
+  const e = { ...env } as typeof env;
   (e as any).OPENROUTER_API_KEY = "test-key";
   (e as any).ANTHROPIC_API_KEY = "test-key";
   (e as any).OPENAI_API_KEY = "test-key";

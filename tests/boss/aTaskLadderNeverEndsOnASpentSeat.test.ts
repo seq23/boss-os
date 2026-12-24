@@ -25,7 +25,7 @@ let restore: (() => void) | null = null;
 /** Every message the run puts back on the queue, with its delay (production's TASKS is the D1 queue). */
 let sent: { taskId: string; delaySeconds: number }[] = [];
 const withKey = () => {
-  const e = Object.create(env);
+  const e = ({ ...env } as any);
   (e as any).GEMINI_API_KEY = "test-key-not-a-real-credential";
   (e as any).TASKS = { send: async (b: { taskId: string }, o?: { delaySeconds?: number }) => { sent.push({ taskId: b.taskId, delaySeconds: o?.delaySeconds ?? 0 }); } };
   return e as typeof env;

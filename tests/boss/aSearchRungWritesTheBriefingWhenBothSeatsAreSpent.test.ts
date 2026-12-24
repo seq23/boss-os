@@ -61,7 +61,7 @@ describe("the research rung", () => {
       seen.push({ url: req.url, body: await req.json() });
       return new Response(JSON.stringify(responsesBody), { status: 200, headers: { "content-type": "application/json" } });
     });
-    const e = Object.create(env) as any; e.OPENAI_API_KEY = "sk-test";
+    const e = { ...env } as any; e.OPENAI_API_KEY = "sk-test";
     const r = await routeCompletion(e, request() as any);
 
     expect(seen).toHaveLength(1);
@@ -78,7 +78,7 @@ describe("the research rung", () => {
 
   it("charges the two searches on top of the tokens", async () => {
     restore = stubFetch(() => new Response(JSON.stringify(responsesBody), { status: 200, headers: { "content-type": "application/json" } }));
-    const e = Object.create(env) as any; e.OPENAI_API_KEY = "sk-test";
+    const e = { ...env } as any; e.OPENAI_API_KEY = "sk-test";
     const r = await routeCompletion(e, request() as any);
     // 10k in × 2000/1k + 2k out × 8000/1k + 2 searches × 10,000
     expect(r.costMicros).toBe(20_000 + 16_000 + 20_000);
@@ -88,7 +88,7 @@ describe("the research rung", () => {
     await setLever("FREE_ONLY");
     let called = false;
     restore = stubFetch(() => { called = true; return new Response("{}", { status: 200 }); });
-    const e = Object.create(env) as any; e.OPENAI_API_KEY = "sk-test";
+    const e = { ...env } as any; e.OPENAI_API_KEY = "sk-test";
     await expect(routeCompletion(e, request() as any)).rejects.toThrow();
     expect(called).toBe(false);
   });
@@ -133,7 +133,7 @@ describe("the spend checks use the limit the call will send", () => {
     await env.DB.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('per_run_cap_micros','100000',?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(Date.now()).run();
     let called = false;
     restore = stubFetch(() => { called = true; return new Response("{}", { status: 200 }); });
-    const e = Object.create(env) as any; e.OPENAI_API_KEY = "sk-test";
+    const e = { ...env } as any; e.OPENAI_API_KEY = "sk-test";
     try {
       // 16,000 output tokens at 8000 micros/1k is 128,000 before any search charge: over a 100,000 cap.
       await expect(routeCompletion(e, request() as any)).rejects.toThrow();

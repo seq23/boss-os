@@ -4,10 +4,17 @@
  * per-test rollback, would read each other's rows. D1, KV and R2 are copied before each test and put back
  * after it. What a file's `beforeAll` seeded is part of the copy; what a `beforeEach` or a test wrote is not.
  *
- * Imported first by setup.ts: its `beforeEach` must run before any other, and its `afterEach` after all.
+ *
+ * WHEN IT PUTS BACK MATTERS. The old pool rolled back after the test body and before any `afterEach`, so what
+ * an `afterEach` wrote stayed. This does the same: it wraps the body, because vitest has no hook between the
+ * body and the first `afterEach`. Imported first by setup.ts, so its `beforeEach` runs before any other.
+ *
+ * `env` IS NOT A PLAIN OBJECT EITHER: a property set on `Object.create(env)` lands on `env` itself and leaks
+ * into the next test. A test that needs other bindings copies it: `{ ...env }`.
  */
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach } from "vitest";
+import { getFn, setFn } from "vitest/suite";
 
 const db = env.DB;
 const prepare = db.prepare.bind(db);
@@ -155,14 +162,30 @@ async function restoreR2(before: R2Entry[]): Promise<void> {
   }
 }
 
-let before: Snapshot | undefined;
-beforeEach(async () => {
-  before = await snapshot();
-});
-afterEach(async () => {
+let taken: Snapshot | undefined;
+async function putBack(): Promise<void> {
+  const before = taken;
+  taken = undefined;
   if (!before) return;
   await restoreDb(before);
   await restoreKv(before.kv);
   await restoreR2(before.r2);
-  before = undefined;
+}
+
+/** The body as the file wrote it, so a repeat or a retry is not wrapped twice. */
+const bodies = new WeakMap<object, () => unknown>();
+beforeEach(async ({ task }) => {
+  taken = await snapshot();
+  const body = bodies.get(task) ?? (getFn(task as never) as (() => unknown) | undefined);
+  if (!body) throw new Error("isolation: the test body could not be read, so storage cannot be rolled back after it");
+  bodies.set(task, body);
+  setFn(task as never, async () => {
+    try {
+      await body();
+    } finally {
+      await putBack();
+    }
+  });
 });
+// Only when the body never ran: a later `beforeEach` threw.
+afterEach(putBack);

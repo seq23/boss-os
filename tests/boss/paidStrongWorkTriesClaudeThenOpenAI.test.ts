@@ -40,7 +40,7 @@ describe("the router, with a marker", () => {
   async function chosenSlug(prefer: boolean): Promise<{ slug: string; hosts: string[] }> {
     const hosts: string[] = [];
     restore = stubFetch((req) => { hosts.push(new URL(req.url).hostname); return completionResponse("ok", 10, 10); });
-    const e = Object.create(env) as any; e.OPENROUTER_API_KEY = "k";
+    const e = { ...env } as any; e.OPENROUTER_API_KEY = "k";
     // The paid ordering check pins one provider and disables its free models in the fixture.
     const r = await routeCompletion(e, {
       routeId: "rt_ops_default", lane: "ops", sensitivity: "private", risk: "low", intakeKind: "research",

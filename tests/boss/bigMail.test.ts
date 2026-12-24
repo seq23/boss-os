@@ -91,7 +91,7 @@ function mail(raw: string, messageId: string) {
 }
 
 function hearingEnv(seen: Array<{ model: string; audioType: string }>) {
-  const e = Object.create(env);
+  const e = ({ ...env } as any);
   e.AI = {
     run: async (model: string, input: Record<string, unknown>) => {
       seen.push({ model, audioType: typeof input.audio === "string" ? "string" : Object.prototype.toString.call(input.audio) });
@@ -149,7 +149,7 @@ describe("a big email is read whole, then answered", () => {
 
   it("names unread files and leaves failed archive reads without a receipt", async () => {
     const raw = bigEmail(64 * 1024);
-    const deaf = Object.create(env);
+    const deaf = ({ ...env } as any);
     deaf.AI = undefined;
     const res = await handleBossInboundMail(mail(raw, "<big-deaf@mail.gmail.com>"), deaf as never);
     const call = (await claimSimone(env))!;
@@ -174,7 +174,7 @@ describe("a Drive link is her material too", () => {
     const key = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
     const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", key.privateKey) as ArrayBuffer);
     const pem = `-----BEGIN PRIVATE KEY-----\n${b64(der)}\n-----END PRIVATE KEY-----\n`;
-    const e = Object.create(env);
+    const e = ({ ...env } as any);
     e.GSC_SERVICE_ACCOUNT_JSON = JSON.stringify({ client_email: "reader@example.iam.gserviceaccount.com", private_key: pem });
     const SHARED = "1SharedDocAAAAAAAAAAAAAAAAAAAAAA";
     const PRIVATE = "1PrivateFileBBBBBBBBBBBBBBBBBBBB";
