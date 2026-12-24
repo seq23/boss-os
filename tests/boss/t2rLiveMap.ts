@@ -10,7 +10,7 @@
 export function t2rLive(real: any) {
   const live: any = JSON.parse(JSON.stringify(real.BUSINESS_MAP));
   for (const b of live.businesses) if (b.key === "time-2-read") b.status = "live";
-  for (const u of live.businesses.flatMap((b: any) => b.units ?? [])) if (u.key === "guides-provider-outreach") u.status = "live";
+  for (const u of live.businesses.flatMap((b: any) => b.units ?? [])) if (u.key === "guides-provider-outreach" || u.key === "memphis-senior-outreach") u.status = "live";
   return {
     ...real,
     BUSINESS_MAP: live,

@@ -206,4 +206,15 @@ describe("guide sites' provider outreach is paused for the Memphis family test (
   it.each(["uscisexam", "dentistryguides", "hormonesivhair", "neuroevalguides", "theaccidentguides", "memphisseniorcarehomes"])("%s sends nothing", (key) => {
     expect(pausedBy("outreach", key)?.line).toMatch(/PAUSED_BY_OWNER/);
   });
+
+  // 24 Dec 2026: the two Memphis senior emails offer what the site says it does not sell.
+  it("Memphis senior homes has its own block: restarting the guides does not restart it", () => {
+    const m = withStatus("guides-provider-outreach", "live");
+    expect(pausedBy("outreach", "dentistryguides", m)).toBeNull();
+    expect(pausedBy("outreach", "memphisseniorcarehomes", m)?.key).toBe("memphis-senior-outreach");
+    // And lifting Memphis alone does not restart the guides.
+    const n = withStatus("memphis-senior-outreach", "live");
+    expect(pausedBy("outreach", "memphisseniorcarehomes", n)).toBeNull();
+    expect(pausedBy("outreach", "dentistryguides", n)?.key).toBe("guides-provider-outreach");
+  });
 });
