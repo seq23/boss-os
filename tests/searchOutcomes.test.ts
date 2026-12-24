@@ -366,6 +366,9 @@ describe("where the warning and the diagnosis go", () => {
     const lines = morningLines(checklist, res, { goldLines: slipLines(res) });
     expect(lines[0]).toMatch(/^Slipping: uscisexam\.com: Google showed it 588 times .* Most likely \(confirmed\): the sitemap lists 10 pages/);
     for (const l of lines) expect(lineProblems(l), l).toEqual([]);
+    expect(lines[0]).not.toMatch(/owns the fix/);
+    const owned = morningLines(checklist, res, { goldLines: slipLines(res).map((g: any) => ({ ...g, owner: "Noelle" })) });
+    expect(owned[0]).toMatch(/; Noelle owns the fix$/);
     expect(weeklyBriefs(res.map((r) => ({ ...r, host: "uscisexam.com" })))[0]).toMatchObject({ kind: "outcome", disposition: "weekly" });
   });
 

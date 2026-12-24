@@ -3,7 +3,8 @@
  * back. The cloud job can read public repos but cannot write them, so it asks here.
  *
  *   POST /publishing  { domain, action: hold | ease | release | undo, date }
- *   POST /falls       { action: raise | clear, domain, opened, from, to, technical?, cause? } — one alarm a fall
+ *   POST /falls       { action: raise | clear, domain, opened, from, to, technical?, cause?, source? } — one alarm a fall
+ *                     source "slip" is the weekly audit's slow fall (searchReadiness/slip-alarm.mjs)
  *
  * The repo comes from the site registry, never from the caller. The only file written is that repo's
  * search-loop.config.json, and only when it names the same site. Nothing else can be changed, and no
@@ -14,7 +15,7 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
 import { ACTIONS, applyHold, CONFIG } from "../../../shared/boss/searchWatch/hold.mjs";
 import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
-import { fallKey, fallOwner, fallText, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
+import { FALL_PREFIX, GROWTH_OWNER, HOLDER, TECHNICAL_OWNER, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 
@@ -62,33 +63,51 @@ searchWatch.post("/publishing", async (c) => {
   return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date }));
 });
 
-export interface FallBody { action?: unknown; domain?: unknown; opened?: unknown; from?: unknown; to?: unknown; technical?: unknown; cause?: unknown }
+const ownerName = (seat: string | null) => [TECHNICAL_OWNER, GROWTH_OWNER, HOLDER].find((o) => o.seat === seat)?.name;
+
+export interface FallBody { action?: unknown; domain?: unknown; opened?: unknown; from?: unknown; to?: unknown; technical?: unknown; cause?: unknown; source?: unknown }
 export type FallResult = { done: boolean; why: string; owner?: string };
 
 /**
  * One alarm per fall. The caller is not trusted: the domain must be one of her own listed sites (a client's
  * or friend's is told in her email and never raised here), the owner is decided here from the site registry
  * and the business map, never from the caller, and an alarm closed by hand or by recovery is never reopened.
+ * The weekly audit's slow fall joins the alarm its site already has, open or just closed; a sharp fall takes
+ * over the slow one's open row. Either way the site has one.
  */
 export async function fallAlarm(env: Env, b: FallBody, now = Date.now(), noelleOff = Boolean(offDesk("Noelle"))): Promise<FallResult> {
   const domain = b.domain;
   if (!validDomain(domain) || !validDay(b.opened) || (b.action !== "raise" && b.action !== "clear")) throw new Error("bad");
   const site = siteInfo(domain as string);
   if (!site.tell) return { done: false, why: "not a site named here" };
-  const key = fallKey(domain as string, b.opened as string);
+  const slip = b.source === "slip";
+  const key = (slip ? slipKey : fallKey)(domain as string, b.opened as string);
   if (b.action === "clear") {
     const cleared = await clearAlarm(env, key, RECOVERED, now);
     return { done: true, why: cleared ? "closed" : "nothing open" };
   }
   const from = Number(b.from);
   const to = b.to == null ? null : Number(b.to); // not known on a retry day: said without it, never as nought
+  if (slip && to === null) throw new Error("bad");
   if (!Number.isFinite(from) || from < 0 || (to !== null && (!Number.isFinite(to) || to < 0))) throw new Error("bad");
   const row = await env.DB.prepare(`SELECT status FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ status: string }>();
   if (row && row.status !== "open") return { done: true, why: "closed" }; // closed by hand or by recovery: never reopened
-  const technical = b.technical === true && site.act && Boolean(site.repo);
+  if (!row && slip) {
+    const other = await env.DB.prepare(`SELECT status, owner FROM system_alarms WHERE alarm_key LIKE ? AND (status = 'open' OR closed_at >= ?) ORDER BY status DESC LIMIT 1`)
+      .bind(`${FALL_PREFIX}${domain}:%`, now - SLIP_QUIET_DAYS * 86_400_000).first<{ status: string; owner: string | null }>();
+    // The morning line names who has the open alarm the slip joined (owner, 23 Dec 2026: "an alarm with a named owner").
+    if (other?.status === "open") return { done: true, why: "already open", ...(ownerName(other.owner) ? { owner: ownerName(other.owner) } : {}) };
+    if (other) return { done: true, why: "closed" };
+  }
+  if (!row && !slip) {
+    await env.DB.prepare(`UPDATE system_alarms SET alarm_key = ? WHERE id = (SELECT id FROM system_alarms WHERE alarm_key LIKE ? AND status = 'open' ORDER BY last_at DESC LIMIT 1)`)
+      .bind(key, `${FALL_PREFIX}${domain}:slow-%`).run();
+  }
+  const technical = !slip && b.technical === true && site.act && Boolean(site.repo);
   const owner = fallOwner({ technical, noelleOff });
   const cause = typeof b.cause === "string" ? b.cause : "";
-  const text = fallText({ domain: domain as string, opened: b.opened as string, from, to, owner, cause });
+  const said = { domain: domain as string, opened: b.opened as string, from, owner, cause };
+  const text = slip ? slipText({ ...said, to: to as number }) : fallText({ ...said, to });
   // repair:false: the site-fall repair card (technical) or the owner (growth) is the work; a second repair would be a second owner.
   const r = await raiseAlarm(env, { key, kind: "output_floor", text, subject_id: domain as string, owner: owner.seat, first_at: Date.parse(`${b.opened}T12:00:00Z`), repair: false }, now);
   await env.DB.prepare(`UPDATE system_alarms SET owner = ? WHERE alarm_key = ? AND status = 'open'`).bind(owner.seat, key).run();

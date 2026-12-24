@@ -12,6 +12,8 @@
  *   npm run sites:audit -- --morning          also write the morning email's "grid repos" section
  *   npm run sites:audit -- --dry-run          audit for real, post nothing to Boss OS, no morning section
  *                                             (with SEARCH_READINESS_DIR=<copy> nothing of hers is written)
+ *   npm run sites:audit -- --slips [--day <day>]
+ *                                             send one finished run's slow falls to their alarm again (no audit)
  *   npm run sites:fix-queue                   print the fix queue Danielle's Thursday run reads
  *
  * `sites:audit` runs through the vault (`npm run -s vault:run`) so GSC_SERVICE_ACCOUNT_JSON is in
@@ -44,6 +46,7 @@ import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, fa
   metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
 import { markCameBack } from "../../src/shared/boss/searchReadiness/fix-ledger.mjs";
+import { feedSlips } from "../../src/shared/boss/searchReadiness/slip-alarm.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pickLastWeekDay, approvalCard } from "../../src/shared/boss/searchReadiness/search-outcomes.mjs";
 import { diagnoseDrop, windowLosses, DIAG } from "../../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
@@ -555,6 +558,15 @@ async function main() {
     for (const b of v.briefs) say(`- ${b.domain} [${b.repo ?? "no repo"}] ${b.item_id} ${b.item_title}${b.protected ? " (PROTECTED)" : ""}: ${b.failure.slice(0, 160)}${b.missing_urls.length ? ` | ${b.missing_urls.length} missing URLs` : ""}`);
     return;
   }
+  if (flag("--slips")) {
+    const day = opt("--day"), from = join(OUT, day ? `results-${day}.json` : "latest.json");
+    if (!existsSync(from)) stop(3, "NO_RESULTS", `${from} does not exist`);
+    const run = JSON.parse(readFileSync(from, "utf8"));
+    if (Date.now() - Date.parse(run.at) > 7 * 86_400_000) stop(3, "RESULTS_TOO_OLD", `${from} is over a week old; run the audit`);
+    const did = await sendSlips(await bossSession(), run.sites, run.day);
+    if (did.failed) stop(9, "SLIP_ALARM_NOT_SENT", `${did.failed} not sent`);
+    return;
+  }
   const defs = definitions();
   const checklist = defs.checklist;
   const { grid_repos } = defs.sites;
@@ -576,7 +588,14 @@ async function main() {
   const previous = existsSync(prevPath) ? JSON.parse(readFileSync(prevPath, "utf8")) : null;
   const previousBySite = new Map((previous?.sites ?? []).map((entry) => [entry.site?.domain, entry.quality]));
   const lastWeek = lastWeekRows(new Date().toISOString().slice(0, 10));
+  let signedIn = Date.now();
   for (const site of sites) {
+    // Google's sign-in lasts an hour and the whole run takes longer: 24 Dec 2026, the last 13 sites answered 401.
+    if (g.ok && Date.now() - signedIn > 25 * 60_000) {
+      const fresh = await gscToken();
+      if (fresh.ok) { g.token = fresh.token; signedIn = Date.now(); }
+      else say(`Search Console: sign-in not renewed (${fresh.why})`);
+    }
     try {
       const r = await auditSite(site, checklist, g, gscSites, portfolio, firstSeen[site.domain] ?? {}, lastWeek.get(site.domain) ?? null, previousBySite.get(site.domain));
       siteResults.push(r);
@@ -646,6 +665,10 @@ async function main() {
     say(cleared.ok ? `Boss OS: ${cleared.archived} old finding(s) cleared by checks that now pass.` : `Boss OS: old findings not cleared (${cleared.why}).`);
   }
 
+  // A slow fall has an owner too (owner, 23 Dec 2026). Never fails the audit; a post not sent goes again next run.
+  // The morning line names who owns each fall's fix (owner, 23 Dec 2026: "an alarm with a named owner").
+  if (!only && !DRY) { const slips = await sendSlips(boss, siteResults, day); for (const g of gold) g.owner ??= slips.owners[g.domain]; }
+
   const fails = siteResults.reduce((n, s) => n + s.results.filter((r) => r.status === "fail").length, 0);
   say(`\nRED LINES (${red.length}):${red.length ? "" : " none"}`);
   for (const r of red) say(`  RED ${r.line}`);
@@ -664,6 +687,23 @@ async function main() {
     writeMorningSection("grid_repos", { lines, link: { label: "See every site's checks →", url: "https://boss.sequoiataylor.com/?view=morning" } });
     say(`Morning section written: ${lines.length} lines.`);
   }
+}
+
+/** Hand this run's slow falls to the one alarm per site (slip-alarm.mjs) and keep its memory. */
+async function sendSlips(boss, siteResults, day) {
+  const path = join(OUT, "slip-alarms.json");
+  let memory = null;
+  try { memory = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null; } catch { /* unreadable: the Worker still keeps one alarm a site */ }
+  const post = async (body) => {
+    if (!boss.ok) return { done: false, why: boss.why };
+    const r = await fetch(`${boss.origin}/api/boss/search-watch/falls`, { method: "POST", headers: { cookie: boss.cookie, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+    return r.ok ? (await r.json()).data : { done: false, why: `Boss OS answered ${r.status}` };
+  };
+  const out = await feedSlips({ memory, siteResults, day, post });
+  writeJson(path, out.memory);
+  for (const l of out.lines) say(`  SLIP ALARM ${l}`);
+  say(`SLIP ALARMS: ${out.did.raised} raised or kept, ${out.did.closed} closed, ${out.did.failed} not sent`);
+  return { ...out.did, owners: out.owners };
 }
 
 /** A Boss OS session cookie, or { ok: false, why }. */

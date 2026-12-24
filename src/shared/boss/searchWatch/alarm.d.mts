@@ -6,5 +6,8 @@ export const HOLDER: Readonly<{ seat: string; name: string }>;
 export function validDomain(d: unknown): boolean;
 export function validDay(d: unknown): boolean;
 export function fallKey(domain: string, opened: string): string;
+export function slipKey(domain: string, opened: string): string;
+export const SLIP_QUIET_DAYS: number;
+export function slipText(o: { domain: string; opened: string; from: number; to: number; owner: { seat: string; name: string; held: boolean }; cause?: string }): string;
 export function fallOwner(o: { technical: boolean; noelleOff: boolean }): { seat: string; name: string; held: boolean };
 export function fallText(o: { domain: string; opened: string; from: number; to: number | null; owner: { seat: string; name: string; held: boolean }; cause?: string }): string;

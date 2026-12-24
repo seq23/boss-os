@@ -8,7 +8,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { fallAlarm } from "../../src/worker/boss/routes/searchWatch";
 import { siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
-import { fallKey } from "../../src/shared/boss/searchWatch/alarm.mjs";
+import { fallKey, slipKey } from "../../src/shared/boss/searchWatch/alarm.mjs";
 import SITES from "../../src/shared/boss/searchReadiness/sites.json";
 
 const E = env as any;
@@ -101,6 +101,57 @@ describe("one alarm, never two", () => {
 
   it("clearing what is not open says so and changes nothing", async () => {
     expect(await fallAlarm(E, { action: "clear", domain: OWN, opened: OPENED }, NOW, false)).toEqual({ done: true, why: "nothing open" });
+  });
+});
+
+describe("the weekly audit's slow fall joins the same alarm", () => {
+  const slip = (more: any = {}, now = NOW, off = false) => fallAlarm(E, { action: "raise", source: "slip", domain: OWN, opened: "2026-12-21", from: 1570, to: 727, ...more }, now, off);
+  const all = async () => (await E.DB.prepare(`SELECT * FROM system_alarms WHERE subject_id = ?`).bind(OWN).all()).results as any[];
+
+  it("opens one with an owner and four-week numbers, and keeps it week after week", async () => {
+    expect(await slip({}, NOW, true)).toMatchObject({ done: true, why: "opened", owner: "Simone" });
+    expect((await slip({ to: 583, technical: true })).owner).toBe("Noelle");
+    const rows = await all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ alarm_key: slipKey(OWN, "2026-12-21"), status: "open", owner: "emp_growth", task_id: null });
+    expect(rows[0].text).toContain("583 times in the last four weeks, down from 1,570");
+  });
+
+  it("joins a sharp fall already open", async () => {
+    await raise(OWN, { technical: true });
+    // The morning line names who has the alarm the slip joined.
+    expect(await slip()).toEqual({ done: true, why: "already open", owner: "Danielle" });
+    expect(await count(OWN)).toBe(1);
+  });
+
+  it("a sharp fall takes over the slow one's row, and its recovery closes it", async () => {
+    await slip();
+    expect((await raise(OWN, { technical: true })).owner).toBe("Danielle");
+    const rows = await all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ alarm_key: fallKey(OWN, OPENED), owner: "emp_repo" });
+    expect((await slip()).why).toBe("already open");
+    await fallAlarm(E, { action: "clear", domain: OWN, opened: OPENED }, NOW, false);
+    expect((await all())[0].status).toBe("closed");
+  });
+
+  it("stays quiet while the four weeks still hold a fall just closed, and speaks after", async () => {
+    await raise(OWN);
+    await fallAlarm(E, { action: "clear", domain: OWN, opened: OPENED }, NOW, false);
+    expect((await slip({}, NOW + 20 * 86_400_000)).why).toBe("closed");
+    expect((await slip({ opened: "2027-02-01" }, NOW + 40 * 86_400_000)).why).toBe("opened");
+  });
+
+  it("its own clear closes it; closed by hand it is not reopened", async () => {
+    await slip();
+    expect((await slip({ action: "clear" })).why).toBe("closed");
+    expect((await slip()).why).toBe("closed");
+    expect((await all())[0].status).toBe("closed");
+  });
+
+  it("a client's site and a slip without its number are refused", async () => {
+    expect((await slip({ domain: CLIENT })).done).toBe(false);
+    await expect(slip({ to: null })).rejects.toThrow("bad");
   });
 });
 

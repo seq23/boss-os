@@ -1852,7 +1852,7 @@ function goldTop(gold, allResults, categories) {
   const siteOf = new Map((allResults ?? []).map((x) => [x.site?.domain, x.site]));
   const mine = gold.filter((r) => siteSection(siteOf.get(r.domain) ?? { domain: r.domain }, categories) !== "friends");
   const friends = [...new Set(gold.filter((r) => !mine.includes(r)).map((r) => r.domain))];
-  const out = mine.slice(0, MAX_RED).map((r) => `Slipping: ${r.line}`);
+  const out = mine.slice(0, MAX_RED).map((r) => `Slipping: ${r.line}${r.owner ? `; ${r.owner} owns the fix` : ""}`);
   if (mine.length > MAX_RED) out.push(`And ${mine.length - MAX_RED} more slipping sites on the checklist page.`);
   if (friends.length) out.push(`Friends' sites slipping in Google: ${friends.slice(0, 3).join(", ")}${friends.length > 3 ? `, and ${friends.length - 3} more` : ""}. Why is on their row of the checklist page.`);
   return out;
