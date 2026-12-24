@@ -159,6 +159,11 @@ describe("the hold on sending while replies are unread", () => {
     expect(w.toProspects()).toHaveLength(0);
     expect(held.sent).toBe(0);
     expect(held.refused.all).toMatch(/replies since 8 Dec 2026 have not all been read/);
+    // Held before the send loop, not at the door: no business is tried, no attempt is recorded and the
+    // prospect is left exactly as queued.
+    expect(held.refused.time2read).toBeUndefined();
+    expect(await row("SELECT state, step FROM outreach_prospects WHERE email = ?", "p@school.example")).toEqual({ state: "new", step: 0 });
+    expect(await row("SELECT COUNT(*) AS n FROM outreach_sends WHERE is_test = 0")).toEqual({ n: 0 });
 
     await hold(false);
     const open = await runOutreachTick(await tickEnv(), TUESDAY_10AM, w.fetchImpl);
