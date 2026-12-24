@@ -7,11 +7,15 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { viewFor, type SwitchView } from "../src/shared/boss/switches/model.mjs";
+import { POSTER_CHECKS } from "../src/shared/boss/switches/posting.mjs";
 import { clockWords, countWords, otherSide, OnOffView, stateOf } from "../src/client/boss/pages/OnOff";
 
 const NOW = Date.UTC(2026, 11, 23, 13, 40); // 7:40am Central
 const fresh = (v: unknown) => ({ v, at: NOW - 60_000 });
 const WF = ".github/workflows/a.yml";
+// Her senders on their own sites are always listed; until one answers it is one of the "not checked".
+const SENDERS = POSTER_CHECKS.length;
+const held = Object.fromEntries(POSTER_CHECKS.map((p) => [`poster:${p.name}`, fresh({ switch: "held" })]));
 const row = (id: string, over: Record<string, unknown> = {}) => ({
   id, name: id, what: "test", kind: "search", business: "spry", slots: ["daily 06:00"], trigger: { repo: id, file: WF }, ...over,
 });
@@ -41,7 +45,7 @@ describe("the page claims only what was read", () => {
     const t = text(view([row("unread", { kind: "social" })], {}));
     expect(t).toContain("Social posts: NOT CHECKED.");
     expect(t).toContain("Nothing we could read is on that you said off.");
-    expect(t).toContain("0 on · 0 off · 1 not checked · 1 of your jobs");
+    expect(t).toContain(`0 on · 0 off · ${1 + SENDERS} not checked · ${1 + SENDERS} of your jobs`);
     expect(t).toContain("Could not read: GitHub, Buffer, Pin feeds, Your Mac, Cloudflare timers.");
     expect(t).not.toContain("Social posts: OFF");
     expect(t).toContain("Not on the list yet: not checked");
@@ -73,7 +77,7 @@ describe("the page claims only what was read", () => {
       [`gh:mine/${WF}`]: fresh({ state: "disabled_manually" }),
     });
     const t = text(v);
-    expect(t).toContain("0 on · 1 off · 1 of your jobs");
+    expect(t).toContain(`0 on · 1 off · ${SENDERS} not checked · ${1 + SENDERS} of your jobs`);
     expect(t).toContain("West Peek See only");
     expect(t).toContain("Friends&#x27; sites See only");
     expect(t).not.toContain("does switch");
@@ -92,7 +96,10 @@ describe("the page claims only what was read", () => {
     expect(mixed).toContain("Social posts: SOME OFF.");
     expect(mixed).toContain("Social posts SOME OFF 1 on · 1 off");
     // "a" only writes drafts and is on; the one that posts is off.
-    expect(text(view([row("a", { kind: "social", posts: false }), row("b", { kind: "social" })], both))).toContain("Social posts: OFF.");
+    const quiet = [row("a", { kind: "social", posts: false }), row("b", { kind: "social" })];
+    // A sender that has not answered keeps it from reading OFF: it may still be posting.
+    expect(text(view(quiet, both))).toContain("Social posts: NOT CHECKED.");
+    expect(text(view(quiet, { ...both, ...held }))).toContain("Social posts: OFF.");
   });
 
   it("the Checked time is the oldest read on the page, not the newest", () => {
