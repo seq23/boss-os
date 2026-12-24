@@ -126,13 +126,17 @@ const SHORT_DAY = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-G
 const LONG_DAY = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const bare = (s) => String(s ?? "").replace(/\*\*/g, "").replace(/\s*\[\d{1,3}(?:\s*,\s*\d{1,3})*\]/g, "").trim();
 
+/* The screen's label reads "Claude Code on her Max seat (model)". This email is read by the owner, so it names the
+ * writer alone: no "her", no plan wording (the mail door rewrites "seat"), no model id. */
+const writerName = (label) => String(label ?? "").split(/ on her | \u2014 | \(/)[0].trim();
+
 /** The edition stamp and every honest caveat the screen puts above the report. */
 function editionSection(b, src) {
   const e = b.edition ?? {};
   const lines = [
     [e.day_label, e.edition_label].filter(said).join(" • "),
     e.checked_through_label ?? "",
-    b.written_by?.label ? `Written by ${b.written_by.label}.` : "",
+    said(writerName(b.written_by?.label)) ? `Written by ${writerName(b.written_by.label)}.` : "",
     (b.shortfalls ?? []).filter((s) => said(textOf(s)) && !/^could not verify:/i.test(textOf(s))).length
       ? `Partial because: ${(b.shortfalls ?? []).map(textOf).filter((s) => said(s) && !/^could not verify:/i.test(s)).join("; ")}`
       : "",

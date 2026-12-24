@@ -39,7 +39,7 @@ function mailer(...plan: Array<"lost" | [number, unknown]>) {
   return (async (url: string, init: { headers: Record<string, string>; body: string }) => {
     if (String(url) !== RESEND) return answer(200, {});
     const p = JSON.parse(init.body);
-    const mail = { to: [p.to].flat().join(","), subject: p.subject, html: String(p.html ?? ""), text: String(p.text ?? ""), key: init.headers["Idempotency-Key"] ?? null, auth: init.headers.authorization };
+    const mail = { to: [p.to].flat().join(","), subject: p.subject, html: String(p.html ?? ""), text: String(p.text ?? ""), key: init.headers["Idempotency-Key"] ?? null, auth: String(init.headers.authorization) };
     tried.push(mail);
     const next = plan.shift();
     if (next === "lost") throw new Error("socket hang up");
@@ -89,7 +89,7 @@ describe("one send a day", () => {
   it("moves to the second sender when the first key is refused", async () => {
     process.env.BOSS_OS_FALLBACK_MAIL_KEY = "second-test-key-not-real";
     expect((await tick(inventedBriefing(DAY), central("06:05"), mailer([403, { message: "domain is not verified" }]))).did).toBe("report");
-    expect(sent[0].auth).toBe("Bearer second-test-key-not-real");
+    expect(sent[0]!.auth).toBe("Bearer second-test-key-not-real");
   });
 
   it("goes to her configured address whatever the report or page says", async () => {
@@ -119,14 +119,14 @@ describe("the clock", () => {
     expect((await tick(inventedBriefing(DAY), central("10:45"))).did).toBe("report");
     expect((await tick(inventedBriefing(DAY), central("11:15"))).did).toBe("already");
     expect(sent.map((m) => m.key)).toEqual([`daily-brief-none-${DAY}`, `daily-brief-${DAY}`]);
-    expect(sent[0].subject).toContain("no briefing yet");
-    expect(sent[0].text).toContain("Why: Every AI plan was out of room.");
-    expect(sent[0].text).not.toContain("Nothing else was tried");
+    expect(sent[0]!.subject).toContain("no briefing yet");
+    expect(sent[0]!.text).toContain("Why: Every AI plan was out of room.");
+    expect(sent[0]!.text).not.toContain("Nothing else was tried");
   });
 
   it("says in her words that every plan is out of room", async () => {
     await tick(nothing(), central("07:45"), mailer(), { unavailableReason: () => "quota" });
-    expect(sent[0].text).toContain("Why: every AI plan that could write it is out of room.");
+    expect(sent[0]!.text).toContain("Why: every AI plan that could write it is out of room.");
   });
 
   it("waits while a writer is still being retried, but not past 09:30", async () => {
@@ -161,7 +161,7 @@ describe("what she reads", () => {
   it("carries every section in the report's order, the reasoning, the dashboard and linked sources", async () => {
     const b = inventedBriefing(DAY);
     await tick(b, central("06:05"));
-    const { html, text, subject } = sent[0];
+    const { html, text, subject } = sent[0]!;
     expect(subject).toContain("Late-stage discounts narrow");
     const plainHtml = html.replace(/&amp;/g, "&");
     const at = b.sections.map((s: { heading: string }) => plainHtml.indexOf(`>${s.heading}<`));
@@ -174,12 +174,12 @@ describe("what she reads", () => {
   it("escapes a writer's markup and links only http pages", async () => {
     const b = inventedBriefing(DAY);
     b.sources[0] = { name: "A bad source", url: "javascript:alert(1)" };
-    b.sections[0].bullets = ["<script>alert(2)</script> and <img src=x onerror=alert(3)> were on the page [1]."];
+    b.sections[0]!.bullets = ["<script>alert(2)</script> and <img src=x onerror=alert(3)> were on the page [1]."];
     await tick(b, central("06:05"));
     expect(sent).toHaveLength(1);
-    expect(sent[0].html).not.toMatch(/<script|<img src=x/i);
-    expect(sent[0].html).not.toMatch(/href="(?!https?:|mailto:|#)/i);
-    expect(sent[0].html).not.toContain('href="javascript');
+    expect(sent[0]!.html).not.toMatch(/<script|<img src=x/i);
+    expect(sent[0]!.html).not.toMatch(/href="(?!https?:|mailto:|#)/i);
+    expect(sent[0]!.html).not.toContain('href="javascript');
   });
 
   it("over budget: cuts the source list first, says so, and keeps every section", () => {
@@ -198,7 +198,7 @@ describe("what she reads", () => {
 
   it("still over budget with the sources gone: the longest sections are cut and each says so", () => {
     const b = inventedBriefing(DAY);
-    for (const s of b.sections) if (s.bullets) s.bullets = Array.from({ length: 60 }, () => s.bullets[0]);
+    for (const s of b.sections) if (s.bullets) s.bullets = Array.from({ length: 60 }, () => s.bullets![0]);
     const { msg, bytes } = composeDailyBrief(b, DAY);
     expect(bytes).toBeLessThanOrEqual(EMAIL_HTML_BUDGET);
     const words = JSON.stringify(msg.owner.sections);
@@ -206,11 +206,19 @@ describe("what she reads", () => {
     for (const s of b.sections) expect(words).toContain(JSON.stringify(s.heading).slice(1, -1));
   });
 
+  it("names the writer alone, never the screen's plan label", async () => {
+    await tick(inventedBriefing(DAY), central("06:05"));
+    for (const body of [sent[0]!.text, sent[0]!.html]) {
+      expect(body).toContain("Written by Claude Code.");
+      expect(body).not.toMatch(/on her|teammate|model-x/);
+    }
+  });
+
   it("sends a partial report and says what is missing", async () => {
     const b = { ...inventedBriefing(DAY), missing_sections: [{ key: "weather", title: "Invented Weather Watch", why: "No source answered." }], sections: [{ key: "key_events", heading: "Key Events", bullets: [] }] };
     expect((await tick(b, central("06:05"))).did).toBe("report");
-    expect(sent[0].text).toContain("Nothing was written for this section today.");
-    expect(sent[0].text).toContain("Invented Weather Watch: No source answered.");
+    expect(sent[0]!.text).toContain("Nothing was written for this section today.");
+    expect(sent[0]!.text).toContain("Invented Weather Watch: No source answered.");
   });
 
   it("sends a short note with the link when the mail check holds the report", async () => {
@@ -218,7 +226,7 @@ describe("what she reads", () => {
     expect(out.did).toBe("held");
     expect(out.stop).toContain("BRIEF_HELD");
     expect(sent.map((m) => m.key)).toEqual([`daily-brief-held-${DAY}`]);
-    expect(sent[0].text).toContain("would not let its full text into an email");
+    expect(sent[0]!.text).toContain("would not let its full text into an email");
     expect((await tick(inventedBriefing(DAY), central("06:35"))).did).toBe("already");
   });
 });

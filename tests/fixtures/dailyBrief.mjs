@@ -29,7 +29,7 @@ export function inventedBriefing(day = "2026-12-24") {
     headline: "Late-stage discounts narrow as tender books cover in a day [1]",
     summary: prose(3),
     edition: { day_label: "Thursday, December 24, 2026", edition_label: "Morning edition", checked_through_label: "Checked through 2:41 AM Central" },
-    written_by: { kind: "seat", label: "Claude on her plan" },
+    written_by: { kind: "seat", backend_id: "bk_claude_code", model: "model-x", label: "Claude Code on her Max seat (model-x)", refused_seats: [] },
     shortfalls: ["one section ran short"],
     standing: { incomplete: false, headline_count: 5 },
     sections: [
