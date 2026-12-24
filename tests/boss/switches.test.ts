@@ -71,6 +71,24 @@ beforeEach(async () => {
 });
 
 describe("the hourly read", () => {
+  it("reads each search engine's own settings, and keeps the last read of a file it could not fetch", async () => {
+    const repo = "sprylabs-hpc-site";
+    const file = `/repos/seq23/${repo}/contents/search-loop.config.json`;
+    const whole = fakeFetch().impl;
+    const settingsAre = (body: string, status = 200) => async (url: string, init?: RequestInit) => {
+      if (url.includes("/user/repos")) return new Response(JSON.stringify([...REPOS, repo, "search-loop"].map((name) => ({ name, owner: { login: "seq23" } }))));
+      if (url.endsWith(file)) return new Response(body, { status });
+      if (url.endsWith("/contents/control/mode.json")) return new Response('{"mode":"slow"}');
+      return whole(url, init);
+    };
+    await readSwitches(withKeys(), Date.now(), settingsAre('{"site":"billionairehighperformancecoach.com","mode":"off"}'));
+    expect(JSON.parse((await stored(`cfg:${repo}/search-loop.config.json`))!)).toEqual({ sites: { "billionairehighperformancecoach.com": "off" } });
+    expect(JSON.parse((await stored("cfg:search-loop/control/mode.json"))!)).toEqual({ mode: "slow" });
+    const later = await readSwitches(withKeys(), Date.now() + 3_700_000, settingsAre("{}", 500));
+    expect(later.errors.github).toContain(`${repo}/search-loop.config.json`);
+    expect(JSON.parse((await stored(`cfg:${repo}/search-loop.config.json`))!).sites).toEqual({ "billionairehighperformancecoach.com": "off" });
+  });
+
   it("has its table from migration 0432", async () => {
     expect(await env.DB.prepare(`SELECT migration FROM schema_version WHERE migration = '0432_boss_switch_reads'`).first()).toEqual({ migration: "0432_boss_switch_reads" });
   });

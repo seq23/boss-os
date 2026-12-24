@@ -16,7 +16,7 @@
 import socialMap from "../socialMap/manifest.json" with { type: "json" };
 import { pausedBy, reasonOf, findEntry } from "../businessMap.mjs";
 import { nextRunWords, slotWords } from "../schedule/clock.mjs";
-import { HOLDERS, confirmFor, targetsOf } from "./flip.mjs";
+import { confirmFor, holderName, targetsOf } from "./flip.mjs";
 import { feedClass, JOBS } from "./cover.mjs";
 import { POSTER_CHECKS, POSTERS, stoppedSince } from "./posting.mjs";
 
@@ -202,7 +202,7 @@ function flipOf(row, ctx) {
   return {
     reach: t.reach.map((r) => ({ key: r.key, kind: r.kind, off: targetOff(ctx, r) })),
     cannot: t.cannot,
-    holders: holders.map((h) => HOLDERS[h] ?? h),
+    holders: holders.map(holderName),
     turning_off: holders.length > 0 && !allOff,
     turning_on: holders.length === 0 && mine.length > 0 && t.reach.some((r) => targetOff(ctx, r) !== false),
     partly: t.reach.length > 0 && t.cannot.length > 0,

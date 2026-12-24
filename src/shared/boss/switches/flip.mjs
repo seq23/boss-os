@@ -17,6 +17,7 @@ import { BY_HAND, JOBS, classesFor } from "./cover.mjs";
 import { PIN_FEEDS, POSTER_CHECKS, POSTERS } from "./posting.mjs";
 import { categoriesFromMap } from "../repos/categories.mjs";
 import REPOS from "../maps/repos.json" with { type: "json" };
+import { pageHolderName } from "./pages.mjs";
 
 /** Friends' repos are see only (panel ruling, 23 Dec 2026): a stop never switches their jobs. A map that cannot
  *  be read leaves EVERY repo see only, which the page then says. */
@@ -46,6 +47,8 @@ export const MAC_WHY_PREFIX = "Boss OS switch";
 
 export const HOLDERS = Object.freeze({ owner: "You", "stop:noelle": "Noelle off", "stop:everything": "Stop everything" });
 export const isHolder = (h) => typeof h === "string" && Object.hasOwn(HOLDERS, h);
+/** Who holds a switch, in her words: the three fixed holders, and the per-site page pauses (pages.mjs). */
+export const holderName = (h) => HOLDERS[h] ?? pageHolderName(h) ?? h;
 
 const isWorkflow = (file) => /^\.github\/workflows\//.test(file ?? "");
 

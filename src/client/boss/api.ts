@@ -1,7 +1,9 @@
 import type { SwitchFlip, SwitchView } from "@shared/boss/switches/model.mjs";
+import type { PageRow } from "@shared/boss/switches/pages.mjs";
 
 /** What Off or On answers: the job's switch as read back now, who else still holds it, and what has no switch. */
 export type SwitchTapped = { flip: SwitchFlip | undefined; still_held_by: string[]; cannot: string[] };
+export type PagesTapped = { site: PageRow | undefined; still_held_by: string[]; engine: string | null };
 
 export class ApiError extends Error {
   constructor(message: string, public hint?: string, public status?: number) {
@@ -172,6 +174,9 @@ export const api = {
   /** Off and On for one job (routes/switches.ts). Off needs the confirm flag; the Worker takes the holder and the keys from its own tables, never from here. */
   switchOff: (id: string) => call<SwitchTapped>(`/switches/${encodeURIComponent(id)}/off`, post("", { confirm: true })),
   switchOn: (id: string) => call<SwitchTapped>(`/switches/${encodeURIComponent(id)}/on`, post("")),
+  /** Pause and resume new pages on one of her sites; which jobs that means is the Worker's own list. */
+  pagesOff: (domain: string) => call<PagesTapped>(`/switches/pages/${encodeURIComponent(domain)}/off`, post("", { confirm: true })),
+  pagesOn: (domain: string) => call<PagesTapped>(`/switches/pages/${encodeURIComponent(domain)}/on`, post("")),
   /** The words before a stop: what stays on first, then what is switched off (routes/stopState.ts). */
   stopConfirm: () => call<{ keeps_search: boolean; everything: string; noelle: string }>("/stop-state/confirm"),
   runDutyNow: (id: string) =>

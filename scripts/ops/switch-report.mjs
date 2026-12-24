@@ -24,9 +24,12 @@ import { fileURLToPath } from "node:url";
 import schedule from "../../src/shared/boss/schedule/manifest.json" with { type: "json" };
 import { bossApi } from "./lib/duty-kit.mjs";
 import { MAC_WHY_PREFIX, NEVER_PAUSE, SELF_LABEL, targetsOf } from "../../src/shared/boss/switches/flip.mjs";
+import { makerIds } from "../../src/shared/boss/switches/pages.mjs";
 
 /** The GitHub workflows the Schedule names: the only ones this Mac ever switches. */
 export const scheduleWorkflows = (rows) => new Set(rows.flatMap((r) => targetsOf(r).reach.filter((t) => t.kind === "workflow").map((t) => t.id)));
+/** The only workflows her Mac will switch: the Schedule's own, and the jobs that add pages to her sites. */
+export const knownWorkflows = (rows) => new Set([...scheduleWorkflows(rows), ...makerIds()]);
 
 /**
  * GitHub posting jobs, switched with this Mac's `gh` sign-in (the Boss OS key may not: it answered 403).
@@ -249,7 +252,7 @@ async function main() {
       const bin = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].find((p) => existsSync(p)) ?? "gh";
       const switched = await applyWorkflows({
         work: work.workflows,
-        known: scheduleWorkflows(schedule.rows),
+        known: knownWorkflows(schedule.rows),
         gh: ghFor((args) => execFileSync(bin, args, { encoding: "utf8", timeout: 60_000 })),
         record: workflowRecord(join(home, ".config/boss-switch-workflows.json")),
       });
@@ -275,7 +278,7 @@ async function main() {
       console.error(`switch asks not applied: ${String(err.message).slice(0, 160)}`);
     }
   }
-  const summary = `${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
+  const summary = `${makerIds().length} page jobs switchable, ${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
   if (process.argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
   else await (await bossApi()).post("/switches/report", report);
   console.log(`OUTPUT ${report.launchd.length + report.cloudflare.length} switch_reads (${summary})`);

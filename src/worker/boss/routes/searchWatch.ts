@@ -6,8 +6,8 @@
  *   POST /falls       { action: raise | clear, domain, opened, from, to, technical?, cause?, source? } — one alarm a fall
  *                     source "slip" is the weekly audit's slow fall (searchReadiness/slip-alarm.mjs)
  *
- * The repo comes from the site registry, never from the caller. The only file written is that repo's
- * search-loop.config.json, and only when it names the same site. Nothing else can be changed, and no
+ * The repo comes from the site registry, never from the caller. The only file written is that site's own search
+ * settings file (search-loop.config.json unless pageMakers.json names another), and only when it names the site. Nothing else can be changed, and no
  * page is removed, hidden or edited.
  */
 import { Hono } from "hono";
@@ -18,6 +18,9 @@ import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
 import { FALL_PREFIX, GROWTH_OWNER, HOLDER, TECHNICAL_OWNER, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
+import { MAKERS, makerKey, settingsOf, watchExtras, watchHolder } from "../../../shared/boss/switches/pages.mjs";
+import { letsGo } from "../../../shared/boss/searchWatch/effects.mjs";
+import { addWant, liftWant, loadWants } from "../switches/flip";
 
 export const searchWatch = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -29,7 +32,7 @@ export async function setPublishing(env: Env, body: { domain: string; action: st
   const site = siteInfo(body.domain);
   if (!site.act || !site.repo) return { done: false, why: "not a site Boss OS may act on" };
   if (!env.GITHUB_SEQ23_PAT) return { done: false, why: "no GitHub key" };
-  const url = `https://api.github.com/repos/seq23/${site.repo}/contents/${CONFIG}`;
+  const url = `https://api.github.com/repos/seq23/${site.repo}/contents/${settingsOf(body.domain)?.file ?? CONFIG}`;
   const headers = { authorization: `Bearer ${env.GITHUB_SEQ23_PAT}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "boss-os-search-watch" };
   try {
     const got = await fetchImpl(url, { headers, signal: AbortSignal.timeout(15_000) });
@@ -55,12 +58,32 @@ export async function setPublishing(env: Env, body: { domain: string; action: st
   }
 }
 
+/**
+ * The site's other page jobs. A settings-file hold reaches only the search engine, so a job that adds pages to
+ * THIS site and no other is held too (her Mac switches it off). It follows what the engine's hold ANSWERED: held
+ * only when the watch now holds the site, let go only when the watch lets go of it. A job shared with sites that
+ * did not fall is never stopped by the watch. Returns what it asked to switch off, in her words.
+ */
+export async function holdOtherMakers(env: Env, domain: string, action: string, result: { done: boolean; why: string }, now = Date.now()): Promise<string[]> {
+  const hold = action === "hold";
+  if (hold ? !result.done : !letsGo(action, result)) return [];
+  const ids = watchExtras(domain);
+  const holder = watchHolder(domain) as `watch:${string}`;
+  const before = await loadWants(env.DB);
+  for (const id of ids) {
+    if (hold) await addWant(env, makerKey(id), holder, now, before);
+    else await liftWant(env, makerKey(id), holder, now);
+  }
+  return hold ? ids.map((id) => MAKERS[id]!.what) : [];
+}
+
 searchWatch.post("/publishing", async (c) => {
   const b = (await c.req.json().catch(() => null)) as { domain?: unknown; action?: unknown; date?: unknown } | null;
   if (!b || typeof b.domain !== "string" || typeof b.action !== "string" || !ACTIONS.includes(b.action) || typeof b.date !== "string" || !DATE.test(b.date)) {
     throw badRequest("domain, action and date are required");
   }
-  return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date }));
+  const result = await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date });
+  return ok(c, { ...result, also: await holdOtherMakers(c.env, b.domain, b.action, result) });
 });
 
 const ownerName = (seat: string | null) => [TECHNICAL_OWNER, GROWTH_OWNER, HOLDER].find((o) => o.seat === seat)?.name;
