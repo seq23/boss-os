@@ -130,6 +130,8 @@ const hands = act
       check, save: keep,
       publish: async (domain, action) => (await boss()).post("/search-watch/publishing", { domain, action, date: today }),
       card: async ({ title, prompt }) => (await boss()).post("/tasks", { title: title.slice(0, 160), lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: "site_fall", prompt } }),
+      // One alarm with an owner per fall; until the route is deployed this throws, the memory keeps nothing, and the next run tries again.
+      alarm: async (body) => (await boss()).post("/search-watch/falls", body),
       resubmit: async (site, url) => {
         const write = await gscToken(process.env.GSC_SERVICE_ACCOUNT_JSON ?? "", { scope: "https://www.googleapis.com/auth/webmasters" });
         return write.ok ? submitSitemap(write.token, urls[site], url) : write;
@@ -137,7 +139,7 @@ const hands = act
     }
   : {
       // The dry run reads each settings file and works out the change it would make, without making it.
-      check, save: () => {}, card: async () => {}, resubmit: async () => ({ ok: true }),
+      check, save: () => {}, card: async () => {}, alarm: async () => ({ done: true, why: "dry run" }), resubmit: async () => ({ ok: true }),
       publish: async (domain, action) => {
         const file = await github(`repos/seq23/${siteInfo(domain).repo}/contents/${CONFIG}`, { token: process.env.GH_TOKEN });
         if (!file.ok) return { done: false, why: `GitHub refused the read (${file.why})` };

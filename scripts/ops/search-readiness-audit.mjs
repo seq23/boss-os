@@ -43,6 +43,7 @@ import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, fa
   loadChecklist, loadSites, applies, runChecks, expandCoverage, readCoverageTarget, sitemapsUnread, coverageGaps, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
   metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
+import { markCameBack } from "../../src/shared/boss/searchReadiness/fix-ledger.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pickLastWeekDay, approvalCard } from "../../src/shared/boss/searchReadiness/search-outcomes.mjs";
 import { diagnoseDrop, windowLosses, DIAG } from "../../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
@@ -621,7 +622,14 @@ async function main() {
   const boss = DRY ? { ok: false, why: "dry run: nothing is posted" } : await bossSession();
   const approvedOrigins = boss.ok ? await approvedPlanOrigins(boss) : null;
   for (const s of siteResults) if (s.site?.owner_approval) s.approved = Boolean(approvedOrigins?.some((o) => o.startsWith(`sr-${s.site.domain}-`)));
-  const briefs = [...fixBriefs(checklist, siteResults), ...weeklyBriefs(siteResults)];
+  // The came-back ledger is marked BEFORE the briefs are written (owner, 23 Dec 2026): failed, passed, failed
+  // again is a repeat, and its brief says so. A one-site or dry run reads it and writes nothing.
+  const ledgerPath = join(OUT, "fix-ledger.json");
+  let priorLedger = null;
+  try { priorLedger = existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, "utf8")) : null; } catch { /* unreadable: no history, never an invented repeat */ }
+  const marked = markCameBack(priorLedger, siteResults, day);
+  if (!only && !DRY) writeJson(ledgerPath, marked.ledger);
+  const briefs = [...fixBriefs(checklist, siteResults, { cameBack: marked.cameBack }), ...weeklyBriefs(siteResults)];
   if (!only && !DRY) for (const s of siteResults) {
     const card = approvalCard(s, briefs);
     if (!card) continue;

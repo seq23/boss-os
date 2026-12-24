@@ -484,9 +484,25 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   the fall really began, not the day it was seen. The fall rule itself does not change.
 - **One step back**: `POST /api/search-watch/publishing` `{ "domain", "action": "undo", "date" }`, or the two edits
   written in that site's config.
+- **One alarm a fall, with a named owner** (owner, 23 Dec 2026: Porch & Party stayed down on 123 views against 203 and
+  nobody owned it). A fall she has been told of (red the same day; a half fall once still down a week) on one of her own
+  sites opens ONE Systems alarm, `output:search-fall:<site>:<day the fall opened>`, through
+  `POST /api/search-watch/falls` (`searchWatch/alarm.mjs`, `routes/searchWatch.ts`). The watch's memory (`alarms`)
+  holds the fall's day once the post went through, so a standing fall, a restart or a retry never makes a second one, and
+  a post that failed (the route not yet deployed included) is tried again on the next run. **Owner:** Danielle (`emp_repo`)
+  when the cause check found a technical fault on a site the watch may act on; otherwise Noelle (`emp_growth`), and
+  Simone (`emp_chief`) holds it, with the note in its text, while Noelle is off on the business map. The Worker decides
+  the owner from the registry; a flag sent by the caller cannot name it. No repair task is made for it (the site-fall
+  repair card is the work). **It closes** when the fall ends (views back: the watch posts a clear), or when someone
+  closes it with the cause written; a closed alarm is never reopened, and a failed read or an outage never closes one.
+  A client's or friend's fall is told in her email and never raised. A Search Console read that failed is not a fall.
+- **A site's visits not counted by ruling.** KeepMyProof carries no analytics source in `sites.json` (her ruling of
+  6 Nov 2026: no analytics there), so the leads line says "not tracked yet" and never reads a Cloudflare beacon.
+- **Not caught here**: a slow fall under the red and half-fall floors (Porch & Party's 123 against 203 over four weeks)
+  is not a watch fall; the weekly audit's "slipping" line is its only signal until she reviews the thresholds (20 Feb 2027).
 
 Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
-`searchWatchEffects`.
+`searchWatchEffects`, `searchWatchAlarm`, `tests/boss/searchWatchFalls.test.ts`.
 
 ## Brains: one document per business, read first
 

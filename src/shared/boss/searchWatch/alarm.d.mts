@@ -1,0 +1,10 @@
+export const FALL_PREFIX: string;
+export const RECOVERED: string;
+export const TECHNICAL_OWNER: Readonly<{ seat: string; name: string }>;
+export const GROWTH_OWNER: Readonly<{ seat: string; name: string }>;
+export const HOLDER: Readonly<{ seat: string; name: string }>;
+export function validDomain(d: unknown): boolean;
+export function validDay(d: unknown): boolean;
+export function fallKey(domain: string, opened: string): string;
+export function fallOwner(o: { technical: boolean; noelleOff: boolean }): { seat: string; name: string; held: boolean };
+export function fallText(o: { domain: string; opened: string; from: number; to: number | null; owner: { seat: string; name: string; held: boolean }; cause?: string }): string;

@@ -1438,15 +1438,9 @@
     "wave": 1
    },
    "lead_source": {
-    "kind": "cf_web_analytics",
+    "kind": "none",
     "action": "visits to the free printable checklists, the site's one action",
-    "code": "keepmyproof search-loop.config.json (action: keepmyproof.com/checklists)",
-    "params": {
-     "host": "keepmyproof.com",
-     "paths": [
-      "/checklists"
-     ]
-    }
+    "track_with": "no analytics on this site, by your ruling of 6 Nov 2026, so its visits are not counted"
    }
   },
   {
