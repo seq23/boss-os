@@ -30,6 +30,17 @@ db.prepare = prepare;
 db.batch = batch;
 db.exec = db.exec.bind(db);
 
+/*
+ * KV's and R2's own methods, kept from before any test can mock one. This restore runs before a file's own
+ * `afterEach`, so a test's mock of `env.VAULT.delete` is still in place when it does.
+ */
+function unmocked<T extends object, K extends keyof T>(binding: T, ...names: K[]): Pick<T, K> {
+  const own = names.map((n) => [n, (binding[n] as unknown as (...args: unknown[]) => unknown).bind(binding)]);
+  return Object.fromEntries(own) as Pick<T, K>;
+}
+const sessions = unmocked(env.SESSIONS, "list", "get", "put", "delete");
+const vault = unmocked(env.VAULT, "list", "get", "put", "delete");
+
 type Schema = { type: string; name: string; tbl_name: string; sql: string };
 type Row = Record<string, unknown>;
 type KvEntry = { key: string; bytes: number[]; expiration?: number; metadata?: unknown };
@@ -60,9 +71,9 @@ async function readKv(): Promise<KvEntry[]> {
   const out: KvEntry[] = [];
   let cursor: string | undefined;
   do {
-    const page = await env.SESSIONS.list({ cursor });
+    const page = await sessions.list({ cursor });
     for (const k of page.keys) {
-      const value = await env.SESSIONS.get(k.name, "arrayBuffer");
+      const value = await sessions.get(k.name, "arrayBuffer");
       if (value) out.push({ key: k.name, bytes: [...new Uint8Array(value)], expiration: k.expiration, metadata: k.metadata });
     }
     cursor = page.list_complete ? undefined : page.cursor;
@@ -74,7 +85,7 @@ async function listR2(): Promise<R2Object[]> {
   const out: R2Object[] = [];
   let cursor: string | undefined;
   do {
-    const page = await env.VAULT.list({ cursor });
+    const page = await vault.list({ cursor });
     out.push(...page.objects);
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
@@ -85,7 +96,7 @@ async function snapshot(): Promise<Snapshot> {
   const schema = await readSchema();
   const r2: R2Entry[] = [];
   for (const { key } of await listR2()) {
-    const object = await env.VAULT.get(key);
+    const object = await vault.get(key);
     if (object) r2.push({ key, etag: object.etag, bytes: await object.arrayBuffer(), httpMetadata: object.httpMetadata, customMetadata: object.customMetadata });
   }
   return { schema, rows: await readRows([...tablesOf(schema).keys()]), kv: await readKv(), r2 };
@@ -150,18 +161,18 @@ async function restoreDb(before: Snapshot): Promise<void> {
 async function restoreKv(before: KvEntry[]): Promise<void> {
   const now = await readKv();
   if (same(now, before)) return;
-  for (const { key } of now) await env.SESSIONS.delete(key);
+  for (const { key } of now) await sessions.delete(key);
   for (const { key, bytes, expiration, metadata } of before) {
-    await env.SESSIONS.put(key, new Uint8Array(bytes).buffer, { expiration, metadata });
+    await sessions.put(key, new Uint8Array(bytes).buffer, { expiration, metadata });
   }
 }
 
 async function restoreR2(before: R2Entry[]): Promise<void> {
   const now = await listR2();
   const kept = new Set(now.filter((o) => before.some((b) => b.key === o.key && b.etag === o.etag)).map((o) => o.key));
-  for (const { key } of now) if (!kept.has(key)) await env.VAULT.delete(key);
+  for (const { key } of now) if (!kept.has(key)) await vault.delete(key);
   for (const { key, bytes, httpMetadata, customMetadata } of before) {
-    if (!kept.has(key)) await env.VAULT.put(key, bytes, { httpMetadata, customMetadata });
+    if (!kept.has(key)) await vault.put(key, bytes, { httpMetadata, customMetadata });
   }
 }
 
