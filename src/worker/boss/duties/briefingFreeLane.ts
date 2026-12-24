@@ -12,8 +12,12 @@ import { BRIEFING_DUTY, FREE_LANE_EVENT, FREE_LANE_RESUME_AFTER_MS, readBriefing
 
 /**
  * Morning recovery applies the same decision after seat failure, after reaping, and when there
- * is no task at all. The grounded rung uses public section briefs and retains finished sections
- * in task events when a Worker invocation needs to resume.
+ * is no task at all. It only ever asks a plan seat: the free writer below (writeBriefingOnFreeLane) is
+ * retired for the daily briefing on the owner's words of 24 Dec 2026 ("a free model might not work as
+ * well so its fine to skip it"); it is kept, with its tests, and nothing calls it.
+ *
+ * The free writer uses public section briefs and retains finished sections in task events when a
+ * Worker invocation needs to resume.
  *
  * Her model plan (4 Dec 2026): reading work starts on free Gemini. Nothing paid is ever called here.
  * NOTHING PRIVATE GOES TO THE FREE TIER: the ask is the sections' public briefs and the date. Her
@@ -197,9 +201,7 @@ async function recordBriefingStop(env: Env, now: number, why: string, taskId?: s
   ).bind(newId("xrp"), dayIdInZone(now), now, taskId ?? null, why).run();
 }
 
-export async function recoverTodaysBriefing(
-  env: Env, now = Date.now(), run: typeof runGroundedResearch = runGroundedResearch,
-) {
+export async function recoverTodaysBriefing(env: Env, now = Date.now()) {
   const beforeLease = await readBriefingMorning(env, now);
   if (beforeLease.decision.action === "none" || (beforeLease.decision.action === "nothing_lands" && !beforeLease.recordStop)) return;
   // The reaper and tick can arrive together. D1 owns the lease, including across Worker isolates.
@@ -219,30 +221,16 @@ export async function recoverTodaysBriefing(
       return;
     }
 
-    if (decision.action === "seat_retry") {
-      const retry = await materialiseDueDuties(env, now, BRIEFING_DUTY);
-      if (retry.fired.some((entry) => entry.task_id)) return;
-      // An intake miss must never strand the recovery on the seat path.
-    }
-
-    let taskId = task?.id;
-    if (!taskId) {
-      const materialised = await materialiseDueDuties(env, now, BRIEFING_DUTY, "briefing_free_lane");
-      taskId = materialised.fired[0]?.task_id ?? undefined;
-      if (!taskId) {
-        const why = materialised.skipped.map((x) => x.reason).join(", ") || "no briefing task was admitted";
-        await recordBriefingStop(env, now, `The briefing task could not be admitted: ${why}.`);
-        await logEvent(env.DB, { level: "error", scope: "duties", event: "briefing_recovery_not_admitted", entityId: BRIEFING_DUTY, detail: { why } });
-        return;
-      }
-    }
-    return await writeBriefingOnFreeLane(env, taskId, now, run);
+    const retry = await materialiseDueDuties(env, now, BRIEFING_DUTY);
+    if (retry.fired.some((entry) => entry.task_id)) return;
+    const why = retry.skipped.map((x) => x.reason).join(", ") || "no briefing task was admitted";
+    await logEvent(env.DB, { level: "error", scope: "duties", event: "briefing_recovery_not_admitted", entityId: BRIEFING_DUTY, detail: { why } });
   } finally {
     await env.DB.prepare(`UPDATE settings SET updated_at = 0 WHERE key = ? AND value = ?`).bind(RECOVERY_LEASE, token).run();
   }
 }
 
 /** Keep the scheduled guarantee independent of the normal duty clock and queue drain. */
-export async function ensureTodaysBriefing(env: Env, now = Date.now(), run?: typeof runGroundedResearch) {
-  if (withinBriefingRecoveryDay(now)) return recoverTodaysBriefing(env, now, run);
+export async function ensureTodaysBriefing(env: Env, now = Date.now()) {
+  if (withinBriefingRecoveryDay(now)) return recoverTodaysBriefing(env, now);
 }

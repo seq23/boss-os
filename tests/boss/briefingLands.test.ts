@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureTodaysBriefing } from "../../src/worker/boss/duties/briefingFreeLane";
-import { FREE_LANE_RESUME_AFTER_MS, readBriefingMorning } from "../../src/worker/boss/duties/briefingMorning";
+import { readBriefingMorning } from "../../src/worker/boss/duties/briefingMorning";
 import { reapSilentRuns } from "../../src/worker/boss/backends/reap";
 import { all, insertTask, row, uid } from "./helpers";
 
@@ -9,18 +9,27 @@ const at = (hours: number, minutes = 0) => Date.UTC(2026, 11, 11, hours + 6, min
 const day = "2026-12-11";
 const briefing = JSON.stringify({ delivers: "executive_reports" });
 const latest = () => row("SELECT status, task_id, written_by, summary FROM executive_reports WHERE day_id = ?", day);
-const grounded = () => vi.fn(async () => ({
-  state: "done" as const,
-  model: "gemini-fixture",
-  page: {
-    status: "partial" as const,
-    title: "Public market data",
-    summary: "Rates were unchanged [1].",
-    markdown: "## 1. Top stories\n- Rates were unchanged [1].",
-    sources: [{ title: "Public release", url: "https://example.com/release" }],
-    gaps: [],
-  },
-}));
+const tasks = () => all("SELECT id, status FROM tasks WHERE input LIKE '%executive_reports%'");
+
+/** Every call out of the Worker is counted and refused: the briefing has no writer but a plan seat. */
+let outward: ReturnType<typeof vi.fn>;
+let send: ReturnType<typeof vi.fn>;
+const local = () => ({ ...env, TASKS: { send } }) as never;
+
+beforeEach(() => {
+  send = vi.fn(async () => {});
+  outward = vi.fn(async () => { throw new Error("no call out is allowed here"); });
+  vi.stubGlobal("fetch", outward);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function tick(when: number) {
+  vi.spyOn(Date, "now").mockReturnValue(when);
+  await ensureTodaysBriefing(local(), when);
+}
 
 async function task(status: string, created = at(4)) {
   const id = await insertTask({ input: briefing, status });
@@ -37,125 +46,147 @@ async function run(taskId: string, claimed: number | null) {
   return id;
 }
 
+const macSeen = (when: number) => env.DB.prepare(
+  `INSERT INTO sync_device (device_id, kind, label, last_seen_at) VALUES (?, 'private', 'Fixture Mac', ?)`,
+).bind(uid("dev"), when).run();
+
+const spend = (backend: string, until: number) =>
+  env.DB.prepare("UPDATE execution_backends SET exhausted_until = ? WHERE id = ?").bind(until, backend).run();
+
 describe("the five-minute briefing guarantee", () => {
   it("leaves the existing seat's report and an in-flight seat alone", async () => {
     const id = await task("running");
     await run(id, at(4, 5));
-    const google = grounded();
-    await ensureTodaysBriefing(env as never, at(4, 10), google);
-    expect(google).not.toHaveBeenCalled();
+    await tick(at(4, 10));
     await env.DB.prepare(
       `INSERT INTO executive_reports (id, day_id, generated_at, task_id, status)
        VALUES ('xr_ready', ?, ?, ?, 'complete')`,
     ).bind(day, at(4, 20), id).run();
-    await ensureTodaysBriefing(env as never, at(5, 15), google);
-    expect(google).not.toHaveBeenCalled();
+    await tick(at(5, 15));
+    expect(send).not.toHaveBeenCalled();
+    expect(await tasks()).toHaveLength(1);
     expect(await latest()).toMatchObject({ status: "complete", task_id: id });
   });
 
+  it("asks a plan seat again after a seat failure, once across two ticks at once", async () => {
+    await task("failed");
+    await macSeen(at(6, 55));
+    vi.spyOn(Date, "now").mockReturnValue(at(6, 55));
+    await Promise.all([ensureTodaysBriefing(local(), at(6, 55)), ensureTodaysBriefing(local(), at(6, 55))]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await tasks()).toHaveLength(2);
+    expect(outward).not.toHaveBeenCalled();
+  });
+
   it.each([
-    { label: "unclaimed", claimed: null, tick: at(4, 25) },
-    { label: "silent", claimed: at(4, 5), tick: at(5, 10) },
-  ])("lands a public briefing after a $label seat", async ({ claimed, tick }) => {
+    { label: "unclaimed", claimed: null, when: at(4, 25) },
+    { label: "silent", claimed: at(4, 5), when: at(5, 10) },
+  ])("goes back to a plan seat after a $label seat, never a free one", async ({ claimed, when }) => {
     const id = await task("running");
     const backend = await run(id, claimed);
-    const google = grounded();
-    // Reaping and the guarantee can run on separate invocations. Here the scheduled guarantee
-    // acquires the recovery first, with the provider stub at its public-input boundary.
-    const clock = vi.spyOn(Date, "now").mockReturnValue(tick);
-    try {
-      await ensureTodaysBriefing(env as never, tick, google);
-      expect(google).toHaveBeenCalledTimes(1);
-      const reaped = await reapSilentRuns(env as never, tick);
-      expect(reaped.reaped).toContain(backend);
-      expect(await latest()).toMatchObject({ status: "partial", written_by: expect.stringContaining("gemini-fixture") });
-    } finally { clock.mockRestore(); }
+    await macSeen(when);
+    vi.spyOn(Date, "now").mockReturnValue(when);
+    const reaped = await reapSilentRuns(local(), when);
+    expect(reaped.reaped).toContain(backend);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await all("SELECT 1 FROM task_events WHERE event = 'briefing_free_lane'")).toEqual([]);
+    expect(outward).not.toHaveBeenCalled();
   });
 
-  it("lands a report after a seat failure and shares a single writer across ticks", async () => {
-    const id = await task("failed");
-    const google = grounded();
-    await Promise.all([
-      ensureTodaysBriefing(env as never, at(6, 55), google),
-      ensureTodaysBriefing(env as never, at(6, 55), google),
-    ]);
-    expect(google).toHaveBeenCalledTimes(1);
-    expect(await latest()).toMatchObject({ status: "partial", task_id: id, written_by: expect.stringContaining("gemini-fixture") });
-    expect(await all("SELECT id FROM tasks WHERE input LIKE '%executive_reports%'")).toHaveLength(1);
+  it("asks a seat for a briefing whose duty never fired, once the claim grace has passed", async () => {
+    await env.DB.prepare("UPDATE standing_duties SET last_run_at = ?, last_task_id = NULL, next_due_at = ? WHERE id = 'duty_exec_intel'")
+      .bind(at(4), at(4) + 86_400_000).run();
+    await tick(at(4, 15));
+    expect(send).not.toHaveBeenCalled();
+    await tick(at(4, 20));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await tasks()).toHaveLength(1);
   });
 
-  it("uses the seat while it can fail and still leave the free lane time", async () => {
+  it("asks the seat that has room when the other is out", async () => {
     await task("failed");
-    const early = at(4, 30);
-    await env.DB.prepare(
-      `INSERT INTO sync_device (device_id, kind, label, last_seen_at)
-       VALUES ('fixture-seat', 'private', 'Fixture Mac', ?)`,
-    ).bind(early).run();
-    const google = grounded();
-    const send = vi.fn(async () => {});
-    const clock = vi.spyOn(Date, "now").mockReturnValue(early);
-    try {
-      await ensureTodaysBriefing({ ...env, TASKS: { send } } as never, early, google);
-      expect(send).toHaveBeenCalledTimes(1);
-      expect(google).not.toHaveBeenCalled();
-      expect(await all(`SELECT id FROM tasks WHERE input LIKE '%executive_reports%' AND status = 'queued'`)).toHaveLength(1);
-    } finally { clock.mockRestore(); }
+    await macSeen(at(4, 30));
+    await spend("bk_codex", at(20));
+    await tick(at(4, 30));
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("materialises a missed firing for the free lane without enqueuing another seat", async () => {
-    const google = grounded();
-    const send = vi.fn(async () => {});
-    const local = { ...env, TASKS: { send } };
-    const clock = vi.spyOn(Date, "now").mockReturnValue(at(4, 20));
-    try {
-      await env.DB.prepare("UPDATE standing_duties SET last_run_at = ?, last_task_id = NULL, next_due_at = ? WHERE id = 'duty_exec_intel'")
-        .bind(at(4), at(4) + 86_400_000).run();
-      await ensureTodaysBriefing(local as never, at(4, 15), google);
-      expect(google).not.toHaveBeenCalled();
-      await ensureTodaysBriefing(local as never, at(4, 20), google);
-      expect(google).toHaveBeenCalledTimes(1);
-      expect(send).not.toHaveBeenCalled();
-      const duty = await row("SELECT last_task_id FROM standing_duties WHERE id = 'duty_exec_intel'");
-      expect(await latest()).toMatchObject({ status: "partial", task_id: duty.last_task_id });
-    } finally { clock.mockRestore(); }
-  });
-
-  it("keeps the briefing running between rungs and refreshes its live window", async () => {
-    const id = await task("running", at(4, 25));
-    const event = (idForEvent: string, when: number, detail: object) => env.DB.prepare(
-      `INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'briefing_free_lane', ?)`,
-    ).bind(idForEvent, id, when, JSON.stringify(detail)).run();
-    await event("tev_started", at(4, 25), { phase: "started" });
-    await event("tev_google_cap", at(4, 32), { phase: "rung", code: "FREE_SEARCH_CAP", why: "Google capped" });
-    expect(await readBriefingMorning(env as never, at(4, 46))).toMatchObject({
-      decision: { action: "none" }, liveUntil: at(4, 32) + FREE_LANE_RESUME_AFTER_MS,
+  it("waits with every seat out, takes the first one back, and writes nothing meanwhile", async () => {
+    await task("failed");
+    await macSeen(at(4, 30));
+    await spend("bk_claude_code", at(9));
+    await spend("bk_codex", at(20));
+    await tick(at(4, 30));
+    expect(send).not.toHaveBeenCalled();
+    expect(await readBriefingMorning(env as never, at(4, 30))).toMatchObject({
+      decision: { action: "none", why: expect.stringContaining("Every plan seat is out of room") },
     });
+    // 07:00 to 10:00 her Mac claims nothing, so nothing is queued and the reason says so.
+    await macSeen(at(9, 5));
+    await tick(at(9, 5));
+    expect(send).not.toHaveBeenCalled();
+    expect(await readBriefingMorning(env as never, at(9, 5))).toMatchObject({
+      decision: { why: expect.stringContaining("Your Mac takes no work from 07:00 Central to 10:00 Central") },
+    });
+    await macSeen(at(10, 5));
+    await tick(at(10, 5));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(outward).not.toHaveBeenCalled();
   });
 
-  it("resumes a stopped Worker on the same task after its lease expires", async () => {
-    const id = await task("running", at(4, 25));
-    await env.DB.prepare(
-      `INSERT INTO task_events (id, task_id, ts, event, detail)
-       VALUES ('tev_crashed', ?, ?, 'briefing_free_lane', '{"phase":"started"}')`,
-    ).bind(id, at(4, 25)).run();
-    const google = grounded();
-    await ensureTodaysBriefing(env as never, at(4, 40), google);
-    expect(google).not.toHaveBeenCalled();
-    await ensureTodaysBriefing(env as never, at(4, 45), google);
-    expect(google).toHaveBeenCalledTimes(1);
-    expect(await latest()).toMatchObject({ task_id: id, status: "partial" });
-  });
-
-  it("does not start a writer after the last safe minute or during an owner stop", async () => {
-    const google = grounded();
+  it("says once why there is no briefing when no seat came back by 11:30", async () => {
     await task("failed");
-    await ensureTodaysBriefing(env as never, at(7, 35), google);
-    expect(await latest()).toMatchObject({ status: "failed", summary: expect.stringContaining("email cutoff") });
+    await spend("bk_claude_code", at(20));
+    await spend("bk_codex", at(20));
+    await tick(at(11, 25));
+    expect(await latest()).toBeNull();
+    await tick(at(11, 30));
+    await tick(at(11, 35));
+    const report = await latest();
+    expect(report).toMatchObject({ status: "failed", written_by: null });
+    expect(report.summary.match(/No plan seat wrote today's briefing by 11:30 Central\./g)).toHaveLength(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(outward).not.toHaveBeenCalled();
+  });
+
+  it("never queues a second write while one is already waiting for its seat", async () => {
+    await task("queued", at(4));
+    await macSeen(at(6));
+    await tick(at(6));
+    expect(send).not.toHaveBeenCalled();
+    expect(await tasks()).toHaveLength(1);
+  });
+
+  it("waits between attempts after two that produced nothing", async () => {
+    await task("failed", at(4));
+    await task("failed", at(4, 25));
+    await macSeen(at(4, 40));
+    await tick(at(4, 40));
+    expect(send).not.toHaveBeenCalled();
+    await macSeen(at(5, 15));
+    await tick(at(5, 15));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops asking after twelve attempts", async () => {
+    for (let i = 0; i < 12; i++) await task("failed", at(4, i));
+    await macSeen(at(8));
+    await tick(at(8));
+    expect(send).not.toHaveBeenCalled();
+    expect(await latest()).toMatchObject({ status: "failed", summary: expect.stringContaining("12 attempts") });
+  });
+
+  it("starts nothing after the writing window or during an owner stop", async () => {
+    await task("failed");
+    await macSeen(at(13));
+    await tick(at(13));
     await env.DB.prepare(
       `INSERT INTO settings (key, value, updated_at) VALUES ('owner_operating_stop', 'stopped', ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     ).bind(at(5)).run();
-    await ensureTodaysBriefing(env as never, at(5), google);
-    expect(google).not.toHaveBeenCalled();
+    await macSeen(at(5));
+    await tick(at(5));
+    expect(send).not.toHaveBeenCalled();
+    expect(await tasks()).toHaveLength(1);
   });
 });
