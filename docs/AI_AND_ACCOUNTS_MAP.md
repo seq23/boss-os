@@ -78,12 +78,12 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 ### Claude plan seat (her login, and the West Peek seat for West Peek OS)
 
 - **Provider:** Anthropic
-- **Lanes:** `claude_seat`
+- **Lanes:** `claude_seat`, `wp_claude_seat`
 - **Limit:** The plan's own usage limits; no number is in code.
 - **At the limit:** The lane is skipped (named stop) and the next lane in the kind's order runs.
 - **Who pays:** Her plan (West Peek OS: the West Peek plan).
 - **Today:** not read: this provider has no read-only usage key here
-- **Secret names (never values):** `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`
+- **Secret names (never values):** `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `WP_CLAUDE_CODE_OAUTH_TOKEN`
 - **Shared by 4 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 5 of 6
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 1 of 8; kind 1, step 1 of 8; kind 2, step 1 of 8; kind 3, step 6 of 7; kind 4, step 5 of 6
@@ -314,6 +314,7 @@ Read from the installed launchd plists on her Mac.
 | `WP_ANTHROPIC_API_KEY` | Claude API (capped, last lane) | vault or code only |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | vault or code only |
 | `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | vault or code only |
+| `WP_CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | vault or code only |
 | `CF_RELEASE_ACCOUNT_ID` | account not recorded | approvalprep |
 | `CF_RELEASE_API_TOKEN` | account not recorded | approvalprep |
 | `CLOUDFLARE_PUBLICATIONS_ACCOUNT_ID` | account not recorded | authority-backlink-network |

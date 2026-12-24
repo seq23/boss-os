@@ -45,7 +45,7 @@ Her words: "it shouldnt use so much usage to do these  sweeps and PR reviews and
 
 | Job | Implementation | Review |
 |---|---|---|
-| Overnight model route | Boss OS `src/shared/models/chains.json` kind 2 `overnightFirst: codex_seat`, read by `chainFor(2, { overnight: true })`. Opt-in; ordinary kind 2 stays Claude first. | [#991](https://github.com/seq23/boss-os/pull/991) |
+| Overnight model route | Boss OS `src/shared/models/chains.json` kind 2 `overnight` (Codex, West Peek's Claude seat, Antigravity, her Claude seat, the capped API last; her ruling 24 Dec 2026), read by `chainFor(2, { overnight: true })`. Opt-in; ordinary kind 2 stays Claude first. | [#991](https://github.com/seq23/boss-os/pull/991) |
 | CI sweep | seq-bin `ci-sweep.sh` appends only the lanes its GitHub probe flagged; `ci-sweep-prompt.md` no longer asks the model to scan notifications or re-list the fleet. Runs `ai-run --overnight-build`. | [seq-bin #376](https://github.com/seq23/seq-bin/pull/376) |
 | Post-land engineering check | seq-bin `post-land-check` writes each PR's description and bounded diff to an evidence file once; a verdict comment carrying the same merge SHA is reused with no model call. | [seq-bin #376](https://github.com/seq23/seq-bin/pull/376) |
 | Night repair | seq-bin `night-repair` runs `ai-run --overnight-build`, skips a live failure already handed to Boss OS, and commits the worker's listed files itself. | [seq-bin #376](https://github.com/seq23/seq-bin/pull/376) |

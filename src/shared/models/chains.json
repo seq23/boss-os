@@ -14,6 +14,7 @@
   },
   "lanes": {
     "claude_seat":     { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI on her Mac login; off the Mac only with CLAUDE_CODE_OAUTH_TOKEN (vault ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)" },
+    "wp_claude_seat":  { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI with West Peek's plan token (west-peek-os vault WP_CLAUDE_CODE_OAUTH_TOKEN), never her login; overnight builds and repairs, on synthetic data only" },
     "agy_claude":      { "company": "anthropic",  "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Claude allowance", "agyGroup": "Claude and GPT models" },
     "agy_gemini":      { "company": "google",     "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Gemini allowance", "agyGroup": "Gemini Models" },
     "codex_seat":      { "company": "openai",     "where": "mac",      "pay": "plan",  "how": "codex exec on her ChatGPT seat" },
@@ -62,7 +63,7 @@
     },
     "2": {
       "name": "hard_internal", "label": "Hard but internal: builds, fixes, plans, reviews, brain writes",
-      "why": "Her ruling 15 Dec 2026: \"claude can be before codex for builds\". Claude's plan seat runs anywhere (off the Mac with its OAuth token), so a build no longer waits for her Mac to start; Codex and Antigravity, which sign in only on her Mac, follow it. The capped Claude API stays last, and a review still comes from another company than the builder.",
+      "why": "Her ruling 15 Dec 2026: \"claude can be before codex for builds\". Claude's plan seat runs anywhere (off the Mac with its OAuth token), so a build no longer waits for her Mac to start; Codex and Antigravity, which sign in only on her Mac, follow it. The capped Claude API stays last, and a review still comes from another company than the builder. An overnight build or repair has its own order (her ruling 24 Dec 2026: West Peek's Claude seat second, hers last).",
       "order": [
         { "lane": "claude_seat", "model": "sonnet" },
         { "lane": "codex_seat" },
@@ -73,7 +74,14 @@
         { "lane": "gemini_free" },
         { "lane": "claude_api",  "model": "sonnet" }
       ],
-      "overnightFirst": "codex_seat",
+      "overnight": [
+        { "lane": "codex_seat" },
+        { "lane": "wp_claude_seat", "model": "sonnet" },
+        { "lane": "agy_gemini",     "model": "carbon" },
+        { "lane": "agy_claude",     "model": "claude_sonnet" },
+        { "lane": "claude_seat",    "model": "sonnet" },
+        { "lane": "claude_api",     "model": "sonnet" }
+      ],
       "reviewFromAnotherCompany": true
     },
     "3": {

@@ -77,7 +77,8 @@
       "name": "Claude plan seat (her login, and the West Peek seat for West Peek OS)",
       "company": "Anthropic",
       "lanes": [
-        "claude_seat"
+        "claude_seat",
+        "wp_claude_seat"
       ],
       "limit": "The plan's own usage limits; no number is in code.",
       "atLimit": "The lane is skipped (named stop) and the next lane in the kind's order runs.",
@@ -146,6 +147,7 @@
     "WP_ANTHROPIC_API_KEY": "claude_api",
     "CLAUDE_CODE_OAUTH_TOKEN": "claude_seat",
     "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN": "claude_seat",
+    "WP_CLAUDE_CODE_OAUTH_TOKEN": "claude_seat",
     "CF_RELEASE_ACCOUNT_ID": "unrecorded",
     "CF_RELEASE_API_TOKEN": "unrecorded",
     "CLOUDFLARE_PUBLICATIONS_ACCOUNT_ID": "unrecorded",

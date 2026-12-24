@@ -15,7 +15,7 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 | `models` | The concrete model ids. A step names a short model (`opus`, `hydrogen`); `models` resolves it per lane. `gemini_free` lists every free Gemini model: `[0]` is the reading model, and the Worker router and grounded search may ask any of them (the key's answers decide which still work). |
 | `geminiKeyPool` | The vault names of every free Gemini key; the free lane rotates through them on 429. |
 | `claudeApiPriceMicrosPerToken` | Price per token in millionths of a dollar, for the cap ledger's cents. `longPromptOver` with `longIn`/`longOut`: the price past that many prompt tokens (Haiku). A model with no price is refused before any call. |
-| `kinds.<id>` | `name`, `label`, `order` (first → last; each step `{ lane, model?, maskedOnly? }`), for kind 3 `stepUp` / `dealStepUp` (asked once when an answer is unsure), and for kind 2 `overnightFirst` (the plan lane an overnight build or repair starts on; see below). |
+| `kinds.<id>` | `name`, `label`, `order` (first → last; each step `{ lane, model?, maskedOnly? }`), for kind 3 `stepUp` / `dealStepUp` (asked once when an answer is unsure), and for kind 2 `overnight` (the whole order an overnight build or repair walks; see below). |
 
 ## Kinds
 
@@ -33,17 +33,20 @@ only, with no other fallback: `PRIVATE_KINDS`, and any other lane in it fails `v
 see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.
 
-**The overnight build and repair route** (her words 17 Dec 2026: "i would prefer codx be first for these kind of overnight
-builds and repairs"; [#991](https://github.com/seq23/boss-os/pull/991)). Kind 2 holds `overnightFirst: "codex_seat"`.
-`chainFor(2, { overnight: true })` moves that one step to the front and keeps every other step, the capped API last
-included, in kind 2's own order: Codex, then Claude's plan, then Antigravity, then the free lanes, then the API. It is
-opt-in: only ai-run's `--overnight-build` asks for it (seq-bin `ci-sweep.sh` and `night-repair`, both worker kind 2),
-and every other kind 2 caller still starts on Claude's plan. An `overnightFirst` that is missing from the order or is
-not a `pay: "plan"` lane throws `OVERNIGHT_ORDER_MISSING`; ai-run refuses `--overnight-build` on any other kind.
-Both overnight callers also pass `--routine`, and ai-run's routine wait sits just before the Claude lane: when
-Codex is out on usage and says it is back within 24 hours (or gives no time, once), the run ends `NAMED STOP
-[WAIT_FOR_CODEX_RESET]` and Claude and Antigravity are not tried. So tonight a Codex usage limit means the sweep and
-the repair wait for the next night; they move on to Claude's plan only when Codex is out for longer than a day.
+**The overnight build and repair route** (her words 24 Dec 2026: "ok we can use westpeek's seat claude for overnight
+repairs as a second step and mine can be last just before free models"; before that, 17 Dec 2026: "i would prefer codx be
+first for these kind of overnight builds and repairs"). Kind 2 holds `overnight`, the whole order
+`chainFor(2, { overnight: true })` returns: Codex, then West Peek's Claude seat (`wp_claude_seat`: its own token from the
+west-peek-os vault, never her login), then Antigravity's two lanes, then her Claude seat, and the capped Claude API last.
+No free lane is in it: the free lanes are text-only, and a build needs tools. `night-repair` sets `AI_RUN_NO_CREDIT=1`,
+so for it the API step is never tried and the chain ends after her seat in a named stop. West Peek's seat is given
+repairs on synthetic data only. The order is opt-in: only ai-run's `--overnight-build` asks for it (seq-bin
+`ci-sweep.sh` and `night-repair`, both worker kind 2), and every other kind 2 caller still starts on Claude's plan. An
+`overnight` that is missing, names a lane the file does not hold or starts on a lane that is not `pay: "plan"` throws
+`OVERNIGHT_ORDER_MISSING`; ai-run refuses `--overnight-build` on any other kind. Both overnight callers also pass
+`--routine`, and ai-run's routine wait sits just before her own Claude lane: when Codex is out on usage and says it is
+back within 24 hours (or gives no time, once) and the lanes before hers could not answer either, the run ends `NAMED STOP
+[WAIT_FOR_CODEX_RESET]` and her seat is not used.
 
 ## Rules a reader keeps
 
