@@ -4,7 +4,8 @@
 -- no credential in the Worker. It is billed to the plan, never to credits: every call runs with
 -- useG1Credits false (scripts/sync-agent/backends/agy.mjs).
 --
--- NARROW ON PURPOSE. It takes `research` work only (the daily briefing), it cannot commit, merge,
+-- NARROW ON PURPOSE. `research` is the kind the daily briefing is filed as; the seat writes the
+-- briefing only (a launch by hand is refused, backends/registry.ts byHand). It cannot commit, merge,
 -- push, deploy or read a secret, and it never receives firm context or the reader file
 -- (backends/dispatch.ts, routes/backends.ts).
 --
@@ -20,7 +21,7 @@ INSERT OR IGNORE INTO execution_backends
    'local:antigravity-google-session',
    'Runs on the owner''s Mac via the Batch 5 agent. No key exists in the Worker: it signs in with her Google account on the Mac. Each call runs print mode with its own settings file: AI credits off, file reads only inside the empty work folder, no commands, no file writes. It is never given firm context or the reader file.',
    0, 'enabled',
-   'Added 24 December 2026 as the third writer of the daily briefing.');
+   'Enabled 24 December 2026 as the third writer of the daily briefing.');
 
 UPDATE execution_backends
    SET spend_kind = 'free', cost_basis = 'plan_equivalent', ceiling_source = 'stored'

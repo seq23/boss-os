@@ -14,6 +14,7 @@
  */
 
 import { planState } from "../router/plan";
+import { ANTIGRAVITY_SEAT } from "../duties/seatOrder";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
@@ -246,7 +247,7 @@ export async function eligibleFor(
   const refused: Refusal[] = [];
 
   for (const backend of backends) {
-    const verdict = evaluateBackend(env, backend, taskKind, req);
+    const verdict = byHand(evaluateBackend(env, backend, taskKind, req));
     if (verdict.refused) refused.push(verdict);
     else order.push(verdict);
   }
@@ -259,6 +260,23 @@ export async function eligibleFor(
   order.sort((a, b) => a.cost_rank - b.cost_rank || a.backend_id.localeCompare(b.backend_id));
 
   return { task_kind: kind, task_kind_known: known, lever, order, refused, route_order: ROUTE_ORDER };
+}
+
+/**
+ * WHAT A LAUNCH BY HAND MAY USE. Antigravity writes the daily briefing and nothing else (her ruling 24 December
+ * 2026), and only the briefing's own ladder names it: never offered, never taken, for work typed into Launch,
+ * which may hold anything.
+ */
+export function byHand(verdict: Verdict): Verdict {
+  if (verdict.refused || verdict.backend_id !== ANTIGRAVITY_SEAT) return verdict;
+  return {
+    refused: true,
+    code: "task_kind_not_allowed",
+    backend_id: verdict.backend_id,
+    sentence: "Antigravity CLI writes only the daily briefing, on its own schedule. It is not launched by hand.",
+    detail: { only: "daily_briefing" },
+    approvable: false,
+  };
 }
 
 /** A single backend, checked. Separated so a caller with an id gets `backend_unknown`, not silence. */

@@ -398,6 +398,7 @@
             "scripts/ops/salvage-pass-worktrees.mjs",
             "scripts/ops/simone.mjs",
             "scripts/ops/sr-fix-permissions-probe.mjs",
+            "scripts/sync-agent/backends/agy.mjs",
             "scripts/sync-agent/backends/codex.mjs"
           ]
         }

@@ -31,6 +31,7 @@ import { setSpendLever, spendLeverState, SPEND_LEVER_POSITIONS, type SpendLeverP
 import {
   BackendChangeRefused,
   ROUTE_ORDER,
+  byHand,
   checkBackend,
   getBackend,
   listBackends,
@@ -317,7 +318,7 @@ backends.post("/dispatch", async (c) => {
   if (!backend) throw notFound("No backend is registered with that id");
 
   const costMode = (await getSetting(c.env.DB, "cost_mode")) ?? "NORMAL";
-  const verdict = await checkBackend(c.env, backendId, kind, {
+  const permitted = await checkBackend(c.env, backendId, kind, {
     lane,
     actions: stringList(b?.actions),
     requires: optionalText(b?.requires),
@@ -330,6 +331,7 @@ backends.post("/dispatch", async (c) => {
         : Number(b.estimated_cost_micros),
     costMode,
   });
+  const verdict = byHand(permitted);
 
   if (verdict.refused) {
     const refusedRunId = await recordRefusal(c.env, {

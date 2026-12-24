@@ -15,13 +15,13 @@ async function setLever(value: string) {
                         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
     .bind(value, Date.now()).run();
 }
-/** Both seats report "out of usage", the way a real report stamps them (routes/backends.ts). */
+/** Every seat, the briefing-only Antigravity one included, reports "out of usage", the way a real report stamps them (routes/backends.ts). */
 async function bothSeatsSpent() {
-  await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', exhausted_until = ?, exhausted_reason = 'You have hit your usage limit' WHERE id IN ('bk_claude_code','bk_codex')`)
+  await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', exhausted_until = ?, exhausted_reason = 'You have hit your usage limit' WHERE id IN ('bk_claude_code','bk_codex','bk_antigravity')`)
     .bind(NOW + 3 * 3600_000).run();
 }
 async function seatsReset() {
-  await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', exhausted_until = NULL, exhausted_reason = NULL, spent_micros = 0, window_started_at = NULL WHERE id IN ('bk_claude_code','bk_codex')`).run();
+  await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', exhausted_until = NULL, exhausted_reason = NULL, spent_micros = 0, window_started_at = NULL WHERE id IN ('bk_claude_code','bk_codex','bk_antigravity')`).run();
   await env.DB.prepare(`DELETE FROM settings WHERE key = 'spend_lever'`).run();
 }
 function withKey() {
@@ -37,7 +37,7 @@ afterEach(async () => { await seatsReset(); });
 
 
 describe("both subscription seats are out of usage", () => {
-  it("the executive briefing walks her two seats only: with both out of usage it WAITS for the earliest reset — no run parked on a spent seat, never a cloud rung, no network call, no email to her (13 Nov 2026)", async () => {
+  it("the executive briefing walks her plan seats only: with all three out of usage it WAITS for the earliest reset — no run parked on a spent seat, never a cloud rung, no network call, no email to her (13 Nov 2026)", async () => {
     await setLever("OPEN");
     await bothSeatsSpent();
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
