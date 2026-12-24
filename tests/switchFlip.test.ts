@@ -120,6 +120,14 @@ describe("Undo restores exactly what was on", () => {
     expect(plan([want(k, "owner", { was_on: 0, lifted_at: 1 })]).get(k)).toBe("drop");
     expect(plan([want(k, "owner", { was_on: null, lifted_at: 1 })]).get(k)).toBe("drop");
   });
+  it("a Mac job comes back unless an asker saw it off: not seen is not off", () => {
+    const mac = "launchd:com.seq.test-mac";
+    const lifted = (was_on: number | null, holder = "owner") => want(mac, holder, { was_on, lifted_at: 1 });
+    expect(plan([lifted(null)]).get(mac)).toBe("restore");
+    expect(plan([lifted(1)]).get(mac)).toBe("restore");
+    expect(plan([lifted(0)]).get(mac)).toBe("drop");
+    expect(plan([lifted(null), lifted(0, "stop:everything")]).get(mac)).toBe("drop");
+  });
   it("holds while any asker is still holding", () => {
     expect(plan([want(k, "owner", { lifted_at: 1 }), want(k, "stop:everything")]).get(k)).toBe("hold");
   });
