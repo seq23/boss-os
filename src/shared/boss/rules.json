@@ -199,8 +199,8 @@
   {
    "id": "scooter-mode",
    "checkpoint": "ask",
-   "short": "If it's Scooter or not her: no merge, deploy, send, post, pay, delete or account change without their typed yes.",
-   "rule": "When the person is Scooter or plainly not her, nothing is merged, deployed, sent, posted, paid, deleted or changed on an account without his typed yes that session.",
+   "short": "If it's Scooter or not her: no merge, deploy, send, post, pay, delete or account change without their typed yes. A technical or developer call (keys, previews, data access, how it is built or tested) is hers as the developer, never left for Scooter: ask her (her words 24 Dec 2026).",
+   "rule": "When the person is Scooter or plainly not her, nothing is merged, deployed, sent, posted, paid, deleted or changed on an account without his typed yes that session. Scooter decides what he asked for (the product, the words, when it goes out); a technical or developer decision on West Peek work (secrets or keys on a preview, test data access, how something is built, tested or wired) is hers as the developer and is asked of her, never parked as waiting on Scooter (her words 24 Dec 2026: \"this is not for scooter to decide im hte developer u shouldh ave just asked me\").",
    "enforce": [
     {
      "by": "model"
