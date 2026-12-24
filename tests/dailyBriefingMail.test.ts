@@ -174,9 +174,14 @@ describe("what she reads", () => {
   it("escapes a writer's markup and links only http pages", async () => {
     const b = inventedBriefing(DAY);
     b.sources[0] = { name: "A bad source", url: "javascript:alert(1)" };
-    b.sections[0]!.bullets = ["<script>alert(2)</script> and <img src=x onerror=alert(3)> were on the page [1]."];
+    b.sources[1] = { name: "An API address", url: "https://news.example.com/api/items/7" };
+    b.sections[0]!.bullets = ["<script>alert(2)</script> and <img src=x onerror=alert(3)> were on the page [1][2]."];
     await tick(b, central("06:05"));
     expect(sent).toHaveLength(1);
+    // A citation whose source cannot be linked opens that source on the screen instead.
+    expect(sent[0]!.html).toMatch(/href="[^"]*#brief-src-1"/);
+    expect(sent[0]!.html).toMatch(/href="[^"]*#brief-src-2"/);
+    expect(sent[0]!.html).not.toContain('href="https://news.example.com/api/');
     expect(sent[0]!.html).not.toMatch(/<script|<img src=x/i);
     expect(sent[0]!.html).not.toMatch(/href="(?!https?:|mailto:|#)/i);
     expect(sent[0]!.html).not.toContain('href="javascript');
@@ -202,6 +207,10 @@ describe("what she reads", () => {
     const { msg, bytes } = composeDailyBrief(b, DAY);
     expect(bytes).toBeLessThanOrEqual(EMAIL_HTML_BUDGET);
     const words = JSON.stringify(msg.owner.sections);
+    // The source list goes first and whole, before any section loses a line.
+    const sources = (msg.owner.sections as Array<{ title: string; items: unknown[] }>).find((s) => s.title === "Sources")!;
+    expect(sources.items).toHaveLength(1);
+    expect(JSON.stringify(sources.items)).toContain("on the screen: ");
     expect(words).toContain("The rest of this section is on the screen: ");
     for (const s of b.sections) expect(words).toContain(JSON.stringify(s.heading).slice(1, -1));
   });
