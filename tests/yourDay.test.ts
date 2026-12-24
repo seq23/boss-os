@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { approvalAsk, brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
-import { briefingForYou } from "../src/shared/boss/mail/morningVerdict.mjs";
+import { briefingForYou } from "../src/shared/boss/mail/forYouLine.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
 import { writeMorningSection, addMorningLines, readMorningSections, clearToldSections, morningSectionProblems, MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
@@ -725,6 +725,13 @@ describe("her real morning, read line by line (21 Dec 2026)", () => {
     expect(briefingForYou({ for_you_lead: "**The rule landed 18 Dec [3].** Check the example page by 4 Jan [4]." })).toBe("The rule landed 18 Dec. Check the example page by 4 Jan.");
     expect(briefingForYou({ for_you_lead: `One full sentence. ${"word ".repeat(80)}end.` })).toBe("One full sentence.");
     expect(briefingForYou({ for_you_lead: null, sections: [] })).toBeNull();
+  });
+  it("the for-you line is never cut at an abbreviation, and a long first sentence stays whole", () => {
+    const first = `The invented U.S. filing desk at St. Ives Partners, e.g. Mr. Example, wants the file by Jan. 5 ${"and more ".repeat(20)}before the close.`;
+    const second = `The invented U.K. Example Authority ${"reads it again ".repeat(8)}after that.`;
+    expect(briefingForYou({ for_you_lead: `${first} ${second}` })).toBe(first);
+    const long = `One invented sentence about the U.S. market ${"that keeps going ".repeat(25)}to its end.`;
+    expect(briefingForYou({ for_you_lead: `${long} A second one.` })).toBe(long);
   });
   it("a marked TEST is never hers to answer", () => {
     const morning = { lp: { section: "lp", at: new Date(NOW).toISOString(), decide: [{ key: "reply:pnp:t", title: "Boss OS TEST at Example answered an email", buttons: [] }] } };

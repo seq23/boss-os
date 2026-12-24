@@ -68,29 +68,6 @@ export function systemBlock({ faults = [], unchecked = 0, systemsUrl = null } = 
   return { line, faults: shown, more: more > 0 ? { text: `and ${more} more`, url: systemsUrl } : null, count: plain.length };
 }
 
-/**
- * The briefing's one "for you" line, read only when the briefing carries one (#1049 adds the field).
- * Read defensively: a string `for_you`, or the section keyed `what_this_means_for_you`. Null when absent.
- */
-export function briefingForYou(briefing) {
-  if (!briefing || typeof briefing !== "object") return null;
-  const first = (v) => {
-    if (typeof v === "string") return v.trim().split(/\n+/)[0].trim();
-    if (Array.isArray(v)) { for (const x of v) { const t = first(x); if (t) return t; } return ""; }
-    if (v && typeof v === "object") return first(v.text ?? v.summary ?? v.body ?? v.bullets ?? v.items ?? "");
-    return "";
-  };
-  const direct = first(briefing.for_you_lead ?? briefing.for_you ?? briefing.what_this_means_for_you);
-  const sec = (briefing.sections ?? []).find((s) => s?.key === "what_this_means_for_you");
-  const line = direct || (sec ? first(sec.so_what ?? sec.body ?? sec.bullets ?? sec.items ?? sec) : "");
-  const plain = line.replace(/\*\*/g, "").replace(/\s*\[\d+\]/g, "").trim();
-  if (plain.length <= 320) return plain || null;
-  // Whole sentences only: a line that stops mid-word reads as broken.
-  let out = "";
-  for (const s of plain.split(/(?<=[.!?])\s+/)) { if (`${out} ${s}`.trim().length > 320) break; out = `${out} ${s}`.trim(); }
-  return out || `${plain.slice(0, 317).replace(/\s+\S*$/, "")}…`;
-}
-
 /** Items that come back every morning until she acts: the only ones that carry "Drop for good". */
 export const DROP_KINDS = Object.freeze(["decide", "still", "catchup"]);
 export const dropsHere = (kind) => DROP_KINDS.includes(kind);

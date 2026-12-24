@@ -53,11 +53,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sendAsEmployee, ownerTo } from "./notify.mjs";
+import { BRIEFING_URL, EMAIL_HTML_BUDGET, briefingReady, briefingSourceUrl, mailTheBriefing } from "./daily-briefing-mail.mjs";
+export { BRIEFING_URL, EMAIL_HTML_BUDGET, briefingReady, briefingSourceUrl, briefingFull } from "./daily-briefing-mail.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { isClientOutreach, theirWords } from "../../src/shared/boss/lp/plan.mjs";
 import { publicList, isPublicCompany, publicFromHeadline } from "../../src/shared/boss/deals/publicCompanies.mjs";
 import { ownerTime } from "../../src/shared/boss/ownerTime.mjs";
-import { verdictLine, systemBlock, briefingForYou, isUnchecked, isFault, plainOutcome, stillGroups } from "../../src/shared/boss/mail/morningVerdict.mjs";
+import { verdictLine, systemBlock, isUnchecked, isFault, plainOutcome, stillGroups } from "../../src/shared/boss/mail/morningVerdict.mjs";
+import { briefingForYou } from "../../src/shared/boss/mail/forYouLine.mjs";
 import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSentence, NOTHING_TO_DO, toYou } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
@@ -146,9 +149,6 @@ export function calendarItems({ events = null, diary = [], today, her = [], tz =
 /** Every item in the email opens its own screen (owner, 24 Oct 2026): the morning, kept in Boss OS. */
 export const itemUrl = (day, id) => `${ORIGIN}/?morning=${day}&item=${encodeURIComponent(id)}`;
 export const taskUrl = (id) => `${ORIGIN}/?task=${encodeURIComponent(id)}`;
-export const BRIEFING_URL = `${ORIGIN}/?view=briefing`;
-/** Under Gmail's ~102KB clip with room to spare (24 Oct 2026). Pinned by tests/yourDaySize.test.ts. */
-export const EMAIL_HTML_BUDGET = 80_000;
 /** Long lists stop here in the email; the rest is one tap away on its screen. */
 export const MAX_DEAL_ROWS = 10;
 export const MAX_FOUND_LINES = 8;
@@ -533,59 +533,6 @@ export function headline(line) {
 export function briefingLines(briefing, today) {
   const raw = briefingRaw(briefing, today);
   return raw ? raw.map((l) => proseText(proseRuns(headline(l))).replace(/⁣/g, "").replace(/[.!?]?\s*$/, ".")) : null;
-}
-
-/** Where citation n of a report opens: its source on the web, else the briefing screen. */
-export function briefingSourceUrl(briefing) {
-  return (n) => {
-    const s = (briefing?.sources ?? [])[Number(n) - 1];
-    const u = String(s?.url ?? "");
-    return /^https?:\/\/[^\s"'<>]+$/.test(u) ? u : `${BRIEFING_URL}#brief-src-${n}`;
-  };
-}
-
-const textOf = (v) => (typeof v === "string" ? v : v && typeof v === "object" ? (v.text ?? v.wanted ?? v.claim ?? v.title ?? v.summary ?? "") : "");
-
-/**
- * THE WHOLE BRIEFING, for the fold under the top five (owner, 24 Oct 2026: "must come FULLY in the
- * email"): every section in the report's order, what it means, its lines, the corrections and gaps,
- * and the numbered sources, each a link. Pure.
- */
-export function briefingFull(briefing) {
-  if (!briefing) return [];
-  const src = briefingSourceUrl(briefing);
-  const runs = (l) => ({ runs: proseRuns(String(l), src) });
-  const blocks = [];
-  for (const sec of briefing.sections ?? []) {
-    if (sec?.key === "one_minute_summary") continue;
-    const lines = [];
-    if (typeof sec.so_what === "string" && sec.so_what.trim()) lines.push(runs(`What it means: ${sec.so_what}`));
-    for (const b of sec.bullets ?? []) if (textOf(b).trim()) lines.push(runs(textOf(b)));
-    for (const it of sec.items ?? []) {
-      if (typeof it === "string") { lines.push(runs(it)); continue; }
-      const head = [it?.headline ?? it?.title, it?.summary ?? it?.text].filter(Boolean).join(": ");
-      if (head) lines.push(runs(head));
-      for (const b of it?.bullets ?? []) if (textOf(b).trim()) lines.push(runs(textOf(b)));
-    }
-    if (typeof sec.body === "string") for (const p of sec.body.split(/\n{2,}/)) if (p.trim()) lines.push(runs(p));
-    if (sec.insight && typeof sec.insight === "object") {
-      for (const [k, v] of Object.entries(sec.insight)) if (typeof v === "string" && v.trim() && k !== "cites") lines.push(runs(v));
-    }
-    if (sec.table) lines.push({ runs: [{ text: "The table of figures is on the briefing screen: " }, { text: "open it", url: BRIEFING_URL }] });
-    if (lines.length) blocks.push({ heading: String(sec.heading ?? sec.title ?? ""), lines });
-  }
-  for (const [key, heading] of [["corrections", "Corrections to earlier briefings"], ["gaps", "What Camille could not confirm"], ["watching", "Watching for"]]) {
-    const list = (briefing[key] ?? []).map(textOf).filter((t) => t.trim());
-    if (list.length) blocks.push({ heading, lines: list.map(runs) });
-  }
-  const sources = (briefing.sources ?? []).map((s, i) => ({ n: i + 1, name: String(s?.name ?? s?.title ?? `Source ${i + 1}`), url: src(i + 1) }));
-  if (sources.length) blocks.push({ heading: "Sources", lines: sources.map((s) => ({ runs: [{ text: `${s.n}. ` }, { text: cleanText(s.name, { prose: true }) || `Source ${s.n}`, url: s.url }] })) });
-  return blocks;
-}
-
-/** Today's executive report has landed (Camille files it at about 07:10 Central). */
-export function briefingReady(briefing, today) {
-  return Boolean(briefing && briefing.status !== "failed" && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
 }
 
 const BRIEFING_AI_UNAVAILABLE_RE = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|[A-Z]+_LIMIT|QUOTA|usage limit|weekly limit|rate limit|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|quota.*(?:exhausted|exceeded|limit|refus)|ai.*(?:paused|unavailable))\b/i;
@@ -1994,6 +1941,13 @@ async function main() {
   const NOW_WAIT = process.argv.includes("--no-wait");
   const day = dayOf(Date.now());
   const marker = path.join(SENT_DIR, `sent-${day}`);
+  // HER DAILY BRIEFING GOES FIRST, ON THE SAME TICKS (daily-briefing-mail.mjs): its own email, once a
+  // day, whatever has happened to Simone's. A failure is named and the run fails, so it is on Kendra's list.
+  if (!DRY && !PREVIEW) {
+    const brief = await mailTheBriefing({ openApi: session, dir: SENT_DIR, unavailableReason: briefingUnavailableReason });
+    console.log(`your-day: daily briefing ${brief.did}`);
+    if (brief.stop) { console.error(brief.stop); process.exitCode = 1; }
+  }
   // The count is the day's morning email: a later tick that finds it sent says 1, the floor's "it went".
   if (!DRY && !PREVIEW && !FORCE && fs.existsSync(marker)) { console.log(`your-day: already sent for ${day}`); console.log(outputLine(1, "emails sent")); return; }
 
@@ -2014,7 +1968,7 @@ async function main() {
    */
   if (decision === "wait" && !DRY && !PREVIEW && !NOW_WAIT) {
     console.log(`NAMED WAIT [BRIEFING_NOT_IN] today's briefing is still being written; the next tick sends the morning email (${morningTime(BRIEFING_CAP_MINUTE)} at the latest).`);
-    process.exit(NOT_YET);
+    process.exit(process.exitCode || NOT_YET);
   }
   const now = Date.now();
   const d = await feedOf("day");
