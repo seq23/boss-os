@@ -410,7 +410,7 @@ export default {
     ctx.waitUntil(
       runBossOutreach(toBossEnvForCron(env), now.getTime()).then((r) => {
         // Counts and business keys only: a held reply's address never reaches the log.
-        console.log("boss outreach tick", JSON.stringify({ sent: r.sent, replies: r.replies, paused: r.paused, stop: r.stop ?? null, held: r.held ?? null, refused: Object.keys(r.refused) }));
+        console.log("boss outreach tick", JSON.stringify({ sent: r.sent, replies: r.replies, paused: r.paused, stop: r.stop ?? null, mailbox: r.mailbox ?? null, held: r.held ?? null, refused: Object.keys(r.refused) }));
       }).catch((err) => {
         console.error("boss outreach failed", err);
       }),

@@ -143,6 +143,8 @@ async function reset() {
     "outreach_candidates", "outreach_slices", "referral_partners", "referral_conversions", "referral_payouts"]) {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
+  // The hold for replies unread since 8 Dec (migration 0436) is proven in outreachReplyGap.test.ts.
+  await env.DB.prepare(`DELETE FROM outreach_settings WHERE key = 'replies_unread_since'`).run();
   await env.DB.prepare(`UPDATE outreach_settings SET value = 'off' WHERE key = 'kill_switch'`).run();
   await env.DB.prepare(`UPDATE outreach_settings SET value = 'live' WHERE key = 'sending'`).run();
   // Every business has a full week of prospects queued, so the tick does no list building here.

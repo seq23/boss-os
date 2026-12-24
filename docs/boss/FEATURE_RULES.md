@@ -49,6 +49,14 @@ switch (the business map, the sender pause or the Scorecard: `screenHold`, `outr
 while the kill switch reads off; with every business held it says nothing sends. Pinned by
 `tests/boss/outreachHeld.test.ts`.
 
+**Nothing is sent while replies are unread** (24 Dec 2026). No reply could be read from 8 Dec, when the
+outreach mailbox was removed, so an opt-out sent by reply may be unprocessed. While
+`replies_unread_since` is set (migration 0436), only the test recipient can be written to, whatever
+mailbox is connected (`outreach/replyGap.ts`, enforced in the tick and at the one send door). The hold
+ends only through `POST /api/boss/outreach/replies-read-back`, which needs a note saying where those
+replies were read and a connected mailbox with no reply unread. With no mailbox the screen and the
+tick say "No mailbox connected", not an error. Pinned by `tests/boss/outreachReplyGap.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac

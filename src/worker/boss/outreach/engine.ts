@@ -39,6 +39,7 @@ import { crawlCandidates, randomToken, readDirectories, readNextSlice } from "./
 import { isSuppressed, normaliseEmail, suppress } from "./suppression";
 import { fixBounces, recordBounce, recordRestart } from "./bounceFix";
 import { ensurePartner, runMonthlyPayouts } from "./referrals";
+import { NO_MAILBOX, gapRefusal, mailboxGone, replyGap } from "./replyGap";
 import { SEAT_OPEN, isSeatHolder, pitchFor, readSeat, type Pitch, type Seat } from "./seat";
 import { feedScoreboard, groupSendGate, queueReady, summary as groupSummary } from "./groups";
 import { advancePartnerOrgs, campaignBounced, pageUrl, refreshBonusProbe, retryHeldCampaigns, staggerHold, stopCompany } from "./campaign";
@@ -95,6 +96,8 @@ export interface TickResult {
   lists: { slice: string | null; crawled: number; admitted: number; directories?: { read: string[]; prospects: number; candidates: number } };
   payouts: unknown;
   stop?: string;
+  /** Set while there is no mailbox to read or send from: one state, not an hourly error (replyGap.ts). */
+  mailbox?: string;
   /** Replies the model could not read this tick: only their addresses (and partner campaigns) are held. */
   held?: { replies: number; addresses: number; why: string };
   /** NAMED STOPs this tick: a route-ready business refused in the sending window for a missing precondition. */
@@ -151,19 +154,22 @@ export async function runOutreachTick(env: Env, now = Date.now(), fetchImpl: typ
   const settings = await readSettings(db);
   const mailbox = GmailSession.from(env, fetchImpl);
   let hold: ReplyHold = emptyHold();
+  const gap = await replyGap(db);
 
   if (!mailbox) {
+    out.mailbox = NO_MAILBOX;
     out.stop = "NAMED STOP: the Worker holds no Google key (GSC_SERVICE_ACCOUNT_JSON), so outreach can neither read replies nor send.";
   } else {
     try {
-      const read = await processReplies(env, mailbox, now);
+      const read = await processReplies(env, mailbox, now, gap);
       out.replies = read.handled;
       hold = read.held;
       if (hold.replies) out.held = { replies: hold.replies, addresses: hold.emails.size, why: hold.why };
       await recordHold(db, hold, now);
     } catch (err) {
       // Gmail itself could not be read, so no reply is known to be safe: every send waits.
-      out.refused.replies = (err as Error).message;
+      if (mailboxGone(err)) out.mailbox = NO_MAILBOX;
+      else out.refused.replies = (err as Error).message;
     }
   }
   // The bounce agent (rule 4, 23 Oct 2026): a working replacement for each bounced address, same day.
@@ -214,13 +220,15 @@ export async function runOutreachTick(env: Env, now = Date.now(), fetchImpl: typ
     out.refused.partnerOrgs = (err as Error).message;
   }
 
-  if (mailbox && !out.refused.replies && !settings.killSwitch && settings.sending !== "off") {
+  if (mailbox && !out.mailbox && !out.refused.replies && !settings.killSwitch && settings.sending !== "off") {
     try {
       out.routesProven = await proveRoutes(env, mailbox, now);
     } catch (err) {
       out.refused.routes = (err as Error).message;
     }
-    for (const b of BUSINESSES) {
+    // Replies from the gap unread: nothing goes to a prospect (replyGap.ts).
+    if (gap) out.refused.all = gapRefusal(gap);
+    for (const b of gap ? [] : BUSINESSES) {
       let r: SendOutcome;
       try {
         r = await sendForBusiness(env, mailbox, b, settings, now, out.refused, fetchImpl, hold);
@@ -645,7 +653,7 @@ async function sendForBusiness(
  * Read what came back: replies in threads outreach started, and bounce notices. Nothing else in the
  * mailbox is fetched.
  */
-export async function processReplies(env: Env, mailbox: GmailSession, now: number): Promise<{ handled: number; held: ReplyHold }> {
+export async function processReplies(env: Env, mailbox: GmailSession, now: number, gap: string | null = null): Promise<{ handled: number; held: ReplyHold }> {
   const db = env.DB;
   const threads = await db.prepare(
     `SELECT id, business_key, email, thread_id, state, campaign_id FROM outreach_prospects WHERE thread_id IS NOT NULL`,
@@ -654,8 +662,23 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
   const processed = await db.prepare(`SELECT gmail_message_id FROM outreach_replies`).all<{ gmail_message_id: string }>();
   const unclear = await db.prepare(`SELECT gmail_message_id FROM outreach_unclear_replies`).all<{ gmail_message_id: string }>();
   const alreadyRead = new Set([...(processed.results ?? []), ...(unclear.results ?? [])].map(({ gmail_message_id }) => gmail_message_id));
+  const inbound = await mailbox.list("in:anywhere -in:drafts -in:chats -in:sent -from:me", 500);
+  /*
+   * While replies are unread from a gap, a reply may sit in a thread outreach did not start (a new
+   * mailbox, a forward). Everything since the gap is then read and matched by the writer's address.
+   */
+  const late = new Set<string>();
+  const byEmail = new Map<string, any>();
+  if (gap) {
+    const written = await db.prepare(
+      `SELECT id, business_key, email, thread_id, state, campaign_id FROM outreach_prospects WHERE source != 'test_recipient' AND (thread_id IS NOT NULL OR step > 0)`,
+    ).all<any>();
+    for (const p of written.results ?? []) byEmail.set(normaliseEmail(p.email), p);
+    const after = Math.floor(new Date(gap).getTime() / 1000);
+    for (const m of await mailbox.list(`in:anywhere -in:drafts -in:chats -in:sent -from:me after:${after}`, 500)) late.add(m.id);
+  }
   const candidates = [
-    ...(await mailbox.list("in:anywhere -in:drafts -in:chats -in:sent -from:me", 500)).filter((m) => byThread.has(m.threadId)),
+    ...inbound.filter((m) => byThread.has(m.threadId) || late.has(m.id)),
     ...(await mailbox.list("from:(mailer-daemon OR postmaster) -in:drafts", 500)),
   ];
   let handled = 0;
@@ -669,6 +692,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     const thread = prospect ? await mailbox.readThread(c.threadId) : [await mailbox.read(c.id)];
     const msg = thread.find((message) => message.id === c.id);
     if (!msg) throw new Error("Outreach could not check replies: Gmail omitted a listed reply.");
+    if (!prospect && late.has(c.id)) prospect = byEmail.get(addressOf(msg.headers["from"] ?? "")) ?? null;
     const from = addressOf(msg.headers["from"] ?? "");
     // Do not treat a DSN quoted inside a conversation as a bounce.
     const failedRecipient = msg.headers["content-type"]?.toLowerCase().includes("report-type=delivery-status")

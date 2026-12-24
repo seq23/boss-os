@@ -47,6 +47,22 @@ export function OutreachDesk() {
       {note && <div className="notice">{note}</div>}
 
       <p className="eyebrow">Switches</p>
+      {data.mailbox && (
+        <div className="row" data-testid="outreach-mailbox">
+          <div className="row-main">
+            <div className="row-title">No mailbox connected <span className="pill">nothing sends</span></div>
+            <div className="row-sub">{data.mailbox}</div>
+          </div>
+        </div>
+      )}
+      {data.replies_unread_since && (
+        <div className="row" data-testid="outreach-replies-gap">
+          <div className="row-main">
+            <div className="row-title">Replies not read since {new Date(data.replies_unread_since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} <span className="pill">nothing sends</span></div>
+            <div className="row-sub">Some may ask to stop. They went to other inboxes or bounced, so they are read and recorded before anything sends again, even once a mailbox is connected.</div>
+          </div>
+        </div>
+      )}
       <div className="row">
         <div className="row-main">
           <div className="row-title">Kill switch {killed ? <span className="pill">ON — nothing sends</span> : <span className="pill">off</span>}</div>
@@ -99,7 +115,7 @@ export function OutreachDesk() {
 
       <p className="eyebrow">Recent replies</p>
       {data.recent_replies.length === 0 ? (
-        <Empty title="No replies yet" hint="Replies are read every hour. Interested ones become a card in your Inbox." />
+        <Empty title="No replies yet" hint={data.mailbox ? "Replies are not being read: no mailbox is connected." : "Replies are read every hour. Interested ones become a card in your Inbox."} />
       ) : (
         data.recent_replies.map((r: any, i: number) => (
           <div className="row" key={i}>
