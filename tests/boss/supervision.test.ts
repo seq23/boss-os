@@ -5,7 +5,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import schedule from "../../src/shared/boss/schedule/manifest.json";
-import { causeLines, maxQuietMs, outcomeOf, pastOneWorkingDay, workLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { causeLines, maxQuietMs, outcomeOf, pastOneWorkingDay, pastWorkingDays, workLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { judgeJobs, superviseJobs, watchSimone } from "../../src/worker/boss/agents/supervision";
 import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperations";
 import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
@@ -103,7 +103,7 @@ describe("the outcome rule", () => {
   it("a job she paused is off, whatever its last run said", async () => {
     const duty = await aDuty();
     await ran(duty.id, "OWED 49 repairs");
-    await env.DB.prepare("UPDATE standing_duties SET suspended = 1 WHERE id = ?").bind(duty.id).run();
+    await env.DB.prepare("UPDATE standing_duties SET suspended = 1, suspended_reason = ? WHERE id = ?").bind("Paused on the employee page", duty.id).run();
     const out = await superviseJobs(env, []);
     await env.DB.prepare("UPDATE standing_duties SET suspended = 0 WHERE id = ?").bind(duty.id).run();
     expect(out.items.find((i) => i.id === duty.row)).toMatchObject({ state: "off" });
@@ -380,5 +380,138 @@ describe("the outcome rule", () => {
     const saved = await row<{ body: string }>("SELECT body FROM morning_sections WHERE section = 'operations'");
     expect((JSON.parse(saved!.body) as { lines: string[] }).lines)
       .toContain("COULDN'T CHECK: whether the jobs did their work; the list could not be read.");
+  });
+});
+
+describe("a paused job says why, who and since when; a pause nobody chose is a fault", () => {
+  beforeEach(async () => { await env.DB.prepare("DELETE FROM duty_runs").run(); });
+
+  const paused = async (reason: string | null) => {
+    const duty = await aDuty();
+    await env.DB.prepare("UPDATE standing_duties SET suspended = 1, suspended_reason = ? WHERE id = ?").bind(reason, duty.id).run();
+    const out = await superviseJobs(env, []);
+    await env.DB.prepare("UPDATE standing_duties SET suspended = 0, suspended_reason = NULL WHERE id = ?").bind(duty.id).run();
+    return { duty, out, item: out.items.find((i) => i.id === duty.row)! };
+  };
+
+  it("her own pause is off, named as hers, and listed in the report", async () => {
+    const { item, out } = await paused("Paused on the employee page");
+    expect(item.state).toBe("off");
+    expect(item.proof).toMatch(/^Paused by you on the employee page(, date not recorded| since .+)\.$/);
+    expect(out.paused.some((line) => line.startsWith("PAUSED: ") && line.includes(item.name) && line.includes("by you"))).toBe(true);
+  });
+
+  it.each([["Paused by Simone after a failed run"], [null]])("a pause nobody chose (%s) is not working", async (reason) => {
+    const { item } = await paused(reason);
+    expect(item).toMatchObject({ state: "stopped", code: "PAUSED_UNCHOSEN" });
+    expect(item.proof).toContain("nobody chose this pause");
+    expect((await alarms()).some((a) => a.status !== "cleared" && a.text.includes("nobody chose this pause"))).toBe(true);
+  });
+
+  it("a job switched off on her Mac with no pause on record is not working", async () => {
+    const duty = await aDuty();
+    const [job] = Object.entries((schedule as unknown as { workerJobs: Record<string, { schedule?: string }> }).workerJobs).find(([id, j]) => (j.schedule ?? id) === duty.row) ?? [duty.row];
+    const check = { id: `worker-check:${job}`, coverage: "paused", state: "nothing_due", evidence: "The job is paused." };
+    const item = judgeJobs([], [check], Date.now()).find((i) => i.id === duty.row)!;
+    expect(item).toMatchObject({ state: "stopped", code: "PAUSED_UNCHOSEN" });
+  });
+});
+
+describe("a producing job that reports done and produced nothing is opened that day", () => {
+  beforeEach(async () => { await env.DB.prepare("DELETE FROM duty_runs").run(); });
+
+  const judgedAfter = async (floor: number, since: number, log = "") => {
+    const duty = await aDuty();
+    const set = (f: number, metric: string | null, from: number | null) => env.DB.prepare(
+      "UPDATE standing_duties SET output_floor = ?, output_metric = ?, output_since = ? WHERE id = ?",
+    ).bind(f, metric, from, duty.id).run();
+    const before = await env.DB.prepare("SELECT output_floor, output_metric, output_since FROM standing_duties WHERE id = ?")
+      .bind(duty.id).first<{ output_floor: number | null; output_metric: string | null; output_since: number | null }>();
+    await set(floor, "emails sent", since);
+    await ran(duty.id, log, { exit_code: 0 });
+    const out = await superviseJobs(env, []);
+    await set(before!.output_floor ?? 0, before!.output_metric, before!.output_since);
+    return out.items.find((i) => i.id === duty.row)!;
+  };
+
+  it("a floor job with 0 produced and nothing saying why is not working", async () => {
+    const item = await judgedAfter(1, 0);
+    expect(item).toMatchObject({ state: "stopped", code: "ZERO_OUTPUT" });
+    expect(item.proof).toContain("produced 0 emails sent");
+    expect((await alarms()).some((a) => a.status !== "cleared" && a.text.includes("produced 0 emails sent"))).toBe(true);
+  });
+
+  it("is left alone with no floor, before the floor was in force, or when it read that nothing was owed", async () => {
+    expect((await judgedAfter(0, 0)).state).toBe("unproven");
+    expect((await judgedAfter(1, Date.now() + 86_400_000)).state).toBe("unproven");
+    expect((await judgedAfter(1, 0, "OWED 0 emails")).state).toBe("nothing_owed");
+  });
+
+  // Replay of production's own record: "Office Christmas outreach", 2026-12-11, outcome ok, 0 emails sent, no work-owed line.
+  it("replays the 11 December office outreach run that reported done and sent nothing", () => {
+    const at = Date.UTC(2026, 11, 11, 15);
+    const run = { at, outcome: "ok", reason: null, done: 0, owed: null, waitUntil: null };
+    const facts = { off: false, run, reports: false, quiet: null, since: null, now: at + 3_600_000 };
+    expect(outcomeOf({ ...facts, floor: 1, metric: "emails sent" })).toMatchObject({
+      state: "stopped", code: "ZERO_OUTPUT", proof: "It ran and produced 0 emails sent, and nothing says there was nothing to do.",
+    });
+  });
+});
+
+describe("a job at zero, or paused by nobody, gets its own email that day", () => {
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM duty_runs").run();
+    await env.DB.prepare("DELETE FROM boss_task_notices WHERE kind = 'job_failed'").run();
+  });
+  const mails = async (id: string) => (await env.DB.prepare(
+    "SELECT from_name, subject, body, needs_her FROM boss_task_notices WHERE kind = 'job_failed' AND task_id = ? ORDER BY created_at",
+  ).bind(id).all<{ from_name: string; subject: string; body: string; needs_her: number }>()).results;
+  const age = (ms: number) => env.DB.prepare("UPDATE boss_task_notices SET created_at = created_at - ? WHERE kind = 'job_failed'").bind(ms).run();
+  const floor = (id: string, n: number) => env.DB.prepare(
+    "UPDATE standing_duties SET output_floor = ?, output_since = 0 WHERE id = ?",
+  ).bind(n, id).run();
+
+  it("zero: once that day, again after two working days, and at once when it produced and then stopped again", async () => {
+    const duty = await aDuty();
+    await floor(duty.id, 1);
+    await ran(duty.id, "", { exit_code: 0 });
+    const item = (await superviseJobs(env, [])).items.find((i) => i.id === duty.row)!;
+    const [mail] = await mails(duty.row);
+    expect(mail).toMatchObject({ from_name: "Simone", needs_her: 1, subject: `${item.name.replace(/[[\]]/g, "")} produced nothing` });
+    for (const part of ["What broke: ", "What was lost: ", "What is being done: Nothing is fixed yet.", "Recommendation: "]) expect(mail!.body).toContain(part);
+    await superviseJobs(env, []);
+    expect(await mails(duty.row), "no second email the same day").toHaveLength(1);
+    await age(7 * 86_400_000);
+    await superviseJobs(env, []);
+    expect(await mails(duty.row), "still so after two working days").toHaveLength(2);
+    await age(5_000);
+    await ran(duty.id, "", { exit_code: 0, output_count: 3 });
+    await env.DB.prepare("UPDATE duty_runs SET finished_at = finished_at - 1000 WHERE output_count = 3").run();
+    await ran(duty.id, "", { exit_code: 0 });
+    await superviseJobs(env, []);
+    expect(await mails(duty.row), "a new stretch of nothing is a new failure").toHaveLength(3);
+    await floor(duty.id, 0);
+  });
+
+  it("a pause nobody chose is emailed with how to undo it; her own pause is not", async () => {
+    const duty = await aDuty();
+    const pause = async (reason: string | null, suspended = 1) => env.DB.prepare(
+      "UPDATE standing_duties SET suspended = ?, suspended_reason = ? WHERE id = ?",
+    ).bind(suspended, reason, duty.id).run();
+    await pause("Paused on the employee page");
+    await superviseJobs(env, []);
+    expect(await mails(duty.row)).toHaveLength(0);
+    await pause("Paused by Simone after a failed run");
+    await superviseJobs(env, []);
+    const [mail] = await mails(duty.row);
+    expect(mail?.subject).toMatch(/^Nobody chose to pause /);
+    expect(mail?.body).toContain("Recommendation: Turn it back on, on its employee page");
+    await pause(null, 0);
+  });
+
+  it("two working days skip the weekend", () => {
+    const friday = Date.UTC(2026, 11, 11, 15);
+    expect(pastWorkingDays(friday, friday + 3 * 86_400_000, 2)).toBe(false);
+    expect(pastWorkingDays(friday, friday + 4 * 86_400_000, 2)).toBe(true);
   });
 });

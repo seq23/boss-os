@@ -42,6 +42,23 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     }
   });
 
+  it("a job that failed goes to her as an alarm with its one recommendation", async () => {
+    const notice = {
+      kind: "job_failed", from_name: "Simone", task_id: "kdp-books-daily", needs_her: 1,
+      subject: "Synthetic office outreach produced nothing",
+      body: ["What broke: \"Synthetic office outreach\": It ran and produced 0 emails sent, and nothing says there was nothing to do.",
+        "What was lost: Nothing was made on that run.",
+        "What is being done: Nothing is fixed yet. A repair is open and Porter has it.",
+        "Recommendation: Let the repair run, and pause the job only if you no longer want this work"].join("\n"),
+    };
+    const laid = alarmNoticeEmail(notice);
+    expect(laid).not.toBeNull();
+    const { calls, fetchImpl } = counting();
+    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBeNull();
+    const sent = JSON.stringify(calls);
+    for (const part of ["Synthetic office outreach produced nothing", "Let the repair run", "Sent again in two working days"]) expect(sent).toContain(part);
+  });
+
   it("a notice that needs her still calls the mail sender (negative proof)", async () => {
     for (const n of [
       { kind: "stopped", needs_her: needsHer({ kind: "stopped" }) ? 1 : 0 },

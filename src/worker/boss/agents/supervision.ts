@@ -5,15 +5,17 @@
  * Today screen after one working day. `watchSimone` is Kendra's tick, so a missing run of Simone's is red without her.
  */
 import schedule from "../../../shared/boss/schedule/manifest.json";
-import { isPausedRow, statusOf } from "../../../shared/boss/businessMap.mjs";
+import { isPausedBusiness, isPausedRow, pausedBy, statusOf } from "../../../shared/boss/businessMap.mjs";
 import {
-  causeLines, maxQuietMs, namesOf, outcomeOf, pastOneWorkingDay, PROBLEM, unprovenLine, type Item, type Outcome, type WorkRun,
+  causeLines, causeOf, maxQuietMs, namesOf, outcomeOf, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
+  type Item, type Outcome, type WorkRun,
 } from "../../../shared/boss/supervision/owed.mjs";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import type { Env } from "../env";
 import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { newId } from "../lib/id";
+import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number } };
@@ -21,12 +23,16 @@ interface DutyRow {
   id: string; name: string; suspended: number; removed_at: number | null; created_at: number | string | null; reports: number;
   finished_at: number | null; outcome: string | null; reason: string | null; output_count: number | null;
   owed_count: number | null; wait_until: number | null; wait_for: string | null; down_since: number | null;
+  suspended_reason?: string | null; paused_since?: number | null;
+  output_floor?: number | null; output_metric?: string | null; output_since?: number | null;
 }
 
 export const OWED_PREFIX = "output:owed:";
 export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 
-const DUTIES = `SELECT d.id, d.name, d.suspended, d.removed_at, d.created_at,
+const DUTIES = `SELECT d.id, d.name, d.suspended, d.suspended_reason, d.removed_at, d.created_at, d.output_floor, d.output_metric, d.output_since,
+    (SELECT MIN(v.created_at) FROM duty_versions v WHERE v.duty_id = d.id AND v.suspended = 1 AND v.version >
+      COALESCE((SELECT MAX(w.version) FROM duty_versions w WHERE w.duty_id = d.id AND w.suspended = 0), -1)) AS paused_since,
     EXISTS(SELECT 1 FROM duty_runs x WHERE x.duty_id = d.id AND x.owed_count IS NOT NULL) AS reports,
     r.finished_at, r.outcome, r.reason, r.output_count, r.owed_count, r.wait_until, r.wait_for,
     (SELECT MIN(y.finished_at) FROM duty_runs y WHERE y.duty_id = d.id AND y.finished_at >
@@ -42,7 +48,8 @@ const RANK: Record<Outcome["state"], number> = { off: 5, stopped: 4, unread: 3, 
 /** A job's outcome from the Worker-job count check in Simone's report, when that check read something. */
 function fromCheck(check: CheckRow | undefined, now: number): Outcome | null {
   if (!check) return null;
-  if (check.coverage === "paused") return { state: "off", proof: "Off by your choice." };
+  // Only reached for a row nothing on record rests: off where it runs, with no reason, person or date.
+  if (check.coverage === "paused") return { state: "stopped", code: "PAUSED_UNCHOSEN", proof: "Switched off where it runs (her Mac), but neither the Schedule nor the employee page says it is paused: nobody chose this pause." };
   if (check.work) {
     return outcomeOf({ off: false, reports: true, quiet: null, since: null, now,
       run: { at: now, outcome: "ok", reason: null, done: check.work.done, owed: check.work.owed, waitUntil: null, waitFor: null } });
@@ -53,6 +60,30 @@ function fromCheck(check: CheckRow | undefined, now: number): Outcome | null {
 }
 
 /** Every supervised job with its outcome. Pure over what was read. */
+/** Why a row is off on the Schedule or the business map: the words whoever rested it wrote there. */
+function rowWhy(row: Row): string {
+  for (const own of [row.retired, row.paused]) if (typeof own === "string" && own.trim()) return own.trim();
+  const mapped = pausedBy("rows", row.id);
+  if (mapped) return mapped.line.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
+  const business = [row.business, row.brand].find((b) => isPausedBusiness(b));
+  return business ? `${business} is ${statusOf(business)} (business map).` : "Rested on the Schedule, with no reason written there.";
+}
+
+/**
+ * An off job says why, who and since when. A pause nobody chose (Simone's after a failed run, or one with no reason
+ * recorded) is a fault and is listed as stopped until someone chooses it or resumes the job.
+ */
+function offOutcome(row: Row, duty: DutyRow | undefined, rested: boolean): Outcome {
+  if (rested || !duty) return { state: "off", proof: rowWhy(row) };
+  const at = duty.removed_at ?? duty.paused_since;
+  const since = at ? ` since ${shortDay(at)}` : ", date not recorded";
+  if (duty.removed_at) return { state: "off", proof: `Removed on the employee page${since}.` };
+  const reason = duty.suspended_reason?.trim() ?? "";
+  if (reason === OWNER_DUTY_PAUSE_REASON) return { state: "off", proof: `Paused by you on the employee page${since}.` };
+  if (reason && reason !== SIMONE_DUTY_PAUSE_REASON) return { state: "off", proof: `${reason.replace(/\.$/, "")}${since}.` };
+  return { state: "stopped", code: "PAUSED_UNCHOSEN", proof: `${reason || "Paused with no reason recorded"}${since}; nobody chose this pause.` };
+}
+
 export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): Item[] {
   const byDuty = new Map(duties.map((d) => [d.id, d]));
   type WorkerJob = { schedule?: string; kind?: string; source?: { count?: string }; handled?: { count?: string } };
@@ -75,10 +106,14 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): I
       at: duty.finished_at, outcome: duty.outcome ?? "failed", reason: duty.reason, done: duty.output_count,
       owed: duty.owed_count, waitUntil: duty.wait_until, waitFor: duty.wait_for, downSince: duty.down_since,
     } : null;
-    const off = isPausedRow(row) || Boolean(duty && (duty.suspended || duty.removed_at));
+    const rested = isPausedRow(row);
+    const off = rested || Boolean(duty && (duty.suspended || duty.removed_at));
     const created = duty?.created_at;
     const since = typeof created === "number" ? created : created ? Date.parse(created) || null : null;
-    let outcome = outcomeOf({ off, run, reports: Boolean(duty?.reports), quiet: maxQuietMs(row.slots), since, now });
+    let outcome = off ? offOutcome(row, duty, rested)
+      : outcomeOf({ off, run, reports: Boolean(duty?.reports), quiet: maxQuietMs(row.slots), since, now,
+        // Only runs after output_since could print the count (migration 0350), as Kendra judges them.
+        floor: run && run.at >= Number(duty?.output_since ?? 0) ? Number(duty?.output_floor ?? 0) : 0, metric: duty?.output_metric });
     const check = byRow.get(row.id);
     const counted = off ? null : fromCheck(check, now);
     if (counted && RANK[counted.state] > RANK[outcome.state]) outcome = counted;
@@ -96,7 +131,7 @@ const alarmKey = (cause: string) => `${OWED_PREFIX}${cause.replace(/[^A-Za-z0-9_
  * of the ones already told, and each told one once when it is proven fixed. Never the same line every day.
  * `replaces` ends the older per-job report lines that one of these lines now says.
  */
-export interface Supervision { lines: string[]; note: string[]; coverage: string; items: Item[]; replaces: string[] }
+export interface Supervision { lines: string[]; note: string[]; coverage: string; items: Item[]; replaces: string[]; paused: string[] }
 
 /**
  * May this job leave the line it was on? Proven, switched off or holding a restart time: yes. A job that has never
@@ -115,6 +150,46 @@ async function cancelRepair(env: Env, key: string, now: number): Promise<void> {
   if (gone.meta.changes) {
     await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'cancelled',?)`)
       .bind(newId("tev"), task.task_id, now, JSON.stringify({ reason: "supervision line closed", alarm_key: key })).run();
+  }
+}
+
+/** Every job that is off, grouped by why: the reason, and who switched it off and since when, where either is recorded. */
+export function pausedLines(items: Item[]): string[] {
+  const why = new Map<string, Item[]>();
+  for (const i of items) if (i.state === "off") why.set(i.proof, [...(why.get(i.proof) ?? []), i]);
+  return [...why].map(([proof, group]) => `PAUSED: ${namesOf(group)}: ${proof}`);
+}
+
+/**
+ * A producing job at zero, or a pause nobody chose, gets its own email that day (24 Dec 2026): once, and again after
+ * two working days if it is still so. A job that produced, or was paused afresh, since the last email starts over.
+ * Her Mac's drain lays it out as an alarm (task-notices.mjs `alarmNoticeEmail`).
+ */
+async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number): Promise<void> {
+  for (const item of items) {
+    if (item.code !== "ZERO_OUTPUT" && item.code !== "PAUSED_UNCHOSEN") continue;
+    const paused = item.code === "PAUSED_UNCHOSEN";
+    const since = paused
+      ? duties.find((d) => d.id === item.duty)?.paused_since
+      : (await env.DB.prepare(`SELECT MAX(finished_at) AS at FROM duty_runs WHERE duty_id = ? AND outcome = 'ok' AND output_count > 0`)
+        .bind(item.duty ?? item.id).first<{ at: number | null }>())?.at;
+    const last = await env.DB.prepare(`SELECT MAX(created_at) AS at FROM boss_task_notices WHERE task_id = ? AND kind = 'job_failed'`)
+      .bind(item.id).first<{ at: number | null }>();
+    if (last?.at && last.at > (since ?? 0) && !pastWorkingDays(last.at, now, 2)) continue;
+    const repair = await env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ? AND status = 'open'`)
+      .bind(alarmKey(causeOf(item)!)).first<{ task_id: string | null }>();
+    const who = OWNER_NAME[OWNER[item.group]];
+    const name = item.name.replace(/[[\]]/g, "").slice(0, 100);
+    const body = [
+      `What broke: "${name}": ${item.proof}${paused ? "" : " The run gave no reason, so the cause is not known yet."}`,
+      `What was lost: ${paused ? "Its work is not being done while it is off." : "Nothing was made on that run."}`,
+      `What is being done: Nothing is fixed yet. ${repair?.task_id ? `A repair is open and ${who} has it.` : `${who} has it on the list.`}`,
+      `Recommendation: ${!paused ? "Let the repair run, and pause the job only if you no longer want this work"
+        : item.duty ? "Turn it back on, on its employee page" : "Ask Claude to switch it back on on your Mac"}`,
+    ].join("\n");
+    await env.DB.prepare(
+      `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her) VALUES (?,?,'ops','Simone','job_failed',?,?,?,1)`,
+    ).bind(newId("tnt"), item.id, paused ? `Nobody chose to pause ${name}` : `${name} produced nothing`, body, now).run();
   }
 }
 
@@ -171,6 +246,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     await raiseAlarm(env, { key, kind: "output_floor", text, hers, repair, first_at: first, subject_id: members.join(","), owner: now_?.owner }, now);
     lines.push({ text, hers, told: Boolean(was?.hers) || members.every((id) => known.get(id)?.told) });
   }
+  await tellHer(env, items, duties, now);
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
   const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);
   const live = items.filter((i) => i.state !== "off");
@@ -186,6 +262,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   return {
     items,
     replaces,
+    paused: pausedLines(items),
     lines: lines.sort((a, b) => Number(b.hers) - Number(a.hers)).map((l) => l.text),
     note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed],
     coverage: `Work owed and done: ${reporting} of ${live.length} jobs report it; ${unproven} are unproven and ${notFine} are not working.`,

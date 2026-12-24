@@ -55,14 +55,14 @@ export function maxQuietMs(slots) {
 }
 
 const stop = (code, proof) => ({ state: "stopped", code, proof });
-const shortDay = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: CENTRAL });
+export const shortDay = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: CENTRAL });
 
 /**
  * One job's outcome. `run` is its latest recorded run (or null), `reports` says whether this job has ever been seen
  * to report work owed, `quiet` is `maxQuietMs`, `since` when the job first existed.
  * States: off, nothing_owed, done, waiting, stopped, unread (could not check), unproven (does not report).
  */
-export function outcomeOf({ off, run, reports, quiet, since, now }) {
+export function outcomeOf({ off, run, reports, quiet, since, now, floor = 0, metric = null }) {
   if (off) return { state: "off", proof: "Off by your choice." };
   if (!run) {
     if (reports && quiet !== null && since !== null && now - since > quiet) return stop("NO_RUN", "It was due and no run is recorded.");
@@ -80,6 +80,10 @@ export function outcomeOf({ off, run, reports, quiet, since, now }) {
   }
   if (run.outcome !== "ok") {
     return stop(named ?? "FAILED", named ? `The last run stopped: ${named}.` : "The last run failed.");
+  }
+  // A producing job (it has an output floor) that ran "ok", produced 0 and never read that nothing was owed: opened the same day.
+  if (floor > 0 && run.done === 0 && (run.owed === null || run.owed === OWED_UNREAD)) {
+    return stop("ZERO_OUTPUT", `It ran and produced 0 ${metric || "results"}, and nothing says there was nothing to do.`);
   }
   if (run.owed === OWED_UNREAD) return { state: "unread", proof: "The last run could not read how much work was owed." };
   if (run.owed === null) {
@@ -99,7 +103,7 @@ export function outcomeOf({ off, run, reports, quiet, since, now }) {
 }
 
 /** Codes that describe one job's own result; every other named stop is one shared cause. */
-const OWN = new Set(["NO_RUN", "FAILED", "WORK_LEFT", "WAIT_OVERDUE"]);
+const OWN = new Set(["NO_RUN", "FAILED", "WORK_LEFT", "WAIT_OVERDUE", "PAUSED_UNCHOSEN", "ZERO_OUTPUT"]);
 export const PROBLEM = new Set(["stopped", "unread"]);
 
 /** The one cause a job's problem is filed under, so one broken thing is one line and one owner. */
@@ -141,7 +145,15 @@ export function causeLines(items) {
 
 /** True from the next working day's check (Central dates): found Tuesday, hers Wednesday; found Friday, hers Monday. */
 export function pastOneWorkingDay(first, now) {
-  let days = 1;
-  while ([0, 6].includes(new Date(`${dayOf(first, CENTRAL, days)}T12:00:00Z`).getUTCDay())) days += 1;
+  return pastWorkingDays(first, now, 1);
+}
+
+/** The same, `count` working days on. */
+export function pastWorkingDays(first, now, count) {
+  let days = 0;
+  for (let left = count; left > 0; left -= 1) {
+    days += 1;
+    while ([0, 6].includes(new Date(`${dayOf(first, CENTRAL, days)}T12:00:00Z`).getUTCDay())) days += 1;
+  }
   return dayOf(now) >= dayOf(first, CENTRAL, days);
 }
