@@ -17,8 +17,9 @@ export function ruleSources(home: string): { source: string; text: string }[];
 export function checkRestating(o: { home: string; sources?: { source: string; text: string }[] }): { skills_restating: { skill: string; line: number; source: string }[]; unchecked: string[] };
 export function copyAgeHours(home: string, now?: number): number | null;
 export function checkCopy(o: { home: string; restart?: () => void; wait?: (home: string) => Promise<number | null> }): Promise<{ copy_age_hours: number | null; copy_restarted: boolean; copy_fresh_after: boolean }>;
-export function runChecks(o?: { home?: string; now?: number; dryRun?: boolean; lastCommit?: (dir: string) => number | null; restart?: () => void; wait?: (home: string) => Promise<number | null>; skillRead?: typeof readWorkerSource; validators?: () => unknown; maps?: () => { maps_flag: string | null; unchecked: string[] } }): Promise<MacCheck & { strays_moved: Strays; repos_missing_pointer: string[]; skills_flagged: { skill: string; phrase: string }[]; skills_restating: { skill: string; line: number; source: string }[]; unchecked: string[]; memory_index_lines: number; repos_checked: number; skills_checked: number; playbook: string }>;
+export function runChecks(o?: { home?: string; now?: number; dryRun?: boolean; lastCommit?: (dir: string) => number | null; restart?: () => void; wait?: (home: string) => Promise<number | null>; skillRead?: typeof readWorkerSource; validators?: () => unknown; maps?: () => MapResult }): Promise<MacCheck & { map_lines: string[]; strays_moved: Strays; repos_missing_pointer: string[]; skills_flagged: { skill: string; phrase: string }[]; skills_restating: { skill: string; line: number; source: string }[]; unchecked: string[]; memory_index_lines: number; repos_checked: number; skills_checked: number; playbook: string }>;
 export function post(record: unknown, o?: { passcode?: string; fetchImpl?: typeof fetch; origin?: string }): Promise<any>;
 
-export function mapCheckWords(results: Array<{ what: string; status: number | null; stdout?: string }>): { maps_flag: string | null; unchecked: string[] };
-export function runMapChecks(o?: { root?: string }): { maps_flag: string | null; unchecked: string[] };
+type MapResult = { maps_flag: string | null; unchecked: string[]; checked?: { what: string; result: string }[] };
+export function mapCheckWords(results: Array<{ what: string; status: number | null; stdout?: string }>): MapResult;
+export function runMapChecks(o?: { root?: string }): MapResult;

@@ -25,6 +25,11 @@ export const MEMORY_SOURCES = Object.freeze(["mac", "cloud"]);
 /** One file's text at most, and one group's copy at most (a setting row; D1 keeps far more, this keeps it light). */
 export const FILE_MAX_BYTES = 200_000;
 export const GROUP_MAX_BYTES = 900_000;
+/** One group's file count at most, and the whole request's size at most (the route's body limit). */
+export const FILES_MAX = 400;
+export const BODY_MAX_BYTES = 950_000;
+/** How many left-out names a copy lists before it says how many more there are. */
+export const LEFT_OUT_MAX = 200;
 /** The newest dated notes kept per group (notes/YYYY-MM-DD.md); older ones stay on the Mac only. */
 export const NOTES_KEPT = 14;
 
@@ -42,7 +47,7 @@ export function copyProblems(body) {
   if (!Object.hasOwn(MEMORY_GROUPS, body.group)) out.push(`unknown group ${JSON.stringify(body.group)}`);
   if (!MEMORY_SOURCES.includes(body.source)) out.push(`unknown source ${JSON.stringify(body.source)}`);
   if (!Array.isArray(body.files)) return [...out, "files is not a list"];
-  if (body.files.length > 400) out.push("more than 400 files");
+  if (body.files.length > FILES_MAX) out.push(`more than ${FILES_MAX} files`);
   const seen = new Set();
   for (const f of body.files) {
     if (!f || typeof f.path !== "string" || !SAFE_PATH.test(f.path)) { out.push(`a file path is not a plain .md path: ${JSON.stringify(f?.path ?? null).slice(0, 80)}`); continue; }
@@ -57,10 +62,37 @@ export function copyProblems(body) {
   return out;
 }
 
+/** Which files go first when a copy can't hold them all: the named ones, then the newest, then the smallest. */
+export const copyOrder = (group) => {
+  const named = MEMORY_GROUPS[group].files;
+  return (a, b) => Number(named.includes(b.path)) - Number(named.includes(a.path))
+    || (b.mtime ?? 0) - (a.mtime ?? 0) || a.size - b.size || a.path.localeCompare(b.path);
+};
+
 /**
- * The files of one group to copy, from a listing of what exists: `{ path, size }` relative to the group's root.
- * Keeps the named files, every .md in the named folders (notes: the newest NOTES_KEPT dated notes), largest last,
- * and stops before the group's cap. Returns `{ take, left_out }`; left_out names every file not copied and why.
+ * The request for one group, cut until the route will take it: `ranked` is the files in copyOrder, so the last is
+ * dropped first. Sizes are measured as sent (JSON), not as they sit on disk.
+ */
+export function fitCopy(group, source, ranked, leftOut) {
+  const files = [...ranked];
+  const out = [...leftOut];
+  for (;;) {
+    const names = [...out].sort();
+    const body = {
+      group, source,
+      files: [...files].sort((a, b) => a.path.localeCompare(b.path)),
+      left_out: names.length > LEFT_OUT_MAX ? [...names.slice(0, LEFT_OUT_MAX), `and ${names.length - LEFT_OUT_MAX} more`] : names,
+    };
+    if (!files.length || (bytes(JSON.stringify(body.files)) <= GROUP_MAX_BYTES && bytes(JSON.stringify(body)) <= BODY_MAX_BYTES)) return { body, left: out.length };
+    out.push(`${files.pop().path} (the group's copy is full)`);
+  }
+}
+
+/**
+ * The files of one group to copy, from a listing of what exists: `{ path, size, mtime? }` relative to the group's
+ * root. Takes the named files, then every .md in the named folders (notes: the newest NOTES_KEPT dated notes) in
+ * copyOrder, and stops before the group's caps. Returns `{ take, left_out }`; left_out names every file not copied
+ * and why.
  */
 export function pickFiles(group, listing) {
   const g = MEMORY_GROUPS[group];
@@ -68,7 +100,6 @@ export function pickFiles(group, listing) {
   const take = [];
   const leftOut = [];
   const wanted = (listing ?? []).filter(({ path }) => {
-    if (!SAFE_PATH.test(path)) return false;
     if (g.files.includes(path)) return true;
     const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".";
     return g.dirs.includes(dir);
@@ -76,9 +107,11 @@ export function pickFiles(group, listing) {
   const notes = wanted.filter(({ path }) => /^notes\/\d{4}-\d{2}-\d{2}\.md$/.test(path)).map(({ path }) => path).sort();
   const oldNotes = new Set(notes.slice(0, Math.max(0, notes.length - NOTES_KEPT)));
   let total = 0;
-  for (const f of [...wanted].sort((a, b) => Number(g.files.includes(b.path)) - Number(g.files.includes(a.path)) || a.size - b.size || a.path.localeCompare(b.path))) {
+  for (const f of [...wanted].sort(copyOrder(group))) {
+    if (!SAFE_PATH.test(f.path)) { leftOut.push(`${f.path} (its name can't be copied)`); continue; }
     if (oldNotes.has(f.path)) { leftOut.push(`${f.path} (an older note; kept on the Mac only)`); continue; }
     if (f.size > FILE_MAX_BYTES) { leftOut.push(`${f.path} (over ${FILE_MAX_BYTES} bytes)`); continue; }
+    if (take.length >= FILES_MAX) { leftOut.push(`${f.path} (past the copy's ${FILES_MAX}-file limit)`); continue; }
     if (total + f.size > GROUP_MAX_BYTES * 0.9) { leftOut.push(`${f.path} (the group's copy is full)`); continue; }
     total += f.size;
     take.push(f.path);

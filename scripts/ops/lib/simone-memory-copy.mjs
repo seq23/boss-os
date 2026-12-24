@@ -12,16 +12,16 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { MEMORY_GROUPS, pickFiles } from "../../../src/shared/boss/simone/memoryCopy.mjs";
+import { copyOrder, fitCopy, MEMORY_GROUPS, pickFiles } from "../../../src/shared/boss/simone/memoryCopy.mjs";
 
-/** What exists of one group under `home`: `{ path, size }`, relative to the group's root. Missing folders are empty. */
+/** What exists of one group under `home`: `{ path, size, mtime }`, relative to the group's root. Missing folders are empty. */
 export async function listGroup(home, group, fs = { readdir, stat }) {
   const g = MEMORY_GROUPS[group];
   const root = join(home, g.root);
   const out = [];
   for (const name of g.files) {
     const s = await fs.stat(join(root, name)).catch(() => null);
-    if (s?.isFile()) out.push({ path: name, size: s.size });
+    if (s?.isFile()) out.push({ path: name, size: s.size, mtime: Number(s.mtimeMs ?? 0) });
   }
   for (const dir of g.dirs) {
     const names = await fs.readdir(join(root, dir)).catch(() => []);
@@ -30,7 +30,7 @@ export async function listGroup(home, group, fs = { readdir, stat }) {
       const path = dir === "." ? name : `${dir}/${name}`;
       if (out.some((f) => f.path === path)) continue;
       const s = await fs.stat(join(root, path)).catch(() => null);
-      if (s?.isFile()) out.push({ path, size: s.size });
+      if (s?.isFile()) out.push({ path, size: s.size, mtime: Number(s.mtimeMs ?? 0) });
     }
   }
   return out;
@@ -41,7 +41,8 @@ const digest = (files) => createHash("sha256").update(JSON.stringify(files)).dig
 /**
  * The Mac's half: read every group, and post the ones that changed since the last copy. Read-only on her files; the
  * only file it writes is its own stamp (default ~/.boss-os/simone-memory-copy.json). A file that holds what looks
- * like a key is left out of the copy by name, never sent. Returns one line per group.
+ * like a key is left out of the copy by name, never sent. Returns one line per group, and `say`s each as it is done. A
+ * group Boss OS refuses never stops the others: after all groups it throws, naming each refused one.
  */
 export async function pushMemoryCopy(api, {
   home = homedir(),
@@ -49,15 +50,18 @@ export async function pushMemoryCopy(api, {
   stampFile = join(home, ".boss-os", "simone-memory-copy.json"),
   hasCredential = () => false,
   fs = { readdir, stat, readFile, writeFile, mkdir },
+  say = () => {},
 } = {}) {
   const stamps = JSON.parse(await fs.readFile(stampFile, "utf8").catch(() => "{}") || "{}");
   const lines = [];
+  const done = (line) => { lines.push(line); say(line); };
+  const refused = [];
   for (const group of Object.keys(MEMORY_GROUPS)) {
     const listing = await listGroup(home, group, fs);
     // A group whose folder is missing is unavailable here: nothing is posted. A folder that is there but now empty
     // still posts its empty copy once, so a removed task sheet is not brought back from an old copy.
     const rootThere = await fs.stat(join(home, MEMORY_GROUPS[group].root)).then((s) => s.isDirectory(), () => false);
-    if (!listing.length && (!rootThere || stamps[`${group}:${source}`] === undefined)) { lines.push(`${group}: nothing on this machine`); continue; }
+    if (!listing.length && (!rootThere || stamps[`${group}:${source}`] === undefined)) { done(`${group}: nothing on this machine`); continue; }
     const { take, left_out } = pickFiles(group, listing);
     const files = [];
     for (const path of take) {
@@ -68,14 +72,23 @@ export async function pushMemoryCopy(api, {
       const s = await fs.stat(full).catch(() => null);
       files.push({ path, text, ...(s?.mtime ? { modified: new Date(s.mtime).toISOString() } : {}) });
     }
-    const hash = digest({ files, left_out });
-    if (stamps[`${group}:${source}`] === hash) { lines.push(`${group}: unchanged (${files.length} files)`); continue; }
-    await api("PUT", "/memory-copy", { group, source, files, left_out });
+    const order = copyOrder(group);
+    const listed = new Map(listing.map((f) => [f.path, f]));
+    const { body, left } = fitCopy(group, source, files.sort((a, b) => order(listed.get(a.path), listed.get(b.path))), left_out);
+    const hash = digest({ files: body.files, left_out: body.left_out });
+    if (stamps[`${group}:${source}`] === hash) { done(`${group}: unchanged (${body.files.length} files)`); continue; }
+    try {
+      await api("PUT", "/memory-copy", body);
+    } catch (e) {
+      refused.push(`${group}: ${String(e?.message ?? e)}`);
+      continue;
+    }
     stamps[`${group}:${source}`] = hash;
-    lines.push(`${group}: copied ${files.length} files${left_out.length ? `, ${left_out.length} left on the Mac only` : ""}`);
+    done(`${group}: copied ${body.files.length} files${left ? `, ${left} left on the Mac only` : ""}`);
   }
   await fs.mkdir(dirname(stampFile), { recursive: true });
   await fs.writeFile(stampFile, JSON.stringify(stamps, null, 2));
+  if (refused.length) throw new Error(refused.join("; "));
   return lines;
 }
 
