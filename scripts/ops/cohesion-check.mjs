@@ -252,26 +252,38 @@ async function waitForCopy(home) {
  * read the other repos, ~/bin and the installed launchd jobs, which CI cannot see; until today nothing
  * ran them on a schedule, so a sender or job with no row went unseen (six senders and eighteen jobs
  * that day). Flagged in the Monday line, never blocking, like the matrix. Exit 0 clean, 1 problems
- * (counted from their indented lines), anything else "could not be checked".
+ * (counted from their indented lines), anything else "could not be checked". `checked` holds every
+ * map's own result, clean ones too, so the run's log can say each one (PR 901 review, 24 Dec 2026:
+ * one summary line read "match what runs" even when a map could not be checked).
  */
 export function mapCheckWords(results) {
   const said = [];
   const unchecked = [];
+  const checked = [];
   for (const { what, status, stdout = "" } of results) {
-    if (status === 0) continue;
+    if (status === 0) { checked.push({ what, result: "clean" }); continue; }
     const n = String(stdout).split("\n").filter((l) => /^ {2}\S/.test(l) && !/^ {2}WAITING /.test(l)).length;
-    if (status === 1 && n > 0) said.push(`${n} ${n === 1 ? "thing is" : "things are"} missing or wrong on ${what}`);
-    else unchecked.push(what);
+    if (status === 1 && n > 0) {
+      const count = `${n} ${n === 1 ? "thing is" : "things are"} missing or wrong`;
+      said.push(`${count} on ${what}`);
+      checked.push({ what, result: count });
+    } else {
+      unchecked.push(what);
+      checked.push({ what, result: MAP_UNKNOWN });
+    }
   }
-  return { maps_flag: said.length ? said.join("; ") : null, unchecked };
+  return { maps_flag: said.length ? said.join("; ") : null, unchecked, checked };
 }
+
+const MAP_UNKNOWN = "could not be checked (unknown)";
+const MAPS = [["the Email Map", "email-map-check.mjs"], ["the Schedule", "schedule-check.mjs"], ["the Accounts map's Buffers", "buffer-check.mjs"]];
 
 export function runMapChecks({ root = fileURLToPath(new URL("../..", import.meta.url)) } = {}) {
   const run = (what, script) => {
     const r = spawnSync(process.execPath, [join(root, "scripts", "ops", script)], { cwd: root, encoding: "utf8", timeout: 15 * 60_000, maxBuffer: 16 << 20 });
     return { what, status: r.status, stdout: `${r.stdout ?? ""}\n${r.stderr ?? ""}` };
   };
-  return mapCheckWords([run("the Email Map", "email-map-check.mjs"), run("the Schedule", "schedule-check.mjs"), run("the Accounts map's Buffers", "buffer-check.mjs")]);
+  return mapCheckWords(MAPS.map(([what, script]) => run(what, script)));
 }
 
 /** Every check, merged into the record the Worker keeps. */
@@ -292,7 +304,8 @@ export async function runChecks({ home = homedir(), now = Date.now(), dryRun = f
   let social_map_flag = null;
   try { social_map_flag = await social(); } catch (e) { social_map_flag = `the Social Map check stopped (${String(e?.message ?? e).slice(0, 120)})`; }
   let mp;
-  try { mp = maps(); } catch { mp = { maps_flag: null, unchecked: ["the Email Map", "the Schedule", "the Accounts map's Buffers"] }; }
+  try { mp = maps(); } catch { mp = mapCheckWords(MAPS.map(([what]) => ({ what, status: null }))); }
+  const map_lines = (mp.checked ?? []).map(({ what, result }) => `${today} map check, ${what}: ${result}`);
   // 6. The growth playbook's one copy (~/.claude/skills/growth-director/SKILL.md) is regenerated from
   // its source when it differs: one source, never two drifting playbooks (Growth Director, 21 Nov 2026).
   let playbook = "not checked"; let playbookUnchecked = [];
@@ -301,7 +314,7 @@ export async function runChecks({ home = homedir(), now = Date.now(), dryRun = f
     playbook = comparePlaybook(skillFile);
     if (playbook !== "same" && !dryRun) { writePlaybook(skillFile); playbook = `${playbook}, regenerated`; }
   } catch (e) { playbook = `not checked (${String(e?.message ?? e).slice(0, 80)})`; playbookUnchecked = ["the growth playbook skill"]; }
-  return { ...m, ...r, ...s, ...rs, ...c, ...v, playbook, social_map_flag, maps_flag: mp.maps_flag ?? null, matrix, unchecked: [...m.unchecked, ...r.unchecked, ...s.unchecked, ...rs.unchecked, ...(mp.unchecked ?? []), ...playbookUnchecked] };
+  return { ...m, ...r, ...s, ...rs, ...c, ...v, playbook, social_map_flag, maps_flag: mp.maps_flag ?? null, map_lines, matrix, unchecked: [...m.unchecked, ...r.unchecked, ...s.unchecked, ...rs.unchecked, ...(mp.unchecked ?? []), ...playbookUnchecked] };
 }
 
 export async function post(record, { passcode = process.env.BOSS_PASSCODE, fetchImpl = fetch, origin = ORIGIN, matrix = null } = {}) {
@@ -333,9 +346,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       console.log(`validators: ${rec.validators_checked} in the matrix; ${rec.validators_flag ?? "nothing flagged"}`);
       console.log(`social map: ${rec.social_map_flag ?? "every account, sameAs and posting job is on the map"}`);
       console.log(`growth playbook skill: ${rec.playbook}`);
-      console.log(`maps: ${rec.maps_flag ?? "the Email Map, the Schedule and the Buffers match what runs"}`);
+      console.log(rec.map_lines.join("\n") || "maps: not checked");
       if (dryRun) return;
-      const { matrix, playbook, ...record } = rec;
+      const { matrix, playbook, map_lines, ...record } = rec;
       const out = await post(record, { matrix });
       console.log(`cohesion: ${out.line}`);
       // Rule 0 census for Zora's duty_cohesion (0410): what was read against live code; nothing read is a stop.

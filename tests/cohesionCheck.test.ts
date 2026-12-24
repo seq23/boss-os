@@ -132,13 +132,32 @@ describe("the Mac half", () => {
 
 describe("the living maps ride in the Sunday check (8 Nov 2026)", () => {
   it("a map with problems is said in plain words; a check that could not run is 'could not be checked'", () => {
-    expect(mapCheckWords([{ what: "the Email Map", status: 0, stdout: "ok" }, { what: "the Schedule", status: 0, stdout: "ok" }])).toEqual({ maps_flag: null, unchecked: [] });
+    expect(mapCheckWords([{ what: "the Email Map", status: 0, stdout: "ok" }, { what: "the Schedule", status: 0, stdout: "ok" }])).toMatchObject({ maps_flag: null, unchecked: [] });
     const r = mapCheckWords([
       { what: "the Email Map", status: 1, stdout: "Email Map: 99 rows\n  x: a.js sends email and no Email Map row cites it\n  launchd y is not installed\n" },
       { what: "the Schedule", status: 2, stdout: "NAMED STOP [SCHEDULE_NOTHING_CHECKED]" },
     ]);
-    expect(r).toEqual({ maps_flag: "2 things are missing or wrong on the Email Map", unchecked: ["the Schedule"] });
+    expect(r).toMatchObject({ maps_flag: "2 things are missing or wrong on the Email Map", unchecked: ["the Schedule"] });
     expect(mapCheckWords([{ what: "the Schedule", status: 1, stdout: "  WAITING a line\n" }]).unchecked).toEqual(["the Schedule"]);
+  });
+  it("the run's log names each map with its own dated result, never clean for one that was not read", async () => {
+    const home = mkdtempSync(join(tmpdir(), "cohesion-map-lines-"));
+    const run = (maps: () => unknown) => runChecks({ home, now: NOW, restart: () => {}, wait: async () => null, maps: maps as any });
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(NOW);
+    const rec = await run(() => mapCheckWords([
+      { what: "the Email Map", status: 0, stdout: "ok" },
+      { what: "the Schedule", status: 1, stdout: "  one job has no row\n" },
+      { what: "the Accounts map's Buffers", status: null, stdout: "" },
+    ]));
+    expect(rec.map_lines).toEqual([
+      `${day} map check, the Email Map: clean`,
+      `${day} map check, the Schedule: 1 thing is missing or wrong`,
+      `${day} map check, the Accounts map's Buffers: could not be checked (unknown)`,
+    ]);
+    const thrown = await run(() => { throw new Error("spawn failed"); });
+    expect(thrown.map_lines).toHaveLength(3);
+    for (const line of thrown.map_lines) expect(line).toMatch(/could not be checked \(unknown\)$/);
+    expect(thrown.unchecked).toContain("the Schedule");
   });
   it("the Monday line carries it", async () => {
     const home = mkdtempSync(join(tmpdir(), "cohesion-maps-"));

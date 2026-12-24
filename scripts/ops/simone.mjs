@@ -644,7 +644,7 @@ async function main() {
   // Her memory, copied off the Mac (16 Dec 2026, the owner: keep the original on the Mac, a copy off it). Read-only on
   // her files; a failed copy is named and the tick goes on, since her run still has the originals here.
   try {
-    for (const line of await pushMemoryCopy(api, { hasCredential: (text) => containsCredential(text, process.env) })) console.log(`OUTPUT memory copy ${line}`);
+    await pushMemoryCopy(api, { hasCredential: (text) => containsCredential(text, process.env), say: (line) => console.log(`OUTPUT memory copy ${line}`) });
   } catch (e) {
     console.error(`NAMED STOP [MEMORY_COPY_FAILED] Simone's memory couldn't be copied off the Mac: ${String(e?.message ?? e).slice(0, 200)}`);
     checkFailed = true;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyProblems, mergedCopy, NOTES_KEPT, pickFiles, settingKey } from "../src/shared/boss/simone/memoryCopy.mjs";
+import { BODY_MAX_BYTES, copyProblems, FILES_MAX, fitCopy, LEFT_OUT_MAX, mergedCopy, NOTES_KEPT, pickFiles, settingKey } from "../src/shared/boss/simone/memoryCopy.mjs";
 import { pullMemoryCopy, pushMemoryCopy } from "../scripts/ops/lib/simone-memory-copy.mjs";
 import { sendKey } from "../scripts/ops/lib/send-once.mjs";
 import { errandMail, postErrandMail, resendDuplicate } from "../scripts/ops/notify.mjs";
@@ -67,6 +67,65 @@ describe("Simone's memory copy (16 Dec 2026: the original stays on the Mac, a co
     expect(puts).toEqual([]);
     expect(again.every((l: string) => /unchanged/.test(l))).toBe(true);
     expect(snapshot(home)).toEqual(before);
+  });
+
+  it("copies the newest of far more files than one copy holds, inside every limit the route sets", async () => {
+    // Her task folder, 24 Dec 2026: over a thousand sheets, and the whole copy was refused for it on every run.
+    const home = mkdtempSync(join(tmpdir(), "simone-many-"));
+    mkdirSync(join(home, "Work/tasks"), { recursive: true });
+    for (let i = 0; i < 1000; i++) {
+      const file = join(home, `Work/tasks/sheet-${String(i).padStart(4, "0")}-with-a-long-enough-name-to-weigh-something.md`);
+      writeFileSync(file, `"quoted"\n`.repeat(i === 999 ? 400 : 100));
+      utimesSync(file, 1_700_000_000 + i, 1_700_000_000 + i);
+    }
+    writeFileSync(join(home, "Work/tasks/café.md"), "a name the route refuses\n");
+    const puts: any[] = [];
+    const api = async (_m: string, _p: string, body: any) => {
+      // The route's own two checks, in its order.
+      if (Buffer.byteLength(JSON.stringify(body)) > BODY_MAX_BYTES) throw new Error("413");
+      if (copyProblems(body).length) throw new Error(copyProblems(body).join("; "));
+      puts.push(body);
+      return {};
+    };
+    const lines = await pushMemoryCopy(api, { home, stampFile: join(home, ".boss-os/stamp.json") });
+    const body = puts[0];
+    expect(body.files.length).toBeGreaterThan(100);
+    expect(body.files.length).toBeLessThanOrEqual(FILES_MAX);
+    expect(body.files.map((f: any) => f.path)).toContain("sheet-0999-with-a-long-enough-name-to-weigh-something.md"); // the newest, though the largest
+    expect(body.files.map((f: any) => f.path)).not.toContain("sheet-0000-with-a-long-enough-name-to-weigh-something.md");
+    // The line counts every file left behind; the list it sends is short and says how many more.
+    expect(body.left_out.length).toBe(LEFT_OUT_MAX + 1);
+    expect(body.left_out).toContain("café.md (its name can't be copied)");
+    expect(lines).toContain(`tasks: copied ${body.files.length} files, ${1001 - body.files.length} left on the Mac only`);
+  });
+
+  it("cuts a copy that grows when sent until it fits, dropping the last in order first", () => {
+    const files = Array.from({ length: 6 }, (_, i) => ({ path: `f${i}.md`, text: "\u0001".repeat(40_000) })); // 6 bytes each as sent
+    const { body, left } = fitCopy("tasks", "mac", files, []);
+    expect(copyProblems(body)).toEqual([]);
+    expect(body.files.map((f) => f.path)).toEqual(["f0.md", "f1.md", "f2.md"]);
+    expect(left).toBe(3);
+  });
+
+  it("copies the other groups when one is refused, keeps their stamp, and still says which failed", async () => {
+    const home = macHome();
+    const stampFile = join(home, ".boss-os/stamp.json");
+    const puts: string[] = [];
+    const api = async (_m: string, _p: string, body: any) => {
+      if (body.group === "tasks") throw new Error("400 refused");
+      puts.push(body.group);
+      return {};
+    };
+    const said: string[] = [];
+    const err: any = await pushMemoryCopy(api, { home, stampFile, say: (l: string) => said.push(l) }).then(() => null, (e) => e);
+    expect(err.message).toBe("tasks: 400 refused");
+    expect(puts.sort()).toEqual(["handoff", "rules", "simone"]);
+    expect(said.join("\n")).toMatch(/handoff: copied 1 files/); // the run's log still counts what did copy
+    expect(Object.keys(JSON.parse(readFileSync(stampFile, "utf8"))).sort()).toEqual(["handoff:mac", "rules:mac", "simone:mac"]);
+    // The refused group is tried again next run; the kept ones are not posted again.
+    puts.length = 0;
+    await expect(pushMemoryCopy(api, { home, stampFile })).rejects.toThrow("tasks: 400 refused");
+    expect(puts).toEqual([]);
   });
 
   it("posts an empty copy once a copied folder empties, and nothing for a folder that is not there", async () => {

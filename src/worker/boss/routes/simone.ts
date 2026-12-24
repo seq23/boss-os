@@ -18,7 +18,7 @@ import { operatingInputs, operatingReport, storeOperatingReport } from "../agent
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { getSettings, setSetting } from "../lib/settings";
-import { MEMORY_GROUPS, MEMORY_SOURCES, copyProblems, mergedCopy, settingKey } from "../../../shared/boss/simone/memoryCopy.mjs";
+import { BODY_MAX_BYTES, MEMORY_GROUPS, MEMORY_SOURCES, copyProblems, mergedCopy, settingKey } from "../../../shared/boss/simone/memoryCopy.mjs";
 
 export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
@@ -208,7 +208,7 @@ simone.put("/memory-copy",
     if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
     await next();
   },
-  bodyLimit({ maxSize: 950_000, onError: () => { throw new AppError(413, "This copy of her files is too large."); } }),
+  bodyLimit({ maxSize: BODY_MAX_BYTES, onError: () => { throw new AppError(413, "This copy of her files is too large."); } }),
   async (c) => {
     const body = await c.req.json<{ group?: string; source?: string; files?: { path: string; text: string; modified?: string }[]; left_out?: string[] }>().catch(() => null);
     const problems = copyProblems(body);
