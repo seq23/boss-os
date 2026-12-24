@@ -17,6 +17,18 @@ export function buildReport(reads: {
   error: string | null;
   cloudflare_error: string | null;
 }>;
+export function scheduleWorkflows(rows: unknown[]): Set<string>;
+type Gh = {
+  state(id: string): string | Promise<string>;
+  disable(id: string): unknown;
+  enable(id: string): unknown;
+  liveRuns(id: string): number[] | Promise<number[]>;
+  cancel(id: string, run: number): unknown;
+};
+type WorkflowRecord = { has(id: string): boolean; add(id: string): void; remove(id: string): void };
+export function applyWorkflows(input: { work?: { off?: string[]; restore?: string[] }; known: Set<string>; gh: Gh; record: WorkflowRecord }): Promise<{ changed: number; failed: string[] }>;
+export function ghFor(run: (args: string[]) => string): Gh;
+export function workflowRecord(path: string): WorkflowRecord;
 export function applyPlan(input: {
   work: { off?: { label: string; holders?: string[] }[]; restore?: string[] };
   paused: Map<string, { until: string; why: string }>;

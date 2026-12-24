@@ -90,7 +90,7 @@ describe("Off asks, the read back says", () => {
     expect(off.body.data.flip.turning_off).toBe(true);
     const item = (await switchView(env as any)).items.find((i) => i.id === KDP)!;
     expect(item.state).not.toBe("off");
-    expect(await macWork(env as any)).toEqual({ off: [{ label: LABEL, holders: ["owner"] }], restore: [] });
+    expect(await macWork(env as any)).toEqual({ off: [{ label: LABEL, holders: ["owner"] }], restore: [], workflows: { off: [], restore: [] } });
     await macSees(false);
     const after = (await switchView(env as any)).items.find((i) => i.id === KDP)!;
     expect(after.state).toBe("off");
@@ -104,7 +104,7 @@ describe("Off asks, the read back says", () => {
     const on = await tap(KDP, "on");
     expect(on.status).toBe(200);
     expect((await duty())?.suspended).toBe(0);
-    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL], workflows: { off: [], restore: [] } });
     // Until the Mac reads it loaded and not paused, the ask to put it back stays.
     await reconcileWants(env as any);
     expect((await loadWants(db())).map((w) => w.key)).toEqual([`launchd:${LABEL}`]);
@@ -120,7 +120,7 @@ describe("Off asks, the read back says", () => {
     await tap(KDP, "off");
     await tap(KDP, "on");
     expect(await duty()).toEqual({ suspended: 1, suspended_reason: SIMONE_DUTY_PAUSE_REASON });
-    expect(await macWork(env as any)).toEqual({ off: [], restore: [] });
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [], workflows: { off: [], restore: [] } });
     expect(await loadWants(db())).toEqual([]);
   });
 
@@ -137,7 +137,7 @@ describe("Off asks, the read back says", () => {
     // Nothing read yet: the Mac wakes, pauses it, and reports that.
     await macSees(false, { paused: { why: "Boss OS switch: owner" } });
     await tap(KDP, "on");
-    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL], workflows: { off: [], restore: [] } });
   });
 });
 
@@ -152,7 +152,7 @@ describe("a Mac job asked back on is kept until it is read back", () => {
     await offThenOn();
     await reconcileWants(env as any);
     expect(await macKeys()).toBe(1);
-    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL], workflows: { off: [], restore: [] } });
   });
 
   it("a silent Mac: a day later an alarm, never a give-up, and no repair a Mac asleep cannot use", async () => {
@@ -163,7 +163,7 @@ describe("a Mac job asked back on is kept until it is read back", () => {
     await askedAgo(120_000);
     await reconcileWants(env as any);
     expect(await macKeys()).toBe(1);
-    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL] });
+    expect(await macWork(env as any)).toEqual({ off: [], restore: [LABEL], workflows: { off: [], restore: [] } });
     expect(await alarm()).toMatchObject({ status: "open", task_id: null });
     expect((await alarm())?.text).toContain("has not reported on it since");
   });
@@ -231,6 +231,29 @@ describe("a stop and her own tap share one hold", () => {
     await reconcileWants(env as any);
     expect((await duty())?.suspended).toBe(0);
     expect(OWNER_DUTY_PAUSE_REASON).toBeTruthy();
+  });
+
+  it("Stop everything asks her Mac to switch off GitHub jobs, and keeps asking them back on until GitHub reads them on", async () => {
+    const ID = "approvalprep/pinterest-refill.yml";
+    const sees = (state: string) => db().prepare(`INSERT INTO switch_reads (key, value, read_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, read_at = excluded.read_at`).bind("gh:approvalprep/.github/workflows/pinterest-refill.yml", JSON.stringify({ state }), Date.now()).run();
+    const held = async () => (await loadWants(db())).filter((w) => w.key === `workflow:${ID}`);
+    await sees("active");
+    await setting("owner_operating_stop", "stopped");
+    await reconcileWants(env as any);
+    expect((await held()).map((w) => [w.holder, w.was_on])).toEqual([["stop:everything", 1]]);
+    expect((await macWork(env as any)).workflows.off).toContain(ID);
+    expect((await macWork(env as any)).workflows.off.filter((id) => id.startsWith("WPP-llm/"))).toEqual([]);
+
+    await sees("disabled_manually");
+    await setting("owner_operating_stop", "running");
+    await reconcileWants(env as any);
+    expect((await macWork(env as any)).workflows.restore).toContain(ID);
+    expect((await held()).length).toBe(1);
+
+    await askedAgo(1000);
+    await sees("active");
+    await reconcileWants(env as any);
+    expect(await held()).toEqual([]);
   });
 
   it("the cron's read-back wrapper reconciles first, so a lifted hold is put back without a tap", async () => {

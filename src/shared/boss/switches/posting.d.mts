@@ -1,0 +1,13 @@
+export type StopAsked = { noelle: number | null; everything: number | null; keepsSearch: boolean };
+export type HeldWindows = Record<string, [number, number | null][]>;
+export type PostingAnswer = { v: 1; post: boolean; held: [string, string | null][] };
+export const POSTERS: Readonly<Record<string, string>>;
+export const POSTER_CHECKS: readonly { name: string; label: string; business: string; url: string }[];
+export const PIN_FEEDS: Readonly<{ obey: string[]; waiting: string[]; cls: string }>;
+export const SAID: readonly string[];
+export const POSTER_CLASSES: readonly string[];
+export function chicagoDay(ms: number): string;
+export function stoppedSince(cls: string, asked: StopAsked): number | null;
+export function readWindows(raw: string | null | undefined): HeldWindows;
+export function nextWindows(windows: HeldWindows, asked: StopAsked, now: number): HeldWindows;
+export function postingAnswer(name: string, asked: StopAsked, windows: HeldWindows): PostingAnswer | null;

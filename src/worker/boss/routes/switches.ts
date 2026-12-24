@@ -21,6 +21,7 @@ import { BUSINESS_MAP } from "../../../shared/boss/businessMap.mjs";
 import { heldRowIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { categoriesFromMap } from "../../../shared/boss/repos/categories.mjs";
 import { viewFor, type SwitchRead } from "../../../shared/boss/switches/model.mjs";
+import { asked } from "../switches/stopRead";
 import { BUFFER_ACCOUNTS, switchStore } from "../switches/read";
 import { HOLDERS, targetsOf } from "../../../shared/boss/switches/flip.mjs";
 import { addWant, liftWant, loadWants, macWork, reconcileWants } from "../switches/flip";
@@ -47,7 +48,7 @@ export async function switchView(env: Env, now = Date.now()) {
   if (cats.problem !== undefined) throw new Error(`The Repos map could not be read: ${cats.problem}`);
   // The same hold the Worker's clock honours (cron/dispatch.ts). A `paused` sentence alone stops nothing.
   const held = heldRowIds(schedule, BUSINESS_MAP);
-  return viewFor({ manifest: schedule as { rows: any[] }, reads, duties, friends: new Set(cats.friends), map: BUSINESS_MAP, held: (id) => held.has(id), accounts: BUFFER_ACCOUNTS, wants: await loadWants(env.DB), now });
+  return viewFor({ manifest: schedule as { rows: any[] }, reads, duties, friends: new Set(cats.friends), map: BUSINESS_MAP, held: (id) => held.has(id), accounts: BUFFER_ACCOUNTS, wants: await loadWants(env.DB), stops: await asked(env.DB), now });
 }
 
 switchRoutes.get("/", async (c) => ok(c, await switchView(c.env)));

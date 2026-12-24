@@ -14,6 +14,25 @@
  * last one lets go, and never if it was seen off when the first one asked. Pure: the Worker and the tests share it.
  */
 import { BY_HAND, JOBS, classesFor } from "./cover.mjs";
+import { PIN_FEEDS, POSTER_CHECKS, POSTERS } from "./posting.mjs";
+import { categoriesFromMap } from "../repos/categories.mjs";
+import REPOS from "../maps/repos.json" with { type: "json" };
+
+/** Friends' repos are see only (panel ruling, 23 Dec 2026): a stop never switches their jobs. A map that cannot
+ *  be read leaves EVERY repo see only, which the page then says. */
+const CATEGORIES = categoriesFromMap(REPOS);
+export const seeOnly = (repo) => (CATEGORIES.problem ? true : CATEGORIES.friends.includes(repo));
+
+/** GitHub jobs that are never switched from here (panel ruling: never receipts, security or backups): the
+ *  database backup, the keep-alives that stop a database going to sleep, the key check, and every job a
+ *  customer is waiting on. Two of those also carry reminders a person is owed (the senior-living lead clock:
+ *  seat release and family follow-ups; the lifecycle mail: the trial-ending reminder), so the whole job stays.
+ *  Named by Schedule row, never by a word match. */
+export const NEVER_WORKFLOWS = Object.freeze([
+  "wkys-db-backup", "aplayer-mode-supabase-keep-alive", "dailystory-supabase-keep-alive", "wpp-llm-credential-check",
+  "local-guides-generator-senior-tick", "dailystory-lifecycle-emails",
+  ...JOBS.customer,
+]);
 
 /** Mac jobs that are never paused (the same set as ~/bin/paused-jobs NEVER_PAUSE): every land and every resume needs them. */
 export const NEVER_PAUSE = Object.freeze(["com.seq.post-land-check", "com.seq.resume-paused"]);
@@ -46,10 +65,14 @@ export function targetsOf(row) {
     cannot.push("It runs on a Cloudflare timer, and this page has no switch there.");
     return { reach, cannot };
   }
-  if (isWorkflow(t.file) && t.repo) {
-    cannot.push(t.clock === "worker"
-      ? "Its GitHub workflow can still be started, and this page has no switch on GitHub yet."
-      : "Its timer is on GitHub, and this page has no switch on GitHub yet.");
+  if (isWorkflow(t.file) && t.repo && seeOnly(t.repo)) {
+    cannot.push("A friend's site: see only. This page never switches it.");
+  } else if (isWorkflow(t.file) && t.repo && NEVER_WORKFLOWS.includes(row.id)) {
+    cannot.push("A backup, keep-alive, key check or customer mail: this page never switches it.");
+  } else if (isWorkflow(t.file) && t.repo) {
+    // Her Mac switches it, with her own GitHub sign-in (scripts/ops/switch-report.mjs).
+    const id = workflowId(t.repo, t.file);
+    reach.push({ key: `workflow:${id}`, kind: "workflow", id });
   } else if (t.clock === "worker" && !t.duty) {
     cannot.push("Boss OS's own clock starts it, and it has no switch of its own.");
   }
@@ -61,10 +84,13 @@ export function targetsOf(row) {
   return { reach, cannot };
 }
 
+/** `repo/file.yml`: how one GitHub workflow is named in a want. */
+export const workflowId = (repo, file) => `${repo}/${file.replace(/^\.github\/workflows\//, "")}`;
+
 /** A key as it is written in switch_wants, split and checked: null for anything that is not a target. */
 export function parseKey(key) {
-  const m = /^(duty|launchd):([A-Za-z0-9._-]{1,120})$/.exec(typeof key === "string" ? key : "");
-  return m ? { kind: m[1], id: m[2] } : null;
+  const m = /^(?:(duty|launchd):([A-Za-z0-9._-]{1,120})|(workflow):([A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,120}\.ya?ml))$/.exec(typeof key === "string" ? key : "");
+  return m ? { kind: m[1] ?? m[3], id: m[2] ?? m[4] } : null;
 }
 
 /**
@@ -82,7 +108,8 @@ export function plan(wants) {
     // while the Mac was asleep it is "not seen", the Mac still pauses it on waking, and it must still come back.
     // Asking the Mac to put back a job this page never paused changes nothing there.
     else {
-      const mac = parseKey(key)?.kind === "launchd";
+      // A workflow is switched by her Mac too, which records what it switched off and turns only that back on.
+      const mac = parseKey(key)?.kind !== "duty";
       out.set(key, rows.every((w) => (mac ? w.was_on !== 0 : w.was_on === 1)) ? "restore" : "drop");
     }
   }
@@ -104,7 +131,7 @@ export function wasOnFor(existing, seenOn) {
 /** The words for one row's Off: what stays on first, then what is switched off. */
 export function confirmFor(name, { reach, cannot }) {
   const stays = cannot.length ? cannot.join(" ") : "Nothing else starts it.";
-  const off = reach.map((r) => (r.kind === "duty" ? "its Boss OS duty" : `its Mac job (${r.id})`));
+  const off = reach.map((r) => (r.kind === "duty" ? "its Boss OS duty" : r.kind === "workflow" ? `its GitHub workflow (${r.id}), from your Mac within five minutes of it being awake` : `its Mac job (${r.id})`));
   return `Stays on: ${stays} Switched off: ${off.length ? off.join(" and ") : "nothing"}. ${name} comes back the way it was when you tap On.`;
 }
 
@@ -120,15 +147,25 @@ export function stopConfirm({ command, keepsSearch, manifest }) {
   const stays = [];
   if (command === "everything" && keepsSearch) stays.push("Search jobs (the pages and checks that bring in visitors) keep running, as you set.");
   const noSwitch = [];
+  let onGitHub = 0;
   for (const r of rows) {
     const { reach, cannot } = targetsOf(r);
+    if (reach.some((t) => t.kind === "workflow")) onGitHub++;
     if (reach.length) switched.push(r.name);
     if (cannot.length || !reach.length) noSwitch.push(r.name);
   }
   if (noSwitch.length) {
     stays.push(`${noSwitch.length} ${noSwitch.length === 1 ? "job runs" : "jobs run"} where this page has no switch yet and keep running (${noSwitch.slice(0, 4).join(", ")}${noSwitch.length > 4 ? `, and ${noSwitch.length - 4} more` : ""}).`);
   }
+  if (onGitHub) stays.push(`${onGitHub} GitHub ${onGitHub === 1 ? "job is" : "jobs are"} switched off by your Mac within five minutes of it being awake, and keep running until then.`);
   for (const b of BY_HAND) if (classes.includes(b.cls)) stays.push(`${b.name} cannot be read or switched from here.`);
+  // Senders on their own sites ask Boss OS before they release anything (posting.mjs).
+  const told = POSTER_CHECKS.filter((p) => classes.includes(POSTERS[p.name])).map((p) => p.label);
+  if (classes.includes(PIN_FEEDS.cls)) {
+    told.unshift(...PIN_FEEDS.obey);
+    stays.push(`${PIN_FEEDS.waiting.join(", ")} do not obey this stop yet and keep running.`);
+  }
   const first = stays.length ? `Stays on: ${stays.join(" ")}` : "Stays on: nothing you listed.";
-  return `${first} Switched off: ${switched.length} ${switched.length === 1 ? "job" : "jobs"} (their Boss OS duties and Mac jobs), each shown as off only after it is read back. They come back the way they were when you resume.`;
+  const hold = told.length ? ` Told to hold at their own sites: ${told.join(", ")}.` : "";
+  return `${first} Switched off: ${switched.length} ${switched.length === 1 ? "job" : "jobs"} (their Boss OS duties and Mac jobs).${hold} Each is shown as off only after it is read back. They come back the way they were when you resume.`;
 }

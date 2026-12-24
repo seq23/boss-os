@@ -57,6 +57,11 @@ describe("the covered-by list", () => {
     expect([undefined, null, "", "yes", "no"].map((v) => keepsSearch(v))).toEqual([true, true, true, true, false]);
   });
 
+  it("leaves the email series people asked for on under Noelle off, and stops it under Stop everything", () => {
+    expect(classesFor("noelle")).not.toContain(classOf("approvalprep-email-nurture"));
+    expect(classesFor("everything")).toContain(classOf("approvalprep-email-nurture"));
+  });
+
   it("never covers receipts or checks, and names what only a person can stop", () => {
     for (const command of ["noelle", "everything"] as const) {
       expect(classesFor(command, false)).not.toContain("customer");

@@ -16,6 +16,8 @@
 import { pausedBy, reasonOf, findEntry } from "../businessMap.mjs";
 import { nextRunWords, slotWords } from "../schedule/clock.mjs";
 import { HOLDERS, confirmFor, targetsOf } from "./flip.mjs";
+import { feedClass, JOBS } from "./cover.mjs";
+import { POSTER_CHECKS, POSTERS, stoppedSince } from "./posting.mjs";
 
 /** A read older than this answers "Not checked" (the readers run hourly). */
 export const STALE_MS = 2 * 3600_000;
@@ -33,6 +35,17 @@ export const GROUPS = Object.freeze([
 ]);
 
 const WEST_PEEK = new Set(["west-peek", "west-peek-ventures"]);
+
+const CLASS_OF_ROW = new Map(Object.entries(JOBS).flatMap(([cls, list]) => list.map((id) => [id, cls])));
+
+/**
+ * "On" read before a stop of hers says nothing about now (24 Dec 2026: the page could say ON for hours after
+ * "stop everything"). It reads "Not checked, last seen on" until the place is read again.
+ */
+function sinceStop(verdict, cls, ctx) {
+  const since = ctx.stops ? stoppedSince(cls, ctx.stops) : null;
+  return since !== null && verdict.state === "on" && !(verdict.at >= since) ? { state: "unknown", at: verdict.at, was: "on" } : verdict;
+}
 
 /** A read by key: `{ v, at, fresh }`, or null when it was never taken. */
 function readOf(ctx, key) {
@@ -86,7 +99,8 @@ function launchdGate(ctx, label) {
 export function pathsFor(row, ctx) {
   const t = row.trigger ?? {};
   const held = () => ({ on: !ctx.held(row.id), at: ctx.now });
-  const worker = () => gate(readOf(ctx, "worker"), () => true);
+  // "Stop everything" closes the Worker's clock at once (src/worker/index.ts), whatever an older read says.
+  const worker = () => (ctx.stops && ctx.stops.everything !== null ? { on: false, at: ctx.now } : gate(readOf(ctx, "worker"), () => true));
   const out = [];
   if (row.system === "west-peek-os" || t.wpos) return [{ on: null }];
   if (row.system === "cloudflare") {
@@ -165,6 +179,12 @@ function targetOff(ctx, target) {
     const d = ctx.duties.get(target.id);
     return d ? d.suspended === true : null;
   }
+  if (target.kind === "workflow") {
+    const [repo, file] = target.id.split("/");
+    const r = ctx.reads.get(`gh:${repo}/.github/workflows/${file}`);
+    if (!r || ctx.now - r.at > STALE_MS || typeof r.v.state !== "string") return null;
+    return r.v.state === "active" ? false : r.v.state.startsWith("disabled") ? true : null;
+  }
   const g = launchdGate(ctx, target.id);
   return g.on === null ? null : g.on === false;
 }
@@ -190,7 +210,7 @@ function flipOf(row, ctx) {
 }
 
 function jobItem(row, ctx) {
-  const verdict = judge(pathsFor(row, ctx));
+  const verdict = sinceStop(judge(pathsFor(row, ctx)), CLASS_OF_ROW.get(row.id) ?? "marketing", ctx);
   const reasons = reasonsFor(row, ctx);
   return {
     id: row.id,
@@ -240,25 +260,51 @@ function feedItems(ctx) {
     let seen = null;
     let name = null;
     let detail = null;
+    const why = [];
     if (key.startsWith("buffer:") && typeof v.scheduled === "number") {
       seen = v.scheduled > 0 && !v.paused ? "on" : "off";
       name = `${v.service} queue: ${v.name}`;
       detail = `${v.scheduled} ${v.scheduled === 1 ? "post" : "posts"} waiting to go out${v.drafts ? `, ${v.drafts} held as drafts` : ""}${v.paused ? ". The queue is paused in Buffer" : ""}`;
     } else if (key.startsWith("pin:")) {
-      // A pin feed can only be seen to be feeding. A quiet feed is not proof that Pinterest stopped reading it.
-      seen = v.recent === true ? "on" : null;
+      // A feed that obeys the stop switch says so itself. Without that, it can only be seen to be feeding: a
+      // quiet feed is not proof that Pinterest stopped reading it.
+      const newest = v.last ? `Newest pin: ${v.last}` : "No dated pin found.";
+      seen = v.switch === "held" ? "off" : v.switch === "unreadable" ? null : v.recent === true ? "on" : null;
       name = `Pin feed: ${v.name}`;
-      detail = v.last ? `Newest pin: ${v.last}` : "No dated pin found.";
+      detail = v.switch === "held" ? `Releasing nothing: your stop holds it. ${newest}`
+        : v.switch === "unreadable" ? `It could not read the stop switch, so it says it is holding. ${newest}` : newest;
+      if (!v.switch && ctx.stops && stoppedSince(feedClass(v.business), ctx.stops) !== null) {
+        why.push({ from: "Your stop", why: "This feed does not obey the stop switch yet." });
+      }
     } else continue;
-    out.push({
-      id: key, name, what: detail, group: "social", business: findEntry(v.business, ctx.map)?.label || v.business || "Not filed yet", owner: v.owner ?? "yours",
-      state: fresh && seen ? seen : "unknown",
-      ...(fresh ? {} : seen ? { was: seen } : {}),
-      at: r.at, reasons: v.listed_paused ? [{ from: "The Social Map", why: "This account is listed there as paused." }] : [],
-      said_off: v.listed_paused === true, when: "",
-    });
+    if (v.listed_paused) why.push({ from: "The Social Map", why: "This account is listed there as paused." });
+    out.push(feedItem(ctx, {
+      id: key, name, what: detail, business: v.business, owner: v.owner, cls: feedClass(v.business),
+      seen, fresh, at: r.at, reasons: why, saidOff: v.listed_paused === true,
+    }));
+  }
+  for (const p of POSTER_CHECKS) {
+    const id = `poster:${p.name}`;
+    const r = ctx.reads.get(id);
+    const said = r?.v?.switch;
+    out.push(feedItem(ctx, {
+      id, name: p.label, business: p.business, cls: POSTERS[p.name], at: r?.at, fresh: Boolean(r) && ctx.now - r.at <= STALE_MS,
+      seen: said === "held" ? "off" : said === "on" ? "on" : null,
+      what: said === "held" ? "Holding: your stop reaches it." : said === "on" ? "Open: it posts when it has something to post."
+        : said === "unreadable" ? "It could not read the stop switch, so it says it is holding."
+          : "It has not answered, so this page cannot say what it is doing.",
+    }));
   }
   return out;
+}
+
+function feedItem(ctx, { id, name, what, business, owner, cls, seen, fresh, at, reasons = [], saidOff: off = false }) {
+  const verdict = sinceStop(
+    { state: fresh && seen ? seen : "unknown", ...(at === undefined ? {} : { at }), ...(!fresh && seen ? { was: seen } : {}) }, cls, ctx);
+  return {
+    id, name, what, group: "social", business: findEntry(business, ctx.map)?.label || business || "Not filed yet", owner: owner ?? "yours",
+    ...verdict, reasons, said_off: off, when: "",
+  };
 }
 
 const tally = (items) => ({
@@ -280,10 +326,10 @@ const PLACES = Object.freeze([
 /**
  * The whole page. `manifest` is the Schedule list, `reads` a Map of key -> { v, at }, `duties` a Map of
  * duty id -> { suspended }, `friends` a Set of friends' repo names, `map` the business map,
- * `accounts` the Buffer accounts the reader knows.
+ * `accounts` the Buffer accounts the reader knows, `stops` what she has asked stopped and when (stopRead.ts).
  */
-export function viewFor({ manifest, reads, duties, friends, map, held, accounts = [], wants = [], now }) {
-  const ctx = { reads, duties, friends, map, held, accounts, wants, now };
+export function viewFor({ manifest, reads, duties, friends, map, held, accounts = [], wants = [], stops = null, now }) {
+  const ctx = { reads, duties, friends, map, held, accounts, wants, stops, now };
   const all = [...manifest.rows.map((r) => jobItem(r, ctx)), ...feedItems(ctx)];
   const yours = all.filter((i) => i.owner === "yours");
   const unlisted = [];

@@ -14,6 +14,7 @@ import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -183,6 +184,11 @@ export async function handleRequest(
       );
     }
     return response;
+  }
+
+  // What her own senders ask before they release anything: yes or no, no sign-in, no data (switches/posting.ts).
+  if (url.pathname.startsWith(POSTING_PREFIX) && (request.method === "GET" || request.method === "HEAD")) {
+    return handlePosting(env.WP_OS_DB, url.pathname);
   }
 
   if (url.pathname === "/api/health" && (request.method === "GET" || request.method === "HEAD")) {

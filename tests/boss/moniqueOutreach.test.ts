@@ -544,7 +544,7 @@ describe("the tick", () => {
     } finally {
       steps.splice(2);
     }
-  });
+  }, 30_000); // about 30 ticks: 4.5s on main, past the 5s default once its shard grows
 
   it("a domain without SPF, Google DKIM and DMARC sends nothing live — and a failed DNS lookup fails closed", async () => {
     await readyWithAddress("time2read");

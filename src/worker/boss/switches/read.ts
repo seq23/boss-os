@@ -15,6 +15,7 @@ import { parse as parseYaml } from "yaml";
 import schedule from "../../../shared/boss/schedule/manifest.json" with { type: "json" };
 import socialMap from "../../../shared/boss/socialMap/manifest.json" with { type: "json" };
 import { newestPubDate } from "../../../shared/boss/switches/feeds.mjs";
+import { POSTER_CHECKS, SAID } from "../../../shared/boss/switches/posting.mjs";
 import type { Env } from "../env";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -254,6 +255,30 @@ async function readBuffer(env: Env, db: D1Database, s: Store, fetchImpl: Fetch):
   return failed.length ? `Could not read ${failed.join("; ")}.` : null;
 }
 
+/** What a sender's answer says about the stop switch, or null when it says nothing. */
+const saidBy = (res: Response): string | null => {
+  const said = res.headers.get("x-posting-switch");
+  return said !== null && SAID.includes(said) ? said : null;
+};
+
+/** The senders that answer on their own site. One that does not answer keeps its last read, which goes stale. */
+async function readPosters(db: D1Database, s: Store, fetchImpl: Fetch): Promise<string | null> {
+  const failed: string[] = [];
+  const writes: D1PreparedStatement[] = [];
+  for (const poster of POSTER_CHECKS) {
+    try {
+      const res = await fetchImpl(poster.url, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+      const said = res.ok ? saidBy(res) : null;
+      if (!said) throw new Error(res.ok ? "no switch header" : `answered ${res.status}`);
+      writes.push(s.put(`poster:${poster.name}`, { switch: said }));
+    } catch (err) {
+      failed.push(`${poster.label} (${errorWords(err)})`);
+    }
+  }
+  if (writes.length) await db.batch(writes);
+  return failed.length ? `Could not read ${failed.join("; ")}.` : null;
+}
+
 async function readPins(db: D1Database, s: Store, now: number, fetchImpl: Fetch): Promise<string | null> {
   const failed: string[] = [];
   const writes: D1PreparedStatement[] = [];
@@ -268,7 +293,10 @@ async function readPins(db: D1Database, s: Store, now: number, fetchImpl: Fetch)
         if (!res.ok) throw new Error(`answered ${res.status}`);
         const newest = newestPubDate(await res.text());
         read++;
+        // The feed says whether it obeys the stop switch right now (shared/boss/switches/posting.mjs).
+        const said = saidBy(res);
         writes.push(s.put(`pin:${feed}`, {
+          ...(said ? { switch: said } : {}),
           name: feed.replace(/^https:\/\//, ""),
           business: row.business,
           listed_paused: row.status === "paused",
@@ -298,6 +326,7 @@ export async function readSwitches(env: Env, now = Date.now(), fetchImpl: Fetch 
     ["github", () => readGitHub(env, db, s, now, fetchImpl)],
     ["buffer", () => readBuffer(env, db, s, fetchImpl)],
     ["pins", () => readPins(db, s, now, fetchImpl)],
+    ["posters", () => readPosters(db, s, fetchImpl)],
   ];
   for (const [name, run] of places) {
     let error: string | null;

@@ -10,6 +10,7 @@
  * "Stopped" is said only when every covered channel is off. Pure: the caller hands it the reads.
  */
 import { BY_HAND, classesFor, feedClass, JOBS } from "./cover.mjs";
+import { POSTERS } from "./posting.mjs";
 
 /** How long a channel may stay unread before the answer stops being "checking". */
 export const WAIT_MS = 10 * 60_000;
@@ -33,14 +34,28 @@ export function stopState({ command, askedAt, keepsSearch = true, view, reads, m
 
   for (const item of view.items) {
     const row = rows.get(item.id);
+    // A sender that answers on its own site is a channel from the first moment, read or not.
+    if (item.id.startsWith("poster:")) {
+      if (!classes.has(POSTERS[item.id.slice("poster:".length)])) continue;
+      const read = reads.get(item.id);
+      const said = read && since(read.at) ? read.v.switch : undefined;
+      if (said === "held") add(item.id, item.name, "off");
+      else if (said === "on") add(item.id, item.name, "still_on", item.what);
+      else add(item.id, item.name, said === undefined && !(read && since(read.at)) ? pending : "not_checked", item.what);
+      continue;
+    }
     if (!row) {
       const read = reads.get(item.id);
       if (!read || !classes.has(feedClass(read.v.business))) continue;
       if (item.id.startsWith("pin:")) {
+        const said = since(read.at) ? read.v.switch : undefined;
         // A pin dated after the day she asked was released after the stop. A quiet feed proves nothing.
         const late = since(read.at) && read.v.last && read.v.last > new Date(askedAt).toISOString().slice(0, 10);
-        add(item.id, item.name, late ? "still_on" : "not_checked",
-          late ? "A pin dated after you asked is in the feed." : "A quiet feed does not prove Pinterest stopped reading it.");
+        if (said === "held") add(item.id, item.name, "off");
+        else if (said === "on") add(item.id, item.name, "still_on", "The feed says the stop does not reach it.");
+        else if (said === "unreadable") add(item.id, item.name, "not_checked", item.what);
+        else if (late) add(item.id, item.name, "still_on", "A pin dated after you asked is in the feed.");
+        else add(item.id, item.name, "not_checked", "This feed does not obey the stop switch yet, and a quiet feed proves nothing.");
       } else {
         add(item.id, item.name, item.state === "unknown" || !since(read.at) ? pending : item.state === "off" ? "off" : "still_on", item.what);
       }

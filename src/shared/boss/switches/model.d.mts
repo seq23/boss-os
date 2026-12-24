@@ -61,5 +61,7 @@ export function viewFor(input: {
   held: (rowId: string) => boolean;
   accounts?: readonly { env: string; label: string; business: string; owner: SwitchOwner }[];
   wants?: { key: string; holder: string; was_on: number | null; lifted_at: number | null }[];
+  /** What she has asked stopped, and when (switches/stopRead.ts). */
+  stops?: { noelle: number | null; everything: number | null; keepsSearch: boolean } | null;
   now: number;
 }): SwitchView;
