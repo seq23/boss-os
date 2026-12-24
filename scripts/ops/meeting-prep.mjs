@@ -37,7 +37,7 @@ const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const DIR = path.join(os.homedir(), ".boss-os", "meeting-prep");
 const SENT = path.join(DIR, "sent.json");
 const CACHE = path.join(DIR, "summaries.json");
-export const herOwnAddresses = () => addressList(process.env.BOSS_HER_ADDRESSES ?? `${ownerTo()},sequoia@westpeek.ventures,${brokerageMailbox()},st@time-2-read.com`);
+export const herOwnAddresses = () => addressList(process.env.BOSS_HER_ADDRESSES ?? `${ownerTo()},sequoia@westpeek.ventures,${brokerageMailbox()}`);
 const WHISPER = "/opt/homebrew/bin/whisper-cli";
 const WHISPER_MODEL = path.join(os.homedir(), "Library", "Caches", "how-we-know", "ggml-small.en.bin");
 const SINCE_SEP = Date.parse("2026-09-01T00:00:00Z");

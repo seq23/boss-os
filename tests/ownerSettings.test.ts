@@ -213,7 +213,8 @@ describe("the Mac and cloud jobs stop by name without BROKERAGE_MAILBOX", () => 
     const { readBrokerageGoogle } = await job("lib/simone-tools.mjs");
     expect(calSubjects()).toEqual(["sequoia@westpeek.ventures", BROKERAGE]);
     expect(workspaceMailboxes()).toEqual([BROKERAGE, "sequoia@westpeek.ventures"]);
-    expect(herOwnAddresses()).toEqual([OWNER_GMAIL, "sequoia@westpeek.ventures", BROKERAGE, "st@time-2-read.com"]);
+    // B13: the Time-2-Read mailbox was deleted on 21 Dec 2026, so it is no longer one of hers.
+    expect(herOwnAddresses()).toEqual([OWNER_GMAIL, "sequoia@westpeek.ventures", BROKERAGE]);
     expect(loadIdentity("/nowhere").addresses).toEqual([BROKERAGE, "sequoia@westpeek.ventures", OWNER_GMAIL]);
     vi.stubEnv("BROKERAGE_MAILBOX", "");
     const stop = "NAMED STOP [SETTING_MISSING] BROKERAGE_MAILBOX is not set";
