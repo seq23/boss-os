@@ -7,7 +7,7 @@ import { recordRefusal, type Refusal } from "./guard";
 import { guardKindFor } from "./taskKind";
 import type { AiProcessing } from "../policy/airlock";
 import type { Sensitivity } from "../../../shared/boss/governance";
-import { CLAUDE_SEAT } from "../duties/seatOrder";
+import { ANTIGRAVITY_SEAT, CLAUDE_SEAT } from "../duties/seatOrder";
 import { stripConfidential } from "../../../shared/boss/brains/brain.mjs";
 
 /**
@@ -187,17 +187,10 @@ export async function dispatchRunForTask(env: Env, input: DispatchInput): Promis
       JSON.stringify({ backend_id: input.backendId, task_id: input.taskId, kind: guardKind, intake_kind: intakeKind, title: input.title, origin: "queue_consumer" }))
     .run();
 
-  /*
-   * PRIVATE SPANS REACH THE CLAUDE SEAT ONLY (brains, 31 Oct 2026). This row IS the request a seat
-   * claims, so the cut happens before it exists: any other seat gets the words with every
-   * `<!-- confidential -->` span removed (fail closed: an unclosed mark cuts everything after it).
-   */
-  const keepPrivate = input.backendId === CLAUDE_SEAT;
-  const prompt = keepPrivate ? input.prompt : stripConfidential(input.prompt);
-  const firmContext = input.firmContext ? (keepPrivate ? input.firmContext : stripConfidential(input.firmContext)) : "";
+  // This row IS the request a seat claims, so what the seat may not hold is cut before it exists (`forSeat`).
   const built = {
-    instruction: prompt,
-    ...(firmContext ? { firm_context: firmContext } : {}),
+    instruction: input.prompt,
+    ...(input.firmContext ? { firm_context: input.firmContext } : {}),
     instruction_origin: "standing_duty",
     kind: guardKind,
     ...(intakeKind ? { intake_kind: intakeKind } : {}),
@@ -205,8 +198,7 @@ export async function dispatchRunForTask(env: Env, input: DispatchInput): Promis
     title: input.title,
     ...(input.requested ?? {}),
   };
-  // Every string in the request, not only the instruction: a caller's own `requested` fields too.
-  const requested = keepPrivate ? built : deepStrip(built);
+  const requested = forSeat(input.backendId, built);
 
   await env.DB
     .prepare(
@@ -247,6 +239,24 @@ async function monthSpend(env: Env, backendId: string): Promise<number> {
 /** Kept so a caller that genuinely wants an exception gets the same sentence. */
 export function refusalError(refused: string, runId: string): never {
   throw conflict(refused, `Recorded as run ${runId}. Nothing was queued.`);
+}
+
+/**
+ * What a seat may hold of a request: the one cut, used where a run is parked and again where it is claimed.
+ *
+ * PRIVATE SPANS REACH THE CLAUDE SEAT ONLY (brains, 31 Oct 2026): every other seat gets every string with every
+ * `<!-- confidential -->` span removed (fail closed: an unclosed mark cuts everything after it). The Antigravity seat
+ * (24 Dec 2026) is handed no firm context and no forwarded material at all: the brain, notices, practices and her
+ * corrections carry unmarked facts about her work, and nothing she has ruled clears them for it.
+ */
+export function forSeat<T extends Record<string, unknown>>(backendId: string, request: T): T {
+  if (backendId === CLAUDE_SEAT) return request;
+  const cut = deepStrip(request) as Record<string, unknown>;
+  if (backendId === ANTIGRAVITY_SEAT) {
+    delete cut.firm_context;
+    delete cut.untrusted_context;
+  }
+  return cut as T;
 }
 
 /** Every string inside a value with its private spans cut (fail closed, brain.mjs `stripConfidential`). */

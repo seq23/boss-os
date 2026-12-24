@@ -46,6 +46,7 @@ import { macLedger } from "./model-ledger.mjs";
 import { lockedArgs, refusals, resultText } from "./claude-lock.mjs";
 import { onMac, planSeatEnv, seatLine } from "./seat-env.mjs";
 import { codexSeatUsable } from "../../lib/codex-seat.mjs";
+import { parseAgyUsage } from "../../lib/agy-usage.mjs";
 
 const API_BASE = "https://api.anthropic.com/v1";
 const LANE_TIMEOUT_MS = 180_000;
@@ -143,14 +144,7 @@ export function codexSeat(prompt, { env = process.env, run = spawnSync, usable =
 export function agyUsage({ run = spawnSync } = {}) {
   const r = run("agy", ["usage"], { encoding: "utf8", timeout: 30_000, cwd: tmpdir(), maxBuffer: 1024 * 1024 });
   if (r.error || r.status !== 0) return null;
-  const groups = {};
-  for (const line of String(r.stdout ?? "").split("\n")) {
-    const [group, limit, value] = line.split("\t").map((s) => s?.trim());
-    if (!group || !/weekly/i.test(limit ?? "")) continue;
-    const pct = /^(\d+(?:\.\d+)?)%$/.exec(value ?? "")?.[1];
-    if (pct !== undefined) groups[group] = Number(pct);
-  }
-  return Object.keys(groups).length ? groups : null;
+  return parseAgyUsage(r.stdout);
 }
 
 /** agy_gemini / agy_claude: one read-only plan-mode turn. Returns `{ text }` or `{ why }`. */

@@ -758,6 +758,7 @@ function gitRisks(before, after) {
 export const SEAT_PROBES = {
   bk_claude_code: "cred_seat_claude_code",
   bk_codex: "cred_seat_codex",
+  bk_antigravity: "cred_seat_antigravity",
 };
 
 const MAX_SEAT_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
@@ -919,6 +920,7 @@ export async function workOnce(deps = {}) {
 export const AGENT_EXECUTORS = {
   bk_claude_code: async () => (await import("./backends/claudeCode.mjs")).claudeCodeExecutor,
   bk_codex: async () => (await import("./backends/codex.mjs")).codexExecutor,
+  bk_antigravity: async () => (await import("./backends/agy.mjs")).agyExecutor,
 };
 
 /**
@@ -938,6 +940,7 @@ export const AGENT_EXECUTORS = {
 export const SEAT_PREFLIGHT = {
   bk_claude_code: async () => (await import("./backends/claudeCode.mjs")).describeAuth,
   bk_codex: async () => (await import("./backends/codex.mjs")).describeAuth,
+  bk_antigravity: async () => (await import("./backends/agy.mjs")).describeAuth,
 };
 
 /** Lazily resolved so importing this module costs nothing and works where child_process does not. */

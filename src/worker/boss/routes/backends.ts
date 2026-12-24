@@ -49,9 +49,9 @@ import {
   type BackendRequest,
 } from "../backends/guard";
 import { eligibleFor } from "../backends/registry";
-import { deepStrip } from "../backends/dispatch";
+import { forSeat } from "../backends/dispatch";
 import { buildBriefingSteps } from "../duties/briefingReader";
-import { CLAUDE_SEAT, OPENAI_SEAT, SEAT_OF_TIER } from "../duties/seatOrder";
+import { OPENAI_SEAT, SEAT_OF_TIER } from "../duties/seatOrder";
 import { ROUTE_TIERS } from "../../../shared/boss/aiRoles.mjs";
 import { ROW_FLOOR_KINDS, floorStop, researchPageFloor, rowsFloor } from "../duties/floors";
 import { qualityReadsFloor, recordMeasures } from "../duties/drift";
@@ -717,9 +717,9 @@ backends.post("/claim", async (c) => {
 
     let requested: any = {};
     try { requested = JSON.parse(run.requested); } catch { requested = {}; }
-    // A run parked for the Claude seat and handed down to another seat loses its private spans here,
-    // before the envelope exists (brains, 31 Oct 2026; fail closed).
-    if (backendId !== CLAUDE_SEAT) requested = deepStrip(requested);
+    // A run parked for one seat and handed down to another loses here what the claiming seat may not hold, before the
+    // envelope exists (brains, 31 Oct 2026; fail closed).
+    requested = forSeat(backendId, requested);
 
     const receipt = typeof requested.receipt === "string" ? requested.receipt : null;
     const receiptRow = receipt

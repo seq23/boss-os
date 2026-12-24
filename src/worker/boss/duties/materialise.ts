@@ -9,7 +9,7 @@ import { BRIEFING_PROMPT_VERSION, composeBriefingPrompt, ctDayLabel } from "./br
 import { briefingAttemptsToday, readTodaysDraft } from "./briefingDraft";
 import { composeWeeklyPrompt, mondayOnOrBefore, WEEKLY_PROMPT_VERSION, FIRST_ISSUE_NO } from "./weeklyBriefing";
 import { dayIdInZone } from "@shared/boss/timezone";
-import { BRIEFING_CLASSIFICATION, BRIEFING_LADDER_IDS, BRIEFING_CLOUD_FALLBACK, modelBySeat } from "./briefingLadder";
+import { BRIEFING_CLASSIFICATION, BRIEFING_LADDER_IDS, WEEKLY_LADDER_IDS, BRIEFING_CLOUD_FALLBACK, modelBySeat } from "./briefingLadder";
 import { runWorkerReader } from "../health/readers";
 import { deliveryRules } from "./floors";
 import { composeQualityRead } from "./drift";
@@ -280,8 +280,8 @@ export async function materialiseDueDuties(
           prompt: composeBriefingPrompt({ dayLabel: ctDayLabel(now), hasMarketData: true, priorDraft: await readTodaysDraft(env, now) }),
           prompt_version: BRIEFING_PROMPT_VERSION,
           /*
-           * THE LADDER IS STAMPED FROM THE MODULE TOO. Her two $0 seats in the order she named them,
-           * each with its own model, and the cloud rungs beneath when both refuse. See
+           * THE LADDER IS STAMPED FROM THE MODULE TOO. Her $0 seats in chains.json's order,
+           * each with its own model, and nothing below them. See
            * `briefingLadder.ts` for why this was not true before 19 September.
            */
           backend_id: BRIEFING_LADDER_IDS[0],
@@ -302,8 +302,8 @@ export async function materialiseDueDuties(
           ...input,
           prompt: composeWeeklyPrompt({ forDay, issueNo: await weeklyIssueNo(env, forDay) }),
           prompt_version: WEEKLY_PROMPT_VERSION,
-          backend_id: BRIEFING_LADDER_IDS[0],
-          backend_ladder: BRIEFING_LADDER_IDS,
+          backend_id: WEEKLY_LADDER_IDS[0],
+          backend_ladder: WEEKLY_LADDER_IDS,
           cloud_fallback: BRIEFING_CLOUD_FALLBACK,
           requested: { ...requested, briefing_steps: "weekly", model_by_backend: modelBySeat(await briefingAttemptsToday(env, now, "weekly_briefings")) },
         };

@@ -118,8 +118,9 @@ export function checkStrip(strip) {
 export function checkExits(files) {
   const problems = [];
   if (!/stripConfidential\(m\.content\)/.test(files.router)) problems.push("the router does not cut private spans from every message");
-  if (!/deepStrip\(built\)/.test(files.dispatch)) problems.push("the dispatch row is not cut for a seat other than Claude's");
-  if (!/deepStrip\(requested\)/.test(files.claim)) problems.push("a run handed down to another seat at claim is not cut");
+  if (!/forSeat\(input\.backendId, built\)/.test(files.dispatch)) problems.push("the dispatch row is not cut for a seat other than Claude's");
+  if (!/deepStrip\(request\)/.test(files.dispatch)) problems.push("the seat cut no longer removes private spans");
+  if (!/forSeat\(backendId, requested\)/.test(files.claim)) problems.push("a run handed down to another seat at claim is not cut");
   return problems;
 }
 
@@ -171,7 +172,9 @@ function selfTest() {
     ["a topic brain of a parent that is not a brain", checkTopics({ nowhere: ["spry-growth"] })],
     ["a cut that only removes the marks", checkStrip((t) => String(t).replace(/<!--\s*\/?\s*confidential\s*-->/gi, ""))],
     ["a router that forgot the cut", checkExits({ ...files, router: files.router.replace(/stripConfidential\(m\.content\)/g, "m.content") })],
-    ["a claim that forgot the cut", checkExits({ ...files, claim: files.claim.replace(/deepStrip\(requested\)/g, "requested") })],
+    ["a claim that forgot the cut", checkExits({ ...files, claim: files.claim.replace(/forSeat\(backendId, requested\)/g, "requested") })],
+    ["a dispatch row that forgot the cut", checkExits({ ...files, dispatch: files.dispatch.replace(/forSeat\(input\.backendId, built\)/g, "built") })],
+    ["a seat cut that kept private spans", checkExits({ ...files, dispatch: files.dispatch.replace(/deepStrip\(request\)/g, "{ ...request }") })],
   ];
   let bad = 0;
   for (const [name, problems] of broken) {

@@ -116,6 +116,7 @@ describe("the five-minute briefing guarantee", () => {
     await macSeen(at(4, 30));
     await spend("bk_claude_code", at(9));
     await spend("bk_codex", at(20));
+    await spend("bk_antigravity", at(20));
     await tick(at(4, 30));
     expect(send).not.toHaveBeenCalled();
     expect(await readBriefingMorning(env as never, at(4, 30))).toMatchObject({
@@ -138,6 +139,7 @@ describe("the five-minute briefing guarantee", () => {
     await task("failed");
     await spend("bk_claude_code", at(20));
     await spend("bk_codex", at(20));
+    await spend("bk_antigravity", at(20));
     await tick(at(11, 25));
     expect(await latest()).toBeNull();
     await tick(at(11, 30));

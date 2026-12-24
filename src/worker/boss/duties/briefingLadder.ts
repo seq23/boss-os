@@ -1,9 +1,10 @@
 import { orderCandidates, vendorFamily } from "@shared/boss/router/candidateOrder.mjs";
 import { CHAINS } from "../../../shared/models/chains.mjs";
 import { holdWords, isPlanSpent } from "../backends/spent";
+import { ANTIGRAVITY_SEAT } from "./seatOrder";
 
 /**
- * THE LADDER THE EXECUTIVE BRIEFING WALKS: HER TWO $0 SEATS, THEN THE FREE RUNGS, THEN PAID.
+ * THE LADDER THE EXECUTIVE BRIEFING WALKS: HER $0 PLAN SEATS, AND NOTHING BELOW THEM.
  *
  * ─── The owner's question, 19 September 2026 ──────────────────────────────
  *
@@ -23,7 +24,7 @@ import { holdWords, isPlanSpent } from "../backends/spent";
  * ONE ordered list, built from the rows the router already reads, that three places consume:
  *
  *   · `materialise.ts` stamps `backend_ladder` on the task from `BRIEFING_SEATS`, so the consumer
- *     walks the seats in order and falls through to the cloud router when both refuse;
+ *     walks the seats in order and stops by name when every one refuses;
  *   · `/claim` lets a seat take a run parked for an EARLIER seat on the same ladder when the Mac
  *     reports that earlier seat cannot authenticate;
  *   · `scripts/ops/briefing-ladder.mjs` and the on-par validator print and pin the order.
@@ -41,24 +42,40 @@ export interface BriefingSeat {
   cost: "plan_equivalent";
 }
 
+export { ANTIGRAVITY_SEAT };
+
 /**
- * The two $0 seats, in her order: Claude first, Codex as the backup (owner, 13 Nov 2026; it was
- * OpenAI first from 24 Oct, and the briefs Codex wrote from 25 Oct to 1 Nov ran at half depth). The
- * briefing is HARD work (aiRoles.mjs HARD_DELIVERS), and this list is that row of ROUTE_TABLE with
- * each seat's model beside it; the queue consumer orders the walk from the same row.
+ * THE BRIEFING'S WRITERS, IN THE ONE ORDER (her ruling 24 Dec 2026: Claude, Codex and Antigravity only).
+ * The order is chains.json kind "2" and is never typed here; `agy_*` lanes are one seat on this ladder,
+ * and the runner walks Antigravity's own models inside it (sync-agent/backends/agy.mjs, the same list).
+ * The queue consumer may still move a twice-failed Codex seat to the back.
  *
- * `bk_codex` carries no model: Codex CLI runs whatever her ChatGPT Plus seat's default is, and
- * passing a Claude model id to it — which is what a single `requested.model` did — is a run that
- * cannot start.
+ * MODELS. Claude: the plan's own alias, never a dated id (the dated one was retired and every morning
+ * run from 5 Dec 2026 died at the start); the first attempt of the day is the strongest, see
+ * claudeModelForAttempt. Codex and Antigravity carry null here: a Claude model id handed to another
+ * seat is a run that cannot start.
  */
-export const BRIEFING_SEATS: BriefingSeat[] = [
-  // The plan's own alias, never a dated id (the dated one was retired and every morning run from 5 Dec 2026 died at the
-  // start with "issue with the selected model"). The first attempt of the day is the strongest model; see claudeModelForAttempt.
-  { backend_id: "bk_claude_code", model: CHAINS.models.claude_seat.opus, label: "Claude Code on her Max seat", cost: "plan_equivalent" },
-  { backend_id: "bk_codex", model: null, label: "Codex CLI on her ChatGPT Plus seat", cost: "plan_equivalent" },
-];
+const SEAT_OF_LANE: Record<string, BriefingSeat> = {
+  claude_seat: { backend_id: "bk_claude_code", model: CHAINS.models.claude_seat.opus, label: "Claude Code on her Max seat", cost: "plan_equivalent" },
+  codex_seat: { backend_id: "bk_codex", model: null, label: "Codex CLI on her ChatGPT Plus seat", cost: "plan_equivalent" },
+  agy: { backend_id: ANTIGRAVITY_SEAT, model: null, label: "Antigravity on her Google plan", cost: "plan_equivalent" },
+};
+
+export function briefingSeatsFrom(chains: { kinds: Record<string, { order: readonly { lane: string }[] }> }): BriefingSeat[] {
+  const seats: BriefingSeat[] = [];
+  const order = chains.kinds["2"]?.order;
+  if (!order) throw new Error("NAMED STOP [NO_BRIEFING_ORDER] chains.json has no kind \"2\" order, so no seat is named to write the briefing");
+  for (const step of order) {
+    const seat = SEAT_OF_LANE[step.lane.startsWith("agy_") ? "agy" : step.lane];
+    if (seat && !seats.includes(seat)) seats.push(seat);
+  }
+  return seats;
+}
+
+export const BRIEFING_SEATS: BriefingSeat[] = briefingSeatsFrom(CHAINS);
+
 /**
- * NO PAID RUNG, EVER, FOR THE BRIEFING (her "nothing paid" posture). When both seats refuse, the
+ * NO PAID RUNG, EVER, FOR THE BRIEFING (her "nothing paid" posture). When every seat refuses, the
  * task stops by name and the morning email says so; it never falls to a paid cloud model.
  */
 export const BRIEFING_CLOUD_FALLBACK = false;
@@ -66,9 +83,15 @@ export const BRIEFING_CLOUD_FALLBACK = false;
 export const BRIEFING_LADDER_IDS = BRIEFING_SEATS.map((s) => s.backend_id);
 
 /**
+ * THE WEEKLY'S SEATS: the two that may hold its private reader file (sync-agent/briefingSteps.mjs).
+ * Antigravity is a writer of the daily only; the weekly is not widened to it.
+ */
+export const WEEKLY_LADDER_IDS = BRIEFING_LADDER_IDS.filter((id) => id !== ANTIGRAVITY_SEAT);
+
+/**
  * The Claude seat's model for this attempt of the day (21 Dec 2026): the first attempt runs the
  * strongest plan alias, and a retry (the first one missed the floor, or Opus was refused or out of
- * room) runs the next one down on the same seat, then Codex is the seat after it. The names come
+ * room) runs the next one down on the same seat, then the next seat in the order. The names come
  * from chains.json, so no id is typed here.
  */
 export function claudeModelForAttempt(attemptsToday: number): string {
@@ -180,13 +203,13 @@ export function orderBriefingCandidates(
       eligible,
       why: !b || b.status !== "enabled"
         ? `backend ${backend} is ${b?.status ?? "missing"}`
-        : free ? "free rung, walked by the cloud router if both seats refuse" : "paid rung; the last resort",
+        : free ? "free rung, walked by the cloud router if every seat refuses" : "paid rung; the last resort",
     });
   }
-  // Her "nothing paid" rule (24 Oct 2026): below the two seats nothing is reachable for the
-  // briefing. Both seats refusing is a stop by name in the morning email, never a cloud call.
+  // Her "nothing paid" rule (24 Oct 2026): below the seats nothing is reachable for the
+  // briefing. Every seat refusing is a stop by name in the morning email, never a cloud call.
   if (!BRIEFING_CLOUD_FALLBACK) {
-    for (const c of out) if (c.kind !== "seat") { c.eligible = false; c.why = "unreachable: the briefing never falls to a cloud rung (nothing paid); if both seats refuse it stops by name"; }
+    for (const c of out) if (c.kind !== "seat") { c.eligible = false; c.why = "unreachable: the briefing never falls to a cloud rung (nothing paid); if every seat refuses it stops by name"; }
   }
   return out;
 }
