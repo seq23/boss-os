@@ -481,7 +481,7 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
 - **Rising very fast** is a quiet warning, never a pause: a week of 100 views a day or more, at least four times the
   week four weeks before, on a site whose largest sitemap lists 150 pages or more. At most once in four weeks.
 - **It changes three things, on her own sites only, and no page.** (a) It sets a falling site's own
-  `search-loop.config.json` to `off`, with fixed words (no view numbers: that file is public), the date and the way back
+  `search-loop.config.json` (or the file `pageMakers.json` names for that site) to `off`, with fixed words (no view numbers: that file is public), the date and the way back
   written beside it. The setting stops the search-loop page engine; the fallen site's other page jobs that serve
   no other site are held through On and off and let go on release or undo (24 Dec 2026). A job shared with
   sites that did not fall is left running, and the line never says "New pages are paused" while one still runs.
@@ -823,8 +823,12 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      not read back is **Pausing**; a job not read lately is **Not checked**. A job shared with other sites pauses
      them too, and the confirmation names them first. A site with no scheduled page job says why it cannot be
      paused. Client and friends' sites are not listed, and social posts are not pages (their own switches). A
-     new own site fails the test until it is listed. Pinned by `tests/boss/pagePause.test.ts` and
-     `tests/pagePauseMac.test.ts`.
+     new own site fails the test until it is listed. A search engine whose own settings file says off (or frozen,
+     or the one shared setting off) is off whatever its workflow says, and the row says who turned it off;
+     settings not read lately are never **On**. Resume also asks the search watch's undo and says so if that
+     failed; a mode set by hand is never changed. Jobs the watch holds beside the engine follow what the engine
+     answered: held only if the hold happened, let go only when the watch lets go. Pinned by
+     `tests/boss/pagePause.test.ts`, `tests/boss/switches.test.ts` and `tests/pagePauseMac.test.ts`.
 
 ## The validator matrix: every validator × repo
 

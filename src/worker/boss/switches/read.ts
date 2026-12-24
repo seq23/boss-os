@@ -16,6 +16,7 @@ import schedule from "../../../shared/boss/schedule/manifest.json" with { type: 
 import socialMap from "../../../shared/boss/socialMap/manifest.json" with { type: "json" };
 import { newestPubDate } from "../../../shared/boss/switches/feeds.mjs";
 import { POSTER_CHECKS, SAID } from "../../../shared/boss/switches/posting.mjs";
+import { GLOBAL_MODE, readSettings, settingsFiles, settingsReadKey } from "../../../shared/boss/switches/pages.mjs";
 import type { Env } from "../env";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -75,6 +76,16 @@ export function startsItself(source: string): boolean {
     return names.includes("schedule") || names.includes("repository_dispatch");
   } catch {
     return true;
+  }
+}
+
+/** `off`, `slow` or `normal`; anything else was not read. */
+function globalMode(text: string): string | null {
+  try {
+    const mode = (JSON.parse(text) as { mode?: unknown }).mode;
+    return typeof mode === "string" && ["off", "slow", "normal"].includes(mode) ? mode : null;
+  } catch {
+    return null;
   }
 }
 
@@ -174,6 +185,17 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
     }
     for (const old of oldUnlisted) if (old.key.startsWith(`unlisted:${repo}/`) && !unlisted.has(old.key)) writes.push(s.drop(old.key));
     if (writes.length) await db.batch(writes);
+  }
+  // The search engines' own settings: an engine its file turns off adds no pages, whatever its workflow says.
+  // A file that could not be fetched keeps its last read, which goes stale; one that cannot be parsed is not read.
+  for (const { repo, file } of [...settingsFiles(), GLOBAL_MODE]) {
+    if (!answered.has(repo)) continue;
+    try {
+      const text = await (await gh(`/repos/${OWNER}/${repo}/contents/${file}`, "application/vnd.github.raw+json")).text();
+      await s.put(settingsReadKey(repo, file), file === GLOBAL_MODE.file ? { mode: globalMode(text) } : { sites: readSettings(text) }).run();
+    } catch {
+      failed.push(`${repo}/${file}`);
+    }
   }
   // Files not opened yet (the cap, or a failed open): until there are none, the count of unlisted jobs is partial.
   await s.put("pending:github", { n: pending }).run();

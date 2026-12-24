@@ -18,6 +18,16 @@ export const YOURS = "Removing or merging pages is yours to decide; none were to
 const FALLS = new Set(["alarm", "raised", "standing", "still_down"]);
 /** Refusals a retry cannot change. */
 const FINAL = new Set(["not a site Boss OS may act on", "no_switch", "already switched off by hand"]);
+/**
+ * Whether this answer to ease, release or undo ends the watch's hold on a site. One definition, so the site's
+ * other page jobs are let go exactly when the watch lets go of the site.
+ */
+export function letsGo(action, r) {
+  if (action === "hold") return false;
+  if (r.done) return r.why !== "slow" && r.why !== "already slow";
+  return FINAL.has(r.why) || r.why === "not paused by Boss OS";
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const views = (n) => (n > 0 && n < 1 ? "under 1" : Math.round(n ?? 0).toLocaleString("en-US"));
@@ -109,20 +119,20 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     let r;
     try { r = await publish(site, action); } catch { r = { done: false, why: "Boss OS could not be asked" }; }
     const held = state.holds[site];
-    if (r.done) {
+    if (letsGo(action, r)) {
+      delete state.holds[site]; // given back, or a person changed it: it is theirs now
+      if (r.why === "publishing back") did.released++;
+    } else if (r.done) {
       if (action === "hold") {
         state.holds[site] = { since: held?.since ?? today };
         delete state.pending[site];
         if (r.why === "paused") did.paused++;
-      } else if (r.why === "slow" || r.why === "already slow") {
+      } else {
         state.holds[site] = { ...held, eased: held?.eased ?? today };
         did.eased++;
-      } else {
-        delete state.holds[site]; // given back, or a person changed it: it is theirs now
-        if (r.why === "publishing back") did.released++;
       }
-    } else if (FINAL.has(r.why) || r.why === "not paused by Boss OS") {
-      delete (action === "hold" ? state.pending : state.holds)[site];
+    } else if (action === "hold" && (FINAL.has(r.why) || r.why === "not paused by Boss OS")) {
+      delete state.pending[site];
     } else {
       did.failed++;
       if (action === "hold") state.pending[site] = true;

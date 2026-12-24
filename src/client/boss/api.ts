@@ -3,7 +3,7 @@ import type { PageRow } from "@shared/boss/switches/pages.mjs";
 
 /** What Off or On answers: the job's switch as read back now, who else still holds it, and what has no switch. */
 export type SwitchTapped = { flip: SwitchFlip | undefined; still_held_by: string[]; cannot: string[] };
-export type PagesTapped = { site: PageRow | undefined; still_held_by: string[] };
+export type PagesTapped = { site: PageRow | undefined; still_held_by: string[]; engine: string | null };
 
 export class ApiError extends Error {
   constructor(message: string, public hint?: string, public status?: number) {

@@ -10,9 +10,9 @@ import { holderName } from "@shared/boss/switches/flip.mjs";
 const WORD: Record<PageState, string> = { paused: "PAUSED", pausing: "PAUSING", off: "OFF", on: "ON", unchecked: "NOT CHECKED", cannot: "NO SWITCH" };
 const TONE: Record<PageState, "on" | "off" | "unknown"> = { paused: "off", pausing: "unknown", off: "off", on: "on", unchecked: "unknown", cannot: "unknown" };
 const SAYS: Record<PageState, string> = {
-  paused: "Every job that adds pages here was read back as switched off.",
+  paused: "Every job that adds pages here was read back as off.",
   pausing: "Asked, and not yet read back as off. It may still add pages.",
-  off: "The jobs that add pages here are switched off.",
+  off: "The jobs that add pages here are off.",
   on: "A job that adds pages here is switched on.",
   unchecked: "The job's state on GitHub could not be read.",
   cannot: "",
@@ -25,7 +25,7 @@ function Site({ site, reload }: { site: PageRow; reload?: () => void }) {
     setStep("busy");
     setSaid(null);
     (on ? api.pagesOn(site.domain) : api.pagesOff(site.domain))
-      .then((r: PagesTapped) => setSaid(on && r.still_held_by.length ? `Still held off by ${r.still_held_by.join(", ")}.` : null))
+      .then((r: PagesTapped) => setSaid([on && r.still_held_by.length ? `Still held off by ${r.still_held_by.join(", ")}.` : null, r.engine].filter(Boolean).join(" ") || null))
       .catch(() => setSaid("Could not change it. Nothing was switched; check the state above."))
       .finally(() => { setStep("idle"); reload?.(); });
   };
@@ -34,7 +34,8 @@ function Site({ site, reload }: { site: PageRow; reload?: () => void }) {
     <li className="onoff-item" data-testid="pagepause-site" data-site={site.domain}>
       <span className="onoff-head"><span className="onoff-name">{site.domain}</span><span className={`onoff-state onoff-${TONE[site.state]}`} data-testid="pagepause-state">{WORD[site.state]}</span></span>
       <span className="brain-card-line">{site.state === "cannot" ? site.why : SAYS[site.state]}</span>
-      {site.makers.length ? <span className="brain-card-line">{site.makers.map((m) => `${m.what}: ${m.state === "unread" ? "not checked" : m.state}`).join(" · ")}</span> : null}
+      {site.makers.length ? <span className="brain-card-line">{site.makers.map((m) => `${m.what}: ${m.own ? "off in its own settings" : m.state === "unread" ? "not checked" : m.state}`).join(" · ")}</span> : null}
+      {site.note ? <span className="brain-card-line">{site.note}</span> : null}
       {site.with.length ? <span className="brain-card-line">Shares a job with {site.with.join(", ")}.</span> : null}
       {holds.length ? <span className="brain-card-line">Also held off by {holds.join(", ")}.</span> : null}
       {said ? <span className="brain-card-line" role="status">{said}</span> : null}
@@ -48,7 +49,7 @@ function Site({ site, reload }: { site: PageRow; reload?: () => void }) {
         </span>
       ) : site.state === "cannot" ? null : (
         <span className="onoff-tabs">
-          {!site.mine && site.state !== "off" ? <button type="button" className="btn onoff-flip-btn" data-testid="pagepause-off" disabled={step === "busy"} onClick={() => setStep("confirm")}>Pause new pages</button> : null}
+          {site.pausable ? <button type="button" className="btn onoff-flip-btn" data-testid="pagepause-off" disabled={step === "busy"} onClick={() => setStep("confirm")}>Pause new pages</button> : null}
           {site.resumable ? <button type="button" className="btn onoff-flip-btn" data-testid="pagepause-on" disabled={step === "busy"} onClick={() => tap(true)}>Resume</button> : null}
         </span>
       )}

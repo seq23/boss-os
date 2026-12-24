@@ -26,7 +26,10 @@ import { viewFor, type SwitchRead } from "../../../shared/boss/switches/model.mj
 import { asked } from "../switches/stopRead";
 import { BUFFER_ACCOUNTS, switchStore } from "../switches/read";
 import { holderName, targetsOf } from "../../../shared/boss/switches/flip.mjs";
-import { makerKey, makersOf, noPauseReason, ownSites, pageHolder, pageRows, watchHolder } from "../../../shared/boss/switches/pages.mjs";
+import { engineOf, makerKey, makersOf, noPauseReason, ownSites, pageHolder, pageRows, settingsOf, settingsReadKey, watchHolder } from "../../../shared/boss/switches/pages.mjs";
+import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
+import { letsGo } from "../../../shared/boss/searchWatch/effects.mjs";
+import { setPublishing } from "./searchWatch";
 import { addWant, liftWant, loadWants, macWork, reconcileWants } from "../switches/flip";
 
 export const switchRoutes = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -119,6 +122,24 @@ async function tapped(c: any, on: boolean) {
   const others = [...new Set((await loadWants(c.env.DB)).filter((w) => reach.some((t) => t.key === w.key) && w.holder !== "owner" && w.lifted_at == null).map((w) => holderName(w.holder)))];
   return ok(c, { flip, still_held_by: others, cannot });
 }
+/**
+ * Resume also asks for the search watch's undo, which writes only where the watch's own mark is: a mode a person
+ * set is never changed. `watchGone` says whether the watch now holds nothing here; `said` is for her.
+ */
+async function giveBackEngine(env: Env, domain: string, now: number): Promise<{ watchGone: boolean; said: string | null }> {
+  if (!engineOf(domain) || !siteInfo(domain).act) return { watchGone: true, said: null };
+  const r = await setPublishing(env, { domain, action: "undo", date: new Date(now).toISOString().slice(0, 10) });
+  if (r.done) {
+    // The file just changed, or a person changed it: the last read is no longer true, so it reads as not checked.
+    const { repo, file } = settingsOf(domain)!;
+    await switchStore(env.DB, now).drop(settingsReadKey(repo, file)).run();
+  }
+  const said = r.why === "changed by hand, left as it is" ? "The search engine's setting was changed by hand, so it was left as it is."
+    : letsGo("undo", r) ? null
+    : `The search watch's pause on the search engine could not be checked or lifted (${r.why}). Anything the watch switched off stays off.`;
+  return { watchGone: letsGo("undo", r), said };
+}
+
 /** A tap on a site. The domain must be one of hers and the keys are pageMakers.json's own, never the caller's. */
 async function pagesTapped(c: any, on: boolean) {
   const domain: string = c.req.param("domain");
@@ -129,15 +150,17 @@ async function pagesTapped(c: any, on: boolean) {
   if (!on && body?.confirm !== true) throw badRequest("Pause needs the second tap.", "Read what pauses, then confirm.");
   const now = Date.now();
   const before = await loadWants(c.env.DB);
+  const engine = on ? await giveBackEngine(c.env, domain, now) : { watchGone: false, said: null };
+  const lifted = [pageHolder(domain), ...(engine.watchGone ? [watchHolder(domain)] : [])];
   for (const key of keys) {
     if (!on) await addWant(c.env, key, pageHolder(domain) as `pages:${string}`, now, before);
-    else for (const h of [pageHolder(domain), watchHolder(domain)]) await liftWant(c.env, key, h as `pages:${string}`, now);
+    else for (const h of lifted) await liftWant(c.env, key, h as `pages:${string}`, now);
   }
   await reconcileWants(c.env, now);
   const site = (await switchView(c.env, now)).pages.find((p) => p.domain === domain);
   const mine = [pageHolder(domain), watchHolder(domain)];
   const others = (await loadWants(c.env.DB)).filter((w) => keys.includes(w.key) && w.lifted_at == null && !mine.includes(w.holder));
-  return ok(c, { site, still_held_by: [...new Set(others.map((w) => holderName(w.holder)))] });
+  return ok(c, { site, still_held_by: [...new Set(others.map((w) => holderName(w.holder)))], engine: engine.said });
 }
 switchRoutes.post("/pages/:domain/off", (c) => pagesTapped(c, false));
 switchRoutes.post("/pages/:domain/on", (c) => pagesTapped(c, true));
