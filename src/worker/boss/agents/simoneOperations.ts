@@ -113,9 +113,9 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
   const work = await operatingStopped(env.DB) ? null : await superviseJobs(env, report.rows, now).catch((error: unknown) => {
     console.error(`simone: the jobs' work list was not read (${error instanceof Error ? error.message : String(error)})`);
     const unread = ["COULDN'T CHECK: whether the jobs did their work; the list could not be read."];
-    return { lines: unread, note: unread, coverage: null, replaces: [] as string[] };
+    return { lines: unread, note: unread, coverage: null, replaces: [] as string[], paused: [] as string[] };
   });
-  if (work) report.issues = [...work.lines, ...report.issues.filter((line) => !work.replaces.some((end) => line.endsWith(end)))];
+  if (work) report.issues = [...work.lines, ...report.issues.filter((line) => !work.replaces.some((end) => line.endsWith(end))), ...work.paused];
   value = JSON.stringify(report);
   const actionable = report.issues.filter((line) => line.startsWith("NOT WORKING:") || line.startsWith("COULDN'T CHECK:"));
   // The jobs' list speaks through `note`, so a line she was already told is not sent again (supervision.ts).

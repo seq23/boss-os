@@ -56,7 +56,7 @@ export interface SimoneMessage {
   simone_done?: Array<{ lease: number; text: string; work: string[] }>;
 }
 
-const DAILY_WHOLE = "Read the operating inventory and its receiving-end evidence. Inspect the misses you can address with your existing tools, act where you have authority, and record what changed. Keep any unreadable or unproven result open.";
+const DAILY_WHOLE = "Read the operating inventory and its receiving-end evidence. Inspect the misses you can address with your existing tools, act where you have authority, and record what changed. Hold each programme's result and plan, not only whether its jobs ran: open every zero or missed goal today for its real cause (the job, held items, switches), and review a plan that is new, missing its goal or a month old as the buyer, an industry veteran, a lawyer and Sequoia. Fix what is free and can be undone; money, sign-ins, legal, outside sends and your own limits wait for her. A paused job shows its reason, who and since when; one nobody chose is a fault. Keep any unreadable or unproven result open, and never end a line at \"I did not check\".";
 
 /**
  * ONE DAILY PASS (5 Dec 2026, her "Stop the leak: Simone checks once a day"). The first wake of a

@@ -37,20 +37,27 @@ it("keeps one fresh inventory, makes it available to Simone, and publishes a sam
   expect((await relay()).body.data).toEqual({ saved: false, rows: 1, coverage: expect.stringMatching(/^Work owed and done: /) });
   expect((await apiJson("/api/simone/operations/inputs", { headers })).body.data).toEqual({ day, checked: true });
   expect((await apiJson("/api/system/settings/simone_operations", { method: "PUT", body: { value: "{}" } })).status).toBe(400);
-  expect((await apiJson("/api/simone/operations")).body.data).toMatchObject(body);
+  const shown = (await apiJson("/api/simone/operations")).body.data;
+  expect(shown).toMatchObject({ ...body, issues: expect.arrayContaining(issues) });
+  // The day's faults first, then every job that is off with why (24 Dec 2026). A pause is never a warning.
+  expect(shown.issues[0]).toBe(issues[0]);
+  expect(shown.issues.length).toBeGreaterThan(1);
+  expect(shown.issues.slice(1).filter((line: string) => !line.startsWith("PAUSED: "))).toEqual([]);
   expect((await apiJson("/api/scorecard")).body.data.workerChecks).toEqual([
     { id: body.rows[0]!.id, name: body.rows[0]!.name, state: body.rows[0]!.state, evidence: body.rows[0]!.evidence },
   ]);
   expect(await row("SELECT count(*) AS n FROM boss_task_notices WHERE subject LIKE 'NOT WORKING:%'")).toEqual({ n: 1 });
   expect(await row("SELECT json_extract(body, '$.lines[0]') AS evidence FROM morning_sections WHERE section = 'operations'"))
     .toEqual({ evidence: issues[0] });
+  // The list of off jobs is on the screen, not in the note she is mailed.
+  expect((await row<{ body: string }>("SELECT body FROM morning_sections WHERE section = 'operations'"))!.body).not.toContain("PAUSED:");
   // Her email holds the whole morning on an /api link: the note links a screen (28 Nov 2026).
   expect(await row("SELECT json_extract(body, '$.link.url') AS url FROM morning_sections WHERE section = 'operations'"))
     .toEqual({ url: expect.stringMatching(/^https:\/\/[^/]+\/\?tab=updates$/) });
   await fileSimoneMessage(env, { source: "simone_daily", subject: "Operating check", body: "Read the results." });
   const call = (await claimSimone(env))!;
   await expect(simoneTool(env, { id: call.id, lease: call.lease, tool: "operations" }))
-    .resolves.toMatchObject({ ok: true, total: 1, attention: body.rows, attentionCount: 1, issues,
+    .resolves.toMatchObject({ ok: true, total: 1, attention: body.rows, attentionCount: 1, issues: shown.issues,
       counts: { state: { missing: 1 }, coverage: { listed: 1 } }, nextPage: 1 });
   await expect(simoneTool(env, { id: call.id, lease: call.lease, tool: "operations", task: 1 }))
     .resolves.toMatchObject({ ok: true, total: 1, rows: body.rows, nextPage: null });

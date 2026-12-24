@@ -50,6 +50,13 @@ describe("the daily run's reach", () => {
     }
   });
 
+  // 24 Dec 2026: the daily message itself must ask for the result and the plan, not only for the jobs.
+  it("is told to hold each programme's result and plan, and to review a plan", () => {
+    const { body } = (call as unknown as { message: { body: string } }).message;
+    expect(body).toMatch(/programme's result and plan/);
+    expect(body).toMatch(/review a plan that is new/);
+  });
+
   it("can still read every record list it read before", () => {
     for (const tool of Object.keys(SIMONE_RECORD_READS)) expect(DAILY_TOOLS.has(tool), tool).toBe(true);
   });
