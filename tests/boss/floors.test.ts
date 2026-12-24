@@ -384,9 +384,9 @@ describe("the briefing arrival time follows the morning decision", () => {
     expect(briefingArrivingBy({ decision, liveUntil: cap + 60_000 }, cap)).toBeNull();
   });
 
-  it("gives a scheduled free-lane recovery time and stops forecasting a missed window", () => {
+  it("gives a scheduled seat retry until the cutoff and stops forecasting a missed window", () => {
     const early = Date.parse("2026-11-13T13:00:00Z");
-    expect(briefingArrivingBy({ decision: { action: "free_lane", why: "" }, liveUntil: null }, early)).toBeGreaterThan(early);
+    expect(briefingArrivingBy({ decision: { action: "seat_retry", why: "" }, liveUntil: null }, early)).toBe(cap);
     expect(briefingArrivingBy({ decision: { action: "nothing_lands", why: "" }, liveUntil: null }, at)).toBeNull();
     expect(briefingArrivingBy(null, at)).toBeNull();
   });

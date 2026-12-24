@@ -19,14 +19,14 @@
  *      at least two, and no longer than the worst briefing run (Schedule row `agent`, worstMin).
  *   2. From the briefing's due minute (the migrations, through briefingDueMinute — one reader), a run
  *      not claimed → reaped on the reaper's next tick (read from the Worker and wrangler.toml, never
- *      assumed) → written on the free Google lane in that tick (at most a cron's 15 minutes) → lands
- *      before BRIEFING_CAP (your-day.mjs). No step waits on her Mac or a seat (4 Dec 2026 rebuild).
+ *      assumed) → the next plan seat claims it at its next poll (24 Dec 2026: plan seats only) → lands
+ *      before BRIEFING_CAP when that seat takes no longer than the worst run.
  *   3. (Retired 4 Dec 2026: the 07:00 "hours closed" cutoff. Nothing waits for it now.)
  *   4. BEHAVIOUR: the shipped judgement (backends/claimDeadline.ts unclaimedReason) is run over a real
  *      morning: passed over with her Mac polling, judged at the deadline with her Mac silent or every
  *      seat out, other work untouched for a day, other work's usage-reset wait never failed.
  *   5. SOURCE: reap.ts judges through unclaimedReason with no bare 24-hour constant, hands a reaped
- *      briefing to the free lane, claimDeadline.ts derives its deadline from clock.mjs, and the Worker
+ *      briefing to morning recovery, claimDeadline.ts derives its deadline from clock.mjs, and the Worker
  *      runs the reaper on a tick wrangler.toml really fires (today the five-minute one, since #653);
  *      the arithmetic is done on the tick read from src/worker/index.ts, never an assumed one.
  *   6. ONE CLOCK FOR A PARKED RUN (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): other work's day counts
@@ -41,7 +41,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAC_POLL_CLASS, MAC_POLL_EVERY_MS, MAC_REST } from "../../src/shared/boss/schedule/clock.mjs";
 import { briefingDueMinute } from "./the-agent-polls-without-overlap.mjs";
-import { BRIEFING_CAP_MINUTE, FREE_LANE_WORST_MIN } from "../../src/shared/boss/briefing/morning.mjs";
+import { BRIEFING_CAP_MINUTE } from "../../src/shared/boss/briefing/morning.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FILES = {
@@ -102,11 +102,11 @@ export function arithmeticProblems({ claimPolls, pollMs, worstMin, dueMinute, ca
   const deadlineMin = (claimPolls * pollMs) / MIN;
   const pollMin = pollMs / MIN;
   if (deadlineMin > worstMin) out.push(`The morning deadline (${deadlineMin} min) is longer than the worst briefing run (${worstMin} min): the reaper would wait longer than the work takes.`);
-  // Not claimed by due + deadline, reaped by the reaper's next tick after it, written on the free lane in that tick.
+  // Not claimed by due + deadline, reaped by the reaper's next tick after it, and the next plan seat claims it at its next poll and writes it.
   const reaped = Math.floor((dueMinute + deadlineMin) / tickMin) * tickMin + tickMin;
-  const lands = reaped + FREE_LANE_WORST_MIN;
-  if (lands > capMinute) out.push(`A briefing not claimed by ${hm(dueMinute + deadlineMin)} is reaped at ${hm(reaped)} and the free lane lands it by ${hm(lands)}, after the email's cap ${hm(capMinute)}.`);
-  void pollMin; void rest; void pollClass; void emailMinutes;
+  const lands = reaped + pollMin + worstMin;
+  if (lands > capMinute) out.push(`A briefing not claimed by ${hm(dueMinute + deadlineMin)} is reaped at ${hm(reaped)} and the next plan seat lands it by ${hm(lands)}, after the email's cap ${hm(capMinute)}.`);
+  void rest; void pollClass; void emailMinutes;
   return out;
 }
 
@@ -153,7 +153,7 @@ export function sourceProblems(files) {
   const deadline = code(files.deadline);
   if (/24\s*\*\s*60\s*\*\s*60/.test(reap)) out.push("reap.ts carries a bare 24-hour constant again; the deadline lives in claimDeadline.ts, judged by unclaimedReason.");
   if (!/unclaimedReason\(/.test(reap)) out.push("reap.ts no longer judges a never-claimed run through unclaimedReason.");
-  if (!/recoverTodaysBriefing\(/.test(reap)) out.push("reap.ts no longer hands a reaped briefing to the free lane.");
+  if (!/recoverTodaysBriefing\(/.test(reap)) out.push("reap.ts no longer hands a reaped briefing to morning recovery.");
   if (/materialiseDueDuties\(/.test(reap)) out.push("reap.ts re-queues a reaped briefing for a seat again (the old path kept beside the new one).");
   if (!/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/.test(deadline)) out.push("claimDeadline.ts no longer derives the morning deadline from the claimer's own cadence (CLAIM_POLLS * MAC_POLL_EVERY_MS).");
   if (/hours_closed/.test(deadline)) out.push("claimDeadline.ts holds a briefing to the 07:00 cutoff again.");
@@ -198,7 +198,7 @@ if (process.argv.includes("--self-test")) {
   check("the real source is clean", sourceProblems(files).length === 0);
   check("one missed poll as the deadline is caught", arithmeticProblems({ ...real, claimPolls: 1 }).length > 0);
   check("a deadline longer than the worst run (the 24-hour shape, 288 polls) is caught", arithmeticProblems({ ...real, claimPolls: 288 }).length > 0);
-  check("a briefing moved to 07:15, which the free lane cannot land by 07:45, is caught", arithmeticProblems({ ...real, dueMinute: 7 * 60 + 15 }).length > 0);
+  check("a briefing moved to 07:15, which a second seat cannot land by 07:45, is caught", arithmeticProblems({ ...real, dueMinute: 7 * 60 + 15 }).length > 0);
   check("a reaper every four hours, landing the briefing after 07:45, is caught", arithmeticProblems({ ...real, tickMin: 240 }).length > 0);
   check("a reaper on no tick is caught", arithmeticProblems({ ...real, tickMin: null }).length > 0);
   const tightCap = { ...real, capMinute: real.dueMinute + 60 };
@@ -228,8 +228,8 @@ if (process.argv.includes("--self-test")) {
   check("a claimer said to work through her Mac's rest is caught", behaviourProblems(restless).length > 0);
   check("a bare 24-hour constant back in reap.ts is caught", sourceProblems({ ...files, reap: files.reap + "\nexport const UNCLAIMED_ALLOWED_MS = 24 * 60 * 60 * 1000;\n" }).length > 0);
   check("reap.ts judging without unclaimedReason is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("unclaimedReason(", "isOld(") }).length > 0);
-  check("reap.ts no longer handing a reaped briefing to the free lane is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("recoverTodaysBriefing(", "noLane(") }).length > 0);
-  check("the old seat re-queue kept beside the free lane is caught", sourceProblems({ ...files, reap: files.reap + "\nawait materialiseDueDuties(env, now);\n" }).length > 0);
+  check("reap.ts no longer handing a reaped briefing to morning recovery is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("recoverTodaysBriefing(", "noLane(") }).length > 0);
+  check("a second re-queue kept beside morning recovery is caught", sourceProblems({ ...files, reap: files.reap + "\nawait materialiseDueDuties(env, now);\n" }).length > 0);
   check("a literal deadline in claimDeadline.ts is caught", sourceProblems({ ...files, deadline: files.deadline.replace(/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/, "MORNING_CLAIM_ALLOWED_MS = 20 * 60_000") }).length > 0);
   check("the 07:00 cutoff back in claimDeadline.ts is caught", sourceProblems({ ...files, deadline: files.deadline + "\nconst r: string = \"hours_closed\";\n" }).length > 0);
   const unwired = files.worker.replaceAll("runBossReaper(", "runBossNothing(");
@@ -257,5 +257,5 @@ if (process.argv.includes("--self-test")) {
   }
   const deadlineMin = (mod.CLAIM_POLLS * MAC_POLL_EVERY_MS) / MIN;
   const reapedAt = Math.floor((real.dueMinute + deadlineMin) / real.tickMin) * real.tickMin + real.tickMin;
-  console.log(`an-unclaimed-briefing-is-judged-while-the-morning-is-open: due ${hm(real.dueMinute)}, judged after ${mod.CLAIM_POLLS} polls (${deadlineMin} min) whatever kept it, reaped on the ${real.tickMin}-minute tick by ${hm(reapedAt)}, written on the free Google lane by ${hm(reapedAt + FREE_LANE_WORST_MIN)} before the ${hm(real.capMinute)} cap. OK.`);
+  console.log(`an-unclaimed-briefing-is-judged-while-the-morning-is-open: due ${hm(real.dueMinute)}, judged after ${mod.CLAIM_POLLS} polls (${deadlineMin} min) whatever kept it, reaped on the ${real.tickMin}-minute tick by ${hm(reapedAt)}, written by the next plan seat by ${hm(reapedAt + MAC_POLL_EVERY_MS / MIN + real.worstMin)} before the ${hm(real.capMinute)} cap. OK.`);
 }

@@ -1031,7 +1031,14 @@ backends.post("/report", async (c) => {
         return ok(c, { released: true, run_id: run.id, next_seat: OPENAI_SEAT, outcome_class: "waiting_for_reset", approval_id: null, exhausted_until: until });
       }
     }
-    const next = at === -1 ? undefined : ladder.slice(at + 1).find((id) => !tried.includes(id) && id !== run.backend_id && (!floorMiss || stronger(run.backend_id, id)));
+    // A seat already known to be spent is never the next one: the run would wait there until the morning gave up (23 Dec 2026).
+    const later = at === -1 ? [] : ladder.slice(at + 1).filter((id) => !tried.includes(id) && id !== run.backend_id && (!floorMiss || stronger(run.backend_id, id)));
+    let next: string | undefined;
+    for (const id of later) {
+      if (isPlanSpent(await getBackend(c.env.DB, id), Date.now())) continue;
+      next = id;
+      break;
+    }
     if (next) {
       const releasedAt = Date.now();
       const until = spentEvidence ? releasedAt + spentCooldownSeconds(spentEvidence.retry_after_seconds) * 1000 : null;
@@ -1097,7 +1104,10 @@ backends.post("/report", async (c) => {
             .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'usage_limit_wait',?)`)
             .bind(newId("tev"), run.task_id, at0, JSON.stringify({ run_id: run.id, backend_id: run.backend_id, exhausted_until: until, notice }))
             .run();
-          await usageWait(c.env, task, input, { resumeAt: until, why: `${run.backend_id} ran out of usage mid-run${notice ? `: ${notice}` : ""}` });
+          // Wake for the earliest seat back on the ladder, not only the one that just ran out.
+          const resets = (await Promise.all(ladder.map((id) => getBackend(c.env.DB, id))))
+            .map((seat) => seat?.exhausted_until ?? 0).filter((reset) => reset > at0);
+          await usageWait(c.env, task, input, { resumeAt: Math.min(until, ...resets), why: `${run.backend_id} ran out of usage mid-run${notice ? `: ${notice}` : ""}` });
           await logEvent(c.env.DB, { level: "info", scope: "backends", event: "usage_limit_wait", entityId: run.task_id, detail: { run_id: run.id, backend_id: run.backend_id, exhausted_until: until } });
           return ok(c, { released: true, run_id: run.id, next_seat: run.backend_id, outcome_class: "waiting_for_reset", approval_id: null, exhausted_until: until });
         }

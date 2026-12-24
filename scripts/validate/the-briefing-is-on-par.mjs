@@ -325,7 +325,7 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
   const slotsInPlist = [...agentBlock.matchAll(/<key>Hour<\/key><integer>(\d+)<\/integer><key>Minute<\/key><integer>(\d+)<\/integer>/g)].map((m) => `${m[1]}:${m[2]}`);
   if (slotsInCode.length === 0) problems.push("routes/today.ts has no MAC_CLAIM_SLOTS_CT, so a failed run cannot name its retry time.");
   else if (slotsInCode.join(",") !== slotsInPlist.join(",")) problems.push(`The retry slots the screen names (${slotsInCode.join(", ")}) are not the boss-agent's launchd slots (${slotsInPlist.join(", ")}).`);
-  if (!/readBriefingMorning\(env, now\)/.test(F.deliver)) problems.push("deliverReport.ts does not read the shared recovery decision on failure.");
+  if (!/readBriefingMorning\(env, now\b/.test(F.deliver)) problems.push("deliverReport.ts does not read the shared recovery decision on failure.");
   if (!/local_hour = 6,\s*local_minute = 0/.test(F.migration)) problems.push("Migration 0257 does not move the duty to 06:00 Central.");
   // 21 Nov 2026 (the Mac's day: morning work done by 06:30 with twice its worst runtime to spare): 04:00.
   if (!/SET local_hour = 4, local_minute = 0, [^;]*WHERE id = 'duty_exec_intel'/.test(F.macDay)) problems.push("Migration 0373 does not move the briefing duty to 04:00 Central.");

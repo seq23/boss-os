@@ -707,7 +707,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   // `footerLinks`: small links in the footer line (Questions, Stop), so a way out never weighs as much as a decision.
   const footLinks = cleanButtons(footerLinks);
   const ps = postscript ? cleanText(postscript) : null;
-  const cap = kind === "morning" ? MORNING_MAX_TEXT_CHARS : MAX_TEXT_CHARS;
+  const cap = kind === "morning" || kind === "report" ? MORNING_MAX_TEXT_CHARS : MAX_TEXT_CHARS;
 
   // `decideTitle` (an email that asks one thing, 5 Dec 2026 review sr_mxajdnemyh1e): its own heading, no count, and a
   // lone ask carries no "1." — a count and a number on a single question read as a form.
@@ -805,7 +805,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),
   );
 
-  return finish({ subject: subj, text, html, refs: [...new Set(refs.map((r) => String(r).toLowerCase()))], kind: kind === "morning" ? "morning" : "plain", ...(leadLine ? { layout: "note" } : {}) });
+  return finish({ subject: subj, text, html, refs: [...new Set(refs.map((r) => String(r).toLowerCase()))], kind: kind === "morning" || kind === "report" ? kind : "plain", ...(leadLine ? { layout: "note" } : {}) });
 }
 
 /**

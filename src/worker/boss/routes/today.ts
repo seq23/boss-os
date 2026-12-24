@@ -1,5 +1,5 @@
 import { readBriefingMorning } from "../duties/briefingMorning";
-import { BRIEFING_CAP_MINUTE, FREE_LANE_WORST_MIN, morningMinute, morningRecovery } from "@shared/boss/briefing/morning.mjs";
+import { BRIEFING_CAP_MINUTE, morningMinute, morningRecovery } from "@shared/boss/briefing/morning.mjs";
 import { editionStamp } from "../duties/briefingSpec";
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
@@ -395,9 +395,7 @@ export function briefingArrivingBy(morning: Pick<BriefingMorning, "decision" | "
   if (!morning || morning.decision.action === "nothing_lands" || minute >= BRIEFING_CAP_MINUTE) return null;
   const cap = Math.floor(now / 60_000) * 60_000 + (BRIEFING_CAP_MINUTE - minute) * 60_000;
   if (morning.liveUntil) return Math.min(cap, morning.liveUntil);
-  return morning.decision.action === "free_lane"
-    ? Math.min(cap, now + (FREE_LANE_WORST_MIN + 5) * 60_000)
-    : morning.decision.action === "seat_retry" ? cap : null;
+  return morning.decision.action === "seat_retry" ? cap : null;
 }
 
 export function reportStaleness(

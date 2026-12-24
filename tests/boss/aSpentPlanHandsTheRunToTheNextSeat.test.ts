@@ -240,6 +240,27 @@ describe("the LAST seat runs out mid-run on a duty: it waits for the reset, neve
     },
   });
 
+  it("23 Dec 2026: an unusable answer never re-parks the run on a seat already known to be spent", async () => {
+    const { taskId } = await fire("duty_link_prospects");
+    const runId = (await claim("bk_codex")).data.run.run_id as string;
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_claude_code'`).bind(Date.now() + 3_600_000).run();
+    const answer = (await (await api("/api/backends/report", { method: "POST", body: unusable(runId, taskId) })).json() as any).data;
+    expect(answer.next_seat).not.toBe("bk_claude_code");
+    expect((await row<any>(`SELECT backend_id FROM backend_runs WHERE id = ?`, runId)).backend_id).toBe("bk_codex");
+  });
+
+  it("the last seat out mid-run wakes for the earliest seat back on the ladder", async () => {
+    const { taskId } = await fire("duty_link_prospects");
+    const runId = (await claim("bk_codex")).data.run.run_id as string;
+    await api("/api/backends/report", { method: "POST", body: unusable(runId, taskId) });
+    expect((await claim("bk_claude_code")).data.run?.run_id).toBe(runId);
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(Date.now() + 3_600_000).run();
+    const before = Date.now();
+    await api("/api/backends/report", { method: "POST", body: weeklyLimit(runId, taskId) });
+    const stop = JSON.parse((await row<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'named_stop' ORDER BY ts DESC LIMIT 1`, taskId)).detail);
+    expect(stop.resume_at).toBeLessThanOrEqual(before + 3_600_000);
+  });
+
   it("Backlink prospecting: Codex unusable → Claude's weekly limit → the task is queued for the reset, one Updates row, no email; at the reset it runs again", async () => {
     const { taskId } = await fire("duty_link_prospects");
     const runId = (await claim("bk_codex")).data.run.run_id as string;

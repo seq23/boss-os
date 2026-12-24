@@ -720,7 +720,7 @@ export async function deliverExecutiveReport(
   // Delivery records the failure. The scheduled recovery owns dispatch, so a long Google
   // search never runs on the seat's HTTP request or before this result is committed.
   const recovery = honest === "failed" && !args.failureReason && forDay === dayIdInZone(now)
-    ? (await readBriefingMorning(env, now)).decision.why : null;
+    ? (await readBriefingMorning(env, now, args.taskId ?? undefined)).decision.why : null;
   const summary = honest === "failed"
     ? ["The research run did not produce a usable report.", args.failureReason ?? asText(args.report?.summary), recovery].filter(Boolean).join(" ")
     : asText(args.report?.summary);

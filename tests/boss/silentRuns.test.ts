@@ -256,12 +256,18 @@ describe("the reaper", () => {
 });
 
 describe("reaped runs go through morning recovery", () => {
+  const briefingTasks = () => all(`SELECT id FROM tasks WHERE input LIKE '%"delivers":"executive_reports"%'`);
+  const clear = () => env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
+  const freeStarts = () => all(`SELECT id FROM task_events WHERE event = 'briefing_free_lane'`);
+
   it.each([
-    { label: "one briefing", now: at(5, 10), briefing: true, count: 1, freeStarts: 1 },
-    { label: "two briefings share one free write", now: at(5, 10), briefing: true, count: 2, freeStarts: 1 },
-    { label: "the email cutoff has passed", now: at(7, 46), briefing: true, count: 1, freeStarts: 0 },
-    { label: "ordinary work stays out of briefing recovery", now: at(5, 10), briefing: false, count: 1, freeStarts: 0 },
-  ])("$label", async ({ now, briefing, count, freeStarts }) => {
+    { label: "one briefing", now: at(5, 10), briefing: true, count: 1, retries: 1 },
+    { label: "two briefings share one seat retry", now: at(5, 10), briefing: true, count: 2, retries: 1 },
+    { label: "the writing window has closed", now: at(11, 31), briefing: true, count: 1, retries: 0 },
+    { label: "ordinary work stays out of briefing recovery", now: at(5, 10), briefing: false, count: 1, retries: 0 },
+  ])("$label", async ({ now, briefing, count, retries }) => {
+    await clear();
+    await seenMac(now - 60_000);
     const restore = stubFetch(() => new Response("down", { status: 503 }));
     try {
       for (let i = 0; i < count; i++) {
@@ -272,23 +278,24 @@ describe("reaped runs go through morning recovery", () => {
       const result = await reapRuns(env as never, now);
       expect(result.reaped).toHaveLength(count);
       expect((await reapRuns(env as never, now)).reaped).toHaveLength(0);
-      expect(await all(`SELECT id FROM task_events WHERE event = 'briefing_free_lane' AND json_extract(detail, '$.phase') = 'started'`)).toHaveLength(freeStarts);
-      expect(await all(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
-    } finally { restore(); }
+      expect(await briefingTasks()).toHaveLength(briefing ? count + retries : 0);
+      expect(await freeStarts()).toHaveLength(0);
+    } finally { restore(); await seenMac(null); }
   });
 
   /*
    * THE TICK'S ENTRY CARRIES THE MORNING'S FLOOR (11 Dec 2026). The five-minute tick calls reapSilentRuns; after the
-   * reaper it runs the day's briefing guarantee, so a morning with no report and nothing to reap still gets its free
-   * write, and a reaper that throws neither stops the guarantee nor is hidden by it.
+   * reaper it runs the day's briefing guarantee, so a morning with no report and nothing to reap still asks a plan
+   * seat again, and a reaper that throws neither stops the guarantee nor is hidden by it.
    */
   it("the tick's reaper entry runs the briefing guarantee, even when the reaper throws", async () => {
+    await clear();
+    await seenMac(at(5, 8));
     const restore = stubFetch(() => new Response("down", { status: 503 }));
     try {
-      // The day's seat attempt failed and nothing is left to reap: only the guarantee can still write the briefing.
+      // The day's seat attempt failed and nothing is left to reap: only the guarantee can still ask a seat.
       const failed = await insertTask({ status: "failed", input: JSON.stringify({ delivers: "executive_reports" }) });
       await env.DB.prepare(`UPDATE tasks SET created_at = ? WHERE id = ?`).bind(at(4), failed).run();
-      const freeStarts = () => all(`SELECT id FROM task_events WHERE event = 'briefing_free_lane' AND json_extract(detail, '$.phase') = 'started'`);
       const db = env.DB;
       const broken = { ...env, DB: {
         prepare: (sql: string) => { if (/b.exhausted_until AS seat_exhausted_until/.test(sql)) throw new Error("reaper read failed"); return db.prepare(sql); },
@@ -296,8 +303,8 @@ describe("reaped runs go through morning recovery", () => {
         exec: (sql: string) => db.exec(sql),
       } };
       await expect(reapSilentRuns(broken as never, at(5, 10))).rejects.toThrow("reaper read failed");
-      expect(await freeStarts()).toHaveLength(1);
-    } finally { restore(); }
+      expect(await briefingTasks()).toHaveLength(2);
+    } finally { restore(); await seenMac(null); }
   });
 });
 
@@ -354,7 +361,7 @@ describe("the morning's deadline is the claimer's own cadence", () => {
 });
 
 describe("the reaper on the five-minute tick and the morning's briefing", () => {
-  it("a briefing parked 25 minutes with her Mac polling is failed, says so with the facts, and goes to the free lane", async () => {
+  it("a briefing parked 25 minutes with her Mac polling is failed, says so with the facts, and a plan seat is asked again", async () => {
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
     await seenMac(at(4, 25));
     const seen: string[] = [];
@@ -370,13 +377,10 @@ describe("the reaper on the five-minute tick and the morning's briefing", () => 
       expect(run.error).toMatch(/polling but not taking this work/);
       const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
       expect(JSON.parse(ev.detail)).toMatchObject({ reason: "passed_over", waited_minutes: 25, claim_chances: 5, mac_last_seen_at: at(4, 25) });
-      // The free lane took it: its start is on the task, and with Google down it ends by name, never "running".
-      expect(await all<any>(`SELECT id FROM task_events WHERE task_id = ? AND event = 'briefing_free_lane'`, task)).not.toHaveLength(0);
-      const t = await row<any>(`SELECT status, error FROM tasks WHERE id = ?`, task);
-      expect(t.status).toBe("failed");
-      expect(t.error).toMatch(/NAMED STOP \[(BRIEFING_FREE_LANE_DOWN|FREE_SEARCH_CAP)\]/);
-      // An outage on the free lane leaves recovery on that lane even if her Mac is polling.
-      expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
+      // A second attempt is asked of a plan seat, and no free model is called (owner, 24 Dec 2026).
+      expect(await all<any>(`SELECT id FROM tasks WHERE input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(2);
+      expect(await all<any>(`SELECT id FROM task_events WHERE event = 'briefing_free_lane' AND task_id = ?`, task)).toHaveLength(0);
+      expect(seen.filter((host) => /googleapis|openrouter|brave/.test(host))).toEqual([]);
     } finally { restore(); await seenMac(null); }
   });
 

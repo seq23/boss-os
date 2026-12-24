@@ -979,22 +979,24 @@ describe("a failed briefing run is recorded with the shared morning decision", (
     await seedTask({ delivers: "executive_reports", backend_id: "bk_claude_code" });
   });
 
-  it("before the last free-lane start: failed row, the decision's reason in the summary, no seat re-queued by delivery", async () => {
+  it("while the writing window is open: failed row, the decision's reason in the summary, no seat re-queued by delivery", async () => {
     const at = Date.parse("2026-09-19T11:31:00Z"); // 06:31 Central
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     expect(stored.status).toBe("failed");
     expect(stored.summary).toMatch(/did not produce a usable report/);
     expect(stored.summary.length).toBeGreaterThan("The research run did not produce a usable report.".length);
+    // The run being delivered has failed: its own task row must not read as a briefing still being written.
+    expect(stored.summary).not.toMatch(/being written/);
     expect(await others()).toHaveLength(0);
   });
 
-  it("after the last free-lane start: the summary names the email cutoff and nothing is queued", async () => {
+  it("after the writing window: the summary names the time no seat wrote it by, and nothing is queued", async () => {
     const at = Date.parse("2026-09-19T18:05:00Z"); // 13:05 Central
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     expect(stored.status).toBe("failed");
-    expect(stored.summary).toMatch(/07:45/);
+    expect(stored.summary).toMatch(/No plan seat wrote today.s briefing by 11:30 Central/);
     expect(stored.summary).not.toMatch(/noon/);
     expect(await others()).toHaveLength(0);
   });
