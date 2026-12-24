@@ -52,7 +52,7 @@ const ids = (s) => s.trim().split(/\s+/);
 
 export const JOBS = Object.freeze({
   marketing: ids(`
-    302-studios-wrangler-jsonc approvalprep-brand-social-posts approvalprep-email-nurture
+    302-studios-wrangler-jsonc approvalprep-brand-social-posts
     approvalprep-linkedin-posts approvalprep-pinterest-refill approvalprep-threads-posts
     creator-studios-wrangler-jsonc dream-wedding-builder-brand-social-posts dream-wedding-builder-pinterest-drip
     how-we-know-loop-fri-publish how-we-know-loop-reach how-we-know-loop-repackage how-we-know-loop-shorts-cloud
@@ -61,8 +61,10 @@ export const JOBS = Object.freeze({
     sheila-creator-dashboard-wrangler-jsonc sprylabs-hpc-site-aplayermode-linkedin
     sprylabs-hpc-site-aplayermode-pin-drip t2r-groups
   `),
+  // approvalprep-email-nurture: people asked for this series with the free sample, and it kept running through
+  // Noelle's stop of 2 Dec 2026, so only "stop everything" stops it.
   stays: ids(`
-    dailystory-lifecycle-emails lp8-drip pnp-corporate-outreach pnp-fb-groups pnp-marketplace prospects
+    approvalprep-email-nurture dailystory-lifecycle-emails lp8-drip pnp-corporate-outreach pnp-fb-groups pnp-marketplace prospects
     yt-comparison-youtube
   `),
   search: ids(`
