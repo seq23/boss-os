@@ -841,6 +841,17 @@
       "code": [{ "repo": "boss-os", "paths": [".github/workflows/job-your-day.yml", "scripts/ops/your-day.mjs", "scripts/ops/notify.mjs", "src/shared/boss/mail/morning.mjs", "src/shared/boss/mail/plain.mjs"] }]
     },
     {
+      "id": "camille-daily-briefing", "business": "personal",
+      "what": "Your Executive Intelligence Report, whole, once a day when it is ready. On a morning when nothing could write it, one short line saying so and why",
+      "name": "Daily briefing",
+      "sender": "Camille", "owner": "Camille",
+      "from": "Camille <camille@sequoiataylor.com>", "to": "You",
+      "when": "Once each morning, not before 6:00 AM Central: tries at 6:40 AM, 7:10 AM, 7:30 AM, 7:50 AM, 9:30 AM and 12:30 PM Central",
+      "runs": "github", "trigger": "GitHub Actions job-your-day.yml, dispatched by the Boss OS Worker",
+      "pause": "A paused briefing duty writes no report, so nothing is sent; disabling job-your-day.yml stops this and the morning email",
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/daily-briefing-mail.mjs", "scripts/ops/your-day.mjs", ".github/workflows/job-your-day.yml"] }]
+    },
+    {
       "id": "spirit-in-morning", "business": "personal",
       "what": "Spirit: the week, moon and sky, the morning sequence, a new gratitude sentence, the week's practice",
       "name": "Spirit",

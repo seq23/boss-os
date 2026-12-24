@@ -1,11 +1,16 @@
-import { wallClock } from "../schedule/clock.mjs";
+import { MAC_POLL_CLASS, MAC_REST, macLooksAt, wallClock } from "../schedule/clock.mjs";
 
 export const BRIEFING_CAP = Object.freeze({ hour: 7, minute: 45 });
 export const BRIEFING_CAP_MINUTE = BRIEFING_CAP.hour * 60 + BRIEFING_CAP.minute;
-export const FREE_LANE_WORST_MIN = 15;
-export const FREE_LANE_LAST_START = BRIEFING_CAP_MINUTE - FREE_LANE_WORST_MIN;
-export const MAX_SEAT_ATTEMPTS = 3;
-export const MAX_FREE_ATTEMPTS = 2;
+/**
+ * The briefing is written by plan seats only, never a free model (owner, 24 Dec 2026). A seat that is out is
+ * skipped; with every seat out Boss OS keeps trying until this minute, then stops and says why. 11:30 leaves
+ * two seats' worth of run time (25 minutes each) before the 12:30 send, the last of the morning.
+ */
+export const BRIEFING_WRITE_UNTIL_MINUTE = 11 * 60 + 30;
+/** After two attempts that produced nothing, the next one waits this long. */
+export const SEAT_RETRY_GAP_MIN = 45;
+export const MAX_SEAT_ATTEMPTS = 12;
 
 export function morningMinute(now) {
   const { h, min } = wallClock(now);
@@ -19,30 +24,41 @@ export function morningTime(minute) {
 /** The morning's decision from observed state, with times in Central minutes from midnight. */
 export function morningRecovery({
   reportStatus = null, taskStatus = null, liveRunUntil = null, attemptsToday = 0,
-  freeAttemptsToday = 0, macClaiming = false, seatWorstMin = Infinity,
-  nowMinute, dueMinute, recoveryMinute = dueMinute, freeStop = null, suspended = false,
+  lastAttemptMinute = null, seatReady = false, macClaiming = false,
+  nowMinute, dueMinute, recoveryMinute = dueMinute, suspended = false,
 }) {
-  if (reportStatus === "complete" || (reportStatus === "partial" && freeStop)) {
+  const until = morningTime(BRIEFING_WRITE_UNTIL_MINUTE);
+  if (reportStatus === "complete" || (reportStatus === "partial" && nowMinute >= BRIEFING_CAP_MINUTE)) {
     return { action: "none", why: "Today's briefing is available." };
   }
   if (suspended) return { action: "nothing_lands", why: "The briefing duty is suspended." };
-  if (liveRunUntil !== null && nowMinute < liveRunUntil && nowMinute < BRIEFING_CAP_MINUTE) {
+  if (liveRunUntil !== null && nowMinute < liveRunUntil) {
     return { action: "none", why: "Today's briefing is being written." };
-  }
-  if (nowMinute > FREE_LANE_LAST_START || freeAttemptsToday >= MAX_FREE_ATTEMPTS || freeStop) {
-    return {
-      action: "nothing_lands",
-      why: freeStop || (nowMinute > FREE_LANE_LAST_START
-        ? `The briefing missed the last start for the ${morningTime(BRIEFING_CAP_MINUTE)} email cutoff.`
-        : "The free search lane used both recovery attempts without delivering a usable briefing."),
-    };
   }
   if (nowMinute < dueMinute || (taskStatus === null && nowMinute < recoveryMinute)) {
     return { action: "none", why: "The scheduled briefing still has time to start." };
   }
-  if (["failed", "cancelled", "done"].includes(taskStatus) && macClaiming &&
-      attemptsToday < MAX_SEAT_ATTEMPTS && nowMinute + seatWorstMin < FREE_LANE_LAST_START) {
-    return { action: "seat_retry", why: "Your Mac has time for another briefing attempt before the free search lane needs to start." };
+  if (nowMinute >= BRIEFING_WRITE_UNTIL_MINUTE) {
+    return { action: "nothing_lands", why: `No plan seat wrote today's briefing by ${until}.` };
   }
-  return { action: "free_lane", why: "The free search lane is next for today's briefing." };
+  // A queued task is already waiting for its seat; a second one would write the briefing twice.
+  if (taskStatus === "queued" || taskStatus === "running") {
+    return { action: "none", why: "Today's briefing is queued and waiting for a plan seat." };
+  }
+  if (attemptsToday >= MAX_SEAT_ATTEMPTS) {
+    return { action: "nothing_lands", why: `No plan seat produced a briefing in ${attemptsToday} attempts.` };
+  }
+  if (!seatReady) {
+    return { action: "none", why: `Every plan seat is out of room, so nothing can write it yet. Boss OS keeps trying until ${until}.` };
+  }
+  if (taskStatus !== null && !macClaiming) {
+    const why = macLooksAt(MAC_POLL_CLASS, nowMinute)
+      ? `Your Mac has not checked in, so no plan seat can write it yet. Boss OS keeps trying until ${until}.`
+      : `Your Mac takes no work from ${morningTime(MAC_REST[0])} to ${morningTime(MAC_REST[1])}. Boss OS asks a plan seat again after that, until ${until}.`;
+    return { action: "none", why };
+  }
+  if (attemptsToday >= 2 && lastAttemptMinute !== null && nowMinute - lastAttemptMinute < SEAT_RETRY_GAP_MIN) {
+    return { action: "none", why: `The last ${attemptsToday} writing attempts did not produce a briefing. Boss OS keeps trying until ${until}.` };
+  }
+  return { action: "seat_retry", why: "A plan seat has room, so Boss OS is asking it to write today's briefing." };
 }

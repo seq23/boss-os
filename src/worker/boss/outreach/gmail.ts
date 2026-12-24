@@ -16,11 +16,12 @@ import { gmailPayloadText, type GmailPart } from "../../../shared/boss/mail/gmai
  */
 import { stageSentMail } from "../mail/history";
 import { throughOwnerDoor } from "../mail/ownerDoor";
+import { gapRefusal, replyGap } from "./replyGap";
 import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { decodeHeader } from "../../../shared/mail/parseMail.mjs";
 import type { Env } from "../env";
 import { serviceAccountFrom, type ServiceAccount } from "../wealth/gmailDraft";
-import { OUTREACH_MAILBOX, assertOutreachMailboxAllowed, assertSenderAllowed, type Business } from "./catalog";
+import { OUTREACH_MAILBOX, assertOutreachMailboxAllowed, assertSenderAllowed, testRecipients, type Business } from "./catalog";
 import { base64url } from "./compose";
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -108,6 +109,9 @@ export class GmailSession {
   async send(business: Business, raw: string, threadId?: string | null): Promise<{ id: string; threadId: string }> {
     assertSenderAllowed(business);
     if (!raw.includes(`<${business.sender}>`)) throw new Error(`Refused: the message is not From ${business.sender}.`);
+    // The one send door: while replies from a gap are unread, only the test recipient may be written to (replyGap.ts).
+    const gap = await replyGap(this.env.DB);
+    if (gap && !testRecipients().includes(raw.match(/^To: (.+)/m)?.[1]?.trim() ?? "")) throw new Error(gapRefusal(gap));
     const token = await this.token(SCOPE_COMPOSE);
     const bodyText = (await readableText(raw, { full: true })).text;
     // The one door (mail/ownerDoor.ts). Outreach is for outsiders; a copy addressed to HER (a test send) is

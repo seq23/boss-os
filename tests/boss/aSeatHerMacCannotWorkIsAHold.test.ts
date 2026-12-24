@@ -204,7 +204,7 @@ describe("device seat reports write holds, trigger claimable_from, and never wea
     expect((await getBackend(env.DB, "bk_claude_code"))!.exhausted_until).toBeNull();
   });
 
-  it("the guard walks past a device-held seat at dispatch, and a briefing on a device-held seat goes to the free lane with the right sentence", async () => {
+  it("the guard walks past a device-held seat at dispatch, and a briefing on a device-held seat is failed with the right sentence and asked of a plan seat again", async () => {
     const now = Date.UTC(2026, 11, 2, 10, 0); // 04:00 Central
     await env.DB.prepare(
       `UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = 'Claude Code not signed in', exhausted_by = 'device' WHERE id = 'bk_claude_code'`,
@@ -219,7 +219,10 @@ describe("device seat reports write holds, trigger claimable_from, and never wea
     expect(verdict.sentence).toContain("Claude Code not signed in");
     expect(holdWords(claude, now)).toContain("her Mac cannot work this seat right now");
 
-    // Briefing parked on the device-held seat is judged at the morning deadline (`seat_out`) and handed to the free lane.
+    // Briefing parked on the device-held seat is judged at the morning deadline (`seat_out`) and handed to morning recovery.
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('dev_fixture_mac', 'private', 'Fixture Mac', ?)`,
+    ).bind(now + 24 * 60_000).run();
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
     const task = await insertTask({ status: "running", title: "Executive Intelligence Report", input: JSON.stringify({ delivers: "executive_reports" }) });
     const runId = uid("brn");
@@ -237,7 +240,8 @@ describe("device seat reports write holds, trigger claimable_from, and never wea
       expect(failed.error).toContain("bk_claude_code cannot be worked by her Mac right now");
       expect(failed.error).toContain("Claude Code not signed in");
       expect(failed.error).toContain("morning recovery");
-      expect(await all<any>(`SELECT id FROM task_events WHERE task_id = ? AND event = 'briefing_free_lane'`, task)).not.toHaveLength(0);
+      expect(await all<any>(`SELECT id FROM task_events WHERE task_id = ? AND event = 'briefing_free_lane'`, task)).toHaveLength(0);
+      expect(await all<any>(`SELECT id FROM tasks WHERE input LIKE '%executive_reports%'`)).toHaveLength(2);
     } finally {
       restore();
     }

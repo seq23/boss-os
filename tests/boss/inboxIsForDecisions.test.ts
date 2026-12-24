@@ -337,7 +337,8 @@ describe("a missing briefing names its reason, and the reasons differ", () => {
     expect(text).toContain("rate limited");
     const afternoon = reportStaleness({ ...base, task_status: "failed", task_error: "rate limited" }, null, "2026-11-04", Date.parse("2026-11-04T18:00:00Z"));
     expect(afternoon).not.toContain("A retry is queued");
-    expect(afternoon).toContain("email cutoff");
+    expect(afternoon).toContain("No plan seat wrote today's briefing by 11:30 Central."); // the card says why nothing landed
+    expect(afternoon).not.toContain("keeps trying");
   });
 
   it("says a suspended duty is suspended, so silence is never mistaken for a fault", () => {

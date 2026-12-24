@@ -35,6 +35,8 @@ import { prepEmail } from "../scripts/ops/meeting-prep.mjs";
 import { urgentEmail } from "../scripts/ops/risk-watch.mjs";
 // @ts-expect-error — plain ESM with no declaration file
 import { spryLaid } from "../scripts/ops/spry-weekly.mjs";
+import { composeDailyBrief, composeNoBrief, composeHeldBrief, noBriefWhy } from "../scripts/ops/daily-briefing-mail.mjs";
+import { inventedBriefing } from "./fixtures/dailyBrief.mjs";
 import { outcomesMail } from "../scripts/ops/lp-outcomes.mjs";
 // @ts-expect-error — plain ESM with no declaration file
 import { peopleOwner } from "../scripts/ops/people-worth-a-call.mjs";
@@ -120,6 +122,10 @@ function cases(): Case[] {
   add("scripts/ops/errand-reminders.mjs", "Camille", "Hicks update to approve (A, v2)", mail("Camille", hicksMail(hq, 2)));
   const spry = composeSpryWeekly({}, { now: NOW });
   add("scripts/ops/spry-weekly.mjs", "Camille", "Spry Labs weekly (Note)", mail("Camille", { subject: "", prelaid: spryLaid(spry) }));
+  const briefDay = "2026-12-24";
+  add("scripts/ops/daily-briefing-mail.mjs", "Camille", "daily briefing, the whole report", mail("Camille", composeDailyBrief(inventedBriefing(briefDay), briefDay, { to: TO }).msg));
+  add("scripts/ops/daily-briefing-mail.mjs", "Camille", "daily briefing, none written", mail("Camille", composeNoBrief(noBriefWhy(null, "quota"), briefDay, 470, { to: TO })));
+  add("scripts/ops/daily-briefing-mail.mjs", "Camille", "daily briefing, held by the mail check", mail("Camille", composeHeldBrief(briefDay, { to: TO })));
 
   // Monique: the weekly hunt, the comment watch, LP outcomes, people worth a conversation.
   const hunt = buildHuntEmail({ side: "buy", hunts: [], now: NOW });
@@ -200,7 +206,10 @@ function tapProblems(html: string): string[] {
   doc.body.innerHTML = html;
   const out: string[] = [];
   for (const a of [...doc.querySelectorAll("a")]) {
-    const parent = a.parentElement!;
+    // "Alone" is judged by the block the link sits in: a footnote number in <sup>, or a bold link, is still
+    // inside its sentence.
+    let parent = a.parentElement!;
+    while (/^(SUP|SUB|B|STRONG|I|EM|SPAN)$/.test(parent.tagName) && parent.parentElement) parent = parent.parentElement;
     let rest = parent.textContent ?? "";
     for (const x of [...parent.querySelectorAll("a")]) rest = rest.replace(x.textContent ?? "", "");
     if (rest.replace(/[\s·|—–-]/g, "")) continue;
@@ -283,6 +292,8 @@ describe("tap targets and links (23 Nov 2026 live read)", () => {
   it("the checks catch a bare standalone link and a link to nowhere (negative proof)", () => {
     expect(tapProblems('<p><a href="https://example.com/x">Drop for good</a></p>')).toEqual(['"Drop for good" is about 20 px tall']);
     expect(tapProblems('<p>Read it <a href="https://example.com/x">here</a> today.</p>'), "a link in a sentence stays a link").toEqual([]);
+    expect(tapProblems('<p>Rates rose this week.<sup><a href="https://example.com/x">1</a></sup></p>'), "a footnote number is part of its sentence").toEqual([]);
+    expect(tapProblems('<p><b><a href="https://example.com/x">Drop for good</a></b></p>'), "a wrapper does not hide a link that stands alone").toEqual(['"Drop for good" is about 20 px tall']);
     const squeezed = '<table><tr><td>Acme</td><td><a href="https://example.com/x" style="display:inline-block;padding:11px 14px;font-size:14px;white-space:nowrap">Open</a></td></tr></table>';
     expect(tapProblems(squeezed), "a button in a narrow last column").toEqual(['"Open" sits in a narrow table column']);
     expect(tapProblems('<p><a href="https://example.com/x" style="display:inline-block;max-width:100%;padding:11px 14px;font-size:14px">Drop for good</a></p>')).toEqual(['"Drop for good" can wrap inside its button']);

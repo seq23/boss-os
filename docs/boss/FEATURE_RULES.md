@@ -49,6 +49,14 @@ switch (the business map, the sender pause or the Scorecard: `screenHold`, `outr
 while the kill switch reads off; with every business held it says nothing sends. Pinned by
 `tests/boss/outreachHeld.test.ts`.
 
+**Nothing is sent while replies are unread** (24 Dec 2026). No reply could be read from 8 Dec, when the
+outreach mailbox was removed, so an opt-out sent by reply may be unprocessed. While
+`replies_unread_since` is set (migration 0436), only the test recipient can be written to, whatever
+mailbox is connected (`outreach/replyGap.ts`, enforced in the tick and at the one send door). The hold
+ends only through `POST /api/boss/outreach/replies-read-back`, which needs a note saying where those
+replies were read and a connected mailbox with no reply unread. With no mailbox the screen and the
+tick say "No mailbox connected", not an error. Pinned by `tests/boss/outreachReplyGap.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac
@@ -145,7 +153,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    full sky, body and practice in Boss OS →" — rebuilt 18 Nov 2026). Above Decide: the morning gate
    (1–3 things in bed, then reply "gate done") with a real gratitude line, and on a second missed gate
    day the never-miss-twice call-out (`neverMissTwice`) → Camille's briefing (three one-line headlines and "Read the full briefing →" to its screen — the whole briefing is never
-   in the email; it waits for the report, 07:45 Central at the latest) → Done for you (≤3, nothing after them)
+   in Simone's email; it arrives as Camille's own email, rule 11. Simone's waits for the report, 07:45 Central at the latest) → Done for you (≤3, nothing after them)
    → Your open loops (her own overdue rows, five at most) → Decided for you (the count since the last
    email and the newest five; on an empty day one line, "Nothing decided for you yesterday", her ask of
    28 Nov 2026 and the one exception to the rule below) → 📈 Growth, from Noelle (her report, and on
@@ -253,6 +261,14 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    her private addresses: four settings, one reader (`src/shared/boss/settings/ownerAddresses.mjs`), a missing one is a NAMED STOP. The weekly count
    is `scripts/ops/owner-mail-count.mjs`. Pinned by `tests/ownerDoor.test.ts`, which fails on any file
    that holds a mail transport and does not send through the door.
+11. **The whole report is emailed once a day** (owner, 24 Dec 2026: the brief "should come daily -----where is it?"). Camille's own
+   email carries the whole Executive Intelligence Report: every section in the report's order with its reasoning, the dashboard,
+   numbered source links and the edition stamp (`scripts/ops/daily-briefing-mail.mjs`, on the same job as Simone's email). It goes
+   only to her, from 06:00 Central, once per day (a day marker and an idempotency key), so a report that improves later is not sent
+   again. Over the byte budget the source list is cut first, then the longest sections end with a line that links to the screen; no
+   section is dropped silently. A morning with no report sends one short line saying why, by 09:30 Central at the latest, and the
+   report follows if it is written by the 12:30 Central check. A report that could not be read is never called "no briefing".
+   Simone's email keeps its three headlines and link. Pinned by `tests/dailyBriefingMail.test.ts`.
 
 **A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
 
@@ -968,9 +984,14 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
 
 1. The daily is written in steps. Step 1 researches the world without her private reader file. Step 2 writes "What this means for you" and "Since the last issue" with the reader file, on Claude then Codex only, never a free model and never the web-research step. The reader file is built at claim time in memory, is never stored, and fails closed: if her brains cannot be read, those two sections are not written and the issue says so in its header.
 2. A separate grader answers 12 questions about the draft. The best draft is repaired, at most 3 times, until 06:40 Central; what is still wrong ships in the header as "Could not verify:". A grade that never came back is "not graded", never a pass.
-3. An issue with no headlines is "Incomplete today" and is never shown as the briefing. A free-model issue is labelled thin.
+3. An issue with no headlines is "Incomplete today" and is never shown as the briefing.
 4. A dashboard change is recomputed from the quote's own prior close; a live quote is labelled live, not a close; a change that does not reconcile is left blank with its reason.
 5. Brokerage is paused: the briefing prepares, checks or waits, and never gives trade advice, fees or projections.
+6. Plan seats only (her words 24 Dec 2026: "if codex is exhausted it can use claude or antigravity -------a free model might not work
+   as well so its fine to skip it"). Claude on her plan writes it, then Codex; a spent or refused seat is skipped the same morning
+   and the writing is asked again until 11:30 Central, at least 45 minutes apart after two tries. No free model and no paid API
+   writes it. Her Mac takes no work from 07:00 to 10:00 Central, so no seat is asked then. With every seat out, one short email says so
+   (Emails to her 11). Antigravity as a third writer is not built yet.
 
 ## The weekly briefing: Monday's issue on private-company secondaries
 

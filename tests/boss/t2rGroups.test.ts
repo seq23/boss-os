@@ -101,6 +101,8 @@ beforeEach(async () => {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
   await env.DB.prepare(`UPDATE t2r_group_tiers SET enabled = CASE WHEN tier = 3 THEN 0 ELSE 1 END`).run();
+  // The hold for replies unread since 8 Dec (migration 0436) is proven in outreachReplyGap.test.ts.
+  await env.DB.prepare(`DELETE FROM outreach_settings WHERE key = 'replies_unread_since'`).run();
   await env.DB.prepare(`UPDATE outreach_settings SET value = 'off' WHERE key = 'kill_switch'`).run();
   await env.DB.prepare(`UPDATE outreach_settings SET value = 'live' WHERE key = 'sending'`).run();
   // Every other business has a full queue (done), so the tick builds no lists and sends only groups.

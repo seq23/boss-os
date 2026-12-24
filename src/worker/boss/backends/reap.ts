@@ -153,7 +153,7 @@ export function isUnclaimed(
 /*
  * THE MORNING'S FLOOR RIDES THE REAPER (11 Dec 2026, Camille's briefing late for the morning email). The reaper already
  * runs on the five-minute tick, behind the operations stop, in its own waitUntil; the guarantee that today's briefing
- * lands (ensureTodaysBriefing: the shared morning decision, the free lane as the floor, a duty that never fired
+ * lands (ensureTodaysBriefing: the shared morning decision, plan seats only since 24 Dec 2026, a duty that never fired
  * included) runs right after it on that same tick. A reaper that throws never stops the guarantee, and the guarantee
  * never hides the reaper's own failure. The tick wiring itself (src/worker/index.ts) is the owner's guard file.
  */

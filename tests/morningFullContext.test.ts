@@ -224,7 +224,7 @@ describe("Camille's briefing, whole and readable", () => {
     expect(text).toContain("Read the full briefing →: https://boss.sequoiataylor.com/?view=briefing");
     expect(e.html).toContain('<a href="https://boss.sequoiataylor.com/?view=briefing"');
     expect(e.problems).toEqual([]);
-    expect(briefingFull(briefing).map((b: any) => b.heading)).toEqual(["AI & Technology", "Corrections to earlier briefings", "Sources"]);
+    expect(briefingFull(briefing).map((b: any) => b.heading)).toEqual(["One minute summary", "AI & Technology", "Corrections to earlier briefings", "Sources"]);
   });
   it("the gate lets research prose say 'routes' and 'crossed', and still refuses them in our own words", () => {
     const ours = layoutEmail({ who: "Simone", subject: "s", happened: "h", sections: [{ title: "T", items: ["The routes ran."] }] });

@@ -26,13 +26,14 @@
  */
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
-import { ok, badRequest, notFound } from "../lib/http";
+import { ok, badRequest, conflict, notFound } from "../lib/http";
 import { audit } from "../lib/audit";
 import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { BUSINESSES, testRecipients, businessByKey } from "../outreach/catalog";
 import { BOUNCE_WINDOW_MS, chicagoParts, dailyCap, screenHold } from "../outreach/brakes";
 import { pausedBy } from "../../../shared/boss/businessMap.mjs";
-import { domainState, effectivePostalAddress, outreachStopText, readSettings, routeReadyFor, runOutreachTick, sendTest } from "../outreach/engine";
+import { domainState, effectivePostalAddress, outreachStopText, processReplies, readSettings, routeReadyFor, runOutreachTick, sendTest } from "../outreach/engine";
+import { GAP_KEY, NO_MAILBOX, READ_BACK_KEY, mailboxGone, replyGap } from "../outreach/replyGap";
 import { GmailSession } from "../outreach/gmail";
 import { suppress } from "../outreach/suppression";
 import { normaliseHolderDomain } from "../outreach/seat";
@@ -94,9 +95,13 @@ outreach.get("/", async (c) => {
         : null,
     };
   });
+  const tick = lastTick ? safeJson(lastTick.detail) : null;
   return ok(c, {
+    // The two things that stop every send whatever the switches say (replyGap.ts).
+    mailbox: GmailSession.from(c.env) ? (tick as { mailbox?: string } | null)?.mailbox ?? null : NO_MAILBOX,
+    replies_unread_since: await replyGap(db),
     settings, test_recipients: settingProblem("BOSS_SIDE_INBOX") ? ["not set (the BOSS_SIDE_INBOX setting)"] : testRecipients(), businesses, recent_replies: recent.results ?? [],
-    last_tick: lastTick ? { at: lastTick.ts, detail: safeJson(lastTick.detail) } : null,
+    last_tick: lastTick ? { at: lastTick.ts, detail: tick } : null,
   });
 });
 
@@ -194,6 +199,36 @@ outreach.post("/test-send", async (c) => {
 });
 
 outreach.post("/tick", async (c) => ok(c, await runOutreachTick(c.env)));
+
+/**
+ * ENDS THE HOLD ON SENDING (replyGap.ts). The note says where the replies from the gap were read. The
+ * connected mailbox is read first: unreadable, or with a reply still unread, and the hold stays.
+ */
+outreach.post("/replies-read-back", async (c) => {
+  const body = await c.req.json<{ note?: unknown }>().catch(() => ({} as { note?: unknown }));
+  const note = typeof body.note === "string" ? body.note.trim() : "";
+  if (note.length < 20) throw badRequest("note says where the replies from the gap were read (20 characters or more).");
+  const gap = await replyGap(c.env.DB);
+  if (!gap) throw badRequest("No replies are waiting to be read back.");
+  const mailbox = GmailSession.from(c.env);
+  if (!mailbox) throw conflict(NO_MAILBOX);
+  const now = Date.now();
+  let read;
+  try {
+    read = await processReplies(c.env, mailbox, now, gap);
+  } catch (err) {
+    throw conflict(mailboxGone(err) ? NO_MAILBOX : `The mailbox could not be read, so the hold stays: ${(err as Error).message}`);
+  }
+  if (read.held.replies) throw conflict(`${read.held.replies} replies in the mailbox are still unread, so the hold stays.`);
+  await c.env.DB.batch([
+    c.env.DB.prepare(`INSERT INTO outreach_settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, 'owner')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+      .bind(READ_BACK_KEY, JSON.stringify({ since: gap, at: now, note: note.slice(0, 500) }), now),
+    c.env.DB.prepare(`DELETE FROM outreach_settings WHERE key = ?`).bind(GAP_KEY),
+  ]);
+  await audit(c.env.DB, { actor: "owner", lane: "ops", entityType: "outreach_settings", action: "replies_read_back", detail: { since: gap, read: read.handled } });
+  return ok(c, { handled: read.handled });
+});
 
 /**
  * THE BOUNCE AGENT'S LAST DAY (rule 4, 23 Oct 2026): replacements found, bounced addresses dropped for
