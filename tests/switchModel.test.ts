@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GROUPS, viewFor } from "../src/shared/boss/switches/model.mjs";
+import { POSTER_CHECKS } from "../src/shared/boss/switches/posting.mjs";
 import { buildReport, workerNames } from "../scripts/ops/switch-report.mjs";
 import schedule from "../src/shared/boss/schedule/manifest.json";
 
@@ -67,13 +68,14 @@ describe("what the page claims", () => {
       row("friend", { trigger: { repo: "friend-site", file: ".github/workflows/a.yml" } }),
       row("wp", { business: "west-peek" }),
     ], reads);
-    expect(page.totals).toMatchObject({ on: 1, total: 1 });
-    expect(page.items.map((i: any) => i.owner)).toEqual(["yours", "friends", "west-peek"]);
+    // Her own senders that never answered are listed beside her job, as not checked, never as off.
+    expect(page.totals).toMatchObject({ on: 1, off: 0, unknown: POSTER_CHECKS.length, total: 1 + POSTER_CHECKS.length });
+    expect(page.items.filter((i: any) => !i.id.startsWith("poster:")).map((i: any) => i.owner)).toEqual(["yours", "friends", "west-peek"]);
   });
 
   it("a queue with posts waiting counts as on even when every job is off", () => {
     const page = view([], { "buffer:c": fresh({ service: "instagram", name: "shop", scheduled: 3, drafts: 0, owner: "yours", business: "spry" }) });
-    expect(page.totals).toMatchObject({ on: 1, total: 1 });
+    expect(page.totals).toMatchObject({ on: 1, off: 0, total: 1 + POSTER_CHECKS.length });
     expect(page.items[0].what).toBe("3 posts waiting to go out");
   });
 });

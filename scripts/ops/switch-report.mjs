@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WHAT HER MAC CAN SEE, TOLD TO "ON AND OFF" (23 Dec 2026), AND WHAT IT WAS ASKED TO DO (24 Dec 2026). Every 10 minutes:
+ * WHAT HER MAC CAN SEE, TOLD TO "ON AND OFF" (23 Dec 2026), AND WHAT IT WAS ASKED TO DO (24 Dec 2026). Every 5 minutes:
  *
  *   - which of the Schedule's Mac jobs are loaded (`launchctl list`), which the paused list holds, and which
  *     would come back after a restart (file still in LaunchAgents and not disabled);
@@ -17,13 +17,84 @@
  * Exit 0 = everything read and recorded. Exit 1 = NAMED STOP (some or all not read).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import schedule from "../../src/shared/boss/schedule/manifest.json" with { type: "json" };
 import { bossApi } from "./lib/duty-kit.mjs";
-import { MAC_WHY_PREFIX, NEVER_PAUSE, SELF_LABEL } from "../../src/shared/boss/switches/flip.mjs";
+import { MAC_WHY_PREFIX, NEVER_PAUSE, SELF_LABEL, targetsOf } from "../../src/shared/boss/switches/flip.mjs";
+
+/** The GitHub workflows the Schedule names: the only ones this Mac ever switches. */
+export const scheduleWorkflows = (rows) => new Set(rows.flatMap((r) => targetsOf(r).reach.filter((t) => t.kind === "workflow").map((t) => t.id)));
+
+/**
+ * GitHub posting jobs, switched with this Mac's `gh` sign-in (the Boss OS key may not: it answered 403).
+ * `record` is what THIS Mac switched off: only those are ever turned back on, so a job that was off before
+ * stays off. Recorded before disabling, so a crash can never leave one off with nothing to put it back.
+ * A queued or running run of a job being stopped is cancelled.
+ * https://docs.github.com/en/rest/actions/workflows https://cli.github.com/manual/gh_run_cancel
+ */
+export async function applyWorkflows({ work, known, gh, record }) {
+  const done = { changed: 0, failed: [] };
+  const each = async (id, run) => {
+    if (!known.has(id)) return;
+    try {
+      await run(id);
+    } catch (err) {
+      done.failed.push(`${id} (${String(err.message).split("\n")[0].slice(0, 80)})`);
+    }
+  };
+  for (const id of work?.off ?? []) {
+    await each(id, async () => {
+      if ((await gh.state(id)) === "active") {
+        record.add(id);
+        await gh.disable(id);
+        done.changed++;
+      }
+      if (record.has(id)) for (const run of await gh.liveRuns(id)) await gh.cancel(id, run);
+    });
+  }
+  for (const id of work?.restore ?? []) {
+    await each(id, async () => {
+      if (!record.has(id)) return;
+      if ((await gh.state(id)) === "disabled_manually") {
+        await gh.enable(id);
+        done.changed++;
+      }
+      record.remove(id);
+    });
+  }
+  return done;
+}
+
+/** `gh` for one `repo/file.yml` of hers. */
+export function ghFor(run) {
+  const split = (id) => { const [repo, file] = id.split("/"); return { repo: `seq23/${repo}`, file }; };
+  const workflow = (id) => { const { repo, file } = split(id); return `repos/${repo}/actions/workflows/${file}`; };
+  return {
+    state: (id) => run(["api", workflow(id), "--jq", ".state"]).trim(),
+    disable: (id) => run(["api", "-X", "PUT", `${workflow(id)}/disable`]),
+    enable: (id) => run(["api", "-X", "PUT", `${workflow(id)}/enable`]),
+    liveRuns: (id) => {
+      const { repo, file } = split(id);
+      return JSON.parse(run(["run", "list", "-R", repo, "--workflow", file, "--limit", "20", "--json", "databaseId,status"]))
+        .filter((r) => r.status !== "completed").map((r) => r.databaseId);
+    },
+    cancel: (id, runId) => run(["run", "cancel", String(runId), "-R", split(id).repo]),
+  };
+}
+
+/** The list of workflows this Mac switched off. A file that cannot be read throws: nothing is turned on by a guess. */
+export function workflowRecord(path) {
+  const read = () => new Set(existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : []);
+  const write = (set) => { writeFileSync(`${path}.tmp`, JSON.stringify([...set].sort())); renameSync(`${path}.tmp`, path); };
+  return {
+    has: (id) => read().has(id),
+    add: (id) => write(read().add(id)),
+    remove: (id) => { const s = read(); s.delete(id); write(s); },
+  };
+}
 
 /** The labels `launchctl list` names (third column). */
 export const loadedLabels = (out) => new Set(String(out).split("\n").slice(1).map((l) => l.split("\t")[2]?.trim()).filter(Boolean));
@@ -169,10 +240,21 @@ async function main() {
   // Apply what the page asked for, then read again so the page shows the real state at once. If the asks cannot be
   // fetched, or the Mac cannot be read, nothing is changed.
   let applied = 0;
-  if (!process.argv.includes("--dry-run") && !report.error) {
+  let unswitched = [];
+  if (!process.argv.includes("--dry-run")) {
     try {
       const door = await bossApi();
       const work = (await door.get("/switches/wants")) ?? {};
+      // GitHub first, and whether or not launchctl could be read.
+      const bin = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].find((p) => existsSync(p)) ?? "gh";
+      const switched = await applyWorkflows({
+        work: work.workflows,
+        known: scheduleWorkflows(schedule.rows),
+        gh: ghFor((args) => execFileSync(bin, args, { encoding: "utf8", timeout: 60_000 })),
+        record: workflowRecord(join(home, ".config/boss-switch-workflows.json")),
+      });
+      unswitched = switched.failed;
+      if (!report.error) {
       const plan = applyPlan({
         work,
         paused: pausedList(reads.readPaused()),
@@ -188,6 +270,7 @@ async function main() {
         }
       }
       if (applied) report = await buildReport(reads);
+      }
     } catch (err) {
       console.error(`switch asks not applied: ${String(err.message).slice(0, 160)}`);
     }
@@ -196,7 +279,7 @@ async function main() {
   if (process.argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
   else await (await bossApi()).post("/switches/report", report);
   console.log(`OUTPUT ${report.launchd.length + report.cloudflare.length} switch_reads (${summary})`);
-  const unread = [report.error, report.cloudflare_error].filter(Boolean).join("; ");
+  const unread = [report.error, report.cloudflare_error, unswitched.length ? `GitHub jobs not switched: ${unswitched.join(", ")}` : null].filter(Boolean).join("; ");
   if (unread) {
     console.error(`NAMED STOP [SWITCH_REPORT_PARTIAL] ${unread}`);
     process.exit(1);

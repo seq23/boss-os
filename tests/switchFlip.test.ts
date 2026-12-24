@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { viewFor } from "../src/shared/boss/switches/model.mjs";
-import { MAC_WHY_PREFIX, NEVER_PAUSE, SELF_LABEL, confirmFor, parseKey, plan, stopConfirm, targetsOf, wasOnFor } from "../src/shared/boss/switches/flip.mjs";
-import { applyPlan } from "../scripts/ops/switch-report.mjs";
+import { MAC_WHY_PREFIX, NEVER_PAUSE, SELF_LABEL, confirmFor, parseKey, plan, seeOnly, stopConfirm, NEVER_WORKFLOWS, targetsOf, wasOnFor } from "../src/shared/boss/switches/flip.mjs";
+import { applyPlan, applyWorkflows, scheduleWorkflows, workflowRecord } from "../scripts/ops/switch-report.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import schedule from "../src/shared/boss/schedule/manifest.json";
 
 /**
@@ -65,15 +68,25 @@ describe("the page calls a job off only from what was read back", () => {
     expect(item.state).toBe("off");
   });
 
-  it("a row with no switch here gets no reach and says why; it is never shown stopped", () => {
-    const item = page([GH_ROW], {}, []).items[0];
+  it("a friend's GitHub job gets no switch and says why; it is never shown stopped", () => {
+    const item = page([{ ...GH_ROW, trigger: { ...GH_ROW.trigger, repo: "WPP-llm" } }], {}, []).items[0];
     expect(item.flip.reach).toEqual([]);
-    expect(item.flip.cannot.join(" ")).toMatch(/GitHub/);
+    expect(item.flip.cannot.join(" ")).toMatch(/see only/);
     expect(item.flip.turning_off).toBe(false);
   });
 
+  it("her GitHub job is Turning off until GitHub reads disabled, never before", () => {
+    const asked = [want("workflow:r/a.yml", "stop:everything")];
+    const read = (state: string, ago = 60_000) => ({ "gh:r/.github/workflows/a.yml": { v: { state }, at: NOW - ago } });
+    for (const reads of [{}, read("active"), read("disabled_manually", 3 * 86_400_000), read("not_found")]) {
+      expect(page([GH_ROW], reads, asked).items[0].flip.turning_off).toBe(true);
+    }
+    expect(page([GH_ROW], read("disabled_manually"), asked).items[0].flip.turning_off).toBe(false);
+  });
+
   it("a part with no switch is named beside the part that has one", () => {
-    const both = { ...GH_ROW, trigger: { ...GH_ROW.trigger, launchd: ["com.seq.test-mac"] } };
+    // A friend's workflow has no switch here; her own Mac job beside it does.
+    const both = { ...GH_ROW, trigger: { ...GH_ROW.trigger, repo: "WPP-llm", launchd: ["com.seq.test-mac"] } };
     const item = page([both], {}, []).items[0];
     expect(item.flip.partly).toBe(true);
     expect(item.flip.confirm.indexOf("Stays on:")).toBeLessThan(item.flip.confirm.indexOf("Switched off:"));
@@ -100,15 +113,41 @@ describe("what can be switched, and what never is", () => {
     expect(NEVER_PAUSE).toContain("com.seq.resume-paused");
   });
 
-  it("every Cloudflare, West Peek OS and GitHub-only row on the Schedule reaches nothing", () => {
+  it("every Cloudflare and West Peek OS row reaches nothing; a GitHub-only row reaches its own workflow and no friend's", () => {
+    let hers = 0;
+    let friends = 0;
     for (const r of (schedule as { rows: any[] }).rows) {
-      if (r.system === "cloudflare" || r.system === "west-peek-os" || r.trigger?.wpos) expect(targetsOf(r).reach, r.id).toEqual([]);
-      if (r.trigger?.file?.startsWith(".github/workflows/") && !r.trigger.launchd && !r.trigger.duty) expect(targetsOf(r).reach, r.id).toEqual([]);
+      if (r.system === "cloudflare" || r.system === "west-peek-os" || r.trigger?.wpos) {
+        expect(targetsOf(r).reach, r.id).toEqual([]);
+        continue;
+      }
+      if (!r.trigger?.file?.startsWith(".github/workflows/") || !r.trigger.repo || r.trigger.launchd || r.trigger.duty) continue;
+      const reach = targetsOf(r).reach;
+      if (NEVER_WORKFLOWS.includes(r.id)) {
+        expect(reach, r.id).toEqual([]);
+      } else if (seeOnly(r.trigger.repo)) {
+        friends++;
+        expect(reach, r.id).toEqual([]);
+      } else {
+        hers++;
+        expect(reach.map((t: any) => t.key), r.id).toEqual([`workflow:${r.trigger.repo}/${r.trigger.file.split("/").pop()}`]);
+      }
+    }
+    expect(seeOnly("WPP-llm")).toBe(true);
+    expect(hers).toBeGreaterThan(0);
+    expect(friends).toBeGreaterThan(0);
+  });
+
+  it("the database backup, the keep-alives and the jobs that carry reminders can never be switched off from here", () => {
+    const rows = (schedule as { rows: any[] }).rows;
+    for (const id of ["wkys-db-backup", "aplayer-mode-supabase-keep-alive", "dailystory-supabase-keep-alive", "local-guides-generator-senior-tick", "dailystory-lifecycle-emails"]) {
+      expect(targetsOf(rows.find((r) => r.id === id)).reach, id).toEqual([]);
     }
   });
 
   it("a key that is not a duty or a Mac label is not a key", () => {
-    for (const k of ["workflow:x", "launchd:", "launchd:a b", "duty:../x", "launchd:com.seq.a;rm", 5, null]) expect(parseKey(k as any), String(k)).toBeNull();
+    expect(parseKey("workflow:approvalprep/pinterest-refill.yml")).toEqual({ kind: "workflow", id: "approvalprep/pinterest-refill.yml" });
+    for (const k of ["workflow:x", "workflow:a/b/c.yml", "workflow:a/b.sh", "launchd:", "launchd:a b", "duty:../x", "launchd:com.seq.a;rm", 5, null]) expect(parseKey(k as any), String(k)).toBeNull();
     expect(parseKey("launchd:com.seq.mailbox")).toEqual({ kind: "launchd", id: "com.seq.mailbox" });
   });
 });
@@ -152,6 +191,7 @@ describe("the words before a stop name what stays on first", () => {
   it("names what has no switch here, never claiming everything stops", () => {
     const words = stopConfirm({ command: "everything", keepsSearch: true, manifest });
     expect(words).toMatch(/no switch yet and keep running/);
+    expect(words).toMatch(/GitHub jobs are switched off by your Mac within five minutes of it being awake, and keep running until then/);
     expect(words).not.toMatch(/pauses every agent and job/);
   });
   it("one job's confirmation puts what stays on before what goes off", () => {
@@ -195,5 +235,70 @@ describe("her Mac switches only what the page asked for, only through pause-job"
   });
   it("no work at all runs nothing", () => {
     expect(applyPlan({ ...base, work: {}, paused: new Map() }).commands).toEqual([]);
+  });
+});
+
+describe("her Mac switches GitHub jobs, and puts back only what it switched off", () => {
+  const KNOWN = new Set(["r/a.yml", "r/b.yml"]);
+  const record = () => workflowRecord(join(mkdtempSync(join(tmpdir(), "sw-")), "record.json"));
+  const fake = (states: Record<string, string>, live: number[] = []) => {
+    const calls: string[] = [];
+    return {
+      calls,
+      gh: {
+        state: (id: string) => states[id] ?? "active",
+        disable: (id: string) => { calls.push(`disable ${id}`); states[id] = "disabled_manually"; },
+        enable: (id: string) => { calls.push(`enable ${id}`); states[id] = "active"; },
+        liveRuns: () => live,
+        cancel: (id: string, run: number) => calls.push(`cancel ${id} ${run}`),
+      },
+    };
+  };
+
+  it("disables an active job, cancels its running and queued runs, and later enables it", async () => {
+    const mine = record();
+    const { calls, gh } = fake({}, [7, 8]);
+    expect(await applyWorkflows({ work: { off: ["r/a.yml"] }, known: KNOWN, gh, record: mine })).toEqual({ changed: 1, failed: [] });
+    expect(calls).toEqual(["disable r/a.yml", "cancel r/a.yml 7", "cancel r/a.yml 8"]);
+    await applyWorkflows({ work: { restore: ["r/a.yml"] }, known: KNOWN, gh, record: mine });
+    expect(calls.at(-1)).toBe("enable r/a.yml");
+    expect(mine.has("r/a.yml")).toBe(false);
+  });
+
+  it("a job that was off before the stop is never cancelled or switched on again", async () => {
+    const mine = record();
+    const { calls, gh } = fake({ "r/a.yml": "disabled_manually" }, [7]);
+    await applyWorkflows({ work: { off: ["r/a.yml"] }, known: KNOWN, gh, record: mine });
+    await applyWorkflows({ work: { restore: ["r/a.yml"] }, known: KNOWN, gh, record: mine });
+    expect(calls).toEqual([]);
+  });
+
+  it("a job the Schedule does not name is never touched", async () => {
+    const { calls, gh } = fake({});
+    await applyWorkflows({ work: { off: ["r/other.yml"], restore: ["r/other.yml"] }, known: KNOWN, gh, record: record() });
+    expect(calls).toEqual([]);
+  });
+
+  it("it is recorded before it is disabled, so a disable that fails is named and still put back later", async () => {
+    const mine = record();
+    const { gh } = fake({});
+    const done = await applyWorkflows({ work: { off: ["r/a.yml", "r/b.yml"] }, known: KNOWN, gh: { ...gh, disable: (id: string) => { if (id === "r/a.yml") throw new Error("HTTP 403"); } }, record: mine });
+    expect(done).toEqual({ changed: 1, failed: ["r/a.yml (HTTP 403)"] });
+    expect(mine.has("r/a.yml")).toBe(true);
+  });
+
+  it("a record that cannot be read turns nothing on and is named", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "sw-")), "record.json");
+    writeFileSync(path, "{half");
+    const { calls, gh } = fake({ "r/a.yml": "disabled_manually" });
+    const done = await applyWorkflows({ work: { restore: ["r/a.yml"] }, known: KNOWN, gh, record: workflowRecord(path) });
+    expect(done.failed.length).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
+  it("never knows a friend's workflow", () => {
+    const known = scheduleWorkflows((schedule as { rows: any[] }).rows);
+    expect(known.has("approvalprep/pinterest-refill.yml")).toBe(true);
+    expect([...known].filter((id) => id.startsWith("WPP-llm/"))).toEqual([]);
   });
 });

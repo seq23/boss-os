@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Installs launchd com.seq.boss-switch-report: every 10 minutes, tells "On and off" which Mac jobs are loaded and which
+# Installs launchd com.seq.boss-switch-report: every 5 minutes, tells "On and off" which Mac jobs are loaded and which
 # Cloudflare timers exist, and does what the page asked for through pause-job (switch-report.mjs). Called by install-agent-launchd.sh, and runnable alone.
 set -euo pipefail
 "${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" --seed >/dev/null
@@ -21,7 +21,7 @@ cat > "$SW_PLIST" <<SWEOF
     <string>-lc</string>
     <string>cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/switch-report.mjs</string>
   </array>
-  <key>StartInterval</key><integer>600</integer>
+  <key>StartInterval</key><integer>300</integer>
   <key>StandardOutPath</key><string>$SW_LOGS/launchd.log</string>
   <key>StandardErrorPath</key><string>$SW_LOGS/launchd.err</string>
   <key>RunAtLoad</key><true/>
@@ -30,4 +30,4 @@ SWEOF
 node "$REPO/scripts/ops/plist-central.mjs" "$SW_PLIST" || { echo "NAMED STOP [PLIST_TZ] could not move $SW_PLIST to this Mac's zone; not loaded." >&2; exit 1; }
 plutil -lint "$SW_PLIST" >/dev/null
 "${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" "$SW_PLIST" || exit 1   # the one reload (seq-bin): pauses kept
-echo "Installed $SW_LABEL: every 10 minutes (switch-report.mjs: reads, then pauses or resumes only what On and off asked for)."
+echo "Installed $SW_LABEL: every 5 minutes (switch-report.mjs: reads, then pauses or resumes only what On and off asked for)."

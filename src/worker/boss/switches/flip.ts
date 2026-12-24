@@ -18,9 +18,14 @@ import { MAC_STALE_MS } from "../../../shared/boss/switches/model.mjs";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import type { Env } from "../env";
 import { OWNER_DUTY_PAUSE_REASON, pauseDuty } from "../duties/ownerEdits";
+import { syncHeld } from "./posting";
 import { asked } from "./stopRead";
 
 const ROWS = (schedule as { rows: any[] }).rows;
+/** GitHub is read hourly, and every few minutes in the first half hour of a stop (stopRead.ts). */
+const WORKFLOW_STALE_MS = 2 * 3600_000;
+const ghKey = (id: string) => `gh:${id.replace("/", "/.github/workflows/")}`;
+
 /** A Mac job not read back this long after it was asked back on raises an alarm. The asking never stops. */
 const ALARM_AFTER_MS = 24 * 3600_000;
 const restoreAlarm = (label: string) => `output:switch_restore:${label}`;
@@ -44,10 +49,12 @@ async function seenOn(env: Env, key: string, now: number): Promise<boolean | nul
     const d = await env.DB.prepare(`SELECT suspended, removed_at FROM standing_duties WHERE id = ?`).bind(t.id).first<{ suspended: number; removed_at: number | null }>();
     return d && !d.removed_at ? d.suspended !== 1 : null;
   }
-  const r = await env.DB.prepare(`SELECT value, read_at FROM switch_reads WHERE key = ?`).bind(`launchd:${t.id}`).first<{ value: string; read_at: number }>();
-  if (!r || now - r.read_at > MAC_STALE_MS) return null;
+  const workflow = t.kind === "workflow";
+  const r = await env.DB.prepare(`SELECT value, read_at FROM switch_reads WHERE key = ?`).bind(workflow ? ghKey(t.id) : `launchd:${t.id}`).first<{ value: string; read_at: number }>();
+  if (!r || now - r.read_at > (workflow ? WORKFLOW_STALE_MS : MAC_STALE_MS)) return null;
   try {
     const v = JSON.parse(r.value);
+    if (workflow) return v.state === "active" ? true : String(v.state).startsWith("disabled") ? false : null;
     return typeof v.loaded === "boolean" ? v.loaded && !v.paused : null;
   } catch {
     return null;
@@ -78,6 +85,9 @@ export function stopKeys(command: "noelle" | "everything", keepsSearch: boolean)
  */
 export async function reconcileWants(env: Env, now = Date.now()): Promise<{ held: number; restored: number }> {
   const want = await asked(env.DB);
+  // The held days the outside senders slide their queues by (switches/posting.ts). They ask for themselves too,
+  // but a sender that is down must not lose a stop. A failure here never stops the pauses below.
+  await syncHeld(env.DB, now).catch((err) => console.error(`posting_held_unwritten: ${err instanceof Error ? err.message : String(err)}`));
   let wants = await loadWants(env.DB);
   for (const [holder, command, at] of [["stop:noelle", "noelle", want.noelle], ["stop:everything", "everything", want.everything]] as const) {
     const keys = at === null ? new Set<string>() : stopKeys(command, want.keepsSearch);
@@ -111,6 +121,8 @@ export async function reconcileWants(env: Env, now = Date.now()): Promise<{ held
         }
       } else if (what === "drop") {
         await forget(env, key);
+      } else if (what === "restore" && t.kind === "workflow") {
+        await restoreWorkflow(env, key, t.id, wants.filter((w) => w.key === key), now);
       } else if (what === "restore") {
         await restoreMac(env, key, t.id, wants.filter((w) => w.key === key), now);
       } else {
@@ -161,18 +173,49 @@ async function restoreMac(env: Env, key: string, label: string, rows: Want[], no
   }, now);
 }
 
+/**
+ * A GitHub job asked back on. Her Mac reads the ask (macWork) and enables only what it switched off itself.
+ * The ask stays until a GitHub read taken AFTER it shows the job on.
+ */
+async function restoreWorkflow(env: Env, key: string, id: string, rows: Want[], now: number) {
+  const askedAt = Math.max(...rows.map((w) => w.lifted_at ?? 0));
+  const r = await env.DB.prepare(`SELECT value, read_at FROM switch_reads WHERE key = ?`).bind(ghKey(id)).first<{ value: string; read_at: number }>();
+  let state: unknown;
+  if (r && r.read_at > askedAt) {
+    try { state = JSON.parse(r.value).state; } catch { state = undefined; }
+  }
+  // Never seen on and still off a day later: not one this page switched off.
+  const notOurs = typeof state === "string" && state !== "active" && now - askedAt > ALARM_AFTER_MS && rows.every((w) => w.was_on !== 1);
+  if (state === "active" || notOurs) {
+    await forget(env, key);
+    await clearAlarm(env, restoreAlarm(id), state === "active" ? "read back as on" : "nothing of this page's to put back", now);
+    return;
+  }
+  if (now - askedAt <= ALARM_AFTER_MS) return;
+  await raiseAlarm(env, {
+    key: restoreAlarm(id),
+    kind: "output_floor",
+    text: `GitHub job ${id} was asked back on more than a day ago and is not read back as on. Her Mac switches it; the On and off page keeps asking.`,
+    first_at: askedAt,
+    repair: state !== undefined,
+  }, now);
+}
+
 async function forget(env: Env, key: string) {
   await env.DB.prepare(`DELETE FROM switch_wants WHERE key = ? AND lifted_at IS NOT NULL`).bind(key).run();
 }
 
 /** What her Mac should do: pause these, put these back. Only labels the Schedule names, never a safety job. */
-export async function macWork(env: Env): Promise<{ off: { label: string; holders: string[] }[]; restore: string[] }> {
+export async function macWork(env: Env): Promise<{ off: { label: string; holders: string[] }[]; restore: string[]; workflows: { off: string[]; restore: string[] } }> {
   const wants = await loadWants(env.DB);
-  const out = { off: [] as { label: string; holders: string[] }[], restore: [] as string[] };
+  const out = { off: [] as { label: string; holders: string[] }[], restore: [] as string[], workflows: { off: [] as string[], restore: [] as string[] } };
   for (const [key, what] of plan(wants)) {
     const t = parseKey(key);
-    if (!t || t.kind !== "launchd" || !isKnownKey(key)) continue;
-    if (what === "hold") out.off.push({ label: t.id, holders: [...new Set(wants.filter((w) => w.key === key && w.lifted_at == null).map((w) => w.holder))] });
+    if (!t || t.kind === "duty" || !isKnownKey(key)) continue;
+    if (t.kind === "workflow") {
+      if (what === "hold") out.workflows.off.push(t.id);
+      else if (what === "restore") out.workflows.restore.push(t.id);
+    } else if (what === "hold") out.off.push({ label: t.id, holders: [...new Set(wants.filter((w) => w.key === key && w.lifted_at == null).map((w) => w.holder))] });
     else if (what === "restore") out.restore.push(t.id);
   }
   return out;

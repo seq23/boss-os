@@ -46,7 +46,6 @@ export const feedClass = (business) => FEED_CLASS[business] ?? "marketing";
  */
 export const BY_HAND = Object.freeze([
   { id: "manual:pumpgtm", name: "PumpGTM (We Keep You Spry email)", cls: "marketing", why: "Pause it inside PumpGTM. Boss OS cannot read it." },
-  { id: "manual:dream-wedding-affiliate-links", name: "Dream Wedding affiliate links", cls: "marketing", why: "They have no switch yet." },
 ]);
 
 const ids = (s) => s.trim().split(/\s+/);

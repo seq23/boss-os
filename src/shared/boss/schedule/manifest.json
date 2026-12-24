@@ -6041,12 +6041,12 @@
       "id": "switch-report",
       "kind": "always",
       "name": "Mac on and off report",
-      "what": "Tells the On and off page which jobs her Mac has switched on, and pauses or resumes the Mac jobs that page asked for (only through pause-job, never a safety job).",
+      "what": "Tells the On and off page which jobs her Mac has switched on, and pauses or resumes the Mac jobs (only through pause-job, never a safety job) and the GitHub jobs that page asked for.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
-        "every 600s"
+        "every 300s"
       ],
       "emails": false,
       "heavy": false,
