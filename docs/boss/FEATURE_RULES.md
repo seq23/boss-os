@@ -731,8 +731,23 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    and a fix job, never silence (rule 0).
 6. **On and off** (23 Dec 2026, "shouldnt there be all jobs in one place?"). The page opens on what is on
    (`src/client/boss/pages/OnOff.tsx`, `GET /api/boss/switches`), the week sits under it as "When things
-   run". It shows; it switches nothing yet. Pinned by `tests/switchModel.test.ts` and
-   `tests/boss/switches.test.ts`:
+   run". It shows, and (24 Dec 2026, step 2, "i feel like the other session wp xmas blitz 1 can just do 1-4
+   and u do the rest") Off really stops a job where a safe, reversible switch exists. Pinned by
+   `tests/switchModel.test.ts`, `tests/boss/switches.test.ts`, `tests/switchFlip.test.ts` and
+   `tests/boss/switchFlip.test.ts`:
+   - **Off is a want, the page says only what was read back.** A tap, "Noelle off" and "Stop everything" each
+     record a want (`switch_wants`: key, holder, was_on, lifted_at); `src/worker/boss/switches/flip.ts`
+     turns open wants into the real off every five minutes and on each tap. Two switches only, because only
+     they have a safe reversible off: a Boss OS duty (`pauseDuty`) and a Mac job (`~/bin/pause-job`, run by
+     `scripts/ops/switch-report.mjs` every 10 minutes from `GET /switches/wants`; it never touches
+     `com.seq.post-land-check`, `com.seq.resume-paused` or itself, and resumes only a pause whose reason
+     starts "Boss OS switch"). A job shows **Turning off** until the read back agrees; a stale or missing
+     read is never Off. GitHub workflows, Cloudflare crons, Buffer, pin feeds and West Peek OS have no switch
+     here: the confirmation names them first ("Stays on:"), and they are never shown as stopped.
+   - **Many holders, one hold.** Her Off, Noelle off and Stop everything can hold the same job; it comes back
+     only when none holds it, and only if every asker saw it on (a job that was already off stays off).
+     A duty paused by Simone or by hand is never resumed by Undo.
+   - Search stays on in Stop everything unless the setting `stop_everything_keeps_search` is `no`.
    - Six groups (every row's `kind`, filed by what the job does; rows sharing a workflow file name share a
      group), a by-business view, West Peek and friends' sites "See only" and
      left out of her counts, and timed GitHub jobs the list does not describe under "Not on the list yet".

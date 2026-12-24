@@ -266,6 +266,8 @@ export async function pauseDuty(env: Env, id: string, paused: boolean, now = Dat
 }
 
 export const SIMONE_DUTY_PAUSE_REASON = "Paused by Simone after a failed run";
+/** What a pause from the page (the employee page, or On and off) writes as its reason. */
+export const OWNER_DUTY_PAUSE_REASON = "Paused on the employee page";
 
 /** Save the schedule change, Undo history and audit in one transaction. */
 export async function saveDutyPause(env: Env, d: OwnedDuty, paused: boolean, now: number, repair?: {
@@ -274,7 +276,7 @@ export async function saveDutyPause(env: Env, d: OwnedDuty, paused: boolean, now
   const next: OwnedDuty = { ...d, suspended: paused ? 1 : 0 };
   if (!paused) next.next_due_at = nextDueAt(scheduleOf(next), now);
   const operation = repair?.operation ?? newId("dv");
-  const reason = paused ? (repair ? SIMONE_DUTY_PAUSE_REASON : "Paused on the employee page") : null;
+  const reason = paused ? (repair ? SIMONE_DUTY_PAUSE_REASON : OWNER_DUTY_PAUSE_REASON) : null;
   const action = repair ? (paused ? "simone_paused_failed_duty" : "simone_resumed_recovered_duty")
     : (paused ? "owner_paused" : "owner_resumed");
   const timestampKey = paused ? "failure_at" : "recovery_at";

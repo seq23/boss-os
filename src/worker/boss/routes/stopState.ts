@@ -5,6 +5,7 @@
  */
 import { Hono } from "hono";
 import schedule from "../../../shared/boss/schedule/manifest.json";
+import { stopConfirm } from "../../../shared/boss/switches/flip.mjs";
 import { stopState } from "../../../shared/boss/switches/stopState.mjs";
 import type { Env, Vars } from "../env";
 import { operatingStopped } from "../lib/operatingStop";
@@ -33,3 +34,14 @@ export async function stopStateView(env: Env, now = Date.now()) {
 }
 
 stopStateRoutes.get("/", async (c) => ok(c, await stopStateView(c.env)));
+
+/** The words before a stop: what stays on FIRST, then what is switched off (shared/boss/switches/flip.mjs). */
+stopStateRoutes.get("/confirm", async (c) => {
+  const { keepsSearch } = await asked(c.env.DB);
+  const manifest = schedule as { rows: any[] };
+  return ok(c, {
+    keeps_search: keepsSearch,
+    everything: stopConfirm({ command: "everything", keepsSearch, manifest }),
+    noelle: stopConfirm({ command: "noelle", keepsSearch, manifest }),
+  });
+});

@@ -15,6 +15,7 @@
  */
 import { pausedBy, reasonOf, findEntry } from "../businessMap.mjs";
 import { nextRunWords, slotWords } from "../schedule/clock.mjs";
+import { HOLDERS, confirmFor, targetsOf } from "./flip.mjs";
 
 /** A read older than this answers "Not checked" (the readers run hourly). */
 export const STALE_MS = 2 * 3600_000;
@@ -158,6 +159,36 @@ function whenWords(row, ctx) {
   return next ? `Next: ${next}` : row.slots.map(slotWords).filter(Boolean).slice(0, 2).join(", ");
 }
 
+/** One reachable switch, read back: true = seen off, false = seen on, null = not seen (never "off"). */
+function targetOff(ctx, target) {
+  if (target.kind === "duty") {
+    const d = ctx.duties.get(target.id);
+    return d ? d.suspended === true : null;
+  }
+  const g = launchdGate(ctx, target.id);
+  return g.on === null ? null : g.on === false;
+}
+
+/**
+ * What the Off button can do for this row. `turning_off`: someone asked and a switch is not yet READ BACK as
+ * off (a read that failed or went stale keeps it here, never "off"). `partly`: a part has no switch here.
+ */
+function flipOf(row, ctx) {
+  const t = targetsOf(row);
+  const mine = ctx.wants.filter((w) => t.reach.some((r) => r.key === w.key));
+  const holders = [...new Set(mine.filter((w) => w.lifted_at == null).map((w) => w.holder))];
+  const allOff = t.reach.length > 0 && t.reach.every((r) => targetOff(ctx, r) === true);
+  return {
+    reach: t.reach.map((r) => ({ key: r.key, kind: r.kind, off: targetOff(ctx, r) })),
+    cannot: t.cannot,
+    holders: holders.map((h) => HOLDERS[h] ?? h),
+    turning_off: holders.length > 0 && !allOff,
+    turning_on: holders.length === 0 && mine.length > 0 && t.reach.some((r) => targetOff(ctx, r) !== false),
+    partly: t.reach.length > 0 && t.cannot.length > 0,
+    confirm: confirmFor(row.name, t),
+  };
+}
+
 function jobItem(row, ctx) {
   const verdict = judge(pathsFor(row, ctx));
   const reasons = reasonsFor(row, ctx);
@@ -172,6 +203,7 @@ function jobItem(row, ctx) {
     ...verdict,
     reasons,
     said_off: saidOff(reasons),
+    flip: flipOf(row, ctx),
     // No next run is promised for a job whose timer is gone, unless something else still starts it.
     when: verdict.state !== "on" && timerGone(row, ctx) ? "" : whenWords(row, ctx),
   };
@@ -250,8 +282,8 @@ const PLACES = Object.freeze([
  * duty id -> { suspended }, `friends` a Set of friends' repo names, `map` the business map,
  * `accounts` the Buffer accounts the reader knows.
  */
-export function viewFor({ manifest, reads, duties, friends, map, held, accounts = [], now }) {
-  const ctx = { reads, duties, friends, map, held, accounts, now };
+export function viewFor({ manifest, reads, duties, friends, map, held, accounts = [], wants = [], now }) {
+  const ctx = { reads, duties, friends, map, held, accounts, wants, now };
   const all = [...manifest.rows.map((r) => jobItem(r, ctx)), ...feedItems(ctx)];
   const yours = all.filter((i) => i.owner === "yours");
   const unlisted = [];

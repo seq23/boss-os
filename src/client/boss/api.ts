@@ -1,4 +1,7 @@
-import type { SwitchView } from "@shared/boss/switches/model.mjs";
+import type { SwitchFlip, SwitchView } from "@shared/boss/switches/model.mjs";
+
+/** What Off or On answers: the job's switch as read back now, who else still holds it, and what has no switch. */
+export type SwitchTapped = { flip: SwitchFlip | undefined; still_held_by: string[]; cannot: string[] };
 
 export class ApiError extends Error {
   constructor(message: string, public hint?: string, public status?: number) {
@@ -166,6 +169,11 @@ export const api = {
     call<{ issue: any | null; issues: { for_day: string; issue_no: number; status: string }[]; duty: { suspended: number; last_run_at: number | null; next_due_at: number | null; task_status: string | null; task_error: string | null } | null }>(`/weekly-briefing${day ? `?day=${encodeURIComponent(day)}` : ""}`),
   /** On and off (routes/switches.ts): every job's state as last read where it runs. */
   switches: () => call<SwitchView>("/switches"),
+  /** Off and On for one job (routes/switches.ts). Off needs the confirm flag; the Worker takes the holder and the keys from its own tables, never from here. */
+  switchOff: (id: string) => call<SwitchTapped>(`/switches/${encodeURIComponent(id)}/off`, post("", { confirm: true })),
+  switchOn: (id: string) => call<SwitchTapped>(`/switches/${encodeURIComponent(id)}/on`, post("")),
+  /** The words before a stop: what stays on first, then what is switched off (routes/stopState.ts). */
+  stopConfirm: () => call<{ keeps_search: boolean; everything: string; noelle: string }>("/stop-state/confirm"),
   runDutyNow: (id: string) =>
     call<{ fired: boolean; duty: string; reason?: string; note?: string; task_id?: string }>(`/duties/${id}/run-now`, post("")),
   unlock: (passcode: string) => call<{ unlocked: boolean }>("/auth/unlock", post("", { passcode })),

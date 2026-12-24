@@ -2288,6 +2288,9 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .onoff-line > summary { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
 .onoff-line:not([open]) .onoff-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .onoff-notes { display: flex; flex-direction: column; gap: 2px; }
+.onoff-flip { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; margin-top: 4px; }
+.onoff-confirm { display: flex; flex-direction: column; gap: 6px; }
+.onoff-flip-btn { min-height: 44px; }
 .onoff-tabs { display: flex; gap: 8px; }
 .onoff-tab { flex: 1; }
 .onoff-tab[aria-pressed="true"] { border-color: var(--ink); font-weight: 700; }
