@@ -1803,7 +1803,7 @@
    "enforce": [
     {
      "by": "code",
-     "where": "seq-bin night-repair (tests/test-night-repair.sh, assembly-line self-test)",
+     "where": "~/GitHub/seq-bin/night-repair",
      "marker": "assembly line"
     }
    ]
