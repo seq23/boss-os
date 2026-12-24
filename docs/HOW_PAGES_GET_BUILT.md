@@ -129,7 +129,7 @@ No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her r
 | Who | What |
 |---|---|
 | Runs on its own | The daily Search Loop on every site; the weekly find; checks, strengthens, undos and merges; source re-checks; IndexNow pings; the Monday audit and fix queue; the backlink calendar |
-| Noelle decides | Which topics, priority topics and seeds each site pushes; which pages to strengthen first; each site's page limit, up or down; A Player Mode's menu pages; link requests to the libraries; which rivals get vs pages; Danielle's fix order. She reads the week reports on her Sunday run |
+| Noelle decides | Which topics, priority topics and seeds each site pushes; which pages to strengthen first; each site's page limit, up or down (a default, not a stop: see 24 Dec 2026 below); A Player Mode's menu pages; link requests to the libraries; which rivals get vs pages; Danielle's fix order. She reads the week reports on her Sunday run |
 | Sequoia's yes | Hicks main-site pages and their copy; any money (none is spent: free models and free credits only) |
 | Owners' yes | Horse: a hand-made new post, through the owners' queue in `/admin/` |
 | Scooter's yes | Anything public for Top Barz (which has no search work) |
@@ -159,6 +159,10 @@ No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her r
 - **5 Dec 2026**: first link up front on the backlink network.
 - **5 Dec 2026**: search page limits and A Player Mode's menu pages are Noelle's call, not Sequoia's (logged in
   Decided for you; her 5 Dec ruling that Noelle asks her only about money, first emails of a new type and client sites).
+- **24 Dec 2026**: page limits per site are a default, not a stop. One may be lifted for a blitz or special need
+  without asking, dated and with a reason, and said in the report; the quality bar never moves. Her words:
+  "yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever". Any older note
+  that says raising a site's limit needs her yes is out of date.
 - **4 Dec 2026**: Time-2-Read grows through partnerships only, so its search loop is OFF: `mode: "off"` in
   `search-loop.config.json` on both seq23/dailystory (guides.time-2-read.com) and seq23/heygetonmylevel. The 23
   question pages it already published stay live (23 of 23 answered 200 on 5 Dec 2026).
