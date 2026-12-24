@@ -39,7 +39,7 @@ export function normalizeKind(kind) {
 export function modelFor(step) {
   const m = CHAINS.models;
   switch (step.lane) {
-    case "claude_seat": return m.claude_seat[step.model] ?? null;
+    case "claude_seat": case "wp_claude_seat": return m.claude_seat[step.model] ?? null;
     case "claude_api": return m.claude_api[step.model] ?? null;
     case "agy_claude": case "agy_gemini": return m.agy[step.model] ?? null;
     case "workers_ai_cf2": case "workers_ai_main": return m.workers_ai;
@@ -57,11 +57,13 @@ function resolve(steps) {
 export function chainFor(kind, { overnight = false } = {}) {
   const id = normalizeKind(kind);
   if (!id) throw new Error(`UNKNOWN_KIND: ${String(kind)} is not a kind in src/shared/models/chains.json`);
-  const { order, overnightFirst } = CHAINS.kinds[id];
+  const { order, overnight: night } = CHAINS.kinds[id];
   if (!overnight) return resolve(order);
-  const first = order.find((step) => step.lane === overnightFirst);
-  if (!first || CHAINS.lanes[first.lane]?.pay !== "plan") throw new Error("OVERNIGHT_ORDER_MISSING");
-  return resolve([first, ...order.filter((step) => step !== first)]);
+  // Her ruling 24 Dec 2026: an overnight build or repair has its own order. It starts on a plan lane or is refused.
+  if (!night?.length || night.some((step) => !CHAINS.lanes[step.lane]) || CHAINS.lanes[night[0].lane].pay !== "plan") {
+    throw new Error("OVERNIGHT_ORDER_MISSING");
+  }
+  return resolve(night);
 }
 
 /** The step-up a kind takes once on an unsure answer (deal reads take the longer `dealStepUp`). */
@@ -115,7 +117,7 @@ export const MAC_LANES_FIRST_WHY = `NAMED STOP [${MAC_LANES_FIRST}] the plan lan
 export function apiLastProblems(chains = CHAINS) {
   const out = [];
   for (const [id, kind] of Object.entries(chains.kinds ?? {})) {
-    for (const key of ["order", "stepUp", "dealStepUp"]) {
+    for (const key of ["order", "stepUp", "dealStepUp", "overnight"]) {
       const steps = kind[key] ?? [];
       steps.forEach((s, i) => { if (s.lane === API_LANE && i !== steps.length - 1) out.push(`kinds.${id}.${key}[${i}]: claude_api is step ${i + 1} of ${steps.length}; it must be last`); });
     }

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHAINS, agentsChain, chainFor } from "../src/shared/models/chains.mjs";
+import { CHAINS, agentsChain, apiLastProblems, chainFor } from "../src/shared/models/chains.mjs";
 import { FREE_LANES } from "../src/worker/boss/router/freeModel";
 import { LANE_LIMIT_MS, agyStop, laneLimits, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
 // @ts-expect-error plain .mjs
@@ -44,21 +44,32 @@ describe("the agents' order", () => {
     expect(sh).toMatch(/\[ -n "\$MODEL" \] \|\| \{ echo "NAMED STOP \[AGENTS_MODEL_UNREADABLE\]/);
   });
 
-  it("an overnight build or repair starts on Codex and keeps every other step, the capped API last (#991)", () => {
-    const day = chainFor(2).map((s) => s.lane);
-    const night = chainFor(2, { overnight: true }).map((s) => s.lane);
-    expect(night[0]).toBe("codex_seat");
-    expect(night.at(-1)).toBe("claude_api");
-    expect([...night].sort()).toEqual([...day].sort());
-    expect(day[0]).not.toBe("codex_seat");
-    const order = CHAINS.kinds[2 as never] ?? Object.values(CHAINS.kinds).find((k: any) => k.overnightFirst);
-    const saved = (order as any).overnightFirst;
+  it("an overnight build or repair walks its own order: Codex, West Peek's Claude, Antigravity, her Claude, the capped API last (her ruling 24 Dec 2026)", () => {
+    const night = chainFor(2, { overnight: true });
+    expect(night.map((s) => s.lane)).toEqual(["codex_seat", "wp_claude_seat", "agy_gemini", "agy_claude", "claude_seat", "claude_api"]);
+    expect(night.every((s) => s.lane === "codex_seat" || Boolean(s.modelId))).toBe(true);
+    expect(night[1]!.modelId).toBe(night[4]!.modelId);
+    expect(night.map((s) => CHAINS.lanes[s.lane as never]).every((lane: any) => lane.pay !== "free")).toBe(true);
+    // the day's order is untouched and never takes West Peek's seat
+    expect(chainFor(2)[0]!.lane).toBe("claude_seat");
+    expect(Object.keys(CHAINS.kinds).flatMap((id) => chainFor(id).map((s) => s.lane))).not.toContain("wp_claude_seat");
+  });
+
+  it("an overnight order that is missing, names an unknown lane or starts off a plan is refused, and so is claude_api out of last place", () => {
+    const kind = Object.values(CHAINS.kinds).find((k: any) => k.overnight) as any;
+    const saved = kind.overnight;
     try {
-      (order as any).overnightFirst = "claude_api";
-      expect(() => chainFor(2, { overnight: true })).toThrow(/OVERNIGHT_ORDER_MISSING/);
-      (order as any).overnightFirst = "no_such_lane";
-      expect(() => chainFor(2, { overnight: true })).toThrow(/OVERNIGHT_ORDER_MISSING/);
-    } finally { (order as any).overnightFirst = saved; }
+      for (const bad of [undefined, [], [{ lane: "no_such_lane" }], [{ lane: "claude_api", model: "sonnet" }], [saved[0], { lane: "no_such_lane" }]]) {
+        kind.overnight = bad;
+        expect(() => chainFor(2, { overnight: true })).toThrow(/OVERNIGHT_ORDER_MISSING/);
+      }
+      expect(() => chainFor(1, { overnight: true })).toThrow(/OVERNIGHT_ORDER_MISSING/);
+    } finally {
+      kind.overnight = saved;
+    }
+    const chains = structuredClone(CHAINS) as any;
+    chains.kinds["2"].overnight.reverse();
+    expect(apiLastProblems(chains).join("\n")).toContain("kinds.2.overnight[0]: claude_api");
   });
 
   it("Noelle walks the same kind through ai-run", () => {

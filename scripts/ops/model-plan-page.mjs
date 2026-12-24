@@ -37,6 +37,7 @@ const MARK = { chains: "<!--GENERATED:chains-->", wpos: "<!--GENERATED:wpos-->" 
 /** Display words for a lane and its model key. An unknown pair throws: a new lane or model gets its words here first. */
 const LABELS = {
   claude_seat: { "": "Claude (plan)", haiku: "Claude Haiku (plan)", sonnet: "Claude Sonnet (plan)", opus: "Claude Opus (plan)" },
+  wp_claude_seat: { sonnet: "Claude Sonnet (West Peek's plan)" },
   agy_claude: { claude_opus: "Claude Opus (Antigravity allowance)", claude_sonnet: "Claude Sonnet (Antigravity allowance)" },
   agy_gemini: { neon_xhigh: "Gemini 4 Neon XHigh (Antigravity)", neon_high: "Gemini 4 Neon High (Antigravity)", carbon: "Gemini 4 Carbon (Antigravity)", hydrogen: "Gemini 4 Hydrogen (Antigravity)" },
   codex_seat: { "": "GPT via Codex" },
@@ -47,11 +48,11 @@ const LABELS = {
   claude_api: { haiku: "Claude API Haiku (capped)", sonnet: "Claude API Sonnet (capped)", opus: "Claude API Opus (capped)" },
 };
 const LANE_NAMES = {
-  claude_seat: "Claude (plan)", agy_claude: "Claude in Antigravity", agy_gemini: "Gemini in Antigravity", codex_seat: "Codex",
+  claude_seat: "Claude (plan)", wp_claude_seat: "Claude (West Peek's plan)", agy_claude: "Claude in Antigravity", agy_gemini: "Gemini in Antigravity", codex_seat: "Codex",
   gemini_free: "Gemini free", workers_ai_cf2: "Workers AI (second account)", workers_ai_main: "Workers AI (main account)",
   openrouter_free: "OpenRouter free", claude_api: "the Claude API",
 };
-const STEP_KEYS = [["order", ""], ["stepUp", "Step-up"], ["dealStepUp", "Deal step-up"]];
+const STEP_KEYS = [["order", ""], ["stepUp", "Step-up"], ["dealStepUp", "Deal step-up"], ["overnight", "Overnight build or repair"]];
 
 export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
