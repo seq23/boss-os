@@ -761,7 +761,7 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      500) holds. A studio or site answers `x-posting-switch: on|held|unreadable` at its own
      `/api/posting-switch`, and only that read back counts. A pin held by a stop never floods out later:
      pins dated from the stop onward move later by the length of the stop. Porch & Party's studio stays on
-     under Noelle off and stops under Stop everything. Friends' and client studios are never switched.
+     under Noelle off and stops under Stop everything. So does the Approval Prep email series people asked for with its free sample. Friends' and client studios are never switched.
      The Dream Wedding pin feed does not obey yet and is named as still running.
    - **Many holders, one hold.** Her Off, Noelle off and Stop everything can hold the same job; it comes back
      only when none holds it, and only if every asker saw it on (a job that was already off stays off).
