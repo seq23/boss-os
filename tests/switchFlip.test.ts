@@ -183,7 +183,7 @@ describe("her Mac switches only what the page asked for, only through pause-job"
   });
   it("a holder name cannot smuggle anything into the why", () => {
     const r = applyPlan({ ...base, work: { off: [{ label: "com.seq.a", holders: ['x"; rm -rf ~ #'] }], restore: [] }, paused: new Map() });
-    expect(r.commands[0].args[2]).not.toMatch(/["';#]/);
+    expect(r.commands[0]?.args[2]).not.toMatch(/["';#]/);
   });
   it("no work at all runs nothing", () => {
     expect(applyPlan({ ...base, work: {}, paused: new Map() }).commands).toEqual([]);
