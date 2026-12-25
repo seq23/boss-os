@@ -82,7 +82,8 @@ export const JOBS = Object.freeze({
   `),
   customer: ids(`
     302-studios-job-ytupload creator-studios-job-ytupload dream-wedding-builder-wrangler-jsonc
-    p-n-p-workers-pnp-mailer-wrangler-toml peace-be-still-worker-wrangler-jsonc
+    jordan-drop-wrangler-jsonc p-n-p-workers-pnp-mailer-wrangler-toml peace-be-still-worker-wrangler-jsonc
+    westpeek-live-wrangler-jsonc
   `),
   westpeek: ids(`
     wpos-productions-intro-note wpos-productions-press-pitches wpos-tlc-brand-batch wpos-tlc-daily wpos-tlc-drip
@@ -95,6 +96,7 @@ export const JOBS = Object.freeze({
     302-studios-job-voice 302-studios-journeys 302-studios-parity 302-studios-selftest-longvideo
     302-studios-site-wrangler-jsonc agent agent-poll agent-search-guard ai-keys-check ai-search-week
     ai-visibility aplayer-mode-services-api-wrangler-jsonc aplayer-mode-supabase-keep-alive
+    aplayer-mode-web-plans-daily seq-bin-own-links seq-bin-security-scan seq-bin-site-sweep keepmyproof-rate-day wkys-journeys
     aplayer-mode-weekly-outcome-report approvalprep-brand-social-metrics approvalprep-citation-os-weekly
     approvalprep-competitor-watch-refresh approvalprep-entity-backlink-watch
     approvalprep-growth-maintenance-analysis approvalprep-intelligence-ingest-free-sources
