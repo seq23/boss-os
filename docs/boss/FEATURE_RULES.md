@@ -950,7 +950,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    newest `Outcome check (live): PASS` comment by the repo owner's account, the reason carrying the verdict's
    link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
    by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
-   check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
+   check), the rest behind one "Agent work" toggle (`inHerView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
 5. **Four states, weekly** (owner, 5 Dec 2026: "start over … open / parked / not yet proven / needs decision").
    A row's state is derived, never stored twice (`stateOf`): open (not_finished with a suggested day), parked (parked,
    growth), unproven (proving), decide (section `decide`, or an open row with no day: nobody could place it). Writers
@@ -962,6 +962,18 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    multi-file build; never a ruling (rules.json) or same-day work. The add path's model read refuses the rest; a row
    moved back twice or with no real owner is a repair item; `scripts/ops/open-loops-audit.mjs` labels every open row,
    read-only. `docs/open-loops.md`. Pinned by `tests/boss/openLoopsScope.test.ts`.
+7. **Groups: a check is not unfinished work** (owner, 25 Dec 2026: "make sure open loops is updated and i think u
+   should overhaul the open loops groups --b/c checks for next day prob need their own section ?"). One rule puts each
+   row in exactly one group (`groupOf`, `boardOf`), used by the page, the route (`group`, `bucket` on each row), Today's
+   line and the morning email: **Needs you** (her open rows that no open step blocks, and rows waiting on her decision;
+   never folded), **Not working** (the last live check FAILED: real work, above the work list), **Working on** (the
+   agents' work by business; dated more than 14 days out folds under "Later, with a date"), **Checks** (only waiting to
+   be proven: `proving`, a row with a `proof_pr` that has not failed, or a row marked `is_check`; sub-headed Late,
+   Today, Tomorrow, This week, Later by the Central day; counted apart, never as unfinished work), then Parked and
+   Closed. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are stored in
+   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it); an older row is read from the dated stamp at the START of its next step only. A
+   check's finish line, which may be a command, folds under "How it is checked". "Agent work" covers Working on and
+   parked rows, never Not working or Checks. Pinned by `tests/boss/openLoopsGroups.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 
