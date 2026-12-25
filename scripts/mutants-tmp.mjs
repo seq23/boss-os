@@ -15,6 +15,7 @@ const M = [
   ["a judge that fails counts as a mention", STEP, "catch { verdict = \"unsure\"; } }", "catch { verdict = \"us\"; } }", NODE],
   ["a page that links to the site is listed", RULES, "return { kind: \"linked\" };", "void 0;", NODE],
   ["our own pages counted as other people's", STEP, "pages.filter((p) => !ours(p.url))", "pages.filter(() => true)", NODE],
+  ["a cited page that redirects to our own site is judged", STEP, "if (ours(res.final || page.url))", "if (false)", NODE],
   ["every page told again each week", RULES, "found.filter((f) => f.fresh)", "found.filter(() => true)", NODE],
   ["unread pages left out of the count line", RULES, "+ (notRead ? ", "+ (false ? ", NODE],
   ["no season / Google note on a verdict", "src/shared/boss/searchWatch/edits.mjs", "? [CAUSE_NOTE] : []", "? [] : []", ["tests/searchWatchEdits.test.ts"]],
