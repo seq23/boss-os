@@ -25,6 +25,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, statusOf } from "../../src/shared/boss/businessMap.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const SECTION = "growth_daily";
 const BANK = new URL("./noelle/post-bank.json", import.meta.url);
@@ -158,8 +159,9 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   run({ dry: process.argv.includes("--dry") }).then((r) => {
-    if (r.skipped) { console.log(r.skipped); return; }
+    if (r.skipped) { console.log(r.skipped); console.log(owedLines(0, "checks read", "Noelle is switched off on the business map")); return; }
     for (const l of r.lines) console.log(l);
+    console.log(owedLines(r.read + r.unread, "checks read"));
     console.log(`OUTPUT ${r.read} checks read (${r.unread} not read)`);
   }, (e) => { console.error(String(e?.message ?? e)); process.exit(e?.exit ?? 1); });
 }

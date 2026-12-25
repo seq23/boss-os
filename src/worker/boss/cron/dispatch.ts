@@ -271,11 +271,17 @@ export async function startByHand(env: Env, job: string, now = Date.now()): Prom
 
 // ─── Did the accepted slot run? ─────────────────────────────────────────────────────────────
 
+/** A job with a duty row already reports its work on the duty's run; a second record on the slot would be two for one run. */
+const hasDuty = (job: string): boolean => (schedule.rows as Array<{ id: string; trigger?: { duty?: string } }>).some((r) => r.id === job && Boolean(r.trigger?.duty));
+
+const count = (v: unknown, least = 0): number | null => (typeof v === "number" && Number.isInteger(v) && v >= least && v <= 999_999_999 ? v : null);
+const words = (v: unknown, most: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, most) : null);
+
 /**
  * The runner's report on one slot. Only a slot the clock itself dispatched can be marked, so a forged
  * key changes nothing; the first start stands. Returns whether a row was marked.
  */
-export async function recordSlot(env: Env, r: { key: unknown; phase: unknown; outcome?: unknown; why?: unknown }, now = Date.now()): Promise<boolean | string> {
+export async function recordSlot(env: Env, r: { key: unknown; phase: unknown; outcome?: unknown; why?: unknown; work?: unknown }, now = Date.now()): Promise<boolean | string> {
   const key = typeof r.key === "string" ? r.key : "";
   if (!SLOT_KEY_RE.test(key)) return "not a slot key";
   if (r.phase === "start") {
@@ -285,8 +291,16 @@ export async function recordSlot(env: Env, r: { key: unknown; phase: unknown; ou
   if (r.phase === "end") {
     const outcome = String(r.outcome ?? "");
     if (!SLOT_OUTCOMES.has(outcome)) return "outcome is not ok, failed or cancelled";
-    const u = await env.DB.prepare(`UPDATE cloud_job_dispatches SET finished_at = ?, outcome = ?, detail = COALESCE(?, detail) WHERE key = ? AND status = 'accepted'`)
-      .bind(now, outcome, outcome !== "ok" && typeof r.why === "string" && r.why.trim() ? r.why.trim().slice(0, 300) : null, key).run();
+    const why = outcome !== "ok" ? words(r.why, 300) : null;
+    // A value that is not a sound count is stored as none (unknown), never as 0.
+    const w = (!hasDuty(key.split(":")[0]!) && r.work && typeof r.work === "object" ? r.work : {}) as Record<string, unknown>;
+    // "by hand:" stays on the front of a failed hand start, so a hand start is never read as a clock run.
+    const u = await env.DB.prepare(
+      `UPDATE cloud_job_dispatches SET finished_at = ?1, outcome = ?2,
+         detail = CASE WHEN ?3 IS NULL THEN detail WHEN detail LIKE 'by hand:%' THEN substr('by hand: ' || ?3, 1, 300) ELSE ?3 END,
+         owed_count = ?4, output_count = ?5, owed_why = ?6, wait_until = ?7, wait_for = ?8
+       WHERE key = ?9 AND status = 'accepted'`,
+    ).bind(now, outcome, why, count(w.owed_count, -1), count(w.output_count), words(w.owed_why, 160), count(w.wait_until), words(w.wait_for, 120), key).run();
     return (u.meta.changes ?? 0) > 0;
   }
   return "phase is not start or end";

@@ -96,7 +96,7 @@ if [ -n "${STATE_DIRS:-}" ]; then
   fi
 fi
 
-PHASE=end OUTCOME="$([ "$RC" -eq 0 ] && echo success || echo failure)" WHY="$(why_it_stopped)" node scripts/ops/cloud-slot.mjs
+PHASE=end OUTCOME="$([ "$RC" -eq 0 ] && echo success || echo failure)" WHY="$(why_it_stopped)" RUN_LOG="$LOG" node scripts/ops/cloud-slot.mjs
 echo "container-job $JOB: exit $RC${OUT:+; $OUT}"
 rm -f "$LOG"
 exit "$RC"

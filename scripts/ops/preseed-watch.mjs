@@ -22,6 +22,7 @@ import { bossApi } from "./lib/duty-kit.mjs";
 import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { crossedRow, fundedRow, compareLists, preseedLine } from "../../src/shared/boss/capital/preseed.mjs";
 import { gmailThreadUrl, ORIGIN } from "../../src/shared/boss/lp/plan.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const mailboxes = () => addressList(process.env.PRESEED_MAILBOXES ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`);
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -72,7 +73,9 @@ async function main() {
   const state = (() => { try { return JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { return {}; } })();
   const days = state.last ? 8 : 183; // six months the first time, then each week
   const msgs = [];
-  for (const mb of mailboxes()) { try { msgs.push(...await mailbox(mb, days)); } catch (e) { console.error(`preseed: ${mb} not read (${e.message})`); } }
+  const boxes = mailboxes();
+  let read = 0;
+  for (const mb of boxes) { try { msgs.push(...await mailbox(mb, days)); read++; } catch (e) { console.error(`preseed: ${mb} not read (${e.message})`); } }
   const crossed = [];
   for (const m of msgs) { const r = crossedRow(m); if (r && !crossed.some((x) => x.company.toLowerCase() === r.company.toLowerCase())) crossed.push(r); }
   crossed.sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -86,6 +89,9 @@ async function main() {
   addMorningLines("notices", { lines: [{ text: preseedLine(crossed, funded, cmp), links: [{ label: "See both lists", url: `${ORIGIN}/?tab=capital&view=preseed` }] }] });
   fs.mkdirSync(path.dirname(STATE), { recursive: true });
   fs.writeFileSync(STATE, JSON.stringify({ last: week }));
+  // No mailbox listed is "not read", never "nothing owed".
+  console.log(owedLines(boxes.length || null, "mailboxes read"));
+  console.log(`OUTPUT ${read} mailboxes read`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

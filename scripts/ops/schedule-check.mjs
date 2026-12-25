@@ -28,6 +28,7 @@ import {
   readPausedList, readSchedule, unloadedLabels, repoCronFiles, repoCronFilesApi, repoProblems, scheduleCategoryProblems, scheduleRepoDir,
   shapeProblems, unseenRepoProblems, weekProblems,
 } from "./lib/schedule.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OWNER = "seq23";
@@ -106,6 +107,7 @@ for (const n of unseen.notes) console.log(n);
 problems.push(...scheduleCategoryProblems(m, repos));
 checked += read.files;
 console.log(`repos: ${repos.length} read, ${read.files} scheduled files (Central is UTC${offset})`);
+console.log(owedLines(read.files, "scheduled_files_checked"));
 console.log(`OUTPUT ${read.files} scheduled_files_checked`);
 
 // ─── The approved week ───────────────────────────────────────────────────────

@@ -47,7 +47,7 @@ export const PENDING = {
 
 const PRINTS = /outputLine\(|^\s*(console\.log\(|echo\s+)["'`]OUTPUT /m;
 // A printed count, not a constant: a script whose only OWED line is a literal 0 or "unknown" shows nothing.
-const OWED_LINE = /^\s*(?:(?:console\.)?log\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
+const OWED_LINE = /^\s*(?:(?:(?:console\.)?log|say)\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
 // The helper counts only when it comes from the module that exports it: a wrong import stops the job before it
 // does anything, and the call further down would still read as covered (24 Dec 2026, nine scripts).
 const OWED_IMPORT = /^import\s*\{[^}]*\bowedLines\b[^}]*\}\s*from\s*["'][^"']*supervision\/owed\.mjs["']/m;
@@ -114,15 +114,33 @@ function workerCounted(m, row) {
 }
 
 /**
+ * The ops scripts a cloud-clock row's run starts: its container command, or the `command:` of its workflow that
+ * calls cloud-job.yml (the two paths that tell Boss OS how the slot ended). Anything else is none.
+ */
+export function slotScripts(row, { pkg, readFile } = REPO) {
+  if (row.trigger?.clock !== "worker") return [];
+  let command = row.trigger.command;
+  if (!command) {
+    const workflow = readFile(row.trigger.file ?? "") ?? "";
+    command = workflow.includes("/cloud-job.yml") ? /^\s*command:\s*(.+)$/m.exec(workflow)?.[1] ?? "" : "";
+  }
+  const run = command.replace(/npm run (?:--silent )?([a-z0-9:_-]+)/g, (_, name) => pkg.scripts?.[name] ?? "");
+  return [...new Set([...run.matchAll(/scripts\/ops\/([a-z0-9.-]+\.(?:mjs|sh))/g)].map((found) => found[1]))];
+}
+
+/**
  * The Schedule rows with code here, and whether Simone can read what each owed. A paused or retired row (its own
  * `paused`/`retired` words, or the business map) owes nothing and is off on the owner's page by the same
  * isPausedRow rule, so it is neither required nor listed; resume it and it has to show its work.
  */
-function owedRows(m, sql, readScript) {
+function owedRows(m, sql, readScript, repo) {
   const jobs = dutyScripts(sql);
   const covered = (row) => {
-    const script = jobs.get(row.trigger?.duty);
-    return workerCounted(m, row) || Boolean(script && printsOutput(readScript(script), readScript, OWES));
+    // A job with a duty is read from the duty's runs; one without, from its cloud-clock slot (migration 0440),
+    // which keeps one count per run, so a run of two scripts is not covered.
+    const scripts = row.trigger?.duty ? [jobs.get(row.trigger.duty)] : slotScripts(row, repo);
+    return workerCounted(m, row) || (scripts.length === 1 && Boolean(scripts[0])
+      && printsOutput(readScript(scripts[0]), readScript, OWES));
   };
   const all = (m.rows ?? []).filter(ours);
   return { rows: new Map(all.filter((r) => !isPausedRow(r)).map((r) => [r.id, r])), covered,
@@ -130,8 +148,8 @@ function owedRows(m, sql, readScript) {
 }
 
 /** Every job whose code is here shows the work it owed, or is on the list, which only shrinks. Pure over its inputs. */
-export function coverageProblems(m, sql, readScript, listed, base) {
-  const { rows, covered, off } = owedRows(m, sql, readScript);
+export function coverageProblems(m, sql, readScript, listed, base, repo = REPO) {
+  const { rows, covered, off } = owedRows(m, sql, readScript, repo);
   const ids = listed.map(idOf);
   const named = new Set(ids);
   const countIt = "give its workerJobs entry a source and handled count";
@@ -197,6 +215,10 @@ export function scriptProblems(m, floors, readScript, pending = PENDING) {
 }
 
 const readScript = (s) => { const p = join(ROOT, "scripts/ops", s); return existsSync(p) ? readFileSync(p, "utf8") : null; };
+const REPO = {
+  pkg: JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")),
+  readFile: (f) => { const p = join(ROOT, f); return f && existsSync(p) ? readFileSync(p, "utf8") : null; },
+};
 
 function check(m = manifest, sql = migrationSql, read = readScript) {
   const floors = migrationFloors(sql);
@@ -213,6 +235,8 @@ function selfTest() {
     ["schedule and duty floors disagree", () => check(at("duty_pnp_corporate_outreach", (r) => { r.output.floor = 5; }))],
     ["the migration's floor is gone", () => check(manifest, migrationSql.replace(/WHERE id = 'duty_pnp_corporate_outreach';/, "WHERE id = 'duty_gone';"))],
     ["a producing script stopped printing", () => check(manifest, migrationSql, (s) => (s === "pnp-corporate-outreach.mjs" ? readScript(s).replace(/outputLine\(/g, "line(") : readScript(s)))],
+    ["a clock run of two scripts, which one record cannot hold", () => slot("node scripts/ops/new-job.mjs; node scripts/ops/other.mjs")],
+    ["a job not on the cloud clock, which has no slot record", () => slot("node scripts/ops/new-job.mjs", "mac")],
     // your-day.mjs prints its line (13 Nov 2026): listed as pending again, it must be caught.
     ["a pending script that prints now", () => scriptProblems(manifest, migrationFloors(migrationSql), readScript, { ...PENDING, "your-day.mjs": "listed, but it prints" })],
     ["no rows at all", () => check({ rows: [] })],
@@ -241,6 +265,10 @@ function selfTest() {
   const is = (value, want) => (JSON.stringify(value) === JSON.stringify(want) ? [] : [JSON.stringify(value)]);
   const refusedUnread = (spec) => Object.keys(readBase(fake(spec))).filter((k) => k === "unread");
   const shipped = () => added({ paused: "not now", trigger: { duty: "duty_new_job" } });
+  // A clock job with no duty, covered by its slot record: one script that prints OWED.
+  const owing = prints('import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";\nconsole.log(owedLines(read, "sites"));');
+  const slot = (command, clock = "worker") => forNew(added({ trigger: { clock, command } }), migrationSql,
+    (name) => (name === "other.mjs" ? owing("new-job.mjs") : owing(name)));
   BROKEN.push(
     ["a paused job left on the list", () => forNew(shipped(), newSql, prints("// none"), onList("new-job"))],
     ["a resumed job that still shows nothing", () => forNew(duty, newSql, prints("// none"))],
@@ -271,6 +299,7 @@ function selfTest() {
     ["a shell duty that says what it owed", () => forNew(duty, newSql, prints('echo "OWED $N things"'))],
     ["a paused job with no way to report", () => forNew(shipped(), newSql, prints("// none"))],
     ["a new Worker job that is counted", () => forNew(counted({ count: "sites" }))],
+    ["a clock job with no duty whose one script prints what it owed", () => slot("node scripts/ops/new-job.mjs")],
     ["a new job in another repo, which cannot report from here", () => forNew(added({ trigger: { repo: "another" } }))],
     ["a job with no duty, named with its reason", () => forNew(bare, migrationSql, readScript, onList({ id: "new-job", why: "a workflow with nothing to count" }))],
     ["two removals merged together", () => owes(without(), migrationSql, readScript, UNCOVERED.filter((e) => !gone.has(idOf(e))))],

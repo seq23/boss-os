@@ -6,7 +6,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import schedule from "../../src/shared/boss/schedule/manifest.json";
 import { causeLines, maxQuietMs, outcomeOf, owedLines, pastOneWorkingDay, pastWorkingDays, workLines } from "../../src/shared/boss/supervision/owed.mjs";
-import { judgeJobs, superviseJobs, watchSimone } from "../../src/worker/boss/agents/supervision";
+import { judgeJobs, superviseJobs, watchSimone, type SlotRun } from "../../src/worker/boss/agents/supervision";
 import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperations";
 import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
@@ -525,6 +525,42 @@ describe("a job at zero, or paused by nobody, gets its own email that day", () =
     const friday = Date.UTC(2026, 11, 11, 15);
     expect(pastWorkingDays(friday, friday + 3 * 86_400_000, 2)).toBe(false);
     expect(pastWorkingDays(friday, friday + 4 * 86_400_000, 2)).toBe(true);
+  });
+});
+
+describe("a clock job with no duty is judged from the counts on its slot (migration 0440)", () => {
+  const NOW = Date.UTC(2027, 0, 4, 14);
+  const run = (over: Partial<SlotRun> = {}): SlotRun => ({ job: "run-log", finished_at: NOW - 60_000, outcome: "ok",
+    detail: "the cloud runner started it (204)", output_count: 2, owed_count: 2, owed_why: null, wait_until: null, wait_for: null, down_since: null, ...over });
+  const of = (slot: SlotRun) => judgeJobs([], [], NOW, [slot]).find((i) => i.id === "run-log")!;
+
+  it("done, work left, nothing owed, could-not-read and failed are each said as themselves", () => {
+    expect(judgeJobs([], [], NOW).find((i) => i.id === "run-log")).toMatchObject({ state: "unproven", reports: false });
+    expect(of(run())).toMatchObject({ state: "done", reports: true, proof: "2 of 2 done." });
+    expect(of(run({ output_count: 0 }))).toMatchObject({ state: "stopped", code: "WORK_LEFT" });
+    expect(of(run({ owed_count: 0, owed_why: "no email is due" }))).toMatchObject({ state: "nothing_owed", proof: expect.stringMatching(/no email is due/) });
+    expect(of(run({ owed_count: -1 }))).toMatchObject({ state: "unread" });
+    expect(of(run({ owed_count: null }))).toMatchObject({ state: "unread" });
+    expect(of(run({ outcome: "failed", detail: "NAMED STOP [RUN_LOG_NOTHING_READ] invented" }))).toMatchObject({ state: "stopped", code: "RUN_LOG_NOTHING_READ" });
+  });
+
+  it("a job with a duty row is never judged from a slot: one record per run", async () => {
+    const duty = await aDuty();
+    const item = judgeJobs([], [], NOW, [run({ job: duty.row, output_count: 0, owed_count: 9 })]).find((i) => i.id === duty.row)!;
+    expect(item).toMatchObject({ state: "unproven", reports: false });
+  });
+
+  it("the daily check reads the clock's rows, and a hand start is not a run", async () => {
+    await env.DB.prepare("DELETE FROM cloud_job_dispatches WHERE job = 'run-log'").run();
+    const add = (hm: string, at: number, owed: number, done: number, detail: string | null = null) => env.DB.prepare(
+      `INSERT INTO cloud_job_dispatches (key, job, event, due_at, claimed_at, status, attempts, finished_at, outcome, detail, owed_count, output_count)
+       VALUES (?, 'run-log', 'job-run-log', ?, ?, 'accepted', 1, ?, 'ok', ?, ?, ?)`,
+    ).bind(`run-log:2027-01-04:${hm}`, at, at, at, detail, owed, done).run();
+    await add("05:45", NOW - 3_600_000, 4, 1);
+    await add("07:00", NOW - 60_000, 4, 4, "by hand: tried it");
+    const out = await superviseJobs(env, [], NOW);
+    expect(out.items.find((i) => i.id === "run-log")).toMatchObject({ state: "stopped", code: "WORK_LEFT", reports: true });
+    await env.DB.prepare("DELETE FROM cloud_job_dispatches WHERE job = 'run-log'").run();
   });
 });
 

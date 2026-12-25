@@ -45,6 +45,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const OWNER = process.env.LANDING_OWNER ?? "seq23";
 const MIN = 60_000;
@@ -367,6 +368,7 @@ async function main() {
     const { writeMorningSection } = await import("../../src/shared/boss/mail/morning.mjs");
     writeMorningSection("landing", body);
   }
+  console.log(owedLines(rows.length, "PRs measured", "no PR was found in the days read"));
   console.log(outputLine(rows.length, "PRs measured"));
   const note = endOfRun({ unreadable, privateRepos });
   if (note) console.log(note);

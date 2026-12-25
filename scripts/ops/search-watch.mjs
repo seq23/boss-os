@@ -30,6 +30,7 @@ import { runEdits } from "../../src/shared/boss/searchWatch/edits.mjs";
 import { chicagoDay } from "../../src/shared/boss/switches/posting.mjs";
 import { readPages } from "./lib/page-reads.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
@@ -204,6 +205,7 @@ try {
   editsFailed = String(e?.message ?? e).slice(0, 160);
   if (act) say([...out.lines, "Changed pages could not be checked today."]);
 }
+console.log(owedLines(run.judged + run.notRead.length, "properties judged"));
 console.log(`OUTPUT ${run.judged} properties judged, ${run.notRead.length} not read, ${out.lines.length} morning lines, to ${run.upTo}${run.firstRun ? " (first run)" : ""}${act ? "" : " (dry run: nothing written, paused or sent)"}`);
 if (editsFailed) stop("EDITS_NOT_READ", editsFailed);
 if (partlyRead(run)) stop("GSC_PARTLY_READ", `${run.notRead.length} of ${run.notRead.length + run.judged} sites were not read: ${run.notRead.map(publicName).join(", ")}`);

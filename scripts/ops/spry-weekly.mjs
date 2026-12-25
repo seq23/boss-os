@@ -29,6 +29,7 @@ import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { REFRESH_LEDGERS } from "../../src/shared/boss/spryWeekly/refresh.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] });
 
@@ -86,7 +87,7 @@ async function main() {
   const sentFile = join(STATE_DIR, "sent.json");
   const sent = existsSync(sentFile) ? JSON.parse(readFileSync(sentFile, "utf8")) : {};
   const key = weekKey(started);
-  if (!dry && !force && sent[key]) { console.log(`SKIPPED [ALREADY_SENT] the Spry Labs weekly for ${key} went at ${sent[key]}.`); return; }
+  if (!dry && !force && sent[key]) { console.log(`SKIPPED [ALREADY_SENT] the Spry Labs weekly for ${key} went at ${sent[key]}.`); console.log(owedLines(0, "weekly emails sent", "this week's edition was already sent")); return; }
 
   let got = fetchAll();
   const missing = () => SPRY_WEEKLY.sources.filter((s) => got[s.key]?.problem).map((s) => s.key);
@@ -133,6 +134,7 @@ async function main() {
   mkdirSync(STATE_DIR, { recursive: true });
   writeFileSync(sentFile, JSON.stringify({ ...sent, [key]: new Date().toISOString() }, null, 2));
   console.log(`sent: ${SPRY_WEEKLY.sources.length} sections, ${mail.looks} to look at, ${mail.missing} missing.`);
+  console.log(owedLines(1, "weekly emails sent"));
   console.log("OUTPUT 1 weekly emails sent");
 }
 

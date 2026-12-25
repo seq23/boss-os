@@ -22,6 +22,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runsSql } from "./lib/run-log-sql.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const SECTION = "run_log";
 export const TITLE = "⏱ Runs, cost and time saved yesterday";
@@ -134,6 +135,7 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   run({ dry: process.argv.includes("--dry") }).then((r) => {
     for (const l of r.lines) console.log(l);
+    console.log(owedLines(r.read + r.unread, "parts read"));
     console.log(`OUTPUT ${r.read} parts read (${r.unread} not read)`);
   }, (e) => { console.error(String(e?.message ?? e)); process.exit(e?.exit ?? 1); });
 }

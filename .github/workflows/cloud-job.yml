@@ -106,6 +106,7 @@ jobs:
           SLOT_KEY: ${{ github.event.client_payload.key }}
           PHASE: end
           OUTCOME: ${{ job.status }}
+          RUN_LOG: ${{ runner.temp }}/cloud-job-work.log
           BOSS_PASSCODE: ${{ secrets.BOSS_PASSCODE }}
           BOSS_JOB_KEY: ${{ secrets.BOSS_JOB_KEY }}
         run: node scripts/ops/cloud-slot.mjs
