@@ -52,10 +52,9 @@ const CANNOT = /^NAMED STOP \[COULD_NOT_SEPARATE\] (.+)$/s;
 
 /** The run's log: one row per measure, then the work owed and done. */
 export function report(r) {
-  const rows = r.readings.map((x) => `${x.business} · ${x.measure}: ${r.cannot.has(x.measure) ? `cannot report: ${r.cannot.get(x.measure)}` : (x.value ?? x.unread)}`);
-  return [...rows,
-    owedLines(r.owed, "growth readings", "no measure on the scoreboard can be reported"),
-    `OUTPUT ${r.read} growth readings (${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`];
+  for (const x of r.readings) console.log(`${x.business} · ${x.measure}: ${r.cannot.has(x.measure) ? `cannot report: ${r.cannot.get(x.measure)}` : (x.value ?? x.unread)}`);
+  console.log(owedLines(r.owed, "growth readings", "no measure on the scoreboard can be reported"));
+  console.log(`OUTPUT ${r.read} growth readings (${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`);
 }
 
 export async function run({ env = process.env, now = Date.now(), fetchImpl = fetch, dry = false, ctx } = {}) {
@@ -80,7 +79,7 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dry = process.argv.includes("--dry");
   run({ dry }).then((r) => {
-    for (const line of report(r)) console.log(line);
+    report(r);
     if (r.read === 0) { console.log("NAMED STOP [GROWTH_SCOREBOARD_NOTHING_READ] every measure was unreadable; the cells say why."); process.exit(2); }
   }).catch((e) => { console.error(String(e?.message ?? e)); console.log(owedLines(null, "growth readings")); console.log("OUTPUT 0 growth readings"); process.exit(e?.exit ?? 1); });
 }

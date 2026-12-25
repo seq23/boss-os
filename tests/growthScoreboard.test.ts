@@ -9,7 +9,7 @@
  *   - RevenueCat: a key without the overview permission is "not read" naming the key.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { scoreboardProblems, activeMeasures, toReading, readingProblems, summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { numbersLine } from "../src/shared/boss/growth/ledger.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
@@ -301,7 +301,11 @@ describe("a number nothing can report is neither done nor failed", () => {
     const r = await run({ dry: true, now: NOW, ctx: ctx() });
     expect([...r.cannot.keys()]).toEqual(expect.arrayContaining(["apm-new-users", "kmp-new-users", "kmp-heard"]));
     expect(r.cannot.has("kmp-subscriptions")).toBe(false);
-    const lines = report(r).join("\n");
+    const said: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: string) => { said.push(line); });
+    report(r);
+    spy.mockRestore();
+    const lines = said.join("\n");
     expect(lines).toContain("a-player-mode · apm-new-users: cannot report: could not separate 2 new installs from our test runs");
     expect(lines).toContain(`OWED ${activeMeasures(manifest).length - r.cannot.size} growth readings`);
     expect(lines).toContain(`(${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`);
