@@ -77,24 +77,25 @@
    ]
   },
   {
-   "id": "legal-floor-growth-copy",
-   "checkpoint": "ask",
-   "short": "Selling work: legal sets the floor (what must appear, how small, what is barred), the growth marketer writes the copy to win inside it; her reference example is the spec (her words 19 Dec 2026: \"we have to be crafty and play in bounds\").",
-   "rule": "For anything that sells (a sold product, a promo or rival-term page, an ad, a listing), the panel has a growth-marketer seat as well as legal. Legal returns a floor only: what must appear, its minimum size and placement, and what is barred; it never writes the headline or the layout. The growth marketer writes the copy to win the click and the switch inside that floor, with one quantified reason to click, the hook in the H1 and what her reference example does that we copy. When legal and growth disagree on copy, growth wins inside the legal floor. Her reference example (a screenshot, an ad, a link she sent) is the spec and is never swapped for a more cautious layout.",
-   "words": "so we need to diagnose what went wrong here the first time u had the legal pov but not the others....as a business owner marketer ---we are using this hack to sell our stuff and we have to be crafty and play in bounds----we need to figure out how to make sure u r calibrated to intelligently pick up on these things nad uance (19 Dec 2026); make it small and obscure ....just check the box for legality (19 Dec 2026)",
-   "enforce": [
-    {
-     "by": "code",
-     "where": "~/bin/pov-gates.mjs",
-     "marker": "GROWTH_PART"
-    },
-    {
-     "by": "model"
-    }
-   ],
-   "history": [
-    "legal-floor-growth-copy (19 Dec 2026): the \"<rival> promo code\" page panel had no seat for the business goal; legal's caution set the layout and \"We don't have one\" became the H1. Code part: the brief gate's PANEL check (pov-gates.mjs) refuses a sold product's panel with no Growth marketer section (seq-bin #390); the rest (legal returns a floor, growth wins inside it, her example is the spec) is the panel template and a model read."
-   ]
+    "id": "legal-floor-growth-copy",
+    "checkpoint": "ask",
+    "short": "Every customer-facing line, in every business: a top direct-response closer's copy right up to the legal line, never over it; no true strength cut, no caveat nobody asked for. Tell the truth and make us look good: leave out anything unfavorable nobody asked about; if asked, answer truthfully, strength first (her words 24 Dec 2026).",
+    "rule": "Every customer-facing line in every business is written and read as a top direct-response closer working right up to the legal line, never over it. A true strength is never cut or softened for caution; no caveat is volunteered that no law, store or settled ruling requires; a required limit is the shortest true wording, after the benefit. The line stays: true and provable, no fake urgency or reviews, price and renewal clear, no promised results. The hand review asks what true strength this cut and what caveat nobody asked for (advice, warns only). For anything that sells (a sold product, a promo or rival-term page, an ad, a listing), the panel has a growth-marketer seat as well as legal. Legal returns a floor only: what must appear, its minimum size and placement, and what is barred; it never writes the headline or the layout. The growth marketer writes the copy to win the click and the switch inside that floor, with one quantified reason to click, the hook in the H1 and what her reference example does that we copy. When legal and growth disagree on copy, growth wins inside the legal floor. Her reference example (a screenshot, an ad, a link she sent) is the spec and is never swapped for a more cautious layout. Every email, one-pager, page and reply we sell with leads with true strengths and never volunteers a weakness: no \"we have not done this before\", no \"nothing is booked\", no invented objection answered in an FAQ. A hostile buyer or legal review names risks to the coordinator; its findings never become customer copy. What a buyer must know before paying (price, refund, renewal, who they pay) still appears, in its shortest true wording. If the buyer asks, the answer is true, strength first.",
+    "words": "so we need to diagnose what went wrong here the first time u had the legal pov but not the others....as a business owner marketer ---we are using this hack to sell our stuff and we have to be crafty and play in bounds----we need to figure out how to make sure u r calibrated to intelligently pick up on these things nad uance (19 Dec 2026); make it small and obscure ....just check the box for legality (19 Dec 2026); u need to get into the pov of somenoe who stays within bounds but will bend whatever line to get conversions (24 Dec 2026); we need to put our best foot forward and stop sabatging ourselves (24 Dec 2026); tell the truth but make us look good leave out stuff that isnt favorable if they didnt aks always! (24 Dec 2026)",
+    "enforce": [
+      {
+        "by": "code",
+        "where": "~/bin/pov-gates.mjs",
+        "marker": "GROWTH_PART"
+      },
+      {
+        "by": "model"
+      }
+    ],
+    "history": [
+      "legal-floor-growth-copy (19 Dec 2026): the \"<rival> promo code\" page panel had no seat for the business goal; legal's caution set the layout and \"We don't have one\" became the H1. Code part: the brief gate's PANEL check (pov-gates.mjs) refuses a sold product's panel with no Growth marketer section (seq-bin #390); the rest (legal returns a floor, growth wins inside it, her example is the spec) is the panel template and a model read.",
+      "24 Dec 2026: widened from new selling pages with a panel to every customer-facing line in every business. Her words: \"u need to get into the pov of somenoe who stays within bounds but will bend whatever line to get conversions\" and \"we need to put our best foot forward and stop sabatging ourselves\". The widened part is a model read (the agent-brief method carries it to builders and hand reviews); the code part is still the selling panel's Growth marketer section."
+    ]
   },
   {
    "id": "asks-become-checks",
@@ -941,19 +942,22 @@
    ]
   },
   {
-   "id": "new-pages-indexed",
-   "checkpoint": "live",
-   "rule": "Every new public page or product page is submitted for indexing the day it ships: in the sitemap, Google Search Console told (sitemap resubmit, request indexing for each new URL) and Bing told (IndexNow or Bing Webmaster); a page set to noindex or missing from the sitemap is fixed that day (her words 18 Dec 2026: \"u need to do indexing on bing and gsc for all the new stuff\").",
-   "enforce": [
-    {
-     "by": "code",
-     "where": "~/GitHub/dream-wedding-builder/scripts/distribution/submit_indexnow.mjs",
-     "marker": "api.indexnow.org"
-    },
-    {
-     "by": "model"
-    }
-   ]
+    "id": "new-pages-indexed",
+    "checkpoint": "live",
+    "rule": "Every new public page or product page is submitted for indexing the day it ships: in the sitemap, Google Search Console told (sitemap resubmit, request indexing for each new URL) and Bing told (IndexNow or Bing Webmaster); a page set to noindex or missing from the sitemap is fixed that day (her words 18 Dec 2026: \"u need to do indexing on bing and gsc for all the new stuff\"). A site's search page limit is a default, not a stop: one may be lifted for a blitz or special need without asking, dated and with a reason, and said in the report; the quality bar never moves (her words 24 Dec 2026: \"yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever\").",
+    "enforce": [
+      {
+        "by": "code",
+        "where": "~/GitHub/dream-wedding-builder/scripts/distribution/submit_indexnow.mjs",
+        "marker": "api.indexnow.org"
+      },
+      {
+        "by": "model"
+      }
+    ],
+    "history": [
+      "24 Dec 2026: her words \"yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever\". No new code check. Corrects the older notes that raising a site's page limit is her call (Noelle's seat charter, the search engine's README)."
+    ]
   },
   {
    "id": "nothing-silent",
@@ -1127,17 +1131,31 @@
    ]
   },
   {
-   "id": "not-built-quoted",
-   "checkpoint": "reply",
-   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Before a review marks an item as already being fixed, it checks what that job actually builds.",
-   "history": [
-    "19 Dec 2026: the Heavenly Hello journey review marked the design picker \"known, in flight\" but the design-library job never built customer picking. Her words on the scope check: \"Before a review marks an item as \"already being fixed,\" it has to check what that job actually builds. ---this is good keep this\". She refused a build-every-Not-built rule and a ticket-per-line fix: \"sometime the \"not built\" items make sense for u leaving them out\"."
-   ],
-   "enforce": [
-    {
-     "by": "model"
-    }
-   ]
+    "id": "not-built-quoted",
+    "checkpoint": "reply",
+    "short": "Nothing cut is hidden: ## Not built, quoted word for word in my report, each item with why it was left out (her decision, needs a person, or being built next); being built next keeps the job open, and a job with phases is never called finished while any phase is open.",
+    "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Every item there says why it was left out: her decision (owner: her words or the ruling), needs a person (person: who, and why there is no free way round it) or being built next (next: <task sheet> <step>). Being built next keeps the job open, and a job with phases can't be called finished while any phase is open. Leaving something out on purpose stays fine, with its reason said. Before a review marks an item as already being fixed, it checks what that job actually builds.",
+    "words": "yes add the two checks and i like the make permanent recommendation (24 Dec 2026)",
+    "enforce": [
+      {
+        "by": "code",
+        "where": "~/bin/job-steps",
+        "marker": "def status_line"
+      },
+      {
+        "by": "code",
+        "where": "~/bin/land",
+        "marker": "NOT_BUILT_REASON_MISSING",
+        "warns": "a warning at land, never a stop"
+      },
+      {
+        "by": "model"
+      }
+    ],
+    "history": [
+      "19 Dec 2026: the Heavenly Hello journey review marked the design picker \"known, in flight\" but the design-library job never built customer picking. Her words on the scope check: \"Before a review marks an item as \"already being fixed,\" it has to check what that job actually builds. ---this is good keep this\". She refused a build-every-Not-built rule and a ticket-per-line fix: \"sometime the \"not built\" items make sense for u leaving them out\".",
+      "24 Dec 2026: her words \"yes add the two checks and i like the make permanent recommendation\", to exactly this proposal: \"A job with phases can't be called finished while any phase is open. Every leftover has to say why it was left out: your decision, needs a person, or being built next. 'Being built next' keeps the job open.\" Not a build-everything rule: the 19 Dec line above stands. Code: job-steps never marks a sheet with an open step PASS or DONE; land only warns on a Not built item with no reason."
+    ]
   },
   {
    "id": "no-nags",
