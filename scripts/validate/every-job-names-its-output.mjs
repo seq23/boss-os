@@ -47,7 +47,7 @@ export const PENDING = {
 
 const PRINTS = /outputLine\(|^\s*(console\.log\(|echo\s+)["'`]OUTPUT /m;
 // A printed count, not a constant: a script whose only OWED line is a literal 0 or "unknown" shows nothing.
-const OWED_LINE = /^\s*(?:(?:(?:console\.)?log|say)\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
+const OWED_LINE = /^\s*(?:(?:(?:console\.)?log|say|owe)\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
 // The helper counts only when it comes from the module that exports it: a wrong import stops the job before it
 // does anything, and the call further down would still read as covered (24 Dec 2026, nine scripts).
 const OWED_IMPORT = /^import\s*\{[^}]*\bowedLines\b[^}]*\}\s*from\s*["'][^"']*supervision\/owed\.mjs["']/m;
@@ -155,6 +155,33 @@ export function workerRecords(sources) {
   return names;
 }
 
+/** The command each launchd job an installer writes runs: `{ label: command }`. Pure over the installers' text. */
+export function launchdCommands(installers) {
+  const out = {};
+  for (const sh of installers) {
+    const vars = Object.fromEntries([...sh.matchAll(/^([A-Z0-9_]*LABEL)="([^"]+)"/gm)].map((m) => [m[1], m[2]]));
+    for (const m of sh.matchAll(/<key>Label<\/key><string>\$([A-Z0-9_]*LABEL)<\/string>([\s\S]*?)<\/plist>/g)) {
+      const program = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(m[2])?.[1];
+      if (vars[m[1]] && program) out[vars[m[1]]] = [...program.matchAll(/<string>([\s\S]*?)<\/string>/g)].map((s) => s[1]).join(" ");
+    }
+    // install_l_job <label> "<script in scripts/ops>" '<when>' …
+    for (const m of sh.matchAll(/^install_l_job (\S+) "([^"]*)"/gm)) out[m[1]] = `bash $REPO/scripts/ops/${m[2]}`;
+  }
+  return out;
+}
+
+/**
+ * The script whose count is the job's: the last one its command starts (npm aliases opened, and a shell that only
+ * execs the script beside it followed). One run has one OWED line, so the last script says it for the whole run.
+ */
+export function lastScript(command, { pkg, readFile }) {
+  let run = String(command);
+  for (let i = 0; i < 3; i++) run = run.replace(/npm run (?:--silent )?([a-z0-9:_-]+)/g, (all, name) => pkg.scripts?.[name] ?? all);
+  const last = [...run.matchAll(/scripts\/[a-z0-9_./-]+\.(?:mjs|sh)/g)].pop()?.[0] ?? null;
+  const beside = /^exec node "\$\(dirname "\$0"\)\/([a-z0-9.-]+\.mjs)"/m.exec(readFile(last ?? "") ?? "")?.[1];
+  return beside ? join(dirname(last), beside) : last;
+}
+
 /**
  * The Schedule rows with code here, and whether Simone can read what each owed. A paused or retired row (its own
  * `paused`/`retired` words, or the business map) owes nothing and is off on the owner's page by the same
@@ -164,12 +191,22 @@ function owedRows(m, sql, readScript, repo = REPO) {
   const jobs = dutyScripts(sql);
   const recorded = workerRecords(repo.workerSources);
   const says = (script) => Boolean(script) && printsOutput(readScript(script), readScript, OWES);
+  // A Mac job with no duty sends its own run record (mac-run-record.mjs): what each of its launchd jobs prints.
+  const commands = launchdCommands(repo.installers ?? []);
+  const launched = (row) => {
+    const labels = row.system === "mac" && !row.trigger?.duty ? [].concat(row.trigger?.launchd ?? []) : [];
+    return labels.length > 0 && labels.every((label) => {
+      const path = commands[label] ? lastScript(commands[label], repo) : null;
+      if (!path) return false;
+      return path.startsWith("scripts/ops/") ? says(path.slice("scripts/ops/".length)) : OWES.test(repo.readFile(path) ?? "");
+    });
+  };
   const covered = (row) => {
     // A job with a duty is read from the duty's runs; one without, from its cloud-clock slot (migration 0440),
     // which keeps one count per run, so a run of two scripts is covered only through sum-counts.mjs.
     const scripts = row.trigger?.duty ? [jobs.get(row.trigger.duty)] : slotScripts(row, repo);
     const parts = scripts[0] === "sum-counts.mjs" ? summedScripts(slotCommand(row, repo), repo.pkg) : scripts;
-    return workerCounted(m, row) || recorded.has(row.id)
+    return workerCounted(m, row) || recorded.has(row.id) || launched(row)
       || (parts.length > 0 && (scripts[0] === "sum-counts.mjs" || parts.length === 1) && parts.every(says));
   };
   const all = (m.rows ?? []).filter(ours);
@@ -188,7 +225,7 @@ export function coverageProblems(m, sql, readScript, listed, base, repo = REPO) 
     if (named.has(id) || covered(row)) continue;
     out.push(row.trigger?.duty
       ? `${id}: Simone cannot read what it owed. Print "OWED <n> <metric>" from its duty's script, or ${countIt}`
-      : `${id}: Simone cannot read what it owed. It has no duty to print OWED from: ${countIt}, or add {"id": "${id}", "why": "<why nothing can count it>"} to work-owed-uncovered.json`);
+      : `${id}: Simone cannot read what it owed. It has no duty to print OWED from: print it from the last script its launchd job starts, ${countIt}, or add {"id": "${id}", "why": "<why nothing can count it>"} to work-owed-uncovered.json`);
   }
   for (const id of named) {
     const row = rows.get(id);
@@ -250,6 +287,8 @@ const REPO = {
   readFile: (f) => { const p = join(ROOT, f); return f && existsSync(p) ? readFileSync(p, "utf8") : null; },
   workerSources: readdirSync(join(ROOT, "src/worker"), { recursive: true }).filter((f) => f.endsWith(".ts"))
     .map((f) => readFileSync(join(ROOT, "src/worker", f), "utf8")),
+  installers: readdirSync(join(ROOT, "scripts/ops")).filter((f) => /^install-[a-z0-9-]+\.sh$/.test(f))
+    .map((f) => readFileSync(join(ROOT, "scripts/ops", f), "utf8")),
 };
 
 function check(m = manifest, sql = migrationSql, read = readScript) {
@@ -304,7 +343,20 @@ function selfTest() {
   // The covered jobs this repo really has, each with the thing that covers it taken away.
   const named = (problems, id) => problems.filter((p) => p.startsWith(`${id}:`));
   const without1 = (id, repo, read = readScript) => named(owes(manifest, migrationSql, read, UNCOVERED, onMain, repo), id);
+  // A Mac job with no duty, read from what its launchd job runs: one installer, the scripts beside it.
+  const HELPER = 'import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";\n';
+  const speaks = `${HELPER}console.log(owedLines(n, "sites"));`;
+  const plist = (label, command) => `${label}_LABEL="com.seq.${label}"\n<dict><key>Label</key><string>$${label}_LABEL</string>\n  <key>ProgramArguments</key>\n  <array><string>/bin/bash</string><string>${command}</string></array>\n</dict></plist>\n`;
+  const macRepo = (installer, files) => ({ ...REPO, installers: [installer], pkg: { scripts: { "new:run": "node scripts/ops/b.mjs" } },
+    readFile: (f) => files[f] ?? REPO.readFile(f) });
+  const mac = (installer, says, files = {}, labels = ["com.seq.A"]) => forNew(added({ system: "mac", trigger: { launchd: labels } }), migrationSql,
+    (name) => (name in says ? says[name] : readScript(name)), UNCOVERED, onMain, macRepo(installer, files));
+  const BOTH = plist("A", "cd $REPO &amp;&amp; node scripts/ops/a.mjs; node scripts/ops/b.mjs");
   BROKEN.push(
+    ["a Mac job whose last script says nothing, though an earlier one does", () => mac(BOTH, { "a.mjs": speaks, "b.mjs": "// none" })],
+    ["a Mac job no installer here writes", () => mac(plist("B", "node scripts/ops/a.mjs"), { "a.mjs": speaks })],
+    ["a Mac job with a second launchd job that says nothing", () => mac(plist("A", "node scripts/ops/a.mjs") + plist("B", "node scripts/ops/b.mjs"),
+      { "a.mjs": speaks, "b.mjs": "// none" }, {}, ["com.seq.A", "com.seq.B"])],
     ["a Worker job whose record call is gone", () => without1("gov-digest", { ...REPO, workerSources: [] })],
     ["a Worker duty whose record call is gone", () => without1("invitations", { ...REPO, workerSources: REPO.workerSources.map((t) => t.replace(/\brecordDutyRun\(/g, "skip(")) })],
     ["a summed run with a part that says nothing", () => without1("properties", REPO, (s) => (s === "property-performance.mjs" ? "// none" : readScript(s)))],
@@ -333,6 +385,11 @@ function selfTest() {
     ["no job examined", () => owes({ rows: [] }, migrationSql, readScript, [], { ids: [] })],
   );
   const WORKING = [
+    ["a Mac job whose last script says what it owed", () => mac(BOTH, { "a.mjs": "// none", "b.mjs": speaks })],
+    ["a Mac job run through an npm alias", () => mac(plist("A", "npm run --silent new:run"), { "b.mjs": speaks })],
+    ["a Mac job installed as a shell that execs the script beside it", () => mac('install_l_job com.seq.A "c.sh" x', { "b.mjs": speaks },
+      { "scripts/ops/c.sh": '#!/bin/bash\nexec node "$(dirname "$0")/b.mjs"\n' })],
+    ["a Mac job whose script lives outside scripts/ops", () => mac(plist("A", "node scripts/brains/new.mjs"), {}, { "scripts/brains/new.mjs": speaks })],
     ["a new duty that says what it owed", () => forNew(duty, newSql, prints('console.log(`OWED ${n} things`);'))],
     ["a new duty that counts through the helper", () => forNew(duty, newSql, prints('import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";\n  log(owedLines(due.length, "emails due", "none is due"));'))],
     ["a shell duty that says what it owed", () => forNew(duty, newSql, prints('echo "OWED $N things"'))],

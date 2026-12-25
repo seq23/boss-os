@@ -37,6 +37,7 @@ import { finishPrep } from "./meeting-prep.mjs";
 import { neverBounceCheck } from "./lp-prospects.mjs";
 import { eachItem } from "../../src/shared/boss/duties/stall.mjs";
 import { PRODUCT_REPOS, ACCESS_CODE_SHAPE, errandText, errandProblems, followUpProblems, refreshErrandSignature, OWNER_TZ } from "../../src/shared/boss/commands/parse.mjs";
+import { leaveCommandCount } from "./lib/simone-count.mjs";
 
 /*
  * TIME-2-READ'S CODE TABLE (seq23/dailystory, supabase/migrations/20261025120000_access_codes.sql).
@@ -155,10 +156,12 @@ export function noticeArgs(id, notice, to = OWNER_TO, { layout = null } = {}) {
 }
 
 async function main() {
+  leaveCommandCount(null); // unread until this tick has counted; simone.mjs says the job's one OWED line
   await flushSentMail(fetch, undefined, { errandKey: process.env.BOSS_OS_MAIL_KEY });
   const api = await bossApi();
   const work = await api.post("/commands/tick");
   let did = 0;
+  let missed = 0; // waiting work this tick did not get to do and did not hand on either
   const failures = [];
 
   for (const l of work.lookups ?? []) {
@@ -233,7 +236,7 @@ async function main() {
   for (const b of work.bounce_checks ?? []) if (b.mailbox && b.address) byMailbox.set(b.mailbox, [...(byMailbox.get(b.mailbox) ?? []), b]);
   for (const [mailbox, checks] of byMailbox) {
     let token;
-    try { token = await googleToken(READONLY, mailbox); } catch (e) { console.error(`NAMED STOP [BOUNCE_UNREADABLE] ${mailbox}: ${e.message}`); continue; }
+    try { token = await googleToken(READONLY, mailbox); } catch (e) { console.error(`NAMED STOP [BOUNCE_UNREADABLE] ${mailbox}: ${e.message}`); missed += checks.length; continue; }
     for (const b of checks) {
       const hits = await gmailHeaders(token, `from:(mailer-daemon OR postmaster) newer_than:3d "${b.address}"`, 5).catch(() => []);
       const after = hits.filter((h) => Date.parse(h.date) >= new Date(b.since).setUTCHours(0, 0, 0, 0));
@@ -250,7 +253,7 @@ async function main() {
       const dup = await responseDuplicate(res);
       if (dup === "busy") { console.log(`NOT SENT TWICE ${n.id}: another copy of this job is sending the campaign notice.`); return; }
       if (res.ok || dup === "sent_elsewhere") { await api.post(`/outreach/campaigns/${n.id}/noticed`); did++; }
-      else console.error(`NAMED STOP [NOTICE_NOT_SENT] ${n.id}: ${res.status}`);
+      else { console.error(`NAMED STOP [NOTICE_NOT_SENT] ${n.id}: ${res.status}`); missed++; }
     }, { label: (n) => `the campaign notice ${n.id}` });
   };
   await sendCampaignNotices(work.campaign_notices);
@@ -290,13 +293,14 @@ async function main() {
       }
       await api.post(`/commands/${n.id}/noticed`); did++;
     }
-    else console.error(`NAMED STOP [NOTICE_NOT_SENT] ${n.id}: ${res.status}`);
+    else { console.error(`NAMED STOP [NOTICE_NOT_SENT] ${n.id}: ${res.status}`); missed++; }
   }
 
   // This tick's done replies, after the checks above.
   if (again !== work) await sendCampaignNotices(again.campaign_notices);
 
   if (failures.length) console.error(`${failures.length} command(s) failed and went to Danielle as jobs: ${failures.join(", ")}`);
+  leaveCommandCount({ owed: did + failures.length + missed, done: did });
   if (!did && !failures.length) { console.log("NAMED STOP [NOTHING_WAITING] no lookup, draft, errand, prep, bounce or notice was waiting."); process.exit(7); }
   console.log(`simone-commands: ${did} thing(s) done.`);
 }

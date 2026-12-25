@@ -7,7 +7,8 @@
  * (one counting stack), over a 28-day window, and posts the readings to Boss OS
  * (POST /api/boss/growth/readings → D1 growth_readings). Counts and sums only.
  *
- * RULE 0: prints `OUTPUT <read> growth readings (<unread> not read)`. No measure at all is
+ * RULE 0: prints `OWED <n>` and `OUTPUT <read> growth readings (<unread> not read, <c> cannot be reported)`.
+ * A measure nothing can report is printed `cannot report: <why>` and is neither owed nor done. No measure at all is
  * NAMED STOP [GROWTH_SCOREBOARD_EMPTY]; every measure unread is NAMED STOP
  * [GROWTH_SCOREBOARD_NOTHING_READ] (exit 2) — the readings are still recorded, so the page and the
  * Director say "not read: <reason>" per cell. A source that fails is "not read", never 0.
@@ -27,22 +28,42 @@ const SITES = new URL("../../src/shared/boss/searchReadiness/sites.json", import
 
 export class Stop extends Error { constructor(code, s, exit = 2) { super(`NAMED STOP [${code}] ${s}`); this.exit = exit; } }
 
-/** Read every active measure: the readings, never throwing for one source. Pure apart from ctx. */
-export async function readAll(manifest, ctx, day) {
+/**
+ * Read every active measure: the readings, never throwing for one source. Pure apart from ctx.
+ * `cannot` collects the measures nothing can report on this run (no reader, or a source that was read and cannot
+ * tell people from our own test runs): they are neither owed nor done. Any other failure stays owed.
+ */
+export async function readAll(manifest, ctx, day, cannot = new Map()) {
   const problems = scoreboardProblems(manifest);
   if (problems.length) throw new Stop("GROWTH_SCOREBOARD_SHAPE", problems.join("; "));
   const measures = activeMeasures(manifest);
   if (!measures.length) throw new Stop("GROWTH_SCOREBOARD_EMPTY", "the scoreboard has no measures to read.");
   const out = [];
-  for (const m of measures) out.push(toReading(m, m.reader === "none" ? null : await readMetric(m, ctx), day));
+  for (const m of measures) {
+    const result = m.reader === "none" ? null : await readMetric(m, ctx);
+    const why = m.reader === "none" ? String(m.why) : CANNOT.exec(result.error ?? "")?.[1];
+    if (why) cannot.set(m.id, why.slice(0, 200));
+    out.push(toReading(m, result, day));
+  }
   return out;
+}
+
+const CANNOT = /^NAMED STOP \[COULD_NOT_SEPARATE\] (.+)$/s;
+
+/** The run's log: one row per measure, then the work owed and done. */
+export function report(r) {
+  const rows = r.readings.map((x) => `${x.business} · ${x.measure}: ${r.cannot.has(x.measure) ? `cannot report: ${r.cannot.get(x.measure)}` : (x.value ?? x.unread)}`);
+  return [...rows,
+    owedLines(r.owed, "growth readings", "no measure on the scoreboard can be reported"),
+    `OUTPUT ${r.read} growth readings (${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`];
 }
 
 export async function run({ env = process.env, now = Date.now(), fetchImpl = fetch, dry = false, ctx } = {}) {
   const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const sites = JSON.parse(readFileSync(SITES, "utf8"));
   const day = centralDay(now);
-  const readings = await readAll(manifest, ctx ?? { ...macContext({ env, now, sites }), fetch: fetchImpl }, day);
+  const cannot = new Map();
+  const readings = await readAll(manifest, ctx ?? { ...macContext({ env, now, sites }), fetch: fetchImpl }, day, cannot);
   const read = readings.filter((r) => r.value !== null).length;
   if (!dry) {
     if (!env.BOSS_PASSCODE) throw new Stop("NO_PASSCODE", "BOSS_PASSCODE is not set; the caller injects it.", 3);
@@ -52,17 +73,14 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
     const p = await fetchImpl(`${ORIGIN}/api/boss/growth/readings`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ day, readings }) });
     if (!p.ok) throw new Stop("NOT_RECORDED", `Boss OS did not keep the readings (${p.status}: ${(await p.text()).slice(0, 160)}).`);
   }
-  // Owed: every measure with something to read it. One with no reader at all is not owed by this job.
-  const owed = activeMeasures(manifest).filter((m) => m.reader !== "none").length;
-  return { day, readings, read, unread: readings.length - read, owed };
+  const owed = activeMeasures(manifest).length - cannot.size;
+  return { day, readings, read, unread: readings.length - read, owed, cannot };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dry = process.argv.includes("--dry");
   run({ dry }).then((r) => {
-    for (const x of r.readings) console.log(`${x.business} · ${x.measure}: ${x.value ?? x.unread}`);
-    console.log(owedLines(r.owed, "growth readings", "no measure on the scoreboard has anything to read it"));
-    console.log(`OUTPUT ${r.read} growth readings (${r.unread} not read)`);
+    for (const line of report(r)) console.log(line);
     if (r.read === 0) { console.log("NAMED STOP [GROWTH_SCOREBOARD_NOTHING_READ] every measure was unreadable; the cells say why."); process.exit(2); }
   }).catch((e) => { console.error(String(e?.message ?? e)); console.log(owedLines(null, "growth readings")); console.log("OUTPUT 0 growth readings"); process.exit(e?.exit ?? 1); });
 }

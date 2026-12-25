@@ -24,6 +24,8 @@ import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../..
 import { CLAUDE_LIMIT_EXIT, CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 import { agentsChain } from "../../src/shared/models/chains.mjs";
 import { FREE_LANES } from "../../src/worker/boss/router/freeModel.ts";
+import { runCount, takeCommandCount } from "./lib/simone-count.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO_ROOT = join(HERE, "..", ".."); // fills __REPO__ in simone-permissions.json, which runs scripts/ops/agent-action-hook.mjs before and after every tool call
@@ -665,8 +667,14 @@ async function main() {
     console.error("NAMED STOP [OPERATIONS_CHECK_UNAVAILABLE] Simone couldn't complete the operating check");
     checkFailed = true;
   }
+  // The job's one OWED line: the commands pass before this script, plus this run.
+  const sayJob = (mine) => {
+    const commands = takeCommandCount();
+    console.log(owedLines(commands ? commands.owed + mine.owed : null, "Simone tasks", "no command or Simone message was waiting"));
+    if (commands) console.log(`OUTPUT ${commands.done + mine.done} Simone tasks`);
+  };
   const wake = await api("POST", "/wake", {});
-  if (wake.stopped) return;
+  if (wake.stopped) return sayJob({ owed: 0, done: 0 });
   if (checkFailed) process.exitCode = 1;
   const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt, api, lane, model));
   const result = await runSimone({ api, lanes, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, process.env) });
@@ -676,8 +684,9 @@ async function main() {
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
   else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }
   else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}`); process.exitCode = 1; }
+  sayJob(runCount(result.state));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  await main().catch(() => { console.error("NAMED STOP [SIMONE_UNAVAILABLE] The Simone tick could not finish"); process.exitCode = 1; });
+  await main().catch(() => { console.error("NAMED STOP [SIMONE_UNAVAILABLE] The Simone tick could not finish"); console.log(owedLines(null, "Simone tasks")); process.exitCode = 1; });
 }

@@ -66,7 +66,9 @@ mode="fixed"
 steps="${BOSS_AGENT_STEPS_DONE:-}"
 fixed_owes() { # fixed_owes <owed> — the fixed job's count; unread when the chain did not say what ran
   case "$steps" in
-    [0-6]) echo "OWED $1 agent steps"; echo "OUTPUT $steps agent steps" ;;
+    [0-6])
+      echo "OWED $1 agent steps"
+      echo "OUTPUT $steps agent steps" ;;
     *) echo "OWED unknown agent steps" ;;
   esac
 }
@@ -102,7 +104,9 @@ if [ "$mode" = "poll" ]; then
 
   PEEK_RC=0; npm run --silent vault:run -- node scripts/sync-agent/agent.mjs peek >/dev/null 2>&1 || PEEK_RC=$?
   case $PEEK_RC in
-    0) echo "OWED 1 waiting runs"; echo "OUTPUT 0 waiting runs" ;;   # said before the claim, so a killed run reads short
+    0) # said before the claim, so a killed run reads short
+       echo "OWED 1 waiting runs"
+       echo "OUTPUT 0 waiting runs" ;;
     4) echo "OWED 0 waiting runs"; echo "NOTHING OWED because no run was waiting"; exit 0 ;;
     *) unread; exit 0 ;;          # the question was not answered; never read as nothing waiting
   esac

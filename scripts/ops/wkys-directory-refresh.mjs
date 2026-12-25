@@ -377,7 +377,9 @@ export async function main(argv, env = process.env, log = (l) => console.log(l))
     ctx = e.ctx;
     const line = `NAMED STOP [${e.stop ?? "REFRESH_FAILED"}] ${e.message}`;
     log(line);
-    if (ctx && ctx.owed !== null) log(owedLines(ctx.owed, "directory changes", "nothing was listed"));
+    // A stop before the list was read owes an unknown number: with no OWED line the run would look like it had no count to give.
+    const owed = ctx?.owed ?? null;
+    if (owed !== null || !argv.includes("--dry-run")) log(owedLines(owed, "directory changes", "nothing was listed"));
     // A run that could not read GitHub or had no plan seat has no count: "0 changes" would read as a quiet month.
     log(e.code === 75 ? "no count: the run could not finish reading" : "OUTPUT 0 directory changes");
     if (ctx && !ctx.dry) {
