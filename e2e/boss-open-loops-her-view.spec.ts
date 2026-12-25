@@ -99,7 +99,8 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await expect(page.getByTestId("open-loops-checks-today").getByText(`Nightly copy ${tag}`)).toBeVisible();
       const tomorrow = page.getByTestId("open-loops-checks-tomorrow");
       await expect(tomorrow.getByText(`Health page ${tag}`)).toBeVisible();
-      await expect(tomorrow.getByText("Live check of example #3 is tomorrow.")).toBeVisible();
+      // Read in this run's own row: both phone widths seed the same PR number into one database.
+      await expect(tomorrow.locator(".brain-card", { hasText: `Health page ${tag}` }).getByText("Live check of example #3 is tomorrow.")).toBeVisible();
       expect(await loops.innerText()).not.toContain("curl");
       await expectNoSidewaysScroll(page);
       await pictures(page, info, `${vp.width}-checks`);
