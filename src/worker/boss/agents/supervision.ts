@@ -30,6 +30,7 @@ interface DutyRow {
 export const OWED_PREFIX = "output:owed:";
 export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 
+// A run started by hand (source "manual") proves nothing about the schedule, so none of the reads below count one.
 const DUTIES = `SELECT d.id, d.name, d.suspended, d.suspended_reason, d.removed_at, d.created_at, d.output_floor, d.output_metric, d.output_since,
     (SELECT MIN(v.created_at) FROM duty_versions v WHERE v.duty_id = d.id AND v.suspended = 1 AND v.version >
       COALESCE((SELECT MAX(w.version) FROM duty_versions w WHERE w.duty_id = d.id AND w.suspended = 0), -1)) AS paused_since,
@@ -39,8 +40,6 @@ const DUTIES = `SELECT d.id, d.name, d.suspended, d.suspended_reason, d.removed_
       COALESCE((SELECT MAX(z.finished_at) FROM duty_runs z WHERE z.duty_id = d.id AND z.source IS NOT 'manual' AND z.outcome = 'ok'), 0)) AS down_since
   FROM standing_duties d LEFT JOIN duty_runs r ON r.id =
     (SELECT id FROM duty_runs WHERE duty_id = d.id AND source IS NOT 'manual' ORDER BY finished_at DESC, id DESC LIMIT 1)`;
-
-// A run started by hand (source "manual") proves nothing about the schedule, so none of the reads above count one.
 
 /** West Peek OS rows are West Peek's to supervise (Wren), not Simone's. */
 export const supervisedRows = () => (schedule.rows as unknown as Row[]).filter((row) => row.system !== "west-peek-os");
