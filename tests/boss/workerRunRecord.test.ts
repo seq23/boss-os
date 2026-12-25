@@ -73,7 +73,8 @@ describe("the record is read by the daily check as what it says", () => {
 
   it("is not counted as a job GitHub was asked to start", async () => {
     const before = JSON.stringify(await workerEvidence(env.DB, NOW));
-    await recordRun(env.DB, job, { owed: 1, done: 1 }, NOW - HOUR);
+    // The evidence reads YESTERDAY, so the record is made yesterday: one made today would be outside it either way.
+    await recordRun(env.DB, job, { owed: 1, done: 1 }, NOW - 24 * HOUR);
     expect(JSON.stringify(await workerEvidence(env.DB, NOW))).toBe(before);
   });
 });
