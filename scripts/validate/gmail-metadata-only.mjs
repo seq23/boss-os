@@ -53,6 +53,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
+/** `private: MASKED` counts only when MASKED is the shared masker's own constant, never a local look-alike. */
+const masksMail = (src) => /import \{[^}]*\bMASKED\b[^}]*\} from "[^"]*shared\/boss\/mail\/maskNames\.mjs"/.test(src) && !/\b(?:const|let|var) MASKED\b/.test(src);
 
 let fail = 0;
 const bad = (why) => { console.error("  ✗", why); fail = 1; };
@@ -122,19 +124,19 @@ const CONTENT_EXCEPTIONS = new Map([
         && /lpReplyThread\(id, access, toniGmailRead\)/.test(src)
         && /read = readAnyModel/.test(src) && !/writeFileSync|console\.log/.test(src),
       "use the existing paginated Gmail and full-thread readers, use the shared model route and do not log or write raw messages"],
-      // Rule private-data-routes (her ruling 16 Dec 2026): a whole thread never reaches a free lane.
-      [(src) => /worker: "toni", private: true,\s*instruction: `Read the entire email thread/.test(src),
-      "the full-thread read must be private: true, so no free lane reads her mail's full text"],
+      // Rule private-data-routes (her ruling 25 Dec 2026): paid lanes first, then free lanes with names masked.
+      [(src) => masksMail(src) && /worker: "toni", private: MASKED,\s*instruction: `Read the entire email thread/.test(src),
+      "the full-thread read must be private: MASKED, so a free lane only ever gets her mail with names masked"],
       // Only her personal Gmail may use a free lane (18 Dec 2026); brokerage mail never does (17 Dec 2026).
       [(src) => {
         const fn = /export async function classifyToniPreviews[\s\S]*?\n\}\n/.exec(src)?.[0] ?? "";
         return /preview: String\(row\.snippet \?\? ""\)\.slice\(0, PREVIEW_CHARS\)/.test(fn)
-          && /worker: "toni", private: rule\.freeLanes !== true,\s*instruction: `Each line is one email's sender, date, subject and Gmail's short preview/.test(fn)
+          && masksMail(src) && /worker: "toni", private: rule\.freeLanes === true \? false : MASKED,\s*instruction: `Each line is one email's sender, date, subject and Gmail's short preview/.test(fn)
           && !/lpReplyThread|thread|format=full|format=raw/i.test(fn.replace(/no thread/gi, ""))
-          && /worker: "toni", private: rule\.freeLanes !== true,\s*instruction: `Each line is one email's sender domain/.test(src)
+          && /worker: "toni", private: rule\.freeLanes === true \? false : MASKED,\s*instruction: `Each line is one email's sender domain/.test(src)
           && (src.match(/freeLanes:/g) ?? []).length === 1 && /freeLanes: mailbox\.id === "personal"/.test(src);
       },
-      "only the personal mailbox may be sorted on a free lane, from capped previews, and the preview reader must never read a thread"],
+      "only the personal mailbox may be sorted unmasked on a free lane, from capped previews, and the preview reader must never read a thread"],
     ],
   }],
   ["lib/simone-tools.mjs", {
@@ -289,8 +291,8 @@ const CONTENT_EXCEPTIONS = new Map([
           .every((a) => /@(?:[\w.-]+\.)?(westpeek\.ventures|sequoiataylor\.com|joinwestpeek\.com|spry\.vc)$/i.test(a)),
          "it must carry no email address at a domain outside our own — LP identities are confidential and this repository is public"],
         [(src) => /\/threads\/\$\{encodeURIComponent\(id\)\}\?format=full/.test(src) && /readAnyModel/.test(src) && /targetMessageId/.test(src)
-          && /worker: "monique", private: true, instruction, source: JSON\.stringify\(\{ targetMessageId/.test(src),
-         "LP decisions must go through the shared reader with their complete thread and target message, private: true (never a free lane, rule private-data-routes)"],
+          && masksMail(src) && /worker: "monique", private: MASKED, instruction, source: JSON\.stringify\(\{ targetMessageId/.test(src),
+         "LP decisions must go through the shared reader with their complete thread and target message, private: MASKED (a free lane only with names masked, rule private-data-routes)"],
         [(src) => /scan\.unread/.test(src) && /LP_REPLY_UNREAD/.test(src) && /receipts\[record.id\]/.test(src),
          "unread LP replies must remain pending, with receipts only for completed reads"],
       ],
@@ -306,9 +308,9 @@ const CONTENT_EXCEPTIONS = new Map([
          "it must impersonate the mailbox named in the JWT"],
         [(src) => /gmail\.readonly/.test(src) && !/gmail\.send|gmail\.compose|gmail\.modify|mail\.google\.com/.test(src),
          "it must hold only the read-only mail scope"],
-        [(src) => /readAnyModel\(\{ \.\.\.input, deal: true, private: true \}, process\.env\)/.test(src)
+        [(src) => masksMail(src) && /readAnyModel\(\{ \.\.\.input, deal: true, private: MASKED \}, process\.env/.test(src)
           && !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.cloudflare\.com|openrouter\.ai|spawn\(/i.test(src),
-         "model access must go through the shared reader, private: true (whole threads never reach a free lane, rule private-data-routes)"],
+         "model access must go through the shared reader, private: MASKED (whole threads reach a free lane only with names masked, rule private-data-routes)"],
         [(src) => !/boss\.sequoiataylor\.com|\/api\/boss\//.test(src),
          "candidate threads must not be posted to Boss OS"],
       ],
@@ -417,10 +419,10 @@ const DRAFT_WRITERS = new Map([
       [(src) => !/drafts\/send|messages\/send|\/send[`"']|gmail\.send|gmail\.modify|mail\.google\.com/.test(src), "it must never call a send endpoint or hold a send/modify scope — drafts only"],
       [(src) => !/format=full|"format", "full"|format=raw|"format", "raw"|\.snippet/.test(src), "content reads must use the existing LP read-only client"],
       [(src) => /classifyReply\(target, thread, process\.env, reader\)/.test(src)
-        && /export const privateRead = \(input, env, deps\) => readAnyModel\(\{ \.\.\.input, private: true \}, env, undefined, deps\);/.test(src)
+        && masksMail(src) && /export const privateRead = \(input, env, deps\) => readAnyModel\(\{ \.\.\.input, private: MASKED \}, env, undefined, deps\);/.test(src)
         && /reader = privateRead/.test(src)
         && !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.cloudflare\.com|openrouter\.ai|spawn(Sync)?\(/i.test(src),
-        "reply meaning must use the shared model reader, private: true (never a free lane, rule private-data-routes), without direct provider or CLI calls"],
+        "reply meaning must use the shared model reader, private: MASKED (a free lane only with names masked, rule private-data-routes), without direct provider or CLI calls"],
       [(src) => /export function draftBody/.test(src), "the draft body must be a fixed template in code (draftBody)"],
     ],
   }],

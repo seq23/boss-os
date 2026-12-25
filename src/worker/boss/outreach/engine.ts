@@ -703,7 +703,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     if (!failedRecipient) {
       // Orphan messages in the delivery-notice search must carry a DSN field to affect outreach.
       if (!prospect) continue;
-      // Read on the capped Claude API, never a free lane (her answer 16 Dec 2026; classify.ts readOnClaudeApi).
+      // Read on the capped Claude API first, then free lanes with names masked (classify.ts readOnClaudeApi).
       const result = await classifyReply(msg, thread, env);
       // The model could not tell: record it, stop the sequence, tell her once, never read it again.
       if (result.status === "uncertain") { await recordUnclear(env, prospect, from, c.id, now); handled += 1; continue; }
