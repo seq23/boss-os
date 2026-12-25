@@ -1052,6 +1052,18 @@
    ]
   },
   {
+   "id": "full-agents",
+   "checkpoint": "always",
+   "short": "Simone, Noelle, Wren and Walker can do anything a live Claude session can, in their own business: Mac and GitHub, shell, code, land and deploy, the work queue like the tail, send and publish after the gates; limits are Claude's own (no pay, passwords, codes, CAPTCHAs; both partners for money, lock-ins, fund deck; her yes for LP and brokerage email). Parity check per OS (not built yet).",
+   "rule": "Full agents (Simone and Noelle in Boss OS, Wren and Walker in West Peek OS) can do anything a live Claude session can do for her, inside their own business; nothing Claude can do is out of their reach (her words 14 Dec 2026: \"i dont wnat to find out there is anything you (you claude) can do that these agents cannot\"). That is powers, not only chat, persona and memory: they read everything with a model in context; work on the Mac AND on GitHub, whichever the job needs, each falling over to the other (her words 25 Dec 2026: \"why cant they run on mac AND on gh if needed?\"); run a shell, code, open PRs, land on green and deploy; act on the work queue like the tail (retry with a change, re-plan, answer from a recorded ruling, file a repair that starts at once, check daily until done); and send, approve and publish on their own once the gates pass (her words 25 Dec 2026: \"i wnat my full agnts to be albe to publish and send\"). Wren is Walker's boss and Simone every Boss OS agent's boss. Their limits are Claude's own: never pay, type a password or code, or get past a CAPTCHA; money talk, a lock-in and the fund deck need both West Peek partners; LP and brokerage emails need her yes; LP text stays on private lanes; every act is logged under the agent's name. A parity check in each OS lists what a live Claude session can do next to each agent's tools and fails on a gap (not built yet: the plan of 25 Dec 2026).",
+   "enforce": [
+    {
+     "by": "none"
+    }
+   ],
+   "words": "i dont wnat to find out there is anything you (you claude) can do that these agents cannot (14 Dec 2026); WYNN ISNT A FULL AGENT. WALKER AND WREN ARE AND THEY READ EACH EMAIL ANYWYA (24 Dec 2026); yes walker and wren should have the tails powers and this should be a given they should have had them already or more bc they are supposedly full agents remember? (25 Dec 2026); i wnat my full agnts to be albe to publish and send (25 Dec 2026); why cant they run on mac AND on gh if needed? and i feel lke ive asked for them to be full agetns along w/simone and noelle several times....this is fucking ridiculous (25 Dec 2026)"
+  },
+  {
    "id": "system-pages",
    "checkpoint": "always",
    "short": "System pages are artifact pages Claude can edit, never Claude Docs; every important one is on the System hub (the first page of the group), pinned, and shared between seq.taylor and info@westpeek.ventures; the hub's link is in the operating-map and personal brains.",
