@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { brokeragePauseLine } from "../../src/shared/boss/businessMap.mjs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { deliverWeeklyBriefing, WEEKLY_PAGE_URL } from "../../src/worker/boss/duties/deliverWeekly";
 import {
@@ -287,5 +288,18 @@ describe("the attempt count steps a retry down per kind of briefing", () => {
     expect(await briefingAttemptsToday(env as any, MON1 + 60_000, "weekly_briefings")).toBe(w0 + 2);
     expect(await briefingAttemptsToday(env as any, MON1 + 60_000, "executive_reports")).toBe(d0 + 1);
     await env.DB.prepare(`DELETE FROM tasks WHERE id LIKE 'tsk_att_%'`).run();
+  });
+});
+
+describe("the brokerage pause in the weekly is read from the business map, never typed", () => {
+  const map = (status: string) => ({ agents: [], switches: [], businesses: [{ key: "brokerage", label: "Spry Ventures (brokerage)", status, ruling: { date: "2026-12-04" } }] });
+  const ctx = { forDay: "2026-12-28", issueNo: 4 };
+  it("says it while paused, and stops saying it once the map says live", () => {
+    expect(brokeragePauseLine(map("paused"))).toBe("Brokerage is paused since 4 Dec 2026: actions below are preparation and diligence, nothing is sent.");
+    expect(composeWeeklyPrompt(ctx, map("paused"))).toContain("Brokerage work is paused.");
+    expect(composeWeeklyPersonalPrompt(map("paused"))).toContain("Brokerage is paused since 4 Dec 2026");
+    expect(brokeragePauseLine(map("live"))).toBeNull();
+    expect(composeWeeklyPrompt(ctx, map("live"))).not.toMatch(/is paused/);
+    expect(composeWeeklyPersonalPrompt(map("live"))).not.toMatch(/Brokerage is paused/);
   });
 });

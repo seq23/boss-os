@@ -284,11 +284,12 @@ export async function simoneConnectedReadToken(env: Env, address: string, tokenR
     res = await fetchImpl(TOKEN, { method: "POST", body: new URLSearchParams({ ...config, grant_type: "refresh_token", refresh_token: refresh }), redirect: "manual", signal: AbortSignal.timeout(15_000) });
   } catch { throw new ConnectedReadRefused(false, "Google's sign-in did not answer"); }
   const body = await res.json<GoogleToken>().catch(() => null);
-  // 400 invalid_grant / invalid_client / unauthorized_client: the account was deleted or the grant revoked.
-  if (res.status === 400 && body?.error && /^(invalid_grant|invalid_client|unauthorized_client)$/.test(body.error)) {
+  // Only invalid_grant is about this account (deleted, or the grant revoked). invalid_client and unauthorized_client
+  // are about our own OAuth client: marking the account then would leave every account to reconnect by hand.
+  if (res.status === 400 && body?.error === "invalid_grant") {
     throw new ConnectedReadRefused(true, `Google refused the saved sign-in (${body.error})`);
   }
-  if (!res.ok || !body?.access_token) throw new ConnectedReadRefused(false, `Google's sign-in answered ${res.status}`);
+  if (!res.ok || !body?.access_token) throw new ConnectedReadRefused(false, `Google's sign-in answered ${res.status}${body?.error ? ` (${String(body.error).slice(0, 40)})` : ""}`);
   return body.access_token;
 }
 

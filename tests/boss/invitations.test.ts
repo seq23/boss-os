@@ -433,8 +433,8 @@ describe("an ask counts only when its morning email went (13 Nov 2026: the 10 No
 });
 
 /*
- * HER CONNECTED GOOGLE ACCOUNTS (her yes 21 Dec 2026: "its more important for her to have cryptoclearr@ and
- * seq.taylor@ along with the ones she already has"; "st@time-2-read is gone i took it away"). Invented
+ * HER CONNECTED GOOGLE ACCOUNTS (her yes 21 Dec 2026, to her connected personal
+ * accounts alongside the ones already read; "st@time-2-read is gone i took it away"). Invented
  * addresses only; the real ones are never written in this public repo.
  */
 describe("her connected Google accounts (21 Dec 2026)", () => {
@@ -528,6 +528,16 @@ describe("her connected Google accounts (21 Dec 2026)", () => {
     expect(r.read[TWO]).toBeUndefined();
     expect(refreshes(g.calls, "two")).toEqual([]);
     expect((await section()).lines.join(" ")).toMatch(/did not look for invitations in personal Gmail in\*\*@gmail\.com: you switched it Off/);
+  });
+
+  it("a refusal about our own OAuth client never marks the account refused for good", async () => {
+    await connect(ONE, "one");
+    for (const error of ["invalid_client", "unauthorized_client"]) {
+      const g = fakeGoogle({ refresh: () => Response.json({ error }, { status: 400 }) }); setCommandFetch(g.f);
+      await expect(runInvitations(env as any, NOW, g.f)).rejects.toThrow(/INVITES_MAILBOX_UNREAD/);
+      const rows = (await env.DB.prepare(`SELECT value FROM settings WHERE key LIKE 'simone_google:account:%'`).all<{ value: string }>()).results ?? [];
+      expect(rows.map((r) => JSON.parse(r.value).refusedAt ?? null)).toEqual(rows.map(() => null));
+    }
   });
 
   it("an account Google refuses for good is one named stop and one fix job, then skipped with a plain line, never retried each morning", async () => {

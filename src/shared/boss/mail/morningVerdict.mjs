@@ -73,7 +73,7 @@ export const DROP_KINDS = Object.freeze(["decide", "still", "catchup"]);
 export const dropsHere = (kind) => DROP_KINDS.includes(kind);
 
 /** A line that says a job is waiting or had nothing to do is not a fault (the older copies carry no `quiet` mark). */
-export const isFault = (line) => !(typeof line === "object" && line?.quiet) && !/not broken|not a fault|\(target \d/i.test(typeof line === "string" ? line : String(line?.text ?? ""));
+export const isFault = (line) => !(typeof line === "object" && line?.quiet) && !/not broken|not a fault/i.test(typeof line === "string" ? line : String(line?.text ?? ""));
 
 /** "repo #12 the thing: working — a count of 1…" said as a person would: the thing, and that it works. */
 export function plainOutcome(text) {

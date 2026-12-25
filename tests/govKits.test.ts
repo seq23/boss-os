@@ -195,3 +195,10 @@ describe("the sent email, as rendered", () => {
     expect(anchors(html(k.subject, k.layout)).find((x) => x.url === `${t}?do=kit`)?.label).toBe("Open my kit");
   });
 });
+
+describe("the Amber Grant closes at 11:59 PM Eastern, winter and summer", () => {
+  it("follows daylight saving time", () => {
+    expect(new Date(amberCloses("2026-12")).toISOString()).toBe("2027-01-01T04:59:00.000Z");
+    expect(new Date(amberCloses("2027-06")).toISOString()).toBe("2027-07-01T03:59:00.000Z");
+  });
+});

@@ -1,3 +1,4 @@
+import { BUSINESS_MAP, brokeragePauseLine } from "@shared/boss/businessMap.mjs";
 import { SOURCE_TIERS, PRIVATE_MARKETS_QUERIES, sectionText } from "./briefingSpec";
 import { GRADE_QUESTION_COUNT, normaliseGrade } from "./briefingGrade";
 
@@ -60,7 +61,8 @@ const nice = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("e
 
 // ─── Step 1: the research ────────────────────────────────────────────────────
 
-export function composeWeeklyPrompt(ctx: { forDay: string; issueNo: number | null }): string {
+export function composeWeeklyPrompt(ctx: { forDay: string; issueNo: number | null }, map: any = BUSINESS_MAP): string {
+  const paused = brokeragePauseLine(map) ? "Brokerage work is paused. " : "";
   const w = weeklyWindow(ctx.forDay);
   const tiers = SOURCE_TIERS.map((t) => `${t.tier}. ${t.purpose}\n` + t.sources.map((s) => `  - ${s.name} — ${s.url}`).join("\n")).join("\n\n");
   const parts = WEEKLY_SECTIONS.map((s) => `  ${s.key.padEnd(18)} ${s.heading} — ${s.brief}`).join("\n\n");
@@ -81,7 +83,7 @@ TRUTH RULES (a separate reader grades every one)
 - A figure is used only for what its source measures (a round's headline valuation is not a tender price and not a mark).
 - Reported stays "reported", indicative stays "indicative", rumour is labelled rumour. A claim you doubt leaves EVERY section it appears in and goes to \`gaps\`.
 - Never name a fee, a commission, a return, a price target or a projection (the reader is regulated). Never write "available", "allocation" or "you can get". Never recommend a personal securities trade.
-- Brokerage work is paused. Write what the news MEANS as a market reading. The only actions are: verify, prepare, watch, wait, decide.
+- ${paused}Write what the news MEANS as a market reading. The only actions are: verify, prepare, watch, wait, decide.
 - Write "Sequoia Capital" for the venture firm, never bare "Sequoia" (the reader's own first name is Sequoia).
 - No astrology, no travel map, no images.
 - A quiet week is a short issue. A part with nothing to report says in one line what you checked. Never pad.
@@ -116,7 +118,12 @@ This is an unattended writing run: house rules about replies, status marks and a
 
 // ─── Step 2: her file ────────────────────────────────────────────────────────
 
-export function composeWeeklyPersonalPrompt(): string {
+export function composeWeeklyPersonalPrompt(map: any = BUSINESS_MAP): string {
+  const line = brokeragePauseLine(map);
+  const moves = "say what the news means as a market reading. The only moves are verify, prepare, watch, wait or decide. Never contact, call, email, pitch, send, reach out, qualify a seller, or list steps for a restart.";
+  const brokerage = line
+    ? `Brokerage is paused: ${moves} When READER.md says it is paused, the line "${line}" is this section's so_what, never a bullet: the first bullet is the strongest dated development. Never defer a task to a restart date ("by the restart"): a paused matter gets no task, only a reading.`
+    : `For brokerage, ${moves}`;
   return `# STEP 2 OF 2 — WRITE THE "FOR YOU" PARTS OF THE WEEKLY (unattended writing run, no web)
 
 This is an unattended writing run: house rules about replies, status marks and asking her do not apply to the document.
@@ -134,7 +141,7 @@ A. Two sections, placed FIRST in \`sections\`, in this order:
   2. key "what_this_means_for_you", heading "What this means for us". Three to six bullets, the STRONGEST FIRST. Each joins ONE dated development from this issue (cited inline as [n]) to ONE named thing in READER.md (a position, a size, a counterparty, a raise or a decision may be named), then states the consequence, the move and by when. Write what a date IS ("the 18 Dec tender close", never a bare "Friday"). "By when" is the date the news sets or the date READER.md gives for that same matter; never borrow a date from another matter and never make one up: with neither, say "no date set". If a matter stands finished, waiting on someone else or ruled closed in READER.md, never raise it again.
   - The swap test: a bullet that would read true for a different reader is generic. Cut it or make it specific.
   - Say plainly when the news is AGAINST her position. An issue that only confirms is not read twice.
-  - Brokerage is paused: say what the news means as a market reading. The only moves are verify, prepare, watch, wait or decide. Never contact, call, email, pitch, send, reach out, qualify a seller, or list steps for a restart. When READER.md says it is paused, the line "Brokerage is paused since 4 Dec 2026: actions below are preparation and diligence, nothing is sent." is this section's so_what, never a bullet: the first bullet is the strongest dated development. Never defer a task to a restart date ("by the restart"): a paused matter gets no task, only a reading.
+  - ${brokerage}
   - Orders on the deal grid are read-only and are shown with their age. An order over 30 days old "may be stale: check it is still live". When READER.md says the grid itself is old, say so in one line (mail reading may be paused) and do not treat any order as live.
   - Write "Sequoia Capital" for the venture firm, never bare "Sequoia": the reader's own first name is Sequoia.
   - No fee, commission, return, price target or projection, hers or anyone's. Never recommend a personal securities trade.
@@ -158,7 +165,7 @@ export const WEEKLY_QUESTIONS: ReadonlyArray<{ n: number; text: string }> = [
   { n: 8, text: "Is every deadline either taken from its own source or marked \"no date given\" or \"no date set\"? Is any deadline borrowed from another matter or invented? Is the calendar one dated list?" },
   { n: 9, text: "Does each line of \"What this means for us\" join ONE dated event from this issue to ONE named thing the reader runs, owns, is raising, is selling or must decide, state the consequence, the move and by when, and would it be false for a different reader? Is the first line the strongest, and is a matter that stands finished or closed in the reader's file never raised again?" },
   { n: 10, text: "Does it follow up on the last issue (what resolved, what moved, what is still open, what the last issue got wrong), and does it say plainly what could not be verified? Is a part with nothing to report one line, and is each story told in full in one place?" },
-  { n: 11, text: "Is it free of fees, commissions, returns, price targets and projections, of the words \"available\", \"allocation\" and \"you can get\", and of any recommendation of a personal securities trade? For brokerage, which the reader's file calls paused, does it only say what the news means, with no buyer advice, criteria or bidding steps and no task that waits for a restart? Are deal-grid orders shown with their age, an order over 30 days called possibly stale, and an old grid said to be old?" },
+  { n: 11, text: "Is it free of fees, commissions, returns, price targets and projections, of the words \"available\", \"allocation\" and \"you can get\", and of any recommendation of a personal securities trade? For brokerage, when the reader's file calls it paused, does it only say what the news means, with no buyer advice, criteria or bidding steps and no task that waits for a restart? Are deal-grid orders shown with their age, an order over 30 days called possibly stale, and an old grid said to be old?" },
   { n: 12, text: "Are the headline, the summary and the email block (together under 120 words, no table, no link) a faithful short version of the issue, with nothing in them that the issue does not say?" },
 ];
 export const WEEKLY_QUESTION_COUNT = WEEKLY_QUESTIONS.length;

@@ -10,6 +10,7 @@ export function mapEntries(map?: any): MapEntry[];
 export function findEntry(name: string, map?: any): MapEntry | null;
 export function dayWords(day: string): string;
 export function reasonOf(e: MapEntry | null): string;
+export function brokeragePauseLine(map?: any): string | null;
 export function pausedReason(key: string, map?: any): string | null;
 export function statusOf(key: string, map?: any): MapStatus | "unknown";
 export function mapDecisionSettled(key: unknown, today: string, map?: any): boolean;

@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { checkOperations, containerCoverage, ownTest, readArrivals, readSite, receiptFor, rowAddresses } from "../scripts/ops/lib/simone-operations.mjs";
+import { describe, expect, it, vi } from "vitest";
+import { liveSchedules, checkOperations, containerCoverage, ownTest, readArrivals, readSite, receiptFor, rowAddresses } from "../scripts/ops/lib/simone-operations.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
 const day = "2026-11-23";
@@ -166,4 +166,14 @@ it("a site is judged by what a visitor reaches: its own redirect, sign-in and he
   expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [401, {}] }))).toMatchObject({ state: "verified" });
   expect(await readSite(site("https://a.test/v1/health"), web({ "https://a.test/v1/health": [200, { "content-type": "application/json" }] }))).toMatchObject({ state: "verified" });
   expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [500, html] }))).toMatchObject({ state: "missing" });
+});
+
+describe("live crons across a config's Worker names", () => {
+  const ctx = (answer: (name: string) => Response) => ({ env: { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "test-token" },
+    fetch: async (url: string) => answer(/scripts\/([^/]+)\/schedules/.exec(url)![1]!) });
+  const ok = () => Response.json({ success: true, result: { schedules: [{ cron: "0 5 * * *" }] } });
+  it("ignores a name never deployed, and reads nothing when one could not be read", async () => {
+    expect([...(await liveSchedules(["prod", "dev"], ctx((n) => (n === "dev" ? new Response("", { status: 404 }) : ok()))))!]).toEqual(["0 5 * * *"]);
+    expect(await liveSchedules(["prod", "dev"], ctx((n) => (n === "prod" ? new Response("", { status: 500 }) : ok())))).toBeNull();
+  });
 });

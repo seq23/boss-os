@@ -36,3 +36,4 @@ export function resendEvent(row: Partial<SentRow>, env?: Record<string, string |
 export function ownTest(reply: { subject?: string | null; email?: string | null }): boolean;
 export function containerCoverage(row: { id: string; slots?: string[]; trigger?: { event?: string } }, evidence: { day: string; workflows: Record<string, unknown> | null }): string;
 export function readSite(row: { url: string; status: string }, fetchImpl?: (url: URL, init?: RequestInit) => Promise<Response>): Promise<Evidence>;
+export function liveSchedules(names: string[], ctx: { env: Record<string, string | undefined>; fetch: (url: string, init?: RequestInit) => Promise<Response> }): Promise<Set<string> | null>;

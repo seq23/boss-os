@@ -7,6 +7,7 @@
  * Every state is a sentence: no issue yet, an issue that failed, one that shipped partial, a store that did not answer.
  */
 import { useCallback, useEffect, useState } from "react";
+import { brokeragePauseLine } from "@shared/boss/businessMap.mjs";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
@@ -85,7 +86,7 @@ export function WeeklyPage() {
             {issue.headline && <p className="today-2">{issue.headline}</p>}
             {issue.summary && <p className="today-4">{issue.summary}</p>}
             <p className="brief-absent" data-testid="weekly-status">{statusLine(issue)}</p>
-            <p className="row-sub">Brokerage is paused since 4 Dec 2026: actions below are preparation and diligence, nothing is sent.</p>
+            {brokeragePauseLine() ? <p className="row-sub">{brokeragePauseLine()}</p> : null}
           </>
         )}
         {data.issues.length > 1 && (

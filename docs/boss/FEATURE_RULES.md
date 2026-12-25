@@ -980,8 +980,8 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    Wren taking over the West Peek Ventures inbox is a goal, not built.
    **The Time-2-Read inbox is gone** (her words 21 Dec 2026: "st@time-2-read is gone i took it away"): it is in no
    mailbox list (`BRAND_MAILBOXES` is empty) and the duty never signs in to it.
-   **Her connected Google accounts** (her yes 21 Dec 2026: "its more important for her to have cryptoclearr@ and
-   seq.taylor@ along with the ones she already has"): every `simone_google:account:*` setting that has a saved
+   **Her connected Google accounts** (her yes 21 Dec 2026, to adding her
+   connected personal accounts alongside the ones Simone already reads): every `simone_google:account:*` setting that has a saved
    sign-in (`simoneConnectedAccounts`) and is switched on is read with its own read-only token
    (`simoneConnectedReadToken`, GET only). Each is labelled "your personal Gmail", is never writable (a Yes puts the
    event on her calendar and sends nothing). **Its own primary calendar is read too** (her yes 21 Dec 2026: "Connected

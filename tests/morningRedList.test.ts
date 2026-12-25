@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isOverdue, morningSection, remindersDue, repairsDue, type Loop } from "../src/shared/boss/openLoops/openLoops.mjs";
 // @ts-expect-error untyped mjs helper (matches tests/oneStuckItem.test.ts)
 import { stallBanners } from "../src/shared/boss/duties/stall.mjs";
+import { isFault } from "../src/shared/boss/mail/morningVerdict.mjs";
 import { BUSINESS_MAP, mapLinesFor } from "../src/shared/boss/businessMap.mjs";
 import { dutyFailures, isAiQuotaOrPausedStop, isPausedRow, main as runRedJobs } from "../scripts/ops/red-jobs.mjs";
 import {
@@ -253,5 +254,12 @@ describe("the morning brief below standard, mornings in a row (hostile review 18
   });
   it("a reply that is not a list is unread, never fine", () => {
     expect(briefStreak(undefined, { now: NOON })).toBeNull();
+  });
+});
+
+describe("a job below its floor is a fault", () => {
+  it("is not hidden because its line names the target", () => {
+    expect(isFault("NOT WORKING: Invented job — Signups: 2 (target 5).")).toBe(true);
+    expect(isFault({ text: "Invented job: nothing was waiting, which is not a fault.", quiet: true })).toBe(false);
   });
 });

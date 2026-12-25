@@ -4,7 +4,8 @@
  * (materialise.ts → `worker_job: "invitations"`). One pass:
  *
  *   1. READ, read-only. New mail since the last run in the inboxes Boss OS already reads through the
- *      service account (Time-2-Read, and Spry Ventures — read-only, never written; her choice A, 17 Dec 2026),
+ *      service account (Spry Ventures — read-only, never written; her choice A, 17 Dec 2026) and the Google accounts
+ *      she connected to Simone herself (read-only, never written),
  *      narrowed by a Gmail search, plus the invites still "awaiting reply" on her Workspace calendars and, read-only with its own token, the primary
  *      calendar of every Google account she connected (Google Calendar events.list, GET only, next 60 days); a place
  *      the owner switched Off on Simone's accounts page is left out and the section says so. West Peek

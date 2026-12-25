@@ -283,6 +283,8 @@ async function readLaunchd() {
   const [list, disabled] = await Promise.all([launch("list"), launch("print-disabled", `gui/${process.getuid?.()}`)]);
   const configured = new Set();
   const activity = {};
+  // Labels with a log of their own, written or not: the ones whose silence means something.
+  const logged = new Set();
   try {
     await stat(dir);
     const paths = new Map();
@@ -298,6 +300,7 @@ async function readLaunchd() {
     for (const [path, labels] of paths) {
       if (labels.size !== 1) continue;
       const label = [...labels][0];
+      logged.add(label);
       const log = await stat(path).catch(() => null);
       if (log?.isFile() && log.size > 0) {
         const day = dayOf(log.mtimeMs);
@@ -308,6 +311,7 @@ async function readLaunchd() {
   return {
     configured,
     activity,
+    logged,
     loaded: list === null ? null : new Set(list.split("\n").map((line) => line.trim().split(/\s+/)[2]).filter((label) => LAUNCHD.test(label ?? ""))),
     disabled: disabled === null ? null : new Set([...disabled.matchAll(/"([^"]+)" => (?:disabled|true)/g)].map((match) => match[1])),
   };
@@ -355,18 +359,31 @@ async function activeWorkflows(repo, gh) {
   } catch { return null; }
 }
 
+/** A Worker's live crons; undefined when there is no such Worker (404), null when it could not be read. */
 async function workerSchedules(worker, { env, fetch }) {
   if (!worker || !env.CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN) return null;
   try {
     const account = encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID);
     const url = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${worker}/schedules`;
     const r = await fetch(url, { headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` } });
+    if (r.status === 404) return undefined;
     if (!r.ok) return null;
     const body = await r.json();
     const schedules = body.result?.schedules;
     return body.success && Array.isArray(schedules) && schedules.every((row) => typeof row?.cron === "string")
       ? new Set(schedules.map((row) => row.cron)) : null;
   } catch { return null; }
+}
+
+/**
+ * The live crons across a config's Worker names. A name never deployed (404) is not evidence; any name that could not
+ * be read leaves the whole list unread, so a production cron is never called missing off a development answer.
+ */
+export async function liveSchedules(names, ctx) {
+  const answers = await Promise.all(names.map((name) => workerSchedules(name, ctx)));
+  if (answers.includes(null)) return null;
+  const live = answers.filter(Boolean);
+  return live.length ? new Set(live.flatMap((crons) => [...crons])) : null;
 }
 
 const siteOf = (host) => host.split(".").slice(-2).join(".");
@@ -432,9 +449,8 @@ export async function runOperationsCheck(api, { env = process.env, fetchImpl = f
         if (files) scans.push({ repo, files, active: files.some((file) => WORKFLOW.test(file.file)) ? await activeWorkflows(repo, command) : null });
         // Every repo's Workers, not only Boss OS's: 23 crons read "live scheduler state was unavailable" each day.
         if (repo !== "boss-os") for (const file of files ?? []) {
-          const live = (await Promise.all((file.workers ?? []).map((name) => workerSchedules(name, ctx)))).filter(Boolean);
-          // One name that did not answer (a development name never deployed) is not evidence; none answering is unread.
-          if (live.length) deployed.set(`${repo}:${file.file}`, new Set(live.flatMap((crons) => [...crons])));
+          const live = await liveSchedules(file.workers ?? [], ctx);
+          if (live) deployed.set(`${repo}:${file.file}`, live);
         }
       } catch { /* No observation for this repo; its expected entries show unknown. */ }
     }

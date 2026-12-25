@@ -197,4 +197,18 @@ describe("Google's quota refusal", () => {
       expect(await claimFreeSearch(env.DB, GROUNDED_SERVICE, Date.parse("2026-12-04T08:05:00Z"))).toMatchObject({ ok: true, used: 1 });
     } finally { restore(); }
   });
+  it("a per-minute 429 waits the named time and never marks the day refused", async () => {
+    const task = await briefingTask();
+    const now = Date.parse("2026-12-06T15:00:00Z");
+    const configured = { ...env, GEMINI_API_KEY: "test-gemini-key" } as never;
+    const restore = stubFetch((req: Request) => req.url.startsWith(GEMINI_HOST)
+      ? new Response('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Please retry in 33.4s"}}', { status: 429 })
+      : new Response("unexpected request", { status: 500 }));
+    try {
+      expect(await runGroundedResearch(configured, { id: task, lane: "ops", title: "Public markets", sensitivity: "public" }, "Public markets", () => now))
+        .toMatchObject({ state: "stop", code: "FREE_SEARCH_CAP", resumeAt: now + 34_000 });
+      expect(await row(`SELECT refused_at FROM free_search_quota_days WHERE service = ? AND day = '2026-12-06'`, GROUNDED_SERVICE))
+        .toEqual({ refused_at: null });
+    } finally { restore(); }
+  });
 });

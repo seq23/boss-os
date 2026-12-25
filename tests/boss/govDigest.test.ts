@@ -166,6 +166,25 @@ describe("taps: a GET never acts; Yes builds a paste-only kit; Stop pauses the l
     expect((await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST")).text).toContain("Already a Yes");
   });
 
+  it("a Yes that fails half way can be tapped again, and ends with one kit and its reminders", async () => {
+    await runGovDigest(env as any, MON_0730, deps(net(), ok));
+    const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();
+    // As a failed write leaves it: said Yes, no kit.
+    await env.DB.prepare(`UPDATE gov_cards SET status = 'yes', kit_json = NULL WHERE id = ?`).bind(card.id).run();
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("did not finish");
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST")).status).toBe(303);
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("Copy");
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM gov_outbox WHERE kind = 'reminder'`).first<any>()).n).toBe(2);
+  });
+
+  it("an oversized tap submission is refused before it is read, and records nothing", async () => {
+    await runGovDigest(env as any, MON_0730, deps(net(), ok));
+    const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();
+    const big = await tap(`/api/auth/tap/${card.tap_token}?do=no`, "POST", new URLSearchParams({ reason: "x".repeat(20_000) }));
+    expect(big.status).toBe(413);
+    expect((await env.DB.prepare(`SELECT status FROM gov_cards WHERE id = ?`).bind(card.id).first<any>()).status).toBe("open");
+  });
+
   it("No records the reason chip; Stop pauses the lane and the outbox holds its digests", async () => {
     await runGovDigest(env as any, MON_0730, deps(net(), ok));
     const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();

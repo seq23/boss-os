@@ -11,6 +11,7 @@
  * closed with the reason (claimProblems, brokerageProblems). Nothing here sends or submits anything.
  */
 import { claimProblems, brokerageProblems, money, type Entity, type Item, type Lane } from "./core";
+import { instantAt } from "../schedule/clock.mjs";
 
 /** The bidder record as stored: core's Entity plus the public facts the Amber kit needs. */
 export type GovEntity = Entity & {
@@ -111,7 +112,7 @@ export function quoteKit(x: { item: Item; entity: GovEntity; email: string | nul
 /** The last instant of a month in Eastern time (Amber closes 11:59 PM Eastern on the last day). Pure. */
 export function amberCloses(month: string): number {
   const [y, m] = month.split("-").map(Number) as [number, number];
-  return Date.UTC(y, m, 1, 4, 59) ; // 23:59 EST on the last day = 04:59 UTC on the 1st (an hour late in EDT, never early)
+  return instantAt("America/New_York", y, m + 1, 1) - 60_000; // m + 1 = the next month; its first midnight less a minute
 }
 
 /** The Amber kit: the application's fields as the form labels them (read 12 Dec 2026). Pure. */

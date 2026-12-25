@@ -57,6 +57,14 @@ export function pausedReason(key, map = MAP) {
   return reasonOf(e);
 }
 
+/** The weekly's brokerage line while the map says paused, null once it is live: the pause is read, never typed. */
+export function brokeragePauseLine(map = MAP) {
+  const e = findEntry("brokerage", map);
+  if (!e || e.status === "live") return null;
+  const since = e.ruling?.date ? ` since ${dayWords(e.ruling.date).replace(/^\w{3} /, "")}` : "";
+  return `Brokerage is paused${since}: actions below are preparation and diligence, nothing is sent.`;
+}
+
 /** The entry's status word, "unknown" for a key the map does not know. */
 export function statusOf(key, map = MAP) {
   return findEntry(key, map)?.status ?? "unknown";
