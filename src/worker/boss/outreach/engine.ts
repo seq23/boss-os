@@ -850,7 +850,7 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
       : b.kind === "local_guide"
       ? `Thank you, glad to hear it. Here is how the listing works and how to start your 2 free months: ${b.offerUrl}\n\nSend me the best contact for the listing and I will have it live this week.\n\n${signatureFor(b)}`
       : b.kind === "affiliate" && untracked
-        ? `Great to have you. We are finishing the tracking for partner links and will send you your personal link as soon as it is ready.\n\n— The ${b.brand} team`
+        ? `Great to have you. Partner links for ${b.brand} are not open yet. We have you on our list and will write to you if they open.\n\n— The ${b.brand} team`
       : b.kind === "affiliate"
         ? `Great to have you. Your personal referral link is ${link} (code ${code}). You earn 30% of the first year's revenue from everyone who buys through it on our website (App Store and Google Play purchases are not traced); payouts are monthly.\n\n— The ${b.brand} team`
         : `Thank you! Here is a free look for your staff: ${b.offerUrl}. A site licence is $49/month when you are ready.\n\n— The ${b.brand} team`;
@@ -859,7 +859,7 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
     question:
       `${p.org_name ?? from} (${from}) replied to Monique's outreach for ${b.brand}:\n\n${quoteOf(meaning.excerpt, 500)}\n\n` +
       `Suggested next step: ${untracked
-        ? `Tell them the link is coming. No link or code is in this reply because partner links for ${b.brand} are not tracked yet, so a sale through one would not be recorded or paid. They are recorded as a partner. Nothing sends them the link later: send it once tracking is on.`
+        ? `Tell them partner links are not open yet. No link or code is in this reply because partner links for ${b.brand} are not tracked yet, so a sale through one would not be recorded or paid. They are recorded as a partner. Nothing reminds anyone or sends them a link: write to them if links open.`
         : b.nextStep}\n\nApprove and the reply below goes to your drafts in ${"st@time-2-read.com"}, to everyone on their email:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
     resumeKind: "outreach_interested",
     employeeId: "emp_relationship",

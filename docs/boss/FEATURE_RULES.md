@@ -76,10 +76,10 @@ not recorded. A Player Mode's partner link is `https://app.aplayermode.com/join?
 **No tracked link, no promise** (25 Dec 2026). An affiliate brand carries `tracksPartners` in
 `outreach/catalog.ts` once a partner's link is read and recorded as a sale; only Wedding Checklist PDF
 (Dream Wedding) carries it. Without it a partner who says yes is still recorded, the drafted reply gives
-no link, code or share of sales and says the link will follow, and no first email or follow-up is sent
-(refused in the tick with a reason the screen shows, and at the one send door). Test sends to the test
-inbox still go. Nothing sends a recorded partner their link later. Pinned by
-`tests/boss/moniqueOutreach.test.ts`.
+no link, code or share of sales and says links are not open yet and that we will write if they open, and
+no first email or follow-up is sent (refused in the tick with a reason the screen shows, and at the one
+send door). Test sends to the test inbox still go. Nothing sends a recorded partner their link later or
+reminds anyone to. Pinned by `tests/boss/moniqueOutreach.test.ts`.
 
 ## Agents never spend money
 

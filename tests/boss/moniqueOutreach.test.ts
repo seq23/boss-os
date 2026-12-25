@@ -1020,8 +1020,9 @@ describe("no tracked link, no promise (25 Dec 2026)", () => {
     expect(tracked.body).toContain("30% of the first year's revenue");
     expect(tracked.question).not.toContain("not tracked yet");
     const held = await read("approvalprep");
-    expect(held.body).toBe("Great to have you. We are finishing the tracking for partner links and will send you your personal link as soon as it is ready.\n\n— The ApprovalPrep team");
+    expect(held.body).toBe("Great to have you. Partner links for ApprovalPrep are not open yet. We have you on our list and will write to you if they open.\n\n— The ApprovalPrep team");
     expect(held.question).toContain("partner links for ApprovalPrep are not tracked yet");
+    expect(held.question).toContain("Nothing reminds anyone or sends them a link");
     expect(held.question).not.toContain(held.code);
     expect(held.question).not.toContain("?ref=");
     expect(g.sends).toHaveLength(0);
