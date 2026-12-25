@@ -2,7 +2,7 @@
 name: ship-ready
 description: The ONE master skill for quality — the veteran's bar for anything a person will see, hear, use or receive (app, website, page, screen, dashboard, admin console, video, thumbnail, image, social profile or post, YouTube channel, email, PDF, deck, store listing, pin, cover), plus launch-ready for anything new, design ("make it calm"), hostile review, mock-ups, security, speed, SEO / AEO / GEO search readiness and page shape, owner emails and operator consoles. Use before building, before calling it done, before land, before anything goes public, and when she says "make it calm", "hostile review", "security check", "search readiness", "the grid" audit or "launch".
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/ship-ready at 525344d863f6). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Ship-ready (the veteran's bar)
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/ship-ready at fae1cc018564). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Ship-ready (the veteran's bar)
 Rules: the repo's `AGENTS.md` and the OS's own rules file (the bar) and her ruling in her own brain (named in the add-on below) → Settled decisions, 19 Nov 2026 "VETERAN QUALITY BAR, HANDS-OFF". This skill is the how-to.
 
 ## How we keep quality (the grid — her ask 6 Dec 2026: "all the things we do to keep our quality top notch consolidated")
@@ -24,6 +24,7 @@ The Products & Quality page is built from this table by `~/bin/products-quality.
 | Buyer read at merge | a PR to a repo that sells carries a fresh buyer read (14 days) | code | merge | yes | ~/bin/quality-gates.mjs::BUYER_READ_MISSING |
 | Outcome and Not built | what the change should produce live, and what was cut | code | merge | no | ~/bin/land::NOT_BUILT_UNDECLARED |
 | Clicked through | a changed screen was clicked in a real browser | code | merge | no | ~/bin/land::NOT_CLICKED_THROUGH |
+| Finished means finished | every left-out item says why; a job with an open step or phase is never marked finished | code | merge and after | no | ~/bin/job-steps::def status_line |
 | post-land-check | it works live the next day | code | after merge | no | ~/bin/post-land-check::. |
 | The paid-report product structure checks | each Blueprint: sections, wording, sources cited | in that product's own repo (its code; not checkable from this grid) | every change | no | - |
 | The paid-report product BUYER READ | "worth its price?" on the rendered PDF | in that product's own repo (its code; not checkable from this grid) | each test batch | yes | - |
@@ -37,7 +38,7 @@ The Products & Quality page is built from this table by `~/bin/products-quality.
 | `design.md` (+ `design-references/`) | any screen, page, dashboard, console, owner email | `make-it-calm` |
 | `search.md` | any page, content, schema, sitemap, indexing, "the grid", the Monday audit, "why isn't X ranking" | `search-readiness` + `page-shape`, word for word |
 | `engineering.md` | EVERY code change, any size, any builder: the "build it today?" question, automatic fails, debt, efficiency, patch history | (new 19 Nov 2026) |
-| `security-traps.md` (+ `scripts/trap-scan.sh`, on the Mac only) | every security or legal check; a new trap found anywhere (add a row the same day, it only grows) | — |
+| `security-traps.md` (scanners in the seq-bin repo, `security-scan/`, weekly workflow `security-scan`) | every security or legal check; a new trap found anywhere (add a row the same day, it only grows) | — |
 | `security.md` | server code, paid endpoints, login/admin, keys, webhooks, "security check" | `app-security` |
 | `speed.md` | page speed, Core Web Vitals | `web-perf` |
 | `launch.md` | a new business, product, app, channel or site line | `new-business` |
@@ -70,6 +71,9 @@ Old skills archived (not deleted) at `~/.claude/skills-archive/2026-11-19/`. Sep
 
 ## 3. Launch-ready (before anything NEW goes public)
 Nothing new posts, deploys, submits or sends until its launch record passes. Posters, deployers and senders check that record.
+The order of a whole launch is in `launch-anything`; this section is the bar its launch review checks.
+
+**Finished means every phase** (parts and rounds too): each one built and walked end to end as each kind of user. List them all as task-sheet steps from the start. "Waiting on someone" counts only when there is no free way round it.
 
 **Social channel** (Instagram, Facebook, TikTok, Pinterest, X, LinkedIn, Threads, Bluesky)
 - Profile picture and banner at each platform's exact size, from the brand's logo files.
@@ -176,7 +180,7 @@ Nothing new posts, deploys, submits or sends until its launch record passes. Pos
 - Page numbers, contents, working links, human file names.
 - Print size and bleed right (print-on-demand book covers); pins 2:3.
 
-**H. Security** (fix recipes: `security.md`)
+**H. Security** (fix recipes: `security.md`; the weekly scan and its traps: `security-traps.md`; a hit is cleared by a fix or an allowlist row with a reason, never by a quieter check)
 - Security headers on every site (HSTS, CSP, frame, content-type, referrer, permissions).
 - No keys in any repo, site bundle or app build; a database a browser can reach has per-user rules (Supabase RLS); third-party keys only server-side.
 - Admin behind a real login; never a "hidden URL" as security.

@@ -1,7 +1,7 @@
 {
   "library": "seq23/seq-bin",
   "path": "methods",
-  "ref": "525344d863f6dde6c96220c889907816362df0a7",
+  "ref": "fae1cc01856499829ab71c89b6c25ccc416d505b",
   "use": [
     "shared-methods",
     "agent-brief",
@@ -14,14 +14,15 @@
     "search-loop",
     "ship-ready",
     "outreach-voice",
-    "executive-briefing"
+    "executive-briefing",
+    "launch-anything"
   ],
   "copied": {
     "shared-methods": {
       "SKILL.md": "853ce684e003b0ad6d59b31b64af1c708834e631546d714ed6f271b797f2420a"
     },
     "agent-brief": {
-      "SKILL.md": "1320109f34efaea9e400083cc7435f32654a02f3b017ffd97884dee65d708d82",
+      "SKILL.md": "2fe55933aacbf7959bed96c5771f3f0b19a7bc26a78860fe65dab1c703381503",
       "panel.md": "32bc7140d547ee8a125b41974d23fe9583a0b1badc9b49036059278645e38b50"
     },
     "expert-pov": {
@@ -52,7 +53,7 @@
       "SKILL.md": "e76a6e2d4294beedca55a148bc65a338917a4a1a48f4effe4fbd2697af2a400c"
     },
     "repo-conventions": {
-      "SKILL.md": "b8ee5ee3a2d4e86d5faf08d721f0e14f56f8a5d8449e3fda371f3da13216e3e4"
+      "SKILL.md": "b7b8cc76dde2e669dfa858c023e0f36cd265802d5cc028293a3b7048f7f8c09c"
     },
     "rule-zero-shapes": {
       "SKILL.md": "33430881880431b4ae682e1ea371b3d76dd2399e9dcaab6e51919662f4d298ac"
@@ -61,17 +62,17 @@
       "SKILL.md": "7545ae75ab2ee380de65a9691a4d8fa72d7b03057e73d44effb349db02753d60"
     },
     "ship-ready": {
-      "SKILL.md": "6157625b345520948bc342e302bb0ba995de4a8cb23749c62ff681ae66bf21c4",
+      "SKILL.md": "6d3efb03fb05c0527ed753a74568ce9f463b8671a6f47a873723bcdf6064beb3",
       "absorbed-notes.md": "4e223ada01b5395efcc563ed1d76db41735991fba5c1cb05ab98b3607920a552",
-      "app-review.md": "2af9a8d2e1e78a721701ba180cffea078d399b82c36d9578305cb060c60cd831",
+      "app-review.md": "b78d7d31cb8f7761c07b09fd29b0e84d6ee0318b856939311f8cd7a35e3897d0",
       "design-references/tokens-and-wording.md": "c70ac8509f05310c20e5d762405b3188e00b2b3a03a523cec7ba195340351983",
-      "design.md": "fa9fa6f7ef8f17101ad833a9cc3ea5fe7dba465e85b1540591084cc0742701c5",
+      "design.md": "d5c2a81a1171a781524fe95dc9c06835a53a9c57ec193faf5425b0e9f39e11aa",
       "engineering.md": "2678292ab03eb46b5978b3c6ecf609abb04e181214e0c04642db153d5794d235",
-      "launch.md": "9835405322b6d93d4f36e1750c1cbbc1a113d3ce6a92e3fde2f7b58b2be2d5d3",
+      "launch.md": "1d8cced742f4cdf2a2eb2863bb630442ea6d7ac994a642600598e3d76bd87c1f",
       "operator-console.md": "09bd2efdae4840c75e648801104d76d547f73a288ac18b7601625d0c8d821312",
       "owner-email.md": "db920ff2aa920e4a27173fe71c50a093e00ab45e7ad3707094ceaf0ef35682e5",
-      "search.md": "0bcb4b809421b38ceba74a316366d2cd33c1ee89fac5108bde3a600672d96c5f",
-      "security-traps.md": "b1695ea21fa33174f7b82018578c9830b4bc6127cfdcfc1006c1bb3d573d7274",
+      "search.md": "a75d6d787d1290c49833664d29edf69c246433655c9991423abf5ca852f79f28",
+      "security-traps.md": "0205613e1d781625a5ee690c480e9463dd7ba400a9833ad7a2826c928b009c92",
       "security.md": "e078c86f542c781e479f6b650018d256ab4d9024b7c74d1f9ec948c2ac9c86e0",
       "speed.md": "c3368a932f7f2565bc89cc2033cd62a6676148dda9ca3157e30e4d419931fe54"
     },
@@ -80,12 +81,15 @@
     },
     "executive-briefing": {
       "SKILL.md": "6fb8eda5c73ee4e5157d9ff29f66261eb7f0338d361031055230757f4c88f182"
+    },
+    "launch-anything": {
+      "SKILL.md": "d6c7012e1ac646397230b4da966ba96691cc51bcced6b36efb9fea3a5008ed6b"
     }
   },
   "template": {
     "from": "pr-body-template.md",
     "to": ".github/pull_request_template.md",
-    "ref": "525344d863f6dde6c96220c889907816362df0a7",
-    "sha256": "90e99b233e6827db8fdfe40eb7eb386dc815862d39c6987b54b0830072c72da2"
+    "ref": "fae1cc01856499829ab71c89b6c25ccc416d505b",
+    "sha256": "ff3fcfc99a3075296d4e9cfcc747b8692dbe493d8fb4bada195cee42c8a448aa"
   }
 }
