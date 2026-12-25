@@ -50,6 +50,11 @@
       "platform": "stripe",
       "what": "302 Studios Stripe dashboard (admin invite accepted; sandbox key made)",
       "date": "2026-12-23"
+    },
+    {
+      "platform": "google play console",
+      "what": "Play Console opened in the owner's Chrome for the app listings",
+      "date": "2026-12-25"
     }
   ]
 }
