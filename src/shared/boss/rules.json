@@ -635,7 +635,7 @@
     {
      "by": "code",
      "where": "scripts/ops/lib/any-model.mjs",
-     "marker": "if (inp.private && FREE_LANES.includes(step.lane))"
+     "marker": "if (inp.private && FREE_LANES.includes(step.lane) && inp.private !== MASKED)"
     },
     {
      "by": "code",
