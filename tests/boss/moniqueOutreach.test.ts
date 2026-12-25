@@ -1042,6 +1042,8 @@ describe("no tracked link, no promise (25 Dec 2026)", () => {
     expect(r.refused.approvalprep).toBe(HELD);
     expect(r.refused.weddingchecklist).toBeUndefined();
     expect(await stored()).toEqual(before);
+    // Held before a send is tried, so it reads as a hold, never as a broken sender raising a stop.
+    expect(await env.DB.prepare(`SELECT stop_reason FROM outreach_domain_state WHERE business_key = 'approvalprep'`).first()).toEqual({ stop_reason: null });
   });
 
   it("shows why on the screen, and the one send door refuses an outsider by itself", async () => {
