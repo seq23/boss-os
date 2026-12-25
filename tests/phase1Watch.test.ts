@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MASKED } from "../src/shared/boss/mail/maskNames.mjs";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
 } from "../scripts/ops/risk-watch.mjs";
@@ -345,7 +346,7 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
   });
   const reply = (notices: unknown) => ({ status: "ok", provider: "workers-ai", text: JSON.stringify({ notices }), inTokens: 1, outTokens: 1 } as const);
 
-  it("reads opaque billing subjects with the whole thread, privately (never a free lane), and sorts on headers alone", async () => {
+  it("reads opaque billing subjects with the whole thread, names masked on any free lane, and sorts on headers alone", async () => {
     const thread = [message("prior", "Invoice context without a short excerpt"), message("m1", "This will be our last attempt to charge the card.")];
     const read = vi.fn(openAll(async () => reply([{ id: "m1", kind: "payment_failed", vendor: "Vendor", detail: "Final attempt" }])));
     const list = vi.fn(async (_token: string, _query: string): Promise<[string, Set<string>][]> => [["thread", new Set(["m1"])]]);
@@ -353,15 +354,15 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     // Every message of the window is listed: no subject keyword gate, and her own sent mail is left out.
     expect(list).toHaveBeenCalledWith("fixture", expect.stringMatching(/^after:\d+ before:\d+ -in:drafts -in:chats -in:sent$/));
     expect(list.mock.calls[0]![1]).not.toMatch(/subject:/);
-    expect(read).toHaveBeenCalledWith(expect.objectContaining({ worker: "toni", private: true, source: JSON.stringify({ targets: ["m1"], thread }) }), expect.anything());
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({ worker: "toni", private: MASKED, source: JSON.stringify({ targets: ["m1"], thread }) }), expect.anything());
     // The triage read is sender domain, date and subject only: a preview, so it may sort on a free lane (16 Dec 2026),
     // but only in her personal Gmail: brokerage mail stays on paid models (17 Dec 2026), so an unnamed mailbox is private.
     const triage = read.mock.calls.map(([input]) => input as { private?: boolean; source: string }).filter((input) => !input.source.includes("\"thread\""));
     expect(triage.length).toBeGreaterThan(0);
-    expect(triage.every((input) => input.private === true)).toBe(true);
+    expect(triage.every((input) => (input.private as unknown) === MASKED)).toBe(true);
     read.mockClear();
     await scanToniMailbox({ token: async () => "fixture", rule: { ...THREAD_RULE, freeLanes: true }, now: NOW, list, load: async () => thread, read, headers: headersFrom(thread) });
-    expect(read.mock.calls.map(([input]) => (input as { private?: boolean }).private)).toEqual([false, true]); // the thread itself is always private
+    expect(read.mock.calls.map(([input]) => (input as { private?: boolean }).private)).toEqual([false, MASKED]); // the thread itself is always private: masked on any free lane
     expect(out).toMatchObject({ why: null, count: 1, handled: 1, checkpoint: { through: NOW } });
     expect(planRisk(noticeReadings(out.notices, "fixture Gmail", "charges:fixture", NOW)).decide[0]?.title).toBe("Vendor could not take a payment");
   });

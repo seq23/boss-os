@@ -25,9 +25,10 @@ to do: Claude first, the capped API last; her ruling 9 Dec 2026, "first read = C
 Gemini, then Codex, then the free text lanes, never the API (her asks 9 and 14 Dec 2026, "claude first , agy second and codex 3rd",
 "free models are fine for all Boss OS work"; `agentsChain` in chains.mjs, fail closed). **Every kind falls back to the free models**
 (Cloudflare, OpenRouter free, Gemini free) before the capped API (her ask 14 Dec 2026; `freeFallbackProblems`, held by
-`validate:model-plan-page`), except a private read: her mail's full text, a thread, her calendar's details and her chat
-(`private: true` in any-model; the Worker's first read; Simone's runs) skip every free lane (rule private-data-routes,
-her answers 16 Dec 2026: "No, keep them off", "Yes, previews are fine": a sender, subject and short preview may still be sorted on one). `wpos_lp` West Peek OS
+`validate:model-plan-page`), except a private read: her calendar's details and her chat (`private: true` in any-model; Simone's runs) skip every
+free lane, and mail (`private: "mask-names"`; the Worker's first read) reaches one only after the paid lanes, with
+names masked (rule private-data-routes, her words 25 Dec 2026; a sender, subject and short preview may still be
+sorted on one). `wpos_lp` West Peek OS
 real LP data only. `private_free` (Ask Pearl on Porch & Party, typed questions that may name a customer) is Workers AI
 only, with no other fallback: `PRIVATE_KINDS`, and any other lane in it fails `validate:model-plan-page`. `maskedOnly: true` on a step means a free model may
 see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything

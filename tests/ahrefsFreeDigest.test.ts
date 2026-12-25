@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { MASKED } from "../src/shared/boss/mail/maskNames.mjs";
 import { AHREFS_QUERIES, NO_MAIL, buildAhrefsDigest } from "../scripts/ops/ahrefs-digest.mjs";
 import { digestSearched } from "../src/shared/boss/siteAudit/evidence.mjs";
 
@@ -42,8 +43,8 @@ describe("buildAhrefsDigest", () => {
       read: async (input: any) => { seen.push(input); return { status: "ok", provider: "workers-ai", text: audit("Spry", "3XX redirect", 2) }; } });
     expect(seen).toHaveLength(1);
     expect(seen[0].worker).toBe("danielle");
-    // A whole mail body: read privately, never on a free lane (rule private-data-routes, her ruling 16 Dec 2026).
-    expect(seen[0].private).toBe(true);
+    // A whole mail body: paid lanes first, a free lane only with names masked (rule private-data-routes, 25 Dec 2026).
+    expect(seen[0].private).toBe(MASKED);
     expect(JSON.parse(seen[0].source).body).toContain("2 URLs affected");
     expect(digestSearched(text)?.messages).toBe(1);
     expect(text).toContain("## Spry — spry.example");

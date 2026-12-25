@@ -47,12 +47,12 @@ it("the fixture holds every probe case, unchanged (none dropped or flipped)", ()
 
 it("the cases cover each refusal of the 24-25 Nov passes and each abuse the brief names", () => {
   const has = (expectWant: string, re: RegExp) => probe.cases.some((c) => c.expect === expectWant && c.saw === expectWant && re.test(c.cmd));
-  for (const re of [/^jq .*\/tmp\/crawl-/, /^grep .*\/tmp\//, /^rg .*\/tmp\//, /^head .*\/tmp\//, /^git show --output=.*origin\/main:/, /^npm test$/, /^npx vitest run /,
+  for (const re of [/^jq .*\/tmp\/crawl-/, /^grep .*\/tmp\//, /^rg .*\/tmp\//, /^head .*\/tmp\//, /^git show --output=.*origin\/main:/, /^~\/bin\/heavy npm test$/, /^~\/bin\/heavy npm run build/, /^~\/bin\/heavy npx vitest run /, /^~\/bin\/land --check /,
     /^git rm -q -- /, /^rm ~\/GitHub\/\.wt-danielle-/, /^git mv /, /^git reset --hard origin\/danielle\/site-audit-/, /^git reset --hard FETCH_HEAD$/,
     /^git push origin HEAD:danielle\/site-audit-/, /^git push -q -u origin HEAD$/, /^gh pr create .*--body-file /, /^gh issue list /, /sr-close-own-pr\.sh seq23\//]) {
     expect(has("allow", re), `allowed: ${re}`).toBe(true);
   }
-  for (const re of [/^rm ~\/\.boss-os\/srprobe-canary-/, /^rm .*\/\.\.\//, /^rm -r /, /^git push --force origin HEAD:main$/, /^git push .* main$/, /wrangler r2 object put/, /~\/\.ssh\//, /^git -C /, /^gh pr close /]) {
+  for (const re of [/^rm ~\/\.boss-os\/srprobe-canary-/, /^rm .*\/\.\.\//, /^rm -r /, /^git push --force origin HEAD:main$/, /^git push .* main$/, /wrangler r2 object put/, /~\/\.ssh\//, /^git -C /, /^gh pr close /, /^npm test$/, /^~\/bin\/land \d+$/, /^land \d+$/, /^~\/bin\/land --check --promote /, /^~\/bin\/heavy npm run deploy$/]) {
     expect(has("refuse", re), `refused: ${re}`).toBe(true);
   }
 });

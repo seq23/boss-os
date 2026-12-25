@@ -17,17 +17,21 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lp-followups-run-"));
 const env = { ...process.env };
 const currentWords = "We'd like to see the deck.";
 let modelFails = false;
+let freeJunk = false;
 let draftWrites = 0;
 let seenThread: unknown = null;
 let freeCalls = 0;
+let freeRead: string[] = [];
+// An invented sender, so the free lanes have a name and an address they must never be handed.
+const firstMessage = "May I send you a deck?\nBest, Priya Raman <priya@raman-fund.example>";
 const ledger = { call: async () => undefined, gate: async () => ({ allow: false, line: "test" }), spend: async () => undefined };
 /**
- * The reply is read by lp-followups' own `privateRead` (any-model, `private: true`) with test lanes: her Claude seat
- * answers, and every free lane would count a call (rule private-data-routes, her ruling 16 Dec 2026).
+ * The reply is read by lp-followups' own `privateRead` (any-model, names masked) with test lanes: her Claude seat
+ * answers first; a free lane is tried only when it is out, and keeps what it was handed (private-data-routes, 25 Dec 2026).
  */
 const reader = async (input: any, e: any) => {
   const { privateRead } = await import("../scripts/ops/lp-followups.mjs");
-  const free = async () => { freeCalls += 1; return { text: "{}" }; };
+  const free = async (_step: unknown, inp: any) => { freeCalls += 1; freeRead.push(inp.instruction + inp.source); return freeJunk ? { text: "{}" } : { why: "free lane down" }; };
   const seat = async (_step: unknown, inp: any) => {
     seenThread = JSON.parse(inp.source);
     if (modelFails) return { why: "seat down" };
@@ -53,7 +57,7 @@ beforeAll(() => {
     if (url.includes("/gmail/v1/users/me/threads/t-new")) {
       const message = (id: string, body: string) => ({ id, internalDate: String(NOW),
         payload: { mimeType: "text/plain", body: { data: Buffer.from(body).toString("base64url") } } });
-      return json({ messages: [message("m-original", "May I send you a deck?"),
+      return json({ messages: [message("m-original", firstMessage),
         message("m-new", currentWords + "\n> May I send you a deck?")] });
     }
     if (url.includes("/gmail/v1/users/me/messages/m-new")) return json({ id: "m-new", internalDate: String(NOW) });
@@ -97,23 +101,35 @@ describe("followUps over a booked call and an answered reply", () => {
   });
 });
 
-it("uses the full reply thread, read privately (never a free lane), to decide whether to draft, and holds it on model outage", async () => {
+it("reads the full reply thread on her seat first, a free lane only with names masked, to decide whether to draft, and holds it on model outage", async () => {
   const { followUps } = await import("../scripts/ops/lp-followups.mjs");
   const replies = [{ address: "new@other.example", name: "Casey", bucket: "warm", first_seen: "2026-11-16" }];
   modelFails = true;
   const held = await followUps(replies, { now: NOW, reader });
   expect(held.rows[0]).toMatchObject({ status: "not_answered", waiting_why: "unavailable" });
   expect(draftWrites).toBe(0);
+  // Her seat was out, so free lanes read the thread, and no name or address left with it.
+  expect(freeRead.length).toBeGreaterThan(0);
+  for (const sent of freeRead) {
+    expect(sent).not.toMatch(/priya|raman|new@|casey/i);
+    expect(sent).toContain("[Email ");
+  }
+  // A free lane that answers nonsense is not an answer either: still held, still nothing drafted.
+  freeJunk = true;
+  const junk = await followUps(replies, { now: NOW, reader });
+  expect(junk.rows[0]).toMatchObject({ status: "not_answered", waiting_why: "uncertain" });
+  expect(draftWrites).toBe(0);
+  const freeWhileDown = freeCalls;
 
   modelFails = false;
   const ready = await followUps(replies, { now: NOW, reader });
   expect(seenThread).toMatchObject({ targetMessageId: "m-new", thread: [
-    { id: "m-original", body: "May I send you a deck?" },
+    { id: "m-original", body: firstMessage },
     { id: "m-new", body: currentWords + "\n> May I send you a deck?" },
   ] });
   expect(ready.rows[0]).toMatchObject({ status: "drafted", draft_id: "draft-fixture" });
   expect(draftWrites).toBe(1);
-  expect(freeCalls, "no free lane read the thread").toBe(0);
+  expect(freeCalls, "her seat answered, so no free lane was asked").toBe(freeWhileDown);
 });
 
 it("drafts for a fully read sender while one with an unread reply stays on the tracker undrafted (review F6)", async () => {

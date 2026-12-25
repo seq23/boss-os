@@ -3,7 +3,7 @@
  *
  * A door that must know what a reply MEANS (her answer to a prospect-email draft, a venue's answer to
  * her booking) asks here, with the meanings it can act on and what its keywords read. One schema, one
- * reader (`readLadder` in firstRead.ts: the model plan's `first_read` chain, Claude first, never a free model,
+ * reader (`readLadder` in firstRead.ts: the model plan's `first_read` chain, Claude first, a free lane only last and with names masked,
  * her ruling 9 Dec 2026), one record of both readings (`logReplyDecision`).
  *
  *   · UNSURE IS AN ANSWER. The model may say "unsure", and must when the words do not plainly say one
@@ -100,6 +100,7 @@ export async function readMeaning<T extends string>(env: Env, ask: MeaningAsk<T>
   let walk: Awaited<ReturnType<typeof readLadder<{ value: T | typeof UNSURE; quote: string | null }>>> | null = null;
   if (ask.text.trim()) {
     walk = await readLadder(env, {
+      herMail: true, // every caller reads her email (commands/run.ts, lp/templateReply.ts)
       prompt: meaningPrompt(ask), json: meaningJson(options), budgetMs: MEANING_BUDGET_MS, caller: "meaning",
       read: (t) => checkMeaning(readJsonObject(t), options, ask.text, ask.acts ?? []),
     }, rungs).catch(() => null);

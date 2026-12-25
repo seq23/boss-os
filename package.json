@@ -356,6 +356,7 @@
     "@cloudflare/puppeteer": "^3.0.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@streamparser/json": "^0.0.26",
+    "compromise": "^14.22.0",
     "entities": "^4.5.0",
     "hono": "^4.13.28",
     "postal-mime": "4.2.0",

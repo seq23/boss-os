@@ -370,3 +370,25 @@ describe("GET /api/boss/growth/ai-named", () => {
     expect(await tok.text()).not.toContain(KMP);
   });
 });
+
+describe("unlinked mentions are kept as link prospects", () => {
+  const post = (pages: unknown) => apiJson("/api/growth/mentions", { method: "POST", body: { pages } });
+  const hit = { property: KMP, url: "https://a.test/list", how: "name" };
+  beforeEach(async () => { await env.DB.exec("DELETE FROM link_prospects WHERE kind = 'unlinked_mention'"); });
+
+  it("saves each page once: told new the first time, and a page she rejected stays rejected and is never new again", async () => {
+    expect((await post([hit])).body.data.fresh).toEqual([{ property: KMP, url: hit.url }]);
+    await env.DB.exec("UPDATE link_prospects SET status = 'rejected' WHERE kind = 'unlinked_mention'");
+    expect((await post([hit])).body.data.fresh).toEqual([]);
+    const rows = await env.DB.prepare("SELECT property, url, status FROM link_prospects WHERE kind = 'unlinked_mention'").all();
+    expect(rows.results).toEqual([{ property: KMP, url: hit.url, status: "rejected" }]);
+  });
+
+  it("refuses a site that is not ours, a non-web address or an unknown kind of mention, and saves nothing", async () => {
+    for (const bad of [{ ...hit, property: "a.test" }, { ...hit, url: "javascript:alert(1)" }, { ...hit, how: "guess" }]) {
+      expect((await post([hit, bad])).status).toBe(400);
+    }
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM link_prospects WHERE kind = 'unlinked_mention'").first<{ n: number }>();
+    expect(n?.n).toBe(0);
+  });
+});

@@ -1255,6 +1255,17 @@ Overviews answered while citing the site, and how many named it. Every miss gets
   read at all writes nothing: `NAMED STOP [NAMED_CHECK_NOTHING_READ]`, an Open Loops row (intake stop `AI_NAMED_CHECK`,
   cleared by the next good run). Its failure never changes the weekly job's exit code, so the paid reading session is
   not run again for it, and it prints no `OUTPUT` line (the report's `OUTPUT n sites_read` stays the last).
+  **Unlinked mentions (25 Dec 2026).** After the post step, and before the stash is removed, `ai-visibility.sh` runs
+  `scripts/ops/ai-mentions.mjs` (no new job or paid source): the session makes one more first-page
+  `get_ai_visibility_sources` call per site grouped by url, the script opens those pages itself, and a page that names
+  one of the eight sites with no link to it is saved in `link_prospects` (kind `unlinked_mention`, through
+  `POST /api/boss/growth/mentions`; the same page is never new twice) and listed in the morning email under Named
+  without a link. A site written as its address counts by itself; a bare product name is put to a free-lane model
+  (at most 60 passages a run) and anything it cannot settle is "could not be told", never a mention. A page that
+  could not be opened is "not read", never "no mention". The pool is the first 50 cited addresses per site, not the
+  whole web. No pool at all (`MENTIONS_POOL_NOT_READ`), no page readable (`MENTIONS_NOTHING_READ`) or a refused save
+  is a named stop and an Open Loops row (`AI_MENTIONS`), and never changes the weekly job's exit code. A dry run
+  takes the stash path and `--dry-run`: nothing is saved or sent.
 - **Honest stops, never a zero.** Plugin not loaded, OpenSEO unreachable, out of credits, no tracker, no answers,
   a run older than 8 days (`OPENSEO_NOT_YET`), fewer observations than prompts × engines (short read), OpenSEO's own
   summary disagreeing with the recount, bad JSON for one site: that site is "not read: <why>", the others still

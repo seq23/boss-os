@@ -34,8 +34,10 @@ Five rules govern it. Each is enforced in code and pinned by tests in `tests/bos
    `p=reject`). `mailAuthRefusal` (`src/worker/boss/outreach/mailauth.ts`) reads the sender domain's
    TXT records over DNS-over-HTTPS before every live send; a gap or a failed lookup refuses it. Test
    sends to the test inbox still go, so a fixed domain can be proven first.
-5. **A reply is read on the capped Claude API, never a free lane, and never guessed** (her answer 16 Dec 2026, asked
-   "How should outreach replies be sorted in the cloud?": "ok keep this to paid models then sinc its important"). The
+5. **A reply is read on the capped Claude API first, on a free lane only with names masked, and never guessed** (her
+   answer 16 Dec 2026, asked "How should outreach replies be sorted in the cloud?": "ok keep this to paid models then
+   sinc its important"; her words 25 Dec 2026: "mask names and move on"). A free lane reads a reply only when the API
+   is unavailable or its allowance is used up, never after an unsure paid answer. The
    hourly tick reads each reply in its whole thread at once with `readOnClaudeApi` (`outreach/classify.ts`): chains.json
    kind 3's `claude_api` model through `cappedClaudeApi` (`router/claudeApi.ts`), so every read is a `claude_api_ledger`
    row (caller `outreach_reply`) counted against the cap. It is the one named exception to the API being the last
@@ -167,7 +169,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    opening sentence built from the same counts as the blocks → the missed-gate block → Decide (three cards, every other one
    named by number) → Still yours to answer (people first, five lines; invitations and failed payments are one line each and
    never "they've waited") → Moving without you (three, in words, never a command's output) → Systems (one line and up to three
-   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks → Your sites' Google views (only when something changed; see Search watch) →
+   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks → Your sites' Google views (only when something changed; see Search watch) → Named without a link (only when a page is new: pages AI engines cited that name a site of hers without linking to it) →
    her own list → Valerie's list. "Drop for good" is only on what comes back until she acts: decisions, waiting items and
    catch-ups. Spirit, briefing headlines and growth while Noelle is off are on their screens; the ancestral hour stays. A
    marked TEST and an agent another system runs are never hers to answer. The older order: Decide → New deals since yesterday (one
@@ -303,15 +305,15 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
 1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
    calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
    Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
-2. **Private text never reaches a free model** (rule private-data-routes; her answers 16 Dec 2026: "No, keep them
-   off" and "Yes, previews are fine"). Her mail's full text, a mail thread, her calendar's event details and her chat
-   go only through `readAnyModel` with `private: true` (here kind 5, her sessions: her plan seats, then the capped
-   Claude API), which skips every free lane in any kind, fail closed. The same flag is on every full-mail read: Toni's
-   threads, LP replies and follow-ups, the brokerage deal reads, the Ahrefs digest, private Open Loops rows
-   (`PRIVATE_TEXT_READ`); the Worker's first read and Simone skip the free lanes by name. A sender, subject and short
-   preview may still go to a free lane to sort mail (the inbox clean-out's 240-character snippet, Invitations 5).
-   The Worker's outreach reply read (`outreach/classify.ts`) reads whole threads on the capped Claude API only, never
-   a free lane (Outreach 5). Fixtures are invented; nothing of hers is written to the repo.
+2. **Private text reaches a free model only masked, and some never** (rule private-data-routes; her answers 16 Dec
+   2026: "No, keep them off" and "Yes, previews are fine"; her words 25 Dec 2026: "mask names and move on").
+   Her calendar's event details and her chat go only through `readAnyModel` with `private: true`, which skips every
+   free lane in any kind, fail closed. A full-mail read (Toni's threads, LP replies and follow-ups, the brokerage deal
+   reads, the Ahrefs digest, private Open Loops rows via `PRIVATE_TEXT_READ`, the Worker's first read and outreach
+   reply read) uses `private: "mask-names"`: paid lanes first, then a free lane sees the text with names masked by
+   `mail/maskNames.mjs`, and a masking failure sends nothing. The masker can miss an all-lowercase or ordinary-word
+   name. A sender, subject and short preview may still go to a free lane to sort mail (the inbox clean-out's
+   240-character snippet, Invitations 5). Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
    typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
@@ -555,7 +557,9 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   finish everythign"). The same daily job reads the title, main heading and words of every page listed in the sitemaps of
   her own sites (never a client's or friend's) and keeps a fingerprint of each (`searchWatch/edits.mjs`; memory in
   `edits.json`), so a change is seen at the next daily read. Fourteen days after the last change, once Google has those
-  days, her email gets one line: the views for the fourteen days before the change and the fourteen after it. Under 50 on
+  days, her email gets one line: the views for the fourteen days before the change and the fourteen after it. Any such
+  comparison is followed by one line saying the season and Google's own updates move views too, so it does not prove the
+  change caused it. Under 50 on
   both sides is "too few views to judge". Numbers it could not read say so and are asked for again for seven days; they
   are never zero. A page removed since, or sent elsewhere, is not judged. The search engine's own pages keep their
   two-week check. More than three pages of one site with the same kind of result make one line. A page changing on four
@@ -1030,7 +1034,7 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    `src/worker/boss/invitations/run.ts` `claudeInviteReader`), Spry Ventures and connected personal Gmail mail included (and West Peek
    Ventures mail only while her OK runs). It is a preview
    read, so with her Mac down a free lane may sort it before the capped Claude API (rule private-data-routes,
-   her words 16 Dec 2026: "Yes, previews are fine"); a whole message body never reaches a free lane. A model
+   her words 16 Dec 2026: "Yes, previews are fine"); this read never sends a whole message body. A model
    outage uses the prose rules.
    No message body is stored. A place she switched Off on Simone's accounts page is not read, and the
    section says so; the sick-day switch never stops this duty.

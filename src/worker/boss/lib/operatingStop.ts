@@ -55,12 +55,13 @@ const STOP_SYSTEM = [
   'Answer with JSON only: {"intent": "stop"|"resume"|"none", "confirmed": true|false}.',
 ].join(" ");
 
-// Her email is read on the model plan's first_read chain (Claude first, never a free model; her ruling 9 Dec 2026).
+// Her email is read on the model plan's first_read chain: paid first, then the free lanes with names masked (her own
+// mail, rule private-data-routes, her ruling 25 Dec 2026).
 const STOP_JSON = { name: "operating_stop", schema: { type: "object", properties: { intent: { type: "string", enum: ["stop", "resume", "none"] }, confirmed: { type: "boolean" } }, required: ["intent", "confirmed"] } };
 const routerStopReader: StopReader = async (env, words) => {
   const { readLadder } = await import("../intake/firstRead");
   const walk = await readLadder<NonNullable<StopIntent>>(env, {
-    prompt: `${STOP_SYSTEM}\n\nHer email:\n${words}`, json: STOP_JSON, caller: "operating_stop",
+    prompt: `${STOP_SYSTEM}\n\nHer email:\n${words}`, json: STOP_JSON, caller: "operating_stop", herMail: true,
     read: (t) => {
       const j = readJsonObject(t) as { intent?: unknown; confirmed?: unknown } | null;
       return j && ["stop", "resume", "none"].includes(String(j.intent)) ? { intent: j.intent as "stop" | "resume" | "none", confirmed: j.confirmed === true } : "not the asked shape";

@@ -58,7 +58,7 @@ export interface ReplyReadInput {
 export type ReplyReadResult =
   | { status: "ok"; text: string }
   | { status: "allowance-exhausted" | "unavailable" | "uncertain" | "refused"; why?: string };
-/** The reader a reply is read with. The Mac hands in any-model's walker with `private: true` (lp-followups.mjs). */
+/** The reader a reply is read with. The Mac hands in any-model's walker with `private: MASKED` (lp-followups.mjs). */
 export type ReplyReader = (input: ReplyReadInput, credentials: WorkerReadingCredentials) => Promise<ReplyReadResult>;
 
 /** The reply read's kind (chains.json 3, reading and sorting) and its model: that kind's capped Claude API step. */
@@ -72,16 +72,41 @@ const REPLY_DEADLINE_MS = 60_000;
 const MONEY_OUT = [CLAUDE_API_POOL.stop, CLAUDE_API_POOL.creditStop, CLAUDE_API_POOL.unreachable].map((stop) => `NAMED STOP [${stop}]`);
 
 /**
- * OUTREACH REPLIES ARE READ ON THE CAPPED CLAUDE API, NEVER A FREE LANE (her answer 16 Dec 2026, asked "How should
- * outreach replies be sorted in the cloud?": "ok keep this to paid models then sinc its important"). The one named
- * exception to her 11 Dec 2026 ruling that the API is the last resort (rule claude-api-cap): the Worker reads each reply
- * thread on kind 3's capped API model at once, without waiting for her Mac, through `cappedClaudeApi`, so every call is a
- * claude_api_ledger row (caller outreach_reply) counted against the cap. Fails closed, never a guess and never a free
- * lane: the cap or the credit reached is `allowance-exhausted` (the rest of the tick's replies wait without a call), no key
- * or a failed or timed-out call is `unavailable`, and an answer that breaks the shape is `uncertain`; each leaves the
- * reply unread, and the next tick reads it again.
+ * OUTREACH REPLIES ARE READ ON THE CAPPED CLAUDE API FIRST (her answer 16 Dec 2026, asked "How should outreach replies be
+ * sorted in the cloud?": "ok keep this to paid models then sinc its important"). The one named exception to her 11 Dec 2026
+ * ruling that the API is the last resort (rule claude-api-cap): the Worker reads each reply thread on kind 3's capped API
+ * model at once, without waiting for her Mac, through `cappedClaudeApi`, so every call is a claude_api_ledger row (caller
+ * outreach_reply) counted against the cap. When that paid read is out (cap, credit, key, outage) the free lanes read the
+ * thread WITH EVERY NAME MASKED (her words 25 Dec 2026: "mask names and move on"; rule private-data-routes). With no free
+ * answer either it fails closed, never a guess: the cap or the credit reached is `allowance-exhausted` (the rest of the
+ * tick's replies wait), no key or a failed or timed-out call is `unavailable`; the reply stays unread and the next tick
+ * reads it again. A paid answer that breaks the shape is `uncertain`, and no free lane is asked.
  */
 export const readOnClaudeApi: ReplyReader = async (input, credentials) => {
+  const paid = await readPaid(input, credentials);
+  if (paid.status !== "unavailable" && paid.status !== "allowance-exhausted") return paid;
+  return (await readFreeMasked(input, credentials)) ?? paid;
+};
+
+/** The free lanes' read of the thread, names masked before it leaves and put back here; null when they give no answer. */
+async function readFreeMasked(input: ReplyReadInput, credentials: WorkerReadingCredentials): Promise<ReplyReadResult | null> {
+  try {
+    const { maskNames } = await import("../../../shared/boss/mail/maskNames.mjs");
+    const { readWorkerSource } = await import("../router/freeModel.ts");
+    // A mask that throws sends nothing.
+    const sent = maskNames({ instruction: input.instruction, source: input.source });
+    const read = await readWorkerSource({
+      worker: input.worker, instruction: sent.instruction, source: sent.source, json: input.json,
+      maxOutputTokens: input.maxOutputTokens, kind: REPLY_KIND, accept: (text) => input.accept(sent.restore(text)),
+    }, credentials);
+    return read.status === "ok" ? { status: "ok", text: sent.restore(read.text) } : null;
+  } catch (err) {
+    console.error(`outreach reply: the masked free read failed (${(err instanceof Error ? err.message : String(err)).slice(0, 120)})`);
+    return null;
+  }
+}
+
+async function readPaid(input: ReplyReadInput, credentials: WorkerReadingCredentials): Promise<ReplyReadResult> {
   const db = credentials.DB;
   if (!db) return { status: "unavailable", why: "no D1 binding, so no Claude API ledger: the API is never called without one" };
   if (!REPLY_MODEL) return { status: "unavailable", why: `chains.json kind ${REPLY_KIND} has no claude_api step` };
@@ -100,12 +125,12 @@ export const readOnClaudeApi: ReplyReader = async (input, credentials) => {
     const why = (err instanceof Error ? err.message : String(err)).slice(0, 240);
     return MONEY_OUT.some((stop) => why.includes(stop)) ? { status: "allowance-exhausted", why } : { status: "unavailable", why };
   }
-};
+}
 
 /**
- * Read one reply in its whole thread. The thread is full mail text, which never goes to a free lane (rule
- * private-data-routes, her ruling 16 Dec 2026). The Worker's outreach engine reads it on the capped Claude API
- * (`readOnClaudeApi`, the default); a caller on the Mac hands in `read`: any-model's walker with `private: true`.
+ * Read one reply in its whole thread. The thread is full mail text, so paid lanes read it first and a free lane only
+ * with names masked (rule private-data-routes, her ruling 25 Dec 2026). The Worker's outreach engine uses
+ * `readOnClaudeApi`, the default; a caller on the Mac hands in `read`: any-model's walker with `private: MASKED`.
  */
 export async function classifyReply(target: ReplyMessage, thread: ReplyMessage[], credentials: WorkerReadingCredentials, read: ReplyReader = readOnClaudeApi): Promise<ReplyResult> {
   const result = await read({
