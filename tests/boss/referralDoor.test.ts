@@ -207,8 +207,11 @@ describe("payouts after a refund", () => {
     ]);
   });
 
+  const cards = async () => (await env.DB.prepare(`SELECT title, summary FROM approvals WHERE title LIKE '%referral payout%' ORDER BY title`).all<any>()).results;
+  const titles = async () => (await cards()).map((c: any) => c.title);
+  const DEC = Date.UTC(2026, 11, 10);
+
   it("lists each order on the first card, and raises none when everything was refunded", async () => {
-    const cards = async () => (await env.DB.prepare(`SELECT summary FROM approvals WHERE title LIKE 'First referral payout run:%'`).all<any>()).results;
     await sale("pi_back", 1000);
     await refund("pi_back", 1000);
     await runMonthlyPayouts(env as never, OCT);
@@ -216,19 +219,55 @@ describe("payouts after a refund", () => {
     await sale("pi_kept", 900, { occurred_at: OCT });
     await runMonthlyPayouts(env as never, NOV);
     const [card] = await cards();
-    const text = JSON.stringify(card);
-    expect(text).toContain("pi_kept $2.70");
-    expect(text).toContain("Stripe");
+    expect(card.title).toBe("First referral payout run: 2026-10");
+    expect(card.summary).toContain("pi_kept $2.70");
+    expect(card.summary).toContain("Stripe");
+    expect(card.summary).toContain("ask each one how they want to be paid");
     expect((await payouts()).at(-1)).toMatchObject({ cents: 270, state: "surfaced" });
   });
 
-  it("raises no card for a month that owes nothing, even when an earlier month never reached one", async () => {
-    await sale("pi_x", 1000);
-    await computePeriod(env.DB, "2026-09", OCT);
-    await refund("pi_x", 1000);
+  it("raises a card for every later month that owes money, and none for a month that owes nothing", async () => {
+    await sale("pi_1", 1000);
+    await runMonthlyPayouts(env as never, OCT);
+    await sale("pi_2", 900, { occurred_at: OCT });
     await runMonthlyPayouts(env as never, NOV);
-    expect((await payouts()).at(-1)).toMatchObject({ period: "2026-10", cents: 0, state: "computed" });
-    const card = await env.DB.prepare(`SELECT COUNT(*) AS n FROM approvals WHERE title LIKE 'First referral payout run:%'`).first<any>();
-    expect(card.n).toBe(0);
+    expect(await titles()).toEqual(["First referral payout run: 2026-09", "Referral payouts to make: 2026-10"]);
+    const second = (await cards()).at(-1)!.summary;
+    expect(second).toContain("pi_2 $2.70");
+    expect(second).not.toContain("first affiliate payouts");
+    await refund("pi_2", 900);
+    await runMonthlyPayouts(env as never, DEC);
+    expect((await payouts()).at(-1)).toMatchObject({ period: "2026-11", cents: 0 });
+    expect(await titles()).toHaveLength(2);
+  });
+
+  it("never raises a month twice, even when marking it failed after the card was raised", async () => {
+    await sale("pi_1", 1000);
+    await runMonthlyPayouts(env as never, OCT);
+    await runMonthlyPayouts(env as never, OCT);
+    await env.DB.prepare(`UPDATE referral_payouts SET state = 'computed'`).run();
+    await runMonthlyPayouts(env as never, OCT);
+    expect(await titles()).toEqual(["First referral payout run: 2026-09"]);
+    expect((await payouts())[0]).toMatchObject({ state: "surfaced" });
+  });
+
+  it("raises on the next run a card that failed to raise", async () => {
+    await sale("pi_1", 1000);
+    const down = { ...env, DB: { prepare: env.DB.prepare.bind(env.DB), batch: () => Promise.reject(new Error("D1 is down")) } };
+    await expect(runMonthlyPayouts(down as never, OCT)).rejects.toThrow("D1 is down");
+    expect(await cards()).toEqual([]);
+    expect(await payouts()).toMatchObject([{ period: "2026-09", state: "computed" }]);
+    await runMonthlyPayouts(env as never, OCT);
+    expect(await titles()).toEqual(["First referral payout run: 2026-09"]);
+    expect(await payouts()).toMatchObject([{ period: "2026-09", state: "surfaced" }]);
+  });
+
+  it("raises an earlier month that was computed and never reached a card", async () => {
+    await sale("pi_1", 1000);
+    await computePeriod(env.DB, "2026-09", OCT);
+    await sale("pi_2", 900, { occurred_at: OCT });
+    await runMonthlyPayouts(env as never, NOV);
+    expect(await titles()).toEqual(["First referral payout run: 2026-09", "Referral payouts to make: 2026-10"]);
+    expect((await payouts()).map((p) => p.state)).toEqual(["surfaced", "surfaced"]);
   });
 });

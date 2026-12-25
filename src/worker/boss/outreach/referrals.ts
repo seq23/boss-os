@@ -213,32 +213,50 @@ export async function runMonthlyPayouts(env: Env, now: number) {
   const { previous } = months(now);
   const done = await db.prepare(`SELECT COUNT(*) AS n FROM referral_payouts WHERE period = ?`).bind(previous).first<any>();
   const anyConv = await db.prepare(`SELECT COUNT(*) AS n FROM referral_conversions`).first<any>();
-  if ((done?.n ?? 0) > 0 || (anyConv?.n ?? 0) === 0) return { skipped: true, reason: (anyConv?.n ?? 0) === 0 ? "no conversions recorded yet" : `${previous} already computed` };
-  const computed = await computePeriod(db, previous, now);
-  const surfacedBefore = await db.prepare(`SELECT COUNT(*) AS n FROM referral_payouts WHERE state != 'computed'`).first<any>();
-  if (computed.written > 0 && (surfacedBefore?.n ?? 0) === 0) {
-    const run = (await db.prepare(
-      `SELECT y.amount_cents, y.lines, p.code FROM referral_payouts y JOIN referral_partners p ON p.id = y.partner_id WHERE y.period = ? ORDER BY p.code`,
-    ).bind(previous).all<any>()).results ?? [];
-    const total = run.reduce((t, r) => t + r.amount_cents, 0);
-    // Nothing to pay is nothing to decide: the card waits for the first run that owes money.
-    if (total === 0) return computed;
-    const orders = run.map((r) => `${r.code} $${(r.amount_cents / 100).toFixed(2)}: ${payoutOrders(r.amount_cents, JSON.parse(r.lines ?? "[]"))}`).join(". ");
-    const { raiseJudgementCall } = await import("../approvals/raise");
-    await raiseJudgementCall(env, {
-      title: `First referral payout run: ${previous}`,
-      question:
-        `Monique computed the first affiliate payouts: ${run.length} partner(s), $${(total / 100).toFixed(2)} in total for ${previous} ` +
-        `(30% of each referred customer's first-year revenue). Nothing has been paid; payouts are never sent automatically. ` +
-        `Before paying, look up each order in Stripe: a buyer who is the partner, a dispute or a chargeback is not caught by code. ` +
-        `Approve to mark this run as reviewed; pay partners from the business account yourself. Orders: ${orders}.`,
-      resumeKind: "outreach_first_payout",
-      employeeId: "emp_relationship",
-      lane: "ops",
-      risk: "medium",
-      resumeDetail: { period: previous },
-    }, now);
-    await db.prepare(`UPDATE referral_payouts SET state = 'surfaced' WHERE period = ?`).bind(previous).run();
-  }
+  const computed = (done?.n ?? 0) > 0 || (anyConv?.n ?? 0) === 0
+    ? { skipped: true, reason: (anyConv?.n ?? 0) === 0 ? "no conversions recorded yet" : `${previous} already computed` }
+    : await computePeriod(db, previous, now);
+  await raisePayoutCards(env, now);
   return computed;
+}
+
+/**
+ * One card for every month that owes money. A month stays 'computed' until its card exists, so a card
+ * that failed to raise is raised by the next run, and no month gets two.
+ */
+async function raisePayoutCards(env: Env, now: number) {
+  const db = env.DB;
+  const rows = (await db.prepare(
+    `SELECT y.period, y.amount_cents, y.lines, p.code FROM referral_payouts y JOIN referral_partners p ON p.id = y.partner_id
+      WHERE y.state = 'computed' ORDER BY y.period, p.code`,
+  ).all<any>()).results ?? [];
+  for (const period of new Set<string>(rows.map((r) => r.period))) {
+    const owed = rows.filter((r) => r.period === period && r.amount_cents > 0);
+    // Nothing to pay is nothing to decide.
+    if (!owed.length) continue;
+    const cards = await db.prepare(
+      `SELECT COUNT(*) AS n, SUM(json_extract(resume_detail, '$.period') = ?) AS same FROM judgement_calls WHERE resume_kind = 'outreach_first_payout'`,
+    ).bind(period).first<any>();
+    if (!cards?.same) {
+      const first = !cards?.n;
+      const total = owed.reduce((t, r) => t + r.amount_cents, 0);
+      const orders = owed.map((r) => `${r.code} $${(r.amount_cents / 100).toFixed(2)}: ${payoutOrders(r.amount_cents, JSON.parse(r.lines ?? "[]"))}`).join(". ");
+      const { raiseJudgementCall } = await import("../approvals/raise");
+      await raiseJudgementCall(env, {
+        title: first ? `First referral payout run: ${period}` : `Referral payouts to make: ${period}`,
+        question:
+          `Monique computed the ${first ? "first " : ""}affiliate payouts for ${period}: ${owed.length} partner(s), $${(total / 100).toFixed(2)} in total ` +
+          `(30% of each referred customer's first-year revenue). Nothing has been paid; payouts are never sent automatically. ` +
+          `Boss OS holds no payment details for partners: ask each one how they want to be paid. ` +
+          `Before paying, look up each order in Stripe: a buyer who is the partner, a dispute or a chargeback is not caught by code. ` +
+          `Approve to mark this run as reviewed; pay partners from the business account yourself. Orders: ${orders}.`,
+        resumeKind: "outreach_first_payout",
+        employeeId: "emp_relationship",
+        lane: "ops",
+        risk: "medium",
+        resumeDetail: { period },
+      }, now);
+    }
+    await db.prepare(`UPDATE referral_payouts SET state = 'surfaced' WHERE period = ?`).bind(period).run();
+  }
 }

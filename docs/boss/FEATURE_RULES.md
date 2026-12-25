@@ -61,7 +61,8 @@ tick say "No mailbox connected", not an error. Pinned by `tests/boss/outreachRep
 post a sale or a refund total with its own key (`outreach/referrals.ts`, `referralMachineRequest`): it
 opens those two posts and nothing else, writes that product's rows only, and takes no buyer name or
 email. With no key set it is shut. A refund comes off the next payout, a computed payout row is never
-rewritten, and nothing here pays anyone. Pinned by `tests/boss/referralDoor.test.ts`.
+rewritten, and nothing here pays anyone. Every month that owes money gets its own Decide card, once;
+a card that failed to raise is raised by the next run. Pinned by `tests/boss/referralDoor.test.ts`.
 
 ## Agents never spend money
 
