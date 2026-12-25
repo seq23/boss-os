@@ -27,7 +27,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { SettingStop, settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, type Business } from "./catalog";
+import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, trackingHold, type Business } from "./catalog";
 import {
   BOUNCE_WINDOW_MS, DAY_MS, chicagoParts, dailyCap, inSendWindow, pauseReason, refusal, sendsThisTick, type Sending,
 } from "./brakes";
@@ -531,7 +531,9 @@ async function sendForBusiness(
     // The business map first (Time-2-Read parked, 5 Dec 2026): a key a not-live entry lists under jobs.outreach
     // sends nothing, first emails and follow-ups alike, until the entry is live again. A held send, never a stop.
     // The Scorecard's pause is its own hold (0420): sending waits while either is set.
-    pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null) ?? (st.scorecard_paused_at ? st.scorecard_pause_reason ?? "Paused by the Scorecard, with the owner's approval." : null),
+    pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null) ?? (st.scorecard_paused_at ? st.scorecard_pause_reason ?? "Paused by the Scorecard, with the owner's approval." : null)
+      // Lifting a pause must not promise tracking a brand does not have.
+      ?? trackingHold(b),
   };
   // DNS is read only once every other brake would let a live send through; a gap refuses it.
   const hold = refusal({ ...gateBase, mailAuthMissing: null, isTestRecipient: false });
@@ -839,12 +841,16 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
   if (b.partner) return raisePartnerReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
   let code: string | null = null;
   if (b.kind === "affiliate") code = (await ensurePartner(env.DB, b, p, now)).code;
-  const link = code ? `${b.offerUrl}?ref=${code}` : b.offerUrl;
+  const link = code ? `${b.partnerUrl ?? b.offerUrl}?ref=${code}` : b.offerUrl;
+  // Recorded either way; an untracked brand's reply gives no link, code or share of sales.
+  const untracked = trackingHold(b) !== null;
   const reply =
     b.seat
       ? `Thank you, glad to hear it. Everything about how it works, and how to start, is here: ${b.offerUrl}\n\nSend me the best contact for family referrals and I will get you set up this week.\n\n${signatureFor(b)}`
       : b.kind === "local_guide"
       ? `Thank you, glad to hear it. Here is how the listing works and how to start your 2 free months: ${b.offerUrl}\n\nSend me the best contact for the listing and I will have it live this week.\n\n${signatureFor(b)}`
+      : b.kind === "affiliate" && untracked
+        ? `Great to have you. Partner links for ${b.brand} are not open yet. We have you on our list and will write to you if they open.\n\n— The ${b.brand} team`
       : b.kind === "affiliate"
         ? `Great to have you. Your personal referral link is ${link} (code ${code}). You earn 30% of the first year's revenue from everyone who buys through it on our website (App Store and Google Play purchases are not traced); payouts are monthly.\n\n— The ${b.brand} team`
         : `Thank you! Here is a free look for your staff: ${b.offerUrl}. A site licence is $49/month when you are ready.\n\n— The ${b.brand} team`;
@@ -852,7 +858,9 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
     title: `${b.brand}: ${p.org_name ?? from} is interested`,
     question:
       `${p.org_name ?? from} (${from}) replied to Monique's outreach for ${b.brand}:\n\n${quoteOf(meaning.excerpt, 500)}\n\n` +
-      `Suggested next step: ${b.nextStep}\n\nApprove and the reply below goes to your drafts in ${"st@time-2-read.com"}, to everyone on their email:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
+      `Suggested next step: ${untracked
+        ? `Tell them partner links are not open yet. No link or code is in this reply because partner links for ${b.brand} are not tracked yet, so a sale through one would not be recorded or paid. They are recorded as a partner. Nothing reminds anyone or sends them a link: write to them if links open.`
+        : b.nextStep}\n\nApprove and the reply below goes to your drafts in ${"st@time-2-read.com"}, to everyone on their email:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
     resumeKind: "outreach_interested",
     employeeId: "emp_relationship",
     lane: "ops",

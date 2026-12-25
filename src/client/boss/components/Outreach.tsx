@@ -9,6 +9,9 @@ import { ErrorNotice } from "./Notice";
  * flag, every automatic pause with its reason, the cap and today's count per domain — and the one
  * thing only she can give each business: the postal address CAN-SPAM requires in every email.
  */
+/** A payout order's amount; a refund's is below zero. */
+const usd = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;
+
 export function OutreachDesk() {
   const [data, setData] = useState<any | null>(null);
   const [refs, setRefs] = useState<any | null>(null);
@@ -135,11 +138,11 @@ export function OutreachDesk() {
           <div className="row" key={p.id}>
             <div className="row-main">
               <div className="row-title">{p.name ?? p.email} <span className="pill">{p.code}</span></div>
-              <div className="row-sub">{p.business_key} · {p.share_bps / 100}% of first-year revenue</div>
+              <div className="row-sub">{data.businesses.find((b: any) => b.key === p.business_key)?.brand ?? p.business_key} · {p.share_bps / 100}% of first-year revenue</div>
               {(refs.payouts ?? []).filter((o: any) => o.partner_id === p.id).map((o: any) => (
                 <div className="row-sub" key={o.period} style={{ overflowWrap: "anywhere" }}>
-                  {o.period} · ${(o.amount_cents / 100).toFixed(2)}
-                  {JSON.parse(o.lines ?? "[]").map((l: any) => ` · ${l.order_ref} ${(l.cents / 100).toFixed(2)}`).join("")}
+                  {o.period} · {usd(o.amount_cents)}
+                  {JSON.parse(o.lines ?? "[]").map((l: any) => ` · ${l.order_ref} ${usd(l.cents)}`).join("")}
                 </div>
               ))}
             </div>

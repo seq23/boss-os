@@ -95,6 +95,7 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_LEDGER_TOKEN?: string;
   BOSS_LEDGER_TOKEN_WESTPEEK?: string;
   DW_REFERRAL_TOKEN?: string;
+  APM_REFERRAL_TOKEN?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_ID?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_SECRET?: string;
   BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT?: string;

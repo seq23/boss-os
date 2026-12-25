@@ -60,9 +60,26 @@ tick say "No mailbox connected", not an error. Pinned by `tests/boss/outreachRep
 **A partner's sales reach the ledger through one door per product** (25 Dec 2026). A product's site may
 post a sale or a refund total with its own key (`outreach/referrals.ts`, `referralMachineRequest`): it
 opens those two posts and nothing else, writes that product's rows only, and takes no buyer name or
-email. With no key set it is shut. A refund comes off the next payout, a computed payout row is never
-rewritten, and nothing here pays anyone. Every month that owes money gets its own Decide card, once;
-a card that failed to raise is raised by the next run. Pinned by `tests/boss/referralDoor.test.ts`.
+email. With no key set it is shut, and one value set as two products' keys opens neither. The keys are
+`DW_REFERRAL_TOKEN` (Dream Wedding) and `APM_REFERRAL_TOKEN` (A Player Mode). A refund comes off the
+next payout, a computed payout row is never rewritten, and nothing here pays anyone. Every month that
+owes money gets its own Decide card, once; a card that failed to raise is raised by the next run.
+Pinned by `tests/boss/referralDoor.test.ts`.
+
+**Boss OS does not enforce "first year" for a door's sales.** The door takes no customer id, so every
+`order_ref` counts as its own first sale and a renewal reported in year two would be owed 30% again.
+A Player Mode's app must stop reporting a customer's sales 365 days after their first; nothing here
+stops them. Each renewal must carry its own `order_ref` too: one already held is read as a replay and
+not recorded. A Player Mode's partner link is `https://app.aplayermode.com/join?ref=CODE`; on 25 Dec
+2026 that page did not read the code and the app reported no sales. Nothing here checks that.
+
+**No tracked link, no promise** (25 Dec 2026). An affiliate brand carries `tracksPartners` in
+`outreach/catalog.ts` once a partner's link is read and recorded as a sale; only Wedding Checklist PDF
+(Dream Wedding) carries it. Without it a partner who says yes is still recorded, the drafted reply gives
+no link, code or share of sales and says links are not open yet and that we will write if they open, and
+no first email or follow-up is sent (refused in the tick with a reason the screen shows, and at the one
+send door). Test sends to the test inbox still go. Nothing sends a recorded partner their link later or
+reminds anyone to. Pinned by `tests/boss/moniqueOutreach.test.ts`.
 
 ## Agents never spend money
 
