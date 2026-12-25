@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { main as keyCheck } from "../scripts/ops/ai-keys-check.mjs";
 import { pull } from "../scripts/brains/pull.mjs";
+// @ts-expect-error — plain .mjs ops script, no types
 import { quoted, runMorningCommand, slotRun } from "../scripts/ops/missed-slots.mjs";
 import { main as switchReport, switchesOwed } from "../scripts/ops/switch-report.mjs";
 import keyMap from "../src/shared/boss/maps/ai-keys.json";
@@ -222,7 +223,7 @@ describe("the switch report", () => {
   const report = async (r: object) => {
     const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
     try {
-      const out = await said(() => switchReport({ argv: ["node", "x", "--dry-run"], reads: r as any }).catch((e) => { if (e.message !== "exit") throw e; }));
+      const out = await said(() => switchReport({ argv: ["node", "x", "--dry-run"], reads: r as any }).catch((e: Error) => { if (e.message !== "exit") throw e; }));
       return out.split("\n").filter((l) => COUNT.test(l));
     } finally {
       exit.mockRestore();
