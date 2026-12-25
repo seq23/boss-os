@@ -5,10 +5,32 @@ lives in Boss OS: ☰ More → Open Loops (`/?tab=loops`), the API under `/api/b
 section in Simone's morning email. Code: `src/worker/boss/routes/openLoops.ts`,
 `src/shared/boss/openLoops/openLoops.mjs`, page `src/client/boss/pages/OpenLoops.tsx`.
 
-Sections: **Not finished** (the main list, counted and chased), **Landed, waiting on proof**
-(`section: "proving"` with `proof_pr: "owner/repo#123"`, 27 Nov 2026: a fix that landed and waits only on
-that PR's next-day live check; folded, never counted as open or late; `~/bin/post-land-check` closes it on
-PASS and returns it to Not finished marked NOT WORKING on FAIL) and **Parked ideas** (no dates, no chasing).
+## Groups (25 Dec 2026)
+
+Each row is in exactly one, decided by `groupOf` in `openLoops.mjs`, in this order:
+
+| Group | What is in it |
+|---|---|
+| Closed | not open (the page shows the last 30 days) |
+| Parked ideas | `parked`, and `growth` |
+| Checks | `proving` (landed, only its live check left), unless its newer live check failed: then Not working |
+| Needs you | owner `sequoia` or section `decide`; behind an open `blocked_by` step it is counted, not drawn |
+| Not working | the last live check failed (`check_result: "failed"`) |
+| Checks | has a `proof_pr`, or `is_check: true` |
+| Working on | every other row with a `next_date`; more than 14 days out folds under "Later, with a date" |
+| Needs you | a row with no day: nobody could place it |
+
+Checks are sub-headed by the Central day of `next_date` (Late, Today, Tomorrow, This week, Later) and are never
+counted as unfinished work. `GET /api/boss/open-loops` sends `group` and `bucket` on each row, so nothing else
+re-derives them.
+
+A writer says a row only waits to be checked with `is_check: true`, or gives it a `proof_pr`. A writer that ran the
+check sends `check_result: "failed"` or `"unknown"` (could not check: the row stays under Checks). Rows stored before
+that field are read from the dated stamp at the start of `next_step` (`NOT WORKING (2026-12-20)`,
+`COULDN'T CHECK (2026-12-20)`); the same words mid-sentence are not a result. A stored result
+is cleared when the row moves into `proving`, or when a writer sends `check_result` itself (`null` clears it); an edit
+to a row already in `proving` keeps it, and a passing live verdict closes the row. Writers that send neither field
+keep working.
 
 ## What earns a row (her ask 11 Dec 2026)
 

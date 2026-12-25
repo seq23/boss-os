@@ -2123,11 +2123,11 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .loops-long { flex-direction: row; align-items: flex-start; gap: 8px; }
 .loops-long input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
 .loops-parked-h { margin-top: 24px; }
-.loops-closed { margin-top: 18px; }
-.loops-proving { margin-top: 18px; }
-.loops-proving .brain-cards { margin-top: 10px; }
-.loops-growth { margin-top: 18px; }
-.loops-growth .brain-cards { margin-top: 10px; }
+.loops-fold { margin-top: 18px; }
+.loops-fold > summary, .loops-how > summary { min-height: 44px; display: flex; align-items: center; }
+.loops-fold .brain-cards { margin-top: 10px; }
+.loops-how > summary { cursor: pointer; font-size: 14px; color: var(--ink); text-decoration: underline; }
+.loops-board { overflow-wrap: anywhere; }
 .loops-focus { border-color: var(--gold); }
 .loops-confirm input { overflow-wrap: anywhere; }
 /* Decided for you (28 Nov 2026): the Open Loops look, plus a kind chip. */

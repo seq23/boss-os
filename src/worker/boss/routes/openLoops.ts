@@ -30,7 +30,7 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
 import { appToken } from "../cron/githubApp";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
@@ -40,7 +40,7 @@ export const openLoops = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const INTAKE_PATH = "/api/open-loops/intake";
 export const TOKEN_KEY = "open_loops_intake_token_sha256";
 const ORIGIN = "https://boss.sequoiataylor.com";
-const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build", "due_date", "link"] as const;
+const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build", "due_date", "link", "is_check", "check_result"] as const;
 
 /**
  * `state` IN, `section` STORED (5 Dec 2026): a writer may name the state; it becomes the section here, and
@@ -81,10 +81,17 @@ async function blockerProblem(db: D1Database, id: string | null | undefined, sel
 openLoops.get("/", async (c) => {
   const now = Date.now();
   const loops = await allLoops(c.env.DB, now - 30 * 86_400_000);
-  const { waiting } = visibleLoops(loops);
+  const today = dayIdInZone(now);
+  const board = boardOf(loops, today);
+  const byId = new Map(loops.map((l) => [l.id, l]));
   const names = await employeeNames(c.env.DB);
   // Each open row says why it is a repair item (moved back twice, no owner that exists), or nothing.
-  return ok(c, { loops: loops.map((l) => ({ ...l, state: stateOf(l), repair: repairReasons(l, names) })), waiting, names, today: dayIdInZone(now) });
+  // Each row also carries its group (and a check's day), so the `loop` command never decides it a second time.
+  const rows = loops.map((l) => {
+    const group = groupOf(l, byId);
+    return { ...l, state: stateOf(l), group, bucket: group === "checks" ? checkDay(l, today) : null, repair: repairReasons(l, names) };
+  });
+  return ok(c, { loops: rows, waiting: board.waiting.length, names, today });
 });
 
 openLoops.post("/", async (c) => {
@@ -105,8 +112,8 @@ openLoops.post("/", async (c) => {
   const open = (await c.env.DB.prepare(`SELECT id, title, status FROM owner_open_loops WHERE status = 'open' ORDER BY created_at`).all<{ id: string; title: string; status: string }>()).results ?? [];
   const same = open.find((l) => loopKey(l.title) === loopKey(b!.title));
   if (same) {
-    await c.env.DB.prepare(`UPDATE owner_open_loops SET finish_line = ?, next_step = COALESCE(?, next_step), updated_at = ? WHERE id = ?`)
-      .bind(b!.finish_line.trim(), b!.next_step ?? null, now, same.id).run();
+    await c.env.DB.prepare(`UPDATE owner_open_loops SET finish_line = ?, next_step = COALESCE(?, next_step), is_check = MAX(is_check, ?), updated_at = ? WHERE id = ?`)
+      .bind(b!.finish_line.trim(), b!.next_step ?? null, b!.is_check ? 1 : 0, now, same.id).run();
     return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(same.id).first(), deduped: true });
   }
   /*
@@ -120,10 +127,10 @@ openLoops.post("/", async (c) => {
   // hers, whoever posts it: it is the team's row, and overdue it becomes a repair (`systemRow`).
   const owner = b!.owner === HER && systemRow({ title: b!.title }) ? (/codex/i.test(b!.title) ? "codex" : "claude") : b!.owner;
   await c.env.DB.prepare(
-    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?)`,
+    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, is_check, check_result, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?)`,
   ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, UNDATED_SECTIONS.includes(section) ? null : (b!.next_date || null), b!.business, section,
-    status, b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, now, now).run();
+    status, b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, b!.is_check ? 1 : 0, b!.check_result || null, now, now).run();
   const loop = await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first();
   return ok(c, { loop }, 201);
 });
@@ -140,6 +147,8 @@ openLoops.put("/:id", async (c) => {
   const next: Record<string, any> = { ...row };
   for (const k of FIELDS) if (b && k in b) next[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
   next.long_build = next.long_build ? 1 : 0;
+  next.is_check = next.is_check ? 1 : 0;
+  next.check_result = nextCheckResult(row, b, next.section);
   if (UNDATED_SECTIONS.includes(next.section)) next.next_date = null;
   // Moving the suggested day or the deadline LATER counts once per edit; twice makes the row a repair item.
   const pushed = pushedLater(row.next_date, next.next_date) || pushedLater(row.due_date, next.due_date);
@@ -150,9 +159,9 @@ openLoops.put("/:id", async (c) => {
   if (b?.reopen === true && row.status === "closed") { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
   await c.env.DB.prepare(
     `UPDATE owner_open_loops SET title = ?, finish_line = ?, next_step = ?, owner = ?, next_date = ?, business = ?, section = ?, blocked_by = ?,
-       proof_pr = ?, long_build = ?, due_date = ?, link = ?, status = ?, closed_reason = ?, closed_at = ?, date_pushes = ?, updated_at = ? WHERE id = ?`,
+       proof_pr = ?, long_build = ?, due_date = ?, link = ?, is_check = ?, check_result = ?, status = ?, closed_reason = ?, closed_at = ?, date_pushes = ?, updated_at = ? WHERE id = ?`,
   ).bind(next.title, next.finish_line, next.next_step, next.owner, next.next_date, next.business, next.section, next.blocked_by,
-    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.status, next.closed_reason, next.closed_at, next.date_pushes, Date.now(), id).run();
+    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.is_check, next.check_result, next.status, next.closed_reason, next.closed_at, next.date_pushes, Date.now(), id).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() });
 });
 
@@ -215,7 +224,7 @@ openLoops.post("/intake", async (c) => {
   if (row) {
     // Still stopped: refresh the words, reopen if it had closed; her edits to owner/date/business stand.
     await c.env.DB.prepare(`UPDATE owner_open_loops SET finish_line = ?, next_step = ?, status = 'open', closed_reason = NULL, closed_at = NULL,
-        section = 'not_finished', next_date = COALESCE(next_date, ?), updated_at = ? WHERE id = ?`).bind(finish, nextStep, nextDate, now, row.id).run();
+        section = 'not_finished', check_result = NULL, next_date = COALESCE(next_date, ?), updated_at = ? WHERE id = ?`).bind(finish, nextStep, nextDate, now, row.id).run();
     return ok(c, { key, action: row.status === "open" ? "kept" : "reopened", id: row.id });
   }
   const id = newId("olp");
@@ -255,9 +264,10 @@ async function prComments(pr: string, token: string | undefined, fetchImpl: Fetc
 /**
  * CLOSE EVERY OPEN ROW WHOSE PROOF PASSED. For each PR named in an open row's `proof_pr` (any section),
  * reads the PR's comments and, on a passing live verdict (`proofVerdict`), closes each open row waiting on
- * it with the reason "<repo> #<n> live check passed <day>: <what it saw> — <the verdict's link>". FAIL,
- * COULDNT-CHECK, no verdict yet, or GitHub not answering: the row is untouched (never closed on unknown);
- * the unread PRs are counted, never dropped silently. Returns what it did.
+ * it with the reason "<repo> #<n> live check passed <day>: <what it saw> — <the verdict's link>". FAIL or
+ * COULDNT-CHECK leaves the row open and stores the answer in `check_result`, so a failed check shows under
+ * Not working (25 Dec 2026). No verdict yet, or GitHub not answering: the row is untouched (never closed on
+ * unknown); the unread PRs are counted, never dropped silently. Returns what it did.
  */
 export async function closeProvenLoops(env: Env, loops: Loop[], now: number, fetchImpl: Fetch = fetch): Promise<{ checked: number; closed: string[]; unread: string[]; waiting: number }> {
   const prs = [...new Set(loops.filter((l) => l.status === "open" && isProofPr(l.proof_pr)).map((l) => l.proof_pr as string))].sort();
@@ -273,7 +283,17 @@ export async function closeProvenLoops(env: Env, loops: Loop[], now: number, fet
     if (!comments && app.token && env.GITHUB_SEQ23_PAT) comments = await prComments(pr, env.GITHUB_SEQ23_PAT, fetchImpl);
     if (!comments) { unread.push(pr); continue; }
     const v = proofVerdict(comments, pr);
-    if (v?.verdict !== "PASS") continue;
+    if (!v) continue;
+    if (v.verdict !== "PASS") {
+      for (const l of rowsWaitingOn(loops, pr)) {
+        const result = resultToStore(l, v);
+        if (!result) continue;
+        const r = await env.DB.prepare(`UPDATE owner_open_loops SET check_result = ?, updated_at = ? WHERE id = ? AND status = 'open'`)
+          .bind(result, now, l.id).run();
+        if (r.meta?.changes) l.check_result = result;
+      }
+      continue;
+    }
     const reason = proofCloseReason(pr, v, dayIdInZone(v.at));
     for (const l of rowsWaitingOn(loops, pr)) {
       const r = await env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'`)

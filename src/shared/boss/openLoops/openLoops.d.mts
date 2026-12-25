@@ -2,16 +2,37 @@
 export interface Loop {
   id: string; title: string; finish_line: string; next_step: string | null; owner: string; next_date: string | null;
   business: string; section: "not_finished" | "parked" | "proving" | "growth" | "decide"; status: "open" | "closed"; closed_reason: string | null; closed_at: number | null;
-  source: string; source_key: string | null; date_pushes?: number | null; repair?: string[]; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; due_date?: string | null; link?: string | null; state?: LoopState; created_at: number; updated_at: number;
+  source: string; source_key: string | null; date_pushes?: number | null; repair?: string[]; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; is_check?: number | boolean | null; check_result?: CheckResult | null; group?: LoopGroup; bucket?: CheckDay | null; due_date?: string | null; link?: string | null; state?: LoopState; created_at: number; updated_at: number;
 }
 export type LoopState = "open" | "parked" | "unproven" | "decide";
+export type LoopGroup = "needs" | "waiting" | "broken" | "work" | "checks" | "parked" | "closed";
+export type CheckDay = "late" | "today" | "tomorrow" | "week" | "later" | "none";
+export type CheckResult = "failed" | "unknown";
+export interface Board<T> { needs: T[]; waiting: T[]; broken: T[]; work: T[]; later: T[]; checks: Record<CheckDay, T[]>; parked: T[]; closed: T[] }
+export interface BoardCounts { needs: number; broken: number; work: number; checks: number; late: number; today: number; tomorrow: number }
+export const GROUPS: readonly LoopGroup[];
+export const CHECK_RESULTS: readonly CheckResult[];
+export const CHECK_DAYS: readonly CheckDay[];
+export const CHECK_DAY_WORDS: Readonly<Record<CheckDay, string>>;
+export const LATER_WORK_DAYS: number;
+export function checkResult(l: Partial<Loop> | null | undefined): CheckResult | null;
+export function resultToStore(row: Loop, verdict: { verdict: string; at: number }): CheckResult | null;
+export function nextCheckResult(row: Partial<Loop> | null | undefined, patch: Record<string, unknown> | null | undefined, section: string): CheckResult | null;
+export function isCheckFlag(l: Partial<Loop> | null | undefined): boolean;
+export function groupOf(l: Partial<Loop> | null | undefined, byId?: Map<string | undefined, Partial<Loop>>): LoopGroup;
+export function checkDay(l: Partial<Loop> | null | undefined, today: string): CheckDay;
+export function isLaterWork(l: Partial<Loop> | null | undefined, today: string): boolean;
+export function boardOf<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string): Board<T>;
+export function boardCounts(board: Board<unknown>): BoardCounts;
+export function checksWords(c: BoardCounts): string;
+export function boardWords(c: BoardCounts): string;
+export function checkWords(l: Partial<Loop>, today: string): string;
 export const STATES: readonly LoopState[];
 export const STATE_LABELS: Readonly<Record<LoopState, string>>;
 export const STATE_SECTION: Readonly<Record<LoopState, Loop["section"]>>;
 export function stateOf(l: Partial<Loop> | null | undefined): LoopState;
 export function isLink(v: unknown): boolean;
 export const SECTIONS: readonly string[];
-export const PROVING_LABEL: string;
 export const GROWTH_LABEL: string;
 export const UNDATED_SECTIONS: readonly string[];
 export function isProofPr(v: unknown): boolean;
@@ -49,7 +70,6 @@ export function proofCloseReason(pr: string, v: ProofVerdict, day: string): stri
 export function rowsWaitingOn(loops: Loop[] | null | undefined, pr: string): Loop[];
 export function isLongBuild(loop: Partial<Loop> | null | undefined): boolean;
 export function inHerView(loop: Partial<Loop> | null | undefined): boolean;
-export function herView(loops: Loop[] | null | undefined): { hers: Loop[]; agent: Loop[] };
 export const REDATED_REPAIR_AT: number;
 export function pushedLater(before: unknown, after: unknown): boolean;
 export function repairReasons(loop: Partial<Loop> | null | undefined, names?: Record<string, string>): string[];

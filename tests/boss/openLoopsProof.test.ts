@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 // These suites test what happens to a row once it is a loop; what earns a row is tests/boss/openLoopsScope.test.ts.
 import { apiJson } from "./helpers";
 import { closeProvenLoops, runOpenLoopsDaily } from "../../src/worker/boss/routes/openLoops";
-import { herView, proofVerdict, proofCloseReason } from "../../src/shared/boss/openLoops/openLoops.mjs";
+import { inHerView, proofVerdict, proofCloseReason } from "../../src/shared/boss/openLoops/openLoops.mjs";
 
 /**
  * A ROW CLOSES ITSELF WHEN ITS PROOF PASSES, AND HER VIEW IS HERS (owner, 4 Dec 2026, the 30-day plan).
@@ -93,6 +93,9 @@ describe("Open Loops: proof closes the row", () => {
     expect(calls).toEqual([]);
   });
 });
+
+/** The open rows split the way the page's "Agent work" toggle splits them. */
+const herView = (loops: any[]) => ({ hers: loops.filter((l) => l.status === "open" && inHerView(l)), agent: loops.filter((l) => l.status === "open" && !inHerView(l)) });
 
 describe("Open Loops: her view", () => {
   beforeEach(async () => { await env.DB.prepare(`DELETE FROM owner_open_loops`).run(); });

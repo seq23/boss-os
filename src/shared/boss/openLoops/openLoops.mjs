@@ -59,7 +59,6 @@ export const isLink = (v) => {
   if (typeof v !== "string" || v.length > 500 || !/^https?:\/\//i.test(v)) return false;
   try { return Boolean(new URL(v).host); } catch { return false; }
 };
-export const PROVING_LABEL = "Landed, waiting on proof";
 /** The PR a proving row waits on: "owner/repo#123". Structure only. */
 const PROOF_PR_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d{0,6}$/;
 export const isProofPr = (v) => typeof v === "string" && PROOF_PR_RE.test(v);
@@ -120,11 +119,6 @@ export const rowsWaitingOn = (loops, pr) => (loops ?? []).filter((l) => l?.statu
  */
 export const isLongBuild = (l) => l?.long_build === 1 || l?.long_build === true;
 export const inHerView = (l) => l?.owner === HER || isLongBuild(l);
-/** Her default view of the open rows: `{ hers, agent }`, the two counts adding to every open row. Pure. */
-export function herView(loops) {
-  const open = (loops ?? []).filter((l) => l?.status === "open");
-  return { hers: open.filter(inHerView), agent: open.filter((l) => !inHerView(l)) };
-}
 export const SOURCES = Object.freeze(["manual", "named_stop", "agent_report"]);
 export const OWNER_WORDS = Object.freeze(["claude", "codex", "sequoia"]);
 export const HER = "sequoia";
@@ -185,6 +179,140 @@ export function groupLoops(loops, order, today) {
     .filter((g) => g.rows.length);
 }
 
+/*
+ * THE GROUPS (owner, 25 Dec 2026: "make sure open loops is updated and i think u should overhaul the open loops
+ * groups --b/c checks for next day prob need their own section ?"). One rule, used by the page, the route (so the
+ * `loop` command and its snapshot read the same answer), Today's line and the morning email. Every row lands in
+ * exactly one group, decided in this order:
+ *   closed    not open;
+ *   parked    parked, or growth (parked until Noelle's plan);
+ *   checks    `proving`: landed, only its live check is left, whoever owns it;
+ *   needs     her own row, or a row in `decide` (Needs you);
+ *   waiting   her row behind a step that is still open: counted, not drawn;
+ *   broken    its live check ran and FAILED (Not working): real work, above the work list;
+ *   checks    a row with a proof_pr that has not failed, or a row marked `is_check`;
+ *   work      every other row with a suggested day (Working on);
+ *   needs     a row with no suggested day cannot be placed: it needs her decision.
+ * A check is never counted as unfinished work.
+ */
+export const GROUPS = Object.freeze(["needs", "waiting", "broken", "work", "checks", "parked", "closed"]);
+
+/** What the last live check said about a row it sent back: stored in `check_result` by the writer. */
+export const CHECK_RESULTS = Object.freeze(["failed", "unknown"]);
+/*
+ * Rows written before `check_result` existed carry the answer only as the stamp post-land-check's writer puts at
+ * the START of the next step. Only that leading, dated stamp is read: the same words mid-sentence ("… a fail
+ * brings it back marked NOT WORKING.") are the promise, not a result. A machine's stamp, never her words.
+ */
+const RESULT_STAMPS = [["failed", /^NOT WORKING \(\d{4}-\d{2}-\d{2}\)/], ["unknown", /^COULDN'T CHECK \(\d{4}-\d{2}-\d{2}\)/]];
+const stampOf = (text) => RESULT_STAMPS.find(([, re]) => re.test(String(text ?? "")))?.[0] ?? null;
+
+/** "failed", "unknown" or null. A row in `proving` is waiting again, so an old stamp in its text no longer holds. Pure. */
+export function checkResult(l) {
+  if (!l) return null;
+  if (CHECK_RESULTS.includes(l.check_result)) return l.check_result;
+  return l.section === "proving" ? null : stampOf(l.next_step);
+}
+
+/**
+ * What an edit stores in `check_result`: what the writer sent; else nothing when the edit MOVES the row into
+ * `proving` (it waits on proof again); else the stamp on a new next step (not for a row already in `proving`), or
+ * what the row already said, so an edit never loses a failure. Pure.
+ */
+export function nextCheckResult(row, patch, section) {
+  if (patch && "check_result" in patch) return patch.check_result || null;
+  if (section === "proving") return row?.section === "proving" ? checkResult(row) : null;
+  return (patch && "next_step" in patch ? stampOf(patch.next_step) : null) ?? checkResult(row);
+}
+
+/**
+ * What a live verdict that did not pass adds to an open row: "failed", "unknown", or null to leave it alone.
+ * A row in `proving` waits for the next answer, so only a FAIL newer than its last change marks it (an older
+ * FAIL is the one that was already fixed). "Could not check" never erases a failure. Pure.
+ */
+export function resultToStore(l, v) {
+  const result = v.verdict === "FAIL" ? "failed" : "unknown";
+  if (l.section === "proving" && !(result === "failed" && v.at > l.updated_at)) return null;
+  const had = checkResult(l);
+  return had === result || had === "failed" ? null : result;
+}
+
+export const isCheckFlag = (l) => l?.is_check === 1 || l?.is_check === true;
+
+/** The row's group. `byId` (id -> row) is how a step before it is seen as still open. Pure. */
+export function groupOf(l, byId) {
+  if (l?.status !== "open") return "closed";
+  if (l.section === "parked" || l.section === "growth") return "parked";
+  if (l.section === "proving") return checkResult(l) === "failed" ? "broken" : "checks";
+  if (l.owner === HER || l.section === "decide") {
+    return l.owner === HER && l.blocked_by && byId?.get(l.blocked_by)?.status === "open" ? "waiting" : "needs";
+  }
+  if (checkResult(l) === "failed") return "broken";
+  if (l.proof_pr || isCheckFlag(l)) return "checks";
+  return isDay(l.next_date) ? "work" : "needs";
+}
+
+/** The day sub-heads under Checks, in the order they are drawn. Late first: it is never pushed on. */
+export const CHECK_DAYS = Object.freeze(["late", "today", "tomorrow", "week", "later", "none"]);
+export const CHECK_DAY_WORDS = Object.freeze({ late: "Late", today: "Today", tomorrow: "Tomorrow", week: "This week", later: "Later", none: "No day set" });
+/** Which sub-head a check sits under. `today` is the Central day; "week" is two to six days out. Pure. */
+export function checkDay(l, today) {
+  if (!isDay(l?.next_date)) return "none";
+  const n = daysBetween(today, l.next_date);
+  return n < 0 ? "late" : n === 0 ? "today" : n === 1 ? "tomorrow" : n < 7 ? "week" : "later";
+}
+/** Work dated further out than this folds under "Later, with a date". */
+export const LATER_WORK_DAYS = 14;
+export const isLaterWork = (l, today) => isDay(l?.next_date) && daysBetween(today, l.next_date) > LATER_WORK_DAYS;
+
+/** Every row in its one place, each list in the order it is drawn. `today` is the Central day. Pure. */
+export function boardOf(loops, today) {
+  const byId = new Map((loops ?? []).map((l) => [l.id, l]));
+  const board = { needs: [], waiting: [], broken: [], work: [], later: [], checks: Object.fromEntries(CHECK_DAYS.map((d) => [d, []])), parked: [], closed: [] };
+  for (const l of loops ?? []) {
+    const group = groupOf(l, byId);
+    if (group === "checks") board.checks[checkDay(l, today)].push(l);
+    else if (group === "work" && isLaterWork(l, today)) board.later.push(l);
+    else board[group].push(l);
+  }
+  for (const k of ["needs", "waiting", "broken", "work", "later", "parked"]) board[k] = sortLoops(board[k], today);
+  for (const d of CHECK_DAYS) board.checks[d] = sortLoops(board.checks[d], today);
+  return board;
+}
+
+/** The counts, work, checks and needs-you apart. Pure. */
+export function boardCounts(board) {
+  const checks = CHECK_DAYS.reduce((n, d) => n + board.checks[d].length, 0);
+  return {
+    needs: board.needs.length, broken: board.broken.length, work: board.work.length + board.later.length, checks,
+    late: board.checks.late.length, today: board.checks.today.length, tomorrow: board.checks.tomorrow.length,
+  };
+}
+/** "Checks (110): 3 late, 6 today, 14 tomorrow". Pure. */
+export function checksWords(c) {
+  return `Checks (${c.checks}): ${c.late ? `${c.late} late, ` : ""}${c.today} today, ${c.tomorrow} tomorrow`;
+}
+/** The page's top line. Pure. */
+export function boardWords(c) {
+  return [
+    `${c.needs} ${c.needs === 1 ? "needs" : "need"} you`,
+    `${c.broken} not working`,
+    `${c.work} working on`,
+    `${c.checks} ${c.checks === 1 ? "check" : "checks"} (${c.late ? `${c.late} late, ` : ""}${c.today} today)`,
+  ].join(" · ");
+}
+
+/** A check in plain words: what is looked at and on which day. `today` is the Central day. Pure. */
+export function checkWords(l, today) {
+  const pr = isProofPr(l?.proof_pr) ? l.proof_pr.split("/")[1].replace("#", " #") : null;
+  const what = pr ? `Live check of ${pr}` : "Check";
+  const d = checkDay(l, today);
+  const when = d === "none" ? "has no day set" : d === "late" ? `was due ${dayWords(l.next_date)} and has not passed`
+    : d === "today" ? "is today" : d === "tomorrow" ? "is tomorrow" : `is on ${dayWords(l.next_date)}`;
+  const tried = checkResult(l) === "unknown" ? " The last try could not check it." : "";
+  return `${what} ${when}.${tried}`;
+}
+
 /** How a row's owner reads: an employee's first name, "Claude", "Codex", "You". Pure. */
 export function ownerWords(owner, names = {}) {
   if (owner === HER) return "You";
@@ -240,9 +368,8 @@ export const loopKey = (title) => String(title ?? "").replace(/\s+/g, " ").trim(
  * the email can stop repeating it (morningMemory.mjs `withinShowings`).
  */
 export function morningSection(loops, today, { origin, names: _names = {}, map = BUSINESS_MAP } = {}) {
-  const { shown } = visibleLoops(loops);
   const seen = new Set();
-  const mine = sortLoops(shown.filter((l) => trulyHers(l) && !isPausedBusiness(l.business, map)), today)
+  const mine = boardOf(loops, today).needs.filter((l) => trulyHers(l) && !isPausedBusiness(l.business, map))
     .filter((l) => { const k = loopKey(l.title); if (seen.has(k)) return false; seen.add(k); return true; });
   const overdue = mine.filter((l) => isOverdue(l, today));
   const url = `${origin ?? ""}${PAGE_PATH}`;
@@ -329,12 +456,14 @@ export function reminderEmail(loop, { origin, late, nth, names = {} }) {
 
 /**
  * WHAT TODAY SAYS ABOUT OPEN LOOPS (her ask 11 Dec 2026: Today said "no open loops" while 244 rows were open).
- * `open` = open rows still being worked (not finished or needing a decision; parked, growth and proving are not
- * counted), `yours` = those in her view (her rows and long builds, `inHerView`). Pure.
+ * `open` = unfinished rows (needs you, not working, working on), `yours` = the Needs you group. Checks and parked
+ * rows are not unfinished work (25 Dec 2026), so neither is counted. Pure.
  */
 export function todayLoopCounts(loops) {
-  const active = (loops ?? []).filter((l) => l?.status === "open" && (l.section === "not_finished" || l.section === "decide"));
-  return { open: active.length, yours: active.filter(inHerView).length };
+  const byId = new Map((loops ?? []).map((l) => [l.id, l]));
+  const groups = (loops ?? []).map((l) => groupOf(l, byId));
+  const yours = groups.filter((g) => g === "needs").length;
+  return { open: yours + groups.filter((g) => g === "broken" || g === "work").length, yours };
 }
 
 /**
@@ -396,6 +525,8 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (has("next_date") && b.next_date != null && b.next_date !== "" && !isDay(b.next_date)) p.push("next_date is YYYY-MM-DD");
   if (has("source") && !SOURCES.includes(b.source)) p.push(`source is one of ${SOURCES.join(", ")}`);
   if (has("long_build") && ![0, 1, true, false].includes(b.long_build)) p.push("long_build is true or false (a store build, release or device check)");
+  if (has("is_check") && ![0, 1, true, false].includes(b.is_check)) p.push("is_check is true or false (the row only waits to be proven)");
+  if (has("check_result") && b.check_result != null && b.check_result !== "" && !CHECK_RESULTS.includes(b.check_result)) p.push(`check_result is ${CHECK_RESULTS.join(" or ")}`);
   return p;
 }
 
