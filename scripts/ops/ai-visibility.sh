@@ -121,6 +121,10 @@ say "sentinel: $(grep -oE 'AI-VISIBILITY-COMPLETE: sites=[0-9]+' "$RUN_LOG" | ta
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 
 # Step 2: code reads the blocks, checks them against each site's own pages and posts the week.
+# Owed: every site the context step set up for this read. A state file with no site in it is unknown, never zero.
+SITES="$(node -p 'Object.keys(require(process.argv[1])).length' "$WORK/state.json" 2>/dev/null)"
+[ "${SITES:-0}" -gt 0 ] || SITES=unknown
+echo "OWED $SITES sites_read"
 (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/ai-visibility-report.mjs post "$RUN_LOG" "$WORK/state.json" "$WORK/openseo.jsonl") 2>&1 | tee -a "$RUN_LOG"
 REPORT_RC=${PIPESTATUS[0]}
 rm -rf "$WORK"

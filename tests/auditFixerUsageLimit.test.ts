@@ -324,6 +324,15 @@ describe("search-readiness-fix.sh: a round fully waiting on a spent allowance st
     expect(existsSync(t.mark)).toBe(true);
   }, 60000);
 
+  it("says what it owed: an empty queue is nothing owed, a queue that was not read is unknown, never zero", () => {
+    const empty = runnerTree({ plans: ["QUEUE total=0 workable=0 protected=0 no_repo=0"] }).run();
+    expect(empty.out).toMatch(/^OWED 0 search fixes$/m);
+    expect(empty.out).toMatch(/^NOTHING OWED because /m);
+    const unread = runnerTree({ plans: ["no queue line here"] }).run();
+    expect(unread.out).toMatch(/^OWED unknown search fixes$/m);
+    expect(unread.out).not.toMatch(/^NOTHING OWED/m);
+  }, 60000);
+
   it("a usage-limit note left by an earlier run never stops a new run before its first pass (16 Dec 2026)", () => {
     const t = runnerTree({ plans: [FOUR] });
     mkdirSync(join(t.home, ".boss-os/search-readiness"), { recursive: true });

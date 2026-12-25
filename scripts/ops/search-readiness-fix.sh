@@ -275,7 +275,9 @@ main() {
   wait_for_unscoped_pass
   audit
   P="$(plan)" || { say "NAMED STOP [NO_QUEUE] the audit left no fix queue to plan from"; report_stop NO_QUEUE "the audit left no fix queue to plan from."; rm -f "$MARK" "$STATE_DIR/retry-after" "$AI_SINCE" "$AI_WARNED"; exit 3; }
-  START="$(echo "$P" | grep '^QUEUE' | field workable)"; START="${START:-0}"
+  START="$(echo "$P" | grep '^QUEUE' | field workable)"
+  # The queue as it was read. No QUEUE count means the queue was not read: what is owed stays unknown, never zero.
+  QUEUED="$START"; START="${START:-0}"
   say "queue: $(echo "$P" | grep '^QUEUE')"
   LEFT="$START"; STALLED=0; ROUND=0; REFUSED=0; WAITING=0; WAIT_PRS=""
   for ROUND in $(seq 1 "$MAX_ROUNDS"); do
@@ -363,6 +365,11 @@ main() {
   write_status "$START" "$FIXED" "$LEFT" "${PROT:-0}" "${NOREPO:-0}" 1 "$WAITING" | tee -a "$LOG"
   say "SR-QUEUE-COMPLETE: started=$START fixed=$FIXED left=$LEFT waiting=$WAITING protected=${PROT:-0} no_repo=${NOREPO:-0}"
   # The census line duty-run.sh reads (no line = NOTE [NO_OUTPUT_LINE], counted below the floor).
+  # Owed: that queue, less the fixes built and waiting for the hand read.
+  OWED=unknown
+  [ -z "$QUEUED" ] || OWED=$(( START > WAITING ? START - WAITING : 0 ))
+  echo "OWED $OWED search fixes" | tee -a "$LOG"
+  [ "$OWED" != "0" ] || echo "NOTHING OWED because the audit's fix queue holds nothing left to build" | tee -a "$LOG"
   echo "OUTPUT $FIXED search fixes live, $WAITING waiting for the hand read" | tee -a "$LOG"
   # A REFUSED COMMAND IS NEVER A QUIET END (23 Nov 2026). The worker's allow list refused it, the
   # model worked around it, and a stalled or finished queue ended 0 with nobody told. Named, on
