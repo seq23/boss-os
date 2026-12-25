@@ -766,6 +766,7 @@ export function stopWords(tag) {
 }
 
 async function fail(row, tag, why, log) {
+  setAside += 1;
   /*
    * A REPAIR NEVER EMAILS HER A DECIDE (owner, 25 Oct 2026; 26 Oct: "Try again or drop the boss-os
    * change" reached her twice for Camille's report, naming no change). The stop is recorded on the
@@ -791,7 +792,17 @@ async function fail(row, tag, why, log) {
   say(`NAMED STOP [${tag}] ${why}`);
 }
 
+/*
+ * WHAT THIS RUN OWED AND DID (25 Dec 2026). Owed is every change phase it found claimable; done is a phase that
+ * ran to its end without being handed back or failed. repo-change.sh turns the last line into OWED and OUTPUT.
+ */
+const owedPhases = new Set();
+const donePhases = new Set();
+let setAside = 0; // release() and fail() calls: a phase that made one did not get its work done
+const countLine = () => console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
+
 async function release(row, reason, log) {
+  setAside += 1;
   const r = await api(`/${row.id}/release`, { device_id: DEVICE, reason, run_log: log });
   if (!r.ok) say(`NAMED STOP [RELEASE_FAILED] ${r.status} ${r.error ?? ""}`);
 }
@@ -1460,10 +1471,15 @@ async function tick(queuePath, overnight) {
   const again = await api(queuePath);
   const todo = again.ok && (!overnight || again.data.scope === "live-outcome-repairs") ? again.data.claimable : claimable;
   if (todo.length) say(`${todo.length} claimable: ${todo.map((t) => `${t.id}:${t.phase}`).join(", ")}`);
+  for (const item of todo) owedPhases.add(`${item.id}:${item.phase}`);
+  if (todo.length) countLine(); // before the work, so a run cut off in the middle reads short
   for (const item of todo) {
     const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
     if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
+    const before = setAside;
     await runPhase(claim.data);
+    if (setAside === before) donePhases.add(`${item.id}:${item.phase}`);
+    countLine();
   }
   return { todo, waiting };
 }
@@ -1488,6 +1504,7 @@ async function main() {
     }
     if (ran) return;
     for (const w of waiting) say(`waiting: ${w.id} (${w.repo ?? "package"}) ${w.phase} — ${w.why}`);
+    countLine();
     console.error("NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac.");
     process.exit(NOTHING_CLAIMABLE);
   }

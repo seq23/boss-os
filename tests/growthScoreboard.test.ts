@@ -8,13 +8,16 @@
  *   - Porch & Party's requests are counted first; paused businesses carry no measure;
  *   - RevenueCat: a key without the overview permission is "not read" naming the key.
  */
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { scoreboardProblems, activeMeasures, toReading, readingProblems, summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { numbersLine } from "../src/shared/boss/growth/ledger.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { tagLink } from "../src/shared/boss/growth/taggedLink.mjs";
-import { readAll } from "../scripts/ops/growth-scoreboard.mjs";
+import { readAll, report, run } from "../scripts/ops/growth-scoreboard.mjs";
 import { READERS } from "../scripts/ops/lib/scorecard-readers.mjs";
 
 const manifest = JSON.parse(readFileSync(new URL("../src/shared/boss/scorecard/manifest.json", import.meta.url), "utf8"));
@@ -280,5 +283,49 @@ describe("the RevenueCat reader", () => {
     const rc = manifest.scoreboard.measures.filter((m: any) => m.reader === "revenuecat" && ["new_customers", "active_users"].includes(m.params.metric));
     expect(rc.length).toBeGreaterThan(0);
     for (const m of rc) expect(m.params.storeId, m.id).toMatch(/^[a-z0-9]+(\.[a-z0-9]+)+$/);
+  });
+});
+
+describe("a number nothing can report is neither done nor failed", () => {
+  const res = (body: any) => ({ status: 200, ok: true, headers: { get: () => null }, json: async () => body });
+  /** A store listing, one project, two short US visits (test runs or people: it cannot tell), an empty overview. */
+  const ctx = () => ({
+    env: Object.fromEntries(["", "KMP_", "AP_", "DW_", "PBS_"].map((b) => [`REVENUECAT_${b}V2_SECRET_KEY`, "sk"])), now: NOW,
+    fetch: async (url: string) => {
+      if (url.startsWith("https://itunes.apple.com/")) return res({ resultCount: 1 });
+      if (url.endsWith("/projects")) return res({ items: [{ id: "p" }] });
+      if (url.endsWith("/metrics/overview")) return res({ metrics: [] });
+      if (url.includes("/customers?")) return res({ items: [customer(1), customer(2)], next_page: null });
+      throw new Error("not in this test");
+    },
+  });
+
+  it("is left out of OWED and said as 'cannot report'; a failed read stays owed", async () => {
+    const r = await run({ dry: true, now: NOW, ctx: ctx() });
+    expect([...r.cannot.keys()]).toEqual(expect.arrayContaining(["apm-new-users", "kmp-new-users", "kmp-heard"]));
+    expect(r.cannot.has("kmp-subscriptions")).toBe(false);
+    const said: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: string) => { said.push(line); });
+    report(r);
+    spy.mockRestore();
+    const lines = said.join("\n");
+    expect(lines).toContain("a-player-mode · apm-new-users: cannot report: could not separate 2 new installs from our test runs");
+    expect(lines).toContain(`OWED ${activeMeasures(manifest).length - r.cannot.size} growth readings`);
+    expect(lines).toContain(`OUTPUT ${r.read} growth readings (${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`);
+    expect(r.owed).toBeGreaterThan(r.read);
+  });
+});
+
+describe("a scoreboard run that stops", () => {
+  it("owes an unknown number and did none, never nothing owed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "scoreboard-stop-"));
+    for (const name of ["gh", "git"]) writeFileSync(join(dir, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    // No network: every fetch fails. No passcode: the run stops before it could record anything.
+    const offline = "data:text/javascript,globalThis.fetch=async()=>{throw new Error('offline')}";
+    const r = spawnSync(process.execPath, ["--import", offline, "scripts/ops/growth-scoreboard.mjs"], {
+      encoding: "utf8", timeout: 60_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir },
+    });
+    expect(r.status, r.stderr).toBe(3);
+    expect(r.stdout.split("\n").filter((l) => /^(OWED|OUTPUT|NOTHING OWED)/.test(l))).toEqual(["OWED unknown growth readings", "OUTPUT 0 growth readings"]);
   });
 });

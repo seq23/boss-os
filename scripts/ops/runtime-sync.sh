@@ -36,6 +36,10 @@ main() {
   local AGENTS_DIR="${BOSS_OS_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
   local STAMP; STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
   local NOTES=()
+  # Each run owes one thing, the jobs' checkout on origin/main (25 Dec 2026). Said before the work, so a run cut
+  # off in the middle reads short; finish() says it was done. Every way out of main goes through finish().
+  echo "OWED 1 checkout updates"
+  echo "OUTPUT 0 checkout updates"
   say() { echo "RUNTIME: $*"; }
   note() { say "$1"; NOTES+=("$1"); }
 
@@ -154,6 +158,7 @@ finish() {
         "$RT/src/shared/boss/mail/morning.mjs" "Boss OS jobs' checkout: ${N#NAMED STOP }" >/dev/null 2>&1 || say "could not add the note to the morning email"
     done
   fi
+  if [ "$RC" -eq 0 ]; then echo "OUTPUT 1 checkout updates"; fi
   EXIT_CODE="$RC"
 }
 

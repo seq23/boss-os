@@ -27,7 +27,7 @@ const SOURCING_DIR = process.env.BOSS_OS_SOURCING_WORKSPACE ?? `${process.env.HO
 async function main() {
   if (!process.env.BOSS_PASSCODE) {
     console.error("BOSS_PASSCODE is not set; no sky snapshot written.");
-    process.exitCode = 0; // Soft: the report still runs.
+    process.exitCode = 1; // The report still runs (the chain uses `;`); the step is not counted as done.
     return;
   }
 
@@ -38,6 +38,7 @@ async function main() {
   });
   if (!unlock.ok) {
     console.error(`unlock failed (${unlock.status}); no sky snapshot written.`);
+    process.exitCode = 1;
     return;
   }
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];
@@ -54,6 +55,7 @@ async function main() {
 
   if (!at?.data) {
     console.error("the sky endpoint returned nothing usable; no snapshot written.");
+    process.exitCode = 1;
     return;
   }
 
@@ -107,8 +109,9 @@ async function main() {
   }
 }
 
-// NEVER THROWS INTO THE LAUNCH AGENT. This runs immediately before the report; a crash here that
-// took the whole job down would trade three gaps for no report at all.
+// NEVER STOPS THE LAUNCH AGENT. This runs immediately before the report, and both callers go on whatever it
+// exits. The status is 1 when no sky file was written, so the fixed job does not count the step as done.
 main().catch((err) => {
   console.error(`sky snapshot failed: ${err?.message ?? err}`);
+  process.exitCode = 1;
 });

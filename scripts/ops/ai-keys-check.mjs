@@ -190,7 +190,10 @@ export function readVaultNames() {
 
 // Whether this run has said what it owes: a stop before that says it could not count, never nothing owed.
 let counted = false;
-const owe = (n, why) => { counted = true; console.log(owedLines(n, "keys_checked", why)); };
+const owe = (n, why) => {
+  counted = true;
+  console.log(owedLines(n, "keys_checked", why));
+};
 const stop = (reason, code, words) => {
   if (!counted) owe(null);
   console.error(`NAMED STOP [${reason}] ${words}`);

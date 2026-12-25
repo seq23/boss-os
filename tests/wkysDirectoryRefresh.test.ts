@@ -222,6 +222,7 @@ describe("the monthly WKYS directory refresh", () => {
     const r = fixture({ down: true }).run();
     stopped(r, 75, "REFRESH_COULD_NOT_READ");
     expect(r.said).not.toContain("OUTPUT 0");
+    expect(r.said).toContain("OWED unknown directory changes"); // the list was never read, so the number is not known
   });
 
   it("no plan seat is a named stop, never 0 changes", () => {

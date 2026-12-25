@@ -42,31 +42,34 @@ NOTHING_CLAIMABLE=7
 
 mkdir -p "$LOG_DIR"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$RUN_LOG"; }
+# Every way out prints one OWED line (25 Dec 2026), so an exit that did nothing cannot read as nothing owed.
+unread() { echo "OWED unknown repo changes"; }
 
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/flock.sh"  # one run at a time, held by the kernel (lib/flock.sh)
 LOCK_RC=0; hold_lock "$LOCK" || LOCK_RC=$?
 case $LOCK_RC in
   0) ;;
-  1) say "NAMED STOP [ALREADY_RUNNING] another tick holds $LOCK — a phase is in progress; this tick steps aside."; exit 0 ;;
-  *) say "NAMED STOP [LOCK_FAILED] cannot lock $LOCK"; exit 3 ;;
+  1) say "NAMED STOP [ALREADY_RUNNING] another tick holds $LOCK — a phase is in progress; this tick steps aside."
+     echo "OWED 0 repo changes"; echo "NOTHING OWED because another tick is already working the queue"; exit 0 ;;
+  *) say "NAMED STOP [LOCK_FAILED] cannot lock $LOCK"; unread; exit 3 ;;
 esac
 
-[ -d "$REPO" ] || { say "NAMED STOP [NO_REPO] $REPO"; exit 8; }
+[ -d "$REPO" ] || { say "NAMED STOP [NO_REPO] $REPO"; unread; exit 8; }
 CLAUDE="$(command -v claude || echo /opt/homebrew/bin/claude)"
-[ -x "$CLAUDE" ] || { say "NAMED STOP [NO_CLAUDE_CLI] $CLAUDE"; exit 4; }
-[ -f "$REPO/scripts/ops/repo-change-prompt.md" ] || { say "NAMED STOP [NO_PROMPT_FILE]"; exit 5; }
-command -v gh >/dev/null 2>&1 || { say "NAMED STOP [NO_GH_CLI] a build that cannot open a PR is a build nobody sees."; exit 6; }
-gh auth status >/dev/null 2>&1 || { say "NAMED STOP [GH_NOT_AUTHENTICATED] run: gh auth login"; exit 7; }
-[ -x "$HOME/bin/land" ] || { say "NAMED STOP [NO_LAND] ~/bin/land is the only thing that may merge and deploy, and it is missing."; exit 9; }
+[ -x "$CLAUDE" ] || { say "NAMED STOP [NO_CLAUDE_CLI] $CLAUDE"; unread; exit 4; }
+[ -f "$REPO/scripts/ops/repo-change-prompt.md" ] || { say "NAMED STOP [NO_PROMPT_FILE]"; unread; exit 5; }
+command -v gh >/dev/null 2>&1 || { say "NAMED STOP [NO_GH_CLI] a build that cannot open a PR is a build nobody sees."; unread; exit 6; }
+gh auth status >/dev/null 2>&1 || { say "NAMED STOP [GH_NOT_AUTHENTICATED] run: gh auth login"; unread; exit 7; }
+[ -x "$HOME/bin/land" ] || { say "NAMED STOP [NO_LAND] ~/bin/land is the only thing that may merge and deploy, and it is missing."; unread; exit 9; }
 if ! security find-generic-password -s "Claude Code-credentials" -w >/dev/null 2>&1; then
   say "NAMED STOP [CLAUDE_NOT_AUTHENTICATED] the login keychain has no Claude Code credential; the Mac may be at the login window."
-  exit 10
+  unread; exit 10
 fi
 TIMEOUT="$(command -v timeout || command -v gtimeout || true)"
-[ -n "$TIMEOUT" ] || { say "NAMED STOP [NO_TIMEOUT] coreutils timeout is missing (brew install coreutils); a lane with no wall-clock cap does not run."; exit 11; }
+[ -n "$TIMEOUT" ] || { say "NAMED STOP [NO_TIMEOUT] coreutils timeout is missing (brew install coreutils); a lane with no wall-clock cap does not run."; unread; exit 11; }
 
 say "=== repo-change tick starting (task kind: repo_change) ==="
-cd "$REPO" || exit 8
+cd "$REPO" || { unread; exit 8; }
 
 # caffeinate -i: no idle sleep while the tick runs; it exits with the tick. The vault injects the
 # passcode, the mail key and the Drive credential into the child and nothing is written anywhere.
@@ -75,6 +78,15 @@ caffeinate -i "$TIMEOUT" "$TICK_TIMEOUT" \
 RC=$?
 
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
+# The lane's output goes to the run log, so its count is carried out to the launch log here.
+read -r _ OWED DONE <<<"$(grep -E '^REPO_CHANGE_COUNT [0-9]+ [0-9]+$' "$RUN_LOG" | tail -1)"
+if [ -n "${DONE:-}" ]; then
+  echo "OWED $OWED repo changes"
+  if [ "$OWED" = "0" ]; then echo "NOTHING OWED because no repo change was waiting for this Mac"; fi
+  echo "OUTPUT $DONE repo changes"
+else
+  unread
+fi
 case "$RC" in
   0) say "=== tick complete ===" ;;
   "$NOTHING_CLAIMABLE") say "=== $(grep -o 'NAMED STOP \[NOTHING_CLAIMABLE\].*' "$RUN_LOG" | tail -1) ===" ;;
