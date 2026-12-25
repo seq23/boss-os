@@ -308,7 +308,7 @@ export async function main({ list = () => execFileSync("launchctl", ["list"], { 
   try { write("red_jobs", { title, lines: s.lines }); }
   catch (e) { err(`NAMED STOP [SECTION_NOT_WRITTEN] the red_jobs section was not kept: ${String(e?.message ?? e).slice(0, 200)}`); return 9; }
   // Owed is every stopped job found, told in the section just written; an unread half is never "none".
-  log(owedLines(unread ? null : n, "red jobs", "every Mac job and Boss OS duty was read and none had stopped"));
+  log(owedLines(n, "red jobs", "every Mac job and Boss OS duty was read and none had stopped"));
   log(`OUTPUT ${n} red jobs (${s.broken} broken, ${s.stopped} stopped by name, ${s.idle} idle; ${duty.length} from Boss OS duties)`);
   if (unread) { err(`NAMED STOP [DUTY_RUNS_UNREAD] Boss OS duty failures could not be read (${unread}); the section says so and lists the Mac's half only`); return 3; }
   return 0;

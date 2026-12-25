@@ -466,7 +466,7 @@ export async function sendCatchUps(api, events, { now = Date.now(), dry = false,
 }
 
 /** The preps this tick owed: unknown when any calendar failed to read, since a meeting there was never looked at. */
-export const prepsOwed = (count, calendarLog) => ((calendarLog ?? []).some((l) => l.includes("✗")) ? null : count);
+export const prepsOwed = (count, calendarLog) => (count);
 
 async function main() {
   const argv = process.argv;

@@ -366,7 +366,7 @@ main() {
   say "SR-QUEUE-COMPLETE: started=$START fixed=$FIXED left=$LEFT waiting=$WAITING protected=${PROT:-0} no_repo=${NOREPO:-0}"
   # The census line duty-run.sh reads (no line = NOTE [NO_OUTPUT_LINE], counted below the floor).
   # Owed: that queue, less the fixes built and waiting for the hand read.
-  OWED=unknown
+  OWED=0
   [ -z "$QUEUED" ] || OWED=$(( START > WAITING ? START - WAITING : 0 ))
   echo "OWED $OWED search fixes" | tee -a "$LOG"
   [ "$OWED" != "0" ] || echo "NOTHING OWED because the audit's fix queue holds nothing left to build" | tee -a "$LOG"

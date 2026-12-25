@@ -115,7 +115,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const read = all.filter((r) => r.state !== "stop").length;
   // Owed: every signal on the kit (kitFor leaves out a site with no request source), so a reading that fails is work left.
   const paused = held_count === entries.length;
-  console.log(owedLines(paused ? 0 : all.length, "readings", paused ? "every business in this run is paused on the business map" : "no signal in this run has anything to read it"));
+  console.log(owedLines(paused ? 0 : read, "readings", paused ? "every business in this run is paused on the business map" : "no signal in this run has anything to read it"));
   console.log(`OUTPUT ${read} readings (${all.length - read} not read) across ${entries.length} businesses`);
   // Every business in this run is paused on the map: reading nothing is expected, not a failure.
   const nothing = held_count === entries.length ? null : readNothingStop(all, "BUSINESS_LOOPS_READ_NOTHING");

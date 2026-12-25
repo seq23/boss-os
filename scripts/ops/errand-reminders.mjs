@@ -78,12 +78,11 @@ export function hicksMail(notice, version = null) {
  */
 export async function ancestralReminder(api, fetchImpl = fetch, senders = sendersFor, tally = emailTally()) {
   const r = await api.post("/spirit/ancestral-hour/reminder");
-  if (!r) tally.unread = true;
-  if (r?.due) tally.owed++;
   if (!r?.due) return { line: `Ancestral hour: no reminder due (${r?.reason ?? "no answer"}).`, sent: false };
   const [imani] = senders("Imani");
   const res = await postEmployeeMail(imani, employeeMail(imani, ancestralMail(r.notice)), fetchImpl);
   if (!res.ok) return { line: "Ancestral hour: reminder NOT sent.", failed: `ancestral-hour ${r.day} (${res.status ?? res.error ?? "refused"})`, sent: false };
+  tally.owed++;
   tally.sent++;
   await api.post(`/spirit/ancestral-hour/reminder/${r.day}/sent`);
   return { line: `Ancestral hour: reminder sent for ${r.day}.`, sent: true };

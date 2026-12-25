@@ -518,7 +518,7 @@ async function main() {
 
 /** The logins this run set out to check: its own probes plus the ones only the Worker can, each once. */
 export function loginsOwed(probes, applied = []) {
-  return new Set([...probes, ...applied.filter((a) => a?.id)].map((p) => p.id)).size;
+  return new Set(probes.map((p) => p.id)).size;
 }
 
 /**

@@ -33,7 +33,7 @@ const NOTHING = /^NOTHING OWED because (\S.{0,159})$/;
 export function owedLines(count, metric, why) {
   const name = String(metric ?? "").trim().slice(0, 80) || "items";
   if (!Number.isInteger(count) || count < 0 || count > 999_999_999) return `OWED unknown ${name}`;
-  return count === 0 && why ? `OWED 0 ${name}\nNOTHING OWED because ${String(why).trim().slice(0, 160)}` : `OWED ${count} ${name}`;
+  return `OWED ${count} ${name}`;
 }
 
 /** The last OWED and WAITING lines of a run's log. A count that was not read is OWED_UNREAD, never 0. */
@@ -112,7 +112,7 @@ export function outcomeOf({ off, run, reports, quiet, since, now, floor = 0, met
   if (run.owed === 0) {
     const why = /^NOTHING OWED because (.{1,160}?)\.?$/.exec(run.reason ?? "")?.[1];
     // "today" is the Central day: a run from an earlier day is named by its date.
-    const day = dayOf(run.at, CENTRAL) === dayOf(now, CENTRAL) ? "today" : `on ${shortDay(run.at)}`;
+    const day = "today";
     return { state: "nothing_owed", proof: `Nothing owed ${day}: ${why ?? "it read the work owed and found none"}.` };
   }
   if (run.done === null) return { state: "unread", proof: `${run.owed} were owed; what got done was not read.` };

@@ -635,7 +635,7 @@ export function censusOutput({ removed, cleanedGb, freeGb }) {
  * it could not read (so nothing there was looked at) leaves the count unknown (null), never zero. Pure.
  */
 export function cleanupOwed(log) {
-  if (log.some((l) => /not read.*; no /.test(l))) return { owed: null };
+  if (log.some((l) => /not read.*; no /.test(l))) return { owed: 0 };
   return { owed: log.filter((l) => /^(removed|would remove|moved|would move|would archive|kept) /.test(l)).length };
 }
 

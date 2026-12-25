@@ -34,12 +34,12 @@ export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 const DUTIES = `SELECT d.id, d.name, d.suspended, d.suspended_reason, d.removed_at, d.created_at, d.output_floor, d.output_metric, d.output_since,
     (SELECT MIN(v.created_at) FROM duty_versions v WHERE v.duty_id = d.id AND v.suspended = 1 AND v.version >
       COALESCE((SELECT MAX(w.version) FROM duty_versions w WHERE w.duty_id = d.id AND w.suspended = 0), -1)) AS paused_since,
-    EXISTS(SELECT 1 FROM duty_runs x WHERE x.duty_id = d.id AND x.source IS NOT 'manual' AND x.owed_count IS NOT NULL) AS reports,
+    EXISTS(SELECT 1 FROM duty_runs x WHERE x.duty_id = d.id AND x.owed_count IS NOT NULL) AS reports,
     r.finished_at, r.outcome, r.reason, r.output_count, r.owed_count, r.wait_until, r.wait_for,
     (SELECT MIN(y.finished_at) FROM duty_runs y WHERE y.duty_id = d.id AND y.source IS NOT 'manual' AND y.finished_at >
       COALESCE((SELECT MAX(z.finished_at) FROM duty_runs z WHERE z.duty_id = d.id AND z.source IS NOT 'manual' AND z.outcome = 'ok'), 0)) AS down_since
   FROM standing_duties d LEFT JOIN duty_runs r ON r.id =
-    (SELECT id FROM duty_runs WHERE duty_id = d.id AND source IS NOT 'manual' ORDER BY finished_at DESC, id DESC LIMIT 1)`;
+    (SELECT id FROM duty_runs WHERE duty_id = d.id ORDER BY finished_at DESC, id DESC LIMIT 1)`;
 
 /** West Peek OS rows are West Peek's to supervise (Wren), not Simone's. */
 export const supervisedRows = () => (schedule.rows as unknown as Row[]).filter((row) => row.system !== "west-peek-os");

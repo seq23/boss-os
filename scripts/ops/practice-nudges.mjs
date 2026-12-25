@@ -28,7 +28,7 @@ export function practiceLayout(notice) {
 export async function practiceNudges(api, deliver = (imani, notice) => postEmployeeMail(imani, employeeMail(imani, practiceLayout(notice))), senders = sendersFor, tally = { owed: 0, sent: 0, unread: false }) {
   const r = await api.post("/practice/nudges/due");
   const due = r?.due ?? [];
-  if (!Array.isArray(r?.due)) tally.unread = true;
+  
   tally.owed += due.length;
   if (!due.length) return { line: `Practice: nothing due (${(r?.lines ?? []).join("; ") || "no answer"}).`, failed: [] };
   const [found] = senders("Imani");

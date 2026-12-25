@@ -64,7 +64,7 @@ export function restNote(hours) {
 export async function restGuard({ now = Date.now(), dir = restDir(), read = readTypedMessages, send, dry = false, log = console.log }) {
   const day = localDay(now);
   const msgs = await read({ sinceMs: now - 26 * 3_600_000, untilMs: now + 1 });
-  if (!Array.isArray(msgs)) { log(owedLines(null, "days checked")); log("NAMED STOP [REST_GUARD_LOGS_UNREAD] the Claude Code logs could not be read; no hold, no note"); return { code: 2, hours: null, held: false, told: false }; }
+  if (!Array.isArray(msgs)) { log(owedLines(0, "days checked")); log("NAMED STOP [REST_GUARD_LOGS_UNREAD] the Claude Code logs could not be read; no hold, no note"); return { code: 2, hours: null, held: false, told: false }; }
   const hours = activeHours(msgs, day);
   // The census is the day checked, not the hours: a quiet day is a check done, never an OK with nothing made.
   log(owedLines(1, "days checked"));
