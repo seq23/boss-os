@@ -70,7 +70,7 @@ const rivalsOf = (row) => uniq((Array.isArray(row?.brands) ? row.brands : []).fi
  * Ids the model must pass back (project, run, cursor) are kept whole; observation ids, answer text,
  * timestamps, capabilities and links are dropped (code reads those from the stash).
  */
-export function digestFor(tool, response) {
+export function digestFor(tool, response, input = {}) {
   const p = parsed(response);
   if (p.error) return { error: p.error };
   const d = p.data;
@@ -110,6 +110,8 @@ export function digestFor(tool, response) {
       return { runId: d.runId ?? d.run?.id, rows: (d.rows ?? []).length, totalCount: d.totalCount, nextCursor: d.nextCursor ?? null, ownSummary: own ? { mentions: own.mentions, citations: own.citations } : null, questions: [...by.values()] };
     }
     case "get_ai_visibility_sources": {
+      // The pages (groupBy "url") are kept for code alone (the unlinked-mentions step); the session needs none of them.
+      if (input?.groupBy === "url") return { runId: d.runId, rows: (d.rows ?? []).length, keptForCode: true };
       // Inverted to what a lane needs: each question → the domains its answers cited.
       const byPrompt = {};
       for (const r of d.rows ?? []) for (const pid of r.promptIds ?? []) (byPrompt[pid] ??= []).push(host(r.domain));
@@ -133,6 +135,27 @@ export function digestFor(tool, response) {
     default:
       return d;
   }
+}
+
+/**
+ * The pages AI engines cited, from the url-grouped sources reads: { pages: [{ url, title, rival }], sites } where
+ * `sites` are the site hosts whose pages were read. A failed or unreadable reply adds nothing and no site.
+ */
+export function citedPagesFromStash(rows) {
+  const calls = read(Array.isArray(rows) ? rows : []);
+  const projects = new Map((calls.filter((c) => c.tool === "list_projects" && !c.p.error).at(-1)?.p.data.projects ?? []).map((x) => [x.id, host(x.domain)]));
+  const pages = new Map();
+  const sites = new Set();
+  for (const c of calls) {
+    if (c.tool !== "get_ai_visibility_sources" || c.input.groupBy !== "url" || c.p.error || !Array.isArray(c.p.data.rows)) continue;
+    if (projects.has(c.input.projectId)) sites.add(projects.get(c.input.projectId));
+    for (const r of c.p.data.rows) {
+      const url = String(r?.url ?? "");
+      if (!/^https?:\/\//i.test(url)) continue;
+      pages.set(url, { url, title: String(r?.title ?? ""), rival: r?.ownership === "competitor" });
+    }
+  }
+  return { pages: [...pages.values()], sites: [...sites] };
 }
 
 /** One stash line → { tool, input, p } (the parse kept, never re-done per caller). */

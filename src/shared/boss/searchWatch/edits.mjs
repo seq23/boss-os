@@ -127,6 +127,9 @@ export function editLines(items, busy = []) {
   return lines;
 }
 
+/** Said under any before-and-after numbers: two counts are not a cause. */
+export const CAUSE_NOTE = "These are view counts only. The season and Google's own updates move them too, so a rise or fall does not prove the change caused it.";
+
 /**
  * The day's whole step: fold in the reads, judge what is due, return the lines. Lines already said
  * today are said again (a second run rewrites the morning section, so it must not drop them).
@@ -136,11 +139,13 @@ export async function runEdits(prev, reads, today, { newest, views, deadline, no
   const { state, items, late } = await judge(noted.state, today, { newest, views, deadline, now });
   const earlier = state.said?.day === today ? state.said.lines : [];
   // "Could not be read today" is said again, or replaced by the numbers, by this run's own items.
-  const kept = earlier.filter((l) => !l.includes("could not be read today"));
+  const kept = earlier.filter((l) => !l.includes("could not be read today") && l !== CAUSE_NOTE);
+  const compared = items.some((i) => i.kind === "judged" && verdict(i.before, i.after) !== "too few views to judge");
+  const note = compared || earlier.includes(CAUSE_NOTE) ? [CAUSE_NOTE] : [];
   const watching = Object.keys(state.pages).length;
   const start = noted.first && watching ? [`Changes to pages are now watched (${watching} ${watching === 1 ? "page" : "pages"} on your sites). Each change gets a before and after line once Google has ${EDITS.days} days of numbers for it.`] : [];
   const over = late ? [`${late} changed ${late === 1 ? "page was" : "pages were"} due and not reached in time today; Google is asked tomorrow.`] : [];
-  const lines = [...new Set([...kept, ...start, ...editLines(items, noted.busy), ...over])];
+  const lines = [...new Set([...kept, ...start, ...editLines(items, noted.busy), ...over, ...note])];
   state.said = { day: today, lines };
   return { state, lines, changed: noted.changed, judged: items.filter((i) => i.kind === "judged").length, waiting: Object.keys(state.pending).length };
 }

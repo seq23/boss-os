@@ -122,6 +122,9 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // Every 14 days: Noelle's growth report, written when her run ends (recordDone in
   // src/worker/boss/growth/noelle.ts, 23 Nov 2026). Fortnightly, so never "expected" on a given day.
   { name: "growth", label: "Growth", expect: null },
+  // Tuesdays, from the weekly AI answers read (scripts/ops/ai-mentions.mjs): pages AI engines cited that name a site of
+  // hers with no link. Lines only when a page is new; a failed read is its own Open Loops row.
+  { name: "mentions", label: "Named without a link", expect: null },
   // Every morning at 05:35 Central (cloud runner, growth-director-daily: scripts/ops/noelle-daily.mjs; the 16 Dec 2026
   // plan, step 1): Noelle's daily check (queues, yesterday's results, wrong facts, next posts banked). Its business is
   // Noelle herself on the map, so while she is off it is neither expected nor shown.

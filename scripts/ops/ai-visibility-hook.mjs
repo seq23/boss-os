@@ -35,7 +35,7 @@ export function handle(event, { stash = process.env.AI_VISIBILITY_STASH, append 
     return { output: replace([{ type: "text", text: STASH_FAILED }]) };
   }
   let digest;
-  try { digest = digestFor(tool, event.tool_response); } catch { return { output: null }; }
+  try { digest = digestFor(tool, event.tool_response, event.tool_input); } catch { return { output: null }; }
   return { output: replace([{ type: "text", text: JSON.stringify(digest) }]) };
 }
 

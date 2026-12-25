@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { pageParts, readOne, readPages } from "../scripts/ops/lib/page-reads.mjs";
-import { EDITS, editLines, noteReads, runEdits, verdict } from "../src/shared/boss/searchWatch/edits.mjs";
+import { CAUSE_NOTE, EDITS, editLines, noteReads, runEdits, verdict } from "../src/shared/boss/searchWatch/edits.mjs";
 
 const url = "https://a.test/page";
 const parts = (title = "T", heading = "H", body = "B") => ({ title, heading, body });
@@ -37,7 +37,8 @@ describe("a page changed outside the search engine", () => {
     const due = await runEdits(early.state, [read(parts("New"))], "2026-12-18", { newest, views });
     // Last read unchanged on 1 Dec, seen changed on 2 Dec: neither day is counted.
     expect(asked).toEqual([["2026-11-17", "2026-11-30"], ["2026-12-03", "2026-12-16"]]);
-    expect(due.lines).toEqual(["a.test/page: title changed on 2 Dec. Google showed it 120 times in the 14 days before and 180 in the 14 days after: more than before."]);
+    expect(due.lines).toEqual(["a.test/page: title changed on 2 Dec. Google showed it 120 times in the 14 days before and 180 in the 14 days after: more than before.", CAUSE_NOTE]);
+    expect(CAUSE_NOTE).toMatch(/season.*Google's own updates.*does not prove/);
     expect((await runEdits(due.state, [read(parts("New"))], "2026-12-19", { newest, views })).lines).toEqual([]);
   });
 
@@ -66,7 +67,7 @@ describe("a page changed outside the search engine", () => {
     const { asked, views } = counts(200, 90);
     const out = await walk([...changed, ["2026-12-07", parts("New", "H", "Other")], ["2026-12-23", parts("New", "H", "Other")]], views);
     expect(asked).toEqual([["2026-11-17", "2026-11-30"], ["2026-12-08", "2026-12-21"]]);
-    expect(out.lines).toEqual(["a.test/page: title and text changed between 2 Dec and 7 Dec. Google showed it 200 times in the 14 days before and 90 in the 14 days after: fewer than before."]);
+    expect(out.lines).toEqual(["a.test/page: title and text changed between 2 Dec and 7 Dec. Google showed it 200 times in the 14 days before and 90 in the 14 days after: fewer than before.", CAUSE_NOTE]);
   });
 
   it("leaves what it has no time for until tomorrow, and says so", async () => {
@@ -96,7 +97,8 @@ describe("a page changed outside the search engine", () => {
     const before = await walk(changed, views);
     const one = await runEdits(before.state, [], "2026-12-18", { newest, views: async () => ({ ok: false }) });
     const two = await runEdits(one.state, [], "2026-12-18", { newest, views });
-    expect(two.lines).toHaveLength(1);
+    expect(two.lines).toHaveLength(2);
+    expect(two.lines[1]).toBe(CAUSE_NOTE);
     expect(two.lines[0]).toContain("120 times");
     const three = await runEdits(two.state, [], "2026-12-18", { newest, views });
     expect(three.lines).toEqual(two.lines);

@@ -45,6 +45,33 @@ export async function pageParts(html) {
   }
 }
 
+const INLINE = new Set(["A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DFN", "EM", "I", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "WBR"]);
+
+/** A page's visible words (blocks kept apart) and where its links go, as absolute addresses. */
+export async function pageLinks(html, base) {
+  const win = new Window({ settings: OFF });
+  try {
+    const doc = new win.DOMParser().parseFromString(html, "text/html");
+    const links = [];
+    for (const a of doc.querySelectorAll("a[href]")) {
+      try { links.push(new URL(a.getAttribute("href"), base).href); } catch { /* not an address: links nowhere */ }
+    }
+    for (const el of doc.querySelectorAll("script,style,noscript,template,svg,iframe")) el.remove();
+    const out = [];
+    const walk = (node) => {
+      if (node.nodeType === 3) { out.push(node.textContent); return; }
+      const block = node.nodeType === 1 && !INLINE.has(node.tagName);
+      if (block) out.push(" ");
+      for (const child of node.childNodes) walk(child);
+      if (block) out.push(" ");
+    };
+    if (doc.body) walk(doc.body);
+    return { text: out.join("").replace(/\s+/g, " ").trim(), links };
+  } finally {
+    await win.happyDOM.close();
+  }
+}
+
 export async function getPage(url, { timeout = 15_000, fetchImpl = fetch } = {}) {
   try {
     const r = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(timeout), headers: { "user-agent": UA } });

@@ -1396,6 +1396,7 @@ export function buildDay(data, now = Date.now()) {
   const hoursSection = ownBlock(m.hours);
   // The daily search watch (22 Dec 2026): a site's Google views fell or came back; empty on every other day.
   const searchWatchSection = ownBlock(m.search_watch);
+  const mentionsSection = ownBlock(m.mentions);
   // Noelle's daily check (16 Dec 2026 plan, step 1): its own short block; left out when empty or while she is off.
   const growthDailySection = ownBlock(m.growth_daily);
   // Simone's weekly learn (16 Dec 2026 operating map, step 3): Mondays, its own short block; left out when empty.
@@ -1562,6 +1563,7 @@ export function buildDay(data, now = Date.now()) {
       ...(lifeSection ? [lifeSection] : []),
       ...(hoursSection ? [hoursSection] : []),
       ...(searchWatchSection ? [searchWatchSection] : []),
+      ...(mentionsSection ? [mentionsSection] : []),
       ...(growthDailySection ? [growthDailySection] : []),
       ...(weeklyBriefingSection ? [weeklyBriefingSection] : []),
       ...(growthSection ? [growthSection] : []),

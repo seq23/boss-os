@@ -7,6 +7,7 @@ import {
   type SiteRead,
 } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { loadRoster } from "./run";
+import { newId } from "../lib/id";
 import { machineTokenOk } from "../routes/openLoops";
 
 /**
@@ -34,6 +35,7 @@ export const aiAnswerRoutes = new Hono<{ Bindings: Env; Variables: Vars }>();
 const DAY_MS = 86_400_000;
 const parse = <T>(t: unknown, d: T): T => { try { return typeof t === "string" ? JSON.parse(t) : d; } catch { return d; } };
 const MAX_SITES = Object.keys(AI_SITES).length;
+const MAX_MENTIONS = 2000;
 
 type Strengthened = { id: string; page_url: string; at: string };
 export interface WeekEntry { host: string; block?: unknown; stop?: string; prefix?: string | null; strengthened?: Strengthened[] | null }
@@ -203,6 +205,32 @@ export async function namedSites(db: D1Database, now = Date.now()) {
     .bind(now - 5 * 7 * 86_400_000).all<any>()).results ?? [];
   return Object.entries(AI_SITES).map(([host, v]) => ({ host, business: v.business, ...aiCard(reads.filter((r) => r.site === host), now) }));
 }
+
+/**
+ * UNLINKED MENTIONS as link prospects (the weekly read's step, scripts/ops/ai-mentions.mjs). Insert only: a page already
+ * on the list keeps its status and words, so one she rejected or won is never told again. Returns the new addresses.
+ */
+export async function recordMentions(db: D1Database, pages: { property: string; url: string; how: string }[], now = Date.now()) {
+  const fresh: { property: string; url: string }[] = [];
+  for (const p of pages) {
+    const r = await db.prepare(`INSERT INTO link_prospects (id, property, url, site_name, kind, rationale, status, created_at, updated_at)
+      VALUES (?,?,?,?, 'unlinked_mention', ?, 'new', ?, ?) ON CONFLICT(property, url) DO NOTHING`)
+      .bind(newId("lnk"), p.property, p.url, new URL(p.url).hostname, `Names ${p.property} by ${p.how} with no link; AI engines cited the page.`, now, now).run();
+    if (r.meta.changes) fresh.push({ property: p.property, url: p.url });
+  }
+  return fresh;
+}
+
+aiAnswerRoutes.post("/mentions", async (c) => {
+  const body = await c.req.json<any>().catch(() => null);
+  const pages = body?.pages;
+  const good = (p: any) => Object.prototype.hasOwnProperty.call(AI_SITES, String(p?.property ?? "")) && /^https?:\/\/[^\s/]+/i.test(String(p?.url ?? ""))
+    && String(p.url).length <= 2000 && URL.canParse(String(p.url)) && (p?.how === "address" || p?.how === "name");
+  if (!Array.isArray(pages) || pages.length > MAX_MENTIONS || !pages.every(good)) {
+    throw badRequest("The mentions were refused", `pages must list at most ${MAX_MENTIONS} rows of property (a selling site), url and how (address or name).`);
+  }
+  return ok(c, { fresh: await recordMentions(c.env.DB, pages) }, 201);
+});
 
 aiAnswerRoutes.get("/ai-named", async (c) => ok(c, { sites: await namedSites(c.env.DB) }));
 

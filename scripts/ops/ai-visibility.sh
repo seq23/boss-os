@@ -127,6 +127,10 @@ SITES="$(node -p 'Object.keys(require(process.argv[1])).length' "$WORK/state.jso
 echo "OWED $SITES sites_read"
 (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/ai-visibility-report.mjs post "$RUN_LOG" "$WORK/state.json" "$WORK/openseo.jsonl") 2>&1 | tee -a "$RUN_LOG"
 REPORT_RC=${PIPESTATUS[0]}
+# Unlinked mentions, from the same stash before it goes: its failure is its own NAMED STOP, never this run's exit code.
+(cd "$REPO" && npm run --silent vault:run -- node scripts/ops/ai-mentions.mjs "$WORK/openseo.jsonl") 2>&1 | tee -a "$RUN_LOG"
+MENTIONS_RC=${PIPESTATUS[0]}
+[ "$MENTIONS_RC" -eq 0 ] || say "NAMED STOP [AI_MENTIONS] the unlinked mentions step exited $MENTIONS_RC (see its lines above); the weekly read is unaffected and the next run retries."
 rm -rf "$WORK"
 [ "$REPORT_RC" -eq 0 ] || { say "NAMED STOP [AI_VISIBILITY_REPORT] rc=$REPORT_RC — see the NAMED STOP lines above."; exit "$REPORT_RC"; }
 
