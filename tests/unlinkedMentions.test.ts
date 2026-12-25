@@ -76,10 +76,13 @@ describe("reading the cited pages", () => {
   });
 
   it("our own pages, and a redirect to one, are not somebody else's page", async () => {
-    const out = await run({
+    const pages: Record<string, any> = {
       [`https://${KMP}/about`]: page(`<p>${PBS}</p>`),
       "https://a.test/moved": { ...page(`<p>${PBS}</p>`), final: `https://${KMP}/x` },
-    });
+    };
+    const opened: string[] = [];
+    const out = await readMentions(Object.keys(pages).map((url) => ({ url })), { get: async (u: string) => { opened.push(u); return pages[u]; }, judge: async () => "us" });
+    expect(opened).toEqual(["https://a.test/moved"]);
     expect(out).toMatchObject({ pages: 0, read: 0, found: [] });
   });
 
