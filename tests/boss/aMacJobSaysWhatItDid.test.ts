@@ -76,9 +76,9 @@ describe("the daily check reads a Mac run as what it says", () => {
   });
 
   it("work left at a clean window stop is a wait until its restart time, then stopped", async () => {
-    await run({ owed_count: 4, output_count: 1, wait_until: NOW + 10 * HOUR, wait_for: "the night window" });
+    await run({ owed_count: 4, output_count: 1, wait_until: NOW + HOUR / 2, wait_for: "the night window" });
     expect((await item()).state).toBe("waiting");
-    expect(await item(NOW + 11 * HOUR)).toMatchObject({ state: "stopped", code: "WAIT_OVERDUE" });
+    expect(await item(NOW + HOUR)).toMatchObject({ state: "stopped", code: "WAIT_OVERDUE" });
   });
 
   it("a window stop that said no counts is never done", async () => {
