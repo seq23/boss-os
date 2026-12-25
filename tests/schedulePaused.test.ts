@@ -148,4 +148,10 @@ describe("launchd jobs held on the one paused list (11 Dec 2026)", () => {
     expect(launchdPausedProblems(mini("old reason"), { "com.seq.x": [] }, new Map())[0]).toMatch(/shows it paused, but launchd com.seq.x is installed/);
     expect(launchdPausedProblems(mini(), { "com.seq.x": [] }, new Map())).toEqual([]);
   });
+  it("a job nobody ever installed passes only while its row says so, says paused, and it stays uninstalled", () => {
+    const never = (paused?: string) => ({ rows: [{ ...mini(paused).rows[0]!, notInstalled: true }] });
+    expect(launchdPausedProblems(never("never installed: why"), {}, new Map())).toEqual([]);
+    expect(launchdPausedProblems(never(), {}, new Map())[0]).toMatch(/not installed on this Mac$/);
+    expect(launchdPausedProblems(never("why"), { "com.seq.x": [] }, new Map())[0]).toMatch(/says never installed, but launchd com.seq.x is installed/);
+  });
 });

@@ -208,10 +208,24 @@ export function chicagoOffset(now = new Date()) {
  * step that lets only the one matching Chicago's offset run: `if [ "$SCHEDULE" = "<cron>" ] && [
  * "$offset" != "-0500" ]; then run=false` means <cron> runs only in summer (CDT). Returns the crons
  * that run only at each offset. Pure.
+ *
+ * The other way to write the guard (seq-bin security-scan, 23 Dec 2026): the step keeps the run only
+ * when Chicago's clock shows the wanted hour, `hour=$(TZ=America/Chicago date +%H)` then
+ * `[ "$hour" != "03" ]`. A cron counts as half of a pair only when its partner for the other offset
+ * is in the same file, so a cron with no partner is never written off as skipped.
  */
 export function gatedCrons(yaml) {
   const only = { "-5": [], "-6": [] };
   for (const m of yaml.matchAll(/"\$SCHEDULE"\s*=\s*"([^"]+)"\s*\]\s*&&\s*\[\s*"\$offset"\s*!=\s*"-0(500|600)"/g)) only[m[2] === "500" ? "-5" : "-6"].push(m[1].trim());
+  const name = yaml.match(/(\w+)=\$\(TZ=America\/Chicago date \+%H\)/)?.[1];
+  const hour = name && yaml.match(new RegExp(`"\\$${name}"\\s*!=\\s*"(\\d\\d)"`))?.[1];
+  if (hour) {
+    const utc = workflowCrons(yaml).map((cron) => ({ cron, at: cron.split(/\s+/)[1], rest: cron.split(/\s+/).filter((_, i) => i !== 1).join(" ") }));
+    const lands = (c, offset) => /^\d+$/.test(c.at ?? "") && (Number(c.at) + offset + 24) % 24 === Number(hour);
+    for (const [offset, other] of [[-5, -6], [-6, -5]]) {
+      for (const c of utc) if (lands(c, offset) && utc.some((d) => d.rest === c.rest && lands(d, other))) only[String(offset)].push(c.cron);
+    }
+  }
   return only;
 }
 
@@ -357,13 +371,18 @@ export function parsePausedList(text) {
  * read as "not installed", because the check never read the list apply-pauses keeps). A held label is
  * meant to be absent, and its row must say paused (why); a missing label nobody held is a problem; a
  * row that says paused while its job is installed and not held is showing her the wrong state.
+ * A job nobody ever installed has no hold to read: its row says `notInstalled` beside its paused
+ * reason, and the flag becomes a problem the day the job is installed (24 Dec 2026).
  */
 export function launchdPausedProblems(m, jobs, held) {
   const out = [];
   for (const [label, r] of rowsByLabel(m)) {
     const h = held?.get(label);
     const installed = label in jobs;
+    const never = r.notInstalled === true;
+    if (never && installed) out.push(`${r.id}: the Schedule says never installed, but launchd ${label} is installed on this Mac; remove notInstalled from the row`);
     if (!installed && h) { if (!r.paused) out.push(`${r.id}: launchd ${label} is held on the paused list (${h.until}: ${h.why || "no reason given"}), but the Schedule page shows it running; give the row paused (why)`); continue; }
+    if (!installed && never && r.paused) continue;
     if (!installed) { out.push(`launchd ${label} is on the Schedule and not installed on this Mac${held ? "" : " (the paused list could not be read)"}`); continue; }
     if (r.paused && !h && [].concat(r.trigger.launchd).every((l) => l in jobs && !held?.get(l))) out.push(`${r.id}: the Schedule page shows it paused, but launchd ${label} is installed and on no paused list`);
   }

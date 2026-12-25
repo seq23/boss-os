@@ -748,6 +748,8 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    zone, so an unpinned plist shows up an hour early) and the crons on every non-client repo's default
    branch. A line of the week whose jobs are still moving in another repo is `pending` and printed as
    WAITING, never passed silently.
+   A Mac job that was never installed reads paused: its row carries `notInstalled` beside the reason,
+   the check prints it as NOT INSTALLED on every run, and fails it the day it is installed.
    The GitHub half also runs every morning on GitHub (`npm run schedule:check -- --github`,
    `.github/workflows/job-schedule-check.yml`, 04:20 Central, 23 Dec 2026: the full check only ran inside
    a paused Mac job, and the page drifted): each repo's crons and switched-on or off state. A repo or a

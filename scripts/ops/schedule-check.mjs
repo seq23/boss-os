@@ -83,6 +83,7 @@ else {
   }
   checked += Object.keys(jobs).length;
   console.log(`launchd: ${Object.keys(jobs).length} jobs`);
+  for (const r of m.rows.filter((row) => row.notInstalled)) console.log(`NOT INSTALLED ${r.id}: ${r.paused}`);
 }
 
 // ─── Crons in every repo of hers ─────────────────────────────────────────────

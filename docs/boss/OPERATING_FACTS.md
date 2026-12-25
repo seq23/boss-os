@@ -198,9 +198,9 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   `node scripts/ops/job-counts.mjs`, and `tests/jobCounts.test.ts` fails when this page drifts from it).** The plan said "about 30"; the stays-on-mac work said 41.
   Counted from `src/shared/boss/schedule/manifest.json`:
   - 97 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
-  - 39 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one, and
-    the held duties of 18 Dec 2026 are others), so **58 Mac jobs run**.
-  - 33 of the 58 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
+  - 40 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one, and
+    the held duties of 18 Dec 2026 are others), so **57 Mac jobs run**.
+  - 32 of the 57 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
     15 Dec 2026), plus `life-review` and `legal-watch`, which left that list on 16 Dec but keep their Mac plist
     as the backup to the cloud run. (It was 41 before the 18 Dec holds paused some listed rows.)
   - The other 25 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime

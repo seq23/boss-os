@@ -3573,6 +3573,38 @@
     "switch-report": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "westpeek-live-wrangler-jsonc": {
+      "kind": "system",
+      "why": "The show's own timer: it sends the reminders that are due; no sales target has been set for it here."
+    },
+    "seq-bin-own-links": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "seq-bin-security-scan": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "seq-bin-site-sweep": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "aplayer-mode-web-plans-daily": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "keepmyproof-rate-day": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-journeys": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "jordan-drop-wrangler-jsonc": {
+      "kind": "excluded",
+      "why": "A friends-and-family shop: left out of the scorecard, like the other friends' sites."
     }
   },
   "scoreboard": {
