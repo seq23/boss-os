@@ -61,6 +61,12 @@ export async function dailyViews(token, siteUrl, startDate, endDate, opts) {
   return r.ok ? { ok: true, byDate: Object.fromEntries(r.rows.map((x) => [x.keys[0], x.impressions])) } : r;
 }
 
+/** One page's impressions over the days asked: {ok, count}. A day with none is not listed by Google. */
+export async function pageViews(token, siteUrl, pageUrl, startDate, endDate, opts) {
+  const r = await query(token, siteUrl, { startDate, endDate, dimensions: ["date"], dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "equals", expression: pageUrl }] }], dataState: "all", rowLimit: 500 }, opts);
+  return r.ok ? { ok: true, count: r.rows.reduce((n, x) => n + x.impressions, 0) } : r;
+}
+
 /** Today in Search Console's own zone, so a day is never judged before Google has closed it. */
 export const pacificDay = (date = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(date);
 
