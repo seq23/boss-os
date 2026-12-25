@@ -47,7 +47,14 @@ export const PENDING = {
 
 const PRINTS = /outputLine\(|^\s*(console\.log\(|echo\s+)["'`]OUTPUT /m;
 // A printed count, not a constant: a script whose only OWED line is a literal 0 or "unknown" shows nothing.
-const OWES = /^\s*(?:(?:console\.)?log\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
+const OWED_LINE = /^\s*(?:(?:console\.)?log\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
+// The helper counts only when it comes from the module that exports it: a wrong import stops the job before it
+// does anything, and the call further down would still read as covered (24 Dec 2026, nine scripts).
+const OWED_IMPORT = /^import\s*\{[^}]*\bowedLines\b[^}]*\}\s*from\s*["'][^"']*supervision\/owed\.mjs["']/m;
+const OWES = { test: (text) => {
+  const said = OWED_LINE.exec(text)?.[0];
+  return Boolean(said) && (!said.includes("owedLines(") || OWED_IMPORT.test(text));
+} };
 
 const LIST = "scripts/validate/work-owed-uncovered.json";
 export const UNCOVERED = JSON.parse(readFileSync(join(ROOT, LIST), "utf8"));
@@ -241,6 +248,7 @@ function selfTest() {
     ["a duty whose only OWED line is a constant 0 through the helper", () => forNew(duty, newSql, prints('console.log(owedLines(0, "things", "none"));'))],
     ["a duty whose only OWED line says unknown", () => forNew(duty, newSql, prints('console.log("OWED unknown things");'))],
     ["a shell duty whose only OWED line is a constant 0", () => forNew(duty, newSql, prints('echo "OWED 0 things"'))],
+    ["a duty that calls the helper from a module that has none", () => forNew(duty, newSql, prints('import { owedLines } from "../../src/shared/boss/alarms/rules.mjs";\n  log(owedLines(due.length, "emails due", "none is due"));'))],
     ["a list of paused jobs only, nothing examined", () => owes({ rows: [{ id: "x", paused: "yes" }] }, migrationSql, readScript, [], { ids: [] })],
     ["a new launchd job with no way to report", () => forNew(added({ trigger: { launchd: ["com.seq.new-job"] } }))],
     ["a new duty that only says what it made", () => forNew(duty, newSql, prints('console.log("OUTPUT 3 things");'))],
@@ -259,7 +267,7 @@ function selfTest() {
   );
   const WORKING = [
     ["a new duty that says what it owed", () => forNew(duty, newSql, prints('console.log(`OWED ${n} things`);'))],
-    ["a new duty that counts through the helper", () => forNew(duty, newSql, prints('  log(owedLines(due.length, "emails due", "none is due"));'))],
+    ["a new duty that counts through the helper", () => forNew(duty, newSql, prints('import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";\n  log(owedLines(due.length, "emails due", "none is due"));'))],
     ["a shell duty that says what it owed", () => forNew(duty, newSql, prints('echo "OWED $N things"'))],
     ["a paused job with no way to report", () => forNew(shipped(), newSql, prints("// none"))],
     ["a new Worker job that is counted", () => forNew(counted({ count: "sites" }))],

@@ -64,7 +64,8 @@
 
 import { GRID, EXCLUDED, GRID_OWNER, isExcluded, whyExcluded } from "../../src/shared/boss/grid.mjs";
 import { mkdirSync, writeFileSync, renameSync } from "node:fs";
-import { outputLine, owedLines } from "../../src/shared/boss/alarms/rules.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ARGS = process.argv.slice(2);
 const POST = ARGS.includes("--post");

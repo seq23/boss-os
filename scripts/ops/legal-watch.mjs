@@ -27,7 +27,8 @@
  */
 import { pathToFileURL } from "node:url";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
-import { outputLine, owedLines } from "../../src/shared/boss/alarms/rules.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { readAnyModel, PRODUCTION_LANES } from "./lib/any-model.mjs";
 

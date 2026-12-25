@@ -25,7 +25,7 @@
  *   npm run life-review -- --dry    # print the section, write nothing
  */
 import { readAnyModel } from "./lib/any-model.mjs";
-import { owedLines } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const HORIZON_DAYS = 14;
 export const MAIL_DAYS = 8;

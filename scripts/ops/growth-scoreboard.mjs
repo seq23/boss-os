@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readMetric, macContext } from "./lib/scorecard-readers.mjs";
-import { owedLines } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { activeMeasures, scoreboardProblems, toReading } from "../../src/shared/boss/growth/scoreboard.mjs";
 import { centralDay } from "../../src/shared/boss/scorecard/scorecard.mjs";
 

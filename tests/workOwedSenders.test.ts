@@ -9,9 +9,10 @@ import { main as redJobs } from "../scripts/ops/red-jobs.mjs";
 
 // What a sender owed against what it did: the real functions, fake Boss OS and fake mail only.
 
-const senders = (who: string) => [{ name: who, from: `${who} <${who.toLowerCase()}@sequoiataylor.com>`, key: "test" }];
+const senders = (who: string) => [{ name: who, from: `${who} <${who.toLowerCase()}@sequoiataylor.com>`, reply_to: `${who.toLowerCase()}@sequoiataylor.com`, key: "test" }];
 const mail = (status: number) => (async () => new Response("{}", { status })) as any;
-const notice = { subject: "TEST", happened: "TEST", details: [], decide: [] };
+// Says what it is and can be answered, or the send-time gate holds it and the mail service is never reached.
+const notice = { subject: "TEST the reminder for today", happened: "TEST only, nothing to do.", details: [], decide: [] };
 const counted = (t: { owed: number; sent: number; unread: boolean }) =>
   workLines(owedLines(tallyOwed(t), "emails sent", "every queue was read and no email was due"));
 
@@ -25,7 +26,10 @@ describe("the email queues count what was due, apart from what could not be look
 
   it("due and refused by the mail service is still owed, so the run is short", async () => {
     const t = emailTally();
-    await ancestralReminder({ post: async () => ({ due: true, day: "2026-12-30", notice }) }, mail(403), senders, t);
+    let asked = 0;
+    const refused = (async (...a: any[]) => { asked++; return (mail(403) as any)(...a); }) as any;
+    await ancestralReminder({ post: async () => ({ due: true, day: "2026-12-30", notice: { ...notice, subject: "TEST a second reminder, refused" } }) }, refused, senders, t);
+    expect(asked).toBeGreaterThan(0);
     expect(t).toEqual({ owed: 1, sent: 0, unread: false });
   });
 
@@ -91,7 +95,10 @@ describe("a job that could not look never says nothing was owed", () => {
       });
       return workLines(lines.join("\n"));
     };
-    expect(await run(async () => [])).toMatchObject({ owed_count: 0, owed_why: "every Mac job and Boss OS duty was read and none had stopped" });
+    const fine = async () => [{ duty_id: "duty_example", outcome: "succeeded", finished_at: Date.parse("2026-12-24T12:00:00Z") }];
+    expect(await run(fine)).toMatchObject({ owed_count: 0, owed_why: "every Mac job and Boss OS duty was read and none had stopped" });
+    // No duty run at all is a broken read, never a quiet day.
+    expect((await run(async () => [])).owed_count).toBe(-1);
     const blind = await run(async () => { throw new Error("refused"); });
     expect(blind.owed_count).toBe(-1);
   });

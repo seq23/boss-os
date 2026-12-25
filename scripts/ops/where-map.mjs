@@ -20,7 +20,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { machineProblems, manifestProblems, readmeText } from "../../src/shared/boss/maps/where.mjs";
-import { outputLine, owedLines } from "../../src/shared/boss/alarms/rules.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 

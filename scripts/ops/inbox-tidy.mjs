@@ -39,7 +39,7 @@ import { fileURLToPath } from "node:url";
 import { personalToken, readGmailJson } from "./lib/toni-mail.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
-import { owedLines } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const MODIFY = "https://www.googleapis.com/auth/gmail.modify";
 export const TIDY_LABELS = Object.freeze(["Solicitations", "Newsletters", "Promotions", "Notifications", "Receipts & Bills", "Calendar & Travel"]);

@@ -9,6 +9,8 @@
  * a repair for Danielle the same day (fix first; never a Decide for her).
  */
 import { bossApi } from "./lib/duty-kit.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { zoraPass } from "../../src/shared/boss/waiting/register.mjs";
 
