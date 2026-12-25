@@ -153,7 +153,14 @@ export function cloudflareOverageLine(month, byAccount) {
 }
 
 /** ai-run's usage-log engines, as chain lanes. agy runs are logged as "agy:<model>" (agy:gemini-4-neon-high). */
-const ENGINE_LANES = { "claude-credit": "claude_api", claude: "claude_seat", "claude-override": "claude_seat", codex: "codex_seat" };
+const ENGINE_LANES = { "claude-credit": "claude_api", claude: "claude_seat", "claude-override": "claude_seat", "claude-wp": "wp_claude_seat", codex: "codex_seat" };
+/**
+ * A `claude` line can be West Peek's Claude too, the same signs seq-bin's night-repair reads: the login under
+ * ~/.claude-wp, or a caller's token from the two seq-bin callers that hand ai-run West Peek's plan token (the partner
+ * repair and the scooter-watch tail). Never counted as her seat.
+ */
+const WP_TOKEN_CALLERS = new Set(["night-repair-partner", "scooter-watch-run-fix.sh"]);
+const onWestPeekSeat = ({ seat, caller }) => seat === "login:west-peek" || (seat === "caller-token" && WP_TOKEN_CALLERS.has(caller));
 /** agy's model groups (chains.json lanes.*.agyGroup): Gemini models are one allowance, Claude and GPT the other. */
 const agyLane = (model) => (/^gemini-/.test(model) ? "agy_gemini" : /^(claude-|gpt-)/.test(model) ? "agy_claude" : null);
 
@@ -177,9 +184,13 @@ export function aiRunLineCents(fields) {
 /** The lane an ai-run line ran on, or null for an engine the plan does not name. */
 export function aiRunLineLane(fields) {
   const engine = String(fields.engine ?? "");
-  const l = engine.startsWith("agy:") ? agyLane(engine.slice(4)) : ENGINE_LANES[engine];
+  let l = engine.startsWith("agy:") ? agyLane(engine.slice(4)) : ENGINE_LANES[engine];
+  if (l === "claude_seat" && onWestPeekSeat(fields)) l = "wp_claude_seat";
   return l && LANE_IDS.includes(l) ? l : null;
 }
+
+/** Lanes the Monday line names in words; the rest read as their chain lane id. */
+const LANE_WORDS = { wp_claude_seat: "West Peek's Claude" };
 
 /**
  * The Monday usage line from { lane, kind, calls } rows of the last 7 days. One sentence.
@@ -193,7 +204,7 @@ export function weeklyUsageLine(rows) {
   const kindName = (k) => (CHAINS.kinds[k]?.name ? `kind ${k}` : k);
   const byLane = new Map();
   for (const r of list) byLane.set(r.lane, [...(byLane.get(r.lane) ?? []), `${kindName(r.kind)} ${r.calls}`]);
-  const lanes = [...byLane.entries()].sort((a, b) => sum(b[1]) - sum(a[1])).map(([lane, ks]) => `${lane} ${ks.join(", ")}`).join("; ");
+  const lanes = [...byLane.entries()].sort((a, b) => sum(b[1]) - sum(a[1])).map(([lane, ks]) => `${LANE_WORDS[lane] ?? lane} ${ks.join(", ")}`).join("; ");
   return { key: "model-usage:week", text: `Models last week: ${total} calls, ${api} of them reached the Claude API (${lanes}).` };
 }
 const sum = (parts) => parts.reduce((s, p) => s + Number(p.split(" ").pop()), 0);

@@ -101,6 +101,45 @@ describe("ai-run's usage log", () => {
   });
 });
 
+describe("West Peek's Claude is counted apart from her seat (her words 24 Dec 2026: \"mine can be last\")", () => {
+  // ai-run's row shape: time, then role, engine, caller, exit, the lane's own extras, bytes, secs; tabs between.
+  const row = (engine: string, caller: string, extra = "", role = "brain") =>
+    [`2026-12-24T17:59:41-0600`, `role=${role}`, `engine=${engine}`, `caller=${caller}`, "exit=0", ...(extra ? extra.split("|") : []), "bytes=2914", "secs=13"].join("\t");
+  const lanesOf = (...lines: string[]) => aiRunRows(lines.join("\n")).calls.map((c) => c.lane);
+
+  it("each real shape of row lands on its own lane", () => {
+    expect(lanesOf(row("claude-wp", "night-repair-partner", "seat=westpeek"))).toEqual(["wp_claude_seat"]);
+    expect(lanesOf(row("claude", "ci-sweep.sh", "seat=seq.taylor-token"))).toEqual(["claude_seat"]);
+    expect(lanesOf(row("claude", "talk", "seat=login:seq.taylor"))).toEqual(["claude_seat"]);
+    expect(lanesOf(row("codex", "post-land-check"))).toEqual(["codex_seat"]);
+    expect(lanesOf(row("agy:gemini-4-neon-high", "post-land-check"))).toEqual(["agy_gemini"]);
+    expect(lanesOf(row("agy:claude-opus-5-5-high", "post-land-check"))).toEqual(["agy_claude"]);
+  });
+
+  it("a claude row on West Peek's login or on a West Peek caller's token is West Peek's, never her seat", () => {
+    expect(lanesOf(row("claude", "anything", "seat=login:west-peek"))).toEqual(["wp_claude_seat"]);
+    expect(lanesOf(row("claude", "night-repair-partner", "seat=caller-token"))).toEqual(["wp_claude_seat"]);
+    expect(lanesOf(row("claude", "scooter-watch-run-fix.sh", "seat=caller-token"))).toEqual(["wp_claude_seat"]);
+    // Another caller's own token is not known to be West Peek's, and a West Peek caller on her token spent her seat.
+    expect(lanesOf(row("claude", "some-new-job", "seat=caller-token"))).toEqual(["claude_seat"]);
+    expect(lanesOf(row("claude", "night-repair-partner", "seat=seq.taylor-token"))).toEqual(["claude_seat"]);
+    // Only the Claude plan seat moves: the same callers' credit and Codex runs stay where they ran.
+    expect(lanesOf(row("claude-credit", "night-repair-partner", "seat=caller-token"), row("codex", "scooter-watch-run-fix.sh", "seat=caller-token"))).toEqual(["claude_api", "codex_seat"]);
+  });
+
+  it("a Claude skipped in a cooldown ran nothing: it is not counted on either seat", () => {
+    const skip = (engine: string, seat: string, who: string) =>
+      row(engine, "night-repair-partner", `seat=${seat}|stop=CLAUDE_LIMIT_TO_CODEX|lane=claude|next=codex|why=cached cooldown (resets unknown) — skipped without calling ${who}.`);
+    expect(lanesOf(skip("claude-wp", "westpeek", "West Peek's Claude"), skip("claude", "seq.taylor-token", "Claude"), row("codex", "night-repair-partner"))).toEqual(["codex_seat"]);
+  });
+
+  it("the Monday line names West Peek's Claude beside her seat, each with its own count", () => {
+    const rows = aiRunRows([row("claude-wp", "night-repair-partner", "seat=westpeek"), row("claude", "talk", "seat=seq.taylor-token")].join("\n")).calls
+      .map((c) => ({ lane: c.lane, kind: c.kind, calls: c.lane === "wp_claude_seat" ? 7 : 2 }));
+    expect(weeklyUsageLine(rows).text).toBe("Models last week: 9 calls, 0 of them reached the Claude API (West Peek's Claude brain 7; claude_seat brain 2).");
+  });
+});
+
 describe("no spend is lost between syncs", () => {
   const A = "2026-12-04T19:06:10-0600\trole=brain\tengine=claude-credit\tcaller=a\texit=0\tcost_usd=0.40";
   const B = "2026-12-04T19:06:10-0600\trole=brain\tengine=claude-credit\tcaller=b\texit=0\tcost_usd=3.10";
