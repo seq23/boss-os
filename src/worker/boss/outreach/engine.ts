@@ -839,7 +839,7 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
   if (b.partner) return raisePartnerReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
   let code: string | null = null;
   if (b.kind === "affiliate") code = (await ensurePartner(env.DB, b, p, now)).code;
-  const link = code ? `${b.offerUrl}?ref=${code}` : b.offerUrl;
+  const link = code ? `${b.partnerUrl ?? b.offerUrl}?ref=${code}` : b.offerUrl;
   const reply =
     b.seat
       ? `Thank you, glad to hear it. Everything about how it works, and how to start, is here: ${b.offerUrl}\n\nSend me the best contact for family referrals and I will get you set up this week.\n\n${signatureFor(b)}`

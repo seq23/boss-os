@@ -18,7 +18,7 @@ const ledger = {
 
 for (const width of [320, 390]) {
   for (const scheme of ["light", "dark"] as const) {
-    test(`a payout shows its orders (${width} px, ${scheme})`, async ({ page }) => {
+    test(`a payout shows its orders (${width} px, ${scheme})`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme });
       await unlock(page);
@@ -32,6 +32,8 @@ for (const width of [320, 390]) {
       await expect(page.getByText("2026-10 · $3.00", { exact: true })).toBeVisible();
       await expectNoSidewaysScroll(page);
       expect(errors).toEqual([]);
+      // The picture a reviewer opens: e2e.yml keeps test-results PNGs as a run artifact.
+      if (width === 390) await page.locator(".row").filter({ hasText: "WED-TEST22" }).screenshot({ path: info.outputPath(`payout-list-390-${scheme}.png`) });
     });
   }
 }

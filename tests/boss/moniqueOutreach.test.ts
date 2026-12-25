@@ -708,6 +708,27 @@ describe("the tick", () => {
     expect(g.sends).toHaveLength(0);
   });
 
+  it("gives an A Player Mode partner the app's join page as their link, and another brand its own site", async () => {
+    const lands = { aplayermode: "https://app.aplayermode.com/join", time2read: "https://time-2-read.com/" };
+    const keys = Object.keys(lands) as (keyof typeof lands)[];
+    for (const key of keys) {
+      await readyWithAddress(key);
+      await addProspect(key, `yes@${key}-partner.example`, { state: "in_sequence", step: 1, thread_id: `th-${key}`, next_due_at: TUESDAY_10AM });
+    }
+    await env.DB.prepare(`UPDATE outreach_settings SET value = 'on' WHERE key = 'kill_switch'`).run();
+    const yes = { classification: "interested" as const, replyNeed: "invites" as const };
+    modelReplies(Object.fromEntries(keys.map((key) => [`r-${key}`, yes])));
+    const g = fakeGmail({ inbound: keys.map((key) => ({ id: `r-${key}`, threadId: `th-${key}`, from: `Yes <yes@${key}-partner.example>`, subject: "Re: x", body: "Yes, please send my link." })) });
+    await runOutreachTick(await tickEnv(), TUESDAY_10AM, g.fetchImpl);
+    for (const key of keys) {
+      const code = (await row<any>(`SELECT code FROM referral_partners WHERE email = ?`, `yes@${key}-partner.example`))?.code;
+      expect(code, key).toBeTruthy();
+      const card = await row<any>(`SELECT j.resume_detail FROM judgement_calls j JOIN outreach_replies r ON r.approval_id = j.approval_id WHERE r.gmail_message_id = ?`, `r-${key}`);
+      expect(JSON.parse(card.resume_detail).body, key).toContain(`${lands[key]}?ref=${code} (code ${code})`);
+    }
+    expect(g.sends).toHaveLength(0);
+  });
+
   it("an unread reply holds only its own address, visibly, and is read again once the Claude API recovers (review F3)", async () => {
     await readyWithAddress("time2read");
     await addProspect("time2read", "hold@school.example", { state: "in_sequence", step: 1, thread_id: "th-hold", next_due_at: TUESDAY_10AM });

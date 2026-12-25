@@ -60,10 +60,15 @@ const cents = (n: unknown): n is number => Number.isInteger(n) && (n as number) 
 /**
  * THE MACHINE DOOR (a product's site, which has no session): `Authorization: Bearer <its key>` on these two
  * POSTs and nothing else. One key per product, and it writes that product's rows only. A key that is not set
- * (or is shorter than 32 characters) matches nothing.
+ * (or is shorter than 32 characters) matches nothing, and a value held by two keys opens neither door.
  */
 export const REFERRAL_DOOR_PATHS: ReadonlySet<string> = new Set(["/api/outreach/referrals/conversions", "/api/outreach/referrals/reversals"]);
-const DOORS = [{ secret: "DW_REFERRAL_TOKEN", business: "weddingchecklist" }] as const;
+const DOORS = [
+  { secret: "DW_REFERRAL_TOKEN", business: "weddingchecklist" },
+  { secret: "APM_REFERRAL_TOKEN", business: "aplayermode" },
+] as const;
+/** A payment id: letters, digits, _ and -, or a Google Play order id (GPA.1234-1234-1234-12345, renewals ..0). No @, no space, no other dot. */
+const ORDER_REF = /^(?:[A-Za-z0-9_-]{1,200}|GPA\.\d{4}-\d{4}-\d{4}-\d{5}(?:\.\.\d{1,4})?)$/;
 
 export const bearer = (authorization: string | undefined): string | null => /^Bearer\s+(\S+)$/.exec(authorization ?? "")?.[1] ?? null;
 
@@ -75,11 +80,13 @@ export function referralMachineRequest(method: string, path: string, authorizati
 /** The product this key opens, or null. Digests are compared, in constant time. */
 export async function referralBusiness(env: Env, token: string): Promise<string | null> {
   const given = await sha256Hex(token);
+  const opens: string[] = [];
   for (const d of DOORS) {
     const want = env[d.secret] ?? "";
-    if (want.length >= 32 && safeEqual(given, await sha256Hex(want))) return d.business;
+    if (want.length >= 32 && safeEqual(given, await sha256Hex(want))) opens.push(d.business);
   }
-  return null;
+  // Two keys set to one value would let either site write under either product: neither opens.
+  return opens.length === 1 ? opens[0]! : null;
 }
 
 /** What a site may send, and nothing more: a buyer's name or address is refused, not ignored. */
@@ -90,7 +97,7 @@ export function machineBody(body: unknown, amountField: "amount_cents" | "refund
   if (extra.length) throw badRequest(`Only ${allowed.join(", ")} are taken: nothing about the buyer. Refused: ${extra.join(", ").slice(0, 100)}.`);
   const b = body as ConversionInput;
   // A payment id, never an email address or a name.
-  if (typeof b.order_ref !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(b.order_ref)) throw badRequest("order_ref is the payment id: letters, digits, _ and - only.");
+  if (typeof b.order_ref !== "string" || !ORDER_REF.test(b.order_ref)) throw badRequest("order_ref is the payment id: letters, digits, _ and - only, or a Google Play GPA order id.");
   const at = b.occurred_at;
   if (at !== undefined && (!Number.isInteger(at) || at <= 0 || at > Date.now() + DAY_MS)) throw badRequest("occurred_at is a time in milliseconds, not in the future.");
   return b;

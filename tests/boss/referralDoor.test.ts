@@ -97,6 +97,48 @@ describe("who the doors open to", () => {
     expect((await sale("A Buyer", 900)).status).toBe(400);
     expect(await sales()).toEqual([]);
   });
+
+  // RevenueCat's transaction id is the store's own, and its sample events show a Google Play one with dots.
+  it("takes every shape of payment id, and nothing shaped like an address or a name", async () => {
+    const taken = ["2000000000000001", "rcb_MadeUp-01", "GPA.1234-1234-1234-12345", "GPA.1234-1234-1234-12345..0"];
+    for (const ref of taken) expect((await sale(ref, 900)).status, ref).toBe(200);
+    expect((await refund("GPA.1234-1234-1234-12345..0", 900)).status).toBe(200);
+    const refused = ["jane.doe", "jane.doe@buyer.example", "Jane Doe", "GPA.jane.doe", "xGPA.1234-1234-1234-12345",
+      "GPA.1234-1234-1234-12345.doe", "GPA.1234-1234-1234-12345@buyer.example", "GPA.1234-1234-1234-12345..0 Jane"];
+    for (const ref of refused) expect((await sale(ref, 900)).status, ref).toBe(400);
+    expect((await sales()).map((r: any) => r.order_ref).sort()).toEqual([...taken].sort());
+  });
+});
+
+describe("one key per product", () => {
+  const APM_KEY = "test-only-apm-key-0123456789abcdef012345";
+  const both = { ...withKey, APM_REFERRAL_TOKEN: APM_KEY } as unknown as Env;
+  let apm: { id: string; code: string };
+  beforeEach(async () => {
+    apm = await ensurePartner(env.DB, business("aplayermode"), { id: "opr_a", email: "coach@partner.example", org_name: "Invented Coach" }, SEPT);
+  });
+  const send = (door: "conversions" | "reversals", code: string, order_ref: string, key: string, e: Env = both) =>
+    post(door, { code, order_ref, [door === "conversions" ? "amount_cents" : "refunded_cents"]: 900, occurred_at: SEPT }, key, e);
+
+  it("writes its own product's rows with its own key, in both directions, and no other product's", async () => {
+    expect((await send("conversions", apm.code, "apm_1", APM_KEY)).status).toBe(200);
+    expect((await send("conversions", wed.code, "wed_1", KEY)).status).toBe(200);
+    for (const door of ["conversions", "reversals"] as const) {
+      expect((await send(door, wed.code, "wed_1", APM_KEY)).status, `the APM key with a WED code, ${door}`).toBe(400);
+      expect((await send(door, apm.code, "apm_1", KEY)).status, `the DW key with an APM code, ${door}`).toBe(400);
+    }
+    expect((await sales()).map((r: any) => [r.order_ref, r.business_key, r.refunded_cents]))
+      .toEqual([["apm_1", "aplayermode", 0], ["wed_1", "weddingchecklist", 0]]);
+    expect((await send("reversals", apm.code, "apm_1", APM_KEY)).status).toBe(200);
+  });
+
+  it("opens neither door when both keys hold the same value", async () => {
+    const same = { ...withKey, APM_REFERRAL_TOKEN: KEY } as unknown as Env;
+    for (const door of ["conversions", "reversals"] as const) {
+      for (const code of [wed.code, apm.code]) expect((await send(door, code, "x_1", KEY, same)).status).toBe(401);
+    }
+    expect(await sales()).toEqual([]);
+  });
 });
 
 describe("sales and refunds", () => {

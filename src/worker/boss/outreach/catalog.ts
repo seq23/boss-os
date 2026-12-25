@@ -184,6 +184,8 @@ export interface Business {
   kind: BusinessKind;
   sender: string;
   offerUrl: string;
+  /** Where a partner's own link lands (`?ref=CODE`) when that is not `offerUrl`, which outreach also uses. */
+  partnerUrl?: string;
   /** One line, used on Monique's card. */
   offer: string;
   segments: Segment[];
@@ -813,6 +815,7 @@ export const BUSINESSES: Business[] = [
     kind: "affiliate",
     sender: "hello@aplayermode.com",
     offerUrl: "https://aplayermode.com/",
+    partnerUrl: "https://app.aplayermode.com/join",
     offer: "Affiliate: 30% of each referred customer's first-year revenue on our website",
     segments: [{
       key: "coaches",
