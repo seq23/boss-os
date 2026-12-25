@@ -44,6 +44,7 @@
  * each keeping their own version of the same rule is the defect that produced the People roster's
  * meaningless scores. The arithmetic is unchanged — see scripts/ops/lib/cadence.mjs.
  */
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { observedCadence } from "./lib/cadence.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -111,6 +112,8 @@ function importance(c) {
   return Math.min(100, twoWay + Math.round(balance) + volume + 10);
 }
 
+let counted = false;
+
 async function main() {
   const { readFile, mkdir, writeFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
@@ -119,7 +122,8 @@ async function main() {
   try {
     extract = JSON.parse(await readFile(join(IN_DIR, "CONTACTS.json"), "utf8"));
   } catch {
-    console.error(`No CONTACTS.json in ${IN_DIR}. Run: npm run contacts:extract`);
+    console.log(owedLines(null, "contacts"));
+    console.error(`NAMED STOP [NO_CONTACTS_FILE] No CONTACTS.json in ${IN_DIR}. Run: npm run contacts:extract`);
     process.exitCode = 1;
     return;
   }
@@ -201,6 +205,10 @@ async function main() {
     return;
   }
 
+  // Said before the send, so a run that dies in it reads as short.
+  console.log(owedLines(rows.length, "contacts", "no two-way contact has enough exchanges to sync"));
+  counted = true;
+
   const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
@@ -215,9 +223,11 @@ async function main() {
   if (!res.ok) throw new Error(`sync failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
   const out = await res.json();
   console.log(`Synced: ${out.data?.created ?? 0} created, ${out.data?.updated ?? 0} updated.`);
+  console.log(`OUTPUT ${(out.data?.created ?? 0) + (out.data?.updated ?? 0)} contacts`);
 }
 
 main().catch((err) => {
+  if (!counted) console.log(owedLines(null, "contacts"));
   console.error(`contacts sync failed: ${err?.message ?? err}`);
   process.exitCode = 1;
 });

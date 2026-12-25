@@ -34,6 +34,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aiKeyNames, checkDecision, reportProblems } from "../../src/shared/boss/maps/aiKeys.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -158,16 +159,22 @@ export const NO_FREE_PROBE = {
  * Probe one map row. Never throws. `vaultNames` is the vault's own name list; `env` the run's env.
  * Returns { name, probe, last4, observed_tier, detail }.
  */
+/** Why a row is not this run's to probe, or null when a probe is owed. */
+function notOwed(row, { env, vaultNames }) {
+  if (!vaultNames.has(row.name)) return result("missing", "not in the vault");
+  if (row.name.startsWith("WP_")) return result("skipped", "West Peek keys are kept out of Boss OS's vault run on purpose");
+  // vault:run holds the Claude API key back when Anthropic said it is out of credit or the cap is reached.
+  if (!env[row.name]) return row.name === "ANTHROPIC_API_KEY" ? result("skipped", "held back by the vault's Claude API cap gate this month (out of credit or at the cap)") : null;
+  return NO_FREE_PROBE[row.provider] ? result("skipped", NO_FREE_PROBE[row.provider]) : null;
+}
+
 export async function probeRow(row, { env, vaultNames, fetchImpl = fetch }) {
   const out = (r, last4 = null) => ({ name: row.name, last4, ...r });
-  if (!vaultNames.has(row.name)) return out(result("missing", "not in the vault"));
-  if (row.name.startsWith("WP_")) return out(result("skipped", "West Peek keys are kept out of Boss OS's vault run on purpose"));
   const key = env[row.name];
-  // vault:run holds the Claude API key back when Anthropic said it is out of credit or the cap is reached.
-  if (!key && row.name === "ANTHROPIC_API_KEY") return out(result("skipped", "held back by the vault's Claude API cap gate this month (out of credit or at the cap)"));
+  const last4 = key && key.length >= 12 ? key.slice(-4) : null;
+  const skip = notOwed(row, { env, vaultNames });
+  if (skip) return out(skip, vaultNames.has(row.name) && !row.name.startsWith("WP_") ? last4 : null);
   if (!key) return out(unknown("in the vault but empty in this run"));
-  const last4 = key.length >= 12 ? key.slice(-4) : null;
-  if (NO_FREE_PROBE[row.provider]) return out(result("skipped", NO_FREE_PROBE[row.provider]), last4);
   const prober = PROBERS[row.provider];
   if (!prober) return out(unknown(`no probe for provider ${row.provider}`), last4);
   try { return out(await prober(key, fetchImpl, row.name, env), last4); } catch (e) { return out(unknown(`probe failed: ${String(e?.message ?? e).slice(0, 80)}`), last4); }
@@ -181,18 +188,26 @@ export function readVaultNames() {
   return names.length ? new Set(names) : null;
 }
 
-const stop = (reason, code, words) => { console.error(`NAMED STOP [${reason}] ${words}`); process.exit(code); };
+// Whether this run has said what it owes: a stop before that says it could not count, never nothing owed.
+let counted = false;
+const owe = (n, why) => { counted = true; console.log(owedLines(n, "keys_checked", why)); };
+const stop = (reason, code, words) => {
+  if (!counted) owe(null);
+  console.error(`NAMED STOP [${reason}] ${words}`);
+  process.exit(code);
+};
 
-async function unlock() {
-  if (!process.env.BOSS_PASSCODE) stop("NO_PASSCODE", 4, "BOSS_PASSCODE is not in the environment. Run it through the vault: npm run ai-keys:check");
+async function unlock(env, fetchImpl) {
+  if (!env.BOSS_PASSCODE) stop("NO_PASSCODE", 4, "BOSS_PASSCODE is not in the environment. Run it through the vault: npm run ai-keys:check");
   try {
-    const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }), signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) stop("BOSS_UNREACHABLE", 3, `Boss OS refused the unlock (${res.status}); nothing was checked.`);
     return (res.headers.get("set-cookie") ?? "").split(";")[0];
   } catch (e) { return stop("BOSS_UNREACHABLE", 3, `Boss OS did not answer (${e?.message ?? e}); nothing was checked.`); }
 }
 
-async function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2), { env = process.env, fetchImpl = fetch, readNames = readVaultNames } = {}) {
+  counted = false;
   const dry = argv.includes("--dry-run");
   const force = argv.includes("--force");
   const map = JSON.parse(readFileSync(path.join(ROOT, "src/shared/boss/maps/ai-keys.json"), "utf8"));
@@ -200,27 +215,30 @@ async function main(argv = process.argv.slice(2)) {
   let cookie = null;
 
   if (!dry) {
-    cookie = await unlock();
+    cookie = await unlock(env, fetchImpl);
     let last;
     try {
-      const res = await fetch(`${ORIGIN}/api/boss/ai-keys`, { headers: { cookie }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const res = await fetchImpl(`${ORIGIN}/api/boss/ai-keys`, { headers: { cookie }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       last = (await res.json())?.data;
     } catch (e) { stop("BOSS_UNREACHABLE", 3, `could not read the last check (${e?.message ?? e}); a check day cannot be told, so nothing was checked.`); }
     const decision = checkDecision(today, last?.checked_at ? dayOf(last.checked_at) : null);
     if (!force && !decision.run) {
       console.log(`SKIP [${decision.reason}] ${today} is not a check day; next check ${decision.next}.`);
+      owe(0, `${today} is not a check day; the next check is ${decision.next}`);
       console.log("OUTPUT 0 keys_checked (not a check day)");
       return;
     }
     console.log(`Checking: ${force ? "forced" : decision.reason} (${today}).`);
   }
 
-  const vaultNames = readVaultNames();
+  const vaultNames = readNames();
   if (!vaultNames) stop("VAULT_NAMES_UNREAD", 5, "the vault's key names could not be read (vault.mjs status); nothing was checked.");
 
+  // Said before the first probe, so a run killed half way reads as short.
+  owe(map.rows.filter((row) => !notOwed(row, { env, vaultNames })).length);
   const results = [];
-  for (const row of map.rows) results.push(await probeRow(row, { env: process.env, vaultNames, fetchImpl: fetch }));
+  for (const row of map.rows) results.push(await probeRow(row, { env, vaultNames, fetchImpl }));
   const onMap = new Set(map.rows.map((r) => r.name));
   for (const n of aiKeyNames([...vaultNames])) if (!onMap.has(n)) results.push({ name: n, probe: "unmapped", last4: null, observed_tier: null, detail: null });
 
@@ -238,7 +256,7 @@ async function main(argv = process.argv.slice(2)) {
 
   let back;
   try {
-    const res = await fetch(`${ORIGIN}/api/boss/ai-keys/check`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ results }), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetchImpl(`${ORIGIN}/api/boss/ai-keys/check`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ results }), signal: AbortSignal.timeout(TIMEOUT_MS) });
     const text = await res.text();
     if (!res.ok) stop("REPORT_REFUSED", 6, `Boss OS refused the report (${res.status}): ${text.slice(0, 300)}`);
     back = JSON.parse(text)?.data;
@@ -252,5 +270,5 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((e) => { console.error(`NAMED STOP [CHECK_CRASHED] ${e?.message ?? e}`); process.exit(1); });
+  main().catch((e) => { if (!counted) owe(null); console.error(`NAMED STOP [CHECK_CRASHED] ${e?.message ?? e}`); process.exit(1); });
 }

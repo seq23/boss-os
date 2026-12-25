@@ -20,6 +20,7 @@
  * The log's time is the record that it ran; the read errs to "ran" whenever either log was written after the slot.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -97,11 +98,13 @@ export function readJobs(dir = join(homedir(), "Library/LaunchAgents")) {
 }
 
 /** Starts each missed job once. Returns the labels started; a start that fails is said by name. */
-export function catchUpSlots(now = Date.now()) {
+const kickstart = (label) => execFileSync("launchctl", ["kickstart", `gui/${process.getuid()}/${label}`], { stdio: "ignore" });
+
+export function catchUpSlots(now = Date.now(), { jobs = readJobs(), kick = kickstart } = {}) {
   const started = [];
-  for (const label of missedToday(readJobs(), now)) {
+  for (const label of missedToday(jobs, now)) {
     try {
-      execFileSync("launchctl", ["kickstart", `gui/${process.getuid()}/${label}`], { stdio: "ignore" });
+      kick(label);
       console.log(`missed-slot: ${label} missed today's slot while the Mac was off; started it now.`);
       started.push(label);
     } catch (e) {
@@ -110,6 +113,23 @@ export function catchUpSlots(now = Date.now()) {
   }
   return started;
 }
+
+/**
+ * What this run owes and did: every job whose slot passed unrun is owed a start. Said first, so a run
+ * killed half way reads as short. Slots are read again after the morning run: a job that ran meanwhile
+ * is never started twice.
+ */
+export function slotRun({ now = Date.now(), jobs = readJobs, kick = kickstart, morning = runMorning } = {}) {
+  console.log(owedLines(missedToday(jobs(), now).length, "missed slots started", "no job missed its slot today"));
+  const state = morning();
+  console.log(`morning catch-up: ${state}`);
+  const started = catchUpSlots(now, { jobs: jobs(), kick });
+  console.log(`OUTPUT ${started.length} missed slots started`);
+  return state;
+}
+
+/** Another job's count lines, quoted, so this job's log holds only its own. Pure. */
+export const quoted = (text) => String(text ?? "").replace(/^(?=(?:OWED|OUTPUT|NOTHING OWED|WAITING) )/gm, "morning-catchup: ");
 
 /**
  * Is the morning-section catch-up due now? `min` is minutes after midnight Central; `doneToday` says the
@@ -137,9 +157,11 @@ export function runMorning({ now = Date.now(), mark = MORNING_MARK, run = runMor
 }
 const MORNING_MARK = join(homedir(), ".boss-os", "morning-catchup.done");
 const centralDay = (now) => formatIn(now, { year: "numeric", month: "2-digit", day: "2-digit" }, CENTRAL);
-function runMorningCommand() {
+export function runMorningCommand() {
   // Through npm: the command signs in through the vault, which this job's own command does not.
-  const r = spawnSync("npm", ["run", "--silent", "morning:catchup"], { stdio: "inherit", timeout: 60 * 60_000 });
+  const r = spawnSync("npm", ["run", "--silent", "morning:catchup"], { stdio: ["inherit", "pipe", "pipe"], encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 60 * 60_000 });
+  process.stdout.write(quoted(r.stdout));
+  process.stderr.write(quoted(r.stderr));
   return r.status ?? 1;
 }
 
@@ -159,15 +181,12 @@ export function staleDaily(jobs, now = Date.now(), maxMs = 36 * 3_600_000) {
 // Run directly (com.seq.boss-slot-catchup, every 30 minutes).
 if (import.meta.url === `file://${process.argv[1]}`) {
   // A late wake can leave less time before 06:30 than the other catch-up work takes.
-  const morning = runMorning();
-  console.log(`morning catch-up: ${morning}`);
+  const morning = slotRun();
   // A failed or still-missing morning run stays visible to red-jobs, as it was when it was a job of its own.
   if (morning === "failed") process.exitCode = 1;
   if (morning === "still missing") process.exitCode = 6;
 
-  const started = catchUpSlots();
   const stale = staleDaily(readJobs());
-  console.log(`OUTPUT ${started.length} missed slots started`);
   // THE MAC'S DAY (21 Nov 2026): a job woken outside its window (seq-bin mac-window) left one pending
   // record; this is where it is started, once, when its window opens. Never a paused job.
   const mw = process.env.MAC_WINDOW_BIN || `${homedir()}/bin/mac-window`;
