@@ -564,4 +564,17 @@ describe("nothing owed is never said the way could-not-look is", () => {
     const out = await superviseJobs(env, []);
     expect(out.coverage).toMatch(/^Work owed and done: 0 of /);
   });
+
+  it("a hand run that made something does not restart the scheduled job's notice to her", async () => {
+    const duty = await aDuty();
+    await env.DB.prepare("UPDATE standing_duties SET output_floor = 1, output_since = 0 WHERE id = ?").bind(duty.id).run();
+    await env.DB.prepare("DELETE FROM boss_task_notices WHERE task_id = ?").bind(duty.row).run();
+    const told = async () => (await env.DB.prepare("SELECT id FROM boss_task_notices WHERE task_id = ? AND kind = 'job_failed'").bind(duty.row).all()).results.length;
+    await ran(duty.id, "");
+    await superviseJobs(env, []);
+    expect(await told()).toBe(1);
+    await ran(duty.id, "", { source: "manual", output_count: 5 });
+    await superviseJobs(env, []);
+    expect(await told()).toBe(1);
+  });
 });
