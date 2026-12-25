@@ -141,15 +141,19 @@ describe("brokerage interest extraction through the full-thread reader", () => {
 
   it("with every lane of the order out, the named stop stays, nothing is written and the batch is kept", async () => {
     const files = fixture([[candidate(offer)]]);
-    const out = async () => ({ why: "allowance exhausted", exhausted: "gemini" });
-    const down = async () => ({ why: "down" });
+    const calls: string[] = [];
+    const out = (lane: string) => async () => { calls.push(lane); return { why: "allowance exhausted", exhausted: "gemini" }; };
+    const down = (lane: string) => async () => { calls.push(lane); return { why: "down" }; };
     const ledger = { call: async () => undefined, gate: async () => ({ allow: false, line: "test" }), spend: async () => undefined };
-    const lanes = { gemini_free: out, workers_ai_cf2: out, workers_ai_main: out, openrouter_free: out, agy_gemini: down, claude_seat: down, claude_api: down };
+    const lanes = { gemini_free: out("gemini_free"), workers_ai_cf2: out("workers_ai_cf2"), workers_ai_main: out("workers_ai_main"), openrouter_free: out("openrouter_free"),
+      agy_gemini: down("agy_gemini"), claude_seat: down("claude_seat"), claude_api: down("claude_api") };
     const deps = { lanes, ledger, log: () => undefined, mac: true, agyUsage: () => ({ "Gemini Models": 50 }) };
     const result = await extractCandidates({ directory: files.directory, identity, read: (input) => readDeal(input, {}, deps) });
-    // The free lanes are never asked (rule private-data-routes), so their spent allowance is not the cause: no lane read it.
-    expect(result).toMatchObject({ status: "unavailable", checked: 0, added: 0 });
-    expect(extractVerdict(result)).toEqual({ exitCode: 9, line: expect.stringContaining("NAMED STOP [EXTRACTION_NEVER_RAN]") });
+    // Paid lanes are asked first; the free lanes then get the masked read (25 Dec 2026), so their spent allowance is a real cause.
+    expect(calls.slice(0, 2)).toEqual(["agy_gemini", "claude_seat"]);
+    expect(calls).toContain("gemini_free");
+    expect(result).toMatchObject({ status: "allowance-exhausted", checked: 0, added: 0 });
+    expect(extractVerdict(result)).toEqual({ exitCode: 9, line: expect.stringContaining("NAMED STOP [FREE_ALLOWANCE_EXHAUSTED]") });
     expect(fs.existsSync(path.join(files.directory, "ledger.json"))).toBe(false);
     expect(fs.readdirSync(files.folder)).toEqual(["0.json"]);
   });

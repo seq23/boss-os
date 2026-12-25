@@ -821,7 +821,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   /*
    * THE FIRST READ COMES FIRST (her rulings 9 Dec 2026: "Claude reads every partner email first, nothing acted on before
    * that" for Boss OS mail too, and "simone at boss"). Simone reads her email on the model plan's `first_read` chain
-   * (Claude first, never a free model; a plain Claude read if Simone's has any problem) before anything is done with it:
+   * (Claude first, never a free model for this persona read; a plain read if Simone's has any problem) before anything is done with it:
    * no stop, cover, list, brain, card, reply or job acts above this line, and every door below uses this one read. Only
    * the secret door runs earlier, so a pasted key never reaches any model. No lane could read it: nothing below acts on
    * keywords; the email goes to Simone's own Claude seat on the Mac (the chain's first lane) with one plain note to her.
@@ -1061,7 +1061,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
    * nudge, the comment digest and the duty draft). A fresh email is read here too when its words carry a command. Their
    * keywords act only
    * when the read gave no decision, logged "first read absent: keyword fallback". The same read is the work's brief below
-   * (one read per email), taken at the top of the door on the first_read chain: Claude, never a free model (firstRead.ts).
+   * (one read per email), taken at the top of the door on the first_read chain: paid first, then free with names masked (firstRead.ts).
    */
   // Commands and dismissals are read from HER words only (#539 re-check): never from a forward she passes on, on the
   // model's read and on the keyword fallback alike.

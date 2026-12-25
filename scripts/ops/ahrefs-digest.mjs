@@ -22,6 +22,7 @@ import { writeFileSync, renameSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
+import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { listLpTargets, lpReplyThread } from "./lp-positive.mjs";
 import { messageLink } from "./lib/held-for-person.mjs";
@@ -119,9 +120,9 @@ export async function buildAhrefsDigest({
       messages += 1;
       const subject = String(message.headers?.subject ?? "").replace(/[\r\n]+/g, " ").slice(0, 160);
       const date = dayOf(message.internalDate);
-      // A whole message body from her personal Gmail: never a free lane (rule private-data-routes, 16 Dec 2026).
+      // A whole message body from her personal Gmail: paid lanes first, then free lanes with names masked (rule private-data-routes, 25 Dec 2026).
       const result = await read({
-        worker: "danielle", private: true, instruction: INSTRUCTION, maxOutputTokens: 2048, json: SCHEMA,
+        worker: "danielle", private: MASKED,instruction: INSTRUCTION, maxOutputTokens: 2048, json: SCHEMA,
         source: JSON.stringify({ from: message.headers?.from ?? "", subject, date, body: message.body }),
         accept: (text) => parseAhrefsEmail(text) !== null,
       }, env);

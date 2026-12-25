@@ -40,10 +40,12 @@ const SYSTEM = [
   'time, 23:59 that day); null when she gave no end. "also" is true when the email asks for anything besides the cover.',
 ].join(" ");
 
-// Her email is read on the model plan's first_read chain (Claude first, never a free model; her ruling 9 Dec 2026).
+// Her email is read on the model plan's first_read chain: paid first, then the free lanes with names masked (her own
+// mail, rule private-data-routes, her ruling 25 Dec 2026).
 const routerReader: Reader = async (env, input) => {
   const { readLadder } = await import("../intake/firstRead");
   const walk = await readLadder<NonNullable<SickDayReading>>(env, {
+    herMail: true,
     prompt: `${SYSTEM.replace("{MAILBOXES}", input.mailboxes.join(", "))}\n\nNow: ${input.nowText}\n\nHer email:\n${input.words}`,
     json: { name: "inbox_cover", schema: { type: "object", properties: { cover: { type: "boolean" }, mailbox: { type: ["string", "null"] }, until: { type: ["string", "null"] }, also: { type: "boolean" } }, required: ["cover", "mailbox", "until", "also"] } }, caller: "sick_day",
     read: (t) => {

@@ -17,10 +17,11 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Today:** not read (run with --live)
 - **Secret names (never values):** `BOSS_JOBS_CLOUDFLARE_API_TOKEN`, `BOSS_RUNNER_CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ANALYTICS_READ_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_EDGE_CACHE_TOKEN`, `CLOUDFLARE_WORKERS_AI_TOKEN`, `CLOUDFLARE_ZONE_ID`, `SEARCH_LOOP_CF_ACCOUNT_ID`, `SEARCH_LOOP_CF_ANALYTICS_TOKEN`, `SEARCH_LOOP_CF_USAGE_TOKEN`, `SEARCH_LOOP_CF_WORKERS_AI_TOKEN`
 - **Search Loop sites that pass this account's key:** 13 of 17; the plan order (kind 4) never reaches this account, so those keys are unused today and these sites would join it only if the order lists `workers_ai_main`
-- **Shared by 4 processes:**
+- **Shared by 5 processes:**
   - Alex (WKYS website advisor, /api/concierge): direct call
   - Ask Pearl and receipts (Porch & Party admin): kind private_free, step 2 of 2
-  - Boss OS Worker: first read, duties, outreach reads, router: kind 3, step 3 of 7
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 8 of 9; kind 3, step 3 of 7
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind first_read, step 8 of 9
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): West Peek OS READING, step 3 of 7; West Peek OS LP, step 6 of 7; West Peek OS chiefs, step 6 of 6
 
 ### second Cloudflare account (CF2)
@@ -36,8 +37,8 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Shared by 5 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 3 of 6
   - Ask Pearl and receipts (Porch & Party admin): kind private_free, step 1 of 2
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 5 of 8; kind 1, step 5 of 8; kind 2, step 5 of 8; kind 3, step 2 of 7; kind 4, step 3 of 6
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 5 of 8; kind agents, step 6 of 8; kind first_read, step 5 of 8; kind 5, step 4 of 7
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 5 of 9; kind 1, step 5 of 8; kind 2, step 5 of 8; kind 3, step 2 of 7; kind 4, step 3 of 6
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 5 of 8; kind agents, step 6 of 8; kind first_read, step 5 of 9; kind 5, step 4 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 5 of 7; West Peek OS READING, step 2 of 7
 
 ### Google AI Studio free keys
@@ -53,9 +54,9 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Search Loop sites that pass this account's key:** 9 of 17
 - **Shared by 5 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 1 of 6
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 7 of 8; kind 1, step 7 of 8; kind 2, step 7 of 8; kind 3, step 1 of 7; kind 4, step 1 of 6
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 7 of 9; kind 1, step 7 of 8; kind 2, step 7 of 8; kind 3, step 1 of 7; kind 4, step 1 of 6
   - Boss OS scripts that call Gemini or OpenRouter directly: direct call
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 7 of 8; kind agents, step 5 of 8; kind first_read, step 7 of 8; kind 5, step 6 of 7
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 7 of 8; kind agents, step 5 of 8; kind first_read, step 7 of 9; kind 5, step 6 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 4 of 7; West Peek OS READING, step 1 of 7; West Peek OS BULK_WRITING, step 1 of 5; West Peek OS LP, step 5 of 7
 
 ### OpenRouter free models
@@ -70,9 +71,9 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Search Loop sites that pass this account's key:** 17 of 17
 - **Shared by 5 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 2 of 6
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 6 of 8; kind 1, step 6 of 8; kind 2, step 6 of 8; kind 3, step 4 of 7; kind 4, step 2 of 6
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 6 of 9; kind 1, step 6 of 8; kind 2, step 6 of 8; kind 3, step 4 of 7; kind 4, step 2 of 6
   - Boss OS scripts that call Gemini or OpenRouter directly: direct call
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 6 of 8; kind agents, step 7 of 8; kind first_read, step 6 of 8; kind 5, step 5 of 7
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 6 of 8; kind agents, step 7 of 8; kind first_read, step 6 of 9; kind 5, step 5 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 6 of 7; West Peek OS READING, step 4 of 7; West Peek OS BULK_WRITING, step 2 of 5; West Peek OS LP, step 7 of 7
 
 ### Claude plan seat (her login, and the West Peek seat for West Peek OS)
@@ -86,8 +87,8 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Secret names (never values):** `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `WP_CLAUDE_CODE_OAUTH_TOKEN`
 - **Shared by 4 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 5 of 6
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 1 of 8; kind 1, step 1 of 8; kind 2, step 1 of 8; kind 3, step 6 of 7; kind 4, step 5 of 6
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 1 of 8; kind agents, step 1 of 8; kind first_read, step 1 of 8; kind 5, step 1 of 7
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 1 of 9; kind 1, step 1 of 8; kind 2, step 1 of 8; kind 3, step 6 of 7; kind 4, step 5 of 6
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 1 of 8; kind agents, step 1 of 8; kind first_read, step 1 of 9; kind 5, step 1 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 1 of 7; West Peek OS HIGH_STAKES, step 1 of 5; West Peek OS HARD_INTERNAL, step 1 of 5; West Peek OS READING, step 6 of 7; West Peek OS BULK_WRITING, step 4 of 5; West Peek OS FIRST_READ, step 1 of 5; West Peek OS LP, step 1 of 7; West Peek OS chiefs, step 1 of 6
 
 ### Claude API (capped, last lane)
@@ -103,8 +104,8 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Key `westpeek`** (the West Peek Anthropic login): warns at $75, stops at $100, credit month starts on the 9th
 - **Shared by 4 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 6 of 6
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 8 of 8; kind 1, step 8 of 8; kind 2, step 8 of 8; kind 3, step 7 of 7; kind 4, step 6 of 6
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 8 of 8; kind agents, step 8 of 8; kind first_read, step 8 of 8; kind 5, step 7 of 7
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 9 of 9; kind 1, step 8 of 8; kind 2, step 8 of 8; kind 3, step 7 of 7; kind 4, step 6 of 6
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 8 of 8; kind agents, step 8 of 8; kind first_read, step 9 of 9; kind 5, step 7 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 7 of 7; West Peek OS HIGH_STAKES, step 2 of 5; West Peek OS HARD_INTERNAL, step 2 of 5; West Peek OS READING, step 7 of 7; West Peek OS BULK_WRITING, step 5 of 5; West Peek OS FIRST_READ, step 2 of 5; West Peek OS LP, step 2 of 7; West Peek OS chiefs, step 2 of 6
 
 ### Codex (her ChatGPT seat)
@@ -116,8 +117,8 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Who pays:** Her ChatGPT plan.
 - **Today:** not read: this provider has no read-only usage key here
 - **Shared by 3 processes:**
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 4 of 8; kind 1, step 4 of 8; kind 2, step 2 of 8
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 2 of 8; kind agents, step 4 of 8; kind first_read, step 4 of 8
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 4 of 9; kind 1, step 4 of 8; kind 2, step 2 of 8
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 2 of 8; kind agents, step 4 of 8; kind first_read, step 4 of 9
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 2 of 7; West Peek OS HIGH_STAKES, step 5 of 5; West Peek OS HARD_INTERNAL, step 3 of 5; West Peek OS FIRST_READ, step 5 of 5; West Peek OS LP, step 3 of 7; West Peek OS chiefs, step 3 of 6
 
 ### Antigravity allowance (agy)
@@ -130,8 +131,8 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Today:** not read: this provider has no read-only usage key here
 - **Shared by 4 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 4 of 6
-  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 2 of 8; kind first_read, step 3 of 8; kind 1, step 2 of 8; kind 1, step 3 of 8; kind 2, step 3 of 8; kind 2, step 4 of 8; kind 3, step 5 of 7; kind 4, step 4 of 6
-  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 3 of 8; kind 2, step 4 of 8; kind agents, step 2 of 8; kind agents, step 3 of 8; kind first_read, step 2 of 8; kind first_read, step 3 of 8; kind 5, step 2 of 7; kind 5, step 3 of 7
+  - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 2 of 9; kind first_read, step 3 of 9; kind 1, step 2 of 8; kind 1, step 3 of 8; kind 2, step 3 of 8; kind 2, step 4 of 8; kind 3, step 5 of 7; kind 4, step 4 of 6
+  - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 3 of 8; kind 2, step 4 of 8; kind agents, step 2 of 8; kind agents, step 3 of 8; kind first_read, step 2 of 9; kind first_read, step 3 of 9; kind 5, step 2 of 7; kind 5, step 3 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 3 of 7; West Peek OS HIGH_STAKES, step 3 of 5; West Peek OS HIGH_STAKES, step 4 of 5; West Peek OS HARD_INTERNAL, step 4 of 5; West Peek OS HARD_INTERNAL, step 5 of 5; West Peek OS READING, step 5 of 7; West Peek OS BULK_WRITING, step 3 of 5; West Peek OS FIRST_READ, step 3 of 5; West Peek OS FIRST_READ, step 4 of 5; West Peek OS LP, step 4 of 7; West Peek OS chiefs, step 4 of 6; West Peek OS chiefs, step 5 of 6
 
 
@@ -173,12 +174,12 @@ Turns a typed admin question into a look-up and reads receipts. Workers AI only,
 Everything Boss OS itself asks a model while it runs in the cloud: reading each email first, writing duty emails, classifying replies, the router. Kind comes from the job (see the kinds table).
 
 - **Repo:** `boss-os`
-- **kind first_read:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `codex_seat` [Codex] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `claude_api` [Claude API]
+- **kind first_read:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `codex_seat` [Codex] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `workers_ai_main` [Owner Account] → 9. `claude_api` [Claude API]
 - **kind 1:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `codex_seat` [Codex] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `claude_api` [Claude API]
 - **kind 2:** 1. `claude_seat` [Claude plan seat] → 2. `codex_seat` [Codex] → 3. `agy_gemini` [Antigravity allowance] → 4. `agy_claude` [Antigravity allowance] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `claude_api` [Claude API]
 - **kind 3:** 1. `gemini_free` [Google AI Studio free keys] → 2. `workers_ai_cf2` [second Cloudflare account] → 3. `workers_ai_main` [Owner Account] → 4. `openrouter_free` [OpenRouter free models] → 5. `agy_gemini` [Antigravity allowance] → 6. `claude_seat` [Claude plan seat] → 7. `claude_api` [Claude API]
 - **kind 4:** 1. `gemini_free` [Google AI Studio free keys] → 2. `openrouter_free` [OpenRouter free models] → 3. `workers_ai_cf2` [second Cloudflare account] → 4. `agy_gemini` [Antigravity allowance] → 5. `claude_seat` [Claude plan seat] → 6. `claude_api` [Claude API]
-- **Accounts it can draw on:** Claude plan seat, Antigravity allowance, Codex, second Cloudflare account, OpenRouter free models, Google AI Studio free keys, Claude API, Owner Account
+- **Accounts it can draw on:** Claude plan seat, Antigravity allowance, Codex, second Cloudflare account, OpenRouter free models, Google AI Studio free keys, Owner Account, Claude API
 - **Limit:** Each lane's own limit; the Claude API lane is capped by claudeApiPool.
 - **At the limit:** Moves down the kind's order; the Claude API is last; no capable lane = stop and wait.
 
@@ -199,9 +200,9 @@ Scripts on her Mac that start a Claude, Codex or Antigravity session, or read th
 - **Repo:** `boss-os`
 - **kind 2:** 1. `claude_seat` [Claude plan seat] → 2. `codex_seat` [Codex] → 3. `agy_gemini` [Antigravity allowance] → 4. `agy_claude` [Antigravity allowance] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `claude_api` [Claude API]
 - **kind agents:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `codex_seat` [Codex] → 5. `gemini_free` [Google AI Studio free keys] → 6. `workers_ai_cf2` [second Cloudflare account] → 7. `openrouter_free` [OpenRouter free models] → 8. `claude_api` [Claude API]
-- **kind first_read:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `codex_seat` [Codex] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `claude_api` [Claude API]
+- **kind first_read:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `codex_seat` [Codex] → 5. `workers_ai_cf2` [second Cloudflare account] → 6. `openrouter_free` [OpenRouter free models] → 7. `gemini_free` [Google AI Studio free keys] → 8. `workers_ai_main` [Owner Account] → 9. `claude_api` [Claude API]
 - **kind 5:** 1. `claude_seat` [Claude plan seat] → 2. `agy_claude` [Antigravity allowance] → 3. `agy_gemini` [Antigravity allowance] → 4. `workers_ai_cf2` [second Cloudflare account] → 5. `openrouter_free` [OpenRouter free models] → 6. `gemini_free` [Google AI Studio free keys] → 7. `claude_api` [Claude API]
-- **Accounts it can draw on:** Claude plan seat, Codex, Antigravity allowance, second Cloudflare account, OpenRouter free models, Google AI Studio free keys, Claude API
+- **Accounts it can draw on:** Claude plan seat, Codex, Antigravity allowance, second Cloudflare account, OpenRouter free models, Google AI Studio free keys, Claude API, Owner Account
 - **Limit:** The seats' own plan limits.
 - **At the limit:** Skipped by name; the next lane runs; claude_api last and capped.
 
@@ -248,7 +249,7 @@ Each of these sites calls Workers AI directly on its own account through an [ai]
 | 4. Public writing in bulk | Search-loop question pages, pins, social posts, How We Know scripts, Rooms and TLC drafts | 1. gemini_free [Google AI Studio free keys]<br>2. openrouter_free [OpenRouter free models]<br>3. workers_ai_cf2 [second Cloudflare account]<br>4. agy_gemini (carbon) [Antigravity allowance]<br>5. claude_seat (sonnet) [Claude plan seat]<br>6. claude_api (sonnet) [Claude API] |
 | 5. Your conversations | Claude Code sessions, talk | 1. claude_seat (opus) [Claude plan seat]<br>2. agy_claude (claude_opus) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. workers_ai_cf2 [second Cloudflare account]<br>5. openrouter_free [OpenRouter free models]<br>6. gemini_free [Google AI Studio free keys]<br>7. claude_api (sonnet) [Claude API] |
 | Ask Pearl (Porch & Party) | Turning a typed admin question into a look-up; the question may name a customer | 1. workers_ai_cf2 (@cf/google/gemma-4-26b-a4b-it) [second Cloudflare account]<br>2. workers_ai_main (@cf/google/gemma-4-26b-a4b-it) [Owner Account] |
-| First read (9 Dec) | Understanding and routing every email and ask: who it is for, which business or site, what to do | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. workers_ai_cf2 [second Cloudflare account]<br>6. openrouter_free [OpenRouter free models]<br>7. gemini_free [Google AI Studio free keys]<br>8. claude_api (sonnet) [Claude API] |
+| First read (9 Dec) | Understanding and routing every email and ask: who it is for, which business or site, what to do | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. workers_ai_cf2 [second Cloudflare account]<br>6. openrouter_free [OpenRouter free models]<br>7. gemini_free [Google AI Studio free keys]<br>8. workers_ai_main [Owner Account]<br>9. claude_api (sonnet) [Claude API] |
 | Agents' own sessions (9 Dec; free lanes 14 Dec) | Simone and Noelle working with your tools, accounts and brains | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. gemini_free [Google AI Studio free keys]<br>6. workers_ai_cf2 [second Cloudflare account]<br>7. openrouter_free [OpenRouter free models]<br>8. claude_api (sonnet) [Claude API] |
 | Real LP data (West Peek OS) | LP names, commitments, fund terms | 1. claude_seat (opus) [Claude plan seat]<br>2. codex_seat [Codex]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. gemini_free (masked text only) [Google AI Studio free keys]<br>5. workers_ai_cf2 (masked text only) [second Cloudflare account]<br>6. openrouter_free (masked text only) [OpenRouter free models]<br>7. claude_api (opus) [Claude API] |
 

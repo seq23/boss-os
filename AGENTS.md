@@ -61,9 +61,11 @@ Before using a library, framework, API or cloud service, read its current offici
   gets an email only when she must act, and it stays under Gmail's clip size (Emails to her 6, 8).
 - Agents never spend money: every spend step is refused in code (`NEVER_SPEND_RULE`); an agent
   prepares everything up to the checkout and hands it to her as a decision.
-- Full mail text, calendar details and chat text never reach a free lane (`private: true`, rule private-data-routes);
-  sender, subject and a short preview may, for sorting (inbox clean-out snippet, Invitations 5). LP search and
-  brokerage mail stay on paid models only (her words 17 Dec 2026).
+- Mail (LP search, brokerage and partner mail and LP data included) goes to paid lanes first; only once those are out
+  may it go to a free lane, with names masked first by `src/shared/boss/mail/maskNames.mjs` (`private: "mask-names"`,
+  rule private-data-routes, her words 25 Dec 2026). The masker can miss an all-lowercase or ordinary-word name.
+  Calendar details, chat, children's text and WKYS customer text never reach a free lane (`private: true`); sender,
+  subject and a short preview may, for sorting (inbox clean-out snippet, Invitations 5).
 - Outreach never sends through, or needs a permission in, westpeek.ventures (Outreach 2);
   heygetonmylevel.com is never an outreach target, and no domain sends live without SPF, DKIM and
   DMARC (Outreach 1, 4).

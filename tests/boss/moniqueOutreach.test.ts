@@ -117,12 +117,15 @@ function fakeGmail(opts: { sendAs?: string[]; inbound?: Inbound[]; dns?: Record<
 
 /**
  * The capped Claude API, answering each reply read with the meaning given for its target (null: Anthropic overloaded).
- * Every model call is recorded in `hosts`; an outreach reply is read on Anthropic only (her answer 16 Dec 2026).
+ * Every model call is recorded in `hosts`; an outreach reply is read on Anthropic first (her answer 16 Dec 2026). Only a
+ * test that takes the paid lane out passes `free` (the free Gemini request, rule private-data-routes); in every other
+ * test a free-lane request fails here.
  */
-function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null, hosts: string[] = []) {
+function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null, hosts: string[] = [], free?: (body: string) => Response) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     hosts.push(new URL(String(url)).host);
-    expect(String(url), "an outreach reply is read on the capped Claude API, never a free lane").toBe("https://api.anthropic.com/v1/messages");
+    if (free && new URL(String(url)).host === "generativelanguage.googleapis.com") return free(String(init?.body));
+    expect(String(url), "an outreach reply is read on the capped Claude API, never a free lane while it answers").toBe("https://api.anthropic.com/v1/messages");
     if (!replies) return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: 529 });
     const request = JSON.parse(String(init?.body));
     const source = JSON.parse(request.messages[0].content);
@@ -180,7 +183,7 @@ async function readyWithAddress(key: string) {
 }
 
 async function tickEnv() {
-  // Gemini is keyed too, so a reply read that reached a free lane would be caught (it never may: classify.ts).
+  // Gemini is keyed too: a free lane is reached only once the paid API is out, and only with names masked (classify.ts).
   return { ...env, GEMINI_API_KEY: "fixture", ANTHROPIC_API_KEY: "sk-test-not-real", GSC_SERVICE_ACCOUNT_JSON: await fakeServiceAccount() } as any;
 }
 
@@ -812,20 +815,47 @@ describe("the tick", () => {
     expect(ledger.cents, "the read is counted against the cap").toBeGreaterThan(0);
   });
 
-  it("with no API key the reply stays unread and held, and no request leaves", async () => {
+  // The paid lane is out, so the masked free read is tried (rule private-data-routes). `freeSent` is what left.
+  const freeDown = (freeSent: string[]) => (body: string) => { freeSent.push(body); return new Response("down", { status: 503 }); };
+  const workersAiDown = (freeSent: string[]) => ({ run: async (_model: string, input: unknown) => { freeSent.push(JSON.stringify(input)); throw new Error("down"); } });
+
+  it("with no API key and the free lanes down the reply stays unread and held, and only masked text left", async () => {
     await readyWithAddress("time2read");
     await addProspect("time2read", "nokey@school.example", { state: "in_sequence", step: 1, thread_id: "th-nokey", next_due_at: TUESDAY_10AM });
     const hosts: string[] = [];
-    modelReplies({ "nokey-reply": { classification: "unsubscribe", replyNeed: "nothing_asked" } }, hosts);
-    const mail = fakeGmail({ inbound: [{ id: "nokey-reply", threadId: "th-nokey", from: "nokey@school.example", subject: "Re: x", body: "Please take us off this list." }] });
-    const r = await runOutreachTick({ ...(await tickEnv()), ANTHROPIC_API_KEY: undefined }, TUESDAY_10AM, mail.fetchImpl);
-    expect(hosts).toEqual([]);
+    const freeSent: string[] = [];
+    modelReplies({ "nokey-reply": { classification: "unsubscribe", replyNeed: "nothing_asked" } }, hosts, freeDown(freeSent));
+    const mail = fakeGmail({ inbound: [{ id: "nokey-reply", threadId: "th-nokey", from: "nokey@school.example", subject: "Re: x", body: "Please take us off this list. Write to nokey@school.example." }] });
+    const r = await runOutreachTick({ ...(await tickEnv()), ANTHROPIC_API_KEY: undefined, AI: workersAiDown(freeSent) } as any, TUESDAY_10AM, mail.fetchImpl);
+    expect(hosts, "no paid request without a key").not.toContain("api.anthropic.com");
+    expect(freeSent.join(" "), "the free lane was asked").toContain("take us off this list");
+    expect(freeSent.join(" "), "no person's address reaches a free lane").not.toMatch(/nokey@/);
     expect(r.held).toEqual({ replies: 1, addresses: 1, why: "unavailable" });
     expect(await row(`SELECT 1 FROM outreach_replies WHERE gmail_message_id = 'nokey-reply'`)).toBeNull();
     expect(mail.sends.filter(({ to }) => to === "nokey@school.example")).toHaveLength(0);
   });
 
-  it("at the Claude API's cap every reply stays unread and held with no request, and the unsubscribe is honoured on the next tick that reads it", async () => {
+  it("with no API key a free lane reads the masked reply and the unsubscribe is honoured", async () => {
+    await readyWithAddress("time2read");
+    await addProspect("time2read", "freeread@school.example", { state: "in_sequence", step: 1, thread_id: "th-freeread", next_due_at: TUESDAY_10AM });
+    const freeSent: string[] = [];
+    // The free lane quotes back the sentence it was given, stand-in and all: the engine must restore it to file it.
+    modelReplies(null, [], (body) => {
+      freeSent.push(body);
+      const said = /Take us off this list, write to (.+?) to confirm\./.exec(body)?.[0] ?? "";
+      const meaning = { classification: "unsubscribe", replyNeed: "nothing_asked", excerpt: said, asksPrice: false, groupSize: null };
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(meaning) }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } });
+    });
+    const mail = fakeGmail({ inbound: [{ id: "freeread-reply", threadId: "th-freeread", from: "freeread@school.example", subject: "Re: x", body: "Take us off this list, write to freeread@school.example to confirm." }] });
+    const r = await runOutreachTick({ ...(await tickEnv()), ANTHROPIC_API_KEY: undefined }, TUESDAY_10AM, mail.fetchImpl);
+    expect(freeSent.length).toBeGreaterThan(0);
+    expect(freeSent.join(" "), "no person's address reaches a free lane").not.toMatch(/freeread@/);
+    expect(r.held).toBeUndefined();
+    expect(await isSuppressed(env.DB, "freeread@school.example")).toBe(true);
+    expect(mail.sends.filter(({ to }) => to === "freeread@school.example")).toHaveLength(0);
+  });
+
+  it("at the Claude API's cap, free lanes down, every reply stays unread and held, and the unsubscribe is honoured on the next tick that reads it", async () => {
     await env.DB.exec("DELETE FROM claude_api_ledger");
     await setSetting(env.DB, "claude_api_cap_enforced", "true");
     try {
@@ -838,16 +868,20 @@ describe("the tick", () => {
       await addProspect("time2read", "capped@school.example", { state: "in_sequence", step: 1, thread_id: "th-capped", next_due_at: TUESDAY_10AM });
       await addProspect("time2read", "second@school2.example", { state: "in_sequence", step: 1, thread_id: "th-second", next_due_at: TUESDAY_10AM });
       const hosts: string[] = [];
+      const freeSent: string[] = [];
       modelReplies({
         "capped-reply": { classification: "unsubscribe", replyNeed: "nothing_asked" },
         "second-reply": { classification: "not_now", replyNeed: "nothing_asked" },
-      }, hosts);
+      }, hosts, freeDown(freeSent));
       const mail = fakeGmail({ inbound: [
         { id: "capped-reply", threadId: "th-capped", from: "capped@school.example", subject: "Re: x", body: "Please take us off this list." },
         { id: "second-reply", threadId: "th-second", from: "second@school2.example", subject: "Re: x", body: "Not this term." },
       ] });
-      const capped = await runOutreachTick(await tickEnv(), TUESDAY_10AM, mail.fetchImpl);
-      expect(hosts, "no request leaves at the cap, and the second reply waits without a call").toEqual([]);
+      const capped = await runOutreachTick({ ...(await tickEnv()), AI: workersAiDown(freeSent) } as any, TUESDAY_10AM, mail.fetchImpl);
+      expect(hosts, "no paid request leaves at the cap").not.toContain("api.anthropic.com");
+      expect(freeSent.length, "the free lane was asked").toBeGreaterThan(0);
+      expect(new Set(freeSent.map((b) => /capped-reply|second-reply/.exec(b)?.[0])).size, "one reply is tried, the other waits without a call").toBe(1);
+      expect(freeSent.join(" "), "no person's address reaches a free lane").not.toMatch(/capped@|second@/);
       expect(capped.held).toEqual({ replies: 2, addresses: 2, why: "allowance-exhausted" });
       expect(await row(`SELECT 1 FROM outreach_replies WHERE gmail_message_id IN ('capped-reply', 'second-reply')`)).toBeNull();
       expect(mail.sends.filter(({ to }) => to === "capped@school.example" || to === "second@school2.example")).toHaveLength(0);
@@ -859,7 +893,8 @@ describe("the tick", () => {
       await setSetting(env.DB, "claude_api_cap_enforced", "false");
       const next = await runOutreachTick(await tickEnv(), TUESDAY_10AM + 3_600_000, mail.fetchImpl);
       expect(next.held).toBeUndefined();
-      expect(hosts).toEqual(["api.anthropic.com", "api.anthropic.com"]);
+      expect(hosts.slice(-2), "the cap lifted: both are read on the paid API").toEqual(["api.anthropic.com", "api.anthropic.com"]);
+      expect(hosts.filter((h) => h === "api.anthropic.com")).toHaveLength(2);
       expect(await isSuppressed(env.DB, "capped@school.example")).toBe(true);
       expect(mail.sends.filter(({ to }) => to === "capped@school.example")).toHaveLength(0);
       expect((await row<any>(`SELECT COUNT(*) AS n FROM claude_api_ledger WHERE caller = 'outreach_reply'`)).n).toBe(2);

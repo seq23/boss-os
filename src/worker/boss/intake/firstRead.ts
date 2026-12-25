@@ -12,10 +12,10 @@
  *     that is not in her own words is dropped (`parseBrief`), so the brief can only quote her.
  *   · CLAUDE FIRST (her ruling 9 Dec 2026, "stupid models shouldnt get the first read"). The ladder is chains.json kind
  *     `first_read` (`readLadder` below); on her mail Simone reads it first and a plain Claude read is her fallback.
- *   · NEVER A FREE MODEL (rule private-data-routes, her ruling 16 Dec 2026: "No, keep them off"). Her mail's full text
- *     and her chat never go to a free lane: the Worker skips them by name and, with her Mac down, the capped API is the
- *     last resort. Only a preview read (`preview`: the invitations sorter's subject and first 800 characters,
- *     Invitations 5; "Yes, previews are fine") may use them.
+ *   · PAID FIRST, THEN FREE WITH NAMES MASKED (rule private-data-routes, her ruling 25 Dec 2026: "just mask names").
+ *     Her mail's full text reaches a free lane only after the capped API, and only through `maskNames`. A persona read
+ *     (it carries brain text), a task door and her chat still get no free lane. A preview read (`preview`: the
+ *     invitations sorter's subject and first 800 characters, Invitations 5) may use them as before.
  *   · INSIDE THE WORKER, NO WAIT. One bounded pass in the same run that answers her
  *     (`FIRST_READ_BUDGET_MS` in all), so the Got it can list the brief's asks and questions.
  */
@@ -380,36 +380,42 @@ export async function logReplyDecision(env: Env, input: { mailId: string; what: 
  * THE FIRST READ IS CLAUDE FIRST (her ruling 9 Dec 2026: "stupid models shouldnt get the first read when we are sending
  * things....sorting is fine for a cheaper model but not the first read"). The ladder is chains.json kind `first_read`,
  * walked in its order. A lane this Worker cannot call (Claude Code, and the Mac's Antigravity and Codex sign-ins) is
- * skipped by name in one line. The capped Claude API is the chain's last step and the last resort (her ruling 11 Dec
- * 2026): a lane skipped here was not tried, so it is not out, and the Worker calls the API only when her Mac is DOWN
- * (`macDown`: not seen, so its plan lanes cannot answer). With the Mac up the read ends on NAMED STOP [MAC_LANES_FIRST]
- * and the job goes to the Mac, which walks the whole order. The chain's free lanes (Cloudflare, OpenRouter, Gemini free)
- * are skipped by name: what this walks is her own words, her mail's full text or her chat, and that never reaches a free
- * lane (rule private-data-routes, her ruling 16 Dec 2026). Only a `preview` read (a subject and the first 800 characters,
- * to sort it: Invitations 5) keeps them, before the capped API when her Mac is down. Pure but for the credential read.
+ * skipped by name in one line. The capped Claude API is the chain's last paid step (her ruling 11 Dec 2026): a lane
+ * skipped here was not tried, so it is not out, and the Worker calls the API only when her Mac is DOWN (`macDown`: not
+ * seen, so its plan lanes cannot answer). With the Mac up the read ends on NAMED STOP [MAC_LANES_FIRST] and the job goes
+ * to the Mac, which walks the whole order. The chain's free lanes (Cloudflare, OpenRouter, Gemini free) are skipped by
+ * name unless the caller says what the text is: `herMail` (her email, 25 Dec 2026) puts them AFTER the capped API, with
+ * every name masked before the text leaves and put back in the answer; `preview` (a subject and the first 800
+ * characters, to sort it: Invitations 5) keeps them in chain order, unmasked. Anything else gets none (fails closed).
+ * Pure but for the credential read.
  */
-export const FREE_LANE_OFF = "her words never go to a free lane (rule private-data-routes)";
-export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND, opts: { macDown?: boolean; preview?: boolean } = {}): { rungs: Rung[]; skipped: string[] } {
+export const FREE_LANE_OFF = "no free lane for this read (rule private-data-routes)";
+export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND, opts: { macDown?: boolean; preview?: boolean; herMail?: boolean } = {}): { rungs: Rung[]; skipped: string[] } {
   const rungs: Rung[] = [];
+  const afterPaid: Rung[] = [];
   const skipped: string[] = [];
   let unreached = false;
   for (const step of chainFor(kind)) {
     const label = step.modelId ? `${step.lane}:${step.modelId}` : step.lane;
     if (step.where === "mac") { unreached = true; skipped.push(`${label}: skipped, Mac only`); continue; }
     const free = (FREE_LANES as readonly string[]).includes(step.lane);
-    if (free && opts.preview !== true) { skipped.push(`${label}: skipped, ${FREE_LANE_OFF}`); continue; }
+    if (free && opts.preview !== true && opts.herMail !== true) { skipped.push(`${label}: skipped, ${FREE_LANE_OFF}`); continue; }
     if (step.lane !== API_LANE && !free) { unreached = true; skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
     if (unreached && opts.macDown !== true) { skipped.push(`${label}: skipped, ${MAC_LANES_FIRST_WHY}`); continue; }
     if (free) {
-      // A preview read only (Invitations 5): with her Mac down its plan lanes are out, so the free lanes sort it before
-      // the capped API; with it up the read ends on MAC_LANES_FIRST above.
+      // With her Mac down its plan lanes are out: a preview is sorted here before the capped API, her mail only after
+      // it and only masked. With the Mac up the read ends on MAC_LANES_FIRST above.
       const lane = step.lane as FreeLane;
-      rungs.push({
+      const masked = opts.preview !== true;
+      (masked ? afterPaid : rungs).push({
         id: label,
         call: async (prompt, _signal, json = BRIEF_JSON) => {
-          const r = await readFreeLane(lane, { worker: "simone", instruction: "Do what the text below asks, in the shape it asks for.", source: prompt, maxOutputTokens: 1500, json, kind }, env as unknown as WorkerReadingCredentials);
+          const ask = { instruction: "Do what the text below asks, in the shape it asks for.", source: prompt };
+          // A mask that throws fails this lane: nothing unmasked leaves.
+          const sent = masked ? (await import("../../../shared/boss/mail/maskNames.mjs")).maskNames(ask) : { ...ask, restore: (t: string) => t };
+          const r = await readFreeLane(lane, { worker: "simone", instruction: sent.instruction, source: sent.source, maxOutputTokens: 1500, json, kind }, env as unknown as WorkerReadingCredentials);
           if (r.status !== "ok") throw new Error(`${lane}: ${r.status}${"why" in r && r.why ? ` (${r.why})` : ""}`);
-          return r.text;
+          return sent.restore(r.text);
         },
       });
       continue;
@@ -422,7 +428,7 @@ export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KI
       call: async (prompt, signal, json = BRIEF_JSON) => api.call({ model, prompt, json, maxOutputTokens: 1500, signal }),
     });
   }
-  return { rungs, skipped };
+  return { rungs: [...rungs, ...afterPaid], skipped };
 }
 
 const withDeadline = async <T>(ms: number, run: (signal: AbortSignal) => Promise<T>, stop?: AbortSignal): Promise<T> => {
@@ -464,6 +470,8 @@ export async function readLadder<T>(
     prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; dry?: boolean; onlyRung?: string | null; caller?: string; /** The chains.json kind; `first_read` by default. */ kind?: string;
     /** A sender, subject and short preview read to sort mail (Invitations 5): the free lanes may read it. Never her full text. */
     preview?: boolean;
+    /** Her email: once the paid lanes fail, a free lane may read it with names masked. */
+    herMail?: boolean;
   },
   rungs?: Rung[],
 ): Promise<Ladder<T>> {
@@ -476,7 +484,7 @@ export async function readLadder<T>(
     try {
       // Her Mac not seen = its plan lanes are out, so the API may be the last resort; a read that fails counts as seen.
       const macDown = !(await macSeen(env).catch(() => true));
-      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND, { macDown, preview: input.preview === true });
+      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND, { macDown, preview: input.preview === true, herMail: input.herMail === true });
       ladder = plan.rungs;
       out.tried.push(...plan.skipped);
     } catch (err) {
@@ -508,7 +516,8 @@ export async function readLadder<T>(
  * with her role, team and brains; any problem with her read (she is off, her brains cannot be read, an error, a timeout,
  * a bad answer) gives the same email a plain Claude first read on the same chain, without her persona, and logs
  * NAMED STOP [CHIEF_READ_FELL_BACK] with the reason (her words 9 Dec 2026: "if there is ever an issue with them then it
- * should have a fallback to just first read claude"). A free model never reads it (rule private-data-routes). Never throws.
+ * should have a fallback to just first read claude"). Only the plain read may reach a free lane, after the paid lanes and
+ * with names masked: the persona reads carry brain text, and a task door is not her mail. Never throws.
  */
 export async function firstRead(
   env: Env,
@@ -532,7 +541,7 @@ export async function firstRead(
     if (!brief.asks.length && !brief.questions.length && !brief.unclear.length && !brief.holds.length && !brief.decision && !Object.keys(brief.checks ?? {}).length && !brief.outside && !brief.route) return "listed nothing";
     return brief;
   };
-  const walk = (prompt: string) => readLadder<Brief>(env, { prompt, json: door ? TASK_BRIEF_JSON : BRIEF_JSON, dry: input.dry, onlyRung: input.onlyRung, caller: input.chief ? "simone_first_read" : "first_read", read }, rungs);
+  const walk = (prompt: string, herMail = false) => readLadder<Brief>(env, { prompt, herMail, json: door ? TASK_BRIEF_JSON : BRIEF_JSON, dry: input.dry, onlyRung: input.onlyRung, caller: input.chief ? "simone_first_read" : "first_read", read }, rungs);
   let out: FirstRead | null = null;
   let fellBack: string | null = null;
   if (input.chief && !door) {
@@ -547,7 +556,7 @@ export async function firstRead(
     }
   }
   if (!out) {
-    const w = await walk(base);
+    const w = await walk(base, !door);
     out = { brief: w.value, reader: w.reader, tried: w.tried, stop: w.value ? null : w.stop, chief: null, kind: FIRST_READ_KIND };
   }
   // SECOND PASS: the owner of the business the first pass named reads it again with that business's whole brain.

@@ -13,6 +13,7 @@ import os from "node:os";
 import { addressIn, headersFromRaw } from "./mail-bulk.mjs";
 import { followUps } from "./lp-followups.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
+import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { hardBouncedAddresses } from "../../src/shared/boss/lp/bounces.mjs";
 import { noticeText } from "./lp-bounces.mjs";
@@ -211,8 +212,8 @@ function decisionOf(text, target) {
 
 export async function readLpReply(target, thread, { mailbox = MAILBOX, knownSender = false, read = (input) => readAnyModel(input, process.env) } = {}) {
   const result = await read({
-    // The whole reply thread is full mail text: never a free lane (rule private-data-routes, her ruling 16 Dec 2026).
-    worker: "monique", private: true, instruction, source: JSON.stringify({ targetMessageId: target.id, mailbox, knownSender, thread }),
+    // The whole reply thread: paid lanes first, then free lanes with names masked (rule private-data-routes, 25 Dec 2026).
+    worker: "monique", private: MASKED, instruction, source: JSON.stringify({ targetMessageId: target.id, mailbox, knownSender, thread }),
     maxOutputTokens: 1024,
     json: {
       name: "lp_reply",

@@ -140,6 +140,7 @@
         { "lane": "workers_ai_cf2" },
         { "lane": "openrouter_free" },
         { "lane": "gemini_free" },
+        { "lane": "workers_ai_main" },
         { "lane": "claude_api",  "model": "sonnet" }
       ]
     },

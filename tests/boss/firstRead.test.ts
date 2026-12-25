@@ -155,7 +155,7 @@ describe("the first read is Claude first and never a free model (her rulings 9 D
     expect((await firstRead(env as never, { subject: "v", words, onlyRung: "claude-b" }, ladder)).reader).toBe("claude-a");
   });
 
-  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, never a free lane, the Claude API only when her Mac is down", () => {
+  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, a free lane only for her mail after the capped API, the Claude API only when her Mac is down", () => {
     const e = ({ ...env } as any);
     e.ANTHROPIC_API_KEY = "test"; e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test"; e.AI = { run: async () => ({ response: "" }) };
     const skippedHere = [
@@ -164,7 +164,9 @@ describe("the first read is Claude first and never a free model (her rulings 9 D
       "agy_gemini:gemini-4-neon-high: skipped, Mac only",
       "codex_seat: skipped, Mac only",
     ];
-    // Her mail's full text and her chat never reach a free lane (rule private-data-routes, her ruling 16 Dec 2026).
+    // A read that does not say it is her mail (her chat, a persona read, a task door) gets no free lane
+    // (rule private-data-routes). Her mail does, after the capped API and masked (her words 25 Dec 2026).
+    const free = ["workers_ai_cf2", "openrouter_free", "gemini_free", "workers_ai_main"];
     const freeIds = (r: { skipped: string[] }) => r.skipped.filter((line) => line.endsWith(FREE_LANE_OFF)).map((line) => line.split(":")[0]);
     // The Claude API is the last resort (her ruling 11 Dec 2026): her Mac up (or unknown) means its plan lanes are not
     // out, so the Worker never calls the API; the read stops on MAC_LANES_FIRST and the job goes to the Mac.
@@ -172,20 +174,54 @@ describe("the first read is Claude first and never a free model (her rulings 9 D
       const up = planRungs(e as never, "first_read", "first_read", opts);
       expect(up.rungs).toEqual([]);
       expect(up.skipped.slice(0, 4)).toEqual(skippedHere);
-      expect(freeIds(up)).toEqual(["workers_ai_cf2", "openrouter_free", "gemini_free"]);
+      expect(freeIds(up)).toEqual(free);
       expect(up.skipped.at(-1)).toContain("NAMED STOP [MAC_LANES_FIRST]");
     }
-    // Her Mac down: every plan lane is out, so the capped API is the only rung, and no free lane is.
+    // Her mail with her Mac up: the plan lanes were not tried, so no lane at all, free or paid.
+    expect(planRungs(e as never, "first_read", "first_read", { macDown: false, herMail: true }).rungs).toEqual([]);
+    // Her Mac down: every plan lane is out, so the capped API is the only rung for a read that is not her mail.
     const down = planRungs(e as never, "first_read", "first_read", { macDown: true });
     expect(down.rungs.map((r) => r.id)).toEqual(["claude_api:claude-sonnet-5-5"]);
     expect(down.skipped.slice(0, 4)).toEqual(skippedHere);
-    expect(freeIds(down)).toEqual(["workers_ai_cf2", "openrouter_free", "gemini_free"]);
-    expect(down.skipped).toHaveLength(skippedHere.length + 3);
+    expect(freeIds(down)).toEqual(free);
+    expect(down.skipped).toHaveLength(skippedHere.length + free.length);
+    // Her mail: the capped API first, the free lanes only after it, though the chain file lists them before it.
+    const mail = planRungs(e as never, "first_read", "first_read", { macDown: true, herMail: true });
+    expect(mail.rungs.map((r) => r.id.split(":")[0])).toEqual(["claude_api", ...free]);
+    expect(mail.skipped).toEqual(skippedHere);
     // A preview read (Invitations 5: a subject and the first 800 characters, to sort it) may still use the free lanes
     // before the capped API when her Mac is down ("Yes, previews are fine").
     const preview = planRungs(e as never, "invitations_read", "first_read", { macDown: true, preview: true });
-    expect(preview.rungs.map((r) => r.id.split(":")[0])).toEqual(["workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api"]);
+    expect(preview.rungs.map((r) => r.id.split(":")[0])).toEqual([...free, "claude_api"]);
     expect(preview.skipped).toEqual(skippedHere);
+  });
+
+  it("her mail leaves for a free lane with every name and address masked, and the answer comes back with them", async () => {
+    const sent: string[] = [];
+    // The stand-in written where the name was (the note sent with it shows an example one, which stands for nobody).
+    const standIn = () => sent.at(-1)!.match(/booth with (\[Name \d+\])/)?.[1] ?? "nobody";
+    const e = ({ ...env } as any);
+    e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test";
+    e.AI = { run: async (_model: string, body: unknown) => { sent.push(JSON.stringify(body)); return { response: "" }; } };
+    const realFetch = globalThis.fetch;
+    // OpenRouter answers; Gemini is out. Every body that leaves is kept.
+    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+      sent.push(String(init?.body ?? ""));
+      if (!String(url).includes("openrouter")) return new Response("{}", { status: 500 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: ask(`Confirm with ${standIn()}.`) } }] }), { status: 200 });
+    }) as typeof fetch;
+    let answered = "";
+    try {
+      const rungs = planRungs(e as never, "first_read", "first_read", { macDown: true, herMail: true }).rungs.filter((r) => !r.id.startsWith("claude_api"));
+      // A lane that cannot run here (no key for the second account, the main account's meter unread) rejects before sending.
+      for (const r of rungs) answered = await r.call("Email:\nConfirm the booth with Priya Raman at priya@example.com.", new AbortController().signal).catch(() => answered);
+    } finally { globalThis.fetch = realFetch; }
+    expect(sent.length).toBeGreaterThan(0);
+    for (const body of sent) {
+      expect(body).not.toMatch(/priya|raman/i);
+      expect(body).toContain("[Name ");
+    }
+    expect(answered).toMatch(/Confirm with (Priya|Raman)/);
   });
 
   it("OUTAGE: no Claude key and every lane out (her Mac up) is a named stop, and no model is called", async () => {

@@ -34,8 +34,10 @@ Five rules govern it. Each is enforced in code and pinned by tests in `tests/bos
    `p=reject`). `mailAuthRefusal` (`src/worker/boss/outreach/mailauth.ts`) reads the sender domain's
    TXT records over DNS-over-HTTPS before every live send; a gap or a failed lookup refuses it. Test
    sends to the test inbox still go, so a fixed domain can be proven first.
-5. **A reply is read on the capped Claude API, never a free lane, and never guessed** (her answer 16 Dec 2026, asked
-   "How should outreach replies be sorted in the cloud?": "ok keep this to paid models then sinc its important"). The
+5. **A reply is read on the capped Claude API first, on a free lane only with names masked, and never guessed** (her
+   answer 16 Dec 2026, asked "How should outreach replies be sorted in the cloud?": "ok keep this to paid models then
+   sinc its important"; her words 25 Dec 2026: "mask names and move on"). A free lane reads a reply only when the API
+   is unavailable or its allowance is used up, never after an unsure paid answer. The
    hourly tick reads each reply in its whole thread at once with `readOnClaudeApi` (`outreach/classify.ts`): chains.json
    kind 3's `claude_api` model through `cappedClaudeApi` (`router/claudeApi.ts`), so every read is a `claude_api_ledger`
    row (caller `outreach_reply`) counted against the cap. It is the one named exception to the API being the last
@@ -303,15 +305,15 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
 1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
    calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
    Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
-2. **Private text never reaches a free model** (rule private-data-routes; her answers 16 Dec 2026: "No, keep them
-   off" and "Yes, previews are fine"). Her mail's full text, a mail thread, her calendar's event details and her chat
-   go only through `readAnyModel` with `private: true` (here kind 5, her sessions: her plan seats, then the capped
-   Claude API), which skips every free lane in any kind, fail closed. The same flag is on every full-mail read: Toni's
-   threads, LP replies and follow-ups, the brokerage deal reads, the Ahrefs digest, private Open Loops rows
-   (`PRIVATE_TEXT_READ`); the Worker's first read and Simone skip the free lanes by name. A sender, subject and short
-   preview may still go to a free lane to sort mail (the inbox clean-out's 240-character snippet, Invitations 5).
-   The Worker's outreach reply read (`outreach/classify.ts`) reads whole threads on the capped Claude API only, never
-   a free lane (Outreach 5). Fixtures are invented; nothing of hers is written to the repo.
+2. **Private text reaches a free model only masked, and some never** (rule private-data-routes; her answers 16 Dec
+   2026: "No, keep them off" and "Yes, previews are fine"; her words 25 Dec 2026: "mask names and move on").
+   Her calendar's event details and her chat go only through `readAnyModel` with `private: true`, which skips every
+   free lane in any kind, fail closed. A full-mail read (Toni's threads, LP replies and follow-ups, the brokerage deal
+   reads, the Ahrefs digest, private Open Loops rows via `PRIVATE_TEXT_READ`, the Worker's first read and outreach
+   reply read) uses `private: "mask-names"`: paid lanes first, then a free lane sees the text with names masked by
+   `mail/maskNames.mjs`, and a masking failure sends nothing. The masker can miss an all-lowercase or ordinary-word
+   name. A sender, subject and short preview may still go to a free lane to sort mail (the inbox clean-out's
+   240-character snippet, Invitations 5). Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
    typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
@@ -1030,7 +1032,7 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    `src/worker/boss/invitations/run.ts` `claudeInviteReader`), Spry Ventures and connected personal Gmail mail included (and West Peek
    Ventures mail only while her OK runs). It is a preview
    read, so with her Mac down a free lane may sort it before the capped Claude API (rule private-data-routes,
-   her words 16 Dec 2026: "Yes, previews are fine"); a whole message body never reaches a free lane. A model
+   her words 16 Dec 2026: "Yes, previews are fine"); this read never sends a whole message body. A model
    outage uses the prose rules.
    No message body is stored. A place she switched Off on Simone's accounts page is not read, and the
    section says so; the sick-day switch never stops this duty.
