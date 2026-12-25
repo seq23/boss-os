@@ -18,6 +18,9 @@
  * source and handled count, or a duty whose script prints an `OWED <n> <metric>` line. The jobs that could not on the
  * day this started are named in work-owed-uncovered.json.
  *
+ * A Mac job whose plist and script live in seq23/seq-bin is read there: `SEQ_BIN_DIR`, else ~/bin. CI clones it. A
+ * seq-bin that cannot be read refuses.
+ *
  * That list only shrinks, and it is compared with the one on origin/main (no count typed here: two PRs that each take a
  * job off both merge clean). The one addition allowed is a job with no duty, which has no script to print OWED from, and
  * it is written {"id": …, "why": …}. A main that cannot be read refuses.
@@ -29,6 +32,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../ops/lib/schedule.mjs";
 import { isPausedRow } from "../../src/shared/boss/businessMap.mjs";
 
@@ -55,6 +59,18 @@ const OWES = { test: (text) => {
   const said = OWED_LINE.exec(text)?.[0];
   return Boolean(said) && (!said.includes("owedLines(") || OWED_IMPORT.test(text));
 } };
+// A seq-bin script says its work in many shapes (echo, printf, print, console.log, a printer of its own): a quoted
+// OWED with a real count, on a line that is not a comment. A literal 0 or "unknown" alone shows nothing.
+const SEQ_OWES = /^(?!\s*(?:#|\/\/|\*))[^#\n]*["'`]OWED (?=[1-9$%{])/m;
+/** Where the Mac's own scripts and their launchd plists are (seq23/seq-bin). */
+const SEQ_BIN = process.env.SEQ_BIN_DIR || join(homedir(), "bin");
+
+/** The script a seq-bin plist starts: the last bin/ file in its arguments, the mac-window wrapper aside. */
+export function seqScript(plist) {
+  const args = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(plist ?? "")?.[1] ?? "";
+  return [...args.matchAll(/(?:~|\$HOME|\/Users\/[^/\s<]+)\/bin\/([A-Za-z0-9_.-]+)/g)]
+    .map((m) => m[1]).filter((name) => name !== "mac-window").pop() ?? null;
+}
 
 const LIST = "scripts/validate/work-owed-uncovered.json";
 export const UNCOVERED = JSON.parse(readFileSync(join(ROOT, LIST), "utf8"));
@@ -196,7 +212,12 @@ function owedRows(m, sql, readScript, repo = REPO) {
   const launched = (row) => {
     const labels = row.system === "mac" && !row.trigger?.duty ? [].concat(row.trigger?.launchd ?? []) : [];
     return labels.length > 0 && labels.every((label) => {
-      const path = commands[label] ? lastScript(commands[label], repo) : null;
+      // No installer here writes it: its plist and script are seq-bin's.
+      if (!commands[label]) {
+        const script = seqScript(repo.seqFile(`launchd/${label}.plist`));
+        return Boolean(script) && SEQ_OWES.test(repo.seqFile(script) ?? "");
+      }
+      const path = lastScript(commands[label], repo);
       if (!path) return false;
       return path.startsWith("scripts/ops/") ? says(path.slice("scripts/ops/".length)) : OWES.test(repo.readFile(path) ?? "");
     });
@@ -221,11 +242,12 @@ export function coverageProblems(m, sql, readScript, listed, base, repo = REPO) 
   const named = new Set(ids);
   const countIt = "give its workerJobs entry a source and handled count";
   const out = [];
+  if (!repo.seqRead) out.push(`seq-bin could not be read, so no job that lives there is checked: clone seq23/seq-bin and set SEQ_BIN_DIR to it`);
   for (const [id, row] of rows) {
     if (named.has(id) || covered(row)) continue;
     out.push(row.trigger?.duty
       ? `${id}: Simone cannot read what it owed. Print "OWED <n> <metric>" from its duty's script, or ${countIt}`
-      : `${id}: Simone cannot read what it owed. It has no duty to print OWED from: print it from the last script its launchd job starts, ${countIt}, or add {"id": "${id}", "why": "<why nothing can count it>"} to work-owed-uncovered.json`);
+      : `${id}: Simone cannot read what it owed. It has no duty to print OWED from: print it from the last script its launchd job starts (a seq-bin job is read from SEQ_BIN_DIR, else ~/bin: pull it if it is behind), ${countIt}, or add {"id": "${id}", "why": "<why nothing can count it>"} to work-owed-uncovered.json`);
   }
   for (const id of named) {
     const row = rows.get(id);
@@ -282,7 +304,10 @@ export function scriptProblems(m, floors, readScript, pending = PENDING) {
 }
 
 const readScript = (s) => { const p = join(ROOT, "scripts/ops", s); return existsSync(p) ? readFileSync(p, "utf8") : null; };
+const seqFile = (f) => { const p = join(SEQ_BIN, f ?? ""); return f && existsSync(p) ? readFileSync(p, "utf8") : null; };
 const REPO = {
+  seqFile,
+  seqRead: existsSync(join(SEQ_BIN, "launchd")),
   pkg: JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")),
   readFile: (f) => { const p = join(ROOT, f); return f && existsSync(p) ? readFileSync(p, "utf8") : null; },
   workerSources: readdirSync(join(ROOT, "src/worker"), { recursive: true }).filter((f) => f.endsWith(".ts"))
@@ -352,7 +377,20 @@ function selfTest() {
   const mac = (installer, says, files = {}, labels = ["com.seq.A"]) => forNew(added({ system: "mac", trigger: { launchd: labels } }), migrationSql,
     (name) => (name in says ? says[name] : readScript(name)), UNCOVERED, onMain, macRepo(installer, files));
   const BOTH = plist("A", "cd $REPO &amp;&amp; node scripts/ops/a.mjs; node scripts/ops/b.mjs");
+  // A Mac job whose plist and script are in seq-bin, read from a made-up one.
+  const seqPlist = (command) => `<dict><key>ProgramArguments</key>\n<array><string>/bin/zsh</string><string>-lc</string><string>${command}</string></array></dict>`;
+  const seq = (command, files, seqRead = true) => forNew(added({ system: "mac", trigger: { launchd: ["com.seq.A"] } }), migrationSql, readScript, UNCOVERED, onMain,
+    { ...macRepo("", {}), seqRead, seqFile: (f) => (f === "launchd/com.seq.A.plist" && command ? seqPlist(command) : files[f] ?? null) });
+  const ECHO = 'echo "OWED $n things"\n';
   BROKEN.push(
+    ["a seq-bin job whose script says nothing", () => seq("/Users/someone/bin/a.sh", { "a.sh": "# none\n" })],
+    ["a seq-bin job that only says it in a comment", () => seq("~/bin/a.sh", { "a.sh": `# ${ECHO}` })],
+    ["a seq-bin job that only ever says unknown or 0", () => seq("~/bin/a.sh", { "a.sh": 'echo "OWED unknown things"\necho "OWED 0 things"\n' })],
+    ["a seq-bin job whose script is not there", () => seq("~/bin/a.sh", {})],
+    ["a seq-bin job with no plist", () => seq(null, { "a.sh": ECHO })],
+    ["a seq-bin job whose only bin file is the wrapper", () => seq("~/bin/mac-window run ANY com.seq.A -- node /elsewhere/x.mjs", { "mac-window": ECHO })],
+    ["a seq-bin job whose last script says nothing", () => seq("~/bin/a.sh; ~/bin/b.sh", { "a.sh": ECHO, "b.sh": "" })],
+    ["a seq-bin that cannot be read", () => owes(manifest, migrationSql, readScript, UNCOVERED, onMain, { ...REPO, seqRead: false }).filter((p) => p.startsWith("seq-bin could not be read"))],
     ["a Mac job whose last script says nothing, though an earlier one does", () => mac(BOTH, { "a.mjs": speaks, "b.mjs": "// none" })],
     ["a Mac job no installer here writes", () => mac(plist("B", "node scripts/ops/a.mjs"), { "a.mjs": speaks })],
     ["a Mac job with a second launchd job that says nothing", () => mac(plist("A", "node scripts/ops/a.mjs") + plist("B", "node scripts/ops/b.mjs"),
@@ -385,6 +423,9 @@ function selfTest() {
     ["no job examined", () => owes({ rows: [] }, migrationSql, readScript, [], { ids: [] })],
   );
   const WORKING = [
+    ["a seq-bin job that echoes what it owed", () => seq("/Users/someone/bin/a.sh", { "a.sh": ECHO })],
+    ["a seq-bin job under mac-window, with an argument", () => seq("/Users/someone/bin/mac-window run ANY com.seq.A -- /bin/zsh -lc python3 /Users/someone/bin/a report", { a: 'print("OWED 1 reports")\n' })],
+    ["a seq-bin job that prints through its own helper", () => seq("node ~/bin/a.mjs --nightly", { "a.mjs": "console.log(`OWED ${n} things`);\n" })],
     ["a Mac job whose last script says what it owed", () => mac(BOTH, { "a.mjs": "// none", "b.mjs": speaks })],
     ["a Mac job run through an npm alias", () => mac(plist("A", "npm run --silent new:run"), { "b.mjs": speaks })],
     ["a Mac job installed as a shell that execs the script beside it", () => mac('install_l_job com.seq.A "c.sh" x', { "b.mjs": speaks },
@@ -419,6 +460,7 @@ function selfTest() {
 
 if (process.argv.includes("--self-test")) selfTest();
 else if (process.argv.includes("--refresh-list")) {
+  if (!REPO.seqRead) { console.error("NAMED STOP [SEQ_BIN_UNREAD] set SEQ_BIN_DIR to a clone of seq23/seq-bin: without it the list would take back every job that lives there"); process.exit(1); }
   const next = refreshedList(manifest, migrationSql, readScript, UNCOVERED);
   writeFileSync(join(ROOT, LIST), `${JSON.stringify(next, null, 2)}\n`);
   const before = new Set(UNCOVERED.map(idOf));
