@@ -1424,6 +1424,21 @@
    ]
   },
   {
+   "id": "root-cause-first",
+   "checkpoint": "always",
+   "short": "Every finding gets a root-cause pass before its fix: why it happened, fixed before or not, and where else; then fix the cause and guard it. No approval added (20 Dec 2026).",
+   "rule": "Every finding gets a root-cause pass before its fix (owner ruling, 20 Dec 2026), however small and whoever or whatever found it (an audit, a review, a red check, a live page): first say why it happened, whether the same kind of problem was fixed before (git log -L / -S) and where else the same cause lives, then fix that cause at its source and add the guard that goes red without the fix. A patch over the symptom is not the fix; a cause that cannot be read is written as unknown, never guessed. The how-to is step 1 of the shared fix-and-report method. It adds no approval: the fix still runs without asking (fix-without-asking).",
+   "words": "every finding gets a root-cause pass before its fix (20 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "root-cause-first (20 Dec 2026)"
+   ]
+  },
+  {
    "id": "peer-sessions",
    "checkpoint": "always",
    "short": "Check peers, PRs and worktrees first; one agent per repo. Send any fix or finding to a peer on the same business that turn.",
