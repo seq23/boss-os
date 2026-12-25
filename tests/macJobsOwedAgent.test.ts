@@ -78,7 +78,8 @@ exit 0`;
   it("the poll: a waiting run counts as done only when it was claimed and carries no error", async () => {
     const done = await agent(["--poll"], { FAKE_PEEK: "0" });
     expect(counts(done.out)).toEqual(["OWED 1 waiting runs", "OUTPUT 0 waiting runs", "OUTPUT 1 waiting runs"]);
-    for (const failed of [{ FAKE_ERROR: '"it broke"' }, { FAKE_CLAIMED: "false" }, { FAKE_RC: "5" }]) {
+    const failures: Record<string, string>[] = [{ FAKE_ERROR: '"it broke"' }, { FAKE_CLAIMED: "false" }, { FAKE_RC: "5" }];
+    for (const failed of failures) {
       const r = await agent(["--poll"], { FAKE_PEEK: "0", ...failed });
       expect(counts(r.out), JSON.stringify(failed)).toEqual(["OWED 1 waiting runs", "OUTPUT 0 waiting runs"]);
     }
