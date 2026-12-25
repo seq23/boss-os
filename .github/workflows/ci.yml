@@ -94,6 +94,12 @@ jobs:
       - name: Read main for the lists that only shrink
         run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
+      # Many Mac jobs live in seq-bin (public): the work-owed check reads their plists and scripts there.
+      - name: Read seq-bin for the Mac jobs that live there
+        run: |
+          git clone --quiet --depth=1 https://github.com/seq23/seq-bin "$RUNNER_TEMP/seq-bin"
+          echo "SEQ_BIN_DIR=$RUNNER_TEMP/seq-bin" >> "$GITHUB_ENV"
+
       - name: All registered scans
         run: npm run validate:scans
 
