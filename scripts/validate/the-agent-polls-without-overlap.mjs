@@ -513,7 +513,7 @@ if (asScript && selfTest) {
   // moment this one ends, finds it still held and skips its work.
   check("a lock not let go the moment the run ends is caught", (await plant("slowrelease", (t) => t, (l) => l.replace("\n  trap release_lock EXIT\n", "\n"))).length > 0);
   check("a lock failure that exits quietly is caught", (await plant("quietfail", (t) => t.replace(/no claim this tick\." >&2\n     exit 3 ;;/, 'no claim this tick." >&2\n     exit 0 ;;'))).length > 0);
-  check("a poll that claims without peeking is caught", (await plant("nopeek", (t) => t.replace("agent.mjs peek >/dev/null 2>&1 || exit 0", "agent.mjs peek >/dev/null 2>&1 || true"))).length > 0);
+  check("a poll that claims without peeking is caught", (await plant("nopeek", (t) => t.replace("agent.mjs peek >/dev/null 2>&1 || PEEK_RC=$?", "agent.mjs peek >/dev/null 2>&1 || true"))).length > 0);
   check("a poll that claims without refreshing the briefing's data is caught", (await plant("norefresh", (t) => t.replace(/  if \[ -z "\$\(find "\$WORKSPACE\/SKY\.json"[\s\S]*?\n  fi\n  if \[ -z "\$\(find "\$WORKSPACE\/MARKETS\.json"[\s\S]*?\n  fi\n/, ""))).length > 0);
   check("a poll that refetches fresh data every tick is caught", (await plant("alwaysfetch", (t) => t.replaceAll('-mmin -"$FRESH_MINUTES"', "-mmin -0"))).length > 0);
   rmSync(dir, { recursive: true, force: true });

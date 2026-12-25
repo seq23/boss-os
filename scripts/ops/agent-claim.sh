@@ -58,18 +58,40 @@ FRESH_MINUTES=10
 mode="fixed"
 [ "${1:-}" = "--poll" ] && mode="poll"
 
+# ─── What this run owed and did (25 Dec 2026) ───────────────────────────────
+#
+# Every way out prints exactly one OWED line, so the launch record can tell "did it" from "exited 0 and did
+# nothing". The poll owes the run it found waiting. The fixed job owes its chain: the six steps the plist runs
+# before this script (it counts the ones that exited 0 into BOSS_AGENT_STEPS_DONE) plus the claim.
+steps="${BOSS_AGENT_STEPS_DONE:-}"
+fixed_owes() { # fixed_owes <owed> — the fixed job's count; unread when the chain did not say what ran
+  case "$steps" in
+    [0-6]) echo "OWED $1 agent steps"; echo "OUTPUT $steps agent steps" ;;
+    *) echo "OWED unknown agent steps" ;;
+  esac
+}
+unread() { if [ "$mode" = "poll" ]; then echo "OWED unknown waiting runs"; else fixed_owes 7; fi; }
+
 LOCK_FILE="${BOSS_OS_HOME:-$HOME/.boss-os}/agent-claim.flock"
 # shellcheck source=lib/flock.sh
 . "$REPO/scripts/ops/lib/flock.sh"
 LOCK_RC=0; hold_lock "$LOCK_FILE" || LOCK_RC=$?
 case $LOCK_RC in
   0) ;;   # ours until this shell exits (hold_lock set release_lock as the EXIT trap)
-  1) exit 0 ;;                   # a claim is already running; this tick has nothing to add
-  *) echo "agent-claim: NAMED STOP [CLAIM_LOCK_UNAVAILABLE] could not take the lock on $LOCK_FILE; no claim this tick." >&2
+  1) # a claim is already running; this tick has nothing to add
+     if [ "$mode" = "poll" ]; then
+       echo "OWED 0 waiting runs"
+       echo "NOTHING OWED because another claim is already running"
+     else
+       fixed_owes 6               # the claim is the other process's; the six chain steps are still ours
+     fi
+     exit 0 ;;
+  *) unread
+     echo "agent-claim: NAMED STOP [CLAIM_LOCK_UNAVAILABLE] could not take the lock on $LOCK_FILE; no claim this tick." >&2
      exit 3 ;;
 esac
 
-cd "$REPO" || exit 0
+cd "$REPO" || { unread; exit 0; }
 
 if [ "$mode" = "poll" ]; then
   # Is anything waiting? 0 = yes. Anything else (nothing waiting, an older Worker, an error) = do nothing this tick.
@@ -78,7 +100,12 @@ if [ "$mode" = "poll" ]; then
   # peek, whether or not a run is waiting, and its outcome never stops the claim. Logged, never silent.
   npm run --silent vault:run -- node scripts/ops/service-tick.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/service-tick.log" 2>&1 || true
 
-  npm run --silent vault:run -- node scripts/sync-agent/agent.mjs peek >/dev/null 2>&1 || exit 0
+  PEEK_RC=0; npm run --silent vault:run -- node scripts/sync-agent/agent.mjs peek >/dev/null 2>&1 || PEEK_RC=$?
+  case $PEEK_RC in
+    0) echo "OWED 1 waiting runs"; echo "OUTPUT 0 waiting runs" ;;   # said before the claim, so a killed run reads short
+    4) echo "OWED 0 waiting runs"; echo "NOTHING OWED because no run was waiting"; exit 0 ;;
+    *) unread; exit 0 ;;          # the question was not answered; never read as nothing waiting
+  esac
 
   # Something is waiting: refresh the briefing's data before the claim, as the fixed-time chain does. A file written in the last
   # FRESH_MINUTES is not refetched. `;` between the steps: a failing snapshot must not stop the claim.
@@ -97,4 +124,18 @@ if [ -z "$(find "${BOSS_OS_LINKS_WORKSPACE:-$HOME/.boss-os/links}/PROPERTIES.jso
   npm run --silent vault:run -- node scripts/ops/properties-snapshot.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/properties-snapshot.log" 2>&1 || true
 fi
 
-npm run --silent vault:run -- node scripts/sync-agent/agent.mjs work-once
+[ "$mode" = "poll" ] || fixed_owes 7
+
+# work-once exits 0 when its claim or its report failed, so the count reads the answer it prints, not the status.
+ANSWER="${BOSS_OS_HOME:-$HOME/.boss-os}/agent-claim.last.json"
+npm run --silent vault:run -- node scripts/sync-agent/agent.mjs work-once | tee "$ANSWER"
+RC=${PIPESTATUS[0]}
+if [ "$RC" -eq 0 ] && grep -q '^  "error": null' "$ANSWER"; then
+  if [ "$mode" = "poll" ]; then
+    # Only a run this tick claimed and reported counts: an answer with nothing claimed leaves it waiting.
+    grep -q '^  "claimed": true' "$ANSWER" && echo "OUTPUT 1 waiting runs"
+  else
+    case "$steps" in [0-6]) echo "OUTPUT $((steps + 1)) agent steps" ;; esac
+  fi
+fi
+exit "$RC"

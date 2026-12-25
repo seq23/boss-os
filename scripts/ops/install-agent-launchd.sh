@@ -128,7 +128,8 @@ lint_plist() {
 # `kdp-resume.mjs` asks Boss OS whether she has approved a cover batch that has not been acted on
 # yet, and starts the watch if so. On a normal day it makes one request, finds nothing, and exits in
 # about a second. `;` between the steps, not `&&`: a failing sky snapshot must not stop the resume,
-# and a failing resume must not stop the agent claiming work.
+# and a failing resume must not stop the agent claiming work. Each step that exits 0 is counted into
+# BOSS_AGENT_STEPS_DONE, and agent-claim.sh says how many of the seven the run did (25 Dec 2026).
 
 cat > "$PLIST" <<PLISTEOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -140,7 +141,7 @@ cat > "$PLIST" <<PLISTEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/sky-snapshot.mjs; cd $REPO &amp;&amp; node scripts/ops/market-snapshot.mjs; cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/gmail-metadata.mjs; cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/calendar-sync.mjs; cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/kdp-resume.mjs; cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/task-notices.mjs; $REPO/scripts/ops/agent-claim.sh</string>
+    <string>n=0; cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/sky-snapshot.mjs; [ \$? -eq 0 ] &amp;&amp; n=\$((n+1)); cd $REPO &amp;&amp; node scripts/ops/market-snapshot.mjs; [ \$? -eq 0 ] &amp;&amp; n=\$((n+1)); cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/gmail-metadata.mjs; [ \$? -eq 0 ] &amp;&amp; n=\$((n+1)); cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/calendar-sync.mjs; [ \$? -eq 0 ] &amp;&amp; n=\$((n+1)); cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/kdp-resume.mjs; [ \$? -eq 0 ] &amp;&amp; n=\$((n+1)); cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/ops/task-notices.mjs; [ \$? -eq 0 ] &amp;&amp; n=\$((n+1)); export BOSS_AGENT_STEPS_DONE=\$n; $REPO/scripts/ops/agent-claim.sh</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>
