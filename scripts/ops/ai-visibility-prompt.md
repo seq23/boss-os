@@ -33,6 +33,9 @@ Never write a person's name or an email address.
       `get_ai_visibility_sources` (projectId, runId = newestRun.id, groupBy "domain", limit 50).
       FOLLOW each one's `nextCursor` (pass it as `cursor`, same other arguments) until it is null:
       every page, not the first. Code needs every page; a page you skip makes the site unread.
+      Then ONE more `get_ai_visibility_sources` call (projectId, runId = newestRun.id, groupBy "url", limit 50),
+      first page only, no cursor: code keeps it to look for pages that name a site without linking to it, and
+      you do nothing with it.
    d. A question is a MISS when some engine answered it (`answered` is not empty) and `citedUsOn` is
       empty on every results page. Its cited domains are `citedByQuestion[<promptId>]` across every
       sources page.

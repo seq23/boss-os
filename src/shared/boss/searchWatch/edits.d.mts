@@ -11,4 +11,5 @@ export function noteReads(prev: EditsState | null, reads: Read[], today: string)
 export function verdict(before: number, after: number): string;
 export function judge(prev: EditsState, today: string, o: { newest: string | null; views: Views; deadline?: number; now?: () => number }): Promise<{ state: EditsState; items: Item[]; late: number }>;
 export function editLines(items: Item[], busy?: Busy[]): string[];
+export const CAUSE_NOTE: string;
 export function runEdits(prev: EditsState | null, reads: Read[], today: string, o: { newest: string | null; views: Views; deadline?: number; now?: () => number }): Promise<{ state: EditsState; lines: string[]; changed: number; judged: number; waiting: number }>;

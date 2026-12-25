@@ -169,7 +169,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    opening sentence built from the same counts as the blocks → the missed-gate block → Decide (three cards, every other one
    named by number) → Still yours to answer (people first, five lines; invitations and failed payments are one line each and
    never "they've waited") → Moving without you (three, in words, never a command's output) → Systems (one line and up to three
-   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks → Your sites' Google views (only when something changed; see Search watch) →
+   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks → Your sites' Google views (only when something changed; see Search watch) → Named without a link (only when a page is new: pages AI engines cited that name a site of hers without linking to it) →
    her own list → Valerie's list. "Drop for good" is only on what comes back until she acts: decisions, waiting items and
    catch-ups. Spirit, briefing headlines and growth while Noelle is off are on their screens; the ancestral hour stays. A
    marked TEST and an agent another system runs are never hers to answer. The older order: Decide → New deals since yesterday (one
@@ -557,7 +557,9 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   finish everythign"). The same daily job reads the title, main heading and words of every page listed in the sitemaps of
   her own sites (never a client's or friend's) and keeps a fingerprint of each (`searchWatch/edits.mjs`; memory in
   `edits.json`), so a change is seen at the next daily read. Fourteen days after the last change, once Google has those
-  days, her email gets one line: the views for the fourteen days before the change and the fourteen after it. Under 50 on
+  days, her email gets one line: the views for the fourteen days before the change and the fourteen after it. Any such
+  comparison is followed by one line saying the season and Google's own updates move views too, so it does not prove the
+  change caused it. Under 50 on
   both sides is "too few views to judge". Numbers it could not read say so and are asked for again for seven days; they
   are never zero. A page removed since, or sent elsewhere, is not judged. The search engine's own pages keep their
   two-week check. More than three pages of one site with the same kind of result make one line. A page changing on four
