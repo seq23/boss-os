@@ -31,7 +31,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
 import { BUSINESS_MAP, isPausedBusiness, isPausedRow } from "../../src/shared/boss/businessMap.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
-import { IDLE_STOPS, outOfPlanRoom } from "../../src/shared/boss/supervision/owed.mjs";
+import { IDLE_STOPS, outOfPlanRoom, owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { readPausedList } from "./lib/schedule.mjs";
 import { scrub } from "./lib/scrub.mjs";
 
@@ -307,6 +307,8 @@ export async function main({ list = () => execFileSync("launchctl", ["list"], { 
     : n ? `Kendra: ${n === 1 ? "1 job" : `${n} jobs`} stopped` : "Kendra: every Mac job and Boss OS duty ran clean";
   try { write("red_jobs", { title, lines: s.lines }); }
   catch (e) { err(`NAMED STOP [SECTION_NOT_WRITTEN] the red_jobs section was not kept: ${String(e?.message ?? e).slice(0, 200)}`); return 9; }
+  // Owed is every stopped job found, told in the section just written; an unread half is never "none".
+  log(owedLines(unread ? null : n, "red jobs", "every Mac job and Boss OS duty was read and none had stopped"));
   log(`OUTPUT ${n} red jobs (${s.broken} broken, ${s.stopped} stopped by name, ${s.idle} idle; ${duty.length} from Boss OS duties)`);
   if (unread) { err(`NAMED STOP [DUTY_RUNS_UNREAD] Boss OS duty failures could not be read (${unread}); the section says so and lists the Mac's half only`); return 3; }
   return 0;

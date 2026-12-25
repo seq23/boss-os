@@ -32,6 +32,7 @@
  * for the contact extractor: the privacy claim is what the request ASKS FOR.
  */
 
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { spawnSync } from "node:child_process";
 import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
@@ -511,7 +512,13 @@ async function main() {
       ? `Reported ${probes.length} credential probe(s) to Boss OS. None dead.`
       : `Reported ${probes.length} credential probe(s) to Boss OS. DEAD: ${dead.map((d) => d.id).join(", ")} — named on Today with the steps to fix each.`,
   );
+  console.log(owedLines(loginsOwed(probes, back?.data?.applied ?? []), "logins checked"));
   for (const l of outputLines(probes, back?.data?.applied ?? [])) console.log(l);
+}
+
+/** The logins this run set out to check: its own probes plus the ones only the Worker can, each once. */
+export function loginsOwed(probes, applied = []) {
+  return new Set([...probes, ...applied.filter((a) => a?.id)].map((p) => p.id)).size;
 }
 
 /**
