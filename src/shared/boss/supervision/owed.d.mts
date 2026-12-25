@@ -15,6 +15,7 @@ export declare const OWNER_NAME: Readonly<{ emp_continuity: "Kendra"; emp_repo: 
 export declare const PROBLEM: Set<OwedState>;
 export declare function owedLines(count: number | null | undefined, metric: string, why?: string): string;
 export declare function workLines(log: unknown): { owed_count: number | null; wait_until: number | null; wait_for: string | null; owed_why?: string };
+export declare function slotWork(log: unknown): ReturnType<typeof workLines> & { output_count: number | null };
 export declare function maxQuietMs(slots: readonly string[] | undefined): number | null;
 export declare function outcomeOf(input: {
   off: boolean; run: WorkRun | null; reports: boolean; quiet: number | null; since: number | null; now: number;

@@ -69,6 +69,8 @@ done
 # ── run ──
 "$@" >>"$LOG" 2>&1
 RC=$?
+# What the run owed and did, for the slot report (the workflow reads it as RUN_LOG). Counts only, never the log.
+grep -E '^(OUTPUT|OWED|NOTHING OWED|WAITING) ' "$LOG" >"$RUNNER_TEMP/cloud-job-work.log" || true
 
 # ── push state ──
 SAVE_RC=0

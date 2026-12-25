@@ -22,6 +22,7 @@ import { photoAskDue, photoAskEmail, STUDIO_PHOTOS_SQL, d1Time } from "../../src
 import { sendAsEmployee } from "./notify.mjs";
 import { d1Query } from "./lib/scorecard-readers.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const GH = path.join(os.homedir(), "GitHub");
 const STATE = path.join(os.homedir(), ".boss-os", "pnp-photo-ask", "photo-ask.json");  // its own small folder: the cloud run carries it both ways
@@ -87,6 +88,7 @@ async function main() {
     ? (DRY ? `due (dry run, would email ${photoAskEmail({ days: due.days }).to})` : `emailed ${photoAskEmail({ days: due.days }).to}`)
     : "not due";
   console.log(`Newest real work: ${where}. Valerie photo ask: ${askStatus} (${due.why}).`);
+  console.log(owedLines(got.length, "photo sources read"));
   console.log(outputLine(ok.length, "photo sources read"));
 }
 

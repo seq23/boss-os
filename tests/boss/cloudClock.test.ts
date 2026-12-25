@@ -329,6 +329,26 @@ describe("a slot GitHub accepted but did not run on time", () => {
     expect((await row(key("06:40")))?.started_at).toBe(first);
   });
 
+  it("the end report's work counts are stored for a job with no duty; a duty job stores none; a bad value is unknown, never 0", async () => {
+    const duty = (schedule.rows as Array<{ id: string; trigger?: { duty?: string } }>).find((r) => r.trigger?.duty)!.id;
+    const WORK = { owed_count: 3, output_count: 2, owed_why: "invented", wait_until: 5, wait_for: "the next run" };
+    const NONE = { owed_count: null, output_count: null, owed_why: null, wait_until: null, wait_for: null };
+    const send = async (job: string, hm: string, work: unknown) => {
+      const k = `${job}:2026-11-23:${hm}`;
+      await E.DB.prepare(`INSERT OR REPLACE INTO cloud_job_dispatches (key, job, event, due_at, claimed_at, status, attempts) VALUES (?, ?, 'job-x', 1, 1, 'accepted', 1)`).bind(k, job).run();
+      expect((await report({ key: k, phase: "end", outcome: "ok", work })).status).toBe(200);
+      const stored = await row(k);
+      await E.DB.prepare(`DELETE FROM cloud_job_dispatches WHERE key = ?`).bind(k).run();
+      return stored;
+    };
+    expect(await send("run-log", "05:45", WORK)).toMatchObject(WORK);
+    expect(await send(duty, "05:46", WORK)).toMatchObject(NONE);
+    expect(await send("run-log", "05:47", undefined)).toMatchObject(NONE);
+    expect(await send("run-log", "05:48", { owed_count: "3", output_count: -1, owed_why: 7, wait_until: 1.5, wait_for: "  " })).toMatchObject(NONE);
+    // -1 is the one negative that means something: the run could not read what was owed.
+    expect(await send("run-log", "05:49", { owed_count: -1 })).toMatchObject({ owed_count: -1, output_count: null });
+  });
+
   it("the runner's report: nothing on a hand-started run; the job's status maps to an outcome", () => {
     expect(slotReport({ SLOT_KEY: "", PHASE: "start" }).skip).toMatch(/no slot key/);
     expect(slotReport({ SLOT_KEY: "your-day:2026-11-23:06:40", PHASE: "end", OUTCOME: "success" }).body).toEqual({ key: "your-day:2026-11-23:06:40", phase: "end", outcome: "ok" });

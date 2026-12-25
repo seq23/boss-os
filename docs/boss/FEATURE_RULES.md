@@ -841,6 +841,9 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      places that answer apart). A GitHub job also needs a timer still in its file, unless the Worker's clock
      starts it. A Worker the account does not list is "not deployed" (off); a repo on the Schedule that the
      GitHub key does not list is named as not read.
+   - The Mac reads each Wrangler file from its repo's GitHub origin, never from the files a checkout under
+     `~/GitHub` holds. A repo it cannot fetch, or a file origin does not have, is named as not read and the run
+     fails; no older copy stands in.
      **On** = one way of starting it was seen open; **Off** = every way was seen closed; anything unread or
      old is **Not checked**, never Off.
    - A Buffer account the page cannot check (no key on the server, no answer, or not read lately) is listed
