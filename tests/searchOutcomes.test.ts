@@ -21,6 +21,8 @@ const wpp = JSON.parse(readFileSync(new URL("./fixtures/searchOutcomes/wpp-llm-2
 const checklist = loadChecklist();
 const sites = loadSites().grid_repos;
 const siteOf = (d: string) => sites.find((s: any) => s.domain === d);
+/** The real August rows are Virtual Agency's; the site left the grid on 25 Dec 2026 (it forwards), so its row is kept here. */
+const wppSite = { domain: "virtualagency-os.com", repo: "WPP-llm", category: "client", group: "friends", business: "WPP-llm", entity_parent: "client", kind: "brand", label: "Virtual Agency OS" };
 const T = (d: string) => Date.parse(`${d}T12:00:00Z`);
 const steady = (from: string, days: number, imp: number, clk: number) =>
   Array.from({ length: days }, (_, i) => ({ date: new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10), impressions: imp, clicks: clk }));
@@ -69,7 +71,7 @@ describe("the outcome alarm", () => {
 
   it("the red line heads the Monday section in plain words, and its brief is weekly, never stalling the loop", () => {
     const outcome = outcomeVerdict({ read: { ok: true, rows: wpp.rows }, sitemapUrls: wpp.sitemap_urls, now: T("2026-11-02") });
-    const res = [{ site: siteOf("virtualagency-os.com"), host: "virtualagency-os.com", results: [{ id: "a1", status: "pass" }], outcome }];
+    const res = [{ site: wppSite, host: "virtualagency-os.com", results: [{ id: "a1", status: "pass" }], outcome }];
     const red = redLines(res);
     expect(red.map((r) => r.domain)).toEqual(["virtualagency-os.com"]);
     const lines = morningLines(checklist, res, { redLines: red });

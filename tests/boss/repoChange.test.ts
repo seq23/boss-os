@@ -62,9 +62,9 @@ beforeEach(async () => {
 
 describe("her sentence, read as a repo change", () => {
   it("names a grid repo and a Drive folder; ignores an ordinary instruction", () => {
-    const p = parseRepoChange(`#danielle update WPP-llm from ${FOLDER} — new hero copy`) as any;
-    expect(p.repo).toBe("WPP-llm");
-    expect(p.property).toBe("virtual_agency");
+    const p = parseRepoChange(`#danielle update hicks-consulting-canonical from ${FOLDER} — new hero copy`) as any;
+    expect(p.repo).toBe("hicks-consulting-canonical");
+    expect(p.property).toBe("hicks_consulting");
     expect(p.drive_folder).toBe("1AbCdEfGhIjKlMnOpQrStUv");
     expect(parseRepoChange("#danielle have a look at the dashboard")).toBeNull();
     // Folder alone is enough — the package can name the repo.
@@ -80,14 +80,14 @@ describe("her sentence, read as a repo change", () => {
     expect((parseRepoChange("#danielle fix local-guides-generator") as any).repo).toBe("local-guides-generator");
   });
   it("the token survives a Re: and a forward", () => {
-    expect(tokenIn(`Re: #danielle plan for WPP-llm ${changeToken("rc_abc123")} — 2 questions`)).toBe("rc_abc123");
+    expect(tokenIn(`Re: #danielle plan for hicks-consulting-canonical ${changeToken("rc_abc123")} — 2 questions`)).toBe("rc_abc123");
     expect(tokenIn("no token here")).toBeNull();
   });
 });
 
 describe("the mail opens a repo change, and only for her", () => {
   it("her #danielle mail becomes a queued repository task with a plan-phase row", async () => {
-    const res = await freshDanielleMail({ subject: "#danielle site refresh", body: `Please update WPP-llm using the package at ${FOLDER}. Swap the hero and add the new team section.` });
+    const res = await freshDanielleMail({ subject: "#danielle site refresh", body: `Please update hicks-consulting-canonical using the package at ${FOLDER}. Swap the hero and add the new team section.` });
     expect(res.outcome).toBe("SIMONE_QUEUED");
     expect(res.taskId).toBeTruthy();
     const task = await row<any>(`SELECT status, intake_kind, employee_id, input FROM tasks WHERE id = ?`, res.taskId);
@@ -95,7 +95,7 @@ describe("the mail opens a repo change, and only for her", () => {
     expect(task.intake_kind).toBe("repository");
     expect(task.employee_id).toBe("emp_repo");
     const input = JSON.parse(task.input);
-    expect(input.repo_change.repo).toBe("WPP-llm");
+    expect(input.repo_change.repo).toBe("hicks-consulting-canonical");
     const rc = await row<any>(`SELECT * FROM repo_changes WHERE task_id = ?`, res.taskId);
     expect(rc.phase).toBe("plan");
     expect(rc.drive_folder).toBe("1AbCdEfGhIjKlMnOpQrStUv");
@@ -105,7 +105,7 @@ describe("the mail opens a repo change, and only for her", () => {
 
   it("SCOOTER CANNOT USE THIS LANE: a perfect #danielle mail from anyone else is refused and opens nothing", async () => {
     const before = (await row<any>(`SELECT COUNT(*) AS n FROM tasks`)).n;
-    const res = await freshDanielleMail({ from: "Scooter <scooter@example.com>", subject: "#danielle site refresh", body: `Update WPP-llm from ${FOLDER}` });
+    const res = await freshDanielleMail({ from: "Scooter <scooter@example.com>", subject: "#danielle site refresh", body: `Update hicks-consulting-canonical from ${FOLDER}` });
     expect(res.outcome).toBe("REFUSED_SENDER");
     expect(res.taskId).toBeNull();
     expect(res.reply).toBeNull();
@@ -114,7 +114,7 @@ describe("the mail opens a repo change, and only for her", () => {
   });
 
   it("her address WITHOUT a DMARC pass is refused the same way", async () => {
-    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update WPP-llm from ${FOLDER}`, dmarc: "mx.cloudflare.net; dmarc=fail" });
+    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}`, dmarc: "mx.cloudflare.net; dmarc=fail" });
     expect(res.outcome).toBe("REFUSED_SENDER");
     expect((await row<any>(`SELECT COUNT(*) AS n FROM repo_changes`)).n).toBe(0);
   });
@@ -154,7 +154,7 @@ describe("the mail opens a repo change, and only for her", () => {
 
 describe("the queue parks it for her Mac", () => {
   it("handleTask leaves the task queued and writes the parked event; no cloud rung runs", async () => {
-    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update WPP-llm from ${FOLDER}` });
+    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}` });
     await handleTask(env as never, { taskId: res.taskId!, lane: "ops" } as never);
     const task = await row<any>(`SELECT status FROM tasks WHERE id = ?`, res.taskId);
     expect(task.status).toBe("queued");
@@ -166,7 +166,7 @@ describe("the queue parks it for her Mac", () => {
 
 describe("the phases, and the two facts every landing rests on", () => {
   async function open() {
-    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update WPP-llm from ${FOLDER}. New hero.` });
+    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}. New hero.` });
     const rc = await row<any>(`SELECT id FROM repo_changes WHERE task_id = ?`, res.taskId);
     return { taskId: res.taskId!, id: rc.id as string };
   }
@@ -210,7 +210,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     await apiJson(`/api/repo-changes/${id}/plan`, { method: "POST", body: { device_id: DEVICE, plan_text: "# Plan", decided: [], asks: ["Which headline?"], publish_ready: true, ask_message_id: "re_test_2" } });
 
     const tasksBefore = (await row<any>(`SELECT COUNT(*) AS n FROM tasks`)).n;
-    const reply = await handleBossInboundMail(mail({ subject: `Re: #danielle plan for WPP-llm ${changeToken(id)} — 1 question`, body: "Use 'Agencies, on autopilot.' Go." }), env as never);
+    const reply = await handleBossInboundMail(mail({ subject: `Re: #danielle plan for hicks-consulting-canonical ${changeToken(id)} — 1 question`, body: "Use 'Agencies, on autopilot.' Go." }), env as never);
     expect(reply.outcome).toBe("PLAN_ANSWERED");
     expect(reply.taskId).toBeNull();
     expect(reply.reply).toMatch(/on the record as the plan approval/);
@@ -235,7 +235,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     const { id } = await open();
     await claim(id);
     await apiJson(`/api/repo-changes/${id}/plan`, { method: "POST", body: { device_id: DEVICE, plan_text: "# Plan", decided: [], asks: [{ question: "Which headline?", options: ["A", "B"], default: "A" }], publish_ready: true, ask_message_id: "re_test_6" } });
-    const reply = await handleBossInboundMail(mail({ subject: `Re: #danielle plan for WPP-llm ${changeToken(id)} — reply "approved"`, body: "approved" }), env as never);
+    const reply = await handleBossInboundMail(mail({ subject: `Re: #danielle plan for hicks-consulting-canonical ${changeToken(id)} — reply "approved"`, body: "approved" }), env as never);
     expect(reply.outcome).toBe("PLAN_ANSWERED");
     expect(reply.reply).toMatch(/takes the recommended default/);
     const rc = await row<any>(`SELECT phase, answers_mode, answers_text FROM repo_changes WHERE id = ?`, id);
@@ -304,7 +304,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     await apiJson(`/api/repo-changes/${id}/plan`, { method: "POST", body: { device_id: DEVICE, plan_text: "# Plan", decided: [], asks: [], publish_ready: true, ask_message_id: "re_test_4" } });
     await handleBossInboundMail(mail({ subject: `Re: #danielle plan ${changeToken(id)}`, body: "Go." }), env as never);
     await claim(id);
-    const built = await apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, branch: "work/hero", pr_url: "https://github.com/seq23/WPP-llm/pull/99", pr_number: 99, proof: { validators: ["npm run validate"], screenshots: 2, links_checked: 3 } } });
+    const built = await apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, branch: "work/hero", pr_url: "https://github.com/seq23/hicks-consulting-canonical/pull/99", pr_number: 99, proof: { validators: ["npm run validate"], screenshots: 2, links_checked: 3 } } });
     expect(built.status).toBe(200);
     let rc = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
     expect(rc.phase).toBe("landing");
@@ -333,7 +333,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     expect(land.body.data.model).toBe(CHAINS.models.claude_seat.haiku);
     const noProof = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "abc1234" } });
     expect(noProof.status).toBe(400);
-    const landed = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "abc1234def", live_proof: { "https://virtualagency-os.com/": 200 }, done_message_id: "re_done_4" } });
+    const landed = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "abc1234def", live_proof: { "https://hicksconsulting.org/": 200 }, done_message_id: "re_done_4" } });
     expect(landed.status).toBe(200);
     rc = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
     expect(rc.phase).toBe("done");
@@ -347,7 +347,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     await apiJson(`/api/repo-changes/${id}/plan`, { method: "POST", body: { device_id: DEVICE, plan_text: "# Plan", decided: [], asks: [], publish_ready: true, ask_message_id: "re_test_5" } });
     await handleBossInboundMail(mail({ subject: `Re: ${changeToken(id)}`, body: "Go." }), env as never);
     await claim(id);
-    await apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, pr_url: "https://github.com/seq23/WPP-llm/pull/100", pr_number: 100 } });
+    await apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, pr_url: "https://github.com/seq23/hicks-consulting-canonical/pull/100", pr_number: 100 } });
     const untold = await apiJson(`/api/repo-changes/${id}/checks`, { method: "POST", body: { state: "red", detail: "validate: fail" } });
     expect(untold.status).toBe(400);
     const told = await apiJson(`/api/repo-changes/${id}/checks`, { method: "POST", body: { state: "red", detail: "validate: fail", notified_message_id: "re_red_5" } });
@@ -367,7 +367,7 @@ describe("the phases, and the two facts every landing rests on", () => {
 
 describe("a package that is not publish-ready lands only after she has seen the preview", () => {
   async function open() {
-    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update WPP-llm from ${FOLDER}. New team section.` });
+    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}. New team section.` });
     const rc = await row<any>(`SELECT id FROM repo_changes WHERE task_id = ?`, res.taskId);
     return { taskId: res.taskId!, id: rc.id as string };
   }
@@ -381,7 +381,7 @@ describe("a package that is not publish-ready lands only after she has seen the 
     const c = await claim(id);
     expect(c.status).toBe(201);
     expect(c.body.data.phase).toBe("build");
-    return apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, branch: "work/team", pr_url: "https://github.com/seq23/WPP-llm/pull/7", pr_number: 7, proof: { validators: ["npm run validate"], validators_passed: true, screenshots: ["a.png"] } } });
+    return apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, branch: "work/team", pr_url: "https://github.com/seq23/hicks-consulting-canonical/pull/7", pr_number: 7, proof: { validators: ["npm run validate"], validators_passed: true, screenshots: ["a.png"] } } });
   }
 
   it("PATH 1 — not ready + plain approved: build → PR → preview → her second approved → land; never land before it", async () => {
@@ -408,9 +408,9 @@ describe("a package that is not publish-ready lands only after she has seen the 
     expect(canLand({ ...rc, phase: "land" }).ok).toBe(false);
     expect(canLand({ ...rc, phase: "land" }).why).toMatch(/needs a preview/);
 
-    const noMail = await apiJson(`/api/repo-changes/${id}/preview`, { method: "POST", body: { device_id: DEVICE, preview_url: "https://abc.wpp-llm.pages.dev" } });
+    const noMail = await apiJson(`/api/repo-changes/${id}/preview`, { method: "POST", body: { device_id: DEVICE, preview_url: "https://abc.hicks-consulting-canonical.pages.dev" } });
     expect(noMail.status).toBe(400);
-    const previewed = await apiJson(`/api/repo-changes/${id}/preview`, { method: "POST", body: { device_id: DEVICE, preview_url: "https://abc.wpp-llm.pages.dev", preview_message_id: "re_preview_1" } });
+    const previewed = await apiJson(`/api/repo-changes/${id}/preview`, { method: "POST", body: { device_id: DEVICE, preview_url: "https://abc.hicks-consulting-canonical.pages.dev", preview_message_id: "re_preview_1" } });
     expect(previewed.status).toBe(200);
     rc = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
     expect(rc.phase).toBe("previewing");
@@ -580,11 +580,11 @@ describe("pre-approval in the request: she said pick everything", () => {
     const c = await claim(id);
     expect(c.status, JSON.stringify(c.body)).toBe(201);
     expect(c.body.data.phase).toBe("build");
-    return apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, branch: "work/x", pr_url: "https://github.com/seq23/WPP-llm/pull/8", pr_number: 8, proof: { validators: ["npm run validate"], validators_passed: true } } });
+    return apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, branch: "work/x", pr_url: "https://github.com/seq23/hicks-consulting-canonical/pull/8", pr_number: 8, proof: { validators: ["npm run validate"], validators_passed: true } } });
   }
 
   it("PRE-APPROVED + READY: the plan files as approved by her, BUILD parks with no reply, and it lands on green", async () => {
-    const { res, rc } = await open(`Update WPP-llm from ${FOLDER}. New hero — your call, no need to ask.`);
+    const { res, rc } = await open(`Update hicks-consulting-canonical from ${FOLDER}. New hero — your call, no need to ask.`);
     expect(res.outcome).toBe("SIMONE_QUEUED");
     expect(rc.pre_approved_phrase).toBe("your call");
     expect(rc.pre_approved_by).toBe("owner@example.com");
@@ -616,7 +616,7 @@ describe("pre-approval in the request: she said pick everything", () => {
   });
 
   it("PRE-APPROVED + NOT READY: parks BUILD, then stops at the preview gate exactly as an unforced task does", async () => {
-    const { rc } = await open(`Update WPP-llm from ${FOLDER}. Just do it.`);
+    const { rc } = await open(`Update hicks-consulting-canonical from ${FOLDER}. Just do it.`);
     expect(rc.pre_approved_phrase).toBe("just do it");
     expect(rc.force_phrase).toBeNull();
     const filed = await plan(rc.id, NOT_READY);
@@ -632,7 +632,7 @@ describe("pre-approval in the request: she said pick everything", () => {
   });
 
   it("PRE-APPROVED + FORCED + NOT READY: lands on green, named as forced by her from the request", async () => {
-    const { rc, res } = await open(`Update WPP-llm from ${FOLDER}. You decide everything — approved to production, the missing bios can ship.`);
+    const { rc, res } = await open(`Update hicks-consulting-canonical from ${FOLDER}. You decide everything — approved to production, the missing bios can ship.`);
     expect(rc.pre_approved_phrase).toBe("you decide");
     expect(rc.force_phrase).toBe("approved to production");
     const filed = await plan(rc.id, NOT_READY);
@@ -652,7 +652,7 @@ describe("pre-approval in the request: she said pick everything", () => {
   });
 
   it("\"stop\" within the build withdraws the approval; \"stop\" while landing parks the PR unlanded", async () => {
-    const { rc } = await open(`Update WPP-llm from ${FOLDER}. Pick everything.`);
+    const { rc } = await open(`Update hicks-consulting-canonical from ${FOLDER}. Pick everything.`);
     await plan(rc.id, READY);
     const held = await handleBossInboundMail(mail({ subject: `Re: ${changeToken(rc.id)}`, body: "stop" }), env as never);
     expect(held.reply).toMatch(/^Held\./);
@@ -678,10 +678,10 @@ describe("pre-approval in the request: she said pick everything", () => {
   });
 
   it("A STRANGER'S PRE-APPROVAL IS REFUSED, and a later message by anyone never pre-approves", async () => {
-    const s = await open(`Update WPP-llm from ${FOLDER}. Your call.`, "Scooter <scooter@example.com>");
+    const s = await open(`Update hicks-consulting-canonical from ${FOLDER}. Your call.`, "Scooter <scooter@example.com>");
     expect(s.res.outcome).toBe("REFUSED_SENDER");
     expect(s.rc).toBeNull();
-    const { rc } = await open(`Update WPP-llm from ${FOLDER}. New hero.`);
+    const { rc } = await open(`Update hicks-consulting-canonical from ${FOLDER}. New hero.`);
     expect(rc.pre_approved_phrase).toBeNull();
     await plan(rc.id, READY, [{ question: "Which headline?", default: "A" }]);
     const later = await handleBossInboundMail(mail({ subject: `Re: ${changeToken(rc.id)}`, body: "your call, just do it" }), env as never);
@@ -696,7 +696,7 @@ describe("pre-approval in the request: she said pick everything", () => {
 
 describe("retry is her door for a failed row", () => {
   it("a failed change goes back to plan, keeps her instruction and pre-approval, and is claimable again; a live one cannot be retried", async () => {
-    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update WPP-llm from ${FOLDER}. Your call.` });
+    const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}. Your call.` });
     const rc = await row<any>(`SELECT id, task_id FROM repo_changes WHERE task_id = ?`, res.taskId);
     expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {} })).status).toBe(409);
     await claim(rc.id);
@@ -717,7 +717,7 @@ describe("retry is her door for a failed row", () => {
 
 describe("her answer to a stopped change, on the change's page (combined boss fix)", () => {
   it("Try again with what to change carries her words into the instruction; Drop it cancels for good; a live change can do neither", async () => {
-    const res = await freshDanielleMail({ subject: "#danielle page answer", body: `Update WPP-llm from ${FOLDER}.` });
+    const res = await freshDanielleMail({ subject: "#danielle page answer", body: `Update hicks-consulting-canonical from ${FOLDER}.` });
     const rc = await row<any>(`SELECT id, task_id FROM repo_changes WHERE task_id = ?`, res.taskId);
     expect((await apiJson(`/api/repo-changes/${rc.id}/drop`, { method: "POST", body: {} })).status).toBe(409);
     await claim(rc.id);
@@ -783,7 +783,7 @@ describe("a retry is a resume of her original instruction, never a new one", () 
 
   it("a reply that says MORE than try again is appended as her follow-up; a hold leaves it stopped", async () => {
     const originalId = `<orig2-${Date.now()}@mail.gmail.com>`;
-    const res = await freshDanielleMail({ messageId: originalId, subject: "#danielle hero", body: `Update WPP-llm from ${FOLDER}. New hero.` });
+    const res = await freshDanielleMail({ messageId: originalId, subject: "#danielle hero", body: `Update hicks-consulting-canonical from ${FOLDER}. New hero.` });
     const rc = await row<any>(`SELECT * FROM repo_changes WHERE task_id = ?`, res.taskId);
     await claim(rc.id);
     await apiJson(`/api/repo-changes/${rc.id}/failed`, { method: "POST", body: { failure: "NAMED STOP [X] y", notified_message_id: "re_f" } });

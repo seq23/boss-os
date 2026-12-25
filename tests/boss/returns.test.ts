@@ -112,11 +112,11 @@ describe("return-on-effort ledger", () => {
 
     // The spry lines are the grid now: `youtube` and `saas` were two of the five vague entries
     // projects.ts carried before it, and the grid she actually gave names neither.
-    const youtube = body.data.lines.find((l: any) => l.line === "virtual_agency");
-    const blank = youtube.pairs[0];
+    const client = body.data.lines.find((l: any) => l.line === "hicks_consulting");
+    const blank = client.pairs[0];
     expect(blank.outcome_count).toBeNull();
     expect(blank.per_mille).toBeNull();
-    expect(youtube.measured).toBe(false);
+    expect(client.measured).toBe(false);
   });
 
   it("refuses an unmeasured contribution that does not say why it is unmeasured", async () => {
@@ -178,7 +178,7 @@ describe("return-on-effort ledger", () => {
       // property can never appear in — or vanish from — her returns ledger without someone saying so.
       "citation_velocity", "guides_generator", "porch_party", "approvalprep", "wedding", "hpc",
       "saas_apps", "youtube", "authority_network", "horse_legal", "hicks_consulting", "detox_denver",
-      "cynthia_brown_dds", "virtual_agency", "keepmyproof", "peace_be_still", "whisper_almanac",
+      "cynthia_brown_dds", "keepmyproof", "peace_be_still", "whisper_almanac",
       "we_keep_you_spry",
     ]);
     expect(body.data.ordering_note).toContain("Nothing here ranks them");
