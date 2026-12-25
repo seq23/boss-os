@@ -40,6 +40,7 @@ crawl, fetched page, log and helper script there, never in `/tmp` (outside your 
   push with `git push origin HEAD:danielle/site-audit-<stamp>` or `git push -u origin HEAD`. Never `-f`, `+` or `main`.
 - **A PR body is a file**: Write it into `<scratch>` and pass `--body-file`, never `--body "…"` (backticks in it are refused).
 - **Another worktree's state**: `cd` into it, then `git status --short`; `git -C` is refused.
+- **`gh api` and `gh run watch` are refused.** Wait on checks with the `gh pr checks` line below; a branch's protection settings are not yours to read.
 
 **Every turn re-reads this whole session, so the number of turns is what this pass costs.** When calls
 do not depend on each other, make them in ONE message: the files and greps you need to understand a
