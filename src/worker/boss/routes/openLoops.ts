@@ -288,7 +288,7 @@ export async function closeProvenLoops(env: Env, loops: Loop[], now: number, fet
       for (const l of rowsWaitingOn(loops, pr)) {
         const result = resultToStore(l, v);
         if (!result) continue;
-        const r = await env.DB.prepare(`UPDATE owner_open_loops SET check_result = ?, updated_at = ? WHERE id = ? AND status = 'open' AND section != 'proving'`)
+        const r = await env.DB.prepare(`UPDATE owner_open_loops SET check_result = ?, updated_at = ? WHERE id = ? AND status = 'open'`)
           .bind(result, now, l.id).run();
         if (r.meta?.changes) l.check_result = result;
       }

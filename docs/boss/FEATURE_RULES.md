@@ -948,7 +948,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
 4. **A row closes itself when its proof passes; her view is hers** (owner, 4 Dec 2026, the 30-day plan).
    The daily run (`closeProvenLoops`) reads each open row's `proof_pr` (any section) and closes it on the PR's
    newest `Outcome check (live): PASS` comment by the repo owner's account, the reason carrying the verdict's
-   link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
+   link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open (a FAIL or COULDNT-CHECK is stored, rule 7). The page and its mirror show
    by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
    check), the rest behind one "Agent work" toggle (`inHerView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
 5. **Four states, weekly** (owner, 5 Dec 2026: "start over … open / parked / not yet proven / needs decision").
@@ -971,7 +971,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    be proven: `proving`, a row with a `proof_pr` that has not failed, or a row marked `is_check`; sub-headed Late,
    Today, Tomorrow, This week, Later by the Central day; counted apart, never as unfinished work), then Parked and
    Closed. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are stored in
-   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it); an older row is read from the dated stamp at the START of its next step only. A
+   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`, only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its next step only. A
    check's finish line, which may be a command, folds under "How it is checked". "Agent work" covers Working on and
    parked rows, never Not working or Checks. Pinned by `tests/boss/openLoopsGroups.test.ts`.
 

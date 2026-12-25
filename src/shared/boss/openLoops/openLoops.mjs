@@ -207,10 +207,11 @@ export const CHECK_RESULTS = Object.freeze(["failed", "unknown"]);
 const RESULT_STAMPS = [["failed", /^NOT WORKING \(\d{4}-\d{2}-\d{2}\)/], ["unknown", /^COULDN'T CHECK \(\d{4}-\d{2}-\d{2}\)/]];
 const stampOf = (text) => RESULT_STAMPS.find(([, re]) => re.test(String(text ?? "")))?.[0] ?? null;
 
-/** "failed", "unknown" or null. A row back in `proving` is waiting again, so an old answer no longer holds. Pure. */
+/** "failed", "unknown" or null. A row in `proving` is waiting again, so an old stamp in its text no longer holds. Pure. */
 export function checkResult(l) {
-  if (!l || l.section === "proving") return null;
-  return CHECK_RESULTS.includes(l.check_result) ? l.check_result : stampOf(l.next_step);
+  if (!l) return null;
+  if (CHECK_RESULTS.includes(l.check_result)) return l.check_result;
+  return l.section === "proving" ? null : stampOf(l.next_step);
 }
 
 /**
@@ -226,13 +227,13 @@ export function nextCheckResult(row, patch, section) {
 
 /**
  * What a live verdict that did not pass adds to an open row: "failed", "unknown", or null to leave it alone.
- * A row back in `proving` waits for the next answer, a verdict older than the row is another row's history,
- * and "could not check" never erases a failure. Pure.
+ * A row in `proving` waits for the next answer, so only a FAIL newer than its last change marks it (an older
+ * FAIL is the one that was already fixed). "Could not check" never erases a failure. Pure.
  */
 export function resultToStore(l, v) {
-  if (l.section === "proving" || !(v.at >= l.created_at)) return null;
-  const had = checkResult(l);
   const result = v.verdict === "FAIL" ? "failed" : "unknown";
+  if (l.section === "proving" && !(result === "failed" && v.at > l.updated_at)) return null;
+  const had = checkResult(l);
   return had === result || had === "failed" ? null : result;
 }
 
@@ -242,7 +243,7 @@ export const isCheckFlag = (l) => l?.is_check === 1 || l?.is_check === true;
 export function groupOf(l, byId) {
   if (l?.status !== "open") return "closed";
   if (l.section === "parked" || l.section === "growth") return "parked";
-  if (l.section === "proving") return "checks";
+  if (l.section === "proving") return checkResult(l) === "failed" ? "broken" : "checks";
   if (l.owner === HER || l.section === "decide") {
     return l.owner === HER && l.blocked_by && byId?.get(l.blocked_by)?.status === "open" ? "waiting" : "needs";
   }

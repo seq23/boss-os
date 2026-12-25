@@ -13,7 +13,7 @@ Each row is in exactly one, decided by `groupOf` in `openLoops.mjs`, in this ord
 |---|---|
 | Closed | not open (the page shows the last 30 days) |
 | Parked ideas | `parked`, and `growth` |
-| Checks | `proving` (landed, only its live check left) |
+| Checks | `proving` (landed, only its live check left), unless its newer live check failed: then Not working |
 | Needs you | owner `sequoia` or section `decide`; behind an open `blocked_by` step it is counted, not drawn |
 | Not working | the last live check failed (`check_result: "failed"`) |
 | Checks | has a `proof_pr`, or `is_check: true` |

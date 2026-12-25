@@ -51,7 +51,7 @@ describe("Open Loops overhaul rules", () => {
       { status: "open", section: "parked", owner: "sequoia" },
       { status: "closed", section: "not_finished", owner: "sequoia" },
     ];
-    expect(todayLoopCounts(rows)).toEqual({ open: 2, yours: 1 });
+    expect(todayLoopCounts(rows)).toEqual({ open: 2, yours: 2 });
     expect(todayLoopCounts([])).toEqual({ open: 0, yours: 0 });
     expect(openLoopsSummary({ total: 0, page: { open: 0, yours: 0 } })).toBe("Nothing is hanging.");
     expect(openLoopsSummary({ total: 0, page: { open: 244, yours: 30 } })).not.toMatch(/Nothing/);
