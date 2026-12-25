@@ -60,7 +60,7 @@ export function slotWork(log) {
   return { ...workLines(log), output_count: said ? Number(said[1]) : null };
 }
 
-const DOW = ["sun","mon", "tue", "wed", "thu", "fri", "sat"];
+const DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const HOUR = 3_600_000;
 
 /** The longest a job with these slots may go without a run before it is stopped. */
