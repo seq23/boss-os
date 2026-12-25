@@ -79,6 +79,7 @@ async function main() {
   }
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];
 
+  const { owed_why: owedWhy, ...work } = await runWork(env("RUN_LOG"));
   const res = await fetch(`${ORIGIN}/api/boss/duties/ran`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
@@ -88,7 +89,9 @@ async function main() {
       // A failed run has to say why, and the endpoint refuses one that does not. The wrapper
       // prefers a NAMED STOP line over the last three lines of output, because a named stop is the
       // sentence the job wrote for exactly this moment.
-      reason: env("REASON") ?? (outcome === "failed" ? `the job exited ${env("EXIT_CODE") ?? "non-zero"} and printed nothing.` : null),
+      // A run that owed nothing carries the job's own reason for it, so it never reads like one that did not look.
+      reason: env("REASON") ?? (outcome === "failed" ? `the job exited ${env("EXIT_CODE") ?? "non-zero"} and printed nothing.`
+        : owedWhy ? `NOTHING OWED because ${owedWhy}` : null),
       exit_code: env("EXIT_CODE") ? Number(env("EXIT_CODE")) : null,
       started_at: env("STARTED_AT") ? Number(env("STARTED_AT")) : null,
       source: process.argv.includes("--manual") ? "manual" : "launchd",
@@ -98,7 +101,7 @@ async function main() {
       // THE RUN'S TRACE (agents measured, 0408): its `STEP <name>` and `MADE <id or link>` lines. No such line = null.
       ...(await runTrace(env("RUN_LOG"))),
       // What the run OWED and, if it held work, what restarts it: Simone's daily check reads these.
-      ...(await runWork(env("RUN_LOG"))),
+      ...work,
       // THE CLAIM THIS RUN HELD (duty-run.sh --claim, 0416): the report settles it. ok ends the period; failed gives
       // it back so the other runner may take it. Absent when the duty has one runner.
       ...(env("CLAIM_KEY") ? { claim_key: env("CLAIM_KEY"), runner: env("CLAIM_RUNNER") } : {}),

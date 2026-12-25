@@ -30,6 +30,7 @@ import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../ops/lib/schedule.mjs";
+import { isPausedRow } from "../../src/shared/boss/businessMap.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "src/shared/boss/schedule/manifest.json"), "utf8"));
@@ -45,7 +46,8 @@ export const PENDING = {
 };
 
 const PRINTS = /outputLine\(|^\s*(console\.log\(|echo\s+)["'`]OUTPUT /m;
-const OWES = /^\s*(console\.log\(|echo\s+)["'`]OWED /m;
+// A printed count, not a constant: a script whose only OWED line is a literal 0 or "unknown" shows nothing.
+const OWES = /^\s*(?:(?:console\.)?log\(\s*owedLines\(\s*(?!0\s*[,)])|(?:console\.log\(|echo\s+)["'`]OWED (?!0 |unknown ))/m;
 
 const LIST = "scripts/validate/work-owed-uncovered.json";
 export const UNCOVERED = JSON.parse(readFileSync(join(ROOT, LIST), "utf8"));
@@ -104,19 +106,25 @@ function workerCounted(m, row) {
     && [job.source, job.handled].every((side) => side?.count && !["unavailable", "existing"].includes(side.count)));
 }
 
-/** The Schedule rows with code here, and whether Simone can read what each owed. */
+/**
+ * The Schedule rows with code here, and whether Simone can read what each owed. A paused or retired row (its own
+ * `paused`/`retired` words, or the business map) owes nothing and is off on the owner's page by the same
+ * isPausedRow rule, so it is neither required nor listed; resume it and it has to show its work.
+ */
 function owedRows(m, sql, readScript) {
   const jobs = dutyScripts(sql);
   const covered = (row) => {
     const script = jobs.get(row.trigger?.duty);
     return workerCounted(m, row) || Boolean(script && printsOutput(readScript(script), readScript, OWES));
   };
-  return { rows: new Map((m.rows ?? []).filter(ours).map((r) => [r.id, r])), covered };
+  const all = (m.rows ?? []).filter(ours);
+  return { rows: new Map(all.filter((r) => !isPausedRow(r)).map((r) => [r.id, r])), covered,
+    off: new Set(all.filter((r) => isPausedRow(r)).map((r) => r.id)) };
 }
 
 /** Every job whose code is here shows the work it owed, or is on the list, which only shrinks. Pure over its inputs. */
 export function coverageProblems(m, sql, readScript, listed, base) {
-  const { rows, covered } = owedRows(m, sql, readScript);
+  const { rows, covered, off } = owedRows(m, sql, readScript);
   const ids = listed.map(idOf);
   const named = new Set(ids);
   const countIt = "give its workerJobs entry a source and handled count";
@@ -129,7 +137,8 @@ export function coverageProblems(m, sql, readScript, listed, base) {
   }
   for (const id of named) {
     const row = rows.get(id);
-    if (!row) out.push(`${id}: on work-owed-uncovered.json but no such job is here: take it off`);
+    if (off.has(id)) out.push(`${id}: paused or retired, so it owes nothing: take it off work-owed-uncovered.json`);
+    else if (!row) out.push(`${id}: on work-owed-uncovered.json but no such job is here: take it off`);
     else if (covered(row)) out.push(`${id}: shows the work it owed now: take it off work-owed-uncovered.json`);
   }
   if (base.unread) out.push(`work-owed-uncovered.json cannot be compared with main: ${base.unread}`);
@@ -224,7 +233,15 @@ function selfTest() {
   };
   const is = (value, want) => (JSON.stringify(value) === JSON.stringify(want) ? [] : [JSON.stringify(value)]);
   const refusedUnread = (spec) => Object.keys(readBase(fake(spec))).filter((k) => k === "unread");
+  const shipped = () => added({ paused: "not now", trigger: { duty: "duty_new_job" } });
   BROKEN.push(
+    ["a paused job left on the list", () => forNew(shipped(), newSql, prints("// none"), onList("new-job"))],
+    ["a resumed job that still shows nothing", () => forNew(duty, newSql, prints("// none"))],
+    ["a duty whose only OWED line is a constant 0", () => forNew(duty, newSql, prints('console.log("OWED 0 things");'))],
+    ["a duty whose only OWED line is a constant 0 through the helper", () => forNew(duty, newSql, prints('console.log(owedLines(0, "things", "none"));'))],
+    ["a duty whose only OWED line says unknown", () => forNew(duty, newSql, prints('console.log("OWED unknown things");'))],
+    ["a shell duty whose only OWED line is a constant 0", () => forNew(duty, newSql, prints('echo "OWED 0 things"'))],
+    ["a list of paused jobs only, nothing examined", () => owes({ rows: [{ id: "x", paused: "yes" }] }, migrationSql, readScript, [], { ids: [] })],
     ["a new launchd job with no way to report", () => forNew(added({ trigger: { launchd: ["com.seq.new-job"] } }))],
     ["a new duty that only says what it made", () => forNew(duty, newSql, prints('console.log("OUTPUT 3 things");'))],
     ["a new duty that only mentions OWED in a comment", () => forNew(duty, newSql, prints("// prints OWED one day"))],
@@ -242,6 +259,9 @@ function selfTest() {
   );
   const WORKING = [
     ["a new duty that says what it owed", () => forNew(duty, newSql, prints('console.log(`OWED ${n} things`);'))],
+    ["a new duty that counts through the helper", () => forNew(duty, newSql, prints('  log(owedLines(due.length, "emails due", "none is due"));'))],
+    ["a shell duty that says what it owed", () => forNew(duty, newSql, prints('echo "OWED $N things"'))],
+    ["a paused job with no way to report", () => forNew(shipped(), newSql, prints("// none"))],
     ["a new Worker job that is counted", () => forNew(counted({ count: "sites" }))],
     ["a new job in another repo, which cannot report from here", () => forNew(added({ trigger: { repo: "another" } }))],
     ["a job with no duty, named with its reason", () => forNew(bare, migrationSql, readScript, onList({ id: "new-job", why: "a workflow with nothing to count" }))],
@@ -280,5 +300,5 @@ else if (process.argv.includes("--refresh-list")) {
   if (unproven.length) console.error(`NAMED STOP [WORK_OWED_MISSING] ${unproven.length} problem(s)`);
   if (problems.length || unproven.length) process.exit(1);
   const n = manifest.rows.filter((r) => r.output?.floor > 0).length;
-  console.log(`every job names its output: ${manifest.rows.length} rows (${n} producing, ${manifest.rows.length - n} checks); ${Object.keys(PENDING).length} scripts pending an OUTPUT line; ${manifest.rows.filter(ours).length} jobs with code here, ${UNCOVERED.length} of them still cannot show the work owed${base.first ? " (the first list: main has none to compare with)" : ""}`);
+  console.log(`every job names its output: ${manifest.rows.length} rows (${n} producing, ${manifest.rows.length - n} checks); ${Object.keys(PENDING).length} scripts pending an OUTPUT line; ${manifest.rows.filter((r) => ours(r) && !isPausedRow(r)).length} jobs with code here that are not paused, ${UNCOVERED.length} of them still cannot show the work owed${base.first ? " (the first list: main has none to compare with)" : ""}`);
 }

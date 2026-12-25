@@ -23,18 +23,35 @@ const COUNT = /^OWED (\d{1,9}) \S.{0,79}$/;
 const UNREAD = /^OWED unknown \S.{0,79}$/;
 const WAIT = /^WAITING until (\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)) for (\S.{0,119})$/;
 
+const NOTHING = /^NOTHING OWED because (\S.{0,159})$/;
+
+/**
+ * What a job prints for the work it owed: `console.log(owedLines(n, "emails due", "no reminder is due today"))`.
+ * A count that is not a whole number is "not read", never 0. `why` is said only for 0: fixed words about the queue,
+ * never a name, an address or a line of anyone's mail (the repo and its job logs are public).
+ */
+export function owedLines(count, metric, why) {
+  const name = String(metric ?? "").trim().slice(0, 80) || "items";
+  if (!Number.isInteger(count) || count < 0 || count > 999_999_999) return `OWED unknown ${name}`;
+  return count === 0 && why ? `OWED 0 ${name}\nNOTHING OWED because ${String(why).trim().slice(0, 160)}` : `OWED ${count} ${name}`;
+}
+
 /** The last OWED and WAITING lines of a run's log. A count that was not read is OWED_UNREAD, never 0. */
 export function workLines(log) {
   let owed = null;
   let wait = null;
+  let why = null;
   for (const line of String(log ?? "").split(/\r?\n/)) {
     const count = COUNT.exec(line);
     if (count) owed = { count: Number(count[1]) };
     else if (UNREAD.test(line)) owed = { count: OWED_UNREAD };
+    if (count || UNREAD.test(line)) why = null; // a reason belongs to the count just above it
+    why = NOTHING.exec(line)?.[1].trim() ?? why;
     const held = WAIT.exec(line);
     if (held && Number.isFinite(Date.parse(held[1]))) wait = { until: Date.parse(held[1]), for: held[2].trim() };
   }
-  return { owed_count: owed?.count ?? null, wait_until: wait?.until ?? null, wait_for: wait?.for ?? null };
+  return { owed_count: owed?.count ?? null, wait_until: wait?.until ?? null, wait_for: wait?.for ?? null,
+    ...(owed?.count === 0 && why && { owed_why: why }) };
 }
 
 const DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -92,7 +109,12 @@ export function outcomeOf({ off, run, reports, quiet, since, now, floor = 0, met
       ? stop("ZERO_OUTPUT", `It ran and produced 0 ${metric || "results"}, and nothing says there was nothing to do.`)
       : { state: "unproven", proof: "It ran, but does not say how much work was owed." };
   }
-  if (run.owed === 0) return { state: "nothing_owed", proof: "It read the work owed: 0." };
+  if (run.owed === 0) {
+    const why = /^NOTHING OWED because (.{1,160}?)\.?$/.exec(run.reason ?? "")?.[1];
+    // "today" is the Central day: a run from an earlier day is named by its date.
+    const day = dayOf(run.at, CENTRAL) === dayOf(now, CENTRAL) ? "today" : `on ${shortDay(run.at)}`;
+    return { state: "nothing_owed", proof: `Nothing owed ${day}: ${why ?? "it read the work owed and found none"}.` };
+  }
   if (run.done === null) return { state: "unread", proof: `${run.owed} were owed; what got done was not read.` };
   if (run.done >= run.owed) return { state: "done", proof: `${run.done} of ${run.owed} done.` };
   const left = `${run.done} of ${run.owed} done, ${run.owed - run.done} left`;
