@@ -694,7 +694,7 @@
     },
     {
       "id": "virtualagency-os",
-      "name": "Virtual agency (WPP)",
+      "name": "Virtual agency (forwards to West Peek Live)",
       "url": "https://virtualagency-os.com",
       "domain": "virtualagency-os.com",
       "business": "friends",
@@ -702,7 +702,7 @@
       "host": "cloudflare-pages",
       "project": "wpp-llm",
       "deploy": "Cloudflare Pages: ships itself on every push to main (land merges)",
-      "status": "live"
+      "status": "redirect"
     },
     {
       "id": "topbarz-voting",

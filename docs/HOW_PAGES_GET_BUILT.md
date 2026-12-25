@@ -82,7 +82,7 @@ with impressions). "Engine version" is what the site's daily job runs.
 | hicksconsulting.org (Hicks, client) | hicks-consulting-canonical | Search Loop; the Resources calendar (`content-publish.yml`, 08:17 CT slots written by the engine's writer); published pages frozen; engine v1.22.0 (5 Dec 2026) | 10; 1/day | Main-site pages and their copy: Sequoia. Blog, Resources, question pages, fixes: nobody | `data/search-loop/` |
 | detoxdenver.org (friend) | dianne-place-recovery-services | Search Loop, slow, health gate; `content_publish.yml` | 19; 3/day | Nobody | `data/search-loop/` |
 | cynthiabrowndds.com (friend) | cynthia-brown-dds-site | Search Loop, dental gate; Thursday `content-publish.yml` | 22 | Nobody | `data/search-loop/` |
-| virtualagency-os.com (WPP-llm, family) | WPP-llm | Search Loop | 28 | Nobody | `data/search-loop/` |
+| virtualagency-os.com (WPP-llm) | WPP-llm | Forwards to westpeek.live since 25 Dec 2026; no pages, Search Loop off | - | - | - |
 | guides.time-2-read.com | dailystory | Search Loop OFF (partnerships only, 4 Dec); its 23 pages stay live | 0 new | Nobody | `data/search-loop/` |
 | learn.heygetonmylevel.com | heygetonmylevel | Search Loop switched off (`mode: off`; reports only) | - | - | - |
 
