@@ -335,7 +335,9 @@ export async function main({ argv = process.argv, reads: given } = {}) {
   const home = homedir();
   const uid = process.getuid();
   const run = (args) => execFileSync("/bin/launchctl", args, { encoding: "utf8", timeout: 30_000 });
-  console.log(owedLines(switchesOwed(given?.manifest ?? schedule), "switch_reads"));
+  // A dry run prints the report as JSON on stdout, so its owed line goes to stderr.
+  const owe = argv.includes("--dry-run") ? console.error : console.log;
+  owe(owedLines(switchesOwed(given?.manifest ?? schedule), "switch_reads"));
   counted = true;
   const parse = given ? null : await wranglerParse();
   const api = async (path) => {

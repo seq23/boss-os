@@ -223,8 +223,13 @@ describe("the switch report", () => {
   const report = async (r: object) => {
     const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
     try {
-      const out = await said(() => switchReport({ argv: ["node", "x", "--dry-run"], reads: r as any }).catch((e: Error) => { if (e.message !== "exit") throw e; }));
-      return out.split("\n").filter((l) => COUNT.test(l));
+      // A dry run keeps stdout for the report, so its owed line is on stderr.
+      const owed: string[] = [];
+      const out = await said(() => {
+        vi.mocked(console.error).mockImplementation((...a: unknown[]) => void owed.push(a.join(" ")));
+        return switchReport({ argv: ["node", "x", "--dry-run"], reads: r as any }).catch((e: Error) => { if (e.message !== "exit") throw e; });
+      });
+      return [...owed, ...out.split("\n")].filter((l) => COUNT.test(l));
     } finally {
       exit.mockRestore();
     }
@@ -235,6 +240,15 @@ describe("the switch report", () => {
     const lines = await report(reads);
     expect(lines[0]).toBe("OWED 3 switch_reads");
     expect(lines[1]).toMatch(/^OUTPUT 3 switch_reads/);
+  });
+  it("a report Boss OS never took says what it owed in the job log, and no output", async () => {
+    vi.stubEnv("BOSS_PASSCODE", "");
+    try {
+      const out = await said(() => expect(switchReport({ argv: ["node", "x"], reads: reads as any })).rejects.toThrow("NO_PASSCODE"));
+      expect(counts(out)).toEqual(["OWED 3 switch_reads"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it("a refused Cloudflare key leaves the output short of what was owed", async () => {
     const lines = await report({ ...reads, cloudflare: async () => { throw new Error("Cloudflare answered 403"); } });
