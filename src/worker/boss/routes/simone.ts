@@ -3,7 +3,7 @@ import { getCookie } from "hono/cookie";
 import { readSession } from "../auth";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
-import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
+import { claimSimone, claimedSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { machineTokenOk, sha256 } from "./openLoops";
 import { about, fill, hasPlaceholder, namesFor, withoutNames } from "../agents/mailNames";
@@ -24,7 +24,7 @@ export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
-  "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/release", "/api/simone/reply", "/api/simone/wake",
+  "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/reply", "/api/simone/wake",
   "/api/simone/memory-copy", "/api/simone/names",
 ]);
 
@@ -97,6 +97,16 @@ simone.get("/message/:id", async (c) => {
 simone.post("/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   return ok(c, { call: await claimSimone(c.env) });
+});
+
+/** A GitHub run reads the one call it was started for. It claims nothing: the Worker claimed before it dispatched. */
+simone.post("/claimed", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const b = await c.req.json<{ id?: unknown; lease?: unknown; turn?: unknown }>().catch(() => null);
+  if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.turn !== "string" || !b.turn) {
+    throw badRequest("A task, lease and turn are required.");
+  }
+  return ok(c, { call: await claimedSimone(c.env, b.id, b.lease as number, b.turn) });
 });
 
 simone.post("/release", async (c) => {

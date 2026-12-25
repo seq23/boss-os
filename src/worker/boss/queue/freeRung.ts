@@ -182,9 +182,9 @@ export const MAC_SEEN_MS = 30 * 60_000;
  * MAC_SEEN_MS means no seat run will be claimed: work is never parked on a seat nobody can claim
  * (the e2e machine has no Mac at all).
  */
-export async function macSeen(env: Env, now = Date.now()): Promise<boolean> {
+export async function macSeen(env: Env, now = Date.now(), within = MAC_SEEN_MS): Promise<boolean> {
   const seen = await macLastSeen(env);
-  return seen !== null && now - seen < MAC_SEEN_MS;
+  return seen !== null && now - seen < within;
 }
 
 /**

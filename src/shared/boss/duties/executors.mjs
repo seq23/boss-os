@@ -205,7 +205,7 @@ export const TASK_EXECUTORS = Object.freeze({
     file: "scripts/ops/buyer-hunt.mjs", marker: "--from-boss", command: "npm run capital:hunts",
   }),
   simone_agent: Object.freeze({
-    who: "Simone’s Mac launcher through POST /simone/claim, with the Worker’s mail reader when the Mac is down",
+    who: "Simone’s Mac launcher through POST /simone/claim, a GitHub run (agent-turn.yml) when the Mac is not seen, and the Worker’s mail reader as the last rung",
     file: "scripts/ops/simone.mjs", marker: 'api("POST", "/claim")',
   }),
   grid_fix: Object.freeze({

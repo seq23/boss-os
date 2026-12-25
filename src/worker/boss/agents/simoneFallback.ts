@@ -4,8 +4,25 @@ import { macSeen } from "../queue/freeRung";
 import { readJsonObject } from "../router/types";
 import { SIMONE_ROUTING, readAssignments, routingInstructions, routingRequest, simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
-import { claimSimone, finishSimoneHandoff, releaseSimone, replySimone } from "./simone";
+import { claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
+import { AGENT_MAC_SEEN_MS, canDispatch, dispatchAgentTurn } from "./agentTurn";
 import { SIMONE_RECORD_READS, simoneTool } from "./simoneTools";
+
+/** One GitHub turn at a time. Null when there is nothing for GitHub to take or the run could not be started. */
+async function dispatchSimone(env: Env, now: number, fetchImpl: typeof fetch) {
+  if (await githubTurnRunning(env, now)) return "github_busy";
+  const turn = crypto.randomUUID();
+  const call = await claimSimone(env, now, false, turn);
+  if (!call) return null;
+  const started = await dispatchAgentTurn(env, { agent: "simone", id: call.id, lease: call.lease, turn }, now, fetchImpl) === "dispatched";
+  const detail = started ? "MAC_AWAY_DISPATCHED_TO_GITHUB" : "NAMED STOP [AGENT_DISPATCH_FAILED]";
+  await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_failover', ?) ON CONFLICT(id) DO NOTHING")
+    .bind(`tev_${call.id}_failover_${call.lease}_${now}`, call.id, now, detail).run();
+  if (started) return "dispatched";
+  console.warn(`${detail} task ${call.id}: the text-only rung takes this turn`);
+  await undoDispatchClaim(env, call.id, call.lease);
+  return null;
+}
 
 const recordNames = Object.keys(SIMONE_RECORD_READS);
 const planSchema = {
@@ -100,8 +117,16 @@ async function runCloudCall(env: Env, call: CloudCall, now: number, rungs?: Rung
   return text && await replySimone(env, { id, lease, text, work: plan.reads }, now) ? "answered" : "REPLY_UNAVAILABLE";
 }
 
-export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs?: Rung[]) {
-  if (await macSeen(env, now)) return "mac_online";
+/**
+ * Her Mac first; not seen for AGENT_MAC_SEEN_MS, a GitHub run with tools (agent-turn.yml); no run to be had, the
+ * text-only cloud rung below. Every failover is written on the call, a failed dispatch with its named stop.
+ */
+export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs?: Rung[], fetchImpl: typeof fetch = fetch) {
+  if (await macSeen(env, now, AGENT_MAC_SEEN_MS)) return "mac_online";
+  if (canDispatch(env)) {
+    const github = await dispatchSimone(env, now, fetchImpl);
+    if (github) return github;
+  }
   const call = await claimSimone(env, now, true);
   if (!call) return "idle";
   const result = await runCloudCall(env, call, now, rungs).catch(() => "FALLBACK_UNAVAILABLE");

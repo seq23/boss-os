@@ -1,0 +1,123 @@
+/**
+ * Simone's second lane (her words 25 Dec 2026: "simone and noelle should also work on maca nd github with failover").
+ * A turn never runs twice, never vanishes, and every failover is logged with a named stop.
+ */
+import { env } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { AGENT_TURN_URL } from "../../src/worker/boss/agents/agentTurn";
+import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
+import { setSetting } from "../../src/worker/boss/lib/settings";
+import { sha256Hex } from "../../src/worker/boss/lib/id";
+import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/boss/agents/simone";
+import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
+import { all, apiJson, row } from "./helpers";
+
+const NOW = 10 * 60 * 60_000;
+const MINUTE = 60_000;
+const gh = { ...env, GITHUB_SEQ23_PAT: "test-pat", BOSS_CLOCK_GITHUB_APP_ID: undefined } as unknown as typeof env;
+
+const github = (status: number) => vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(null, { status }));
+const offline = () => vi.fn(async (_prompt: string): Promise<string> => { throw new Error("offline"); });
+const rungs = (call: (prompt: string) => Promise<string>) => [{ id: "claude_api:first", call }];
+const file = () => fileSimoneMessage(env, { source: "boss_inbound_mail", subject: "A venue", body: "Find the opening hours.", from: "owner@example.test" }, undefined, 1);
+const macSeenAt = (at: number) => env.DB.prepare(
+  `INSERT INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('fixture-mac', 'private', 'Fixture Mac', ?)`,
+).bind(at).run();
+const task = (id: string) => row<{ status: string; attempts: number }>("SELECT status, attempts FROM tasks WHERE id = ?", id);
+const failovers = async (id: string) => (await all<{ detail: string }>(
+  "SELECT detail FROM task_events WHERE task_id = ? AND event = 'agent_failover' ORDER BY ts", id,
+)).map((e) => e.detail);
+const inputs = (fetchImpl: ReturnType<typeof github>) => JSON.parse(String(fetchImpl.mock.calls[0]![1]!.body)) as {
+  ref: string; inputs: { agent: string; id: string; lease: string; turn: string };
+};
+
+describe("Simone's failover from her Mac to GitHub", () => {
+  it("starts nothing while her Mac has been seen in the last ten minutes", async () => {
+    const id = await file();
+    await macSeenAt(NOW - 9 * MINUTE);
+    const fetchImpl = github(204);
+    expect(await routeSimoneWhenMacIsDown(gh, NOW, rungs(offline()), fetchImpl)).toBe("mac_online");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await task(id)).toMatchObject({ status: "queued" });
+  });
+
+  it("dispatches one run with its lease once her Mac is eleven minutes quiet, and no second one while it runs", async () => {
+    const id = await file();
+    await file();
+    await macSeenAt(NOW - 11 * MINUTE);
+    const fetchImpl = github(204);
+    const model = offline();
+    expect(await routeSimoneWhenMacIsDown(gh, NOW, rungs(model), fetchImpl)).toBe("dispatched");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(String(fetchImpl.mock.calls[0]![0])).toBe(AGENT_TURN_URL);
+    const sent = inputs(fetchImpl);
+    expect(sent).toMatchObject({ ref: "main", inputs: { agent: "simone", id, lease: "1" } });
+    expect(await failovers(id)).toEqual(["MAC_AWAY_DISPATCHED_TO_GITHUB"]);
+
+    expect(await routeSimoneWhenMacIsDown(gh, NOW + MINUTE, rungs(model), fetchImpl)).toBe("github_busy");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(model).not.toHaveBeenCalled();
+
+    expect(await claimedSimone(gh, id, 1, sent.inputs.turn, NOW + MINUTE)).toMatchObject({ id, lease: 1 });
+    expect(await claimedSimone(gh, id, 1, "another-turn", NOW + MINUTE)).toBeNull();
+    expect(await claimedSimone(gh, id, 2, sent.inputs.turn, NOW + MINUTE)).toBeNull();
+  });
+
+  it("puts the claim back and uses the text rung when the dispatch is refused, with a named stop", async () => {
+    const id = await file();
+    const fetchImpl = github(500);
+    const model = offline();
+    expect(await routeSimoneWhenMacIsDown(gh, NOW, rungs(model), fetchImpl)).toBe("MODEL_UNAVAILABLE");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(model).toHaveBeenCalled();
+    expect(await failovers(id)).toEqual(["NAMED STOP [AGENT_DISPATCH_FAILED]"]);
+    expect(await task(id)).toEqual({ status: "queued", attempts: 1 }); // the undone GitHub claim counted no try
+  });
+
+  it("gives a failed run's call to her Mac at once, and to GitHub again only after an hour", async () => {
+    const id = await file();
+    const fetchImpl = github(204);
+    await routeSimoneWhenMacIsDown(gh, NOW, rungs(offline()), fetchImpl);
+    await releaseSimone(gh, id, 1, "GITHUB_RUN_FAILED", {}, NOW + 5 * MINUTE);
+
+    expect(await claimSimone(gh, NOW + 6 * MINUTE, false, "too-soon")).toBeNull();
+    expect(await claimSimone(gh, NOW + 6 * MINUTE)).toMatchObject({ id, lease: 2 });
+    // Her Mac took it, so the late GitHub run can no longer read it.
+    expect(await claimedSimone(gh, id, 2, inputs(fetchImpl).inputs.turn, NOW + 6 * MINUTE)).toBeNull();
+
+    await releaseSimone(gh, id, 2, "CLAUDE_LIMIT", {}, NOW + 7 * MINUTE);
+    expect(await claimSimone(gh, NOW + 61 * MINUTE, false, "an-hour-on")).toMatchObject({ id });
+  });
+
+  it("leaves a call that needs her Mac for her Mac: no GitHub run and no text answer takes it", async () => {
+    const id = await file();
+    await routeSimoneWhenMacIsDown(gh, NOW, rungs(offline()), github(204));
+    await releaseSimone(gh, id, 1, "MAC_ONLY", {}, NOW + 5 * MINUTE);
+
+    const fetchImpl = github(204);
+    const model = offline();
+    expect(await routeSimoneWhenMacIsDown(gh, NOW + 3 * 60 * MINUTE, rungs(model), fetchImpl)).toBe("idle");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(model).not.toHaveBeenCalled();
+    expect(await claimSimone(gh, NOW + 3 * 60 * MINUTE)).toMatchObject({ id });
+  });
+
+  it("hands a dispatched run its call only with the machine token", async () => {
+    const id = await file();
+    const fetchImpl = github(204);
+    const now = Date.now();
+    await routeSimoneWhenMacIsDown(gh, now, rungs(offline()), fetchImpl);
+    const token = `olt_${"d".repeat(64)}`;
+    await setSetting(env.DB, TOKEN_KEY, await sha256Hex(token));
+    const body = { id, lease: 1, turn: inputs(fetchImpl).inputs.turn };
+    const claimed = (headers: Record<string, string> = {}) => apiJson<any>("/api/simone/claimed", { method: "POST", body, headers });
+    expect((await claimed()).status).toBe(401);
+    expect((await claimed({ authorization: `Bearer olt_${"e".repeat(64)}` })).status).toBe(401);
+    const res = await claimed({ authorization: `Bearer ${token}` });
+    expect(res.status).toBe(200);
+    expect(res.body.data.call).toMatchObject({ id, lease: 1 });
+    // Another run's turn gets nothing, token or not: one claim, one run.
+    const other = await apiJson<any>("/api/simone/claimed", { method: "POST", body: { ...body, turn: "some-other-run" }, headers: { authorization: `Bearer ${token}` } });
+    expect(other.body.data.call).toBeNull();
+  });
+});

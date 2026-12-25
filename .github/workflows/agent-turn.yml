@@ -1,0 +1,88 @@
+name: agent turn
+
+# One agent turn on GitHub while her Mac is not seen (her ask 25 Dec 2026: "why cant they run on mac AND on gh if
+# needed?"). The Boss Worker takes the lease, then dispatches this with the turn it took. Dispatch only, never a
+# pull request or any event a fork can raise: this repository is public and the job holds her Claude seat.
+# Docs: https://code.claude.com/docs/en/headless, https://code.claude.com/docs/en/sandboxing
+
+on:
+  workflow_dispatch:
+    inputs:
+      agent:
+        type: choice
+        options: [simone, noelle]
+        required: true
+      id:
+        type: string
+        required: false
+      lease:
+        type: string
+        required: false
+      turn:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  turn:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Under the 3 hour lease (SIMONE_LEASE_MS), so a turn is never running here and on the Mac at once.
+    timeout-minutes: 90
+    environment: reviewed-main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: seq23/seq-bin
+          path: .seq-bin
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the runner, the sandbox and Claude Code
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          cp -a .seq-bin/. "$HOME/bin/"
+          rm -rf .seq-bin
+          npm ci --no-audit --no-fund > /dev/null
+          sudo apt-get install -y -qq bubblewrap socat > /dev/null
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g @anthropic-ai/claude-code > /dev/null
+          # The runner starts her agents with a fixed PATH, so node and claude must be on it.
+          for tool in node claude; do
+            found="$(command -v "$tool")"
+            [ "$found" = "/usr/local/bin/$tool" ] || sudo ln -sf "$found" "/usr/local/bin/$tool"
+          done
+      - name: Run the turn
+        env:
+          AGENT_NAME: ${{ inputs.agent }}
+          AGENT_TURN_ID: ${{ inputs.id }}
+          AGENT_TURN_LEASE: ${{ inputs.lease }}
+          AGENT_TURN_TOKEN: ${{ inputs.turn }}
+          AGENT_TURN_RESULT: ${{ runner.temp }}/agent-turn-result
+          BOSS_AGENT_HOME: ${{ github.workspace }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BOSS_OPEN_LOOPS_TOKEN: ${{ secrets.BOSS_OPEN_LOOPS_TOKEN }}
+        # The log of a public repository is public: the turn's output is thrown away and one fixed line is printed.
+        run: |
+          rc=0
+          node scripts/ops/agent-turn.mjs > /dev/null 2>&1 || rc=$?
+          cat "$AGENT_TURN_RESULT" || echo "retry AGENT_TURN_UNAVAILABLE"
+          exit "$rc"
+      - name: Give the turn back to her Mac when this run did not finish it
+        if: (failure() || cancelled()) && inputs.agent == 'simone'
+        env:
+          AGENT_TURN_ID: ${{ inputs.id }}
+          AGENT_TURN_LEASE: ${{ inputs.lease }}
+          BOSS_OPEN_LOOPS_TOKEN: ${{ secrets.BOSS_OPEN_LOOPS_TOKEN }}
+        run: |
+          jq -n --arg id "$AGENT_TURN_ID" --argjson lease "$AGENT_TURN_LEASE" '{id:$id,lease:$lease,code:"GITHUB_RUN_FAILED"}' |
+            curl -s -o /dev/null -X POST https://boss.sequoiataylor.com/api/boss/simone/release \
+              -H "authorization: Bearer $BOSS_OPEN_LOOPS_TOKEN" -H "content-type: application/json" -d @- || true
