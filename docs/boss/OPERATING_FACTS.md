@@ -177,6 +177,10 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   it and repoints the plists. Nobody works in the runtime: code changes go in a worktree from
   origin/main (the mail tail's agent is told to cut one, `.wt-danielle-boss-os-<stamp>`).
   Pinned by `tests/runtimeCheckout.test.ts`.
+- **A Mac job's run record** (25 Dec 2026): `scripts/ops/mac-run-record.mjs` is the one sender. Its caller is
+  `~/bin/mac-window` in seq-bin (seq-bin #464), which hands it the launchd label, the exit code and the job's log
+  after each run; it sends only for a label a Mac Schedule row lists, to `POST /api/boss/duties/mac-run`. A record
+  it cannot send ends in a named stop in the job's own log and never changes the job's result.
 - The Executive Intelligence Report is researched by Claude Code on the Mac: launchd
   `com.seq.boss-agent` runs `agent.mjs work-once` at the claim times; the run works in
   `~/.boss-os/reports` (not a repo, deliberately). A dispatch by hand needs

@@ -25,26 +25,34 @@ export interface RunRecord {
 const KEEP = `excluded.owed_count = 0 AND excluded.outcome = 'ok' AND cloud_job_dispatches.outcome = 'ok'
   AND cloud_job_dispatches.owed_count > 0 AND cloud_job_dispatches.output_count >= cloud_job_dispatches.owed_count`;
 
+/** As RunRecord, and for a run that said nothing about its work: `owed` undefined, `done` unknown. Stored as empty, never 0. */
+export type SaidRun = Omit<RunRecord, "owed" | "done"> & { owed: number | null | undefined; done: number | null };
+
 export async function recordRun(db: D1Database, job: string, r: RunRecord, now = Date.now()): Promise<void> {
   try {
-    const owed = r.owed === null ? OWED_UNREAD : r.owed;
-    await db.prepare(
-      `INSERT INTO cloud_job_dispatches (key, job, event, due_at, claimed_at, dispatched_at, started_at, finished_at, status, attempts,
-         outcome, detail, owed_count, output_count, owed_why, wait_until, wait_for)
-       VALUES (?1, ?2, 'own-run', ?3, ?3, ?3, ?3, ?3, 'accepted', 1, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-       ON CONFLICT(key) DO UPDATE SET finished_at = excluded.finished_at, outcome = excluded.outcome, detail = excluded.detail,
-         owed_count = CASE WHEN ${KEEP} THEN cloud_job_dispatches.owed_count ELSE excluded.owed_count END,
-         output_count = CASE WHEN ${KEEP} THEN cloud_job_dispatches.output_count ELSE excluded.output_count END,
-         owed_why = CASE WHEN ${KEEP} THEN NULL ELSE excluded.owed_why END,
-         wait_until = excluded.wait_until, wait_for = excluded.wait_for`,
-    ).bind(
-      `${job}:own:${dayOf(now, CENTRAL)}`, job, now,
-      r.failed || r.owed === null ? "failed" : "ok", r.failed?.slice(0, 300) ?? null, owed, r.done,
-      owed === 0 ? r.why?.slice(0, 160) ?? null : null, r.waitUntil ?? null, r.waitFor?.slice(0, 120) ?? null,
-    ).run();
+    await writeRun(db, job, r, now);
   } catch (err) {
     console.error(`boss run record for ${job} was not written`, err);
   }
+}
+
+/** The write itself. It throws, for a caller that must tell its sender the record was not kept. */
+export async function writeRun(db: D1Database, job: string, r: SaidRun, now = Date.now()): Promise<void> {
+  const owed = r.owed === undefined ? null : r.owed === null ? OWED_UNREAD : r.owed;
+  await db.prepare(
+    `INSERT INTO cloud_job_dispatches (key, job, event, due_at, claimed_at, dispatched_at, started_at, finished_at, status, attempts,
+       outcome, detail, owed_count, output_count, owed_why, wait_until, wait_for)
+     VALUES (?1, ?2, 'own-run', ?3, ?3, ?3, ?3, ?3, 'accepted', 1, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+     ON CONFLICT(key) DO UPDATE SET finished_at = excluded.finished_at, outcome = excluded.outcome, detail = excluded.detail,
+       owed_count = CASE WHEN ${KEEP} THEN cloud_job_dispatches.owed_count ELSE excluded.owed_count END,
+       output_count = CASE WHEN ${KEEP} THEN cloud_job_dispatches.output_count ELSE excluded.output_count END,
+       owed_why = CASE WHEN ${KEEP} THEN NULL ELSE excluded.owed_why END,
+       wait_until = excluded.wait_until, wait_for = excluded.wait_for`,
+  ).bind(
+    `${job}:own:${dayOf(now, CENTRAL)}`, job, now,
+    r.failed || r.owed === null ? "failed" : "ok", r.failed?.slice(0, 300) ?? null, owed, r.done,
+    owed === 0 ? r.why?.slice(0, 160) ?? null : null, r.waitUntil ?? null, r.waitFor?.slice(0, 120) ?? null,
+  ).run();
 }
 
 /**
