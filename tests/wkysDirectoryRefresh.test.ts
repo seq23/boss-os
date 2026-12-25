@@ -153,7 +153,7 @@ function fixture(over: Partial<World> = {}) {
       opened: gh("pr", "create"),
       comments: gh("issue", "comment").map((c) => c.argv[c.argv.indexOf("--body") + 1] as string),
       alarms: of("alarm").map((c) => c.argv[0] as string),
-      pushed: git(wkys, "ls-remote", "--heads", "origin", BRANCH).trim() !== "",
+      pushed: git(origin, "branch", "--list", BRANCH).trim() !== "",
     };
   };
   return { dir, wkys, env, git, run, put };
@@ -204,6 +204,17 @@ describe("the monthly WKYS directory refresh", () => {
   it("no check issue for the month is a named stop, and another author's issue does not count", () => {
     const r = fixture({ issues: [issue(PAGE, { user: { login: "a-stranger" } }), issue(PAGE, { title: "Directory monthly refresh 2026-11" })] }).run();
     stopped(r, 2, "REFRESH_NO_ISSUE");
+    expect(r.said).toContain("no monthly check issue for 2026-12");
+    expect(r.comments).toHaveLength(0); // nothing is written on a stranger's issue
+    expect(r.of("ai")).toHaveLength(0);
+  });
+
+  it("a WKYS repo that cannot be reached is could-not-read, before anything is done", () => {
+    const f = fixture();
+    f.git(f.wkys, "remote", "set-url", "origin", path.join(f.dir, "gone.git"));
+    const r = f.run();
+    stopped(r, 75, "REFRESH_COULD_NOT_READ");
+    expect(r.of("gh")).toHaveLength(0);
     expect(r.of("ai")).toHaveLength(0);
   });
 

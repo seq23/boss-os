@@ -554,6 +554,18 @@
     "west-peek-os": "West Peek OS"
   },
   "workerJobs": {
+    "wkys-directory-refresh": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "The month's directory check issue in WKYS"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "The refresh pull request, or the named stop's alarm"
+      }
+    },
     "agent": {
       "owner": "Simone",
       "kind": "reads-meaning",
