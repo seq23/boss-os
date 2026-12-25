@@ -7,19 +7,21 @@
  *   - which Workers each Wrangler file on the Schedule has really deployed (its own name and every
  *     environment's, https://developers.cloudflare.com/workers/wrangler/environments/) and their timers
  *     (GET .../workers/scripts and .../scripts/{name}/schedules, https://developers.cloudflare.com/api/resources/workers/subresources/scripts/).
- *     A Worker the account does not list is "not deployed", not a failed read.
+ *     A Worker the account does not list is "not deployed", not a failed read. Each Wrangler file is read from
+ *     its repo's origin (originReader below), never from the files a checkout under ~/GitHub happens to hold.
  *
  * It then does only what the page asked, and only through ~/bin/pause-job (applyPlan below). What it cannot read it does not report, and says so: the page then shows
  * "Not checked", never "off".
  *
  *   npm run vault:run -- node scripts/ops/switch-report.mjs [--dry-run]
+ *   node scripts/ops/switch-report.mjs --self-test   (throwaway repos: no key, no network)
  *
  * Exit 0 = everything read and recorded. Exit 1 = NAMED STOP (some or all not read).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import schedule from "../../src/shared/boss/schedule/manifest.json" with { type: "json" };
 import { bossApi } from "./lib/duty-kit.mjs";
@@ -124,6 +126,104 @@ export function workerNames(raw) {
   return [...new Set([top, ...envs].filter(Boolean))];
 }
 
+const ORIGIN_REF = "refs/boss/switch-report";
+const gitSaid = (err) => (String(err.stderr ?? "").trim() || err.message).split("\n")[0].slice(0, 90);
+
+/**
+ * A Wrangler file as it is on GitHub now, never as a checkout under ~/GitHub happens to hold it (25 Dec 2026:
+ * behind and feature-branch checkouts left this report reading old files, then failed it). Each repo's origin is
+ * fetched once a run into a private ref, so no branch, file or FETCH_HEAD of the checkout changes. A fetch that
+ * fails is a failed read, never the copy of an earlier run.
+ * https://git-scm.com/docs/git-fetch https://git-scm.com/docs/git-cat-file
+ */
+export function originReader({ root, parse, timeout = 30_000 }) {
+  const fetched = new Map();
+  const git = (repo, args) => execFileSync("git", ["-C", join(root, repo), ...args], { timeout, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  return (repo, file) => {
+    if (!fetched.has(repo)) {
+      try {
+        git(repo, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "origin", `+HEAD:${ORIGIN_REF}`]);
+        fetched.set(repo, null);
+      } catch (err) {
+        fetched.set(repo, `origin not fetched (${gitSaid(err)})`);
+      }
+    }
+    if (fetched.get(repo)) throw new Error(fetched.get(repo));
+    let text;
+    try {
+      text = git(repo, ["cat-file", "blob", `${ORIGIN_REF}:${file}`]);
+    } catch (err) {
+      throw new Error(`not read from origin (${gitSaid(err)})`);
+    }
+    // Wrangler reads a path and picks its format by the name, so it gets a throwaway copy of the same name.
+    const dir = mkdtempSync(join(tmpdir(), "switch-report-"));
+    try {
+      writeFileSync(join(dir, basename(file)), text);
+      return parse(join(dir, basename(file)));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+}
+
+/** `--self-test`: a throwaway origin (default branch not `main`) and a stale clone of it. */
+export function selfTest(parse) {
+  const dir = mkdtempSync(join(tmpdir(), "switch-report-selftest-"));
+  const failed = [];
+  let ran = 0;
+  const check = (name, fn) => {
+    ran += 1;
+    try {
+      if (!fn()) failed.push(name);
+    } catch (err) {
+      failed.push(`${name}: ${err.message}`);
+    }
+  };
+  const git = (at, ...args) => execFileSync("git", ["-C", at, "-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const commit = (at, file, name) => {
+    writeFileSync(join(at, file), JSON.stringify({ name }));
+    git(at, "add", file);
+    git(at, "commit", "-qm", name);
+  };
+  try {
+    const origin = join(dir, "origin");
+    const checkout = join(dir, "site");
+    git(dir, "init", "-q", "-b", "trunk", origin);
+    commit(origin, "wrangler.jsonc", "as-cloned");
+    git(dir, "clone", "-q", origin, checkout);
+    git(checkout, "checkout", "-qb", "feature");
+    commit(checkout, "wrangler.jsonc", "local-branch");
+    writeFileSync(join(checkout, "unsaved.txt"), "unsaved");
+    commit(origin, "wrangler.jsonc", "on-origin");
+    commit(origin, "added.jsonc", "added-later");
+    const state = () => [git(checkout, "rev-parse", "--abbrev-ref", "HEAD"), git(checkout, "rev-parse", "HEAD"), git(checkout, "status", "--porcelain")].join("");
+    const before = state();
+    const read = originReader({ root: dir, parse });
+    const next = () => originReader({ root: dir, parse });
+    const refused = (reader, repo, file, why) => {
+      try {
+        reader(repo, file);
+        return false;
+      } catch (err) {
+        return err.message.startsWith(why);
+      }
+    };
+    check("a file the checkout lacks is read from origin", () => read("site", "added.jsonc").name === "added-later");
+    check("the checkout's own branch is not what is read", () => read("site", "wrangler.jsonc").name === "on-origin");
+    check("a file origin lacks is refused", () => refused(read, "site", "gone.jsonc", "not read from origin"));
+    check("a repo with no checkout is refused", () => refused(read, "no-such-repo", "wrangler.jsonc", "origin not fetched"));
+    commit(origin, "wrangler.jsonc", "newer");
+    check("one fetch a repo a run", () => read("site", "wrangler.jsonc").name === "on-origin");
+    check("the next run fetches again", () => next()("site", "wrangler.jsonc").name === "newer");
+    check("the checkout is untouched", () => state() === before);
+    git(checkout, "remote", "set-url", "origin", join(dir, "nowhere"));
+    check("an unreachable origin is refused, not read from an earlier run's copy", () => refused(next(), "site", "wrangler.jsonc", "origin not fetched"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return { ran, failed };
+}
+
 const clip = (problems) => (problems.length ? problems.join("; ").slice(0, 200) : null);
 
 /**
@@ -207,12 +307,26 @@ export function applyPlan({ work, paused, loaded, manifestLabels, today = new Da
   return { commands, skipped };
 }
 
+/** Wrangler reads its own config files; loaded on demand so a test of this module needs no Wrangler. */
+export async function wranglerParse() {
+  const { experimental_readRawConfig } = await import("wrangler");
+  return (path) => experimental_readRawConfig({ config: path }).rawConfig;
+}
+
 async function main() {
+  if (process.argv.includes("--self-test")) {
+    const { ran, failed } = selfTest(await wranglerParse());
+    if (failed.length) {
+      console.error(`NAMED STOP [SWITCH_REPORT_SELF_TEST] ${failed.length} of ${ran} failed: ${failed.join("; ")}`);
+      process.exit(1);
+    }
+    console.log(`self-test: ${ran} of ${ran} passed`);
+    return;
+  }
   const home = homedir();
   const uid = process.getuid();
   const run = (args) => execFileSync("/bin/launchctl", args, { encoding: "utf8", timeout: 30_000 });
-  // Wrangler reads its own config files; loaded here so a test of this module needs no Wrangler.
-  const { experimental_readRawConfig } = await import("wrangler");
+  const parse = await wranglerParse();
   const api = async (path) => {
     const account = process.env.CLOUDFLARE_ACCOUNT_ID;
     const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -231,7 +345,7 @@ async function main() {
     // A list that is not there holds nothing; one that cannot be opened is a failed read.
     readPaused: () => (existsSync(join(home, ".config/paused-jobs.tsv")) ? readFileSync(join(home, ".config/paused-jobs.tsv"), "utf8") : ""),
     plistExists: (label) => existsSync(join(home, "Library/LaunchAgents", `${label}.plist`)),
-    readWrangler: (repo, file) => experimental_readRawConfig({ config: join(home, "GitHub", repo, file) }).rawConfig,
+    readWrangler: originReader({ root: join(home, "GitHub"), parse }),
     workers: async () => (await api("")).map((w) => w.id),
     cloudflare: async (name) => {
       const { schedules } = await api(`/${encodeURIComponent(name)}/schedules`);
@@ -278,7 +392,7 @@ async function main() {
       console.error(`switch asks not applied: ${String(err.message).slice(0, 160)}`);
     }
   }
-  const summary = `${makerIds().length} page jobs switchable, ${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
+  const summary = `${makerIds().length} page jobs switchable, ${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read from origin, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
   if (process.argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
   else await (await bossApi()).post("/switches/report", report);
   console.log(`OUTPUT ${report.launchd.length + report.cloudflare.length} switch_reads (${summary})`);
