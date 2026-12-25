@@ -136,21 +136,70 @@ interface ClaimedTask {
  * instead of waiting behind it. A daily pass from an earlier Central day is never claimed (5 Dec 2026):
  * today's pass is the check, so yesterday's leftover never runs beside it.
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
+/** A call gets one GitHub run an hour, so a run that keeps failing can never loop on the same call. */
+export const GITHUB_RETRY_MS = 60 * 60_000;
+
+/**
+ * Claims the next call. `turn` marks the claim as a GitHub run's (agentTurn.ts); a claim without it clears that mark, so
+ * a late GitHub run can no longer pick up a call her Mac has since taken. A call released as MAC_ONLY waits for her Mac.
+ */
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null) {
   if (await operatingStopped(env.DB)) return null;
-  const [roster, constraints] = await Promise.all([activeRoster(env), constraintsOnRecord(env.DB)]);
+  const records = await onRecord(env); // read first: a failed read claims nothing
+  const mark = turn
+    ? "json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?)"
+    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch')";
   const row = await env.DB.prepare(
     `UPDATE tasks SET status = 'running', started_at = ?, attempts = COALESCE(attempts, 0) + 1,
-       input = json_set(input, '$.simone_tool_steps', 0)
+       input = ${mark}
        WHERE id = (
          SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND ${SIMONE_AVAILABLE}
            AND (status = 'queued' OR (status = 'running' AND started_at <= ?)) AND ${OPERATIONS_ENABLED}
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') AND created_at <= ?))
            AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?)
+           AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
+           AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
          ORDER BY json_extract(input, '$.source') = 'simone_daily', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
-  ).bind(now, SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, dayStart(now)).first<ClaimedTask>();
+  ).bind(
+    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, dayStart(now),
+    Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
+  ).first<ClaimedTask>();
   if (!row) return null;
+  return simoneCall(env, row, now, cloud, records);
+}
+
+/** The call a GitHub run was started for: still running, on that lease, and marked with that run's turn. Else null. */
+export async function claimedSimone(env: Env, id: string, lease: number, turn: string, now = Date.now()) {
+  if (await operatingStopped(env.DB)) return null;
+  const row = await env.DB.prepare(
+    `SELECT id, input, attempts, created_at FROM tasks WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running'
+       AND attempts = ? AND json_extract(input, '$.agent_dispatch') = ?`,
+  ).bind(id, SIMONE, lease, turn).first<ClaimedTask>();
+  return row ? simoneCall(env, row, now, false, await onRecord(env)) : null;
+}
+
+/** Puts a call back as it was before a GitHub claim whose run never started: no try counted, no cooldown. */
+export async function undoDispatchClaim(env: Env, id: string, lease: number) {
+  await env.DB.prepare(
+    `UPDATE tasks SET status = 'queued', started_at = NULL, attempts = attempts - 1,
+       input = json_remove(input, '$.agent_dispatch', '$.agent_github_at')
+       WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
+  ).bind(id, SIMONE, lease).run();
+}
+
+/** A GitHub run for Simone is still inside its lease: her turns go one at a time. */
+export async function githubTurnRunning(env: Env, now = Date.now()): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND status = 'running' AND started_at > ?
+       AND json_extract(input, '$.agent_dispatch') IS NOT NULL LIMIT 1`,
+  ).bind(SIMONE, now - SIMONE_LEASE_MS).first<{ id: string }>();
+  return Boolean(row);
+}
+
+const onRecord = (env: Env) => Promise.all([activeRoster(env), constraintsOnRecord(env.DB)]);
+
+async function simoneCall(env: Env, row: ClaimedTask, now: number, cloud: boolean, [roster, constraints]: Awaited<ReturnType<typeof onRecord>>) {
   const message: SimoneMessage = JSON.parse(row.input);
   if (message.source === "voice") await readVoiceAsk(env, row.id, message, now);
   // Her recent corrections of Simone's work, every business (she serves them all; migration 0412). Private lines only on
@@ -265,7 +314,7 @@ export interface SimoneRelease {
  * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
  * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
  */
-const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') = 'simone_daily' AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT')))`;
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') = 'simone_daily' AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
@@ -282,6 +331,8 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
           json_insert(COALESCE(json_extract(input, '$.simone_done'), '[]'), '$[#]', json(?)))
         WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
     ] : []),
+    // A GitHub run found work only her Mac can do: the call waits for her Mac and no GitHub run takes it again.
+    ...(code === "MAC_ONLY" ? [db.prepare(`UPDATE tasks SET input = json_set(input, '$.agent_mac_only', 1) WHERE ${held}`).bind(id, SIMONE, lease)] : []),
     db.prepare(
       `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed'
            WHEN ${spent} AND attempts >= ? THEN 'failed' ELSE 'queued' END,

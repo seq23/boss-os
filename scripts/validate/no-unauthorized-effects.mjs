@@ -38,7 +38,8 @@ const OUTBOUND_FETCH = /fetch\s*\(\s*["'`]https?:\/\/(?!localhost\b|127\.0\.0\.1
  */
 const EGRESS_ALLOWED = new Map([
   ["src/worker/boss/routes/searchWatch.ts", "The daily search watch pausing or giving back a falling site's page publishing (22 Dec 2026): GET and PUT of that repo's search-loop.config.json on api.github.com, repo taken from the site registry, session only."],
-  ["src/worker/boss/agents/simoneAccounts.ts", "Owner-session Google OAuth token, identity and revoke endpoints. Leased Simone tools use fixed Google Workspace origins, read methods and an account gate. Tokens stay in the encrypted vault and Authorization headers."],
+  ["src/worker/boss/agents/agentTurn.ts", "Starts one agent turn on GitHub while her Mac is not seen (25 Dec 2026): one POST to this repository's own agent-turn.yml dispatch on api.github.com, a fixed URL held as a constant, with the GitHub App's token and only the task id, lease and turn."],
+  ["src/worker/boss/agents/simoneAccounts.ts","Owner-session Google OAuth token, identity and revoke endpoints. Leased Simone tools use fixed Google Workspace origins, read methods and an account gate. Tokens stay in the encrypted vault and Authorization headers."],
   ["src/worker/boss/research/grounded.ts", "Reads where a Google grounding link lands (GET vertexaisearch.cloud.google.com/grounding-api-redirect/… with redirect: manual, the Location header only, 6 s cap); one fixed host, nothing sent but the GET, so a research page cites the real page (6 Nov 2026)"],
 
   // ── Inbox overhaul, 19 Sep 2026. ──

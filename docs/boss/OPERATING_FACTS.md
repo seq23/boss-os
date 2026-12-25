@@ -238,6 +238,12 @@ re-read implementation uses the extraction checkpoint and appends interests. The
 - Search readiness: `src/shared/boss/searchReadiness/checklist.json` + `sites.json`; weekly launchd
   `com.seq.boss-sites-audit` (Mondays, `npm run sites:audit`), fix briefs to
   `~/.boss-os/search-readiness/fix-queue.json`.
+- Simone's call while her Mac is not seen for 10 minutes: the Worker takes the lease and dispatches
+  `.github/workflows/agent-turn.yml` (her Claude seat, secrets in the `reviewed-main` environment), then the
+  cloud text reply only if the dispatch could not be made. One call is one lease, so it never runs in two
+  places. A reply that needs the Mac ends `MAC_ONLY` and waits for it; a failed or cancelled run releases
+  the lease. The run's log is public and carries a state word and a stop code only. The run has no Mac
+  files, Chrome or keychain. Noelle's choice there is a dry run only, and the Worker does not dispatch her.
 
 ## Lanes
 - A failed post-land step on an employee's own change is that employee's rework: the runner posts

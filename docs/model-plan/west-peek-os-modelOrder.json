@@ -1,6 +1,6 @@
 {
   "source": "seq23/west-peek-os src/shared/ai/modelOrder.json",
-  "commit": "1053381ab8e22c5d0e985d9303ba6a08521fec59",
+  "commit": "96f790a240013fff0db64392deb10d03b926d446",
   "modelOrder": {
     "$comment": "THE ONE CHAIN LIST FOR WEST PEEK OS (owner, 4 Dec 2026, model plan draft 3: \"ok yes go with draft 3\"). Read by src/shared/ai/seatOrder.ts (the Worker's router) and scripts/lib/model-roles.mjs (the Mac's job runner); nothing else holds an order. Work is placed by KIND (what it needs), never by which system it lives in. The one exception is real LP data, decided by src/shared/ai/lpFence.mjs: it takes the LP row. Lane ids, kinds 1-4, the LP row and each lane's model match Boss OS's one chain list, seq23/boss-os src/shared/models/chains.json (merged in #664, checked 4 Dec 2026), with one difference on purpose: the LP row's masked Workers AI lane is workers_ai_main, because this Worker has no binding to Boss OS's second Cloudflare account (workers_ai_cf2). Kind 5 (her own sessions) has no caller here.",
     "shape": "boss-os-chains-v1",
@@ -238,7 +238,7 @@
     },
     "default_kind": "HIGH_STAKES",
     "chief_session": {
-      "$comment": "The chiefs' own session order (Wren, Walker), the owner's rulings of 14, 16 and 18 Dec 2026 (18 Dec: \"api plan can come before free but only the api credits given by claude; if the api has no credit it should move on to free models; i dont care if westpeek OS uses my antigravity and codex if its claude is out\"). West Peek's own Claude seat (info@ plan token) first; then West Peek's Claude API key, only while it has credit (out of credit or a billing error moves on, it is not a stop; a per-run dollar cap applies, partner-session.mjs); then Codex and agy (her plans, used while West Peek's Claude cannot take the turn); then Cloudflare Workers AI, the one free lane that may see a chief's or partner's text (it writes a masked draft in the Worker, partnerSession.ts#draftAfterSeatOutage). Gemini free and OpenRouter free are NOT in this list on purpose: a partner's or chief's text never goes to them (finding 3, 18 Dec 2026; maskedFreeRead refuses them by name). Her own Claude login is never used. Read by model-roles.mjs#chiefSeats and partnerSession.ts; nothing else holds this order.",
+      "$comment": "The chiefs' own session order (Wren, Walker). 18 Dec 2026: \"api plan can come before free but only the api credits given by claude; if the api has no credit it should move on to free models; i dont care if westpeek OS uses my antigravity and codex if its claude is out\". West Peek's own Claude seat (info@ plan token) first; then West Peek's Claude API key, only while it has credit (out of credit or a billing error moves on, it is not a stop; a per-run dollar cap applies, partner-session.mjs); then Codex and agy (her plans, used while West Peek's Claude cannot take the turn); then the three free lanes, Cloudflare Workers AI, Gemini free and OpenRouter free, with every name masked (the Worker writes a draft, partnerSession.ts#draftAfterSeatOutage). 25 Dec 2026: \"what aout gemini free tier and cloudflare? those should be in the chain we want as many fallbacks as possible\" and \"mask names and move on . keep it low lift\". This supersedes 18 Dec finding 3 (Gemini free and OpenRouter free never receive partner or chief text). Her own Claude login is never used. Read by model-roles.mjs#chiefSeats and partnerSession.ts; nothing else holds this order.",
       "lanes": [
         {
           "lane": "claude_seat"
@@ -259,7 +259,16 @@
           "model": "gemini-4-neon-high"
         },
         {
-          "lane": "workers_ai_main"
+          "lane": "workers_ai_main",
+          "masked_only": true
+        },
+        {
+          "lane": "gemini_free",
+          "masked_only": true
+        },
+        {
+          "lane": "openrouter_free",
+          "masked_only": true
         }
       ]
     },

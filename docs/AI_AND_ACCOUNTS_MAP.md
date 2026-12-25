@@ -22,7 +22,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
   - Ask Pearl and receipts (Porch & Party admin): kind private_free, step 2 of 2
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 8 of 9; kind 3, step 3 of 7
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind first_read, step 8 of 9
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): West Peek OS READING, step 3 of 7; West Peek OS LP, step 6 of 7; West Peek OS chiefs, step 6 of 6
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): West Peek OS READING, step 3 of 7; West Peek OS LP, step 6 of 7; West Peek OS chiefs, step 6 of 8
 
 ### second Cloudflare account (CF2)
 
@@ -57,7 +57,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 7 of 9; kind 1, step 7 of 8; kind 2, step 7 of 8; kind 3, step 1 of 7; kind 4, step 1 of 6
   - Boss OS scripts that call Gemini or OpenRouter directly: direct call
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 7 of 8; kind agents, step 5 of 8; kind first_read, step 7 of 9; kind 5, step 6 of 7
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 4 of 7; West Peek OS READING, step 1 of 7; West Peek OS BULK_WRITING, step 1 of 5; West Peek OS LP, step 5 of 7
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 4 of 7; West Peek OS READING, step 1 of 7; West Peek OS BULK_WRITING, step 1 of 5; West Peek OS LP, step 5 of 7; West Peek OS chiefs, step 7 of 8
 
 ### OpenRouter free models
 
@@ -74,7 +74,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 6 of 9; kind 1, step 6 of 8; kind 2, step 6 of 8; kind 3, step 4 of 7; kind 4, step 2 of 6
   - Boss OS scripts that call Gemini or OpenRouter directly: direct call
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 6 of 8; kind agents, step 7 of 8; kind first_read, step 6 of 9; kind 5, step 5 of 7
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 6 of 7; West Peek OS READING, step 4 of 7; West Peek OS BULK_WRITING, step 2 of 5; West Peek OS LP, step 7 of 7
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 6 of 7; West Peek OS READING, step 4 of 7; West Peek OS BULK_WRITING, step 2 of 5; West Peek OS LP, step 7 of 7; West Peek OS chiefs, step 8 of 8
 
 ### Claude plan seat (her login, and the West Peek seat for West Peek OS)
 
@@ -90,7 +90,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
   - Monthly directory refresh (We Keep You Spry): kind directory_refresh, step 1 of 1
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 1 of 9; kind 1, step 1 of 8; kind 2, step 1 of 8; kind 3, step 6 of 7; kind 4, step 5 of 6
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 1 of 8; kind agents, step 1 of 8; kind first_read, step 1 of 9; kind 5, step 1 of 7
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 1 of 7; West Peek OS HIGH_STAKES, step 1 of 5; West Peek OS HARD_INTERNAL, step 1 of 5; West Peek OS READING, step 6 of 7; West Peek OS BULK_WRITING, step 4 of 5; West Peek OS FIRST_READ, step 1 of 5; West Peek OS LP, step 1 of 7; West Peek OS chiefs, step 1 of 6
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 1 of 7; West Peek OS HIGH_STAKES, step 1 of 5; West Peek OS HARD_INTERNAL, step 1 of 5; West Peek OS READING, step 6 of 7; West Peek OS BULK_WRITING, step 4 of 5; West Peek OS FIRST_READ, step 1 of 5; West Peek OS LP, step 1 of 7; West Peek OS chiefs, step 1 of 8
 
 ### Claude API (capped, last lane)
 
@@ -107,7 +107,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
   - Search Loop (question pages on every selling site): kind 4, step 6 of 6
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 9 of 9; kind 1, step 8 of 8; kind 2, step 8 of 8; kind 3, step 7 of 7; kind 4, step 6 of 6
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 8 of 8; kind agents, step 8 of 8; kind first_read, step 9 of 9; kind 5, step 7 of 7
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 7 of 7; West Peek OS HIGH_STAKES, step 2 of 5; West Peek OS HARD_INTERNAL, step 2 of 5; West Peek OS READING, step 7 of 7; West Peek OS BULK_WRITING, step 5 of 5; West Peek OS FIRST_READ, step 2 of 5; West Peek OS LP, step 2 of 7; West Peek OS chiefs, step 2 of 6
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 7 of 7; West Peek OS HIGH_STAKES, step 2 of 5; West Peek OS HARD_INTERNAL, step 2 of 5; West Peek OS READING, step 7 of 7; West Peek OS BULK_WRITING, step 5 of 5; West Peek OS FIRST_READ, step 2 of 5; West Peek OS LP, step 2 of 7; West Peek OS chiefs, step 2 of 8
 
 ### Codex (her ChatGPT seat)
 
@@ -120,7 +120,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Shared by 3 processes:**
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 4 of 9; kind 1, step 4 of 8; kind 2, step 2 of 8
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 2 of 8; kind agents, step 4 of 8; kind first_read, step 4 of 9
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 2 of 7; West Peek OS HIGH_STAKES, step 5 of 5; West Peek OS HARD_INTERNAL, step 3 of 5; West Peek OS FIRST_READ, step 5 of 5; West Peek OS LP, step 3 of 7; West Peek OS chiefs, step 3 of 6
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 2 of 7; West Peek OS HIGH_STAKES, step 5 of 5; West Peek OS HARD_INTERNAL, step 3 of 5; West Peek OS FIRST_READ, step 5 of 5; West Peek OS LP, step 3 of 7; West Peek OS chiefs, step 3 of 8
 
 ### Antigravity allowance (agy)
 
@@ -134,7 +134,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
   - Search Loop (question pages on every selling site): kind 4, step 4 of 6
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 2 of 9; kind first_read, step 3 of 9; kind 1, step 2 of 8; kind 1, step 3 of 8; kind 2, step 3 of 8; kind 2, step 4 of 8; kind 3, step 5 of 7; kind 4, step 4 of 6
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 3 of 8; kind 2, step 4 of 8; kind agents, step 2 of 8; kind agents, step 3 of 8; kind first_read, step 2 of 9; kind first_read, step 3 of 9; kind 5, step 2 of 7; kind 5, step 3 of 7
-  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 3 of 7; West Peek OS HIGH_STAKES, step 3 of 5; West Peek OS HIGH_STAKES, step 4 of 5; West Peek OS HARD_INTERNAL, step 4 of 5; West Peek OS HARD_INTERNAL, step 5 of 5; West Peek OS READING, step 5 of 7; West Peek OS BULK_WRITING, step 3 of 5; West Peek OS FIRST_READ, step 3 of 5; West Peek OS FIRST_READ, step 4 of 5; West Peek OS LP, step 4 of 7; West Peek OS chiefs, step 4 of 6; West Peek OS chiefs, step 5 of 6
+  - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 3 of 7; West Peek OS HIGH_STAKES, step 3 of 5; West Peek OS HIGH_STAKES, step 4 of 5; West Peek OS HARD_INTERNAL, step 4 of 5; West Peek OS HARD_INTERNAL, step 5 of 5; West Peek OS READING, step 5 of 7; West Peek OS BULK_WRITING, step 3 of 5; West Peek OS FIRST_READ, step 3 of 5; West Peek OS FIRST_READ, step 4 of 5; West Peek OS LP, step 4 of 7; West Peek OS chiefs, step 4 of 8; West Peek OS chiefs, step 5 of 8
 
 
 ## 2. By process: what it uses, in order
@@ -229,7 +229,7 @@ West Peek's own system keeps its own order file (snapshotted in docs/model-plan)
 - **West Peek OS BULK_WRITING:** 1. `gemini_free` [Google AI Studio free keys] → 2. `openrouter_free` [OpenRouter free models] → 3. `agy_gemini` [Antigravity allowance] → 4. `claude_seat` [Claude plan seat] → 5. `claude_api` [Claude API]
 - **West Peek OS FIRST_READ:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `agy_claude` [Antigravity allowance] → 4. `agy_gemini` [Antigravity allowance] → 5. `codex_seat` [Codex]
 - **West Peek OS LP:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_gemini` [Antigravity allowance] → 5. `gemini_free` (masked text only) [Google AI Studio free keys] → 6. `workers_ai_main` (masked text only) [Owner Account] → 7. `openrouter_free` (masked text only) [OpenRouter free models]
-- **West Peek OS chiefs:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_claude` [Antigravity allowance] → 5. `agy_gemini` [Antigravity allowance] → 6. `workers_ai_main` [Owner Account]
+- **West Peek OS chiefs:** 1. `claude_seat` [Claude plan seat] → 2. `claude_api` [Claude API] → 3. `codex_seat` [Codex] → 4. `agy_claude` [Antigravity allowance] → 5. `agy_gemini` [Antigravity allowance] → 6. `workers_ai_main` (masked text only) [Owner Account] → 7. `gemini_free` (masked text only) [Google AI Studio free keys] → 8. `openrouter_free` (masked text only) [OpenRouter free models]
 - **Accounts it can draw on:** Claude plan seat, Codex, Antigravity allowance, Google AI Studio free keys, second Cloudflare account, OpenRouter free models, Claude API, Owner Account
 - **Limit:** West Peek's API key is capped at $100 a month; the Workers AI binding on its Worker shares its account's 10,000 neurons.
 - **At the limit:** Moves down its own order; no capable lane = stop and wait.
@@ -325,7 +325,7 @@ Read from the installed launchd plists on her Mac.
 | `PLATFORM_OPENROUTER_API_KEY` | OpenRouter free models | 302-studios |
 | `ANTHROPIC_API_KEY` | Claude API (capped, last lane) | vault or code only |
 | `WP_ANTHROPIC_API_KEY` | Claude API (capped, last lane) | vault or code only |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | vault or code only |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | boss-os |
 | `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | vault or code only |
 | `WP_CLAUDE_CODE_OAUTH_TOKEN` | Claude plan seat (her login, and the West Peek seat for West Peek OS) | vault or code only |
 | `CF_RELEASE_ACCOUNT_ID` | account not recorded | approvalprep |
