@@ -138,6 +138,34 @@ describe("sales and refunds", () => {
   });
 });
 
+/**
+ * The requests exactly as the product site's sender builds them (its partner outbox): these headers, these
+ * four field names per door, a Stripe payment or session id as the order, milliseconds, and a refund as the
+ * running total off the amount it reported.
+ */
+describe("the site's own requests", () => {
+  const send = (kind: "conversions" | "reversals", body: unknown) =>
+    handleRequest(new Request(`${BASE}/outreach/referrals/${kind}`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${KEY}` }, body: JSON.stringify(body),
+    }), withKey);
+
+  it("are taken as sent, and an unknown code is answered in the words the site stops on", async () => {
+    // The site drops any code that is not this shape before it ever sends.
+    expect(wed.code).toMatch(/^WED-[A-HJKMNP-Z2-9]{6}$/);
+    const order_ref = "cs_test_a1MadeUpSession";
+    const first = { code: wed.code, order_ref, amount_cents: 2900, occurred_at: SEPT };
+    expect((await send("conversions", first)).status).toBeLessThan(300);
+    expect((await send("conversions", first)).status).toBeLessThan(300);
+    for (const refunded_cents of [1000, 2900]) {
+      expect((await send("reversals", { code: wed.code, order_ref, refunded_cents, occurred_at: Date.now() })).status).toBeLessThan(300);
+    }
+    expect(await sales()).toEqual([{ order_ref, business_key: "weddingchecklist", amount_cents: 2900, refunded_cents: 2900, customer_ref: null }]);
+    const unknown = await send("conversions", { ...first, code: "WED-ZZZZZZ", order_ref: "pi_3MadeUpIntent" });
+    expect(unknown.status).toBe(400);
+    expect(await unknown.text()).toContain("No partner holds the code");
+  });
+});
+
 describe("payouts after a refund", () => {
   const OCT = Date.UTC(2026, 9, 10);
   const NOV = Date.UTC(2026, 10, 10);
@@ -192,5 +220,15 @@ describe("payouts after a refund", () => {
     expect(text).toContain("pi_kept $2.70");
     expect(text).toContain("Stripe");
     expect((await payouts()).at(-1)).toMatchObject({ cents: 270, state: "surfaced" });
+  });
+
+  it("raises no card for a month that owes nothing, even when an earlier month never reached one", async () => {
+    await sale("pi_x", 1000);
+    await computePeriod(env.DB, "2026-09", OCT);
+    await refund("pi_x", 1000);
+    await runMonthlyPayouts(env as never, NOV);
+    expect((await payouts()).at(-1)).toMatchObject({ period: "2026-10", cents: 0, state: "computed" });
+    const card = await env.DB.prepare(`SELECT COUNT(*) AS n FROM approvals WHERE title LIKE 'First referral payout run:%'`).first<any>();
+    expect(card.n).toBe(0);
   });
 });
