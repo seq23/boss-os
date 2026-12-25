@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { materialiseDueDuties } from "../../src/worker/boss/duties/materialise";
 import { all, api, insertTask, row } from "./helpers";
@@ -105,8 +105,8 @@ describe("0275 — the four other seat duties walk Claude Code, then Codex", () 
 });
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════
-describe("a Codex limit UNDER a run waits for the reset — never Claude (owner, 3 Nov 2026)", () => {
-  it("Codex claims, reports its plan spent → the run waits on Codex, unclaimed; Claude may not take it; Codex takes it after the reset and succeeds", async () => {
+describe("a Codex limit UNDER a run: the Claude seat takes it, else it waits for the reset (owner, 6 Nov 2026)", () => {
+  it("Codex claims, reports its plan spent → the run waits on Codex, unclaimed; with no Claude claim, Codex takes it after the reset and succeeds", async () => {
     const { taskId } = await fire("duty_tool_scout");
     const first = await claim("bk_codex");
     const runId = first.data.run.run_id as string;
@@ -124,10 +124,6 @@ describe("a Codex limit UNDER a run waits for the reset — never Claude (owner,
     expect(await row(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'codex_limit_wait'`, taskId)).not.toBeNull();
     const stamped = await row<any>(`SELECT exhausted_until FROM execution_backends WHERE id = 'bk_codex'`);
     expect(stamped.exhausted_until).toBeGreaterThan(Date.now());
-
-    // Claude, even told Codex is out, is not handed it.
-    expect((await claim("bk_claude_code", ["bk_codex"])).data.run, "a Codex-limited run went to Claude").toBeNull();
-    expect(await row(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'ladder_handoff'`, taskId)).toBeNull();
 
     // The reset: Codex takes it and finishes it.
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL WHERE id = 'bk_codex'`).run();
@@ -173,6 +169,76 @@ describe("a Codex limit UNDER a run waits for the reset — never Claude (owner,
     expect(rep.status).toBe(200);
     expect(((await rep.json() as any).data).released).not.toBe(true);
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, runId)).status).toBe("failed");
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+describe("a run waiting on a spent Codex (25 Dec 2026: three Thursday tasks sat there for days)", () => {
+  const spendCodex = () => env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = 'usage limit reached' WHERE id = 'bk_codex'`).bind(Date.now() + 3600_000).run();
+  const mark = async (taskId: string, change: Record<string, unknown>) => {
+    const run = await row<any>(`SELECT id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
+    await env.DB.prepare(`UPDATE backend_runs SET requested = ? WHERE id = ?`).bind(JSON.stringify({ ...JSON.parse(run.requested), ...change }), run.id).run();
+    return run.id as string;
+  };
+
+  it("is taken by a Claude seat that claims it, and the handoff says Codex is out of usage", async () => {
+    await spendCodex();
+    const { taskId } = await fire("duty_tool_scout");
+    const got = await claim("bk_claude_code", ["bk_codex"]);
+    expect(got.data.run?.task_id).toBe(taskId);
+    expect((await row<any>(`SELECT backend_id FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId)).backend_id).toBe("bk_claude_code");
+    const handoff = await row<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'ladder_handoff'`, taskId);
+    expect(JSON.parse(handoff.detail).why).toBe("bk_codex is out of usage on dev_test");
+  });
+
+  it("is never taken by Claude when it is public work marked for the free rung", async () => {
+    await spendCodex();
+    const { taskId } = await fire("duty_tool_scout");
+    await mark(taskId, { codex_limit_free_rung: true });
+    expect((await claim("bk_claude_code", ["bk_codex"])).data.run).toBeNull();
+  });
+
+  it("is never taken by a later seat that is not Claude while Codex is out", async () => {
+    await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', exhausted_until = NULL, exhausted_reason = NULL, spent_micros = 0, window_started_at = NULL WHERE id = 'bk_antigravity'`).run();
+    await spendCodex();
+    const { taskId } = await fire("duty_tool_scout");
+    const runId = await mark(taskId, { backend_ladder: ["bk_codex", "bk_antigravity"] });
+    expect((await claim("bk_antigravity", ["bk_codex"])).data.run).toBeNull();
+    // The control: without the mark the same seat is handed the same run, so the null above is the hold.
+    await mark(taskId, { codex_limit_waits: false });
+    expect((await claim("bk_antigravity", ["bk_codex"])).data.run?.run_id).toBe(runId);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+describe("her Mac resting 07:00 to 10:00 Central is not her Mac gone (25 Dec 2026)", () => {
+  // Thursday 31 Dec 2026, CST (UTC-6).
+  const central = (h: number, m: number) => Date.UTC(2026, 11, 31, h + 6, m);
+  afterEach(async () => {
+    vi.useRealTimers();
+    await env.DB.prepare(`DELETE FROM sync_device WHERE device_id = 'dev_test_mac'`).run();
+  });
+
+  async function seatFor(now: number, macSeenAt: number): Promise<string> {
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = 'usage limit reached' WHERE id = 'bk_codex'`).bind(now + 48 * 3600_000).run();
+    await env.DB.prepare(`INSERT OR REPLACE INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('dev_test_mac', 'private', 'test mac', ?)`).bind(macSeenAt).run();
+    const out = await materialiseDueDuties(env as any, now, "duty_tool_scout");
+    const taskId = out.fired[0]!.task_id!;
+    await handleTask(env as any, { taskId, lane: "ops" });
+    return (await row<any>(`SELECT backend_id FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId)).backend_id;
+  }
+
+  it("a 07:30 duty with Codex out parks on Claude when the Mac polled up to the rest", async () => {
+    expect(await seatFor(central(7, 30), central(6, 58))).toBe("bk_claude_code");
+  });
+
+  it("a Mac that had already stopped polling before the rest is still gone: the duty waits on Codex", async () => {
+    expect(await seatFor(central(7, 30), central(5, 0))).toBe("bk_codex");
+  });
+
+  it("the rest ends at 10:00: a Mac still silent at 10:40 is gone again", async () => {
+    expect(await seatFor(central(10, 40), central(6, 58))).toBe("bk_codex");
   });
 });
 

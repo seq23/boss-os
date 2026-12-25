@@ -27,6 +27,7 @@ import { isPlanSpent } from "../backends/spent";
 import { OPENAI_SEAT, seatsForRoutes } from "../duties/seatOrder";
 import { routeOrder, SHORT } from "../../../shared/boss/aiRoles.mjs";
 import { CENTRAL, formatIn } from "../../../shared/boss/schedule/clock.mjs";
+import { pollingHoursMs } from "../../../shared/boss/backends/parkedWait.mjs";
 
 const KENDRA = "emp_continuity";
 /** The queue row's note that only the hourly tick may drain it (bossMount.ts drainBossTasks). */
@@ -198,11 +199,27 @@ export async function macLastSeen(env: Env): Promise<number | null> {
   return typeof row?.seen === "number" ? row.seen : null;
 }
 
+/** A seat's own state: enabled and not marked spent. A failed read is closed. */
+async function seatOpen(env: Env, backendId: string, now: number): Promise<boolean> {
+  const seat = await getBackend(env.DB, backendId).catch(() => null) as { status?: string; exhausted_until?: number | null } | null;
+  return Boolean(seat) && seat!.status === "enabled" && !isPlanSpent(seat!, now);
+}
+
 /** A seat that can take work now: enabled, not marked spent, and her Mac seen recently. */
 export async function seatReady(env: Env, backendId: string, now = Date.now()): Promise<boolean> {
-  const seat = await getBackend(env.DB, backendId).catch(() => null) as { status?: string; exhausted_until?: number | null } | null;
-  if (!seat || seat.status !== "enabled" || isPlanSpent(seat, now)) return false;
-  return macSeen(env, now);
+  return (await seatOpen(env, backendId, now)) && macSeen(env, now);
+}
+
+/**
+ * The seat will take this work when her Mac wakes: as `seatReady`, but her planned off block (07:00 to
+ * 10:00 Central) is not absence, so only the hours its poll runs count against "seen". For the Codex-limit
+ * choice, where the other choice is days of waiting: the 07:30 and 08:00 duties waited on a spent Codex
+ * every week because the Mac was resting (25 Dec 2026).
+ */
+export async function seatClaimsAfterRest(env: Env, backendId: string, now = Date.now()): Promise<boolean> {
+  if (!(await seatOpen(env, backendId, now))) return false;
+  const seen = await macLastSeen(env);
+  return seen !== null && pollingHoursMs(seen, now) < MAC_SEEN_MS;
 }
 
 /**
