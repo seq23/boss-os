@@ -185,12 +185,6 @@ const BLIND_SPOTS: Record<string, { label: string; why: string }> = {
       "A client property. Billing and retention live outside Boss OS entirely, so effort on it is visible " +
       "and the reason for the effort is not.",
   },
-  virtual_agency: {
-    label: "sign-ups and revenue",
-    why:
-      "Nothing in this system reads the product's own funnel, so virtualagency-os.com can be shipping " +
-      "weekly and its return is unobservable from here.",
-  },
   hpc: {
     label: "sales and enquiries",
     why:
@@ -221,7 +215,6 @@ const BLIND_SPOTS: Record<string, { label: string; why: string }> = {
 const NO_SIGNAL_YET: Record<string, string> = {
   guides_generator: "Search Console holds the traffic and only her Mac has the credential. Run `npm run returns:contribute`.",
   citation_velocity: "Search Console holds the traffic and only her Mac has the credential. Run `npm run returns:contribute`.",
-  virtual_agency: "Search Console holds the traffic and only her Mac has the credential. Run `npm run returns:contribute`.",
   hpc: "Search Console holds the traffic and only her Mac has the credential. Run `npm run returns:contribute`.",
   approvalprep: "Search Console holds the traffic and only her Mac has the credential. Run `npm run returns:contribute`.",
   wedding: "Search Console holds the traffic and only her Mac has the credential. Run `npm run returns:contribute`.",
