@@ -7,6 +7,7 @@
  */
 import { CENTRAL, dayOf } from "../../../shared/boss/schedule/clock.mjs";
 import { OWED_UNREAD } from "../../../shared/boss/supervision/owed.mjs";
+import { newId } from "../lib/id";
 
 export interface RunRecord {
   /** null: the run tried to read the work owed and could not. */
@@ -43,6 +44,24 @@ export async function recordRun(db: D1Database, job: string, r: RunRecord, now =
     ).run();
   } catch (err) {
     console.error(`boss run record for ${job} was not written`, err);
+  }
+}
+
+/**
+ * The same record for a duty whose job the Worker runs: a duty run, which is where the daily check reads duties.
+ * A run she started by hand says so, and the daily check does not judge the duty by it.
+ */
+export async function recordDutyRun(db: D1Database, r: RunRecord & { duty: string; job: string; metric: string; manual?: boolean }, now = Date.now()): Promise<void> {
+  try {
+    const at = Date.now();
+    const reason = r.failed?.slice(0, 300) ?? (r.owed === 0 && r.why ? `NOTHING OWED because ${r.why.slice(0, 160)}` : null);
+    await db.prepare(
+      `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, reason, source, created_at, output_count, output_metric, owed_count)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(newId("dr"), r.duty, `worker:${r.job}`, now, at, r.failed || r.owed === null ? "failed" : "ok", reason, r.manual ? "manual" : "worker", at,
+      r.done, r.metric, r.owed === null ? OWED_UNREAD : r.owed).run();
+  } catch (err) {
+    console.error(`boss duty run record for ${r.duty} was not written`, err);
   }
 }
 
