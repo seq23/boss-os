@@ -183,7 +183,7 @@ describe("the morning lines", () => {
 
   it("says the count's pool and date, and the unread pages beside it", () => {
     const [head, row] = mentionLines({ ...base, found: [hit(1)] });
-    expect(head.text).toBe("22 Dec: 1 new page names a site of yours with no link. Looked at 30 of the 40 pages AI engines cited for your questions this week, not the whole web. 10 could not be read, so nothing is known about them.");
+    expect(head!.text).toBe("22 Dec: 1 new page names a site of yours with no link. Looked at 30 of the 40 pages AI engines cited for your questions this week, not the whole web. 10 could not be read, so nothing is known about them.");
     expect(row).toEqual({ text: "keepmyproof.com: a1.test names it by address, no link.", links: [{ label: "Open ›", url: "https://a1.test/p" }] });
   });
   it("a page already told is not told again", () => {
