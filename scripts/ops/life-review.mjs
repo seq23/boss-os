@@ -25,6 +25,7 @@
  *   npm run life-review -- --dry    # print the section, write nothing
  */
 import { readAnyModel } from "./lib/any-model.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const HORIZON_DAYS = 14;
 export const MAIL_DAYS = 8;
@@ -172,6 +173,8 @@ export async function main(argv = process.argv.slice(2)) {
     const { writeMorningSection } = await import("../../src/shared/boss/mail/morning.mjs");
     writeMorningSection("life_review", { title: SECTION_TITLE, lines: res.lines });
   }
+  // Owed: what the reading found for her. A part that was not read (code is not 0) leaves it unknown, never zero.
+  console.log(owedLines(res.code === 0 ? res.counts?.items : null, "items", "the calendars and personal mail were read and nothing needs you"));
   console.log(`OUTPUT ${res.counts?.items ?? 0} items (${res.counts?.events ?? 0} events, ${res.counts?.mail ?? 0} emails read)`);
   return res.code;
 }

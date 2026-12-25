@@ -15,6 +15,14 @@ import { sendersFor, employeeMail, postEmployeeMail } from "./notify.mjs";
 import { noticeArgs } from "./simone-commands.mjs";
 import { practiceNudges } from "./practice-nudges.mjs";
 import { macQuietSendKey } from "../../src/shared/boss/backends/macQuiet.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+
+/** The work this tick owed: every email due across the queues, how many went, and whether any queue went unread. */
+export const emailTally = () => ({ owed: 0, sent: 0, unread: false });
+
+/** The count owed: a queue that could not be read makes it unknown, never zero. */
+export const tallyOwed = (tally) => (tally.unread ? null : tally.owed);
 
 async function main() {
   const api = await bossApi();
@@ -22,26 +30,31 @@ async function main() {
   const [simone] = sendersFor("Simone");
   let sent = 0;
   const failed = [];
+  const tally = emailTally();
+  if (!Array.isArray(reminders)) tally.unread = true;
   for (const r of reminders ?? []) {
     if ((await api.get(`/commands/${r.id}`)).result?.owner_handling) continue;
+    tally.owed++;
     const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(r.id, r.notice, OWNER_TO, { layout: "note" })));
-    if (res.ok) { await api.post(`/commands/${r.id}/reminded`); sent++; }
+    if (res.ok) { await api.post(`/commands/${r.id}/reminded`); sent++; tally.sent++; }
     else failed.push(`${r.id} (${res.status ?? res.error ?? "refused"})`);
   }
-  const ancestral = await ancestralReminder(api);
+  const ancestral = await ancestralReminder(api, fetch, sendersFor, tally);
   if (ancestral.failed) failed.push(ancestral.failed);
   // The practice emails (the lapse ladder, the midday push, the ancestral hour's 6pm warning) ride this tick too.
-  const practice = await practiceNudges(api);
+  const practice = await practiceNudges(api, undefined, sendersFor, tally);
   failed.push(...practice.failed);
-  const hicks = await hicksUpdateNotice(api);
+  const hicks = await hicksUpdateNotice(api, fetch, sendersFor, tally);
   if (hicks.failed) failed.push(hicks.failed);
-  const followups = await simoneFollowupsDue(api);
+  const followups = await simoneFollowupsDue(api, fetch, sendersFor, tally);
   failed.push(...followups.failed);
-  const gov = await govOutbox(api);
+  const gov = await govOutbox(api, fetch, sendersFor, tally);
   failed.push(...gov.failed);
   // Her Mac gone quiet (16 Dec 2026): said from the cloud, because the Mac's own drain is what stopped.
-  const quiet = await macQuietReminder(api);
+  const quiet = await macQuietReminder(api, fetch, sendersFor, tally);
   if (quiet.failed) failed.push(quiet.failed);
+  console.log(owedLines(tallyOwed(tally), "emails sent", "every queue was read and no email was due"));
+  console.log(outputLine(tally.sent, "emails sent"));
   if (failed.length) { console.error(`NAMED STOP [REMINDER_NOT_SENT] ${failed.join(", ")}`); process.exit(1); }
   console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line} ${followups.line} ${gov.line} ${quiet.line}`);
 }
@@ -63,12 +76,15 @@ export function hicksMail(notice, version = null) {
  * month's hour is done, never twice for one day (`POST /spirit/ancestral-hour/reminder` claims the
  * day) — and this sends it from Imani, who owns the practice, to the owner only, then reports it sent.
  */
-export async function ancestralReminder(api, fetchImpl = fetch, senders = sendersFor) {
+export async function ancestralReminder(api, fetchImpl = fetch, senders = sendersFor, tally = emailTally()) {
   const r = await api.post("/spirit/ancestral-hour/reminder");
+  if (!r) tally.unread = true;
+  if (r?.due) tally.owed++;
   if (!r?.due) return { line: `Ancestral hour: no reminder due (${r?.reason ?? "no answer"}).`, sent: false };
   const [imani] = senders("Imani");
   const res = await postEmployeeMail(imani, employeeMail(imani, ancestralMail(r.notice)), fetchImpl);
   if (!res.ok) return { line: "Ancestral hour: reminder NOT sent.", failed: `ancestral-hour ${r.day} (${res.status ?? res.error ?? "refused"})`, sent: false };
+  tally.sent++;
   await api.post(`/spirit/ancestral-hour/reminder/${r.day}/sent`);
   return { line: `Ancestral hour: reminder sent for ${r.day}.`, sent: true };
 }
@@ -86,19 +102,23 @@ export function macQuietMail(notice) {
  * the Mac's polling hours with no check-in, once per quiet spell) and this sends it from Kendra to her only,
  * then reports the spell sent. A route the Worker does not serve yet is a named line the next run retries.
  */
-export async function macQuietReminder(api, fetchImpl = fetch, senders = sendersFor) {
+export async function macQuietReminder(api, fetchImpl = fetch, senders = sendersFor, tally = emailTally()) {
   let r;
   try { r = await api.post("/backends/mac-quiet/notice"); } catch (e) {
+    tally.unread = true;
     const why = String(e?.message ?? e);
     if (/→ 404\b/.test(why)) return { line: "NAMED STOP [MAC_QUIET_ROUTE_NOT_LIVE] Boss OS does not serve the quiet-Mac check yet (deploy pending); the next run retries.", sent: false };
     return { line: "Mac check-in: NOT checked.", failed: `mac-quiet notice (${why.slice(0, 120)})`, sent: false };
   }
+  if (!r) tally.unread = true;
+  if (r?.due) tally.owed++;
   if (!r?.due) return { line: `Mac check-in: no email due (${r?.reason ?? "no answer"}).`, sent: false };
   const [kendra] = senders("Kendra");
   // The idempotency key holds across runs (the provider's, 24 h), and the route hands every retry the spell's first
   // notice word for word, so a run whose sent-mark was lost does not email her twice (Codex review of #951).
   const res = await postEmployeeMail(kendra, employeeMail(kendra, macQuietMail(r.notice)), fetchImpl, { idempotencyKey: macQuietSendKey(r.spell) });
   if (!res.ok) return { line: "Mac check-in: quiet-Mac email NOT sent.", failed: `mac-quiet ${r.spell} (${res.status ?? res.error ?? "refused"})`, sent: false };
+  tally.sent++;
   try { await api.post(`/backends/mac-quiet/${r.spell}/sent`); } catch (e) {
     return { line: "Mac check-in: quiet-Mac email sent to you; its sent-mark was NOT recorded (the next run's retry carries the same key, so it is not a second email).", failed: `mac-quiet ${r.spell} sent-mark (${String(e?.message ?? e).slice(0, 120)})`, sent: true };
   }
@@ -111,7 +131,7 @@ export async function macQuietReminder(api, fetchImpl = fetch, senders = senders
  * from Camille, word for word with Approve / Change the words / Skip, then reports it emailed. It never
  * emails the client: the only way the words reach them is her Approve, which opens her own Gmail.
  */
-export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sendersFor) {
+export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sendersFor, tally = emailTally()) {
   /*
    * 3 Nov 2026, 13:47 and 13:57 UTC: main ran this before production served the route (land promotes
    * only after e2e on main, ~25 minutes), the 404 threw, and the whole tick went red. A route this
@@ -120,14 +140,18 @@ export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sender
    */
   let r;
   try { r = await api.post("/clients/hicks-update/notice"); } catch (e) {
+    tally.unread = true;
     const why = String(e?.message ?? e);
     if (/→ 404\b/.test(why)) return { line: "NAMED STOP [HICKS_ROUTE_NOT_LIVE] Boss OS does not serve the Hicks update yet (deploy pending); the next run retries.", sent: false };
     return { line: "Hicks update: NOT checked.", failed: `hicks-update notice (${why.slice(0, 120)})`, sent: false };
   }
+  if (!r) tally.unread = true;
+  if (r?.due) tally.owed++;
   if (!r?.due) return { line: `Hicks update: nothing waiting (${r?.reason ?? "no answer"}).`, sent: false };
   const [camille] = senders("Camille");
   const res = await postEmployeeMail(camille, employeeMail(camille, hicksMail(r.notice, r.version)), fetchImpl);
   if (!res.ok) return { line: "Hicks update: approval email NOT sent.", failed: `hicks-update ${r.id} (${res.status ?? res.error ?? "refused"})`, sent: false };
+  tally.sent++;
   await api.post(`/clients/hicks-update/${r.id}/emailed?version=${r.version ?? 0}`);
   return { line: "Hicks update: approval email sent to you.", sent: true };
 }
@@ -161,15 +185,18 @@ export function govMail(row, ownerTo = OWNER_TO) {
  * digest per lane, the T-3 / T-1 reminders after a Yes, and the Amber kit notices. Each is sent once and
  * reported emailed. A lane with no address is a named line, never a red tick.
  */
-export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor) {
+export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor, tally = emailTally()) {
   let r;
   try { r = await api.get("/gov/outbox/next"); } catch (e) {
+    tally.unread = true;
     const why = String(e?.message ?? e);
     if (/→ 404\b/.test(why)) return { line: "NAMED STOP [GOV_ROUTE_NOT_LIVE] Boss OS does not serve the gov digest yet (deploy pending); the next run retries.", failed: [] };
     return { line: "Gov digest: NOT checked.", failed: [`gov outbox (${why.slice(0, 120)})`] };
   }
   const held = (r?.held ?? []).map((h) => `${h.lane} (${h.why})`);
   const rows = r?.rows ?? [];
+  if (!Array.isArray(r?.rows)) tally.unread = true;
+  tally.owed += rows.length;
   if (!rows.length) return { line: `Gov digest: nothing due${held.length ? `; held: ${held.join(", ")}` : ""}.`, failed: [] };
   const [camille] = senders("Camille");
   const failed = [];
@@ -179,6 +206,7 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor) {
     if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
     const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}` });
     if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
+    tally.sent++;
     await api.post(`/gov/outbox/${row.id}/emailed`);
     sent++;
   }
@@ -200,14 +228,17 @@ export function followupMail(notice) {
  * Checks due open asks (`next_chase_at <= now`) and one-off dated reminders (`remind_at <= now`),
  * emails Sequoia in plain English from Simone, and marks each chased/completed.
  */
-export async function simoneFollowupsDue(api, fetchImpl = fetch, senders = sendersFor) {
+export async function simoneFollowupsDue(api, fetchImpl = fetch, senders = sendersFor, tally = emailTally()) {
   let r;
   try { r = await api.post("/simone/followups/due"); } catch (e) {
+    tally.unread = true;
     const why = String(e?.message ?? e);
     if (/→ 404\b/.test(why)) return { line: "Simone follow-ups: route pending deploy; next run retries.", sent: 0, failed: [] };
     return { line: "Simone follow-ups: NOT checked.", sent: 0, failed: [`simone-followups (${why.slice(0, 120)})`] };
   }
   const items = r?.followups ?? [];
+  if (!Array.isArray(r?.followups)) tally.unread = true;
+  tally.owed += items.length;
   if (!items.length) return { line: "Simone follow-ups: nothing due.", sent: 0, failed: [] };
   const [simone] = senders("Simone");
   let sent = 0;
@@ -217,6 +248,7 @@ export async function simoneFollowupsDue(api, fetchImpl = fetch, senders = sende
     const named = item.plain ? { plain: followupMail({ ...item, ...item.plain }), event: `followup:${item.id}` } : {};
     const res = await postEmployeeMail(simone, employeeMail(simone, followupMail(item)), fetchImpl, named);
     if (res.ok) {
+      tally.sent++;
       await api.post("/simone/followups/chased", { id: item.id });
       sent++;
     } else {

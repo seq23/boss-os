@@ -65,6 +65,7 @@
 import { GRID, EXCLUDED, GRID_OWNER, isExcluded, whyExcluded } from "../../src/shared/boss/grid.mjs";
 import { mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ARGS = process.argv.slice(2);
 const POST = ARGS.includes("--post");
@@ -419,6 +420,8 @@ async function main() {
     process.exit(4);
   }
 
+  // Owed: one health reading for each repo in scope and one for each live domain, counted from the grid before anything is read.
+  console.log(owedLines(scope.length + GRID.reduce((n, p) => n + p.domains.length, 0), "health readings filed"));
   const results = [];
   for (const s of scope) results.push(await examineRepo(s.property, s.repo));
 

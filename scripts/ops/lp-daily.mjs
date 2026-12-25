@@ -20,6 +20,7 @@
  *   npm run lp:daily            (through the vault: BOSS_PASSCODE + GSC_SERVICE_ACCOUNT_JSON)
  *   npm run lp:daily -- --dry   (reads and drafts nothing; prints counts and the morning file only)
  */
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -195,6 +196,8 @@ async function main() {
   for (const s of fu.stops) console.log(`note: ${s}`);
   console.log(`LP-DAILY-${unreadStop ? "PARTIAL" : "COMPLETE"}: ${rows.length} on the tracker; morning section at ${file}`);
   // The census duty-run.sh records as what this run produced (`OUTPUT <n> <metric>`).
+  // Owed is one tracker row for each positive reply read; an unread inbox makes that number unknown.
+  console.log(owedLines(unreadStop ? null : people.length, "LP replies on the tracker", "the inbox was read and no positive reply is waiting"));
   console.log(`OUTPUT ${rows.length} LP replies on the tracker`);
   if (unreadStop) throw new Error(unreadStop);
 }

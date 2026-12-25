@@ -29,3 +29,5 @@ export declare function probeSeat(opts?: {
 }): CredentialProbe;
 /** The run's census: a NOTE naming probes with no answer, then `OUTPUT <n> logins checked` (live or dead only). */
 export declare function outputLines(probes: { id: string; state: string }[], applied?: ({ id: string; state?: string } | null)[]): string[];
+/** The logins this run set out to check: its own probes plus the Worker's, each once. */
+export declare function loginsOwed(probes: { id: string; state: string }[], applied?: ({ id: string; state?: string } | null)[]): number;

@@ -28,6 +28,7 @@
 import { pathToFileURL } from "node:url";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { readAnyModel, PRODUCTION_LANES } from "./lib/any-model.mjs";
 
@@ -232,7 +233,7 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   const countsOf = (e) => `${outputLine(e.rows.length, "rules")} (gaps ${e.gaps.reduce((n, g) => n + g.ids.length, 0)} in ${e.gaps.length} areas, dates due ${e.due.length}, questions added ${e.added})`;
   if (dryRun) {
     for (const b of edits.bodies) lines.push(`would post ${b.stop}${b.cleared ? " (cleared)" : ` → ${b.next_date}: ${b.next_step}`}`);
-    return { code: parsed ? 0 : 3, lines: [...lines, ...(parsed ? [] : [`NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"})`]), `${countsOf(edits)}, dry run, nothing written`] };
+    return { owed: rows.length, code: parsed ? 0 : 3, lines: [...lines, ...(parsed ? [] : [`NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"})`]), `${countsOf(edits)}, dry run, nothing written`] };
   }
 
   let put = null;
@@ -250,7 +251,7 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   const counts = countsOf(edits);
   if (!put?.ok) {
     lines.push(`risk brain not saved (${put?.status ?? "no answer"})`);
-    return { code: 9, lines: [...lines, "NAMED STOP [LEGAL_WATCH_NOT_RECORDED] 1 write(s) refused", counts] };
+    return { owed: rows.length, code: 9, lines: [...lines, "NAMED STOP [LEGAL_WATCH_NOT_RECORDED] 1 write(s) refused", counts] };
   }
   let failed = 0;
   const token = env.BOSS_OPEN_LOOPS_TOKEN;
@@ -265,13 +266,18 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
     if (action === "opened" || action === "reopened") posted.opened++; else if (action === "closed") posted.closed++; else posted.kept++;
   }
   lines.push(`Open Loops: ${posted.opened} opened, ${posted.kept} kept, ${posted.closed} closed`);
-  if (failed) return { code: 9, lines: [...lines, `NAMED STOP [LEGAL_WATCH_NOT_RECORDED] ${failed} write(s) refused`, `${counts}`] };
-  if (!parsed) return { code: 3, lines: [...lines, `NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"}); the gap rows carry a plain next step and nothing went to a free model`, `${counts}`] };
-  return { code: 0, lines: [...lines, `${counts}`] };
+  if (failed) return { owed: rows.length, code: 9, lines: [...lines, `NAMED STOP [LEGAL_WATCH_NOT_RECORDED] ${failed} write(s) refused`, `${counts}`] };
+  if (!parsed) return { owed: rows.length, code: 3, lines: [...lines, `NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"}); the gap rows carry a plain next step and nothing went to a free model`, `${counts}`] };
+  return { owed: rows.length, code: 0, lines: [...lines, `${counts}`] };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   run({ dryRun: process.argv.includes("--dry-run") })
-    .then(({ code, lines }) => { for (const l of lines) console.log(l); process.exit(code); })
+    // Owed: every rule row in the risk brain. A brain that was not read gives no `owed`, which reads unknown.
+    .then(({ code, lines, owed }) => {
+      console.log(owedLines(owed ?? null, "rules"));
+      for (const l of lines) console.log(l);
+      process.exit(code);
+    })
     .catch((e) => { console.error(`NAMED STOP [LEGAL_WATCH_CRASHED] ${String(e?.message ?? e).slice(0, 200)}`); process.exit(2); });
 }

@@ -39,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { personalToken, readGmailJson } from "./lib/toni-mail.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const MODIFY = "https://www.googleapis.com/auth/gmail.modify";
 export const TIDY_LABELS = Object.freeze(["Solicitations", "Newsletters", "Promotions", "Notifications", "Receipts & Bills", "Calendar & Travel"]);
@@ -460,6 +461,8 @@ export async function run({
   if (mode === "live") say(`Undo: npm run inbox-tidy -- --undo ${day}`);
   if (!inboxIds.length) say("Inbox already clean: 0 to archive.");
   const out = outputLines({ mode, planned: archive.length, archived, unapplied, kept: Object.values(kept).reduce((a, b) => a + b, 0) });
+  // Owed: one clean inbox a live run. Switched off (not live), nothing is archived, so nothing is owed, and it says why.
+  console.log(owedLines(mode === "live" ? 1 : 0, "inbox cleaned out", "live mode is off, so the clean-out archives nothing"));
   for (const l of out) say(l);
   return { mode, archive, archived, kept, unknown, behind, census };
 }

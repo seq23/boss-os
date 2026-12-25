@@ -49,6 +49,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const HOME = os.homedir();
 const GITHUB = path.join(HOME, "GitHub");
@@ -614,6 +615,8 @@ export async function main(argv = process.argv) {
     if (!r.ok) { console.error(`NAMED STOP [UPDATE_REFUSED] the low-disk line did not reach the Updates page: ${r.error}`); process.exit(9); }
     console.log(`UPDATES: 1 (${r.already ? "already on the Updates page today" : "on the Updates page"})`);
   }
+  const { owed } = cleanupOwed(log);
+  console.log(owedLines(owed, "items removed", "nothing old enough to clear was found"));
   console.log(censusOutput({ removed, cleanedGb: cleaned, freeGb: after }));
 }
 
@@ -625,6 +628,15 @@ export async function main(argv = process.argv) {
 export function censusOutput({ removed, cleanedGb, freeGb }) {
   const gb = (n) => (Number.isFinite(n) ? `${n.toFixed(1)} GB` : "not read");
   return `OUTPUT ${Math.max(0, Math.trunc(removed) || 0)} items removed (cleaned ${gb(cleanedGb)}, ${gb(freeGb)} free)`;
+}
+
+/**
+ * What this run owed, from its own log: every item it removed plus every one it tried and had to keep. A part
+ * it could not read (so nothing there was looked at) leaves the count unknown (null), never zero. Pure.
+ */
+export function cleanupOwed(log) {
+  if (log.some((l) => /not read.*; no /.test(l))) return { owed: null };
+  return { owed: log.filter((l) => /^(removed|would remove|moved|would move|would archive|kept) /.test(l)).length };
 }
 
 /** Post one Updates-page row to Boss OS (passcode from the vault). `{ ok, already?, error? }`. */

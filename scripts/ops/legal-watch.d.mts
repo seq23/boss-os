@@ -18,4 +18,4 @@ export function calendarDue(md: string, today: string, days?: number): { date: s
 export function readAnswer(text: string, gaps: Gap[], today: string): { steps: Map<string, Step>; questions: string[] } | null;
 export function withQuestions(md: string, questions: string[], day: string): { md: string; added: number };
 export function loopBodies(a: { rows: Rule[]; gaps: Gap[]; steps?: Map<string, Step>; due: { date: string; what: string }[]; today: string }): Record<string, unknown>[];
-export function run(o?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; now?: number; read?: (...a: any[]) => Promise<any>; dryRun?: boolean }): Promise<{ code: number; lines: string[] }>;
+export function run(o?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; now?: number; read?: (...a: any[]) => Promise<any>; dryRun?: boolean }): Promise<{ code: number; lines: string[]; owed?: number }>;

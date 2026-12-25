@@ -31,6 +31,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { bossApi } from "./lib/duty-kit.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { ownerMailVerdicts, ownerMailText, outputLine, appSlug } from "../../src/shared/boss/alarms/rules.mjs";
 
 const HOME = os.homedir();
@@ -152,6 +153,8 @@ async function main() {
 
   for (const u of unread) console.log(`not read: ${u}`);
   console.log(`owner-mail-watch: ${attempts.length} owner-bound attempts in ${DAYS} days; ${verdicts.length} failing series; read ${read.join(", ") || "nothing"}.`);
+  // Two apps keep a record of a failed send; p-n-p keeps none, so it is not owed here.
+  console.log(owedLines(2, "apps read"));
   console.log(outputLine(read.length, "apps read"));
   if (read.length === 0) {
     console.error("NAMED STOP [NOTHING_READ] no app's mail could be read, so nothing can say whether her email is reaching her.");

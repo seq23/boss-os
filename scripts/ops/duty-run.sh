@@ -240,10 +240,19 @@ fi
 # `;` not `&&`, and the exit code below is the JOB'S. A Boss OS that is unreachable at 09:23 must
 # not turn a completed run into a failed one - the work happened either way. The report is a
 # separate claim and it fails separately and loudly, in this log.
+# BY HAND IS NOT THE SCHEDULE. On GitHub the clock starts a job by repository_dispatch and a person by
+# workflow_dispatch; on the Mac only launchd names the service com.seq.*. A run by hand is recorded as "manual"
+# and never counts as the job's scheduled run.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && RAN_BY="--manual" || RAN_BY=""
+else
+  case "${XPC_SERVICE_NAME:-}" in com.seq.*) RAN_BY="" ;; *) RAN_BY="--manual" ;; esac
+fi
+
 if [ -d "$REPO" ]; then
   cd "$REPO" && LOCAL_JOB="$LOCAL_JOB" OUTCOME="$OUTCOME" REASON="$REASON" EXIT_CODE="$RC" \
     STARTED_AT="$STARTED_AT" FINISHED_AT="$FINISHED_AT" OUTPUT_COUNT="$OUTPUT_COUNT" OUTPUT_METRIC="$OUTPUT_METRIC" RUN_LOG="$RUN_LOG" \
-    CLAIM_KEY="${CLAIM_KEY:-}" CLAIM_RUNNER="$CLAIM_RUNNER" npm run --silent vault:run -- node scripts/ops/duty-ran.mjs >> "$RUN_LOG" 2>&1
+    CLAIM_KEY="${CLAIM_KEY:-}" CLAIM_RUNNER="$CLAIM_RUNNER" npm run --silent vault:run -- node scripts/ops/duty-ran.mjs $RAN_BY >> "$RUN_LOG" 2>&1
   RRC=$?
   [ $RRC -eq 0 ] || echo "NAMED STOP [RUN_NOT_RECORDED] rc=$RRC - $LOCAL_JOB ran and D1 was not told. See $RUN_LOG." | tee -a "$RUN_LOG" >&2
 else

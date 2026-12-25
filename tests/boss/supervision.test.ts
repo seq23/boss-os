@@ -5,7 +5,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import schedule from "../../src/shared/boss/schedule/manifest.json";
-import { causeLines, maxQuietMs, outcomeOf, pastOneWorkingDay, pastWorkingDays, workLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { causeLines, maxQuietMs, outcomeOf, owedLines, pastOneWorkingDay, pastWorkingDays, workLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { judgeJobs, superviseJobs, watchSimone } from "../../src/worker/boss/agents/supervision";
 import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperations";
 import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
@@ -525,5 +525,56 @@ describe("a job at zero, or paused by nobody, gets its own email that day", () =
     const friday = Date.UTC(2026, 11, 11, 15);
     expect(pastWorkingDays(friday, friday + 3 * 86_400_000, 2)).toBe(false);
     expect(pastWorkingDays(friday, friday + 4 * 86_400_000, 2)).toBe(true);
+  });
+});
+
+describe("nothing owed is never said the way could-not-look is", () => {
+  it("a count that is not a whole number is unread, and only a real zero carries its reason", () => {
+    for (const bad of [undefined, null, Number.NaN, -1, 1.5, "0"]) {
+      expect(owedLines(bad as unknown as number, "emails sent", "no email is due")).toBe("OWED unknown emails sent");
+    }
+    expect(owedLines(0, "emails sent", "no email is due")).toBe("OWED 0 emails sent\nNOTHING OWED because no email is due");
+    expect(owedLines(3, "emails sent", "no email is due")).toBe("OWED 3 emails sent");
+    expect(workLines(owedLines(0, "emails sent", "no email is due"))).toMatchObject({ owed_count: 0, owed_why: "no email is due" });
+    expect(workLines(owedLines(Number.NaN, "emails sent", "no email is due"))).toMatchObject({ owed_count: -1 });
+    expect(workLines("NOTHING OWED because the read failed\nOWED unknown emails sent")).not.toHaveProperty("owed_why");
+  });
+
+  it("says today only for a run of today's Central day, and names the date of an older one", () => {
+    const now = Date.UTC(2027, 0, 5, 14);
+    const at = (ran: number) => outcomeOf({ off: false, reports: true, quiet: maxQuietMs(["daily 07:00"]), since: null, now,
+      run: { at: ran, outcome: "ok", reason: "NOTHING OWED because no email is due", done: 0, owed: 0, waitUntil: null, waitFor: null } });
+    expect(at(now - 1000)).toEqual({ state: "nothing_owed", proof: "Nothing owed today: no email is due." });
+    // 04:00 UTC on 5 January is 22:00 Central on 4 January.
+    expect(at(Date.UTC(2027, 0, 5, 4))).toEqual({ state: "nothing_owed", proof: "Nothing owed on Jan 4: no email is due." });
+  });
+
+  it("a run started by hand cannot clear what a scheduled run left undone", async () => {
+    const duty = await aDuty();
+    await ran(duty.id, "OWED 3 repairs");
+    await env.DB.prepare("UPDATE duty_runs SET finished_at = finished_at - 60000").run();
+    await ran(duty.id, "OWED 0 repairs", { source: "manual" });
+    const out = await superviseJobs(env, []);
+    expect(out.items.find((i) => i.id === duty.row)).toMatchObject({ state: "stopped" });
+  });
+
+  it("a count printed only by a hand run does not make a job one that reports", async () => {
+    const duty = await aDuty();
+    await ran(duty.id, "OWED 3 repairs", { source: "manual" });
+    const out = await superviseJobs(env, []);
+    expect(out.coverage).toMatch(/^Work owed and done: 0 of /);
+  });
+
+  it("a hand run that made something does not restart the scheduled job's notice to her", async () => {
+    const duty = await aDuty();
+    await env.DB.prepare("UPDATE standing_duties SET output_floor = 1, output_since = 0 WHERE id = ?").bind(duty.id).run();
+    await env.DB.prepare("DELETE FROM boss_task_notices WHERE task_id = ?").bind(duty.row).run();
+    const told = async () => (await env.DB.prepare("SELECT id FROM boss_task_notices WHERE task_id = ? AND kind = 'job_failed'").bind(duty.row).all()).results.length;
+    await ran(duty.id, "");
+    await superviseJobs(env, []);
+    expect(await told()).toBe(1);
+    await ran(duty.id, "", { source: "manual", output_count: 5 });
+    await superviseJobs(env, []);
+    expect(await told()).toBe(1);
   });
 });

@@ -22,6 +22,7 @@
 import { pathToFileURL } from "node:url";
 import { HER, OWNER_WORDS } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { isPrivateLoop } from "../../src/shared/boss/openLoops/scope.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
 export const BATCH = 15;
@@ -113,8 +114,8 @@ async function main(argv = process.argv.slice(2)) {
   try {
     api = await bossApi();
     loops = (await api.get("/open-loops"))?.loops ?? [];
-  } catch (e) { console.log(`NAMED STOP [BOSS_UNREACHABLE] ${String(e?.message ?? e).slice(0, 200)}`); return 3; }
-  try { employees = await api.get("/employees"); } catch (e) { console.log(`NAMED STOP [SEATS_UNREAD] ${String(e?.message ?? e).slice(0, 200)}`); return 3; }
+  } catch (e) { console.log(owedLines(null, "rows checked")); console.log(`NAMED STOP [BOSS_UNREACHABLE] ${String(e?.message ?? e).slice(0, 200)}`); return 3; }
+  try { employees = await api.get("/employees"); } catch (e) { console.log(owedLines(null, "rows checked")); console.log(`NAMED STOP [SEATS_UNREAD] ${String(e?.message ?? e).slice(0, 200)}`); return 3; }
   if (!loops.some((l) => l.status === "open")) { console.log("NAMED STOP [NO_OPEN_ROWS] Boss OS answered with no open row"); return 2; }
   const { readAnyModel, PRIVATE_TEXT_READ } = await import("./lib/any-model.mjs");
   const { readJsonObject } = await import("../../src/worker/boss/router/types.ts");
@@ -126,7 +127,9 @@ async function main(argv = process.argv.slice(2)) {
   });
   if (r.stop) { console.log(`NAMED STOP [${r.stop}] Boss OS returned no working seat to give a row to`); return 3; }
   for (const n of r.named) console.log(`${dry ? "WOULD NAME" : "NAMED"} ${n.id} -> ${n.seat}: ${String(n.title).slice(0, 80)}`);
-  console.log(outputLine(r.checked, "rows checked"));
+  // Owed is every open row; a row no reader answered for was not checked.
+  console.log(owedLines(loops.filter((l) => l.status === "open").length, "rows checked"));
+  console.log(outputLine(r.checked - r.unread, "rows checked"));
   console.log(`OWNERS ${r.needing} needed a seat: ${r.named.length} named, ${r.unplaced} no seat fits, ${r.unread} not read${r.readers.size ? ` (read by ${[...r.readers].join(", ")})` : ""}`);
   if (r.needing && r.unread === r.needing) { console.log(`NAMED STOP [NOTHING_READ] ${r.needing} rows need a seat and no reader answered; they keep their owner until tomorrow`); return 5; }
   console.log("DONE open-loops-owners");

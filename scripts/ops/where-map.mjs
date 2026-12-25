@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { machineProblems, manifestProblems, readmeText } from "../../src/shared/boss/maps/where.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -55,6 +56,8 @@ export function run({ argv = process.argv.slice(2), home = homedir(), map = null
     npmScripts: new Set(Object.keys(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts ?? {})),
   };
   const { checked, problems } = machineProblems(m, machine, home);
+  // Owed: every place the map names (the count comes from the map, not from what is on this Mac).
+  log(owedLines(checked, "places checked"));
   log(outputLine(checked, "places checked"));
   if (!checked) { log("NAMED STOP [WHERE_NOTHING_CHECKED] the map named nothing to look for"); return 2; }
   if (!dry) {

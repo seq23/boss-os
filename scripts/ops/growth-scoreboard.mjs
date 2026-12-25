@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readMetric, macContext } from "./lib/scorecard-readers.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { activeMeasures, scoreboardProblems, toReading } from "../../src/shared/boss/growth/scoreboard.mjs";
 import { centralDay } from "../../src/shared/boss/scorecard/scorecard.mjs";
 
@@ -51,14 +52,17 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
     const p = await fetchImpl(`${ORIGIN}/api/boss/growth/readings`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ day, readings }) });
     if (!p.ok) throw new Stop("NOT_RECORDED", `Boss OS did not keep the readings (${p.status}: ${(await p.text()).slice(0, 160)}).`);
   }
-  return { day, readings, read, unread: readings.length - read };
+  // Owed: every measure with something to read it. One with no reader at all is not owed by this job.
+  const owed = activeMeasures(manifest).filter((m) => m.reader !== "none").length;
+  return { day, readings, read, unread: readings.length - read, owed };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dry = process.argv.includes("--dry");
   run({ dry }).then((r) => {
     for (const x of r.readings) console.log(`${x.business} · ${x.measure}: ${x.value ?? x.unread}`);
+    console.log(owedLines(r.owed, "growth readings", "no measure on the scoreboard has anything to read it"));
     console.log(`OUTPUT ${r.read} growth readings (${r.unread} not read)`);
     if (r.read === 0) { console.log("NAMED STOP [GROWTH_SCOREBOARD_NOTHING_READ] every measure was unreadable; the cells say why."); process.exit(2); }
-  }).catch((e) => { console.error(String(e?.message ?? e)); console.log("OUTPUT 0 growth readings"); process.exit(e?.exit ?? 1); });
+  }).catch((e) => { console.error(String(e?.message ?? e)); console.log(owedLines(null, "growth readings")); console.log("OUTPUT 0 growth readings"); process.exit(e?.exit ?? 1); });
 }

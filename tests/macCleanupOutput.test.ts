@@ -4,10 +4,20 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error — plain .mjs ops script, no types
-import { censusOutput } from "../scripts/ops/mac-cleanup.mjs";
+import { censusOutput, cleanupOwed } from "../scripts/ops/mac-cleanup.mjs";
 
 // duty-run.sh reads the LAST line matching this as the run's census (16 Nov 2026: 8 days of NO_OUTPUT_LINE).
 const DUTY_RUN = /^OUTPUT [0-9]{1,9} .{1,80}$/;
+
+describe("what a cleanup run owed", () => {
+  it("counts what it removed and what it had to keep", () => {
+    expect(cleanupOwed(["removed cache a (1.0 GB)", "kept cache b: in use", "free 30 GB"])).toEqual({ owed: 2 });
+  });
+  it("nothing old enough is zero, and a part it could not read is unknown, never zero", () => {
+    expect(cleanupOwed(["free 30 GB"])).toEqual({ owed: 0 });
+    expect(cleanupOwed(["published list not read (ENOENT); no research files removed"])).toEqual({ owed: null });
+  });
+});
 
 describe("every mac-cleanup run ends on one census line duty-run.sh can read", () => {
   it("a healthy day with nothing removed is still a census, not a stop", () => {

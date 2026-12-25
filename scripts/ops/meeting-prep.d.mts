@@ -26,3 +26,5 @@ export declare function hasOutsideGuest(event: any, herAddresses?: string[]): bo
 export declare function prepUrl(id: string): string;
 export declare function filePrep(api: { post: (path: string, body?: any) => Promise<any> }, event: any, data: any, opts?: any): Promise<{ ok: boolean; id?: string; url?: string; error?: string; prep?: any }>;
 export declare function overCapLine(preps: Array<{ title?: string | null; scheduled_at: number; url: string }>, tz?: string): { key: string; text: string; runs: Array<{ text: string; url?: string }>; links: Array<{ label: string; url: string }> };
+/** The meeting preps owed: unknown (null) when any calendar line says it could not be read. */
+export declare function prepsOwed(count: number, calendarLog?: string[] | null): number | null;

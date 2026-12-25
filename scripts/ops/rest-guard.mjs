@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { readTypedMessages, activeHours, localDay } from "./lib/typed-messages.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
 export const REST_HOURS = 12;
@@ -63,9 +64,10 @@ export function restNote(hours) {
 export async function restGuard({ now = Date.now(), dir = restDir(), read = readTypedMessages, send, dry = false, log = console.log }) {
   const day = localDay(now);
   const msgs = await read({ sinceMs: now - 26 * 3_600_000, untilMs: now + 1 });
-  if (!Array.isArray(msgs)) { log("NAMED STOP [REST_GUARD_LOGS_UNREAD] the Claude Code logs could not be read; no hold, no note"); return { code: 2, hours: null, held: false, told: false }; }
+  if (!Array.isArray(msgs)) { log(owedLines(null, "days checked")); log("NAMED STOP [REST_GUARD_LOGS_UNREAD] the Claude Code logs could not be read; no hold, no note"); return { code: 2, hours: null, held: false, told: false }; }
   const hours = activeHours(msgs, day);
   // The census is the day checked, not the hours: a quiet day is a check done, never an OK with nothing made.
+  log(owedLines(1, "days checked"));
   log(outputLine(1, `days checked (${hours} active hours on ${day}; the guard starts at ${REST_HOURS})`));
   if (hours < REST_HOURS) return { code: 0, hours, held: false, told: false };
   if (dry) { log(`DRY RUN — would hold her asks for the rest of ${day}${existsSync(toldFile(day, dir)) ? "" : " and send Imani's note"}`); return { code: 0, hours, held: false, told: false }; }
