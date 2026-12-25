@@ -244,6 +244,20 @@
       "what": "hicksconsulting.org (Monika)."
     },
     {
+      "repo": "jordan-drop",
+      "label": "Night-out kit shop",
+      "category": "friends",
+      "business": "friends",
+      "what": "A friends-and-family shop with an AI helper."
+    },
+    {
+      "repo": "kerseta-site",
+      "label": "TV coming-soon site",
+      "category": "friends",
+      "business": "friends",
+      "what": "A friends-and-family coming-soon page for a TV channel."
+    },
+    {
       "repo": "WPP-llm",
       "label": "Virtual agency (WPP)",
       "category": "friends",

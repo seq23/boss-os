@@ -519,7 +519,7 @@
     "Creator studio emails to you are cancelled, including P&P Studio. Sign-in codes still come."
   ],
   "about": "Every scheduled job across her systems, in Central time: Boss OS duties, the Mac's launchd jobs, GitHub Actions and Cloudflare crons in her repos, and West Peek OS's jobs. Client repos are never listed (clientRepoProblems). The Schedule page renders this and nothing else; tests/schedule.test.ts and npm run schedule:check hold it to the real triggers.",
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "businesses": [
     {
       "key": "brokerage",
@@ -4840,7 +4840,7 @@
       "kind": "research",
       "name": "Made-for-you sessions",
       "what": "Peace Be Still: makes the private voiced sessions people asked for, and fails by name when one is past the time the app showed.",
-      "paused": "Not installed on this Mac: the job has never logged a run here (checked 24 Dec 2026). Its installer is peace-be-still audio/launchd/install.sh.",
+      "paused": "Not installed on this Mac: the job has never logged a run here (checked 24 Dec 2026). Nothing else renders made-for-you sessions, so a request would wait unmade. Its installer is peace-be-still audio/launchd/install.sh.",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "mac",
@@ -4859,7 +4859,8 @@
         "reason": "No request waiting is a normal pass; a late one is its own red run (MADE_FOR_YOU_LATE)."
       },
       "macWindow": "ANY",
-      "macWindowIn": "peace-be-still audio/made_for_you.py (renders only inside audio/fill.py window_minutes; outside it a pass only reports, so a late promise is seen at once)"
+      "macWindowIn": "peace-be-still audio/made_for_you.py (renders only inside audio/fill.py window_minutes; outside it a pass only reports, so a late promise is seen at once)",
+      "notInstalled": true
     },
     {
       "id": "hunt-ondemand",
@@ -6116,7 +6117,8 @@
         "floor": 1,
         "runs": 2
       },
-      "macWindow": "LIGHT"
+      "macWindow": "LIGHT",
+      "paused": "Off: the Mailbox sweep duty is switched off, and its Mac job has been unloaded since 23 Dec 2026. It is resumed only when the duty is turned on."
     },
     {
       "id": "meet-listener",
@@ -7519,7 +7521,7 @@
       "id": "sprylabs-hpc-site-search-loop",
       "kind": "search",
       "name": "Search loop",
-      "what": "Finds easy searches and publishes gated pages on spryexecutiveos.com (the shared search loop).",
+      "what": "Finds easy searches and publishes gated pages (the shared search loop). At 5:41 it works on billionairehighperformancecoach.com. At 8:41 it works on aplayermode.com: it may publish on Monday, Wednesday and Friday (at most 3 new pages a week) and only checks the live pages on the other days.",
       "business": "spry",
       "brand": "Spry Labs site",
       "system": "github",
@@ -7534,7 +7536,8 @@
         "file": ".github/workflows/search-loop.yml",
         "crons": [
           "41 11 * * *",
-          "41 14 * * *"
+          "41 14 * * 1,3,5",
+          "41 14 * * 0,2,4,6"
         ]
       },
       "output": {
@@ -8800,8 +8803,7 @@
       "brand": "Dream Wedding",
       "system": "github",
       "slots": [
-        "mon,thu 06:11",
-        "sun,tue,wed,fri,sat 06:11"
+        "daily 06:11"
       ],
       "emails": false,
       "heavy": false,
@@ -11399,6 +11401,209 @@
         "floor": 1,
         "runs": 1,
         "reason": "Zero files read is NAMED STOP [NOTHING_CHECKED], and a repo GitHub will not answer for is a problem: both are red runs."
+      }
+    },
+    {
+      "id": "westpeek-live-wrangler-jsonc",
+      "kind": "always",
+      "name": "Event reminders and morning report",
+      "what": "Every five minutes Miles checks for a due event reminder or morning report. It sends speakers, sponsors, attendees and the client only wording a partner approved, for events somebody switched on.",
+      "business": "west-peek-ventures",
+      "brand": "westpeek.live",
+      "system": "cloudflare",
+      "slots": [
+        "every 5m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "westpeek-live",
+        "file": "wrangler.jsonc",
+        "crons": [
+          "*/5 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A tick: most five-minute checks have nothing due and send nothing."
+      }
+    },
+    {
+      "id": "seq-bin-own-links",
+      "kind": "research",
+      "name": "Links between your own sites",
+      "what": "Reads your live sites on Mondays and goes red when one links to another of your sites without telling search engines not to follow it, or when a site cannot be read. It only reads.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "github",
+      "slots": [
+        "mon 13:07"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "seq-bin",
+        "file": ".github/workflows/own-links.yml",
+        "crons": [
+          "7 19 * * 1"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: a clean week finds no followed link; an unreadable site is a red run."
+      }
+    },
+    {
+      "id": "seq-bin-security-scan",
+      "kind": "always",
+      "name": "Security scan",
+      "what": "Sunday at 3 am: looks for known traps in your public repos, reads GitHub's security alerts and takes a passive look at one live site. It only reads and never emails.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "github",
+      "slots": [
+        "sun 03:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "seq-bin",
+        "file": ".github/workflows/security-scan.yml",
+        "crons": [
+          "0 8 * * 0",
+          "0 9 * * 0"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A scan: a clean week finds nothing; a scan that read nothing is a red run."
+      }
+    },
+    {
+      "id": "seq-bin-site-sweep",
+      "kind": "research",
+      "name": "Site sweep",
+      "what": "Monday night: reads every live site on the Sites map for broken links, slow pages and missing search listings. It only reads; red means a site we look after has a finding or could not be read.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "github",
+      "slots": [
+        "mon 23:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "seq-bin",
+        "file": ".github/workflows/site-sweep.yml",
+        "crons": [
+          "0 5 * * 2"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: a clean week has no finding; an unreadable site is a red run."
+      }
+    },
+    {
+      "id": "aplayer-mode-web-plans-daily",
+      "kind": "always",
+      "name": "Web plans check",
+      "what": "Asks the live site each day whether every web plan still has a checkout link that opens. It only reads, never presses pay, and opens a GitHub issue when a check fails.",
+      "business": "spry",
+      "brand": "A Player Mode",
+      "system": "github",
+      "slots": [
+        "daily 10:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "aplayer-mode",
+        "file": ".github/workflows/web-plans-daily.yml",
+        "crons": [
+          "17 16 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or an issue, not a count of things made."
+      }
+    },
+    {
+      "id": "keepmyproof-rate-day",
+      "kind": "research",
+      "name": "Rate day rebuild",
+      "what": "On the day a dated figure starts or ends (such as a state minimum wage), rebuilds the site and reads the live pages back. Other days it changes nothing. The second run covers a failed or late first one.",
+      "business": "spry",
+      "brand": "KeepMyProof",
+      "system": "github",
+      "slots": [
+        "daily 02:30",
+        "daily 08:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "keepmyproof",
+        "file": ".github/workflows/rate-day.yml",
+        "crons": [
+          "30 8 * * *",
+          "30 14 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Changes something only on a day a dated figure starts or ends."
+      }
+    },
+    {
+      "id": "wkys-journeys",
+      "kind": "research",
+      "name": "Customer journey walk",
+      "what": "Monday before dawn: walks wekeepyouspry.com as a customer in two browsers, checking scrolling and dead ends. It reads the live site, never presses pay or send, and writes nothing.",
+      "business": "spry",
+      "brand": "We Keep You Spry",
+      "system": "github",
+      "slots": [
+        "mon 03:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/journeys.yml",
+        "crons": [
+          "17 9 * * 1"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: a red run means a customer step broke; it makes nothing."
+      }
+    },
+    {
+      "id": "jordan-drop-wrangler-jsonc",
+      "kind": "always",
+      "name": "Refunds due and new shop orders",
+      "what": "A friends-and-family shop: every 15 minutes it makes any refund that is due (and emails that buyer) and pulls in new orders from connected shops.",
+      "business": "spry",
+      "brand": "Night-out kit shop",
+      "system": "cloudflare",
+      "slots": [
+        "every 15m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "jordan-drop",
+        "file": "wrangler.jsonc",
+        "crons": [
+          "*/15 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A tick: most runs have no refund due and no new order."
       }
     }
   ]

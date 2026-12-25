@@ -241,6 +241,12 @@ describe("the slot language", () => {
     const yaml = 'if [ "$SCHEDULE" = "13 12 * * 3" ] && [ "$offset" != "-0500" ]; then run=false; fi\nif [ "$SCHEDULE" = "13 13 * * 3" ] && [ "$offset" != "-0600" ]; then run=false; fi';
     expect(activeCrons({ crons: ["13 12 * * 3", "13 13 * * 3"], gated: gatedCrons(yaml) }, -6)).toEqual(["13 13 * * 3"]);
     expect(activeCrons({ crons: ["13 12 * * 3", "13 13 * * 3"], gated: gatedCrons(yaml) }, -5)).toEqual(["13 12 * * 3"]);
+    // The clock-hour guard: keep the run only when Chicago shows 03.
+    const byHour = (...crons: string[]) => `${crons.map((c) => `    - cron: '${c}'`).join("\n")}\n  hour=$(TZ=America/Chicago date +%H)\n  if [ "$hour" != "03" ]; then echo "go=no"; fi`;
+    const pair = ["0 8 * * 0", "0 9 * * 0", "30 15 * * 1"];
+    expect(activeCrons({ crons: pair, gated: gatedCrons(byHour(...pair)) }, -6)).toEqual(["0 9 * * 0", "30 15 * * 1"]);
+    expect(activeCrons({ crons: pair, gated: gatedCrons(byHour(...pair)) }, -5)).toEqual(["0 8 * * 0", "30 15 * * 1"]);
+    expect(activeCrons({ crons: ["0 8 * * 0"], gated: gatedCrons(byHour("0 8 * * 0")) }, -6)).toEqual(["0 8 * * 0"]);
     expect(displayWindow("Before 6am")).toEqual({ from: 0, to: 359 });
     expect(displayWindow("6:45pm")).toEqual({ from: 1125, to: 1125 });
     expect(displayWindow("7:00–8:00")).toEqual({ from: 420, to: 480 });
