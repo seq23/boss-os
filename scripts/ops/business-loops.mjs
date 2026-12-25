@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { ROSTER, kitFor } from "../../src/shared/boss/businesses/roster.mjs";
 import { readMetric, macContext } from "./lib/scorecard-readers.mjs";
 import { readLeads } from "./lib/site-leads-read.mjs";
+import { owedLines } from "../../src/shared/boss/alarms/rules.mjs";
 import { loadState, saveState, movedReadings, stateMap, readNothingStop, toMorning } from "./lib/duty-kit.mjs";
 import { BUSINESS_MAP, findEntry, reasonOf } from "../../src/shared/boss/businessMap.mjs";
 
@@ -112,6 +113,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     console.log(l.status);
   }
   const read = all.filter((r) => r.state !== "stop").length;
+  // Owed: every signal on the kit (kitFor leaves out a site with no request source), so a reading that fails is work left.
+  const paused = held_count === entries.length;
+  console.log(owedLines(paused ? 0 : all.length, "readings", paused ? "every business in this run is paused on the business map" : "no signal in this run has anything to read it"));
   console.log(`OUTPUT ${read} readings (${all.length - read} not read) across ${entries.length} businesses`);
   // Every business in this run is paused on the map: reading nothing is expected, not a failure.
   const nothing = held_count === entries.length ? null : readNothingStop(all, "BUSINESS_LOOPS_READ_NOTHING");

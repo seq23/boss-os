@@ -39,6 +39,7 @@ import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { DIVINE_9_GOALS } from "../../src/shared/boss/scorecard/businessGoals.mjs";
 import { seatAddresses, isRetiredSeat } from "../../src/shared/boss/seats/office.mjs";
 import { homeRows, runbookRows } from "../../src/shared/boss/maps/where.mjs";
+import { owedLines } from "../../src/shared/boss/alarms/rules.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ORIGIN = process.env.BOSS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -567,6 +568,8 @@ export async function run({ argv = process.argv.slice(2), env = process.env, fet
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  // Owed: the one book each run builds and stores.
+  console.log(owedLines(1, "books built"));
   run().catch(async (e) => {
     console.error(e.message);
     console.log("OUTPUT 0 books built");

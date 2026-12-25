@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROSTER, GROWTH_OWNER, businessKit, kitProblems, syncScorecard, seatOf, loopDutyOf, loopScriptOf, teamFromBrain, ownersOffTeam } from "../src/shared/boss/businesses/roster.mjs";
@@ -193,6 +193,18 @@ describe("the daily business loop (Rule 0, outages)", () => {
     const { d, written } = deps({ fetch: async () => new Response("", { status: 503 }), loadState: () => ({ "wkys:up:wekeepyouspry.com": "ok" }) });
     await main(["--auto"], d);
     expect(written.businesses).toEqual([{ key: "wkys:up:wekeepyouspry.com", text: "Noelle · We Keep You Spry: wekeepyouspry.com answers 503 (was fine)." }]);
+  });
+
+  it("says what it owed: every reading is work, so one that failed leaves the run short", async () => {
+    const said: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((l: string) => void said.push(String(l)));
+    try {
+      const { d } = deps({ readLeads: async () => ({ ok: false, why: "Cloudflare refused" }) });
+      await main(["--auto"], d);
+    } finally { log.mockRestore(); }
+    const owed = said.find((l) => l.startsWith("OWED "))!;
+    const done = said.find((l) => l.startsWith("OUTPUT "))!;
+    expect(Number(owed.split(" ")[1])).toBeGreaterThan(Number(done.split(" ")[1]));
   });
 
   it("an unknown business is refused by name", async () => {

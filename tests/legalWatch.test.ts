@@ -138,6 +138,12 @@ describe("one run, outages end unsure or refused, never a pass", () => {
     expect(r.code).toBe(2);
     expect(boss.writes).toHaveLength(0);
   });
+  it("owes every rule it read, and owes an unknown number (never zero) when the brain was not read", async () => {
+    const read = await run({ env: ENV, fetchImpl: fakeBoss().fetchImpl, now: TODAY_MS, read: claudeSays("{}") });
+    expect(read.owed).toBeGreaterThan(0);
+    const unread = await run({ env: ENV, fetchImpl: fakeBoss({ brain: null }).fetchImpl, now: TODAY_MS, read: claudeSays("{}") });
+    expect(unread.owed).toBeUndefined();
+  });
   it("asks Claude routes only, with the text marked private", async () => {
     let seen: any = null;
     const boss = fakeBoss();
