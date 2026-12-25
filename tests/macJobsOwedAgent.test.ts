@@ -208,6 +208,35 @@ describe("the repo-change tick", () => {
   });
 });
 
+describe("the repo-change queue counts its own work", () => {
+  /** The queue script itself, against a stand-in Boss OS. */
+  const queue = async (claimable: { id: string; phase: string }[]) => {
+    const s = createServer((req, res) => {
+      const url = req.url ?? "";
+      const refused = url.endsWith("/claim");
+      res.writeHead(refused ? 409 : 200, { "content-type": "application/json", "set-cookie": "s=1; Path=/" });
+      res.end(JSON.stringify(refused ? { error: "taken" } : { data: url.includes("/claimable") ? { claimable, waiting: [] } : {} }));
+    });
+    servers.push(s);
+    await new Promise<void>((done) => s.listen(0, "127.0.0.1", done));
+    return ran(process.execPath, ["scripts/ops/repo-change.mjs"], {
+      PATH: `${fakes({ gh: "exit 1" })}:${process.env.PATH}`, HOME: temp("home"), BOSS_PASSCODE: "test-passcode",
+      BOSS_OS_DEVICE_ID: "test-device", BOSS_OS_ORIGIN: `http://127.0.0.1:${(s.address() as { port: number }).port}`,
+    });
+  };
+  const counted = (out: string) => out.split("\n").filter((l) => l.startsWith("REPO_CHANGE_COUNT"));
+
+  it("an empty queue counts 0 owed", async () => {
+    const r = await queue([]);
+    expect(counted(r.out), r.err).toEqual(["REPO_CHANGE_COUNT 0 0"]);
+  });
+
+  it("a waiting change that was not claimed is owed and not done", async () => {
+    const r = await queue([{ id: "rc1", phase: "building" }]);
+    expect(counted(r.out).at(-1), r.err).toBe("REPO_CHANGE_COUNT 1 0");
+  });
+});
+
 describe("Simone's two scripts", () => {
   const withCount = (run: () => void) => {
     const before = process.env.BOSS_SIMONE_COUNT;
