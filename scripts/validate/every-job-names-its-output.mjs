@@ -72,6 +72,16 @@ export function seqScript(plist) {
     .map((m) => m[1]).filter((name) => name !== "mac-window").pop() ?? null;
 }
 
+/** x.sh may only be the wrapper of its own x.mjs, run with node on a line that is not a comment: then x.mjs speaks. */
+function seqSays(script, read) {
+  const text = read(script) ?? "";
+  if (SEQ_OWES.test(text)) return true;
+  if (!script.endsWith(".sh")) return false;
+  const own = `${script.slice(0, -3)}.mjs`;
+  const runs = new RegExp(`^(?!\\s*#)[^#\\n]*\\bnode\\s+"?[^\\s"]*/${own.replaceAll(".", "\\.")}(?![A-Za-z0-9_.-])`, "m");
+  return runs.test(text) && SEQ_OWES.test(read(own) ?? "");
+}
+
 const LIST = "scripts/validate/work-owed-uncovered.json";
 export const UNCOVERED = JSON.parse(readFileSync(join(ROOT, LIST), "utf8"));
 /** An entry is a job's id (there on the day this started) or {id, why} (added since, with its reason). */
@@ -215,7 +225,7 @@ function owedRows(m, sql, readScript, repo = REPO) {
       // No installer here writes it: its plist and script are seq-bin's.
       if (!commands[label]) {
         const script = seqScript(repo.seqFile(`launchd/${label}.plist`));
-        return Boolean(script) && SEQ_OWES.test(repo.seqFile(script) ?? "");
+        return Boolean(script) && seqSays(script, repo.seqFile);
       }
       const path = lastScript(commands[label], repo);
       if (!path) return false;
@@ -390,6 +400,9 @@ function selfTest() {
     ["a seq-bin job with no plist", () => seq(null, { "a.sh": ECHO })],
     ["a seq-bin job whose only bin file is the wrapper", () => seq("~/bin/mac-window run ANY com.seq.A -- node /elsewhere/x.mjs", { "mac-window": ECHO })],
     ["a seq-bin job whose last script says nothing", () => seq("~/bin/a.sh; ~/bin/b.sh", { "a.sh": ECHO, "b.sh": "" })],
+    ["a seq-bin wrapper that runs another tool which says it", () => seq("~/bin/a.sh", { "a.sh": 'node "$BIN/b.mjs"\n', "b.mjs": ECHO })],
+    ["a seq-bin wrapper that only names its own program in a comment", () => seq("~/bin/a.sh", { "a.sh": '# node "$BIN/a.mjs"\n', "a.mjs": ECHO })],
+    ["a seq-bin wrapper whose own program says nothing", () => seq("~/bin/a.sh", { "a.sh": 'node "$BIN/a.mjs"\n', "a.mjs": "" })],
     ["a seq-bin that cannot be read", () => owes(manifest, migrationSql, readScript, UNCOVERED, onMain, { ...REPO, seqRead: false }).filter((p) => p.startsWith("seq-bin could not be read"))],
     ["a Mac job whose last script says nothing, though an earlier one does", () => mac(BOTH, { "a.mjs": speaks, "b.mjs": "// none" })],
     ["a Mac job no installer here writes", () => mac(plist("B", "node scripts/ops/a.mjs"), { "a.mjs": speaks })],
@@ -423,6 +436,7 @@ function selfTest() {
     ["no job examined", () => owes({ rows: [] }, migrationSql, readScript, [], { ids: [] })],
   );
   const WORKING = [
+    ["a seq-bin wrapper whose own program says it", () => seq("~/bin/a.sh", { "a.sh": '(cd x && npm run vault -- node "$BIN/a.mjs"); rc=$?\n', "a.mjs": ECHO })],
     ["a seq-bin job that echoes what it owed", () => seq("/Users/someone/bin/a.sh", { "a.sh": ECHO })],
     ["a seq-bin job under mac-window, with an argument", () => seq("/Users/someone/bin/mac-window run ANY com.seq.A -- /bin/zsh -lc python3 /Users/someone/bin/a report", { a: 'print("OWED 1 reports")\n' })],
     ["a seq-bin job that prints through its own helper", () => seq("node ~/bin/a.mjs --nightly", { "a.mjs": "console.log(`OWED ${n} things`);\n" })],
