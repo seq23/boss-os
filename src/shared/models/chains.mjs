@@ -132,6 +132,8 @@ export const FREE_FALLBACK = Object.freeze([["workers_ai_cf2", "workers_ai_main"
 /** Kinds whose text may carry customer details: Workers AI only (it does not train on it), so the rule above does not
  *  apply and any other lane is a problem. */
 export const PRIVATE_KINDS = Object.freeze(["private_free"]);
+/** Kinds that run on a plan seat or not at all: no free model and no paid API, so any other lane is a problem. */
+export const PLAN_ONLY_KINDS = Object.freeze(["directory_refresh"]);
 export function freeFallbackProblems(chains = CHAINS) {
   const out = [];
   for (const [id, kind] of Object.entries(chains.kinds ?? {})) {
@@ -139,6 +141,11 @@ export function freeFallbackProblems(chains = CHAINS) {
     if (PRIVATE_KINDS.includes(id)) {
       if (!lanes.length) out.push(`kinds.${id}.order: empty`);
       for (const step of [...(kind.order ?? []), ...(kind.stepUp ?? []), ...(kind.dealStepUp ?? [])]) if (!FREE_FALLBACK[0].includes(step.lane)) out.push(`kinds.${id}: ${step.lane} may not see customer details; Workers AI only`);
+      continue;
+    }
+    if (PLAN_ONLY_KINDS.includes(id)) {
+      if (!lanes.length) out.push(`kinds.${id}.order: empty`);
+      for (const step of [...(kind.order ?? []), ...(kind.stepUp ?? []), ...(kind.overnight ?? [])]) if (chains.lanes?.[step.lane]?.pay !== "plan") out.push(`kinds.${id}: ${step.lane} is not a plan seat; this kind stops when the plan is spent`);
       continue;
     }
     const api = lanes.indexOf(API_LANE);

@@ -85,8 +85,9 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 - **Who pays:** Her plan (West Peek OS: the West Peek plan).
 - **Today:** not read: this provider has no read-only usage key here
 - **Secret names (never values):** `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `WP_CLAUDE_CODE_OAUTH_TOKEN`
-- **Shared by 4 processes:**
+- **Shared by 5 processes:**
   - Search Loop (question pages on every selling site): kind 4, step 5 of 6
+  - Monthly directory refresh (We Keep You Spry): kind directory_refresh, step 1 of 1
   - Boss OS Worker: first read, duties, outreach reads, router: kind first_read, step 1 of 9; kind 1, step 1 of 8; kind 2, step 1 of 8; kind 3, step 6 of 7; kind 4, step 5 of 6
   - Her Mac jobs and agents (launchd, Simone, Noelle, builders): kind 2, step 1 of 8; kind agents, step 1 of 8; kind first_read, step 1 of 9; kind 5, step 1 of 7
   - West Peek OS (jobs, chiefs Wren and Walker, Porter): kind wpos_lp, step 1 of 7; West Peek OS HIGH_STAKES, step 1 of 5; West Peek OS HARD_INTERNAL, step 1 of 5; West Peek OS READING, step 6 of 7; West Peek OS BULK_WRITING, step 4 of 5; West Peek OS FIRST_READ, step 1 of 5; West Peek OS LP, step 1 of 7; West Peek OS chiefs, step 1 of 6
@@ -168,6 +169,16 @@ Turns a typed admin question into a look-up and reads receipts. Workers AI only,
 - **Accounts it can draw on:** second Cloudflare account, Owner Account
 - **Limit:** The two Workers AI accounts' daily neurons.
 - **At the limit:** Refused: no fallback to any other company (kind private_free).
+
+### Monthly directory refresh (We Keep You Spry)
+
+On the 16th, fixes what the monthly directory check found (dead links, old prices, ticked new pages) and opens one pull request. No shell, no free model, no paid API.
+
+- **Repo:** `boss-os`
+- **kind directory_refresh:** 1. `claude_seat` [Claude plan seat]
+- **Accounts it can draw on:** Claude plan seat
+- **Limit:** Her Claude plan seat.
+- **At the limit:** Stops with NO_PLAN_SEAT: no pull request that month until it is run again.
 
 ### Boss OS Worker: first read, duties, outreach reads, router
 
@@ -252,6 +263,7 @@ Each of these sites calls Workers AI directly on its own account through an [ai]
 | First read (9 Dec) | Understanding and routing every email and ask: who it is for, which business or site, what to do | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. workers_ai_cf2 [second Cloudflare account]<br>6. openrouter_free [OpenRouter free models]<br>7. gemini_free [Google AI Studio free keys]<br>8. workers_ai_main [Owner Account]<br>9. claude_api (sonnet) [Claude API] |
 | Agents' own sessions (9 Dec; free lanes 14 Dec) | Simone and Noelle working with your tools, accounts and brains | 1. claude_seat (sonnet) [Claude plan seat]<br>2. agy_claude (claude_sonnet) [Antigravity allowance]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. codex_seat [Codex]<br>5. gemini_free [Google AI Studio free keys]<br>6. workers_ai_cf2 [second Cloudflare account]<br>7. openrouter_free [OpenRouter free models]<br>8. claude_api (sonnet) [Claude API] |
 | Real LP data (West Peek OS) | LP names, commitments, fund terms | 1. claude_seat (opus) [Claude plan seat]<br>2. codex_seat [Codex]<br>3. agy_gemini (neon_high) [Antigravity allowance]<br>4. gemini_free (masked text only) [Google AI Studio free keys]<br>5. workers_ai_cf2 (masked text only) [second Cloudflare account]<br>6. openrouter_free (masked text only) [OpenRouter free models]<br>7. claude_api (opus) [Claude API] |
+| Monthly directory refresh | Fixing the dead links and old prices the We Keep You Spry directory check found | 1. claude_seat (sonnet) [Claude plan seat] |
 
 ## 4. Search Loop sites and the lanes each can reach
 

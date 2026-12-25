@@ -9,6 +9,7 @@
     "private_free": {"title": "Ask Pearl (Porch & Party)", "examples": "Turning a typed admin question into a look-up; the question may name a customer", "note": "Cloudflare Workers AI only, second account first: it does not train on this text. No other fallback; the buttons still work."},
     "first_read": { "title": "First read (9 Dec)", "examples": "Understanding and routing every email and ask: who it is for, which business or site, what to do", "note": "No free models: your ruling 9 Dec, the first read decides where everything goes. Sorting after it may use cheaper models." },
     "agents": { "title": "Agents' own sessions (9 Dec; free lanes 14 Dec)", "examples": "Simone and Noelle working with your tools, accounts and brains", "note": "Claude first (Sonnet; Opus is kept for kind 1), Antigravity second, Codex third (your ask 9 Dec), then the free lanes, which answer from the text alone with no tools (your ruling 14 Dec: free models are fine for all Boss OS work), the capped API last. Simone leaves the free lanes out because she reads your mail (your ruling 16 Dec)." },
+    "directory_refresh": {"title": "Monthly directory refresh", "examples": "Fixing the dead links and old prices the We Keep You Spry directory check found", "note": "Claude plan seat only: no free model and no paid API. With the seat spent the job stops and says so."},
     "wpos_lp": { "title": "Real LP data (West Peek OS)", "examples": "LP names, commitments, fund terms", "note": "Free models see it only with names masked; a failed mask skips them." }
   }
 }

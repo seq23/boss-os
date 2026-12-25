@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { CHAINS, PRIVATE_KINDS, apiLastProblems, chainFor } from "../src/shared/models/chains.mjs";
+import { CHAINS, PLAN_ONLY_KINDS, PRIVATE_KINDS, apiLastProblems, chainFor } from "../src/shared/models/chains.mjs";
 
 /**
  * the Claude API is the last resort (her ruling 11 Dec 2026: "claude api credit should be a last resort when everything
@@ -11,7 +11,7 @@ describe("the Claude API is the last resort", () => {
   it("every kind that holds claude_api holds it last, first_read and the agents included (her ruling 14 Dec 2026)", () => {
     expect(apiLastProblems(CHAINS)).toEqual([]);
     // PRIVATE_KINDS hold no API at all: customer details, Workers AI only (freeFallback.test.ts).
-    for (const k of Object.keys(CHAINS.kinds).filter((id) => !PRIVATE_KINDS.includes(id))) {
+    for (const k of Object.keys(CHAINS.kinds).filter((id) => !PRIVATE_KINDS.includes(id) && !PLAN_ONLY_KINDS.includes(id))) {
       const lanes = chainFor(k).map((s) => s.lane);
       expect(lanes.at(-1), k).toBe("claude_api");
       expect(lanes.filter((l) => l === "claude_api"), k).toHaveLength(1);

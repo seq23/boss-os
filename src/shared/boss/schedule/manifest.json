@@ -10503,6 +10503,31 @@
       "kind": "research"
     },
     {
+      "id": "wkys-directory-refresh",
+      "kind": "research",
+      "name": "Directory monthly refresh",
+      "what": "Fixes what the monthly directory check found and opens one pull request. Never merges.",
+      "business": "spry",
+      "brand": "We Keep You Spry",
+      "system": "mac",
+      "slots": [
+        "day16 23:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-wkys-directory-refresh"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A month the check lists nothing to fix owes nothing; anything it lists and does not get is a named stop.",
+        "metric": "directory changes"
+      },
+      "macWindow": "HEAVY"
+    },
+    {
       "id": "302-studios-job-brand-finder",
       "kind": "research",
       "name": "Brand finder",
