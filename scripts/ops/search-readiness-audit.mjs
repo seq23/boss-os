@@ -45,6 +45,7 @@ import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, fa
   loadChecklist, loadSites, applies, runChecks, expandCoverage, readCoverageTarget, sitemapsUnread, coverageGaps, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
   metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
+import { readSitemaps } from "./lib/sitemaps.mjs";
 import { markCameBack } from "../../src/shared/boss/searchReadiness/fix-ledger.mjs";
 import { feedSlips } from "../../src/shared/boss/searchReadiness/slip-alarm.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
@@ -97,31 +98,6 @@ async function pool(items, n, fn) {
   const out = new Array(items.length); let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } }));
   return out;
-}
-
-const locs = (xml) => [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&"));
-const lastmods = (xml) => [...String(xml).matchAll(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/gi)].map((m) => m[1]);
-
-async function readSitemaps(host, robotsText) {
-  const roots = [...new Set([...(robotsText ?? "").matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]).concat([`https://${host}/sitemap.xml`]))];
-  const children = [], urls = new Set(), seen = new Set(), urlLastmod = {}; let any = false;
-  const visit = async (u, depth) => {
-    if (seen.has(u)) return; seen.add(u);
-    const r = await get(u);
-    if (r.status !== 200) { children.push({ url: u, status: r.status ?? r.error, count: 0 }); return; }
-    any = true;
-    if (/<sitemapindex/i.test(r.text)) { if (depth < 2) for (const c of locs(r.text)) await visit(c, depth + 1); return; }
-    const l = locs(r.text);
-    children.push({ url: u, status: 200, count: l.length, lastmods: lastmods(r.text) });
-    for (const x of l) urls.add(x);
-    // Each page's own lastmod (the consolidation queue's age floor).
-    for (const m of r.text.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
-      const loc = locs(m[1])[0], lm = lastmods(m[1])[0];
-      if (loc && lm) urlLastmod[loc] = lm;
-    }
-  };
-  for (const r of roots) await visit(r, 0);
-  return { ok: any, why: any ? null : "no sitemap answered 200", roots, children, urls, urlLastmod };
 }
 
 function samplePages(urls, n, protectedPaths) {
@@ -406,7 +382,7 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
   ["/llms.txt", "/favicon.ico", "/apple-touch-icon.png", "/site.webmanifest", "/about/", "/about"].forEach((p, i) => { files[p] = { status: fileRes[i].status, type: fileRes[i].type, text: (fileRes[i].text ?? "").slice(0, 200_000) }; });
   files.__other_host = { from: `https://${otherHost}/`, status: other.status, location: other.location, error: other.error };
   files.__not_found = { status: notFound.status, location: notFound.location };
-  const sitemap = await readSitemaps(host, robots.text);
+  const sitemap = await readSitemaps(host, robots.text, get);
   const sample = samplePages(sitemap.urls, SAMPLE, protectedPaths);
   const repo = await readRepo(site.repo);
 

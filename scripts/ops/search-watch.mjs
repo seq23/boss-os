@@ -5,6 +5,8 @@
  * `--act`, works out why, pauses new pages on a falling site, opens a repair card, hands Google a
  * missing sitemap, and writes her morning lines (effects.mjs). Without `--act` it only prints what it
  * would do and say: it reads, and writes, pauses and sends nothing.
+ * Then it reads every page her own sites list and, for a page changed outside the search engine,
+ * says what Google showed it in the 14 days before and after (searchWatch/edits.mjs, edits.json).
  *   npm run -s vault:run -- node scripts/ops/search-watch.mjs                 (dry run)
  *   node scripts/ops/search-watch.mjs --act                                   (the cloud job)
  *   ... --replay [--days 119] [--all]   what would have been said, day by day
@@ -18,12 +20,15 @@ import { join } from "node:path";
 import { addDays, listedPages, replay, risingFast, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
 import { advance, partlyRead, surgeDays } from "../../src/shared/boss/searchWatch/run.mjs";
 import { DROPPED, OURS, publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
-import { dailyViews, gscToken, listSitemaps, listSites, pacificDay, pagesWithViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { dailyViews, gscToken, listSitemaps, listSites, pacificDay, pagesWithViews, pageViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
 import { classify } from "../../src/shared/boss/searchWatch/cause.mjs";
 import { gather, github } from "../../src/shared/boss/searchWatch/gather.mjs";
 import { applyHold, CONFIG } from "../../src/shared/boss/searchWatch/hold.mjs";
 import { respond } from "../../src/shared/boss/searchWatch/effects.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
+import { runEdits } from "../../src/shared/boss/searchWatch/edits.mjs";
+import { chicagoDay } from "../../src/shared/boss/switches/posting.mjs";
+import { readPages } from "./lib/page-reads.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
 
 const args = process.argv.slice(2);
@@ -46,6 +51,18 @@ function readState() {
     if (s?.version === 1) return s;
   } catch { /* said below */ }
   return stop("STATE_UNREADABLE", "the watch's memory is not what this run wrote");
+}
+
+/** The changed-page memory: no file is a first read, a file that will not parse never is one. */
+function readEdits(file) {
+  let raw;
+  try { raw = readFileSync(file, "utf8"); } catch (e) {
+    if (e?.code === "ENOENT") return null;
+    throw new Error("the changed-page memory could not be opened");
+  }
+  const s = JSON.parse(raw);
+  if (s?.version !== 1) throw new Error("the changed-page memory is not what this run wrote");
+  return s;
 }
 
 const auth = await gscToken(process.env.GSC_SERVICE_ACCOUNT_JSON ?? "");
@@ -152,10 +169,42 @@ const out = await respond(run, prior, today, hands);
 console.log(`${act ? "did" : "would do"}: ${Object.entries(out.did).map(([k, n]) => `${k} ${n}`).join(", ")}`);
 for (const line of out.lines) console.log(`${act ? "LINE" : "WOULD SAY"} ${line}`);
 
+const say = (lines) => writeMorningSection("search_watch", { title: "Your sites' Google views", lines });
 if (act) {
-  writeMorningSection("search_watch", { title: "Your sites' Google views", lines: out.lines });
+  say(out.lines);
   keep(out.state);
 }
+
+// Changed pages, after the fall watch is safely written: a slow or failed page read never costs it.
+const editsFile = join(stateDir, "edits.json");
+let editLines = [];
+let editsFailed = null;
+try {
+  const memory = readEdits(editsFile);
+  const readDay = opt("--today", chicagoDay(Date.now()));
+  const began = Date.now(); // the job is cut at 30 minutes and saves nothing then
+  const { reads, notRead, late } = await readPages(OURS.filter((d) => siteInfo(d).tell), memory?.pending, { deadline: began + 12 * 60_000 });
+  const newest = Object.values(series).flatMap((s) => Object.keys(s ?? {})).sort().at(-1);
+  // A subdomain with no property of its own is counted in its domain's.
+  const property = (site) => urls[site] ?? (urls[site.split(".").slice(1).join(".")]?.startsWith("sc-domain:") ? urls[site.split(".").slice(1).join(".")] : null);
+  const views = async (site, url, from, to) => (property(site) ? pageViews(auth.token, property(site), url, from, to) : { ok: false, why: "no property" });
+  const edits = await runEdits(memory, reads, readDay, { newest, views, deadline: began + 18 * 60_000 });
+  editLines = edits.lines;
+  if (notRead.length) editLines = [...editLines, `Changed pages on ${notRead.join(", ")} could not be checked today: the page list or most pages did not answer.`];
+  if (late) editLines = [...editLines, `Changed pages: ${late} pages were not reached in time today and are read tomorrow.`];
+  console.log(`pages: ${reads.filter((r) => r.status === "ok").length} read, ${reads.filter((r) => r.status === "unread").length} not read, ${reads.filter((r) => r.status === "engine").length} engine pages, ${edits.changed} changed, ${edits.judged} judged, ${edits.waiting} waiting`);
+  // The job's log is public and these lines carry view numbers: a real run logs the counts above only.
+  if (!act) for (const line of editLines) console.log(`WOULD SAY ${line}`);
+  if (act) {
+    say([...out.lines, ...editLines]);
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(editsFile, JSON.stringify(edits.state));
+  }
+} catch (e) {
+  editsFailed = String(e?.message ?? e).slice(0, 160);
+  if (act) say([...out.lines, "Changed pages could not be checked today."]);
+}
 console.log(`OUTPUT ${run.judged} properties judged, ${run.notRead.length} not read, ${out.lines.length} morning lines, to ${run.upTo}${run.firstRun ? " (first run)" : ""}${act ? "" : " (dry run: nothing written, paused or sent)"}`);
+if (editsFailed) stop("EDITS_NOT_READ", editsFailed);
 if (partlyRead(run)) stop("GSC_PARTLY_READ", `${run.notRead.length} of ${run.notRead.length + run.judged} sites were not read: ${run.notRead.map(publicName).join(", ")}`);
 if (run.late) stop("GSC_DATA_LATE", `Google's newest day ends the watch at ${run.upTo}, not ${today}`);

@@ -527,9 +527,19 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   is off. It closes when four-week views are back within a quarter of what they were before the slip, never because both
   windows are now low. A site not read is neither raised nor closed, and a client's or friend's is never raised. In
   `sites.json` Porch & Party is a client, so its fall is an email line only.
+- **A page changed outside the search engine is judged by its own numbers** (owner, 24 Dec 2026: "yes fix everything and
+  finish everythign"). The same daily job reads the title, main heading and words of every page listed in the sitemaps of
+  her own sites (never a client's or friend's) and keeps a fingerprint of each (`searchWatch/edits.mjs`; memory in
+  `edits.json`), so a change is seen at the next daily read. Fourteen days after the last change, once Google has those
+  days, her email gets one line: the views for the fourteen days before the change and the fourteen after it. Under 50 on
+  both sides is "too few views to judge". Numbers it could not read say so and are asked for again for seven days; they
+  are never zero. A page removed since, or sent elsewhere, is not judged. The search engine's own pages keep their
+  two-week check. More than three pages of one site with the same kind of result make one line. A page changing on four
+  or more days is said to be waiting. The job's public log carries counts, never these views. No AI call, nothing paid,
+  nothing on any site is changed.
 
 Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
-`searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `tests/boss/searchWatchFalls.test.ts`.
+`searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `searchWatchEdits`, `tests/boss/searchWatchFalls.test.ts`.
 
 ## Brains: one document per business, read first
 
