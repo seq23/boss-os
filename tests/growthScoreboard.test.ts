@@ -8,7 +8,10 @@
  *   - Porch & Party's requests are counted first; paused businesses carry no measure;
  *   - RevenueCat: a key without the overview permission is "not read" naming the key.
  */
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scoreboardProblems, activeMeasures, toReading, readingProblems, summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { numbersLine } from "../src/shared/boss/growth/ledger.mjs";
@@ -308,7 +311,21 @@ describe("a number nothing can report is neither done nor failed", () => {
     const lines = said.join("\n");
     expect(lines).toContain("a-player-mode · apm-new-users: cannot report: could not separate 2 new installs from our test runs");
     expect(lines).toContain(`OWED ${activeMeasures(manifest).length - r.cannot.size} growth readings`);
-    expect(lines).toContain(`(${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`);
+    expect(lines).toContain(`OUTPUT ${r.read} growth readings (${r.unread - r.cannot.size} not read, ${r.cannot.size} cannot be reported)`);
     expect(r.owed).toBeGreaterThan(r.read);
+  });
+});
+
+describe("a scoreboard run that stops", () => {
+  it("owes an unknown number and did none, never nothing owed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "scoreboard-stop-"));
+    for (const name of ["gh", "git"]) writeFileSync(join(dir, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    // No network: every fetch fails. No passcode: the run stops before it could record anything.
+    const offline = "data:text/javascript,globalThis.fetch=async()=>{throw new Error('offline')}";
+    const r = spawnSync(process.execPath, ["--import", offline, "scripts/ops/growth-scoreboard.mjs"], {
+      encoding: "utf8", timeout: 60_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir },
+    });
+    expect(r.status, r.stderr).toBe(3);
+    expect(r.stdout.split("\n").filter((l) => /^(OWED|OUTPUT|NOTHING OWED)/.test(l))).toEqual(["OWED unknown growth readings", "OUTPUT 0 growth readings"]);
   });
 });
