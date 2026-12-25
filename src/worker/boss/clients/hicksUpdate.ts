@@ -21,12 +21,13 @@ import type { Context } from "hono";
 import type { Env, Vars } from "../env";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
+import { recordRun } from "../agents/runRecord";
 import { getSetting, setSetting } from "../lib/settings";
 import { mintGscToken } from "../health/readers";
 import { serviceAccountFrom } from "../wealth/gmailDraft";
 import {
   CLIENT, SITE, REPO, NOT_READ, SEND_ROUTE_STOP, RECIPIENT_STOP,
-  quarterDue, clickWindows, sumWindows, plainFixes, composeDraft, draftProblems, composeUrl, approvalNotice, aiWindows, researchWins,
+  quarterDue, quarterPassed, clickWindows, sumWindows, plainFixes, composeDraft, draftProblems, composeUrl, approvalNotice, aiWindows, researchWins,
   type Clicks, type Fixes, type Recipient, type Research,
 } from "../../../shared/boss/clients/hicksUpdate.mjs";
 
@@ -123,6 +124,36 @@ async function lastApproved(db: D1Database): Promise<Row | null> {
 // ─── 1. The hourly tick ──────────────────────────────────────────────────────────────────────────
 
 export async function runHicksUpdate(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch) {
+  try {
+    const r = await hicksTick(env, now, fetchImpl);
+    await recordQuarter(env.DB, r, now);
+    return r;
+  } catch (err) {
+    await recordRun(env.DB, JOB, { owed: null, done: 0, failed: err instanceof Error ? err.message : String(err) }, now);
+    throw err;
+  }
+}
+
+const JOB = "hicks-quarterly-update";
+/** A tick's answers that mean "not this hour", not that the draft failed. */
+const NOT_THIS_TICK = ["not_a_quarter_month", "not_the_first_monday", "before_8am_central", "claimed_this_quarter"];
+
+/** Owed until the latest quarter whose day has come has its draft: a missed quarter stays owed, never "nothing owed". */
+async function recordQuarter(db: D1Database, r: Awaited<ReturnType<typeof hicksTick>>, now: number): Promise<void> {
+  if (r.ran) return recordRun(db, JOB, { owed: 1, done: 1 }, now);
+  const quarter = quarterPassed(now);
+  // A failed read below is "unknown". The quarter's key may carry a suffix ("2026-11-sent-by-hand").
+  const written = await db.prepare(`SELECT 1 AS n FROM client_update_drafts WHERE client = ? AND quarter LIKE ? || '%' AND status <> 'drafting' LIMIT 1`)
+    .bind(CLIENT, quarter).first().then((row) => !!row).catch(() => null);
+  if (written === null) return recordRun(db, JOB, { owed: null, done: 0, failed: "whether this quarter's update is written could not be read" }, now);
+  if (written) return recordRun(db, JOB, { owed: 0, done: 0, why: "the last quarterly update is written and the next is not due yet" }, now);
+  return recordRun(db, JOB, {
+    owed: 1, done: 0,
+    failed: NOT_THIS_TICK.includes(r.reason) ? `NAMED STOP [HICKS_UPDATE_NOT_WRITTEN] the ${quarter} update has not been written` : r.reason,
+  }, now);
+}
+
+async function hicksTick(env: Env, now: number, fetchImpl: typeof fetch) {
   const due = quarterDue(now);
   if (!due.due) return { ran: false as const, reason: due.reason };
   const db = env.DB;

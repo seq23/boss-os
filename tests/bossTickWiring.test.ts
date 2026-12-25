@@ -34,7 +34,8 @@ describe("the Worker's scheduled() handler", () => {
     for (const call of lanes) {
       expect(hourly, `the hourly tick no longer calls ${call}`).toContain(call);
     }
-    expect((hourly.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(lanes.length);
+    expect((hourly.match(/hourly\.waitUntil\(/g) ?? []).length).toBe(lanes.length);
+    expect(hourly, "the hourly tick no longer records how its lanes went").toContain("hourly.end(");
     // The */5 tick: the mail alarm, the cloud clock, Simone's cloud fallback, and the work mover (duty clock
     // then drain), and the read back after a stop: one waitUntil each.
     expect(fiveStart).toBeGreaterThan(-1);
@@ -78,9 +79,9 @@ describe("the Worker's scheduled() handler", () => {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);
-    const hourlyStop = hourly.indexOf("if (await operatingStopped(env.WP_OS_DB)) return;");
+    const hourlyStop = hourly.indexOf("if (await operatingStopped(env.WP_OS_DB)) return");
     expect(hourlyStop, "the hourly tick no longer reads the owner's stop").toBeGreaterThan(-1);
-    expect(hourly.indexOf("ctx.waitUntil(")).toBeGreaterThan(hourlyStop);
+    expect(hourly.indexOf("hourly.waitUntil(")).toBeGreaterThan(hourlyStop);
     // The drain that a request triggers checks the stop itself (bossMount drainBossTasks).
     const mount = readFileSync("src/worker/bossMount.ts", "utf8");
     const drain = mount.slice(mount.indexOf("export async function drainBossTasks("));

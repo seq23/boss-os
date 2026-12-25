@@ -12,6 +12,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 // not go. Everything else here logs through the handlers it calls.
 import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
+import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
@@ -393,76 +394,67 @@ export default {
       }
       return;
     }
-    if (await operatingStopped(env.WP_OS_DB)) return;
+    if (await operatingStopped(env.WP_OS_DB)) return await recordRun(toBossEnvForCron(env).DB, "boss-os-wrangler-toml", { owed: 0, done: 0, why: "your stop holds every hourly lane" }, now.getTime());
     // The copied West Peek fund jobs (runDueJobs) no longer run here: West Peek OS runs them itself
     // and the pause migration in #531 switched off diagnostics_sweep, deck_reading and network_sync
     // (chassis retirement, her yes 22 Nov 2026).
+    // Each lane is counted: once all have finished, the tick records how many it started and how many did not fail.
+    const hourly = hourlyLanes(ctx);
     // THE HOURLY TICK keeps the chores that need no five-minute clock. Each lane below is its own
     // waitUntil so a failure in one cannot swallow another. Boss OS's employee work waits in D1 and is
     // drained on the five-minute tick above (and after every request that queues it).
     // The rewrites she is owed, the weekly brains check and Hicks's quarterly update (runDuties).
-    ctx.waitUntil(
-      runBossDuties(toBossEnvForCron(env), now.getTime()).catch((err) => {
-        console.error("boss hourly chores failed", err);
-      }),
+    hourly.waitUntil(
+      runBossDuties(toBossEnvForCron(env), now.getTime()).catch(hourly.failed("hourly chores")),
     );
     // Monique's outreach: replies, brakes, sends inside the cap and window, list building.
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossOutreach(toBossEnvForCron(env), now.getTime()).then((r) => {
         // Counts and business keys only: a held reply's address never reaches the log.
         console.log("boss outreach tick", JSON.stringify({ sent: r.sent, replies: r.replies, paused: r.paused, stop: r.stop ?? null, mailbox: r.mailbox ?? null, held: r.held ?? null, refused: Object.keys(r.refused) }));
-      }).catch((err) => {
-        console.error("boss outreach failed", err);
-      }),
+      }).catch(hourly.failed("outreach")),
     );
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossEightraise(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran || /NAMED STOP/.test(r.reason ?? "")) console.log("boss eightraise", JSON.stringify(r));
-      }).catch((err) => console.error("boss eightraise failed", err)),
+      }).catch(hourly.failed("eightraise")),
     );
     // The model ledger's Monday usage line (once, from 05:00 Central).
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossModelUsage(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran) console.log("boss model usage", JSON.stringify(r));
-      }).catch((err) => console.error("boss model usage failed", err)),
+      }).catch(hourly.failed("model usage")),
     );
     // Open Loops: once a day from 05:00 Central, the morning section and the overdue repairs.
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossOpenLoops(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran || /NAMED STOP/.test(r.reason ?? "")) console.log("boss open loops", JSON.stringify(r));
-      }).catch((err) => {
-        console.error("boss open loops failed", err);
-      }),
+      }).catch(hourly.failed("open loops")),
     );
     // Decided for you: once a day from 05:00 Central, the morning section (routes/decisions.ts).
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossDecided(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran || /NAMED STOP/.test(r.reason ?? "")) console.log("boss decided", JSON.stringify(r));
-      }).catch((err) => {
-        console.error("boss decided failed", err);
-      }),
+      }).catch(hourly.failed("decided")),
     );
     // Kendra's alarms (owner, 5 Nov 2026: stop "green but did nothing"): output floors, first-run
     // checks and tasks stuck "running". Its own waitUntil, so it can neither swallow nor be swallowed.
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossKendra(toBossEnvForCron(env), now.getTime()).then((r) => {
         const moved = r.floors.opened.length + r.floors.cleared.length + r.first_run.opened.length + r.first_run.closed.length + r.stale.opened.length + r.stale.cleared.length;
         if (moved) console.log("boss kendra", JSON.stringify(r));
-      }).catch((err) => {
-        console.error("boss kendra failed", err);
-      }),
+      }).catch(hourly.failed("kendra")),
     );
     // On and off reads each job's state where it runs (23 Dec 2026). It only reads. While her stop is on it
     // waits like every hourly lane, and the page then says "Not checked", never "off".
-    ctx.waitUntil(
+    hourly.waitUntil(
       runBossSwitchRead(toBossEnvForCron(env), now.getTime())
         .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
-        .catch((err) => console.error("boss switch read failed", err)),
+        .catch(hourly.failed("switch read")),
     );
-    ctx.waitUntil(
-      runBossNightly(toBossEnvForCron(env)).catch((err) => {
-        console.error("boss nightly failed", err);
-      }),
+    hourly.waitUntil(
+      runBossNightly(toBossEnvForCron(env)).catch(hourly.failed("nightly")),
     );
+    hourly.end(toBossEnvForCron(env).DB, now.getTime());
   },
 } satisfies ExportedHandler<Env>;

@@ -25,12 +25,12 @@ export async function workerEvidence(db: D1Database, now: number) {
       FROM duty_runs WHERE finished_at >= ? AND finished_at < ? AND source = 'launchd' GROUP BY duty_id`),
     counts(`SELECT job AS id, COUNT(*) AS source,
       SUM(CASE WHEN outcome = 'ok' THEN 1 ELSE 0 END) AS handled
-      FROM cloud_job_dispatches WHERE due_at >= ? AND due_at < ? GROUP BY job`),
+      FROM cloud_job_dispatches WHERE due_at >= ? AND due_at < ? AND event <> 'own-run' GROUP BY job`),
     counts(`SELECT 'boss-nightly' AS id, COUNT(*) AS source,
       COALESCE(SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END), 0) AS handled
       FROM cron_runs WHERE started_at >= ?1 AND started_at < ?2
       UNION ALL
-      SELECT 'cloud-clock', COUNT(*), COUNT(*) FROM cloud_job_dispatches WHERE claimed_at >= ?1 AND claimed_at < ?2`),
+      SELECT 'cloud-clock', COUNT(*), COUNT(*) FROM cloud_job_dispatches WHERE claimed_at >= ?1 AND claimed_at < ?2 AND event <> 'own-run'`),
     counts(`SELECT reader AS id, COUNT(*) AS source, SUM(checked) AS handled FROM (
       SELECT reader, property_key, MIN(CASE WHEN state = 'blocked' THEN 0 ELSE 1 END) AS checked
       FROM property_health_readings WHERE read_at >= ? AND read_at < ? AND reader IN ('uptime','gsc')

@@ -15,6 +15,8 @@ export type Draft = { subject: string; text: string; verdict: "win" | "steady" |
 export type Recipient = { name?: string | null; to?: string | null; gmail_user?: string | null };
 export function centralClock(now: number): { y: number; m: number; d: number; h: number; dow: number };
 export function quarterDue(now: number): { due: false; reason: string } | { due: true; quarter: string; day: string };
+/** The latest quarter ("2026-11") whose first Monday, 08:00 Central, has come by `now`. */
+export function quarterPassed(now: number): string;
 export function clickWindows(now: number): { now: { start: string; end: string }; prev: { start: string; end: string } };
 export function sumWindows(rows: Array<{ date: string; clicks: number }>, w: ReturnType<typeof clickWindows>): { now: number; prev: number };
 export const FIX_RULES: Array<{ key: string; re: RegExp; line: string }>;

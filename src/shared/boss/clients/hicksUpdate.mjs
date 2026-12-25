@@ -23,7 +23,7 @@
  * with the approved words, because Boss OS has no route that sends as her personal Gmail
  * (`SEND_ROUTE_STOP`).
  */
-import { CENTRAL, wallClock } from "../schedule/clock.mjs";
+import { CENTRAL, instantAt, wallClock } from "../schedule/clock.mjs";
 
 export const CLIENT = "hicks";
 export const SITE = "hicksconsulting.org";
@@ -59,6 +59,18 @@ export function quarterDue(now) {
   if (c.dow !== 1 || c.d > 7) return { due: false, reason: "not_the_first_monday" };
   if (c.h < DUE_HOUR_CT) return { due: false, reason: "before_8am_central" };
   return { due: true, quarter: `${c.y}-${String(c.m).padStart(2, "0")}`, day: `${c.y}-${String(c.m).padStart(2, "0")}-${String(c.d).padStart(2, "0")}` };
+}
+
+/** The latest quarter ("2026-11") whose first Monday, 08:00 Central, has come by `now`. */
+export function quarterPassed(now) {
+  const year = centralClock(now).y;
+  for (const y of [year, year - 1]) {
+    for (const m of [...QUARTER_MONTHS].reverse()) {
+      const firstMonday = 1 + ((8 - new Date(Date.UTC(y, m - 1, 1)).getUTCDay()) % 7);
+      if (instantAt(TIMEZONE, y, m, firstMonday, DUE_HOUR_CT) <= now) return `${y}-${String(m).padStart(2, "0")}`;
+    }
+  }
+  return null; // unreachable: last year's four quarters have all passed
 }
 
 /** The two 4-week windows, ending before Search Console's lag. Dates are YYYY-MM-DD. */
