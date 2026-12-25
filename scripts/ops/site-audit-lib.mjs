@@ -37,6 +37,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mayAutoFix } from "../../src/shared/boss/siteAudit/repoPolicy.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { scopeSnapshot, scopeBriefs } from "../../src/shared/boss/siteAudit/evidence.mjs";
 import { repoForDomain, domainOfRow } from "../../src/shared/boss/siteAudit/domainRepos.mjs";
 import { heldForOwner } from "../../src/shared/boss/searchReadiness/ownerApproval.mjs";
@@ -86,16 +87,14 @@ const NEEDS_CRAWL = new Set(["surfaced", "fixed_pr"]);
  */
 export const OWNER_ACTOR = /^\s*(?:the\s+)?(?:owner|sequoia|she|you)\b|\b(?:ask|tell|needs?|waits? (?:on|for))\s+(?:her|the owner|sequoia)\b|\b(?:owner|sequoia) (?:creates?|decides?|must|needs?|should|publishes?|adds?|signs?|approves?|chooses?)\b|for a person to decide/i;
 
-/** The pass's census lines for duty-run.sh: owed = findings it may fix (fixed or left), done = fixes ready or
- *  merged. No rows is an unfinished pass and says nothing, so the run reads as "could not count". */
+/** The pass's work: owed = findings it may fix (fixed or left), done = fixes ready or merged. No rows is an
+ *  unfinished pass and gives null, so nothing is printed and the run reads as "could not count". */
 export function workCensus(payload) {
   const findings = Array.isArray(payload?.findings) ? payload.findings : [];
-  if (!findings.length) return [];
+  if (!findings.length) return null;
   const done = findings.filter((f) => f.disposition === "fixed_pr" && (isWaiting(f) || f.land === "already_merged")).length;
   const owed = findings.filter((f) => f.disposition === "fixed_pr" || (FIXABLE_LEFT.has(f.disposition) && mayAutoFix(f.repo))).length;
-  return [`OWED ${owed} audit fixes`,
-    ...(owed ? [] : ["NOTHING OWED because the audit pass found no defect left for it to fix"]),
-    `OUTPUT ${done} audit fixes`];
+  return { owed, done };
 }
 
 export function runVerdict(payload) {
@@ -658,7 +657,11 @@ if (isMain) {
     console.log(`AUDIT-VERDICT: ${v.red ? "RED" : "GREEN"} fixed=${v.fixed} ${Object.entries(v.counts).map(([k, n]) => `${k}=${n}`).join(" ")}${v.waiting.length ? ` ${WAITING}=${v.waiting.length}` : ""}`);
     for (const url of v.waiting) console.log(`  WAITING for the hand read: ${url}`);
     for (const r of v.reasons) console.log(`  NAMED STOP [${r.split(":")[0]}] ${r.slice(r.indexOf(":") + 1).trim()}`);
-    for (const l of workCensus(payload)) console.log(l);
+    const work = workCensus(payload);
+    if (work) {
+      console.log(owedLines(work.owed, "audit fixes", "the audit pass found no defect left for it to fix"));
+      console.log(`OUTPUT ${work.done} audit fixes`);
+    }
     process.exit(v.red ? 1 : 0);
   } else if (cmd === "prs") {
     const payload = JSON.parse(readFileSync(rest[0], "utf8"));

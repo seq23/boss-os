@@ -98,10 +98,15 @@ export function dutyScripts(sql) {
 }
 
 /** Prints the line itself, or through a sibling script it imports (seller-hunt runs buyer-hunt's code). */
+// A shell job's count is printed by the ops script it runs: `node "$REPO/scripts/ops/x.mjs" …`.
+const SHELL_RUNS = /\bnode\s+"?\$\{?[A-Z_]+\}?\/scripts\/ops\/([a-z0-9.-]+\.mjs)/g;
+
 function printsOutput(text, readScript, line = PRINTS) {
   if (text === null) return false;
-  if (line.test(text)) return true;
-  return [...text.matchAll(/import\(?\s*["']\.\/([a-z0-9.-]+\.mjs)["']/g)].some((m) => line.test(readScript(m[1]) ?? ""));
+  const says = (t) => Boolean(t) && line.test(t);
+  if (says(text)) return true;
+  const ran = line === OWES ? [...text.matchAll(SHELL_RUNS)] : [];
+  return [...text.matchAll(/import\(?\s*["']\.\/([a-z0-9.-]+\.mjs)["']/g), ...ran].some((m) => says(readScript(m[1])));
 }
 
 /** Its code is in this repo, so it can be made to report. Another repo's job cannot from here; West Peek OS's are Wren's. */
@@ -117,15 +122,37 @@ function workerCounted(m, row) {
  * The ops scripts a cloud-clock row's run starts: its container command, or the `command:` of its workflow that
  * calls cloud-job.yml (the two paths that tell Boss OS how the slot ended). Anything else is none.
  */
-export function slotScripts(row, { pkg, readFile } = REPO) {
-  if (row.trigger?.clock !== "worker") return [];
-  let command = row.trigger.command;
-  if (!command) {
-    const workflow = readFile(row.trigger.file ?? "") ?? "";
-    command = workflow.includes("/cloud-job.yml") ? /^\s*command:\s*(.+)$/m.exec(workflow)?.[1] ?? "" : "";
-  }
+function slotCommand(row, { readFile } = REPO) {
+  if (row.trigger?.clock !== "worker") return "";
+  if (row.trigger.command) return row.trigger.command;
+  const workflow = readFile(row.trigger.file ?? "") ?? "";
+  return workflow.includes("/cloud-job.yml") ? /^\s*command:\s*(.+)$/m.exec(workflow)?.[1] ?? "" : "";
+}
+
+export function slotScripts(row, repo = REPO) {
+  const { pkg } = repo;
+  const command = slotCommand(row, repo);
   const run = command.replace(/npm run (?:--silent )?([a-z0-9:_-]+)/g, (_, name) => pkg.scripts?.[name] ?? "");
   return [...new Set([...run.matchAll(/scripts\/ops\/([a-z0-9.-]+\.(?:mjs|sh))/g)].map((found) => found[1]))];
+}
+
+/** `sum-counts.mjs "<metric>" a b` runs the npm scripts a and b and prints their sum: every part has to say its own. */
+function summedScripts(command, pkg) {
+  const names = /sum-counts\.mjs\s+"[^"]*"\s+([a-z0-9:_ -]+)$/.exec(command)?.[1].trim().split(/\s+/) ?? [];
+  return names.map((name) => /scripts\/ops\/([a-z0-9.-]+\.mjs)/.exec(pkg.scripts?.[name] ?? "")?.[1]);
+}
+
+/** The jobs the Worker records the work of: the job name written at each recordRun or recordDutyRun call. */
+export function workerRecords(sources) {
+  const names = new Set();
+  for (const text of sources) {
+    for (const call of [/\brecordRun\([^\n]*?,\s*"([a-z0-9-]+)",\s*\{/g, /\brecordDutyRun\([^\n]*?\bjob:\s*"([a-z0-9-]+)"/g]) {
+      for (const found of text.matchAll(call)) names.add(found[1]);
+    }
+    const job = /^const JOB = "([a-z0-9-]+)";/m.exec(text)?.[1];
+    if (job && /\brecordRun\(\s*[\w.]+,\s*JOB\b/.test(text)) names.add(job);
+  }
+  return names;
 }
 
 /**
@@ -133,14 +160,17 @@ export function slotScripts(row, { pkg, readFile } = REPO) {
  * `paused`/`retired` words, or the business map) owes nothing and is off on the owner's page by the same
  * isPausedRow rule, so it is neither required nor listed; resume it and it has to show its work.
  */
-function owedRows(m, sql, readScript, repo) {
+function owedRows(m, sql, readScript, repo = REPO) {
   const jobs = dutyScripts(sql);
+  const recorded = workerRecords(repo.workerSources);
+  const says = (script) => Boolean(script) && printsOutput(readScript(script), readScript, OWES);
   const covered = (row) => {
     // A job with a duty is read from the duty's runs; one without, from its cloud-clock slot (migration 0440),
-    // which keeps one count per run, so a run of two scripts is not covered.
+    // which keeps one count per run, so a run of two scripts is covered only through sum-counts.mjs.
     const scripts = row.trigger?.duty ? [jobs.get(row.trigger.duty)] : slotScripts(row, repo);
-    return workerCounted(m, row) || (scripts.length === 1 && Boolean(scripts[0])
-      && printsOutput(readScript(scripts[0]), readScript, OWES));
+    const parts = scripts[0] === "sum-counts.mjs" ? summedScripts(slotCommand(row, repo), repo.pkg) : scripts;
+    return workerCounted(m, row) || recorded.has(row.id)
+      || (parts.length > 0 && (scripts[0] === "sum-counts.mjs" || parts.length === 1) && parts.every(says));
   };
   const all = (m.rows ?? []).filter(ours);
   return { rows: new Map(all.filter((r) => !isPausedRow(r)).map((r) => [r.id, r])), covered,
@@ -181,8 +211,8 @@ export function coverageProblems(m, sql, readScript, listed, base, repo = REPO) 
 }
 
 /** The list as the Schedule stands now: every job with code here that cannot show the work, its reason kept. */
-export function refreshedList(m, sql, readScript, listed) {
-  const { rows, covered } = owedRows(m, sql, readScript);
+export function refreshedList(m, sql, readScript, listed, repo = REPO) {
+  const { rows, covered } = owedRows(m, sql, readScript, repo);
   const kept = new Map(listed.map((e) => [idOf(e), e]));
   return [...rows].filter(([, row]) => !covered(row)).map(([id]) => id).sort().map((id) => kept.get(id) ?? id);
 }
@@ -218,6 +248,8 @@ const readScript = (s) => { const p = join(ROOT, "scripts/ops", s); return exist
 const REPO = {
   pkg: JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")),
   readFile: (f) => { const p = join(ROOT, f); return f && existsSync(p) ? readFileSync(p, "utf8") : null; },
+  workerSources: readdirSync(join(ROOT, "src/worker"), { recursive: true }).filter((f) => f.endsWith(".ts"))
+    .map((f) => readFileSync(join(ROOT, "src/worker", f), "utf8")),
 };
 
 function check(m = manifest, sql = migrationSql, read = readScript) {
@@ -243,7 +275,7 @@ function selfTest() {
   ];
   // A new job, added the ways one is added, and the list's own guards. Each must say why by name.
   const onMain = { ids: UNCOVERED.map(idOf) };
-  const owes = (m = manifest, sql = migrationSql, read = readScript, list = UNCOVERED, base = onMain) => coverageProblems(m, sql, read, list, base);
+  const owes = (m = manifest, sql = migrationSql, read = readScript, list = UNCOVERED, base = onMain, repo = REPO) => coverageProblems(m, sql, read, list, base, repo);
   // Only what is said about the new job counts, so another row's problem cannot pass a case for the wrong reason.
   const forNew = (...a) => owes(...a).filter((p) => p.startsWith("new-job:"));
   const added = (row, extra = {}) => { const m = clone(); m.rows.push({ id: "new-job", system: "boss-os", ...row }); Object.assign(m.workerJobs, extra); return m; };
@@ -269,7 +301,14 @@ function selfTest() {
   const owing = prints('import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";\nconsole.log(owedLines(read, "sites"));');
   const slot = (command, clock = "worker") => forNew(added({ trigger: { clock, command } }), migrationSql,
     (name) => (name === "other.mjs" ? owing("new-job.mjs") : owing(name)));
+  // The covered jobs this repo really has, each with the thing that covers it taken away.
+  const named = (problems, id) => problems.filter((p) => p.startsWith(`${id}:`));
+  const without1 = (id, repo, read = readScript) => named(owes(manifest, migrationSql, read, UNCOVERED, onMain, repo), id);
   BROKEN.push(
+    ["a Worker job whose record call is gone", () => without1("gov-digest", { ...REPO, workerSources: [] })],
+    ["a Worker duty whose record call is gone", () => without1("invitations", { ...REPO, workerSources: REPO.workerSources.map((t) => t.replace(/\brecordDutyRun\(/g, "skip(")) })],
+    ["a summed run with a part that says nothing", () => without1("properties", REPO, (s) => (s === "property-performance.mjs" ? "// none" : readScript(s)))],
+    ["a shell duty whose script stopped saying what it owed", () => without1("site-audit-repair", REPO, (s) => (s === "site-audit-lib.mjs" ? "// none" : readScript(s)))],
     ["a paused job left on the list", () => forNew(shipped(), newSql, prints("// none"), onList("new-job"))],
     ["a resumed job that still shows nothing", () => forNew(duty, newSql, prints("// none"))],
     ["a duty whose only OWED line is a constant 0", () => forNew(duty, newSql, prints('console.log("OWED 0 things");'))],
