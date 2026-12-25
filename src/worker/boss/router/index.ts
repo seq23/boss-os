@@ -1100,7 +1100,8 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
     const failedStatus = attemptError instanceof ProviderCallError ? attemptError.status : null;
     // The model itself is gone: dropped for good. Grounding refused for today: passed over until the reset.
     const retired = Boolean(attemptError) && modelIsRetired(failedStatus, attemptError!.message);
-    const groundingCapped = Boolean(attemptError) && free && opts.webSearch === true && failedStatus === 429;
+    // A named short wait is a per-minute throttle, not a spent day.
+    const groundingCapped = Boolean(attemptError) && free && opts.webSearch === true && failedStatus === 429 && !/\[quota: retry in \d+s\]/.test(attemptError!.message);
     if (retired) await retireModel(db, model.id, attemptError!.message);
     if (groundingCapped) await groundingRefused(db, model.id, opts.lane, opts.taskId ?? null, attemptError!.message);
     if (free && attemptError && !retired && !(attemptError instanceof ProviderCallError && attemptError.status === 429)) {

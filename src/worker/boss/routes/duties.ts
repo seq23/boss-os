@@ -175,6 +175,8 @@ export async function writeContainerState(
   if (!allowedStateDir(dir, manifest)) throw badRequest(`NAMED STOP [STATE_DIR_REFUSED] "${dir}" is not a declared container state directory.`);
   if (!env.VAULT) throw conflict("NAMED STOP [STATE_NO_BUCKET] VAULT R2 bucket is not bound.");
   if (bytes.byteLength === 0) throw badRequest("NAMED STOP [STATE_EMPTY] refusing to overwrite R2 state with an empty tarball.");
+  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (head[0] !== 0x1f || head[1] !== 0x8b) throw badRequest("NAMED STOP [STATE_UNREADABLE] refusing to overwrite R2 state with something that is not a gzip tarball.");
   const key = `${STATE_PREFIX}/${dir}.tgz`;
   await env.VAULT.put(key, bytes, { httpMetadata: { contentType: "application/gzip" } });
   return { dir, key, bytes: bytes.byteLength };

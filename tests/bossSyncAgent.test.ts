@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLocal, enqueue, syncOnce, status, backoffMs, runSeatWorkCycle } from "../scripts/sync-agent/agent.mjs";
-import { buildSeatReport, reportSeatProbes } from "../scripts/sync-agent/runner.mjs";
+import { buildSeatReport, defaultClearStaleDelivers, reportSeatProbes } from "../scripts/sync-agent/runner.mjs";
 import { createSeatExhaustion } from "../scripts/sync-agent/seatExhaustion.mjs";
 
 /**
@@ -233,5 +233,17 @@ describe("seat availability reporting from her Mac (5 Dec 2026, migration 0400)"
       { id: "cred_seat_claude_code", state: "live", detail: "signed in" },
       { id: "cred_seat_codex", state: "dead", detail: "session expired for user at example.com" },
     ]);
+  });
+});
+
+describe("a killed briefing run leaves nothing for the next one", () => {
+  it("clears the private reader file and the other step files before a run starts", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "boss-ws-"));
+    try {
+      const left = ["READER.md", "LAST_ISSUE.md", "GRADE.json"].map((f) => join(ws, f));
+      for (const f of left) writeFileSync(f, "invented");
+      expect(await defaultClearStaleDelivers(ws)).toBe(false);
+      expect(left.filter((f) => existsSync(f))).toEqual([]);
+    } finally { rmSync(ws, { recursive: true, force: true }); }
   });
 });

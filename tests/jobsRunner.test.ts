@@ -526,6 +526,31 @@ describe("R2 state sync for --state container jobs (scripts/ops/r2-state.mjs)", 
     }
   });
 
+  it("a damaged tarball stops the pull and leaves the state already on disk as it was", async () => {
+    const home = mkdtempSync(join(tmpdir(), "r2-cut-"));
+    const src = mkdtempSync(join(tmpdir(), "r2-cut-src-"));
+    try {
+      mkdirSync(join(src, "inbox-tidy"), { recursive: true });
+      writeFileSync(join(src, "inbox-tidy", "a.json"), "new ".repeat(50_000));
+      writeFileSync(join(src, "inbox-tidy", "seen.json"), Array.from({ length: 20_000 }, (_, i) => `${i}:${Math.sin(i)}`).join());
+      let saved = new Uint8Array();
+      const fetchMock = async (url: string, init: RequestInit = {}) => {
+        if (url.endsWith("/unlock")) return new Response("{}", { status: 200, headers: { "set-cookie": "boss_session=s; Path=/" } });
+        if (init.method === "PUT") { saved = new Uint8Array(init.body as Uint8Array); return new Response("{}", { status: 200 }); }
+        return new Response(Buffer.from(saved.slice(0, Math.floor(saved.length * 0.7))), { status: 200 });
+      };
+      const opts = { dirs: ["inbox-tidy"], bucket: "b", origin: "https://boss.test", passcode: "p", fetchImpl: fetchMock as any };
+      await pushState({ ...opts, stateHome: src });
+      mkdirSync(join(home, "inbox-tidy"), { recursive: true });
+      writeFileSync(join(home, "inbox-tidy", "a.json"), "old");
+      await expect(pullState({ ...opts, stateHome: home })).rejects.toThrow(/STATE_UNREADABLE/);
+      expect(readFileSync(join(home, "inbox-tidy", "a.json"), "utf8")).toBe("old");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(src, { recursive: true, force: true });
+    }
+  });
+
   it("fails closed on missing bucket (2), unseeded 404 (3), missing local dir on push (4), and failed PUT (4)", async () => {
     const emptyHome = mkdtempSync(join(tmpdir(), "r2-fail-"));
     try {

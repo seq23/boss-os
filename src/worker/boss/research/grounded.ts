@@ -332,7 +332,14 @@ export async function runGroundedResearch(
       }
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      if (/\b429\b|RESOURCE_EXHAUSTED|quota/i.test(why)) {
+      // The status decides, never the word "quota" in some other error. A 429 that names a short wait (types.ts
+      // quotaHint) is a per-minute throttle: ask again then, and keep the day open.
+      if (/\b429\b|RESOURCE_EXHAUSTED/.test(why)) {
+        const wait = /\[quota: retry in (\d+)s\]/.exec(why)?.[1];
+        if (wait !== undefined) {
+          return { state: "stop", code: "FREE_SEARCH_CAP", resumeAt: now() + Number(wait) * 1000,
+            why: `NAMED STOP [FREE_SEARCH_CAP] ${engineName} asked to wait ${wait}s before more searches; ${done.size} of ${brief.sections.length} parts are done and kept` };
+        }
         if (engine === "google") await markFreeSearchRefused(env.DB, service, requestedAt);
         return { state: "stop", code: "FREE_SEARCH_CAP", resumeAt: freeTierResetAt(now()),
           why: `NAMED STOP [FREE_SEARCH_CAP] ${engine === "brave" ? "OpenRouter's free tier" : "Google's free tier"} refused more searches today (${why.slice(0, 160)}); ${done.size} of ${brief.sections.length} parts are done and kept` };

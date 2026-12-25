@@ -34,7 +34,7 @@
  * whole of the policy above is testable with no process ever spawned.
  */
 
-import { runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
+import { BRIEFING_STEP_FILES, runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
 
 /* ─── The forbidden list ─────────────────────────────────────────────────────
  *
@@ -1069,15 +1069,17 @@ export function deliversRepairPrompt(why) {
 }
 
 /**
- * Remove a `delivers.json` left in the workspace by an earlier run. Returns true when one was there.
+ * Remove a `delivers.json` left in the workspace by an earlier run. Returns true when one was there. The briefing's
+ * step files go too: a killed run never reaches its own cleanup, and READER.md is the private reader file.
  *
  * NEVER THROWS INTO THE RUN. A workspace that cannot be cleaned is reported as a risk by the caller
  * rather than stopping the morning; the adapter's own "file present" grade still stands behind it.
  */
 export async function defaultClearStaleDelivers(cwd) {
   try {
-    const { unlink } = await import("node:fs/promises");
+    const { rm, unlink } = await import("node:fs/promises");
     const { join } = await import("node:path");
+    for (const f of BRIEFING_STEP_FILES) await rm(join(cwd, f), { force: true }).catch(() => {});
     await unlink(join(cwd, "delivers.json"));
     return true;
   } catch (err) {

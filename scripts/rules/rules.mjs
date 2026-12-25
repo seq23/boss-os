@@ -78,7 +78,9 @@ export async function verifyProof(reg, id, phrases = [], fetchImpl = fetch) {
     if (!/^[a-f0-9]{40}$/.test(commit.sha)) throw new Error('GitHub did not return a valid main SHA');
     sha = commit.sha;
     const lines = (await (await read(RAW_MAIN.replace('/main/', `/${sha}/`) + DOC_PATH)).text()).split('\n');
-    const counts = patterns.map((pattern) => lines.filter((line) => line.includes(pattern)).length);
+    // Only the selected rule's own line counts: the same words under another rule prove nothing.
+    const own = lines.filter((line) => line.startsWith(`- **${id}**: `));
+    const counts = patterns.map((pattern) => own.filter((line) => line.includes(pattern)).length);
     const seen = counts.map((count, i) => `${JSON.stringify(patterns[i])} = ${count}`).join(', ');
     const passed = counts.every((count) => count >= 1);
     return { code: passed ? 0 : 1, line: verdictLine(passed ? 'PASS' : 'FAIL', `${seen} on main at ${sha}`) };

@@ -1,6 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
+import { readContainerState, writeContainerState } from "../../src/worker/boss/routes/duties";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { uid } from "./helpers";
 
@@ -81,6 +82,18 @@ describe("container R2 state routes (/api/duties/state/:dir)", () => {
     });
     expect(put.status).toBe(400);
     expect(await put.text()).toContain("STATE_EMPTY");
+  });
+
+  it("refuses bytes that are not gzip and keeps the good snapshot", async () => {
+    const good = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 9]);
+    await writeContainerState(env as any, "inbox-tidy", good.slice().buffer);
+    await expect(writeContainerState(env as any, "inbox-tidy", new TextEncoder().encode("<html>error</html>").buffer as ArrayBuffer)).rejects.toThrow(/STATE_UNREADABLE/);
+    expect(new Uint8Array(await (await readContainerState(env as any, "inbox-tidy")).arrayBuffer())).toEqual(good);
+  });
+
+  it("a storage outage is not reported as a directory never seeded", async () => {
+    const down = { VAULT: { get: async () => { throw new Error("R2 is down"); } } };
+    await expect(readContainerState(down as any, "inbox-tidy")).rejects.toThrow(/R2 is down/);
   });
 
   it("requires an authenticated Boss OS session (401 without cookie)", async () => {

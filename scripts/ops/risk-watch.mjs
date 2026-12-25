@@ -498,7 +498,12 @@ const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gma
  * under "6 new receipts" and never shown). The model reads each notice's `detail`; a renewal whose detail or subject says
  * it has expired is hers to decide, named once per domain, looked for over the whole 14 days, never a receipt. Pure.
  */
-export const isLapsed = (m) => m?.kind === "renewal" && /\b(?:has |have )?(?:expired|lapsed)\b/i.test(`${m.subject ?? ""} ${m.detail ?? ""}`) && !/\bexpires\b/i.test(String(m.detail ?? ""));
+export const isLapsed = (m) => {
+  if (m?.kind !== "renewal") return false;
+  const said = `${m.subject ?? ""} ${m.detail ?? ""}`;
+  // "has expired" stands whatever else is still to expire (a redemption period); a bare "expired" beside "expires" does not.
+  return /\b(?:has|have) (?:expired|lapsed)\b/i.test(said) || (/\b(?:expired|lapsed)\b/i.test(said) && !/\bexpires\b/i.test(String(m.detail ?? "")));
+};
 /** levels.time-2-read.com is part of time-2-read.com: it has no renewal of its own, and the registry answers 404 for it. */
 export const isSubdomain = (d) => String(d).split(".").length > 2;
 

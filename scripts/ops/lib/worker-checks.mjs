@@ -92,6 +92,9 @@ function check(job, schedule, id, evidence, launchd) {
   const onDay = (label) => launchd.activity?.[label]?.has(day);
   // A log keeps only its last write. One written since says nothing about `day`: never proof that day's run happened.
   const wroteSince = (label) => [...(launchd.activity?.[label] ?? [])].some((wrote) => wrote > day);
+  // Its own log exists to be judged and holds no write on or after a day it was due: the job did not run.
+  const silent = (labels) => due === true && labels.some((label) => launchd.logged?.has(label)) && !labels.some((label) => onDay(label) || wroteSince(label));
+  const silence = () => ({ state: "missing", evidence: `${day}: a run was due, but the job's own log was not written that day or since.` });
   if (job.kind === "plumbing") {
     if (receipt?.source > 0) return receipt.handled > 0
       ? { state: "verified", evidence: `${day}: a successful run was recorded.` }
@@ -103,6 +106,7 @@ function check(job, schedule, id, evidence, launchd) {
     if (due && (trigger.clock === "worker" && evidence.workflows || trigger.duty && evidence.runs || receipt)) {
       return { state: "missing", evidence: `${day}: a run was due, but its run ledger has no receipt.` };
     }
+    if (silent(job.label ? [job.label] : trigger.launchd ?? [])) return silence();
     if ((job.label ? [job.label] : trigger.launchd ?? []).some(wroteSince)) return { state: "no_proof", evidence: `${day}: its log was written again since, so it can't show that day's run.` };
     // The ledgers were read and none of them covers this job: a standing gap, counted as "no proof yet", never a new
     // warning each morning. A ledger that could NOT be read is still "couldn't check".
@@ -118,6 +122,7 @@ function check(job, schedule, id, evidence, launchd) {
     if (receipt?.handled > 0 || (trigger.launchd ?? []).some(onDay)) return { state: "no_proof", ran: true, evidence: `${day}: it ran; what it handled isn't counted yet.` };
     if (due === false) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
     if (due && evidence.workflows && isContainerEvent(trigger.event)) return { state: "missing", evidence: `${day}: a cloud run was due and none was started.` };
+    if (silent(trigger.launchd ?? [])) return silence();
     if (!evidence.runs || !evidence.workflows) return { state: "unknown", evidence: `${day}: couldn't read the run ledgers.` };
     return { state: "no_proof", evidence: `${day}: nothing records its runs or what it handled yet.` };
   }

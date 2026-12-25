@@ -169,3 +169,4 @@ export const SEAT_PREFLIGHT: Record<
 >;
 export function defaultGitProbe(cwd: string): Promise<GitState>;
 export function defaultPlaceMaterials(cwd: string, materials: string[]): Promise<string[]>;
+export function defaultClearStaleDelivers(cwd: string): Promise<boolean>;

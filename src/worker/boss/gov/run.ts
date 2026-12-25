@@ -18,6 +18,7 @@
  *
  * Nothing here sends to an agency or a prime, fills a browser, signs, certifies or pays.
  */
+import { bodyLimit } from "hono/body-limit";
 import { pressForm, type Press } from "../lib/pressForm";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -341,6 +342,9 @@ export async function runGovDigest(env: Env, now = Date.now(), deps: GovDeps = d
 // ─── The API (behind the session, or the errand-reminders tick's sign-in) ───────────────────────
 
 export const govRoutes = new Hono<{ Bindings: Env; Variables: Vars }>();
+// Bidder records and lane addresses are small: the bytes are capped before anything is parsed.
+govRoutes.use("*", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ ok: false, error: "that is too large" }, 413) }));
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** What the errand-reminders tick sends now: rows due, with each lane's address (her lane: null = her). */
@@ -423,6 +427,10 @@ export async function govTapGet(c: Context<any>, token: string): Promise<Respons
     return c.html(DONE());
   }
   if (action === "stop" && card.kind === "amber") return c.html(confirmForm("stop", { title: "Stop the Amber Grant emails?", line: "No more reminders about it.", label: "Stop them" }));
+  // A Yes whose kit never got written (a failed read or write) is finished by tapping it again.
+  if (card.kind === "bid" && card.status === "yes" && !card.kit_json && (action === "yes" || action === "kit")) {
+    return c.html(confirmForm("yes", { title: "Your kit did not finish", line: "Camille builds it again. Nothing is submitted.", label: "Yes, build my kit" }));
+  }
   if (action === "kit") {
     const kit = json<Kit | null>(card.kit_json, null);
     if (card.status !== "yes" || !kit) return c.html(page("Not ready yet", card.kind === "amber" ? "Camille is writing it; it comes by email within the hour." : "Tap Yes in the email first."));
@@ -484,7 +492,8 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
     await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_reminder_answered", detail: { answer: AFTER_YES_STORED[action] } });
     return c.html(page("Saved", action === "sent" ? "Good luck. No more reminders for this one." : "No more reminders for this one."));
   }
-  if (card.status !== "open") return govTapGet(c, token);
+  const unfinished = card.kind === "bid" && card.status === "yes" && !card.kit_json && action === "yes";
+  if (card.status !== "open" && !unfinished) return govTapGet(c, token);
   const d = deps ?? depsFor(env);
 
   if (action === "no" && card.kind === "amber") {
@@ -520,17 +529,18 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
   }
   if (action !== "yes") return c.html(DONE());
 
-  const claimed = await db.prepare(`UPDATE gov_cards SET status = 'yes', decided_at = ? WHERE id = ? AND status = 'open'`).bind(now, card.id).run();
-  if (!claimed.meta.changes) return govTapGet(c, token);
+  const claim = () => db.prepare(`UPDATE gov_cards SET status = 'yes', decided_at = ? WHERE id = ? AND status = 'open'`).bind(now, card.id).run();
   if (card.kind === "amber") {
     const month = card.week;
     const row = await db.prepare(`SELECT facts_json FROM gov_entities WHERE id = ?`).bind(card.entity_id).first<{ facts_json: string }>();
     const facts = json<Record<string, any>>(row?.facts_json, {});
     facts.amber = { ...(facts.amber ?? {}), eligible: true, confirmedMonth: month };
     await db.prepare(`UPDATE gov_entities SET facts_json = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(facts), now, card.entity_id).run();
+    if (!(await claim()).meta.changes) return govTapGet(c, token);
     await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_amber_confirmed", detail: { month } });
     return c.html(page("Thank you", "Camille writes this month's answers and emails your kit within the hour."));
   }
+  if (!unfinished && !(await claim()).meta.changes) return govTapGet(c, token);
   const item = json<Item | null>((await db.prepare(`SELECT data_json FROM gov_items WHERE id = ?`).bind(card.item_id).first<{ data_json: string }>())?.data_json, null);
   const entity = (await loadEntities(db)).find((e) => e.id === card.entity_id);
   if (!item || !entity) return c.html(page("Kit not built", "The notice or the bidder record is gone, so nothing was built."));
@@ -542,7 +552,6 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
   });
   const kit = quoteKit({ item, entity, email: w.ok ? w.text : null, price: view.price ?? null, floor: floor.floor, floorWhy: floor.why });
   if (!w.ok) kit.intro += w.stop === WAIT_STOP ? " The submit email is Camille's plain template: the free allowance was used up." : " The submit email is Camille's plain template.";
-  await db.prepare(`UPDATE gov_cards SET kit_json = ? WHERE id = ?`).bind(JSON.stringify(kit), card.id).run();
   // T-3 and T-1 reminders, only for a kit that is ready and a due date still ahead (T-10 is cut, Decision 19).
   if (!kit.refused.length && item.dueAt) {
     for (const days of [3, 1]) {
@@ -551,6 +560,8 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
       await outbox(db, `reminder:${card.id}:t${days}`, "reminder", card.lane as Lane, reminderLayout({ title: item.title, agency: item.agency, days, dueAt: item.dueAt, entityName: entity.name, kitUrl: tap(token, "kit"), noticeUrl: item.url, sentUrl: tap(token, "sent"), dropUrl: tap(token, "drop"), metro: item.metro }, zoneShift), at);
     }
   }
+  // Written last: a kit on the card means its reminders are in. outbox() ignores a key it already holds.
+  await db.prepare(`UPDATE gov_cards SET kit_json = ? WHERE id = ?`).bind(JSON.stringify(kit), card.id).run();
   await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_kit_built", detail: { refused: kit.refused.length, wrote: w.ok } });
   return c.redirect(`/tap/${token}?do=kit`, 303);
 }

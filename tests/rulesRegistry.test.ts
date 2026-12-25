@@ -92,8 +92,9 @@ describe("the rules registry", () => {
   });
 
   it.each([
-    { published: phrases.join(" "), verdict: "PASS", code: 0 },
-    { published: phrases[0], verdict: "FAIL", code: 1 },
+    { published: `- **no-nags**: ${phrases.join(" ")}`, verdict: "PASS", code: 0 },
+    { published: `- **no-nags**: ${phrases[0]}`, verdict: "FAIL", code: 1 },
+    { published: `- **no-nags**: ${phrases[0]}\n- **another-rule**: ${phrases[1]}`, verdict: "FAIL", code: 1 },
     { published: null, verdict: "COULDNT-CHECK", code: 2 },
   ])("reports $verdict using the pinned published copy", async ({ published, verdict, code }) => {
     const sha = "a".repeat(40);

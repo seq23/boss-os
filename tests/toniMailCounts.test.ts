@@ -94,3 +94,17 @@ describe("a log's date proves only the day it names (21 Dec 2026)", () => {
     expect(at([]).ran).toBeUndefined();
   });
 });
+
+describe("a due Mac job that never wrote is missing, not a standing gap", () => {
+  const rows = [{ id: "sync", name: "Sync", what: "x", slots: ["daily 05:00"], trigger: { launchd: ["com.seq.sync"] } }];
+  const schedule = (kind: string) => ({ rows, workerJobs: { sync: kind === "plumbing" ? { kind } : { kind, source: { count: "unavailable" }, handled: { count: "unavailable" } } } });
+  const read = (kind: string, wrote: string[]) => (workerChecks(schedule(kind) as any, { duties: [], workerEvidence: { day: "2026-12-21", runs: {}, workflows: {}, worker: {} } },
+    { disabled: new Set(), logged: new Set(["com.seq.sync"]), activity: { "com.seq.sync": new Set(wrote) } } as any) as any[])[0];
+  it("says missing when its own log holds nothing that day or since, and keeps a later write as no proof", () => {
+    for (const kind of ["plumbing", "scan"]) {
+      expect(read(kind, [])).toMatchObject({ state: "missing" });
+      expect(read(kind, ["2026-12-20"])).toMatchObject({ state: "missing" });
+    }
+    expect(read("plumbing", ["2026-12-22"])).toMatchObject({ state: "no_proof" });
+  });
+});

@@ -15,7 +15,7 @@
  * - Failed save on push → exit 4 (`STATE_NOT_SAVED`).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -92,8 +92,12 @@ export async function pullState({
       }
       const tgz = join(work, `${dir}.tgz`);
       writeFileSync(tgz, buf);
+      // Unpacked beside the job first: a cut or damaged tarball leaves the state already on disk as it was.
+      const staged = join(work, `${dir}.staged`);
+      mkdirSync(staged);
       try {
-        tar(["-xzf", tgz, "-C", stateHome]);
+        tar(["-xzf", tgz, "-C", staged]);
+        cpSync(join(staged, dir), join(stateHome, dir), { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
       } catch {
         throw Object.assign(new Error(`NAMED STOP [STATE_UNREADABLE] could not extract ${dir} tarball into ${stateHome}.`), { code: 3 });
       }

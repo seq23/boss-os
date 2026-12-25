@@ -16,6 +16,7 @@
  * delegation grants compose, not send/modify; probed 23 Oct 2026).
  */
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { audit } from "../lib/audit";
 import { pressForm, type Press } from "../lib/pressForm";
@@ -146,6 +147,10 @@ export function lpReplyClosed(row: { status: string; draft_body?: string | null 
   if (row.status === "replied_again") return !row.draft_body;
   return false;
 }
+
+// The contract taps carry a reason or a 500-character question: nothing larger is read.
+const govTapLimit = bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.html(page("Too long", "That was too much text to send. Go back and shorten it."), 413) });
+lpTap.use("/:token", async (c, next) => (c.req.method === "POST" && isGovToken(c.req.param("token")) ? govTapLimit(c, next) : next()));
 
 lpTap.post("/:token", async (c) => {
   if (DROP_TOKEN_RE.test(c.req.param("token"))) {

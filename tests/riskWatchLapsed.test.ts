@@ -34,6 +34,10 @@ describe("a lapsed domain", () => {
     expect(plan.decide[0]!.title).toBe("example.com has expired");
     expect(plan.lines).toEqual([]);
   });
+  it("an expired domain stays lapsed when the notice also says when the grace period expires", () => {
+    const got = lapsedReadings([mail("a", { subject: "Your domain has expired", detail: "example.com has expired; the redemption period expires 5 Jan" })]);
+    expect(got.map((r: any) => r.key)).toEqual(["lapsed:example.com"]);
+  });
   it("a renewal that has not lapsed and a plain receipt stay what they were", () => {
     expect(lapsedReadings([mail("a", { detail: "Domain example.com renews on Jan 9, 2027", subject: "Your renewal" }), mail("b", { kind: "receipt", detail: "Paid $20" }), mail("c", { detail: "Domain example.com expires on Jan 9, 2027", subject: "Coming up" })])).toEqual([]);
   });

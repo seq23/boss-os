@@ -42,8 +42,8 @@ const brokerageInbox = (address) => ({ address, label: "your Spry Ventures inbox
 export const inviteInboxes = () => [...WRITABLE_INBOXES, brokerageInbox(brokerageMailbox())];
 const PERSONAL_GMAIL_RE = /@(?:gmail|googlemail)\.com$/i;
 /**
- * A Google account she connected to Simone herself by OAuth (her yes 21 Dec 2026: "its more important for her
- * to have cryptoclearr@ and seq.taylor@ along with the ones she already has"). Its mail is read with its own
+ * A Google account she connected to Simone herself by OAuth (her yes 21 Dec 2026, to her connected
+ * personal accounts alongside the ones already read). Its mail is read with its own
  * read-only token; it is NEVER writable (no calendar answer, nothing sent) and never waits for a sick-day OK.
  */
 export const connectedInbox = (address) => Object.freeze({
