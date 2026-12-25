@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { ROSTER, GROWTH_OWNER, businessKit, kitProblems, syncScorecard, seatOf, loopDutyOf, loopScriptOf, teamFromBrain, ownersOffTeam } from "../src/shared/boss/businesses/roster.mjs";
+import { ROSTER, GROWTH_OWNER, businessKit, kitProblems, kitFor, syncScorecard, seatOf, loopDutyOf, loopScriptOf, teamFromBrain, ownersOffTeam } from "../src/shared/boss/businesses/roster.mjs";
 import { EMPLOYEE_BRAINS } from "../src/shared/boss/brains/brain.mjs";
 import { EMPLOYEE_LOCAL_PARTS } from "../scripts/ops/notify.mjs";
 import { holdForOffDesk, offDesk, replyBody, routeToSeat } from "../src/shared/boss/intake/mail.mjs";
@@ -252,4 +252,30 @@ describe("work for a folded or off desk goes to Simone with a note (holdForOffDe
     expect(offDesk("Danielle")).toBeNull();
     expect(offDesk("Kendra")).toBeNull();
   });
+});
+
+describe("each business loop's cloud job is given the keys its own readings need", () => {
+  const schedule = JSON.parse(readFileSync(join(repo, "src/shared/boss/schedule/manifest.json"), "utf8"));
+  const loops = ROSTER.flatMap((e) => {
+    const row = schedule.rows.find((r: { id: string }) => r.id === `business-loop-${e.key}`);
+    return row ? [{ e, secrets: row.trigger.secrets as string[] }] : [];
+  });
+
+  it("finds every loop row and at least one reading that needs its own key", () => {
+    expect(loops.length).toBeGreaterThanOrEqual(5);
+    expect(loops.flatMap(({ e }) => keysNeeded(e)).length).toBeGreaterThan(0);
+  });
+
+  it.each(loops.map((l) => [l.e.key, l] as const))("%s", (_key, { e, secrets }) => {
+    expect(keysNeeded(e).filter((k) => !secrets.includes(k))).toEqual([]);
+  });
+
+  // The names of the keys a loop's readings ask for: a site's request source and a scorecard row's reader.
+  function keysNeeded(entry: (typeof ROSTER)[number]): string[] {
+    return kitFor(entry, sites).loop.signals.flatMap((s: { kind: string; domain?: string; row?: string }) => {
+      const source = s.kind === "leads" ? sites.find((x: { domain: string }) => x.domain === s.domain)?.lead_source
+        : s.kind === "scorecard" ? scorecard.rows.find((r: { id: string }) => r.id === s.row)?.first : null;
+      return source?.params?.key ? [source.params.key as string] : [];
+    });
+  }
 });
