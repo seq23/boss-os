@@ -31,6 +31,8 @@ interface DutyRow {
 export interface SlotRun {
   job: string; finished_at: number; outcome: string | null; detail: string | null; output_count: number | null;
   owed_count: number | null; owed_why: string | null; wait_until: number | null; wait_for: string | null; down_since: number | null;
+  /** 0: no run of this job has ever said what it owed. Its latest run is still judged for failing. */
+  reports?: number;
 }
 
 export const OWED_PREFIX = "output:owed:";
@@ -47,13 +49,14 @@ const DUTIES = `SELECT d.id, d.name, d.suspended, d.suspended_reason, d.removed_
   FROM standing_duties d LEFT JOIN duty_runs r ON r.id =
     (SELECT id FROM duty_runs WHERE duty_id = d.id AND source IS NOT 'manual' ORDER BY finished_at DESC, id DESC LIMIT 1)`;
 
-// Only jobs that have ever printed what they owed. A hand start proves nothing about the schedule, as above.
+// Clock slots of jobs that have printed what they owed, and every job that records its own run. A hand start proves nothing about the schedule, as above.
 // SQLite takes the bare columns from the row holding MAX(finished_at).
 const CLOCK = (t: string) => `${t}.finished_at IS NOT NULL AND COALESCE(${t}.detail, '') NOT LIKE 'by hand:%'`;
 const SLOTS = `SELECT s.job, MAX(s.finished_at) AS finished_at, s.outcome, s.detail, s.output_count, s.owed_count, s.owed_why, s.wait_until, s.wait_for,
     (SELECT MIN(y.finished_at) FROM cloud_job_dispatches y WHERE y.job = s.job AND ${CLOCK("y")} AND y.finished_at >
-      COALESCE((SELECT MAX(z.finished_at) FROM cloud_job_dispatches z WHERE z.job = s.job AND ${CLOCK("z")} AND z.outcome = 'ok'), 0)) AS down_since
-  FROM cloud_job_dispatches s WHERE ${CLOCK("s")} GROUP BY s.job HAVING COUNT(s.owed_count) > 0`;
+      COALESCE((SELECT MAX(z.finished_at) FROM cloud_job_dispatches z WHERE z.job = s.job AND ${CLOCK("z")} AND z.outcome = 'ok'), 0)) AS down_since,
+    COUNT(s.owed_count) > 0 AS reports
+  FROM cloud_job_dispatches s WHERE ${CLOCK("s")} GROUP BY s.job HAVING COUNT(s.owed_count) > 0 OR SUM(s.event = 'own-run') > 0`;
 
 /** West Peek OS rows are West Peek's to supervise (Wren), not Simone's. */
 export const supervisedRows = () => (schedule.rows as unknown as Row[]).filter((row) => row.system !== "west-peek-os");
@@ -120,7 +123,7 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number, sl
     const duty = row.trigger?.duty ? byDuty.get(row.trigger.duty) : undefined;
     // One record per run: a job with a duty is read from the duty's runs, never from its slot.
     const slot = row.trigger?.duty ? undefined : bySlot.get(row.id);
-    const reports = Boolean(duty?.reports || slot);
+    const reports = Boolean(duty?.reports || (slot && slot.reports !== 0));
     const run: WorkRun | null = duty?.finished_at ? {
       at: duty.finished_at, outcome: duty.outcome ?? "failed", reason: duty.reason, done: duty.output_count,
       owed: duty.owed_count, waitUntil: duty.wait_until, waitFor: duty.wait_for, downSince: duty.down_since,

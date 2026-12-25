@@ -53,6 +53,7 @@ import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { getSetting, setSetting } from "../lib/settings";
 import { materialiseDueDuties } from "../duties/materialise";
 import { recordSlot, startByHand } from "../cron/dispatch";
+import { recordMacRun } from "../agents/macRun";
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import { STATE_DIR_RE, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
 import { isDue, nextDueAt, EARLY_RUN_GRACE_MS } from "../duties/cadence";
@@ -131,6 +132,16 @@ duties.post("/slot", async (c) => {
   if (typeof marked === "string") throw badRequest(`Slot report refused: ${marked}`, "A slot report names a slot the clock dispatched, a phase and, at the end, the job's outcome.");
   if (!marked) throw notFound("No accepted clock slot has that key");
   return ok(c, { marked: true });
+});
+
+/**
+ * One launchd run of a Mac job: `scripts/ops/mac-run-record.mjs` posts the launchd label, how it ended and what its
+ * log said it owed and did. The label is joined to its Schedule row here, so a job no row lists is refused.
+ */
+duties.post("/mac-run", async (c) => {
+  const r = await recordMacRun(c.env.DB, await c.req.json().catch(() => null));
+  if (typeof r === "string") throw badRequest(`Mac run report refused: ${r}`, "A report names a launchd label in the Schedule and the run's exit code.");
+  return ok(c, r);
 });
 
 /**

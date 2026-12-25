@@ -1,0 +1,34 @@
+/**
+ * A launchd job's own run record. It goes in the same table as a Worker job's (runRecord.ts), one row per job per
+ * Central day. Nothing here trusts the caller: the job is the Schedule row that lists the label, and a number that
+ * is not a sound count is stored as unknown, never as 0.
+ */
+import { macRow } from "../../../shared/boss/supervision/macRun.mjs";
+import { OWED_UNREAD } from "../../../shared/boss/supervision/owed.mjs";
+import { writeRun } from "./runRecord";
+
+const count = (v: unknown, least = 0): number | null => (typeof v === "number" && Number.isInteger(v) && v >= least && v <= 999_999_999 ? v : null);
+const words = (v: unknown, most: number): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, most) : undefined);
+
+export type MacRecorded = { recorded: boolean; job: string };
+
+/** A string is why the report was refused. A write that fails throws, so the sender hears it was not kept. */
+export async function recordMacRun(db: D1Database, body: unknown, now = Date.now()): Promise<MacRecorded | string> {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const row = macRow(typeof b.label === "string" ? b.label : "");
+  if (!row) return "no Mac job in the Schedule has that launchd label";
+  // A job with a duty reports on the duty's run; a second record would be two for one run.
+  if (row.trigger?.duty) return { recorded: false, job: row.id };
+  const exit = count(b.exit_code);
+  if (exit === null) return "the run's exit code is missing";
+  const owed = count(b.owed_count, OWED_UNREAD);
+  await writeRun(db, row.id, {
+    owed: owed ?? undefined,
+    done: count(b.output_count),
+    why: words(b.owed_why, 160),
+    failed: exit === 0 ? undefined : words(b.why, 300) ?? `the job exited ${exit}`,
+    waitUntil: count(b.wait_until),
+    waitFor: words(b.wait_for, 120) ?? null,
+  }, now);
+  return { recorded: true, job: row.id };
+}
