@@ -22,7 +22,7 @@ describe("the Claude API is the last resort", () => {
     const bad = structuredClone(CHAINS);
     const fr = bad.kinds.first_read.order;
     fr.splice(2, 0, fr.pop()!); // the 9 Dec order: the API before Antigravity Gemini and Codex
-    expect(apiLastProblems(bad)).toEqual(["kinds.first_read.order[2]: claude_api is step 3 of 8; it must be last"]);
+    expect(apiLastProblems(bad)).toEqual(["kinds.first_read.order[2]: claude_api is step 3 of 9; it must be last"]);
   });
 
   it("the source scan passes the tree and catches a stray caller (its own self-test)", () => {
