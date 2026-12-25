@@ -2,7 +2,7 @@
 name: executive-briefing
 description: Writing a briefing a principal acts on - the daily intelligence report, the weekly private-market and secondaries briefing, or a one-off briefing on a topic they name. Use before writing, building, grading or changing any briefing, market summary, news digest or "get me up to speed on X" answer, in any repo.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/executive-briefing at 525344d863f6). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. -->
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/executive-briefing at fae1cc018564). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. -->
 # Executive briefing: what the good ones do
 
 A briefing answers four questions, in this order: what changed, how sure are we, what does it mean for US, what do
