@@ -27,10 +27,12 @@ crawl, fetched page, log and helper script there, never in `/tmp` (outside your 
 `scripts/ops/sr-fix-permissions-probe.mjs`):
 - **No `>` into a file, ever**: dontAsk refuses every redirect. Save main's copy with
   `git show --output=<scratch-abs>/<name> origin/main:<path>`, a live page with `curl -sS <url> -o <scratch>/<name>`,
-  anything else with the Write tool; read a long log through a pipe (`npm test 2>&1 | tail -80`).
+  anything else with the Write tool; read a long log through a pipe (`~/bin/heavy npm test 2>&1 | tail -80`).
 - **A helper script** is a file you Write into `<scratch>`, then `node <scratch>/<file>` or
   `python3 <scratch>/<file>`; no heredocs into files and no `VAR=value` prefixes (write the variable into the script).
-- **Tests**: `npm test`, `npx vitest run <file>`, `npm run <script>`.
+- **Tests and builds** go through the Mac's one-at-a-time wrapper, exactly: `~/bin/heavy npm test`,
+  `~/bin/heavy npx vitest run <file>`, `~/bin/heavy npm run build`; a bare `npm test` is refused. Other light
+  scripts: `npm run <script>`. A page with redirects: `curl -sS -L <url> -o <scratch>/<name>` (`-sSL` is refused).
 - **Closing a superseded PR of your own**: `bash ~/.boss-os/runtime/scripts/ops/sr-close-own-pr.sh <owner/repo> <number>`; it refuses any PR that is not an open `danielle/site-audit-*` one. A bare `gh pr close` is refused.
 - **Deleting**: a tracked file with `git rm -q -- <path>` (no `-f`, no `-r`); an untracked file in your worktree with
   `rm ~/GitHub/.wt-danielle-<…>/<path>`, one file per call, its full `~/` path. Nothing else is deleted.
@@ -324,7 +326,7 @@ files changed and nothing committed. So:
 - One PR per repository, however many findings it covers, from the worktree branch.
 - The PR body names the Ahrefs project, each defect with an example URL from your crawl, the cause,
   and the validators you ran.
-- **Every line `~/bin/land --check <pr>` asks for is in the PR body**, filled in truthfully from the diff and
+- **Every line `~/bin/land --check <pr>` (read-only; you may run it) asks for is in the PR body**, filled in truthfully from the diff and
   commands you ran (the forms live in `~/bin/pr-body-template.md`). Run it after you open the PR: it is
   read-only and lists all that is missing. A `[REVIEW_PASS_MISSING]`, `[STALE_PASS]` or `[LAUNCH_PASS_MISSING]` line is the hand reader's
   to sign, never yours.
