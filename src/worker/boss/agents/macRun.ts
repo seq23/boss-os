@@ -9,6 +9,8 @@ import { writeRun } from "./runRecord";
 
 const count = (v: unknown, least = 0): number | null => (typeof v === "number" && Number.isInteger(v) && v >= least && v <= 999_999_999 ? v : null);
 const words = (v: unknown, most: number): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, most) : undefined);
+// A restart time is epoch milliseconds, far past the count cap. One more than 8 days out would hide the work left.
+const restart = (v: unknown, now: number): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= now + 8 * 86_400_000 ? v : null);
 
 export type MacRecorded = { recorded: boolean; job: string };
 
@@ -27,7 +29,7 @@ export async function recordMacRun(db: D1Database, body: unknown, now = Date.now
     done: count(b.output_count),
     why: words(b.owed_why, 160),
     failed: exit === 0 ? undefined : words(b.why, 300) ?? `the job exited ${exit}`,
-    waitUntil: count(b.wait_until),
+    waitUntil: restart(b.wait_until, now),
     waitFor: words(b.wait_for, 120) ?? null,
   }, now);
   return { recorded: true, job: row.id };

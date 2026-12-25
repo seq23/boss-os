@@ -81,6 +81,11 @@ describe("the daily check reads a Mac run as what it says", () => {
     expect(await item(NOW + HOUR)).toMatchObject({ state: "stopped", code: "WAIT_OVERDUE" });
   });
 
+  it("a restart time weeks out is no restart time: the work left stays stopped", async () => {
+    await run({ owed_count: 4, output_count: 1, wait_until: NOW + 30 * 24 * HOUR, wait_for: "someday" });
+    expect(await item()).toMatchObject({ state: "stopped", code: "WORK_LEFT" });
+  });
+
   it("a window stop that said no counts is never done", async () => {
     await run({ wait_until: NOW + 10 * HOUR, wait_for: "the night window" });
     expect((await item()).state).toBe("unproven");
