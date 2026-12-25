@@ -307,13 +307,15 @@ describe("the monthly WKYS directory refresh", () => {
   });
 
   it("a dry run reads, verifies and writes nothing outside its own folder", () => {
-    const r = fixture().run("--dry-run");
+    const f = fixture();
+    const r = f.run("--dry-run");
     expect(r.status).toBe(0);
     expect(r.of("ai")).toHaveLength(0);
     expect(r.opened).toHaveLength(0);
     expect(r.comments).toHaveLength(0);
     expect(r.alarms).toEqual([]);
     expect(r.pushed).toBe(false);
+    expect(f.git(f.wkys, "branch", "--list", BRANCH).trim()).toBe("");
   });
 
   it("an issue file is for a dry run only", () => {

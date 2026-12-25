@@ -195,7 +195,8 @@ async function run(argv, env, log) {
     // ── a fresh worktree of main ──
     const wt = path.join(state, "wt");
     if (fs.existsSync(wt)) git(wkys, "worktree", "remove", "--force", wt);
-    const add = git(wkys, "worktree", "add", "-B", branch, wt, "origin/main");
+    // A dry run leaves no branch behind in the checkout.
+    const add = git(wkys, "worktree", "add", ...(dry ? ["--detach"] : ["-B", branch]), wt, "origin/main");
     if (add.status !== 0) throw new Stop("REFRESH_SETUP", 2, `could not make the work folder (${lastLine(add)}).`);
     ctx.wt = wt;
     ctx.wkys = wkys;
