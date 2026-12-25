@@ -19,6 +19,7 @@
  * Exit 0 = everything read and recorded. Exit 1 = NAMED STOP (some or all not read).
  */
 import { execFileSync } from "node:child_process";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -313,8 +314,16 @@ export async function wranglerParse() {
   return (path) => experimental_readRawConfig({ config: path }).rawConfig;
 }
 
-async function main() {
-  if (process.argv.includes("--self-test")) {
+/** Every Mac job and Worker file the Schedule names is one switch to read. Pure. */
+export function switchesOwed(manifest) {
+  return new Set(manifest.rows.flatMap((r) => r.trigger?.launchd ?? [])).size
+    + new Set(manifest.rows.filter((r) => r.system === "cloudflare").map((r) => `${r.trigger.repo}/${r.trigger.file}`)).size;
+}
+
+let counted = false;
+
+export async function main({ argv = process.argv, reads: given } = {}) {
+  if (argv.includes("--self-test")) {
     const { ran, failed } = selfTest(await wranglerParse());
     if (failed.length) {
       console.error(`NAMED STOP [SWITCH_REPORT_SELF_TEST] ${failed.length} of ${ran} failed: ${failed.join("; ")}`);
@@ -326,7 +335,11 @@ async function main() {
   const home = homedir();
   const uid = process.getuid();
   const run = (args) => execFileSync("/bin/launchctl", args, { encoding: "utf8", timeout: 30_000 });
-  const parse = await wranglerParse();
+  // A dry run prints the report as JSON on stdout, so its owed line goes to stderr.
+  const owe = argv.includes("--dry-run") ? console.error : console.log;
+  owe(owedLines(switchesOwed(given?.manifest ?? schedule), "switch_reads"));
+  counted = true;
+  const parse = given ? null : await wranglerParse();
   const api = async (path) => {
     const account = process.env.CLOUDFLARE_ACCOUNT_ID;
     const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -338,7 +351,7 @@ async function main() {
     if (!r.ok || !j?.result) throw new Error(`Cloudflare answered ${r.status}`);
     return j.result;
   };
-  const reads = {
+  const reads = given ?? {
     manifest: schedule,
     launchctlList: () => run(["list"]),
     launchctlDisabled: () => run(["print-disabled", `gui/${uid}`]),
@@ -358,7 +371,7 @@ async function main() {
   // fetched, or the Mac cannot be read, nothing is changed.
   let applied = 0;
   let unswitched = [];
-  if (!process.argv.includes("--dry-run")) {
+  if (!argv.includes("--dry-run")) {
     try {
       const door = await bossApi();
       const work = (await door.get("/switches/wants")) ?? {};
@@ -393,7 +406,7 @@ async function main() {
     }
   }
   const summary = `${makerIds().length} page jobs switchable, ${report.launchd.filter((j) => j.loaded).length} of ${report.launchd.length} Mac jobs loaded, ${report.cloudflare.filter((w) => !w.missing).length} Worker files read from origin, ${report.cloudflare.filter((w) => w.missing).length} not deployed`;
-  if (process.argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
+  if (argv.includes("--dry-run")) console.log(JSON.stringify(report, null, 1));
   else await (await bossApi()).post("/switches/report", report);
   console.log(`OUTPUT ${report.launchd.length + report.cloudflare.length} switch_reads (${summary})`);
   const unread = [report.error, report.cloudflare_error, unswitched.length ? `GitHub jobs not switched: ${unswitched.join(", ")}` : null].filter(Boolean).join("; ");
@@ -405,6 +418,7 @@ async function main() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
+    if (!counted) console.log(owedLines(null, "switch_reads"));
     console.error(`NAMED STOP [SWITCH_REPORT_FAILED] ${err.message}`);
     process.exit(1);
   });

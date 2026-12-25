@@ -39,7 +39,8 @@
  * enforced properly.
  */
 
-import { SettingStop, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const OUT_DIR = process.env.BOSS_OS_SOURCING_WORKSPACE ?? `${process.env.HOME}/.boss-os/sourcing`;
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -124,8 +125,7 @@ function parseAddress(raw) {
 async function main() {
   const raw = process.env.GSC_SERVICE_ACCOUNT_JSON;
   if (!raw) {
-    console.error("No service account in the environment; no contact metadata written.");
-    return;
+    throw new Error("no service account in the environment; no contact metadata written");
   }
   const creds = JSON.parse(raw);
   const token = await accessToken(creds);
@@ -247,10 +247,11 @@ async function main() {
   console.log(`CONTACTS.json — ${contacts.length} correspondents from ${Math.min(ids.length, MAX_MESSAGES)} messages.`);
 }
 
-// NEVER THROWS INTO THE LAUNCH AGENT. This runs immediately before the sourcing sweep; a failure
-// here must cost the email half, not the whole run. Same reasoning as the sky snapshot.
+// A failed read exits 1. The agent chain runs its steps with `;`, so it costs the email half, not the
+// whole run; the network job runs `&&`, so it never syncs old contacts as today's. `--account` (the
+// network job's contacts:extract) also says the contacts it owed could not be counted.
 main().catch((err) => {
   console.error(`contact metadata failed: ${err?.message ?? err}`);
-  // A missing setting is not a bad night: nothing was read, so the step that follows must not run on old contacts.
-  if (err instanceof SettingStop) process.exitCode = 1;
+  if (process.argv.includes("--account")) console.log(owedLines(null, "contacts"));
+  process.exitCode = 1;
 });

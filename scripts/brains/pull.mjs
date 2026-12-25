@@ -23,6 +23,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { topicBrainsOf, topicParentOf } from "../../src/shared/boss/brains/brain.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ORIGIN = process.env.BOSS_ORIGIN ?? "https://boss.sequoiataylor.com";
 
@@ -48,7 +49,20 @@ export function fileFor(brain, at = new Date()) {
 
 const SLUG = /^[a-z0-9-]{1,60}$/;
 
-export async function pull({ out = join(homedir(), "Brains"), passcode = process.env.BOSS_PASSCODE, fetchImpl = fetch, origin = ORIGIN, now = new Date() } = {}) {
+/** Every brain Boss OS lists is owed a copy, said once: unknown when the list could not be read. */
+export async function pull({ out = join(homedir(), "Brains"), passcode = process.env.BOSS_PASSCODE, fetchImpl = fetch, origin = ORIGIN, now = new Date(), say = console.log } = {}) {
+  let get, list;
+  try {
+    ({ get, list } = await listBrains({ passcode, fetchImpl, origin }));
+  } catch (e) {
+    say(owedLines(null, "brains"));
+    throw e;
+  }
+  say(owedLines(list.length, "brains"));
+  return write({ out, get, list, now, say });
+}
+
+async function listBrains({ passcode, fetchImpl, origin }) {
   if (!passcode) throw Object.assign(new Error("NAMED STOP [NO_PASSCODE] BOSS_PASSCODE is not set; the caller injects it from the vault."), { code: 3 });
   const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!u.ok) throw Object.assign(new Error(`NAMED STOP [UNLOCK_REFUSED] Boss OS refused the passcode (${u.status}).`), { code: 3 });
@@ -60,6 +74,10 @@ export async function pull({ out = join(homedir(), "Brains"), passcode = process
   };
   const list = (await get("/brains"))?.brains ?? [];
   if (!list.length) throw Object.assign(new Error("NAMED STOP [NO_BRAINS] Boss OS returned no brains, so nothing was written."), { code: 2 });
+  return { get, list };
+}
+
+async function write({ out, get, list, now, say }) {
   mkdirSync(out, { recursive: true });
   const written = [];
   for (const b of list) {
@@ -71,6 +89,7 @@ export async function pull({ out = join(homedir(), "Brains"), passcode = process
     renameSync(`${path}.tmp`, path);
     written.push(path);
   }
+  say(`OUTPUT ${written.length} brains`);
   if (!written.length) throw Object.assign(new Error("NAMED STOP [NOTHING_WRITTEN] No brain could be written."), { code: 2 });
   retireStale(out, written, now);
   return written;

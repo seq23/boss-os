@@ -176,6 +176,7 @@ describe("the run, end to end against a fake Cloudflare", () => {
     expect(sent[0]![1]!.text).toBe("porchandparty901.com: 2 searches served, $0.75 this week (6,000,000 tokens re-read); ChatGPT not read for this site.");
     expect(records).toHaveLength(1);
     expect(stores).toHaveLength(1);
+    expect(r.out).toContain("OWED 2 site lines");
     expect(r.out).toContain("OUTPUT 2 site lines");
   });
 
@@ -185,6 +186,7 @@ describe("the run, end to end against a fake Cloudflare", () => {
       const r = await runWeek({ ...base, fetchImpl, notices: (l: { text: string }[]) => (sent.push(l), true), record: () => { throw new Error("no record on a failed read"); } });
       expect(r.code).toBe(75);
       expect(sent[0]![0]!.text).toMatch(/could not be read from Cloudflare/);
+      expect(r.out).toContain("OWED unknown site lines");
       expect(r.out).toContain("OUTPUT 0 site lines");
     }
   });
@@ -195,6 +197,7 @@ describe("the run, end to end against a fake Cloudflare", () => {
     const r = await runWeek({ ...base, fetchImpl: cloudflare(empty), notices: (l: { text: string }[]) => (sent.push(l), true), record: () => {} });
     expect(r.code).toBe(3);
     expect(r.out.join("\n")).toMatch(/NAMED STOP \[NO_USAGE_ROWS\]/);
+    expect(r.out).toContain("OWED unknown site lines");
     expect(sent[0]![0]!.text).toMatch(/no weekly numbers this week/);
   });
 
@@ -202,6 +205,8 @@ describe("the run, end to end against a fake Cloudflare", () => {
     const records: unknown[] = [];
     const r = await runWeek({ ...base, fetchImpl: cloudflare(usageBody(ing)), notices: () => false, record: (x: unknown) => records.push(x) });
     expect(r.code).toBe(8);
+    expect(r.out).toContain("OWED 2 site lines");
+    expect(r.out).toContain("OUTPUT 0 site lines");
     expect(records).toHaveLength(0);
   });
 

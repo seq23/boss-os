@@ -29,6 +29,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { AI_SEARCH_BILLED_FROM, AI_SEARCH_READABLE_DAYS, priceIngestion, readInstances, readUsage, searchesByInstance, usd } from "./lib/ai-search-usage.mjs";
 
 export const VERDICT_FROM = "2027-01-04";
@@ -205,6 +206,7 @@ export async function runWeek({ now = Date.now(), env = process.env, fetchImpl =
   const use = inst.instances ? await readUsage(acct, token, since, to, fetchImpl) : { why: null };
   const why = inst.why ?? use.why;
   if (why) {
+    say(owedLines(null, "site lines"));
     say(`COULDNT-CHECK [AI_SEARCH_UNREAD] ${why}`);
     if (!tell("unread", `Search for Agents: this week's numbers could not be read from Cloudflare (${why}). Nothing was changed; the next run tries again.`)) { say("NAMED STOP [NOTICE_UNWRITTEN] the could-not-read line did not reach Notices"); return { code: 8, lines: [], out }; }
     say("OUTPUT 0 site lines");
@@ -220,6 +222,8 @@ export async function runWeek({ now = Date.now(), env = process.env, fetchImpl =
   };
   const week = buildWeek({ instances: inst.instances, ingest: rows.ingest, queries: rows.queries, from, to, chatgpt, gap: pricingGap(merged, from, to) });
   if (week.stop) {
+    // Instances to report and no numbers for them is not "nothing owed".
+    say(owedLines(null, "site lines"));
     say(`NAMED STOP [${week.stop.code}] ${week.stop.reason}`);
     if (!tell("stop", `Search for Agents: no weekly numbers this week. ${week.stop.reason}.`)) { say("NAMED STOP [NOTICE_UNWRITTEN] the stop line did not reach Notices"); return { code: 8, lines: [], out }; }
     say("OUTPUT 0 site lines");
@@ -227,10 +231,12 @@ export async function runWeek({ now = Date.now(), env = process.env, fetchImpl =
   }
   const verdict = verdictWeek ? verdictLines({ instances: inst.instances, ingest: rows.ingest, queries: rows.queries, to, gap: pricingGap(merged, MEASURED_SINCE, to) }) : [];
   const lines = [...week.lines, ...verdict];
+  say(owedLines(week.sites.length, "site lines", "Cloudflare lists no site with a search instance"));
   for (const l of lines) say(`  ${l}`);
   if (!dry) {
     saveStore(merged);
     if (!notices(lines.map((text, i) => ({ text, key: `ai-search-week:${i === 0 ? "head" : week.sites[i - 1]?.host ?? `more-${i}`}:${to}`, links: [] })))) {
+      say("OUTPUT 0 site lines");
       say("NAMED STOP [NOTICE_UNWRITTEN] the week's lines did not reach Notices");
       return { code: 8, lines, out };
     }
@@ -261,7 +267,7 @@ function writeRecord(rec) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const dry = process.argv.includes("--dry");
   const { toMorning } = await import("./lib/duty-kit.mjs");
-  const res = await runWeek({ dry, notices: (lines) => toMorning("notices", { lines }), record: writeRecord, store: loadStore(), saveStore: saveStoreFile }).catch((e) => ({ code: 1, out: [`AI-SEARCH-WEEK FAILED: ${e?.message ?? e}`] }));
+  const res = await runWeek({ dry, notices: (lines) => toMorning("notices", { lines }), record: writeRecord, store: loadStore(), saveStore: saveStoreFile }).catch((e) => ({ code: 1, out: [owedLines(null, "site lines"), `AI-SEARCH-WEEK FAILED: ${e?.message ?? e}`] }));
   for (const l of res.out) console.log(l);
   process.exit(res.code);
 }

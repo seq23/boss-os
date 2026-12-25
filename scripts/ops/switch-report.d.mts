@@ -37,3 +37,5 @@ export function applyPlan(input: {
   manifestLabels: string[];
   today?: string;
 }): { commands: { label: string; args: string[] }[]; skipped: { label: string; why: string }[] };
+export function switchesOwed(manifest: { rows: unknown[] }): number;
+export function main(opts?: { argv?: string[]; reads?: any }): Promise<void>;
