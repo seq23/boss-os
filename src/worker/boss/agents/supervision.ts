@@ -172,7 +172,7 @@ async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number):
     const paused = item.code === "PAUSED_UNCHOSEN";
     const since = paused
       ? duties.find((d) => d.id === item.duty)?.paused_since
-      : (await env.DB.prepare(`SELECT MAX(finished_at) AS at FROM duty_runs WHERE duty_id = ? AND outcome = 'ok' AND output_count > 0`)
+      : (await env.DB.prepare(`SELECT MAX(finished_at) AS at FROM duty_runs WHERE duty_id = ? AND source IS NOT 'manual' AND outcome = 'ok' AND output_count > 0`)
         .bind(item.duty ?? item.id).first<{ at: number | null }>())?.at;
     const last = await env.DB.prepare(`SELECT MAX(created_at) AS at FROM boss_task_notices WHERE task_id = ? AND kind = 'job_failed'`)
       .bind(item.id).first<{ at: number | null }>();
