@@ -145,6 +145,18 @@ describe("Open Loops groups: the route stores and sends them", () => {
   beforeEach(async () => { await env.DB.prepare(`DELETE FROM owner_open_loops`).run(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("Today counts no check as unfinished work, whether it is proving, names a PR or is marked a check", async () => {
+    await create({ title: "one only the owner can do", owner: "sequoia" });
+    await create({ title: "agent work" });
+    await create({ title: "waiting on a PR", proof_pr: PR });
+    await create({ title: "waiting on a first run", section: "proving" });
+    await create({ title: "marked a check", is_check: true });
+    const found: any[] = [];
+    const walk = (v: any) => { if (v && typeof v === "object") { if (v.page && "yours" in v.page) found.push(v.page); Object.values(v).forEach(walk); } };
+    walk((await apiJson("/api/boss/today")).body);
+    expect(found[0]).toMatchObject({ open: 2, yours: 1 });
+  });
+
   it("is_check is stored on create and edit, sent with group and bucket, and refused when not a flag", async () => {
     const a = await create({ title: "a check", next_date: day(1), is_check: true });
     const b = await create({ title: "plain work", next_date: day(1) });
