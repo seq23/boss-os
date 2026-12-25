@@ -17,7 +17,6 @@ import { AI_SITES } from "../src/shared/boss/growth/aiAnswers.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 // @ts-expect-error plain .mjs
 import { askJudge, readMentions, runMentions } from "../scripts/ops/ai-mentions.mjs";
-// @ts-expect-error plain .mjs
 import { citedPagesFromStash, digestFor } from "../scripts/ops/lib/ai-visibility-digest.mjs";
 
 const PBS = "peacebestillapp.com";
@@ -141,7 +140,7 @@ describe("the step on a stash", () => {
     const first = await step({ path, get: names });
     expect(first.code).toBe(0);
     expect(first.calls[0]).toEqual(["/growth/mentions", { pages: [{ property: PBS, url: "https://a.test/one", how: "address" }] }]);
-    expect(first.calls[1][1]).toMatchObject({ stop: "AI_MENTIONS", cleared: true });
+    expect(first.calls[1]![1]).toMatchObject({ stop: "AI_MENTIONS", cleared: true });
     expect(first.wrote[0][0]).toBe("mentions");
     expect(first.wrote[0][1].lines[0].text).toMatch(/^22 Dec: 1 new page names/);
     const again = await step({ path, get: names, a: api([]) });
