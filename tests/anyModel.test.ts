@@ -38,7 +38,7 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(order(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "agy_gemini:hydrogen", "claude_seat:haiku", "claude_api:haiku"]);
     expect(order(4)).toEqual(["gemini_free", "openrouter_free", "workers_ai_cf2", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]);
     expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api:sonnet"]);
-    expect(order("first_read")).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "agy_gemini:neon_high", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api:sonnet"]);
+    expect(order("first_read")).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "agy_gemini:neon_high", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free", "workers_ai_main", "claude_api:sonnet"]);
     expect(order("wpos_lp")).toEqual(["claude_seat:opus", "codex_seat", "agy_gemini:neon_high", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api:opus"]);
     expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
     // Every chain holds the capped Claude API, always last (her ruling 11 Dec 2026: the last resort): a two-key pool (her ask 9 Dec 2026). Her own key warns at $150 and stops

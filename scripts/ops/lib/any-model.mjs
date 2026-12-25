@@ -25,11 +25,12 @@
  * lane agreed; a lane that disagrees turns the read "uncertain" (it never goes out); when no other-company lane
  * gives a verdict (off the Mac, all down, an unreadable reply) the answer comes back `checked: "unchecked"`.
  *
- * `private: true` skips every free lane in any kind, fail closed: her mail's full text, a mail thread, her calendar's
- * event details and her chat text (her ruling 16 Dec 2026: "No, keep them off"), and WKYS customer text. A sender,
- * subject and short preview may still go to a free lane to sort it ("Yes, previews are fine"), as may everything else
- * (rule private-data-routes, which narrowed her 14 Dec 2026 "free models are fine for all Boss OS work").
- * `onlyLanes: [...]` keeps the walk to those lanes.
+ * `private: MASKED` ("mask-names") is her mail, her own or Scooter's (her ruling 25 Dec 2026: "i dont mind scooter
+ * emails or miy emails going to a free model its fine.  just mask names"): every plan lane first, then the free lanes
+ * with people's names and addresses masked (maskNames.mjs; `names` adds ones the caller knows), the capped API last.
+ * `private: true` skips every free lane in any kind, fail closed: her calendar's event details and her chat text (her
+ * ruling 16 Dec 2026: "No, keep them off"), children's text, WKYS customer text and anything not marked as mail.
+ * (rule private-data-routes). `onlyLanes: [...]` keeps the walk to those lanes.
  * The capped API is the last step of every kind, and a run that could not try a Mac lane (off the Mac) never reaches it:
  * NAMED STOP [MAC_LANES_FIRST] (her ruling 11 Dec 2026, chains.mjs).
  * A web-search read (Monique) needs a lane that searches: only gemini_free does, so it goes there alone.
@@ -41,6 +42,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { readFreeLane, FREE_LANES, laneFailed } from "../../../src/worker/boss/router/freeModel.ts";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
+import { MASKED, maskNames } from "../../../src/shared/boss/mail/maskNames.mjs";
 import { API_LANE, CHAINS, COOLDOWN_MS, MAC_LANES_FIRST_WHY, chainFor, claudeApiCents, normalizeKind, stepUpFor } from "../../../src/shared/models/chains.mjs";
 import { macLedger } from "./model-ledger.mjs";
 import { lockedArgs, refusals, resultText } from "./claude-lock.mjs";
@@ -206,13 +208,28 @@ export async function apiCredit(input, env = process.env, post = fetch, model = 
 
 /** The input a free lane is handed: readWorkerSource's own fields, never this file's routing fields. */
 function freeInput(input) {
-  const { kind: _k, deal: _d, ...rest } = input;
+  const { kind: _k, deal: _d, private: _p, names: _n, ...rest } = input;
   return rest;
 }
 
-/** A free lane's result, in this file's lane shape. */
+/** A free lane's result, in this file's lane shape. A masked read hands the lane stand-ins and gets the names back. */
 async function freeLane(step, input, ctx) {
-  const r = await readFreeLane(step.lane, freeInput(input), ctx.env, ctx.recordRead);
+  let handed = freeInput(input);
+  let restore = (text) => text;
+  if (input.private === MASKED) {
+    let masked;
+    try {
+      masked = maskNames({ instruction: input.instruction, source: input.source, names: input.names });
+    } catch {
+      return { why: "names could not be masked", skipped: true };
+    }
+    restore = masked.restore;
+    handed = { ...handed, instruction: masked.instruction, source: masked.source };
+    if (input.accept) handed.accept = (text) => input.accept(restore(text));
+  }
+  const named = (read) => (typeof read?.text === "string" ? { ...read, text: restore(read.text) } : read);
+  const record = ctx.recordRead && ((read) => ctx.recordRead(named(read)));
+  const r = named(await readFreeLane(step.lane, handed, ctx.env, record));
   if (r.status === "ok") return { text: r.text, result: r };
   if (r.status === "uncertain") return { unsure: true };
   if (r.status === "allowance-exhausted") return { why: "allowance exhausted", exhausted: r.provider };
@@ -284,11 +301,13 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     const key = `${step.lane}:${step.modelId ?? ""}`;
     const skip = (reason) => { log(step.lane, `skipped (${reason})`, next); return null; };
     if (inp.webSearch && step.lane !== "gemini_free") return null;
-    // PRIVATE TEXT NEVER REACHES A FREE LANE (rule private-data-routes). Her mail's full text, a thread, her calendar's
-    // event details and her chat text (her ruling 16 Dec 2026: "No, keep them off"), and WKYS customer text (the legal
-    // call of 14 Dec 2026): a free lane may train on what it reads. A sender, subject and short preview sent to sort
-    // mail is not private ("Yes, previews are fine"). The caller sets the flag; this skip is the one enforcement.
-    if (inp.private && FREE_LANES.includes(step.lane)) return skip("private text never goes to a free lane");
+    // PRIVATE TEXT NEVER REACHES A FREE LANE (rule private-data-routes). Her calendar's event details and her chat
+    // text (her ruling 16 Dec 2026: "No, keep them off"), children's text and WKYS customer text: a free lane may train
+    // on what it reads. Her mail is the one exception (25 Dec 2026), and only with names masked (`private: MASKED`,
+    // freeLane above). The caller sets the flag; anything else truthy is refused here.
+    if (inp.private && FREE_LANES.includes(step.lane) && inp.private !== MASKED) return skip("private text never goes to a free lane");
+    // Her mail goes to a free lane only after the plan lanes: off the Mac they were never tried, so the read waits.
+    if (inp.private === MASKED && FREE_LANES.includes(step.lane) && unreached) { apiHeld = true; return skip(MAC_LANES_FIRST_WHY); }
     if (inp.onlyLanes && !inp.onlyLanes.includes(step.lane)) return skip("not a lane this read may use");
     if (MAC_ONLY.has(step.lane) && !ctx.mac) { unreached = true; return skip("off the Mac"); }
     if (step.lane === API_LANE && unreached) { apiHeld = true; return skip(MAC_LANES_FIRST_WHY); }
@@ -317,7 +336,9 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     return result;
   };
 
-  const chain = chainFor(kind);
+  // A masked read keeps plan lanes ahead of every free lane in any kind, the capped API last (claude-api-cap).
+  const rank = (step) => (step.lane === API_LANE ? 2 : FREE_LANES.includes(step.lane) ? 1 : 0);
+  const chain = input.private === MASKED ? [...chainFor(kind)].sort((a, b) => rank(a) - rank(b)) : chainFor(kind);
   /**
    * THE SECOND OPINION (kind 1, chains.json `secondOpinion`): a top model from another company checks the answer
    * before it goes out. Only an "agrees" verdict marks it checked; an outage never does.
@@ -329,7 +350,7 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     const check = {
       instruction: "You are the second opinion on an answer before it goes out. Read the task, the source and the answer. Say agrees only when the answer is right, does what the task asks and claims nothing the source does not support; otherwise disagrees. Give the reason in one sentence.",
       source: `TASK:\n${input.instruction}\n\nSOURCE:\n${input.source}\n\nANSWER TO CHECK:\n${hit.text}`,
-      json: SECOND_OPINION_SCHEMA, private: input.private,
+      json: SECOND_OPINION_SCHEMA, private: input.private, names: input.names,
     };
     // A top model checks: a free lane may answer kind 1 (her ask 14 Dec 2026) but never stamps it "checked".
     const others = chain.filter((s) => CHAINS.lanes[s.lane].company !== company && CHAINS.lanes[s.lane].pay !== "free");

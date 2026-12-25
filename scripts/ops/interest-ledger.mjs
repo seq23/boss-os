@@ -12,6 +12,7 @@ import os from "node:os";
 import { gmailPayloadText } from "../../src/shared/boss/mail/gmailPayload.mjs";
 import { CENTRAL, instantAt } from "../../src/shared/boss/schedule/clock.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
+import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { holdForPerson, stillUncertain } from "./lib/held-for-person.mjs";
 
@@ -367,8 +368,8 @@ async function main() {
   if (SENDERS_BACKFILL) { await backfillSenders(); return; }
   const result = await scanBrokerage({
     directory: DIR, mailbox: brokerageMailbox(), api,
-    // Whole brokerage threads are full mail text: never a free lane (rule private-data-routes, 16 Dec 2026).
-    read: (input) => readAnyModel({ ...input, deal: true, private: true }, process.env),
+    // Whole brokerage threads: paid lanes first, then free lanes with names masked (rule private-data-routes, 25 Dec 2026).
+    read: (input) => readAnyModel({ ...input, deal: true, private: MASKED }, process.env),
     since: SINCE, backfill: BACKFILL,
   });
   console.log(`OUTPUT ${result.kept + result.dropped} brokerage messages assessed`);

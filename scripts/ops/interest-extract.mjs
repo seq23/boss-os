@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
+import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { loadIdentity, RRLIST } from "./interest-grid.mjs";
 import { CENTRAL, dayOf, instantAt, startOfDay } from "../../src/shared/boss/schedule/clock.mjs";
@@ -141,11 +142,11 @@ If you cannot complete the reading, return {"status":"uncertain","rows":[]}.`,
 
 /**
  * Every deal read in this file (extract, review, recheck): THE ONE MODEL ORDER, kind 3 with the deal step-up
- * (lib/any-model.mjs). Each reads a whole brokerage thread, her mail's full text, so it is `private`: every free lane is
- * skipped and the plan lanes read, the capped API last (rule private-data-routes, her ruling 16 Dec 2026). A lane that
+ * (lib/any-model.mjs). Each reads a whole brokerage thread, her mail's full text: the paid lanes read first, and once
+ * they are out the free lanes read it with names masked (rule private-data-routes, her ruling 25 Dec 2026). A lane that
  * fails walks on to the next instead of ending the run. `deps` swaps the lanes in a test only.
  */
-export const readDeal = (input, env = process.env, deps = undefined) => readAnyModel({ ...input, deal: true, private: true }, env, undefined, deps);
+export const readDeal = (input, env = process.env, deps = undefined) => readAnyModel({ ...input, deal: true, private: MASKED }, env, undefined, deps);
 
 const rowKey = (r) => JSON.stringify([r.source_message, r.side, r.asset.toLowerCase(), r.size_usd ?? r.size_shares ?? null]);
 

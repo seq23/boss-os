@@ -50,6 +50,7 @@ import { CENTRAL, instantAt } from "../../src/shared/boss/schedule/clock.mjs";
 import { replyAllRecipients } from "../../src/shared/boss/mail/replyNeed.mjs";
 import { classifyReply } from "../../src/worker/boss/outreach/classify.ts";
 import { readAnyModel } from "./lib/any-model.mjs";
+import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { lpReplyThread } from "./lp-positive.mjs";
 import { encodeSubject, replySubject, repairMojibake } from "../../src/shared/boss/mail/subject.mjs";
 
@@ -120,10 +121,10 @@ export function draftBody({ name, bucket, slots }) {
 export const hashOf = (s) => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 16);
 
 /**
- * The reply's whole thread is full mail text: it is read on her plan lanes, the capped API last, never a free lane
- * (rule private-data-routes, her ruling 16 Dec 2026).
+ * The reply's whole thread is full mail text: the paid lanes read first, and once they are out the free lanes read it
+ * with names masked (rule private-data-routes, her ruling 25 Dec 2026).
  */
-export const privateRead = (input, env, deps) => readAnyModel({ ...input, private: true }, env, undefined, deps);
+export const privateRead = (input, env, deps) => readAnyModel({ ...input, private: MASKED }, env, undefined, deps);
 
 /** Use the full thread and the selected inbox message to decide whether to show a draft. */
 async function lpReplyDecision(th, token, reader = privateRead) {
