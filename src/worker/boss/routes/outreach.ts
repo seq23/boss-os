@@ -24,9 +24,9 @@
  *                               bits, stored per address, and reveals nothing; an unknown token gets
  *                               the same page. One page visit and one click (CAN-SPAM, 16 CFR 316.5).
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
-import { ok, badRequest, conflict, notFound } from "../lib/http";
+import { ok, badRequest, conflict, notFound, AppError } from "../lib/http";
 import { audit } from "../lib/audit";
 import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { BUSINESSES, testRecipients, businessByKey } from "../outreach/catalog";
@@ -37,7 +37,7 @@ import { GAP_KEY, NO_MAILBOX, READ_BACK_KEY, mailboxGone, replyGap } from "../ou
 import { GmailSession } from "../outreach/gmail";
 import { suppress } from "../outreach/suppression";
 import { normaliseHolderDomain } from "../outreach/seat";
-import { recordConversion } from "../outreach/referrals";
+import { bearer, machineBody, recordConversion, recordReversal, referralBusiness } from "../outreach/referrals";
 import { bounceSummary } from "../outreach/bounceFix";
 import { campaignNoticed, campaignResearched, campaignVerified, holdOrgs, onePagerFor, researchDue, researchFound } from "../outreach/campaign";
 
@@ -241,20 +241,31 @@ outreach.get("/bounce-fixes", async (c) => {
 
 outreach.get("/referrals", async (c) => {
   const partners = await c.env.DB.prepare(`SELECT id, business_key, email, name, code, share_bps, created_at FROM referral_partners ORDER BY created_at DESC`).all();
-  const payouts = await c.env.DB.prepare(`SELECT partner_id, period, amount_cents, conversions, state FROM referral_payouts ORDER BY period DESC`).all();
-  const conversions = await c.env.DB.prepare(`SELECT code, business_key, order_ref, amount_cents, occurred_at FROM referral_conversions ORDER BY occurred_at DESC LIMIT 100`).all();
+  const payouts = await c.env.DB.prepare(`SELECT partner_id, period, amount_cents, conversions, state, lines FROM referral_payouts ORDER BY period DESC`).all();
+  const conversions = await c.env.DB.prepare(`SELECT code, business_key, order_ref, amount_cents, refunded_cents, occurred_at FROM referral_conversions ORDER BY occurred_at DESC LIMIT 100`).all();
   return ok(c, { partners: partners.results ?? [], payouts: payouts.results ?? [], conversions: conversions.results ?? [] });
 });
 
-outreach.post("/referrals/conversions", async (c) => {
-  const body = await c.req.json<any>().catch(() => null);
-  if (!body) throw badRequest("Send JSON: { code, order_ref, amount_cents }.");
-  try {
-    return ok(c, await recordConversion(c.env.DB, body));
-  } catch (err) {
-    throw badRequest((err as Error).message);
+/**
+ * A sale or a refund. Two callers: the owner's session, or a product's site with its own key
+ * (outreach/referrals.ts, the machine door), which writes that product's rows and sends nothing about a buyer.
+ */
+async function referralPost<T>(c: Context<{ Bindings: Env; Variables: Vars }>, amountField: "amount_cents" | "refunded_cents",
+  write: (body: ReturnType<typeof machineBody>, only?: string) => Promise<T>) {
+  const token = bearer(c.req.header("authorization"));
+  let only: string | undefined;
+  if (token !== null) {
+    const business = await referralBusiness(c.env, token);
+    if (!business) throw new AppError(401, "That key opens no referral door.");
+    only = business;
   }
-});
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body) throw badRequest(`Send JSON: { code, order_ref, ${amountField} }.`);
+  return ok(c, await write(only ? machineBody(body, amountField) : body, only));
+}
+
+outreach.post("/referrals/conversions", (c) => referralPost(c, "amount_cents", (body, only) => recordConversion(c.env.DB, body, Date.now(), only)));
+outreach.post("/referrals/reversals", (c) => referralPost(c, "refunded_cents", (body, only) => recordReversal(c.env.DB, body, only)));
 
 /** The public unsubscribe door, mounted ABOVE the session gate in boss/index.ts. */
 export const unsubscribe = new Hono<{ Bindings: Env; Variables: Vars }>();

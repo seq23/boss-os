@@ -631,7 +631,7 @@ export const BUSINESSES: Business[] = [
     kind: "affiliate",
     sender: "st@time-2-read.com",
     offerUrl: "https://time-2-read.com/",
-    offer: "Affiliate: 30% of each referred family's first-year revenue",
+    offer: "Affiliate: 30% of each referred family's first-year revenue on our website",
     segments: [{
       key: "reading_tutors",
       label: "Reading tutors and learning centres",
@@ -645,18 +645,18 @@ export const BUSINESSES: Business[] = [
         body:
           "Hi {org} team,\n\nTime2Read is interactive reading adventures for kids, built to get them " +
           "reading between sessions. We pay partners 30% of the first year's revenue from every family " +
-          "they refer, through a personal referral code.\n\nHave a look: {offer_url}\n\n" +
+          "they refer who buys on our website, through a personal referral code.\n\nHave a look: {offer_url}\n\n" +
           "Reply \"yes\" and we will send your code.",
       },
       {
         afterDays: CADENCE.afterDaysFor(1),
         subject: "Re: {subject}",
         body:
-          "Hi {org} team,\n\nFollowing up on the referral partnership: 30% of first-year revenue for each " +
+          "Hi {org} team,\n\nFollowing up on the referral partnership: 30% of first-year revenue on our website for each " +
           "family you send, tracked by your own code. Reply \"yes\" and it is yours.",
       },
     ],
-    nextStep: "Reply with their referral code and link (30% of first-year revenue).",
+    nextStep: "Reply with their referral code and link (30% of first-year revenue on our website).",
   },
   {
     /*
@@ -813,7 +813,7 @@ export const BUSINESSES: Business[] = [
     kind: "affiliate",
     sender: "hello@aplayermode.com",
     offerUrl: "https://aplayermode.com/",
-    offer: "Affiliate: 30% of each referred customer's first-year revenue",
+    offer: "Affiliate: 30% of each referred customer's first-year revenue on our website",
     segments: [{
       key: "coaches",
       label: "Productivity and executive coaches",
@@ -826,16 +826,16 @@ export const BUSINESSES: Business[] = [
         subject: "A partnership for {org}'s clients",
         body:
           "Hi {org} team,\n\nA Player Mode gives one person a five-person executive team. Coaches who " +
-          "recommend it earn 30% of the first year's revenue from every client they refer, through a " +
+          "recommend it earn 30% of the first year's revenue from every client they refer who buys on our website, through a " +
           "personal code.\n\nHave a look: {offer_url}\n\nReply \"yes\" and we will send your code.",
       },
       {
         afterDays: CADENCE.afterDaysFor(1),
         subject: "Re: {subject}",
-        body: "Hi {org} team,\n\nFollowing up: 30% of first-year revenue per referred client. Reply \"yes\" for your code.",
+        body: "Hi {org} team,\n\nFollowing up: 30% of first-year revenue on our website per referred client. Reply \"yes\" for your code.",
       },
     ],
-    nextStep: "Reply with their referral code and link (30% of first-year revenue).",
+    nextStep: "Reply with their referral code and link (30% of first-year revenue on our website).",
   },
   {
     key: "approvalprep",
@@ -844,7 +844,7 @@ export const BUSINESSES: Business[] = [
     kind: "affiliate",
     sender: "hello@approvalprep.com",
     offerUrl: "https://approvalprep.com/",
-    offer: "Affiliate: 30% of each referred customer's first-year revenue",
+    offer: "Affiliate: 30% of each referred customer's first-year revenue on our website",
     segments: [
       {
         key: "rental_agents",
@@ -866,15 +866,15 @@ export const BUSINESSES: Business[] = [
         body:
           "Hi {org} team,\n\nApprovalPrep sells self-service letter kits for rental, credit and loan " +
           "applications, from $15. Partners earn 30% of the first year's revenue from everyone they " +
-          "refer, through a personal code.\n\nHave a look: {offer_url}\n\nReply \"yes\" and we will send your code.",
+          "refer who buys on our website, through a personal code.\n\nHave a look: {offer_url}\n\nReply \"yes\" and we will send your code.",
       },
       {
         afterDays: CADENCE.afterDaysFor(1),
         subject: "Re: {subject}",
-        body: "Hi {org} team,\n\nFollowing up: 30% of first-year revenue per referral, tracked by your code. Reply \"yes\" for yours.",
+        body: "Hi {org} team,\n\nFollowing up: 30% of first-year revenue on our website per referral, tracked by your code. Reply \"yes\" for yours.",
       },
     ],
-    nextStep: "Reply with their referral code and link (30% of first-year revenue).",
+    nextStep: "Reply with their referral code and link (30% of first-year revenue on our website).",
   },
   {
     key: "weddingchecklist",
@@ -883,7 +883,7 @@ export const BUSINESSES: Business[] = [
     kind: "affiliate",
     sender: "hello@weddingchecklistpdf.com",
     offerUrl: "https://weddingplannerfree.com/",
-    offer: "Affiliate: 30% of each referred couple's first-year revenue",
+    offer: "Affiliate: 30% of each referred couple's first-year revenue on our website",
     segments: [{
       key: "wedding_planners",
       label: "Wedding planners",
@@ -896,16 +896,16 @@ export const BUSINESSES: Business[] = [
         subject: "A planning tool for {org}'s couples",
         body:
           "Hi {org} team,\n\nWedding Checklist PDF makes printable, editable planning checklists, from $9. " +
-          "Planners who share it earn 30% of the first year's revenue from every couple they refer, " +
+          "Planners who share it earn 30% of the first year's revenue from every couple they refer who buys on our website, " +
           "through a personal code.\n\nHave a look: {offer_url}\n\nReply \"yes\" and we will send your code.",
       },
       {
         afterDays: CADENCE.afterDaysFor(1),
         subject: "Re: {subject}",
-        body: "Hi {org} team,\n\nFollowing up: 30% of first-year revenue per couple you refer. Reply \"yes\" for your code.",
+        body: "Hi {org} team,\n\nFollowing up: 30% of first-year revenue on our website per couple you refer. Reply \"yes\" for your code.",
       },
     ],
-    nextStep: "Reply with their referral code and link (30% of first-year revenue).",
+    nextStep: "Reply with their referral code and link (30% of first-year revenue on our website).",
   },
 ];
 

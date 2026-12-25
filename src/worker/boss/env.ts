@@ -65,6 +65,8 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_LEDGER_TOKEN?: string;
   /** West Peek OS's own machine-door token: pins its ledger calls to the west-peek pool scope (10 Dec 2026). */
   BOSS_LEDGER_TOKEN_WESTPEEK?: string;
+  /** The Dream Wedding site's key to the two referral doors (outreach/referrals.ts). Unset: the doors stay shut. */
+  DW_REFERRAL_TOKEN?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_ID?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_SECRET?: string;
   BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT?: string;

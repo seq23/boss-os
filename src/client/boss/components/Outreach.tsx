@@ -136,6 +136,12 @@ export function OutreachDesk() {
             <div className="row-main">
               <div className="row-title">{p.name ?? p.email} <span className="pill">{p.code}</span></div>
               <div className="row-sub">{p.business_key} · {p.share_bps / 100}% of first-year revenue</div>
+              {(refs.payouts ?? []).filter((o: any) => o.partner_id === p.id).map((o: any) => (
+                <div className="row-sub" key={o.period} style={{ overflowWrap: "anywhere" }}>
+                  {o.period} · ${(o.amount_cents / 100).toFixed(2)}
+                  {JSON.parse(o.lines ?? "[]").map((l: any) => ` · ${l.order_ref} ${(l.cents / 100).toFixed(2)}`).join("")}
+                </div>
+              ))}
             </div>
           </div>
         ))

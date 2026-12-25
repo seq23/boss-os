@@ -846,7 +846,7 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
       : b.kind === "local_guide"
       ? `Thank you, glad to hear it. Here is how the listing works and how to start your 2 free months: ${b.offerUrl}\n\nSend me the best contact for the listing and I will have it live this week.\n\n${signatureFor(b)}`
       : b.kind === "affiliate"
-        ? `Great to have you. Your personal referral link is ${link} (code ${code}). You earn 30% of the first year's revenue from everyone who buys through it; payouts are monthly.\n\n— The ${b.brand} team`
+        ? `Great to have you. Your personal referral link is ${link} (code ${code}). You earn 30% of the first year's revenue from everyone who buys through it on our website (App Store and Google Play purchases are not traced); payouts are monthly.\n\n— The ${b.brand} team`
         : `Thank you! Here is a free look for your staff: ${b.offerUrl}. A site licence is $49/month when you are ready.\n\n— The ${b.brand} team`;
   const raised = await raiseJudgementCall(env, {
     title: `${b.brand}: ${p.org_name ?? from} is interested`,

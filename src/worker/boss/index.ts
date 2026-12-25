@@ -66,6 +66,7 @@ import { service } from "./routes/service";
 import { commentWatch, COMMENT_WATCH_PATH } from "./routes/commentWatch";
 import { gridHealth } from "./routes/gridHealth";
 import { outreach, partnerPage, unsubscribe } from "./routes/outreach";
+import { referralMachineRequest } from "./outreach/referrals";
 import { surfaceOverdueFollowUps } from "./relationships/follow_ups";
 import { ensureAlmanac } from "./spirit/day";
 import { handleTask, handleDeadLetter } from "./queue/consumer";
@@ -173,6 +174,8 @@ app.use("/api/*", async (c, next) => {
   if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path)) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
   if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
+  // A product's site posting a partner sale or refund: its own key, checked in the route (outreach/referrals.ts).
+  if (referralMachineRequest(c.req.method, c.req.path, c.req.header("authorization"))) return next();
   // `await`, not a bare return: a refusal handed back un-awaited is reported by workerd as an unhandled rejection before hono catches it, which fails the run under vitest 4 (the plugin).
   return await requireSession(c, next);
 });
