@@ -1,0 +1,7 @@
+{
+  "_why": "The whole permission list of the monthly WKYS directory refresh model run (wkys-directory-refresh.mjs runs it with --permission-mode dontAsk --setting-sources= --settings <this file>, cwd = a fresh worktree of the public WKYS repo). No shell, so no command and no key can be reached; the issue text and web pages it reads are untrusted. It edits the two data files and nothing else. Edit rules cover Write. Reads inside the work folder need no rule; reads outside it are refused.",
+  "tools": ["Read", "Grep", "Glob", "Edit", "Write", "WebFetch", "WebSearch"],
+  "permissions": {
+    "allow": ["Edit(site/directory-data.mjs)", "Edit(server/vendor-prices.mjs)", "WebFetch", "WebSearch"]
+  }
+}

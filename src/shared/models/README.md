@@ -30,7 +30,8 @@ free lane, and mail (`private: "mask-names"`; the Worker's first read) reaches o
 names masked (rule private-data-routes, her words 25 Dec 2026; a sender, subject and short preview may still be
 sorted on one). `wpos_lp` West Peek OS
 real LP data only. `private_free` (Ask Pearl on Porch & Party, typed questions that may name a customer) is Workers AI
-only, with no other fallback: `PRIVATE_KINDS`, and any other lane in it fails `validate:model-plan-page`. `maskedOnly: true` on a step means a free model may
+only, with no other fallback: `PRIVATE_KINDS`, and any other lane in it fails `validate:model-plan-page`. `directory_refresh`
+(the monthly WKYS directory refresh, which edits public pages) is a Claude plan seat or nothing: `PLAN_ONLY_KINDS`, the same check. `maskedOnly: true` on a step means a free model may
 see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.
 
