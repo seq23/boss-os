@@ -90,8 +90,9 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
   const execute = deps.run ?? run;
   const gh = (params) => execute("gh", params);
   const ledger = { ledgerFile: deps.ledgerFile, tasksDir: deps.tasksDir };
-  if (action === "land" || action === "land_status") {
-    // Her own boss-os fix, landed through land itself (land.mjs); every other repo and every review class waits.
+  if (["land", "land_status", "ship", "ship_status"].includes(action)) {
+    // Her own boss-os fix, landed through land itself (land.mjs). `land` takes only the "none" class; `ship` carries
+    // her quoted words, which come from the run she started (deps.owner), never from an argument.
     const scratch = mkdtempSync(join(tmpdir(), "simone-land-"));
     try {
       return await simoneLand(args, {
@@ -100,6 +101,8 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
           "-c", "credential.helper=!gh auth git-credential", ...params], input, scratch),
         ...(deps.ledgerFile ? { ledgerFile: deps.ledgerFile } : {}), ...(deps.tasksDir ? { tasksDir: deps.tasksDir } : {}),
         ...(deps.readClass ? { readClassOf: deps.readClass } : {}),
+        ...(deps.owner ? { owner: deps.owner } : {}), ...(deps.readAsk ? { readAskOf: deps.readAsk } : {}),
+        ...(deps.detach ? { detach: deps.detach } : {}),
       });
     } catch { return failure("GITHUB_COULD_NOT_CHECK"); } finally { rmSync(scratch, { recursive: true, force: true }); }
   }

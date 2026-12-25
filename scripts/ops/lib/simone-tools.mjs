@@ -132,6 +132,8 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         if (result.ok && tool === "github") {
           result = await simoneGitHub(call, task, hasCredential, {
             ...options.github, recheck: async () => (await request()).ok, readings,
+            // Her words for `ship`: the body of the run she started, never anything Simone passes.
+            owner: { words: call?.message?.body ?? "", source: call?.message?.source },
             ...(options.readDraft ? { readDraft: options.readDraft } : {}),
           });
         }

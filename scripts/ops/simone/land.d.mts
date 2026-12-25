@@ -26,5 +26,8 @@ export function simoneLand(
     tasksDir?: string;
     readClassOf?: (pr: { title: string; body: string; diff: string }) => Promise<string | null> | string | null;
     hasCredential?: (text: string) => boolean;
+    owner?: { words?: string; source?: string };
+    readAskOf?: (ask: { words: string; title: string; body: string; diff: string }) => unknown;
+    detach?: (argv: string[]) => unknown;
   },
 ): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; state?: string; status?: string; paths?: number; why?: string; land?: string }>;
