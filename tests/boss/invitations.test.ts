@@ -750,7 +750,7 @@ describe("the invitations duty run says what it owed and read (25 Dec 2026)", ()
     setCommandFetch(google.f);
     vi.stubGlobal("fetch", google.f);
     await env.DB.prepare(`DELETE FROM duty_runs WHERE duty_id = 'duty_invitations'`).run();
-    await env.DB.prepare(`UPDATE standing_duties SET next_due_at = ?, enabled = 1 WHERE id = 'duty_invitations'`).bind(NOW - 1000).run();
+    await env.DB.prepare(`UPDATE standing_duties SET next_due_at = ?, suspended = 0 WHERE id = 'duty_invitations'`).bind(NOW - 1000).run();
     await materialiseDueDuties(env as any, NOW, only);
     return env.DB.prepare(`SELECT outcome, owed_count, output_count, output_metric, reason, source, local_job FROM duty_runs WHERE duty_id = 'duty_invitations'`)
       .first<{ outcome: string; owed_count: number; output_count: number; output_metric: string; reason: string | null; source: string; local_job: string }>();
