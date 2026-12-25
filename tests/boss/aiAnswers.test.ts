@@ -372,7 +372,7 @@ describe("GET /api/boss/growth/ai-named", () => {
 });
 
 describe("unlinked mentions are kept as link prospects", () => {
-  const post = (pages: unknown) => apiJson("/api/growth/mentions", { method: "POST", body: JSON.stringify({ pages }) });
+  const post = (pages: unknown) => apiJson("/api/growth/mentions", { method: "POST", body: { pages } });
   const hit = { property: KMP, url: "https://a.test/list", how: "name" };
   beforeEach(async () => { await env.DB.exec("DELETE FROM link_prospects WHERE kind = 'unlinked_mention'"); });
 
