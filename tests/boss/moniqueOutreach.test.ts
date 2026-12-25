@@ -10,6 +10,7 @@ import { REPLY_MODEL, bouncedAddress, type ReplyMeaning } from "../../src/worker
 import { API_LANE, chainFor } from "../../src/shared/models/chains.mjs";
 import { claudeApiState, recordClaudeApiSpend } from "../../src/worker/boss/router/modelLedger";
 import { setSetting } from "../../src/worker/boss/lib/settings";
+import { GmailSession } from "../../src/worker/boss/outreach/gmail";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
 import { isSuppressed, suppress, isBusinessEmail } from "../../src/worker/boss/outreach/suppression";
 import {
@@ -137,6 +138,11 @@ function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null, hos
 afterEach(() => vi.restoreAllMocks());
 
 const T2R = businessByKey("time2read")!;
+
+// The brakes are proven on brands whose partner sales are tracked; an untracked brand is pinned in its own describe.
+const AFFILIATES = BUSINESSES.filter((b) => b.kind === "affiliate");
+const TRACKS_AS_BUILT = new Map(AFFILIATES.map((b) => [b.key, b.tracksPartners]));
+beforeEach(() => { for (const b of AFFILIATES) b.tracksPartners = true; });
 
 async function reset() {
   for (const t of ["outreach_prospects", "outreach_suppression", "outreach_sends", "outreach_replies", "outreach_unclear_replies", "outreach_domain_state",
@@ -979,6 +985,78 @@ describe("referral ledger", () => {
     await computePeriod(env.DB, "2027-09", TUESDAY_10AM);
     const rows = await env.DB.prepare(`SELECT period, amount_cents FROM referral_payouts ORDER BY period`).all<any>();
     expect(rows.results).toEqual([{ period: "2026-09", amount_cents: 300 }]);
+  });
+});
+
+describe("no tracked link, no promise (25 Dec 2026)", () => {
+  // The catalog as built: Wedding Checklist PDF tracks its partner links, ApprovalPrep does not.
+  const KEYS = ["weddingchecklist", "approvalprep"] as const;
+  const HELD = "Held: partner links for ApprovalPrep are not tracked yet, so an email offering a share of sales cannot go.";
+  beforeEach(async () => {
+    await reset();
+    for (const b of AFFILIATES) b.tracksPartners = TRACKS_AS_BUILT.get(b.key);
+    for (const key of KEYS) await readyWithAddress(key);
+  });
+
+  it("only Wedding Checklist PDF carries the field today", () => {
+    expect([...TRACKS_AS_BUILT].filter(([, tracks]) => tracks).map(([key]) => key)).toEqual(["weddingchecklist"]);
+  });
+
+  it("welcomes a partner with a link and a share only where sales are tracked, and records them either way", async () => {
+    for (const key of KEYS) await addProspect(key, `yes@${key}-partner.example`, { state: "in_sequence", step: 1, thread_id: `th-${key}`, next_due_at: TUESDAY_10AM });
+    await env.DB.prepare(`UPDATE outreach_settings SET value = 'on' WHERE key = 'kill_switch'`).run();
+    const yes = { classification: "interested" as const, replyNeed: "invites" as const };
+    modelReplies(Object.fromEntries(KEYS.map((key) => [`r-${key}`, yes])));
+    const g = fakeGmail({ inbound: KEYS.map((key) => ({ id: `r-${key}`, threadId: `th-${key}`, from: `Yes <yes@${key}-partner.example>`, subject: "Re: x", body: "Yes, please send my link." })) });
+    await runOutreachTick(await tickEnv(), TUESDAY_10AM, g.fetchImpl);
+    const read = async (key: string) => {
+      const code = (await row<any>(`SELECT code FROM referral_partners WHERE email = ?`, `yes@${key}-partner.example`))?.code as string;
+      expect(code, key).toBeTruthy();
+      const card = await row<any>(`SELECT j.question, j.resume_detail FROM judgement_calls j JOIN outreach_replies r ON r.approval_id = j.approval_id WHERE r.gmail_message_id = ?`, `r-${key}`);
+      return { code, body: JSON.parse(card.resume_detail).body as string, question: card.question as string };
+    };
+    const tracked = await read("weddingchecklist");
+    expect(tracked.body).toContain(`https://weddingplannerfree.com/?ref=${tracked.code} (code ${tracked.code})`);
+    expect(tracked.body).toContain("30% of the first year's revenue");
+    expect(tracked.question).not.toContain("not tracked yet");
+    const held = await read("approvalprep");
+    expect(held.body).toBe("Great to have you. We are finishing the tracking for partner links and will send you your personal link as soon as it is ready.\n\n— The ApprovalPrep team");
+    expect(held.question).toContain("partner links for ApprovalPrep are not tracked yet");
+    expect(held.question).not.toContain(held.code);
+    expect(held.question).not.toContain("?ref=");
+    expect(g.sends).toHaveLength(0);
+  });
+
+  it.each([
+    ["first email", { state: "new", step: 0 }],
+    ["follow-up", { state: "in_sequence", step: 1 }],
+  ])("sends a %s for the tracked brand and refuses the untracked one, changing no stored row", async (_name, over) => {
+    for (const key of KEYS) await addProspect(key, `to@${key}-lead.example`, { ...over, next_due_at: TUESDAY_10AM, thread_id: over.step ? `th-${key}` : null });
+    const stored = () => env.DB.prepare(`SELECT * FROM outreach_prospects WHERE business_key = 'approvalprep' AND email = 'to@approvalprep-lead.example'`).first();
+    const before = await stored();
+    const g = fakeGmail();
+    const r = await runOutreachTick(await tickEnv(), TUESDAY_10AM, g.fetchImpl);
+    const to = g.sends.map((s) => s.to);
+    expect(to).toContain("to@weddingchecklist-lead.example");
+    expect(to).not.toContain("to@approvalprep-lead.example");
+    expect(r.refused.approvalprep).toBe(HELD);
+    expect(r.refused.weddingchecklist).toBeUndefined();
+    expect(await stored()).toEqual(before);
+  });
+
+  it("shows why on the screen, and the one send door refuses an outsider by itself", async () => {
+    const { body } = await apiJson("/api/outreach");
+    const screen = (key: string) => (body.data ?? body).businesses.find((b: any) => b.key === key);
+    expect(screen("approvalprep")).toMatchObject({ paused: true, pause_reason: HELD, paused_here: false });
+    expect(screen("weddingchecklist")).toMatchObject({ paused: false, pause_reason: null });
+    const g = fakeGmail();
+    const gmail = GmailSession.from(await tickEnv(), g.fetchImpl)!;
+    const mail = (key: string, to: string) => composeEmail({ business: businessByKey(key)!, step: 0, to, org: "Acme", metro: "Houston", unsubToken: "t", postalAddress: "PO Box 1, Houston, TX 77002" }).raw;
+    await expect(gmail.send(businessByKey("approvalprep")!, mail("approvalprep", "a@acme.example"), null)).rejects.toThrow(HELD);
+    expect(g.sends).toHaveLength(0);
+    await gmail.send(businessByKey("approvalprep")!, mail("approvalprep", testRecipients()[0]!), null);
+    await gmail.send(businessByKey("weddingchecklist")!, mail("weddingchecklist", "a@acme.example"), null);
+    expect(g.sends.map((s) => s.to)).toEqual([testRecipients()[0], "a@acme.example"]);
   });
 });
 

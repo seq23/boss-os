@@ -21,7 +21,7 @@ import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { decodeHeader } from "../../../shared/mail/parseMail.mjs";
 import type { Env } from "../env";
 import { serviceAccountFrom, type ServiceAccount } from "../wealth/gmailDraft";
-import { OUTREACH_MAILBOX, assertOutreachMailboxAllowed, assertSenderAllowed, testRecipients, type Business } from "./catalog";
+import { OUTREACH_MAILBOX, assertOutreachMailboxAllowed, assertSenderAllowed, testRecipients, trackingHold, type Business } from "./catalog";
 import { base64url } from "./compose";
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -112,6 +112,9 @@ export class GmailSession {
     // The one send door: while replies from a gap are unread, only the test recipient may be written to (replyGap.ts).
     const gap = await replyGap(this.env.DB);
     if (gap && !testRecipients().includes(raw.match(/^To: (.+)/m)?.[1]?.trim() ?? "")) throw new Error(gapRefusal(gap));
+    // And a brand whose partner sales are not tracked writes to the test recipient only (catalog.ts).
+    const untracked = trackingHold(business);
+    if (untracked && !testRecipients().includes(raw.match(/^To: (.+)/m)?.[1]?.trim() ?? "")) throw new Error(untracked);
     const token = await this.token(SCOPE_COMPOSE);
     const bodyText = (await readableText(raw, { full: true })).text;
     // The one door (mail/ownerDoor.ts). Outreach is for outsiders; a copy addressed to HER (a test send) is

@@ -21,6 +21,8 @@ import { GAP_KEY, NO_MAILBOX, READ_BACK_KEY, replyGap } from "../../src/worker/b
 const TUESDAY_10AM = Date.UTC(2026, 9, 13, 15, 0, 0);
 const SINCE = "2026-12-08T00:00:00Z";
 const T2R = businessByKey("time2read")!;
+// The gap hold is proven on a brand whose partner sales are tracked, so no other hold is in the way.
+beforeEach(() => { T2R.tracksPartners = true; });
 
 /** What migration 0436 left behind, read before any test touches the table. */
 let migrated: string | null = null;

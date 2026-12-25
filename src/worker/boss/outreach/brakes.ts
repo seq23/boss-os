@@ -20,11 +20,13 @@ export const DAY_MS = 86_400_000;
 export function screenHold(
   map: { label: string; status: string } | null,
   st: { paused_at?: number | null; pause_reason?: string | null; scorecard_paused_at?: number | null; scorecard_pause_reason?: string | null },
+  tracking: string | null = null,
 ): { paused: boolean; pause_reason: string | null } {
   const why: string[] = [];
   if (map) why.push(`Held by the business map: ${map.label} is ${map.status}.`);
   if (st.paused_at) why.push(`Held by this sender's pause: ${st.pause_reason ?? "no reason recorded."}`);
   if (st.scorecard_paused_at) why.push(`Held by the Scorecard: ${st.scorecard_pause_reason ?? "paused with your approval."}`);
+  if (tracking) why.push(tracking);
   return { paused: why.length > 0, pause_reason: why.join(" ") || null };
 }
 

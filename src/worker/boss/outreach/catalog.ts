@@ -177,6 +177,16 @@ export interface Step {
 /** A sequence: the first email, one approved follow-up, and up to two more she approves first. */
 export type Steps = [Step, Step, ...Step[]];
 
+/**
+ * WHY AN AFFILIATE BRAND'S COLD EMAIL MAY NOT GO (25 Dec 2026). Its emails offer 30% of tracked sales,
+ * and without the tracking no sale through a partner's link is recorded or paid. Null = it may go.
+ */
+export function trackingHold(b: Pick<Business, "kind" | "brand" | "tracksPartners">): string | null {
+  return b.kind === "affiliate" && !b.tracksPartners
+    ? `Held: partner links for ${b.brand} are not tracked yet, so an email offering a share of sales cannot go.`
+    : null;
+}
+
 export interface Business {
   key: string;
   domain: string;
@@ -186,6 +196,11 @@ export interface Business {
   offerUrl: string;
   /** Where a partner's own link lands (`?ref=CODE`) when that is not `offerUrl`, which outreach also uses. */
   partnerUrl?: string;
+  /**
+   * An affiliate brand whose partner link is read AND recorded as a sale. Without it no link, code or
+   * share of sales is offered to anyone (`trackingHold`). Turned on only once the product reports sales.
+   */
+  tracksPartners?: boolean;
   /** One line, used on Monique's card. */
   offer: string;
   segments: Segment[];
@@ -886,6 +901,7 @@ export const BUSINESSES: Business[] = [
     kind: "affiliate",
     sender: "hello@weddingchecklistpdf.com",
     offerUrl: "https://weddingplannerfree.com/",
+    tracksPartners: true,
     offer: "Affiliate: 30% of each referred couple's first-year revenue on our website",
     segments: [{
       key: "wedding_planners",

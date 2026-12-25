@@ -73,6 +73,14 @@ stops them. Each renewal must carry its own `order_ref` too: one already held is
 not recorded. A Player Mode's partner link is `https://app.aplayermode.com/join?ref=CODE`; on 25 Dec
 2026 that page did not read the code and the app reported no sales. Nothing here checks that.
 
+**No tracked link, no promise** (25 Dec 2026). An affiliate brand carries `tracksPartners` in
+`outreach/catalog.ts` once a partner's link is read and recorded as a sale; only Wedding Checklist PDF
+(Dream Wedding) carries it. Without it a partner who says yes is still recorded, the drafted reply gives
+no link, code or share of sales and says the link will follow, and no first email or follow-up is sent
+(refused in the tick with a reason the screen shows, and at the one send door). Test sends to the test
+inbox still go. Nothing sends a recorded partner their link later. Pinned by
+`tests/boss/moniqueOutreach.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac

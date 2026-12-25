@@ -29,7 +29,7 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest, conflict, notFound, AppError } from "../lib/http";
 import { audit } from "../lib/audit";
 import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, testRecipients, businessByKey } from "../outreach/catalog";
+import { BUSINESSES, testRecipients, businessByKey, trackingHold } from "../outreach/catalog";
 import { BOUNCE_WINDOW_MS, chicagoParts, dailyCap, screenHold } from "../outreach/brakes";
 import { pausedBy } from "../../../shared/boss/businessMap.mjs";
 import { domainState, effectivePostalAddress, outreachStopText, processReplies, readSettings, routeReadyFor, runOutreachTick, sendTest } from "../outreach/engine";
@@ -79,7 +79,7 @@ outreach.get("/", async (c) => {
       postal_address_set: Boolean(st.postal_address) || Boolean(shared),
       postal_address_inherited: !st.postal_address && Boolean(shared),
       stop: st.stop_reason ? { text: outreachStopText(b, st.stop_reason), since: st.stop_at ?? null } : null,
-      ...screenHold(pausedBy("outreach", b.key), st),
+      ...screenHold(pausedBy("outreach", b.key), st, trackingHold(b)),
       // Which hold: "Lift the pause" lifts only paused_at; the Scorecard's hold is restarted from the Scorecard.
       paused_here: Boolean(st.paused_at), scorecard_hold: Boolean(st.scorecard_paused_at),
       daily_cap: dailyCap(st.ramp_started_at ?? null, now),
