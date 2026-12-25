@@ -100,7 +100,7 @@ describe("a page changed outside the search engine", () => {
   });
 
   it("is written down as her rule, with the numbers the code uses", () => {
-    const rules = readFileSync("docs/boss/FEATURE_RULES.md", "utf8").split("## Search watch: a site that loses its Google views")[1].split("\n## ")[0].replace(/\s+/g, " ");
+    const rules = (readFileSync("docs/boss/FEATURE_RULES.md", "utf8").split("## Search watch: a site that loses its Google views")[1] ?? "").split("\n## ")[0]!.replace(/\s+/g, " ");
     expect(rules).toContain("A page changed outside the search engine is judged by its own numbers");
     expect(EDITS).toMatchObject({ days: 14, minViews: 50, giveUp: 7, together: 3, busyDays: 4 });
     expect(rules).toContain("Under 50 on both sides is \"too few views to judge\"");
