@@ -30,6 +30,7 @@
  */
 
 import { gscToken, listSites, query } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const JSON_OUT = process.argv.includes("--json");
 const MIN_IMPRESSIONS = Number(process.env.GSC_MIN_IMPRESSIONS ?? 50);
@@ -145,6 +146,8 @@ async function main() {
   if (JSON_OUT) { console.log(JSON.stringify({ checked_at: new Date().toISOString(), report }, null, 2)); return; }
 
   console.log(`Property performance — ${thisWeek[0]} to ${thisWeek[1]} vs the week before\n`);
+  console.log(owedLines(sites.length, "property reads", "the service account has no Search Console property"));
+  console.log(`OUTPUT ${report.length} property reads\n`);
   for (const r of report) {
     const delta = r.clicks - r.clicks_prev;
     const arrow = delta > 0 ? "↑" : delta < 0 ? "↓" : "→";
