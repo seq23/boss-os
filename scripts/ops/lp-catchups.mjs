@@ -25,6 +25,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { bossApi } from "./lib/duty-kit.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { writeMorning } from "./lp-daily.mjs";
 import { newerSections } from "../../src/shared/boss/mail/morningSections.mjs";
 import { catchupNote, pickCatchups } from "../../src/shared/boss/lp/plan.mjs";
@@ -83,7 +85,12 @@ async function main() {
   const api = await bossApi();
   const lists = await api.get("/lp/exclusions");
   let picked = [];
+  // The work owed: null until the deals section was read, so an unread one is never "nothing owed".
+  let owed = null;
+  let why = "no contact on the deals section is due a catch-up";
   if (!lists.established) {
+    owed = 0;
+    why = "it is held until the LP exclusion list is set up, so nobody may be suggested";
     console.log(`held: ${lists.note}; nobody suggested today.`);
   } else {
     // Monique's deals section: the Mac file and/or Boss OS's copy (1 Nov 2026: this job may run on a
@@ -95,12 +102,15 @@ async function main() {
     const deals = newerSections(file ? { deals: file } : {}, kept ? { deals: kept } : {}).deals ?? null;
     const history = (await api.get("/lp/catchups/history")).rows ?? [];
     picked = pickCatchups(catchupCandidates(deals?.rows ?? []), history, lists);
+    owed = deals ? picked.length : null;
     // --dry (the first cloud run's proof, 1 Nov 2026): picks and says how many; records and writes nothing.
     if (DRY) { console.log(`LP-CATCHUPS-DRY: ${picked.length} would be suggested (deals section ${deals ? "read" : "absent"}); nothing recorded or written.`); return; }
     if (picked.length) await api.post("/lp/catchups/record", { rows: picked.map((p) => ({ person_key: p.email, reason_type: p.reason_type })) });
   }
   if (DRY) { console.log(`LP-CATCHUPS-DRY: held; nothing recorded or written.`); return; }
   const file = writeMorning("catchups", catchupsMorning(picked));
+  console.log(owedLines(owed, "catch-ups suggested", why));
+  console.log(outputLine(picked.length, "catch-ups suggested"));
   console.log(`LP-CATCHUPS-COMPLETE: ${picked.length} suggested; ${file}`);
 }
 

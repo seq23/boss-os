@@ -24,6 +24,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { readAllCalendars } from "./calendar-sync.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { sendAsEmployee, ownerTo } from "./notify.mjs";
 import { plainProblems, NOTHING_TO_DECIDE } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
@@ -463,6 +465,9 @@ export async function sendCatchUps(api, events, { now = Date.now(), dry = false,
   return { failed, built: out };
 }
 
+/** The preps this tick owed: unknown when any calendar failed to read, since a meeting there was never looked at. */
+export const prepsOwed = (count, calendarLog) => ((calendarLog ?? []).some((l) => l.includes("✗")) ? null : count);
+
 async function main() {
   const argv = process.argv;
   const DRY = argv.includes("--dry-run");
@@ -487,13 +492,13 @@ async function main() {
   const sentState = readJson(SENT, { keys: [] });
   const sent = new Set(DAY || PREVIEW || DRY || FORCE ? [] : sentState.keys);
   const pick = (personal) => dueMeetings(cal.events, { now, sent, day: DAY, herAddresses: herOwnAddresses(), personal }).filter((e) => !ONLY || String(e.title ?? "").toLowerCase().includes(ONLY.toLowerCase()));
-  if (pick(null).length === 0) { console.log(`meeting-prep: read ${cal.read} calendar(s), ${cal.events.length} event(s); no meeting due a prep now.`); return; }
+  if (pick(null).length === 0) { console.log(owedLines(prepsOwed(0, cal.log), "meeting preps", "no meeting is due a prep now")); console.log(outputLine(0, "meeting preps")); console.log(`meeting-prep: read ${cal.read} calendar(s), ${cal.events.length} event(s); no meeting due a prep now.`); return; }
 
   const api = await session();
   // What her "ignore" replies remembered as personal is never asked about again (owner, 1 Nov 2026).
   const personal = await api.get("/commands/meeting-prep/personal").catch((e) => { console.error(`meeting-prep: her personal events were not read (${e.message}); the title rules still apply`); return null; });
   const due = pick(personal);
-  if (due.length === 0) { console.log("meeting-prep: every meeting due is one she said is personal; nothing sent."); return; }
+  if (due.length === 0) { console.log(owedLines(prepsOwed(0, cal.log), "meeting preps", "every meeting due is one she marked personal")); console.log(outputLine(0, "meeting preps")); console.log("meeting-prep: every meeting due is one she said is personal; nothing sent."); return; }
   // From now on, every warm line she sends is on that person's record: her sent mail since the last
   // scan, once a day (warm-references.mjs; the backfill from 1 Sep is the first scan).
   const today = new Date(now).toISOString().slice(0, 10);
@@ -509,12 +514,15 @@ async function main() {
   }
   // A catch-up with Scooter needs no research and no question: it is her roundup (owner, 5 Nov 2026).
   const catchUps = due.filter((e) => isScooterCatchUp(e, herOwnAddresses()));
+  const owed = due.length;
+  let done = 0;
   if (catchUps.length) {
     const r = await sendCatchUps(api, catchUps, { now, dry: DRY, preview: PREVIEW, force: FORCE, sentState });
     if (r.failed) process.exitCode = 9;
+    done += catchUps.length - r.failed;
   }
   const rest = due.filter((e) => !isScooterCatchUp(e, herOwnAddresses()));
-  if (rest.length === 0) return;
+  if (rest.length === 0) { console.log(owedLines(prepsOwed(owed, cal.log), "meeting preps")); console.log(outputLine(done, "meeting preps")); return; }
   due.length = 0; due.push(...rest);
   const data = await readRecords(api);
   const cache = readJson(CACHE, {});
@@ -570,6 +578,7 @@ async function main() {
     const r = await filePrep(api, e, data, { context, purpose: PURPOSE, plan, tz }).catch((err) => ({ ok: false, error: String(err?.message ?? err) }));
     // Not filed: not marked, so the next run makes it again (and emails it if there is room).
     if (!r.ok) { failed += 1; console.error(`NAMED STOP [PREP_NOT_FILED] the prep for "${m.subject}" was made and could not be filed: ${r.error}`); continue; }
+    done++;
     filed.push({ title: e.title, scheduled_at: e.scheduled_at, url: r.url });
     sentState.keys = [...new Set([...sentState.keys, m.key])].slice(-2000);
     writeJson(SENT, sentState);
@@ -585,8 +594,11 @@ async function main() {
     sentState.keys = [...new Set([...sentState.keys, m.key])].slice(-2000);
     sentState.days = { [prepDay]: (sentState.days?.[prepDay] ?? 0) + 1 }; // today's count only; older days are dropped
     writeJson(SENT, sentState); // after each send, so a failure later never re-sends this one
+    done++;
     console.log(`meeting-prep: sent "${m.laid.subject}" from ${r.from}${m.needsPurpose ? " (asks what it is for)" : ""}`);
   }
+  console.log(owedLines(prepsOwed(owed, cal.log), "meeting preps"));
+  console.log(outputLine(done, "meeting preps"));
   if (failed) process.exit(9);
 }
 

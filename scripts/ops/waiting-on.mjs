@@ -26,19 +26,26 @@ async function main() {
   const api = await bossApi();
   const { items } = await api.get("/waiting-on");
   const { act, repair } = zoraPass(items ?? []);
+  // Unknown when the register did not come back as a list: that is not an empty register.
+  console.log(owedLines(Array.isArray(items) ? act.length + repair.length : null, "register items acted on", "no register item is due today"));
+  let done = 0;
   const lines = [];
   for (const i of act) {
     const t = await api.post("/tasks", actionTask(i));
     await api.post(`/waiting-on/${i.id}`, { state: "actioned", task_id: t?.id ?? t?.task_id ?? null });
+    done++;
+    console.log(outputLine(done, "register items acted on"));
     if (i.kind === "measurement") lines.push(measuringLine(i));
     console.log(`waiting-on: opened "${i.what.slice(0, 60)}" for ${i.owner}`);
   }
   for (const { item, why } of repair) {
     const t = await api.post("/tasks", { title: `Zora's register: "${item.what.slice(0, 60)}" ${why}`, lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: "self_repair", prompt: `seq23/boss-os — Zora's waiting-on register item ${item.id} ("${item.what}") ${why}. Give it an owner and an action on its date (the waiting_on row), or close it with the reason.` } });
     await api.post(`/waiting-on/${item.id}`, { state: "repair", task_id: t?.id ?? t?.task_id ?? null });
+    done++;
     console.log(`waiting-on: repair opened — ${item.what.slice(0, 60)} (${why})`);
   }
   if (lines.length) addMorningLines("notices", { lines });
+  console.log(outputLine(done, "register items acted on"));
   console.log(`WAITING-ON: ${(items ?? []).length} on the register; ${act.length} acted on today; ${repair.length} repair(s) opened.`);
 }
 

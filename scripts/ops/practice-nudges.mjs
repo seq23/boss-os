@@ -25,9 +25,11 @@ export function practiceLayout(notice) {
   return { to: OWNER_TO, subject: notice.subject, layout: { happened: notice.happened, details: notice.details ?? [], decide }, owner: { layout: "note", why: notice.happened, act: decide.length ? "One small thing to do, below." : null } };
 }
 
-export async function practiceNudges(api, deliver = (imani, notice) => postEmployeeMail(imani, employeeMail(imani, practiceLayout(notice))), senders = sendersFor) {
+export async function practiceNudges(api, deliver = (imani, notice) => postEmployeeMail(imani, employeeMail(imani, practiceLayout(notice))), senders = sendersFor, tally = { owed: 0, sent: 0, unread: false }) {
   const r = await api.post("/practice/nudges/due");
   const due = r?.due ?? [];
+  if (!Array.isArray(r?.due)) tally.unread = true;
+  tally.owed += due.length;
   if (!due.length) return { line: `Practice: nothing due (${(r?.lines ?? []).join("; ") || "no answer"}).`, failed: [] };
   const [found] = senders("Imani");
   const imani = { ...found, name: "Imani, Director of Practice" };
@@ -36,6 +38,7 @@ export async function practiceNudges(api, deliver = (imani, notice) => postEmplo
   for (const n of due) {
     const res = await deliver(imani, n.notice);
     if (!res.ok) { failed.push(`practice ${n.kind} ${n.day} (${res.status ?? res.error ?? "refused"})`); continue; }
+    tally.sent++;
     await api.post(`/practice/nudges/${n.day}/${n.kind}/sent`);
     sent.push(n.kind === "lapse" ? `lapse day ${n.streak_days} (${n.tier})` : n.kind);
   }

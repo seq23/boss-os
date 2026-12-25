@@ -48,6 +48,7 @@ export { BRIEFING_CAP } from "../../src/shared/boss/briefing/morning.mjs";
 
 import { startedBySystem } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { doneForYou, failedDoneLine, jobFamily, jobName, splitRepeats, fixJobsToOpen, answeredUnderneath, withinShowings } from "../../src/shared/boss/mail/morningMemory.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -1949,7 +1950,7 @@ async function main() {
     if (brief.stop) { console.error(brief.stop); process.exitCode = 1; }
   }
   // The count is the day's morning email: a later tick that finds it sent says 1, the floor's "it went".
-  if (!DRY && !PREVIEW && !FORCE && fs.existsSync(marker)) { console.log(`your-day: already sent for ${day}`); console.log(outputLine(1, "emails sent")); return; }
+  if (!DRY && !PREVIEW && !FORCE && fs.existsSync(marker)) { console.log(`your-day: already sent for ${day}`); console.log(owedLines(1, "emails sent")); console.log(outputLine(1, "emails sent")); return; }
 
   const api = await session();
   // Wait for Camille's briefing (lands about 07:10), sending the moment it does; 07:45 at the latest.
@@ -2016,8 +2017,9 @@ async function main() {
   const kept = await postDigest(api, email.digest);
   if (!kept) await fixJob(api, "The morning email's screens were not saved", `Simone's morning email (scripts/ops/your-day.mjs) could not post its items to Boss OS (POST /morning), so its "See everything" links and Today's contract are empty for ${email.digest.day}. Find why and fix it at source (src/worker/boss/routes/morning.ts).`);
   const r = await sendAsEmployee("Simone", { to: ownerTo(), subject: email.subject, text: email.text, prelaid: email, context: replyContext(email.text) });
-  if (!r.ok) { console.error(`NAMED STOP [SEND_REFUSED] "${email.subject}" was not sent: ${r.error}`); process.exit(9); }
+  if (!r.ok) { console.log(owedLines(1, "emails sent")); console.log(outputLine(0, "emails sent")); console.error(`NAMED STOP [SEND_REFUSED] "${email.subject}" was not sent: ${r.error}`); process.exit(9); }
   console.log(`your-day: sent "${email.subject}" from ${r.from}`);
+  console.log(owedLines(1, "emails sent"));
   console.log(outputLine(1, "emails sent"));
   if (kept) await api.post(`/morning/${email.digest.day}/sent`, {}).catch((e) => console.error(`your-day: the morning was not marked sent (${e.message})`));
   clearToldSections(TOLD_ONCE);
