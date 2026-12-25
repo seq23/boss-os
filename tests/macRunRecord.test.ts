@@ -85,7 +85,7 @@ describe("a record that was not sent says so and never passes", () => {
     expect(status).toBe(0);
     expect(out).toContain("RUN_RECORD_KEPT com.seq.tz-watch");
     expect(got.map((g) => g.url)).toEqual(["/api/boss/auth/unlock", "/api/boss/duties/mac-run"]);
-    expect(JSON.parse(got[1].body)).toMatchObject({ label: "com.seq.tz-watch", owed_count: 2, output_count: 2 });
+    expect(JSON.parse(got[1]!.body)).toMatchObject({ label: "com.seq.tz-watch", owed_count: 2, output_count: 2 });
   });
 
   it("offline: named stop, non-zero", () => {
