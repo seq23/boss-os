@@ -1,11 +1,12 @@
 /**
  * The billing check classifies candidates from sender, subject, date and Gmail's short preview.
- * The direct Gmail scans can include LP and brokerage mail, so both model reads stay private
- * unless the mailbox is her personal Gmail, which she allowed on free lanes (18 Dec 2026).
+ * The direct Gmail scans can include LP and brokerage mail, so both model reads ask for the name mask (paid lanes first)
+ * unless the mailbox is her personal Gmail, which she allowed on free lanes as it is (18 Dec 2026).
  */
 import { describe, expect, it, vi } from "vitest";
 import { classifyToniPreviews, PREVIEW_CHARS, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
 import { BILLING_MAIL } from "../scripts/ops/risk-watch.mjs";
+import { MASKED } from "../src/shared/boss/mail/maskNames.mjs";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 const rowsOf = [
@@ -28,7 +29,7 @@ const scan = (read: unknown, previous = {}) => scanToniMailbox({ token: async ()
 describe("the billing rule is a preview rule", () => {
   it("is switched on in the risk watch's rule", () => { expect(BILLING_MAIL.preview).toBe(true); });
 
-  it("keeps both billing triage and previews off free lanes when a candidate could be brokerage mail", async () => {
+  it("asks for the name mask on both billing triage and previews when a candidate could be brokerage mail", async () => {
     const read = reader((ids) => ok(ids.map((id) => ({ id, kind: "other", vendor: "", detail: "" }))));
     const session = await scanToniMailbox({
       token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: noThread, read,
@@ -38,8 +39,8 @@ describe("the billing rule is a preview rule", () => {
     });
     expect(session.why).toBeNull();
     expect(read.mock.calls.map(([input]) => input)).toEqual([
-      expect.objectContaining({ private: true, json: expect.objectContaining({ name: "toni_triage" }) }),
-      expect.objectContaining({ private: true, json: expect.objectContaining({ name: "toni_preview_notices" }) }),
+      expect.objectContaining({ private: MASKED, json: expect.objectContaining({ name: "toni_triage" }) }),
+      expect.objectContaining({ private: MASKED, json: expect.objectContaining({ name: "toni_preview_notices" }) }),
     ]);
   });
 
@@ -49,13 +50,13 @@ describe("the billing rule is a preview rule", () => {
     expect(read.mock.calls.map(([input]) => (input as { private?: boolean }).private)).toEqual([false, false]);
   });
 
-  it("the private lane gets sender, subject, date and a short preview only, without opening a thread", async () => {
+  it("the masked read gets sender, subject, date and a short preview only, without opening a thread", async () => {
     rowsOf[0]!.snippet = "S".repeat(900); // a long snippet is cut to the preview cap
     const read = reader((ids) => ok(ids.map((id) => ({ id, kind: id === "m1" ? "payment_failed" : "personal", vendor: id === "m1" ? "Stripe" : "", detail: id === "m1" ? "card declined" : "" }))));
     const out = await scan(read);
     rowsOf[0]!.snippet = "We could not charge your card ending 4242. We will retry on Dec 20.";
     const previewCall = read.mock.calls.map((c) => c[0] as { private?: boolean; source: string; json?: { name: string } }).find((i) => i.json?.name === "toni_preview_notices")!;
-    expect(previewCall.private).toBe(true);
+    expect(previewCall.private).toBe(MASKED);
     const sent = JSON.parse(previewCall.source).messages;
     expect(Object.keys(sent[0]).sort()).toEqual(["date", "from", "id", "preview", "subject"]);
     expect(sent[0].preview.length).toBe(PREVIEW_CHARS);

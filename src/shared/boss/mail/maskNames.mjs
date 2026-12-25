@@ -11,6 +11,8 @@ export const MASKED = "mask-names";
 
 const STAND_IN_NOTE = "Stand-ins like [Name 1] or [Email 1] replace real names and addresses. Where your answer uses one, copy it exactly.";
 const PERSON = ["Person", "FirstName", "MaleName", "FemaleName", "LastName"];
+/** A mail's own header words: the dictionary does not hold them, and they are nobody's name. */
+const HEADER_WORDS = new Set(["email", "re", "fwd", "cc", "bcc", "attachment"]);
 /** Keys whose values are machine ids an answer is checked against. */
 const ID_KEYS = new Set(["id", "targets", "threadId", "targetMessageId", "messageId", "internalDate"]);
 const EMAIL = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
@@ -86,7 +88,7 @@ export function maskNames({ instruction = "", source = "", names = [] }) {
 
   // Longest first, so "Ann-Marie" is replaced before "Ann". A name that is also a dictionary word is matched only
   // with its capital ("Will", never "will").
-  const patterns = [...words].sort((a, b) => b.length - a.length).map((word) => {
+  const patterns = [...words].filter((word) => !HEADER_WORDS.has(word.toLowerCase())).sort((a, b) => b.length - a.length).map((word) => {
     const loose = !ordinary(word);
     const body = loose ? escape(word) : `(?:${escape(word)}|${escape(word.toUpperCase())})`;
     return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, loose ? "giu" : "gu");

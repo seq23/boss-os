@@ -212,24 +212,29 @@ function freeInput(input) {
   return rest;
 }
 
-/** A free lane's result, in this file's lane shape. A masked read hands the lane stand-ins and gets the names back. */
-async function freeLane(step, input, ctx) {
-  let handed = freeInput(input);
-  let restore = (text) => text;
-  if (input.private === MASKED) {
-    let masked;
-    try {
-      masked = maskNames({ instruction: input.instruction, source: input.source, names: input.names });
-    } catch {
-      return { why: "names could not be masked", skipped: true };
-    }
-    restore = masked.restore;
-    handed = { ...handed, instruction: masked.instruction, source: masked.source };
-    if (input.accept) handed.accept = (text) => input.accept(restore(text));
+/**
+ * A masked read on a free lane. The WALK does this, not the lane runner, so whatever runs a free lane is handed
+ * stand-ins only: the lane gets the masked text, and its answer (and recorded read) comes back with the names in.
+ * A masker that fails sends nothing.
+ */
+async function runMasked(run, step, input, ctx) {
+  let masked;
+  try {
+    masked = maskNames({ instruction: input.instruction, source: input.source, names: input.names });
+  } catch {
+    return { why: "names could not be masked", skipped: true };
   }
+  const { restore } = masked;
   const named = (read) => (typeof read?.text === "string" ? { ...read, text: restore(read.text) } : read);
-  const record = ctx.recordRead && ((read) => ctx.recordRead(named(read)));
-  const r = named(await readFreeLane(step.lane, handed, ctx.env, record));
+  const handed = { ...input, instruction: masked.instruction, source: masked.source, names: undefined };
+  if (input.accept) handed.accept = (text) => input.accept(restore(text));
+  const r = await run(step, handed, { ...ctx, recordRead: ctx.recordRead && ((read) => ctx.recordRead(named(read))) });
+  return r && { ...named(r), ...(r.result ? { result: named(r.result) } : {}) };
+}
+
+/** A free lane's result, in this file's lane shape. */
+async function freeLane(step, input, ctx) {
+  const r = await readFreeLane(step.lane, freeInput(input), ctx.env, ctx.recordRead);
   if (r.status === "ok") return { text: r.text, result: r };
   if (r.status === "uncertain") return { unsure: true };
   if (r.status === "allowance-exhausted") return { why: "allowance exhausted", exhausted: r.provider };
@@ -304,7 +309,7 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     // PRIVATE TEXT NEVER REACHES A FREE LANE (rule private-data-routes). Her calendar's event details and her chat
     // text (her ruling 16 Dec 2026: "No, keep them off"), children's text and WKYS customer text: a free lane may train
     // on what it reads. Her mail is the one exception (25 Dec 2026), and only with names masked (`private: MASKED`,
-    // freeLane above). The caller sets the flag; anything else truthy is refused here.
+    // runMasked above). The caller sets the flag; anything else truthy is refused here.
     if (inp.private && FREE_LANES.includes(step.lane) && inp.private !== MASKED) return skip("private text never goes to a free lane");
     // Her mail goes to a free lane only after the plan lanes: off the Mac they were never tried, so the read waits.
     if (inp.private === MASKED && FREE_LANES.includes(step.lane) && unreached) { apiHeld = true; return skip(MAC_LANES_FIRST_WHY); }
@@ -315,7 +320,8 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     if (step.lane.startsWith("agy_")) { const no = agyRoom(step.lane, ctx); if (no) return skip(no); }
     const run = lanes[step.lane];
     if (!run) return skip("no lane runner");
-    const r = await run(step, inp, ctx);
+    const masked = inp.private === MASKED && FREE_LANES.includes(step.lane);
+    const r = masked ? await runMasked(run, step, inp, ctx) : await run(step, inp, ctx);
     if (r?.text != null && usableAnswer(r.text, inp)) return { text: r.text, provider: r.result?.provider ?? PROVIDER[step.lane] ?? step.lane, result: r.result, usage: r };
     if (r?.refused) refused = true;
     if (r?.exhausted) exhausted ??= r.exhausted;
