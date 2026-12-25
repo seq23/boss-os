@@ -54,7 +54,13 @@ export function workLines(log) {
     ...(owed?.count === 0 && why && { owed_why: why }) };
 }
 
-const DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** A clock job's run: what it owed, waited for and did (its last OUTPUT line). No line is unknown, never 0. */
+export function slotWork(log) {
+  const said = [...String(log ?? "").matchAll(/^OUTPUT (\d{1,9}) \S/gm)].pop();
+  return { ...workLines(log), output_count: said ? Number(said[1]) : null };
+}
+
+const DOW = ["sun","mon", "tue", "wed", "thu", "fri", "sat"];
 const HOUR = 3_600_000;
 
 /** The longest a job with these slots may go without a run before it is stopped. */

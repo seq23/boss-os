@@ -27,6 +27,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 export const TRIAL_ZONE = "weddingseatingchartmaker.com"; // the one zone (least traffic of the grid sites with real pages, 27 Nov 2026)
 export const QUERY_LIMIT = 800;   // 80% of the 1,000 free monthly queries (semantic and full-text each)
@@ -209,6 +210,7 @@ export async function runGuard({
   if (u) {
     fs.rmSync(failsFile, { force: true });
     // The census line stays short: container-job.sh reads `OUTPUT <n> <up to 80 characters>`; the numbers go on the next line.
+    say(owedLines(1, "usage read"));
     say(`OUTPUT 1 usage read (trailing 31 days to ${today})`);
     say(`usage: ${u.sem} semantic, ${u.ft} full-text queries, ${u.tok} ingestion tokens`);
     if (u.sem >= QUERY_LIMIT || u.ft >= QUERY_LIMIT || u.tok >= TOKEN_LIMIT) {
@@ -221,6 +223,7 @@ export async function runGuard({
   days.add(today);
   fs.writeFileSync(failsFile, [...days].join("\n") + "\n");
   const why = !token ? "vault CLOUDFLARE_AI_SEARCH_TOKEN is missing (NAMED STOP [ACCOUNT])" : !account ? "CLOUDFLARE_ACCOUNT_ID is missing (NAMED STOP [ACCOUNT])" : "the AI Search usage could not be read";
+  say(owedLines(1, "usage read"));
   say(`OUTPUT 0 usage read: COULDNT-CHECK (day ${days.size} running)`);
   say(`why: ${why}`);
   if (days.size >= 2) await switchOff(`${why} on ${days.size} days running`, false);

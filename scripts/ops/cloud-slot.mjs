@@ -21,7 +21,8 @@ const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const BUDGET_MS = 5_000;
 const OUTCOMES = { success: "ok", failure: "failed", cancelled: "cancelled" };
 
-export function slotReport(env) {
+/** `work` is what the run owed and did, read from its log (slotWork); only an end carries it. */
+export function slotReport(env, work) {
   const key = (env.SLOT_KEY ?? "").trim();
   if (!key) return { skip: "no slot key (started by hand, not by the clock)" };
   const phase = env.PHASE;
@@ -29,11 +30,21 @@ export function slotReport(env) {
   if (phase === "start") return { body: { key, phase } };
   const outcome = OUTCOMES[env.OUTCOME] ?? "failed";
   const why = outcome === "ok" ? "" : scrub(env.WHY ?? "").trim().slice(0, 300);
-  return { body: { key, phase, outcome, ...(why ? { why } : {}) } };
+  return { body: { key, phase, outcome, ...(why ? { why } : {}), ...(work ? { work } : {}) } };
+}
+
+/** The run's log as work counts. No log, or one that cannot be read, is no work record: unknown, never 0. */
+export async function runWork(path) {
+  if (!path) return undefined;
+  try {
+    const { readFileSync } = await import("node:fs");
+    const { slotWork } = await import("../../src/shared/boss/supervision/owed.mjs");
+    return slotWork(readFileSync(path, "utf8"));
+  } catch { return undefined; }
 }
 
 async function main() {
-  const r = slotReport(process.env);
+  const r = slotReport(process.env, await runWork(process.env.RUN_LOG));
   if (r.skip) { console.log(`cloud-slot: not reported, ${r.skip}`); return; }
   if (!process.env.BOSS_PASSCODE) { console.log("cloud-slot: not reported [NO_PASSCODE]"); return; }
   const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {

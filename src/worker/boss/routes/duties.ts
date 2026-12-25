@@ -127,7 +127,7 @@ export function creditFrom(nextDueAt: number | null, now: number): number {
 /** The cloud runner's report on one clock slot: its first step ("start") and its last ("end"). */
 duties.post("/slot", async (c) => {
   const b = await c.req.json<any>().catch(() => null);
-  const marked = await recordSlot(c.env, { key: b?.key, phase: b?.phase, outcome: b?.outcome, why: b?.why });
+  const marked = await recordSlot(c.env, { key: b?.key, phase: b?.phase, outcome: b?.outcome, why: b?.why, work: b?.work });
   if (typeof marked === "string") throw badRequest(`Slot report refused: ${marked}`, "A slot report names a slot the clock dispatched, a phase and, at the end, the job's outcome.");
   if (!marked) throw notFound("No accepted clock slot has that key");
   return ok(c, { marked: true });

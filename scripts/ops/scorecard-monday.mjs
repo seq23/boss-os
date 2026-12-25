@@ -48,6 +48,7 @@ import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
 import { REVIEW_SCHEMA, checkReview, reviewFacts, reviewInstruction } from "../../src/shared/boss/scorecard/review.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const readJson = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
@@ -297,6 +298,7 @@ export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMet
   }
   const readCount = rows.filter((r) => r.state === "ok").length;
   const unread = rows.filter((r) => r.state === "unread");
+  console.log(owedLines(sc.rows.length, "scorecard rows read"));
   console.log(`OUTPUT ${readCount} scorecard rows read by the outcome alarms (of ${sc.rows.length}; ${targets.size} on track; ${unread.length} not read)`);
   for (const r of floors) console.log(`  [${r.state}] ${r.line}`);
   for (const r of unread) console.log(`  [not read] ${r.line}`);
@@ -361,9 +363,11 @@ export async function main(argv = process.argv.slice(2)) {
 
   const ctx = macContext({ now, sites });
   const results = [];
+  let unread = 0; // rows with a number that could not be read; "nothing to measure yet" is a verdict, not unread
   for (const row of sc.rows) {
     const record = state?.rows?.[row.id]?.record ?? null;
     const reading = await readRow(row, record, ctx);
+    if (Object.values(reading).some((r) => r?.error)) unread += 1;
     results.push(judge({ row, record, reading, today, defaults: sc.defaults, channels }));
   }
   const stop = runStop(results);
@@ -402,6 +406,9 @@ export async function main(argv = process.argv.slice(2)) {
 
   const n = (s) => results.filter((r) => r.state === s).length;
   console.log(`scorecard ${today}: ${results.length} rows — ${n("On track")} on track, ${n("Too early")} too early, ${n("Making version B")} making B, ${n("Trying version B")} trying B, ${n("Pause proposed")} waiting on her pause decision, ${n("Paused")} paused, ${n("No number")} no number; ${proposed.length ? `pause proposed today for ${proposed.join(", ")}` : "no new pause proposals"}${restarts.length ? `; ${restarts.join("; ")}` : ""}. Next check ${addDays(mondayOnOrBefore(today), 7)}.`);
+  // The judging run's census line: without it container-job.sh stops the slot NO_OUTPUT_LINE.
+  console.log(owedLines(results.length, "scorecard rows read"));
+  console.log(`OUTPUT ${results.length - unread} scorecard rows read`);
   if (stop) { console.error(stop); return 2; }
   return 0;
 }

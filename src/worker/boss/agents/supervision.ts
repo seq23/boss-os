@@ -27,6 +27,12 @@ interface DutyRow {
   output_floor?: number | null; output_metric?: string | null; output_since?: number | null;
 }
 
+/** A clock job's latest finished slot (migration 0440): the record of work for a job with no duty row. */
+export interface SlotRun {
+  job: string; finished_at: number; outcome: string | null; detail: string | null; output_count: number | null;
+  owed_count: number | null; owed_why: string | null; wait_until: number | null; wait_for: string | null; down_since: number | null;
+}
+
 export const OWED_PREFIX = "output:owed:";
 export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 
@@ -40,6 +46,14 @@ const DUTIES = `SELECT d.id, d.name, d.suspended, d.suspended_reason, d.removed_
       COALESCE((SELECT MAX(z.finished_at) FROM duty_runs z WHERE z.duty_id = d.id AND z.source IS NOT 'manual' AND z.outcome = 'ok'), 0)) AS down_since
   FROM standing_duties d LEFT JOIN duty_runs r ON r.id =
     (SELECT id FROM duty_runs WHERE duty_id = d.id AND source IS NOT 'manual' ORDER BY finished_at DESC, id DESC LIMIT 1)`;
+
+// Only jobs that have ever printed what they owed. A hand start proves nothing about the schedule, as above.
+// SQLite takes the bare columns from the row holding MAX(finished_at).
+const CLOCK = (t: string) => `${t}.finished_at IS NOT NULL AND COALESCE(${t}.detail, '') NOT LIKE 'by hand:%'`;
+const SLOTS = `SELECT s.job, MAX(s.finished_at) AS finished_at, s.outcome, s.detail, s.output_count, s.owed_count, s.owed_why, s.wait_until, s.wait_for,
+    (SELECT MIN(y.finished_at) FROM cloud_job_dispatches y WHERE y.job = s.job AND ${CLOCK("y")} AND y.finished_at >
+      COALESCE((SELECT MAX(z.finished_at) FROM cloud_job_dispatches z WHERE z.job = s.job AND ${CLOCK("z")} AND z.outcome = 'ok'), 0)) AS down_since
+  FROM cloud_job_dispatches s WHERE ${CLOCK("s")} GROUP BY s.job HAVING COUNT(s.owed_count) > 0`;
 
 /** West Peek OS rows are West Peek's to supervise (Wren), not Simone's. */
 export const supervisedRows = () => (schedule.rows as unknown as Row[]).filter((row) => row.system !== "west-peek-os");
@@ -85,8 +99,9 @@ function offOutcome(row: Row, duty: DutyRow | undefined, rested: boolean): Outco
   return { state: "stopped", code: "PAUSED_UNCHOSEN", proof: `${reason || "Paused with no reason recorded"}${since}; nobody chose this pause.` };
 }
 
-export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): Item[] {
+export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number, slots: SlotRun[] = []): Item[] {
   const byDuty = new Map(duties.map((d) => [d.id, d]));
+  const bySlot = new Map(slots.map((s) => [s.job, s]));
   type WorkerJob = { schedule?: string; kind?: string; source?: { count?: string }; handled?: { count?: string } };
   const jobs = (schedule as unknown as { workerJobs?: Record<string, WorkerJob> }).workerJobs ?? {};
   // Worker jobs whose items are counted each day: they report their work even on a day with nothing to read.
@@ -103,16 +118,24 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): I
     .map((d) => ({ id: d.id, name: d.name, trigger: { duty: d.id } }));
   return [...supervisedRows(), ...unlisted].map((row) => {
     const duty = row.trigger?.duty ? byDuty.get(row.trigger.duty) : undefined;
+    // One record per run: a job with a duty is read from the duty's runs, never from its slot.
+    const slot = row.trigger?.duty ? undefined : bySlot.get(row.id);
+    const reports = Boolean(duty?.reports || slot);
     const run: WorkRun | null = duty?.finished_at ? {
       at: duty.finished_at, outcome: duty.outcome ?? "failed", reason: duty.reason, done: duty.output_count,
       owed: duty.owed_count, waitUntil: duty.wait_until, waitFor: duty.wait_for, downSince: duty.down_since,
+    } : slot ? {
+      at: slot.finished_at, outcome: slot.outcome ?? "failed", done: slot.output_count,
+      // A good slot's detail is GitHub's answer to the start, not the job's words.
+      reason: slot.outcome !== "ok" ? slot.detail : slot.owed_why ? `NOTHING OWED because ${slot.owed_why}` : null,
+      owed: slot.owed_count, waitUntil: slot.wait_until, waitFor: slot.wait_for, downSince: slot.down_since,
     } : null;
     const rested = isPausedRow(row);
     const off = rested || Boolean(duty && (duty.suspended || duty.removed_at));
     const created = duty?.created_at;
     const since = typeof created === "number" ? created : created ? Date.parse(created) || null : null;
     let outcome = off ? offOutcome(row, duty, rested)
-      : outcomeOf({ off, run, reports: Boolean(duty?.reports), quiet: maxQuietMs(row.slots), since, now,
+      : outcomeOf({ off, run, reports, quiet: maxQuietMs(row.slots), since, now,
         // Only runs after output_since could print the count (migration 0350), as Kendra judges them.
         floor: run && run.at >= Number(duty?.output_since ?? 0) ? Number(duty?.output_floor ?? 0) : 0, metric: duty?.output_metric });
     const check = byRow.get(row.id);
@@ -121,7 +144,7 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): I
     const other = row.trigger?.repo && row.trigger.repo !== "boss-os";
     const okAt = check?.state === "verified" || check?.ran ? now : run?.outcome === "ok" ? run.at : null;
     return { id: row.id, name: row.name, duty: row.trigger?.duty, group: other ? "repos" as const : "jobs" as const,
-      reports: Boolean(duty?.reports) || counted_.has(row.id), okAt, ...outcome };
+      reports: reports || counted_.has(row.id), okAt, ...outcome };
   });
 }
 
@@ -197,7 +220,8 @@ async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number):
 /** Work the list: open or keep one alarm per cause, escalate after a working day, close only what may leave. */
 export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now()): Promise<Supervision> {
   const { results: duties } = await env.DB.prepare(DUTIES).all<DutyRow>();
-  const items = judgeJobs(duties, checks, now);
+  const { results: slots } = await env.DB.prepare(SLOTS).all<SlotRun>();
+  const items = judgeJobs(duties, checks, now, slots);
   const byId = new Map(items.map((i) => [i.id, i]));
   const { results: open } = await env.DB.prepare(
     `SELECT alarm_key, subject_id, first_at, text, hers FROM system_alarms WHERE status = 'open' AND alarm_key LIKE ?`,
