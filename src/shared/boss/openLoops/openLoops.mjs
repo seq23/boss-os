@@ -215,13 +215,13 @@ export function checkResult(l) {
 }
 
 /**
- * What an edit stores in `check_result`: nothing once the row waits on proof again; else what the writer sent,
- * the stamp on a new next step, or what the row already said (so rewording an older failed row never loses the
- * failure). Pure.
+ * What an edit stores in `check_result`: what the writer sent; else nothing when the edit MOVES the row into
+ * `proving` (it waits on proof again); else the stamp on a new next step (not for a row already in `proving`), or
+ * what the row already said, so an edit never loses a failure. Pure.
  */
 export function nextCheckResult(row, patch, section) {
-  if (section === "proving") return null;
   if (patch && "check_result" in patch) return patch.check_result || null;
+  if (section === "proving") return row?.section === "proving" ? checkResult(row) : null;
   return (patch && "next_step" in patch ? stampOf(patch.next_step) : null) ?? checkResult(row);
 }
 

@@ -971,7 +971,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    be proven: `proving`, a row with a `proof_pr` that has not failed, or a row marked `is_check`; sub-headed Late,
    Today, Tomorrow, This week, Later by the Central day; counted apart, never as unfinished work), then Parked and
    Closed. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are stored in
-   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`, only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its next step only. A
+   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`, only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result` itself, so an edit to a row already in `proving` keeps it. A
    check's finish line, which may be a command, folds under "How it is checked". "Agent work" covers Working on and
    parked rows, never Not working or Checks. Pinned by `tests/boss/openLoopsGroups.test.ts`.
 

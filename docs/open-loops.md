@@ -27,8 +27,10 @@ re-derives them.
 A writer says a row only waits to be checked with `is_check: true`, or gives it a `proof_pr`. A writer that ran the
 check sends `check_result: "failed"` or `"unknown"` (could not check: the row stays under Checks). Rows stored before
 that field are read from the dated stamp at the start of `next_step` (`NOT WORKING (2026-12-20)`,
-`COULDN'T CHECK (2026-12-20)`); the same words mid-sentence are not a result. Writers that send neither field keep
-working.
+`COULDN'T CHECK (2026-12-20)`); the same words mid-sentence are not a result. A stored result
+is cleared when the row moves into `proving`, or when a writer sends `check_result` itself (`null` clears it); an edit
+to a row already in `proving` keeps it, and a passing live verdict closes the row. Writers that send neither field
+keep working.
 
 ## What earns a row (her ask 11 Dec 2026)
 

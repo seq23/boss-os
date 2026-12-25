@@ -147,14 +147,12 @@ describe("Open Loops groups: the route stores and sends them", () => {
 
   it("Today counts no check as unfinished work, whether it is proving, names a PR or is marked a check", async () => {
     await create({ title: "one only the owner can do", owner: "sequoia" });
-    await create({ title: "agent work" });
+    await create({ title: "agent work", next_date: day(3) });
     await create({ title: "waiting on a PR", proof_pr: PR });
-    await create({ title: "waiting on a first run", section: "proving" });
+    await create({ title: "waiting on a first run", section: "proving", proof_pr: "seq23/boss-os#600" });
     await create({ title: "marked a check", is_check: true });
-    const found: any[] = [];
-    const walk = (v: any) => { if (v && typeof v === "object") { if (v.page && "yours" in v.page) found.push(v.page); Object.values(v).forEach(walk); } };
-    walk((await apiJson("/api/boss/today")).body);
-    expect(found[0]).toMatchObject({ open: 2, yours: 1 });
+    const blocks = (await apiJson("/api/today?blocks=open_loops")).body.data.blocks as any[];
+    expect(blocks.find((x) => x.key === "open_loops").content.page).toMatchObject({ open: 2, yours: 1 });
   });
 
   it("is_check is stored on create and edit, sent with group and bucket, and refused when not a flag", async () => {
@@ -201,6 +199,17 @@ describe("Open Loops groups: the route stores and sends them", () => {
     await put(a.id, { section: "not_finished", next_step: "NOT WORKING (2026-12-20) — 500" });
     await put(a.id, { next_step: "Fix the page" });
     expect(await one(a.id)).toMatchObject({ check_result: "failed", group: "broken" });
+  });
+
+  it("a failed row already in proving stays Not working through an edit, and only an explicit clear frees it", async () => {
+    const a = await create({ title: "waiting thing", section: "proving", next_date: day(1), proof_pr: PR });
+    await put(a.id, { check_result: "failed" });
+    for (const edit of [{ title: "waiting thing, reworded" }, { next_date: day(3) }, { next_step: "Fix landed" }, { section: "proving" }, { state: "unproven" }]) {
+      expect((await put(a.id, edit)).status).toBe(200);
+      expect(await one(a.id)).toMatchObject({ section: "proving", check_result: "failed", group: "broken" });
+    }
+    await put(a.id, { check_result: null });
+    expect(await one(a.id)).toMatchObject({ check_result: null, group: "checks" });
   });
 
   it("a repo's stop posted again starts over: no old failure on it", async () => {
