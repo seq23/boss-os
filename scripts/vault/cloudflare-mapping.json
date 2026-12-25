@@ -2,6 +2,7 @@
   "_note": "worker_name is a DECLARATION, checked against wrangler.toml [env.production] name. If the two disagree the sync aborts. Every key the vault holds must appear in secret_names or in not_synced with a written reason; one in neither aborts the sync by name.",
   "worker_name": "boss-os",
   "secret_names": [
+    "DW_REFERRAL_TOKEN",
     "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
     "GEMINI_API_KEY",
@@ -44,6 +45,7 @@
     "BUFFER_API_KEY_NIA_BROOKS"
   ],
   "optional_secret_names": [
+    "DW_REFERRAL_TOKEN",
     "BUFFER_ACCESS_TOKEN",
     "BUFFER_APPROVALPREP_ACCESS_TOKEN",
     "BUFFER_BRANDS_ACCESS_TOKEN",

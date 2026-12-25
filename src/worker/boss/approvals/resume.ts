@@ -375,7 +375,7 @@ export const RESUME_HANDLERS: Record<string, ResumeHandler> = {
     return { detail: "Approved. Emails 3 and 4 now go on day 7 and day 14 to anyone due them, then never again." };
   },
 
-  /** The first affiliate payout run. Nothing is ever paid by code; approving records that she saw it. */
+  /** One month's affiliate payouts. Nothing is ever paid by code; approving records that she saw it. */
   outreach_first_payout: async (env, j, verdict, note, now) => {
     if (verdict === "try_again") {
       return { detail: note ? `Noted on the run: ${note}. Nothing was paid.` : "Nothing was paid. The ledger stays as computed." };

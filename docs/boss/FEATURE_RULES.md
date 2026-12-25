@@ -57,6 +57,13 @@ ends only through `POST /api/boss/outreach/replies-read-back`, which needs a not
 replies were read and a connected mailbox with no reply unread. With no mailbox the screen and the
 tick say "No mailbox connected", not an error. Pinned by `tests/boss/outreachReplyGap.test.ts`.
 
+**A partner's sales reach the ledger through one door per product** (25 Dec 2026). A product's site may
+post a sale or a refund total with its own key (`outreach/referrals.ts`, `referralMachineRequest`): it
+opens those two posts and nothing else, writes that product's rows only, and takes no buyer name or
+email. With no key set it is shut. A refund comes off the next payout, a computed payout row is never
+rewritten, and nothing here pays anyone. Every month that owes money gets its own Decide card, once;
+a card that failed to raise is raised by the next run. Pinned by `tests/boss/referralDoor.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac
