@@ -130,7 +130,9 @@ try {
   const version = out.match(/Current Version ID:\s*([0-9a-f-]+)/)?.[1];
   say(`     deployed ${version ?? "(version id not reported)"}`);
 } catch (err) {
-  die(`deploy failed:\n${err.stdout ?? err.message}`);
+  // Both streams, stderr first: wrangler writes its reason there. Printing stdout alone left only its
+  // banner on 25 Dec 2026, so a failed deploy could not say why.
+  die(`deploy failed:\n${[err.stderr, err.stdout].filter(Boolean).join("\n").trim() || err.message}`);
 }
 
 /*
