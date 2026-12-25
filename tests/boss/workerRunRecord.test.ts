@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/index";
-import { recordRun } from "../../src/worker/boss/agents/runRecord";
+import { hourlyLanes, recordRun } from "../../src/worker/boss/agents/runRecord";
 import { superviseJobs } from "../../src/worker/boss/agents/supervision";
 import { workerEvidence } from "../../src/worker/boss/agents/workerEvidence";
 import { runMailAlarm } from "../../src/worker/boss/intake/mailAlarm";
@@ -21,6 +21,13 @@ const HOUR = 3_600_000;
 
 const item = async (id: string, now = NOW) => (await superviseJobs(env, [], now)).items.find((i) => i.id === id)!;
 const stored = (job: string) => env.DB.prepare(`SELECT owed_count, output_count, outcome, owed_why, detail, wait_until FROM cloud_job_dispatches WHERE job = ? ORDER BY finished_at DESC`).bind(job).first<any>();
+
+/** A database that answers only the run record itself. Like D1, every other query fails when it is run. */
+const downExceptRecords = () => {
+  const fail = async () => { throw new Error("invented outage"); };
+  const down: any = { bind: () => down, first: fail, all: fail, run: fail };
+  return { prepare: (sql: string) => (/cloud_job_dispatches/.test(sql) ? env.DB.prepare(sql) : down) } as unknown as D1Database;
+};
 
 let restore: (() => void) | null = null;
 beforeEach(async () => {
@@ -104,6 +111,16 @@ describe("the hourly tick", () => {
   }
   afterEach(async () => { await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(OPERATING_STOP).run(); });
 
+  it("a lane that fails is named and not counted as done", async () => {
+    const waits: Promise<unknown>[] = [];
+    const lanes = hourlyLanes({ waitUntil: (p) => { waits.push(p); } });
+    lanes.waitUntil(Promise.resolve());
+    lanes.waitUntil(Promise.reject(new Error("invented lane outage")).catch(lanes.failed("invented lane")));
+    lanes.end(env.DB, NOW);
+    await Promise.allSettled(waits);
+    expect(await stored("boss-os-wrangler-toml")).toMatchObject({ owed_count: 2, output_count: 1, outcome: "failed", detail: "these hourly lanes failed: invented lane" });
+  });
+
   it("records the lanes it started and how many did not fail", async () => {
     await tick();
     const row = await stored("boss-os-wrangler-toml");
@@ -162,7 +179,18 @@ describe("the grants digest", () => {
   });
 
   it("a tick that throws is unread", async () => {
-    await expect(runGovDigest({ ...(env as any), DB: { prepare: (sql: string) => { if (!/cloud_job_dispatches/.test(sql)) throw new Error("invented outage"); return env.DB.prepare(sql); } } }, MONDAY, deps())).rejects.toThrow("invented outage");
+    await expect(runGovDigest({ ...(env as any), DB: downExceptRecords() }, MONDAY, deps())).rejects.toThrow("invented outage");
+    expect(await stored("gov-digest")).toMatchObject({ owed_count: -1, outcome: "failed" });
+  });
+
+  it("a day whose rows cannot be read back is unread", async () => {
+    const DB = {
+      batch: env.DB.batch.bind(env.DB),
+      prepare: (sql: string) => /^SELECT kind, status, detail_json FROM gov_runs/.test(sql)
+        ? { bind: () => ({ all: () => Promise.reject(new Error("invented outage")) }) }
+        : env.DB.prepare(sql),
+    };
+    await runGovDigest({ ...(env as any), DB }, MONDAY, deps());
     expect(await stored("gov-digest")).toMatchObject({ owed_count: -1, outcome: "failed" });
   });
 });
@@ -178,6 +206,15 @@ describe("the Hicks quarterly update", () => {
     await env.DB.prepare(`INSERT INTO client_update_drafts (id, client, quarter, status, created_at) VALUES ('cud_owed', 'hicks', '2027-02-test', 'approved', 0)`).run();
     await runHicksUpdate(env as any, QUIET);
     expect(await stored("hicks-quarterly-update")).toMatchObject({ owed_count: 0, outcome: "ok", owed_why: "the last quarterly update is written and the next is not due yet" });
+  });
+
+  it("an unreadable draft table, or a due tick that throws, is unread and never nothing owed", async () => {
+    await expect(runHicksUpdate({ ...(env as any), DB: downExceptRecords() }, QUIET)).resolves.toMatchObject({ ran: false });
+    expect(await stored("hicks-quarterly-update")).toMatchObject({ owed_count: -1, outcome: "failed" });
+    await env.DB.exec("DELETE FROM cloud_job_dispatches WHERE event = 'own-run';");
+    const DUE = Date.parse("2027-02-01T18:00:00Z"); // the first Monday of February, noon Central
+    await expect(runHicksUpdate({ ...(env as any), DB: downExceptRecords() }, DUE)).rejects.toThrow("invented outage");
+    expect(await stored("hicks-quarterly-update")).toMatchObject({ owed_count: -1, outcome: "failed" });
   });
 
   it("a quarter that has passed with no update is one owed and none done", async () => {
