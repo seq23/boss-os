@@ -69,6 +69,17 @@ describe("a page changed outside the search engine", () => {
     expect(out.lines).toEqual(["a.test/page: title and text changed between 2 Dec and 7 Dec. Google showed it 200 times in the 14 days before and 90 in the 14 days after: fewer than before."]);
   });
 
+  it("leaves what it has no time for until tomorrow, and says so", async () => {
+    const early = await walk(changed, counts(1, 1).views);
+    const { asked, views } = counts(120, 180);
+    const out = await runEdits(early.state, [read(parts("New"))], "2026-12-18", { newest, views, deadline: 100, now: () => 101 });
+    expect(asked).toEqual([]);
+    expect(out.lines).toEqual(["1 changed page was due and not reached in time today; Google is asked tomorrow."]);
+    expect(out.waiting).toBe(1);
+    const next = await runEdits(out.state, [read(parts("New"))], "2026-12-19", { newest, views });
+    expect(next.judged).toBe(1);
+  });
+
   it("says a page removed since is not judged, and learns nothing from a page that did not answer", async () => {
     const { asked, views } = counts(100, 100);
     const before = await walk(changed, views);

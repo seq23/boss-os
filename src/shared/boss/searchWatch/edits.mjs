@@ -66,22 +66,24 @@ export function verdict(before, after) {
  * Judges every change whose 14 days after are in. `newest` is the latest day any property has
  * numbers for; `views(site, url, from, to)` -> {ok, count}.
  */
-export async function judge(prev, today, { newest, views }) {
+export async function judge(prev, today, { newest, views, deadline = Infinity, now = Date.now }) {
   const state = structuredClone(prev);
   const items = [];
   const settled = addDays(today, -THRESHOLDS.lagDays);
+  let late = 0;
   for (const [url, p] of Object.entries(state.pending)) {
     const end = addDays(p.last, EDITS.days);
     if (end > settled || !newest || end > newest) continue;
     const item = { url, site: p.site, first: p.first, last: p.last, what: p.what };
     if (p.gone) { items.push({ ...item, kind: "removed" }); delete state.pending[url]; continue; }
+    if (now() > deadline) { late += 1; continue; } // the job must end and save: these are read tomorrow
     const before = await views(p.site, p.address ?? url, addDays(p.from, -EDITS.days), addDays(p.from, -1));
     const after = before.ok ? await views(p.site, p.address ?? url, addDays(p.last, 1), end) : before;
     if (before.ok && after.ok) { items.push({ ...item, kind: "judged", before: before.count, after: after.count }); delete state.pending[url]; continue; }
     if (p.tried !== today) { p.tries = (p.tries ?? 0) + 1; p.tried = today; }
     if (p.tries >= EDITS.giveUp) { items.push({ ...item, kind: "given_up" }); delete state.pending[url]; } else items.push({ ...item, kind: "unread" });
   }
-  return { state, items };
+  return { state, items, late };
 }
 
 const one = {
@@ -129,15 +131,16 @@ export function editLines(items, busy = []) {
  * The day's whole step: fold in the reads, judge what is due, return the lines. Lines already said
  * today are said again (a second run rewrites the morning section, so it must not drop them).
  */
-export async function runEdits(prev, reads, today, { newest, views }) {
+export async function runEdits(prev, reads, today, { newest, views, deadline, now }) {
   const noted = noteReads(prev, reads, today);
-  const { state, items } = await judge(noted.state, today, { newest, views });
+  const { state, items, late } = await judge(noted.state, today, { newest, views, deadline, now });
   const earlier = state.said?.day === today ? state.said.lines : [];
   // "Could not be read today" is said again, or replaced by the numbers, by this run's own items.
   const kept = earlier.filter((l) => !l.includes("could not be read today"));
   const watching = Object.keys(state.pages).length;
   const start = noted.first && watching ? [`Changes to pages are now watched (${watching} ${watching === 1 ? "page" : "pages"} on your sites). Each change gets a before and after line once Google has ${EDITS.days} days of numbers for it.`] : [];
-  const lines = [...new Set([...kept, ...start, ...editLines(items, noted.busy)])];
+  const over = late ? [`${late} changed ${late === 1 ? "page was" : "pages were"} due and not reached in time today; Google is asked tomorrow.`] : [];
+  const lines = [...new Set([...kept, ...start, ...editLines(items, noted.busy), ...over])];
   state.said = { day: today, lines };
   return { state, lines, changed: noted.changed, judged: items.filter((i) => i.kind === "judged").length, waiting: Object.keys(state.pending).length };
 }

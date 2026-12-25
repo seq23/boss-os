@@ -9,6 +9,6 @@ export type Views = (...args: any[]) => unknown;
 export function emptyEdits(): EditsState;
 export function noteReads(prev: EditsState | null, reads: Read[], today: string): { state: EditsState; busy: Busy[]; changed: number; first: boolean };
 export function verdict(before: number, after: number): string;
-export function judge(prev: EditsState, today: string, o: { newest: string | null; views: Views }): Promise<{ state: EditsState; items: Item[] }>;
+export function judge(prev: EditsState, today: string, o: { newest: string | null; views: Views; deadline?: number; now?: () => number }): Promise<{ state: EditsState; items: Item[]; late: number }>;
 export function editLines(items: Item[], busy?: Busy[]): string[];
-export function runEdits(prev: EditsState | null, reads: Read[], today: string, o: { newest: string | null; views: Views }): Promise<{ state: EditsState; lines: string[]; changed: number; judged: number; waiting: number }>;
+export function runEdits(prev: EditsState | null, reads: Read[], today: string, o: { newest: string | null; views: Views; deadline?: number; now?: () => number }): Promise<{ state: EditsState; lines: string[]; changed: number; judged: number; waiting: number }>;

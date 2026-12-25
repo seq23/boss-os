@@ -182,12 +182,13 @@ let editsFailed = null;
 try {
   const memory = readEdits(editsFile);
   const readDay = opt("--today", chicagoDay(Date.now()));
-  const { reads, notRead, late } = await readPages(OURS.filter((d) => siteInfo(d).tell), memory?.pending, { deadline: Date.now() + 12 * 60_000 });
+  const began = Date.now(); // the job is cut at 30 minutes and saves nothing then
+  const { reads, notRead, late } = await readPages(OURS.filter((d) => siteInfo(d).tell), memory?.pending, { deadline: began + 12 * 60_000 });
   const newest = Object.values(series).flatMap((s) => Object.keys(s ?? {})).sort().at(-1);
   // A subdomain with no property of its own is counted in its domain's.
   const property = (site) => urls[site] ?? (urls[site.split(".").slice(1).join(".")]?.startsWith("sc-domain:") ? urls[site.split(".").slice(1).join(".")] : null);
   const views = async (site, url, from, to) => (property(site) ? pageViews(auth.token, property(site), url, from, to) : { ok: false, why: "no property" });
-  const edits = await runEdits(memory, reads, readDay, { newest, views });
+  const edits = await runEdits(memory, reads, readDay, { newest, views, deadline: began + 18 * 60_000 });
   editLines = edits.lines;
   if (notRead.length) editLines = [...editLines, `Changed pages on ${notRead.join(", ")} could not be checked today: the page list or most pages did not answer.`];
   if (late) editLines = [...editLines, `Changed pages: ${late} pages were not reached in time today and are read tomorrow.`];
