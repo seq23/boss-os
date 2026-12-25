@@ -169,6 +169,13 @@
         { "lane": "openrouter_free", "maskedOnly": true },
         { "lane": "claude_api",  "model": "opus" }
       ]
+    },
+    "directory_refresh": {
+      "name": "directory_refresh", "label": "Monthly We Keep You Spry tool directory refresh (edits public pages and opens a pull request)",
+      "why": "The WKYS repo's own spec (data/directory-refresh/schedule.json, her ask 25 Dec 2026: 'We Keep You Spry: monthly directory refresh runs by itself'): plan seats only, never the paid API and never a free model. The Claude plan seat only: its run is held to file and web tools with no shell; the Codex run has a shell and cannot be held that way, so it is left out. With the seat spent the job stops with NO_PLAN_SEAT.",
+      "order": [
+        { "lane": "claude_seat", "model": "sonnet" }
+      ]
     }
   }
 }

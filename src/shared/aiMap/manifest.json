@@ -263,6 +263,32 @@
       ]
     },
     {
+      "id": "wkys-directory-refresh",
+      "name": "Monthly directory refresh (We Keep You Spry)",
+      "repo": "boss-os",
+      "plain": "On the 16th, fixes what the monthly directory check found (dead links, old prices, ticked new pages) and opens one pull request. No shell, no free model, no paid API.",
+      "uses": {
+        "chainsKind": "directory_refresh"
+      },
+      "limit": "Her Claude plan seat.",
+      "atLimit": "Stops with NO_PLAN_SEAT: no pull request that month until it is run again.",
+      "code": [
+        {
+          "repo": "boss-os",
+          "paths": [
+            "scripts/ops/wkys-directory-refresh.mjs"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "repo": "boss-os",
+          "file": "scripts/ops/wkys-directory-refresh.mjs",
+          "contains": "\"--kind\", \"directory_refresh\""
+        }
+      ]
+    },
+    {
       "id": "boss-os-worker",
       "name": "Boss OS Worker: first read, duties, outreach reads, router",
       "repo": "boss-os",

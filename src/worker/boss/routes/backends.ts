@@ -52,7 +52,7 @@ import {
 import { eligibleFor } from "../backends/registry";
 import { forSeat } from "../backends/dispatch";
 import { buildBriefingSteps } from "../duties/briefingReader";
-import { OPENAI_SEAT, SEAT_OF_TIER } from "../duties/seatOrder";
+import { CLAUDE_SEAT, OPENAI_SEAT, SEAT_OF_TIER } from "../duties/seatOrder";
 import { ROUTE_TIERS } from "../../../shared/boss/aiRoles.mjs";
 import { ROW_FLOOR_KINDS, floorStop, researchPageFloor, rowsFloor } from "../duties/floors";
 import { qualityReadsFloor, recordMeasures } from "../duties/drift";
@@ -674,23 +674,24 @@ backends.post("/claim", async (c) => {
     .all<{ id: string; task_id: string; envelope_id: string | null; requested: string; parked_for: string }>();
 
   /*
-   * A CODEX LIMIT WAITS (owner, 3 Nov 2026: Codex is the worker, Claude only the brain). A run parked
-   * on Codex's seat that carries `codex_limit_waits` (the consumer stamps it, from aiRoles.mjs) is never
-   * handed to another seat while Codex's plan is spent: it waits for the reset and Codex claims it.
+   * A CODEX LIMIT HANDS THE WORK TO CLAUDE (owner, 6 Nov 2026, replacing the 3 Nov rule; aiRoles.mjs). A run
+   * parked on Codex's seat that carries `codex_limit_waits` waits for the reset only while no Claude seat
+   * claims it: a Claude claimer later on the run's ladder takes it. No other seat may while Codex is spent.
    */
   const codexSpent = fallbackFrom.includes(OPENAI_SEAT) ? isPlanSpent(await getBackend(c.env.DB, OPENAI_SEAT), Date.now()) : false;
   for (const run of waiting.results ?? []) {
-    let handoff: { from: string } | null = null;
+    let handoff: { from: string; why: string } | null = null;
     if (run.parked_for !== backendId) {
       let parkedRequested: any = {};
       try { parkedRequested = JSON.parse(run.requested); } catch { parkedRequested = {}; }
-      if (run.parked_for === OPENAI_SEAT && (parkedRequested.codex_limit_waits === true || parkedRequested.codex_limit_free_rung === true) && codexSpent) continue;
+      const held = parkedRequested.codex_limit_free_rung === true || (parkedRequested.codex_limit_waits === true && backendId !== CLAUDE_SEAT);
+      if (run.parked_for === OPENAI_SEAT && held && codexSpent) continue;
       const ladder: unknown[] = Array.isArray(parkedRequested.backend_ladder) ? parkedRequested.backend_ladder : [];
       const from = ladder.indexOf(run.parked_for);
       const to = ladder.indexOf(backendId);
       // Only a later seat on the run's OWN ladder may take it. Anything else stays where it is.
       if (from === -1 || to === -1 || to <= from) continue;
-      handoff = { from: run.parked_for };
+      handoff = { from: run.parked_for, why: run.parked_for === OPENAI_SEAT && codexSpent ? "is out of usage" : "could not authenticate" };
     }
 
     // Exclusive by construction: exactly one UPDATE changes a row whose claimed_at is still null.
@@ -704,7 +705,7 @@ backends.post("/claim", async (c) => {
     if (handoff) {
       await c.env.DB
         .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'ladder_handoff',?)`)
-        .bind(newId("tev"), run.task_id, Date.now(), JSON.stringify({ run_id: run.id, from: handoff.from, to: backendId, device_id: deviceId, why: `${handoff.from} could not authenticate on ${deviceId}` }))
+        .bind(newId("tev"), run.task_id, Date.now(), JSON.stringify({ run_id: run.id, from: handoff.from, to: backendId, device_id: deviceId, why: `${handoff.from} ${handoff.why} on ${deviceId}` }))
         .run();
       await logEvent(c.env.DB, {
         level: "warn", scope: "backends", event: "ladder_handoff", entityId: run.task_id,

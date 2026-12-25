@@ -2091,65 +2091,6 @@
       ]
     },
     {
-      "id": "wpp-hopin-community-pages",
-      "initiative": "virtualagency-os.com Hopin and community answer pages",
-      "business": "friends",
-      "owner": "Claude · Open Loops day-30 and day-60 checks",
-      "agent": "emp_repo",
-      "channel": "search",
-      "result": "Google impressions, then clicks, on the Hopin page and the three community pages",
-      "jobs": [],
-      "start": "2026-11-07",
-      "first": {
-        "label": "Google impressions on the 4 pages (28 days)",
-        "by": 30,
-        "floor": {
-          "op": ">=",
-          "value": 100
-        },
-        "reader": "gsc",
-        "params": {
-          "sites": [
-            "virtualagency-os.com"
-          ],
-          "metric": "impressions",
-          "days": 28,
-          "pages": [
-            "/answers/hopin-alternatives-virtual-events",
-            "/answers/how-to-build-a-community-around-your-business",
-            "/answers/community-manager-vs-community-agency",
-            "/answers/what-is-community-led-growth"
-          ]
-        }
-      },
-      "real": {
-        "label": "Google clicks on the 4 pages (28 days)",
-        "by": 60,
-        "floor": {
-          "op": ">=",
-          "value": 5
-        },
-        "reader": "gsc",
-        "params": {
-          "sites": [
-            "virtualagency-os.com"
-          ],
-          "metric": "clicks",
-          "days": 28,
-          "pages": [
-            "/answers/hopin-alternatives-virtual-events",
-            "/answers/how-to-build-a-community-around-your-business",
-            "/answers/community-manager-vs-community-agency",
-            "/answers/what-is-community-led-growth"
-          ]
-        }
-      },
-      "versionB": {
-        "text": "Rewrite the four titles and first lines around the searches Google already shows them for (the day-30 Open Loops check)."
-      },
-      "pause": []
-    },
-    {
       "id": "pnp-hotel-room-pages",
       "initiative": "Porch & Party hotel room setups pages (hub + 10 pages, her yes 8 Nov 2026)",
       "business": "porch-and-party",
@@ -3415,6 +3356,10 @@
       "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
     },
     "wkys-alex-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-directory-refresh": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },

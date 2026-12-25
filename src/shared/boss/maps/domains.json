@@ -1234,6 +1234,7 @@
       "mail": "none",
       "mail_words": "No mail.",
       "site": "virtualagency-os",
+      "redirects_to": "westpeek.live",
       "tier": "keep",
       "tier_why": "Renewed on her word (5 Dec 2026: \"ok yes we will renew wpp-llm\"); she pays. Check in early January that auto-renew is on before it lapses on 4 Feb 2027.",
       "expires": "2027-02-04",

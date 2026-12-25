@@ -25,7 +25,7 @@ import { afterResult } from "../service/afterResult";
 import { noticeOnce, dutyNotRunning } from "../service/notices";
 import { taskToken, threeParts, bossWait } from "../../../shared/boss/service/waits.mjs";
 import { dueLine } from "../../../shared/boss/service/dueTime.mjs";
-import { isResearchWork, runFreeResearch, namedStop, codexResetAt, researchSeats, seatReady, asResearchPage, centralTime, selfStarted, mayNotAskHer, usageWait } from "./freeRung";
+import { isResearchWork, runFreeResearch, namedStop, codexResetAt, researchSeats, seatClaimsAfterRest, asResearchPage, centralTime, selfStarted, mayNotAskHer, usageWait } from "./freeRung";
 /*
  * The rule that recognises a completion which is transparently a non-answer. Deterministic, and it
  * reads the model's own reply rather than guessing from her request — see the module for why.
@@ -309,8 +309,8 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
   const publicFreeRung = !seatsOnly && (researchWork || input.delivers === undefined) &&
     afterCodexLimit({ jobClass }) === "free_rung";
   // Owner, 6 Nov 2026: "A Codex usage limit hands the work to Claude … it never waits for the reset."
-  // The Claude seat takes it when her Mac is there to claim it; otherwise it waits on Codex's seat.
-  const claudeReady = !chromeOnly && ladder.includes(CLAUDE_SEAT) && await seatReady(env, CLAUDE_SEAT);
+  // The Claude seat takes it when her Mac is there, or resting and due back; otherwise it waits on Codex's seat.
+  const claudeReady = !chromeOnly && ladder.includes(CLAUDE_SEAT) && await seatClaimsAfterRest(env, CLAUDE_SEAT);
   const codexLimitWaits = !chromeOnly && !seatsOnly && codexWorks && CODEX_LIMIT_WAITS && ladder.includes(OPENAI_SEAT) && !publicFreeRung && !claudeReady;
   const publicResearch = researchWork && !chromeOnly && publicFreeRung;
   let codexToFreeRung = !publicResearch && !chromeOnly && codexWorks && publicFreeRung && ladder.includes(OPENAI_SEAT) &&

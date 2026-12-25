@@ -1587,6 +1587,9 @@ install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs --
 # sides claim each errand first (--claim, POST /api/boss/duties/claim). It stays installed until a week of passing
 # cloud runs and her yes.
 install_l_job com.seq.boss-legal-watch "duty-run.sh legal-watch.mjs --only-if-due --claim mac -- npm run --silent legal-watch" '<dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>45</integer></dict><dict><key>Day</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>15</integer></dict>' legal-watch
+# WKYS tool directory refresh, the 16th at 23:00 Central, the night after the repo's monthly check posts its
+# issue (her ask 25 Dec 2026: "monthly directory refresh runs by itself"). It opens one pull request, never merges.
+install_l_job com.seq.boss-wkys-directory-refresh "wkys-directory-refresh.sh" '<dict><key>Day</key><integer>16</integer><key>Hour</key><integer>23</integer><key>Minute</key><integer>0</integer></dict>' wkys-directory-refresh
 # IMANI: THE SUNDAY LIFE REVIEW (4 Dec 2026). Sundays 05:30 Central, 05:55 a due-gated retry; reports to
 # duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
 # life_review morning section. CLOUD FIRST, THIS PLIST THE BACKUP, as the legal watch above: the cloud tries at
@@ -2086,6 +2089,7 @@ require_loaded com.seq.boss-owner-mail-watch
 require_gone "$TIDY_LABEL"
 require_loaded com.seq.boss-life-review
 require_loaded com.seq.boss-legal-watch
+require_loaded com.seq.boss-wkys-directory-refresh
 require_loaded com.seq.boss-hours-measure
 require_loaded "$REST_LABEL"
 require_loaded "$AISEARCH_LABEL"

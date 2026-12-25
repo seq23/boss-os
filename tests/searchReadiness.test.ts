@@ -44,7 +44,7 @@ const REQUIRED_DOMAINS = [
   "neuroevalguides.com", "hormonesivhair.com", "memphisseniorcarehomes.com", "approvalprep.com",
   "weddingplannerfree.com", "weddingbudgetspreadsheet.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com",
   "aplayermode.com", "founderoperatorlibrary.com", "memphisvendorlibrary.com", "professionalresourcelibrary.com",
-  "howweknowdeep.com", "porchandparty901.com", "virtualagency-os.com", "horselegalguide.com", "hicksconsulting.org",
+  "howweknowdeep.com", "porchandparty901.com", "horselegalguide.com", "hicksconsulting.org",
   "billionairehighperformancecoach.com",
   // 1 Nov 2026: heygetonmylevel is IN search work; the two wave-3 client sites are audited (never shown).
   "levels.time-2-read.com", "detoxdenver.org", "cynthiabrowndds.com",
@@ -1024,9 +1024,9 @@ describe("K · authority and entity: the grid-wide gate (31 Oct 2026, authority 
     for (const s of sites.grid_repos) expect(ENTITY_PARENTS, s.domain).toContain(s.entity_parent);
     for (const s of sites.grid_repos.filter((x: any) => x.category === "client")) expect(s.entity_parent, s.domain).toBe("client");
     const by = Object.fromEntries(sites.grid_repos.map((x: any) => [x.domain, x]));
-    // WPP-llm is a friends' site since 7 Nov 2026 (Scooter's agency site; personal brain); Porch &
+    // Porch &
     // Party since 10 Nov 2026 (friends & clients, personal brain).
-    for (const d of ["horselegalguide.com", "hicksconsulting.org", "virtualagency-os.com", "porchandparty901.com"]) expect(by[d].entity_parent).toBe("client");
+    for (const d of ["horselegalguide.com", "hicksconsulting.org", "porchandparty901.com"]) expect(by[d].entity_parent).toBe("client");
     // Every side business names Spry Labs as its parent EXCEPT the three authority-network
     // publications, whose parent claim the owner withdrew on 11 Oct 2026 (and which
     // authority-backlink-network's validate_no_parent_company.py refuses to republish). A side
@@ -1465,7 +1465,7 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
       "aplayermode.com", "approvalprep.com", "billionairehighperformancecoach.com", "cynthiabrowndds.com", "dentistryguides.com", "detoxdenver.org",
       "hicksconsulting.org", "hormonesivhair.com", "horselegalguide.com", "keepmyproof.com", "levels.time-2-read.com", "memphisseniorcarehomes.com", "neuroevalguides.com", "peacebestillapp.com",
       "porchandparty901.com", "theaccidentguides.com", "theindustryguides.com", "time-2-read.com", "uscisexam.com",
-      "virtualagency-os.com", "weddingbudgetspreadsheet.com", "weddingplannerfree.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com", "wekeepyouspry.com",
+      "weddingbudgetspreadsheet.com", "weddingplannerfree.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com", "wekeepyouspry.com",
     ]);
     for (const s of sites.grid_repos.filter((x: any) => x.search_loop)) expect([1, 2, 3], s.domain).toContain(s.search_loop.wave);
     const by = Object.fromEntries(sites.grid_repos.map((x: any) => [x.domain, x]));
@@ -1479,8 +1479,10 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     for (const d of ["detoxdenver.org", "cynthiabrowndds.com"]) expect(by[d]).toMatchObject({ category: "client", entity_parent: "client", ymyl: true, search_loop: { wave: 3, strict_health_gate: true } });
     expect(by["detoxdenver.org"].repo).toBe("dianne-place-recovery-services");
     expect(by["cynthiabrowndds.com"].repo).toBe("cynthia-brown-dds-site");
-    // WPP-llm runs the engine (search-loop.config.json names virtualagency-os.com), so its loop items are judged, never left out.
-    expect(by["virtualagency-os.com"]).toMatchObject({ repo: "WPP-llm", search_loop: { wave: 1 } });
+    // Virtual Agency folded into West Peek Live (owner, 25 Dec 2026): the address only forwards, so it is off the grid
+    // with its reason on record, and the Sites and Domains maps say where it goes.
+    expect(by["virtualagency-os.com"]).toBeUndefined();
+    expect(sites.excluded.find((x: any) => x.repo === "WPP-llm")?.why).toMatch(/westpeek\.live/);
   });
 
   it("repo categories (personal brain) decide: friends' sites show apart, and reach her email only when they need her", () => {

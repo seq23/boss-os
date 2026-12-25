@@ -18,7 +18,6 @@
    "Horse",
    "Hicks",
    "Cynthia Brown DDS",
-   "WPP-llm",
    "Detox Denver",
    "Porch & Party"
   ],
@@ -49,6 +48,10 @@
   {
    "repo": "sheila-bruce",
    "why": "No search work (owner, 3 Nov 2026): a creator studio."
+  },
+  {
+   "repo": "WPP-llm",
+   "why": "Folded into West Peek Live (owner, 25 Dec 2026): virtualagency-os.com only forwards to westpeek.live, so it has no page of its own to check."
   },
   {
    "repo": "topbarz-voting",
@@ -1339,24 +1342,6 @@
    "search_loop": {
     "wave": 3,
     "strict_health_gate": true
-   }
-  },
-  {
-   "domain": "virtualagency-os.com",
-   "repo": "WPP-llm",
-   "category": "client",
-   "group": "friends",
-   "business": "WPP-llm",
-   "entity_parent": "client",
-   "kind": "brand",
-   "roles": [],
-   "label": "Virtual Agency OS",
-   "coverage": {
-    "model": "not_local",
-    "why": "A national software product; no place-based pages."
-   },
-   "search_loop": {
-    "wave": 1
    }
   },
   {
