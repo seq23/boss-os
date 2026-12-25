@@ -36,6 +36,7 @@ import {
 import { priceEvidence, quoteKit, amberKit, kitPage, tooSimilar, wageFloor, AMBER_LANES, type GovEntity, type Kit, type PriceRead } from "../../../shared/boss/gov/kits";
 import { govWrite, WAIT_STOP, type GovWriteInput, type GovWriteResult } from "./govWrite";
 import { readSam, readNyc, readPrice, NOT_READ_FEEDS } from "./feeds";
+import { recordRun } from "../agents/runRecord";
 
 export const LANES_KEY = "gov_lanes";
 export const CLAIM_HOLD_MS = 15 * 60 * 1000;
@@ -285,7 +286,9 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
     await outbox(db, `amber-kit:${e.id}:${card.week}`, "amber", card.lane as Lane, amberKitLayout({ entityName: e.name, month: card.week, kitUrl: tap(card.tap_token!, "kit"), stopUrl: tap(card.tap_token!, "stop"), held: kit.refused, answers: kit.fields.filter((f) => !f.owner).length }), now);
     built++;
   }
-  return { built };
+  // Confirmed kits still unbuilt: only a wait on the free writing allowance leaves any.
+  const left = due.filter((card) => entities.some((x) => x.id === card.entity_id && !x.amber?.stopped)).length - built;
+  return { built, left };
 }
 
 /** One answer from public About text only, different from last month's; a second try says what to avoid. */
@@ -308,6 +311,15 @@ async function outbox(db: D1Database, key: string, kind: "digest" | "reminder" |
 // ─── The hourly tick ─────────────────────────────────────────────────────────────────────────────
 
 export async function runGovDigest(env: Env, now = Date.now(), deps: GovDeps = depsFor(env)) {
+  try {
+    return await govTick(env, now, deps);
+  } catch (err) {
+    await recordRun(env.DB, "gov-digest", { owed: null, done: 0, failed: err instanceof Error ? err.message : String(err) }, now);
+    throw err;
+  }
+}
+
+async function govTick(env: Env, now: number, deps: GovDeps) {
   const c = wallClock(now);
   const due = whatIsDue({ h: c.h, dow: c.dow });
   const out: Record<string, unknown> = {};
@@ -335,8 +347,27 @@ export async function runGovDigest(env: Env, now = Date.now(), deps: GovDeps = d
       throw err;
     }
   }
-  out.amber = await amber(env, now, deps);
+  const kits = await amber(env, now, deps);
+  out.amber = kits;
+  await recordDay(db, day, due.digest, kits, now);
   return { ran: true as const, ...out };
+}
+
+/**
+ * What today owed and has done, read back from the day's own rows: each feed this OS may read, Monday's digest,
+ * and every confirmed grant kit. Feeds marked NOT_READ block automated checks and are never owed.
+ */
+async function recordDay(db: D1Database, day: string, digestDue: boolean, kits: { built: number; left: number }, now: number): Promise<void> {
+  const rows = await db.prepare(`SELECT kind, status, detail_json FROM gov_runs WHERE day = ?`).bind(day)
+    .all<{ kind: string; status: string; detail_json: string | null }>().then((r) => r.results ?? []).catch(() => null);
+  if (!rows) return recordRun(db, "gov-digest", { owed: null, done: 0, failed: "today's scan and digest could not be read" }, now);
+  const scanned = rows.find((r) => r.kind === "scan");
+  const feeds = json<{ feeds?: FeedState[] }>(scanned?.detail_json, {}).feeds?.filter((f) => f.stop !== "NOT_READ") ?? [];
+  const sent = rows.some((r) => r.kind === "digest" && r.status === "done");
+  const owed = Math.max(feeds.length, 1) + (digestDue ? 1 : 0) + kits.built + kits.left;
+  const done = feeds.filter((f) => f.read).length + (digestDue && sent ? 1 : 0) + kits.built;
+  const waits = kits.left ? "the free writing allowance" : scanned?.status === "partial" ? "a feed that could not be read, tried again" : null;
+  await recordRun(db, "gov-digest", { owed, done, waitUntil: waits ? now + 3_600_000 : null, waitFor: waits }, now);
 }
 
 // ─── The API (behind the session, or the errand-reminders tick's sign-in) ───────────────────────

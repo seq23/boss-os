@@ -194,7 +194,7 @@ export async function uncountUnsentAsks(env: Env, today: string): Promise<number
   return taken;
 }
 
-export interface InvitationsRun { written: number; found: number; shown: number; read: Record<string, number>; unread: string[]; skipped: Record<string, number>; leftAlone: string[]; output: string }
+export interface InvitationsRun { written: number; found: number; shown: number; read: Record<string, number>; unread: string[]; skipped: Record<string, number>; leftAlone: string[]; output: string; owed: number; done: number; why?: string }
 
 export async function runInvitations(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<InvitationsRun> {
   if (!MORNING_SECTIONS.includes(SECTION)) throw new Error("NAMED STOP [INVITES_SECTION_UNREGISTERED] the invitations section is not in MORNING_SECTION_SPECS");
@@ -228,6 +228,11 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   const leftAlone: string[] = [];
   let found = 0;
   let modelReads = 0;
+  // The work record: the mail and invitations there were to read, how many were read, and whether anything was looked at.
+  // A message Gmail would not hand over, or a personal one no model read (no lane, or past the run's read cap), is not done.
+  let owed = 0;
+  let done = 0;
+  let looked = 0;
 
   // One token fetch per connected account per run, shared by its calendar read and its mail read, and one failure
   // report per account: a token Google refuses is said once, never once for the calendar and again for the mail.
@@ -256,6 +261,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     if (!await switchedOn(box, box.label.replace(/^your /, "").replace(/ inbox$/, " calendar"))) continue;
     const r = await awaitingReply(env, box.address, now, now + 60 * 86_400_000);
     if (!r.ok) { unread.push(`${box.label.replace(/^your /, "")} calendar (${r.why})`); continue; }
+    looked++; owed += r.events.length; done += r.events.length;
     for (const e of r.events) {
       const inv = {
         kind: "calendar", source: "calendar", inbox: box.address, how: `on your calendar, waiting for your answer`,
@@ -286,6 +292,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     if (!r.ok) { unread.push(`${placeOf(box)} calendar (${r.why})`); continue; }
     // She may have switched it Off while Google was answering: then nothing from it is kept.
     if (!await simoneAccountSwitchedOn(env, box.address)) continue;
+    looked++; owed += r.events.length; done += r.events.length;
     for (const e of r.events) {
       const inv = {
         kind: "calendar", source: "calendar", inbox: box.address, how: `on your calendar, waiting for your answer`,
@@ -320,6 +327,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
       // Only a refused LIST means the mailbox was not read; a refused message is counted and skipped.
       const list = await get(`/messages?${new URLSearchParams({ q: mailQuery(since / 1000 - 3600), maxResults: String(MAX_PER_MAILBOX) })}`);
       const ids: string[] = (list.messages ?? []).map((m: any) => String(m.id));
+      looked++; owed += ids.length;
       read[box.address] = 0;
       for (const id of ids) {
         let msg: Awaited<ReturnType<typeof readMessage>>;
@@ -341,6 +349,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
           modelReads++;
           model = await readerImpl(env, { subject: msg.subject, excerpt: msg.excerpt, today });
         }
+        if (!personal || model) done++;
         const r = readInvitation(msg, { now, model });
         if (!r.invitation) { skip(r.why ?? "not an invitation"); continue; }
         // Already answered on her calendar (a mailed invite she accepted in Google Calendar) is not a card.
@@ -412,5 +421,6 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     await logEvent(env.DB, { level: "error", scope: "duties", event: "invitations_mailbox_unread", detail: { unread } }).catch(() => {});
     throw new Error(`NAMED STOP [INVITES_MAILBOX_UNREAD] ${unread.join("; ")} — ${output}`);
   }
-  return { written: decide.length, found, shown: decide.length, read, unread, skipped, leftAlone, output };
+  const why = looked ? "no new mail and no invitation waiting on your calendars" : "no inbox or calendar was switched on and allowed to be read this run";
+  return { written: decide.length, found, shown: decide.length, read, unread, skipped, leftAlone, output, owed, done, ...(owed === 0 && { why }) };
 }

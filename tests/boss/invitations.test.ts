@@ -7,10 +7,11 @@
  * Synthetic people and addresses only (example.com); the repo is public.
  */
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { runInvitations, setInviteModel } from "../../src/worker/boss/invitations/run";
+import { materialiseDueDuties } from "../../src/worker/boss/duties/materialise";
 import { connectSimoneGoogle, disconnectSimoneGoogle, enableSickDay, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
 import { BRAND_MAILBOXES, DEFAULT_MAILBOX, WORKSPACE_MAILBOXES } from "../../src/shared/boss/commands/parse.mjs";
 import { stubFetch } from "./helpers";
@@ -147,7 +148,7 @@ beforeEach(async () => {
 });
 // The Google key is cleared after each test: the Boss suites share one runtime, and a key left on `env`
 // changed buyerOutreach's "no Google key" case when the shards were re-cut (27 Nov 2026).
-afterEach(() => { setCommandFetch(null); setInviteModel(null); Date.now = REAL_NOW; delete (env as any).GSC_SERVICE_ACCOUNT_JSON; });
+afterEach(() => { setCommandFetch(null); setInviteModel(null); vi.unstubAllGlobals(); Date.now = REAL_NOW; delete (env as any).GSC_SERVICE_ACCOUNT_JSON; });
 
 /** A Gmail error body, the shape Google sends (the reason sits one field away from the status). */
 const googleError = (status: number, reason: string, message: string, headers: Record<string, string> = {}) =>
@@ -740,5 +741,44 @@ describe("her connected Google accounts (21 Dec 2026)", () => {
     await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.refusedAt', ?) WHERE key LIKE 'simone_google:account:%' AND json_extract(value, '$.address') = ?`).bind(NOW, ONE).run();
     await expect(connect(ONE, "one-again")).rejects.toThrow(/already has an OAuth connection/);
     expect((await simoneAccounts(env as any)).find((a) => a.address === ONE)).toMatchObject({ refusedAt: NOW });
+  });
+});
+
+describe("the invitations duty run says what it owed and read (25 Dec 2026)", () => {
+  /** The duty fired the way the tick fires it; its newest duty run is what the daily check reads. */
+  const fire = async (google: ReturnType<typeof fakeGoogle>, only?: string) => {
+    setCommandFetch(google.f);
+    vi.stubGlobal("fetch", google.f);
+    await env.DB.prepare(`DELETE FROM duty_runs WHERE duty_id = 'duty_invitations'`).run();
+    await env.DB.prepare(`UPDATE standing_duties SET next_due_at = ?, suspended = 0 WHERE id = 'duty_invitations'`).bind(NOW - 1000).run();
+    await materialiseDueDuties(env as any, NOW, only);
+    return env.DB.prepare(`SELECT outcome, owed_count, output_count, output_metric, reason, source, local_job FROM duty_runs WHERE duty_id = 'duty_invitations'`)
+      .first<{ outcome: string; owed_count: number; output_count: number; output_metric: string; reason: string | null; source: string; local_job: string }>();
+  };
+
+  it("records every message and calendar invite it found, and the one Gmail would not hand over is not done", async () => {
+    const whole = await fire(fakeGoogle());
+    expect(whole).toMatchObject({ outcome: "ok", source: "worker", local_job: "worker:invitations", output_metric: "mail_and_invites" });
+    expect(whole!.owed_count).toBeGreaterThan(0);
+    expect(whole!.output_count).toBe(whole!.owed_count);
+    const short = await fire(fakeGoogle({ failMessage: "m4" }));
+    expect(short!.owed_count - short!.output_count).toBeGreaterThan(0);
+  });
+
+  it("a personal message no model read is not counted as done", async () => {
+    setInviteModel(async () => null);
+    const row = await fire(fakeGoogle());
+    expect(row!.output_count).toBeLessThan(row!.owed_count);
+  });
+
+  it("an unread mailbox is a failed run whose owed count was not read, never zero", async () => {
+    const row = await fire(fakeGoogle({ gmailFail: () => googleError(400, "failedPrecondition", "Mail service not enabled") }));
+    expect(row).toMatchObject({ outcome: "failed", owed_count: -1 });
+    expect(row!.reason).toMatch(/INVITES_MAILBOX_UNREAD/);
+  });
+
+  it("a run she starts by hand is marked manual", async () => {
+    const row = await fire(fakeGoogle(), "duty_invitations");
+    expect(row!.source).toBe("manual");
   });
 });

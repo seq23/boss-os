@@ -15,6 +15,7 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
+import { recordRun } from "../agents/runRecord";
 import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
 import { settingsReport } from "../../../shared/boss/settings/ownerAddresses.mjs";
 
@@ -60,6 +61,8 @@ export async function settingsNotice(env: Env, now = Date.now()): Promise<string
 export async function runMailAlarm(env: Env, now = Date.now()): Promise<{ checked: number; raised: number; output: string }> {
   let checked = 0;
   let raised = 0;
+  let read = false;
+  let failed: string | undefined;
   let settings: string[] = [];
   try {
     settings = await settingsNotice(env, now);
@@ -74,6 +77,7 @@ export async function runMailAlarm(env: Env, now = Date.now()): Promise<{ checke
         ORDER BY m.received_at LIMIT 20`,
     ).bind(now - UNACKNOWLEDGED_MS, now - LOOKBACK_MS).all<{ id: string; subject: string | null; outcome: string; reply_state: string | null; reply_error: string | null; message_id: string | null; received_at: number }>()).results ?? [];
     checked = rows.length;
+    read = true;
     for (const r of rows) {
       const subject = (r.subject ?? "").slice(0, 160) || "no subject";
       const killed = r.outcome === "RECEIVED";
@@ -93,10 +97,12 @@ export async function runMailAlarm(env: Env, now = Date.now()): Promise<{ checke
       raised += 1;
     }
   } catch (err) {
+    failed = String(err instanceof Error ? err.message : err).slice(0, 200);
     console.error("mail alarm failed", err);
     await logEvent(env.DB, { level: "error", scope: "intake", event: "boss_mail_alarm_failed", lane: "ops", detail: { error: String(err instanceof Error ? err.message : err).slice(0, 300) } }).catch(() => undefined);
   }
   const output = `OUTPUT ${raised} mail_no_got_it_alarms (checked ${checked})${settings.length ? ` NAMED STOP [SETTING_MISSING] ${settings.join(", ")}` : ""}`;
   if (raised || settings.length) console.log(output);
+  await recordRun(env.DB, "boss-os-mail-alarm", { owed: read ? checked : null, done: raised, failed, why: "no email of hers from the last day has waited over five minutes for a Got it" }, now);
   return { checked, raised, output };
 }

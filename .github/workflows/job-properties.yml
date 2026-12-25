@@ -28,4 +28,4 @@ jobs:
     with:
       job: properties
       timeout: 20
-      command: npm run --silent spry:heartbeat; npm run --silent properties
+      command: node scripts/ops/sum-counts.mjs "property reads" spry:heartbeat properties

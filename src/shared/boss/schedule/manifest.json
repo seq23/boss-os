@@ -5610,7 +5610,8 @@
           "BOSS_OS_MAIL_KEY",
           "BOSS_OS_FALLBACK_MAIL_KEY",
           "BOSS_NOTIFY_TO",
-          "GITHUB_SEQ23_PAT"
+          "GITHUB_SEQ23_PAT",
+          "AIRTABLE_LKG_LEADS_TOKEN"
         ],
         "state": [
           "duties-business-loop-industry-guides"

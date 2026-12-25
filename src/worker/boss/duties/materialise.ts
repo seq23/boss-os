@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
+import { recordDutyRun } from "../agents/runRecord";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { isDue, nextDueAt, type DutySchedule } from "./cadence";
@@ -226,8 +227,14 @@ export async function materialiseDueDuties(
           action: "ran_in_worker", detail: { ...result, next_due_at: advanced },
         });
         fired.push({ duty: duty.id, task_id: null, next_due_at: advanced });
+        // The invitations job owes the mail and invitations it found: its duty run says how many it read.
+        if (job === "invitations") {
+          const r = result as Awaited<ReturnType<typeof import("../invitations/run").runInvitations>>;
+          await recordDutyRun(env.DB, { duty: duty.id, job: "invitations", metric: "mail_and_invites", owed: r.owed, done: r.done, why: r.why, manual: Boolean(only) }, now);
+        }
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
+        if (job === "invitations") await recordDutyRun(env.DB, { duty: duty.id, job: "invitations", metric: "mail_and_invites", owed: null, done: 0, failed: reason, manual: Boolean(only) }, now);
         await env.DB
           .prepare(`UPDATE standing_duties SET last_outcome = 'failed', last_outcome_at = ?, last_failure_reason = ? WHERE id = ?`)
           .bind(Date.now(), reason, duty.id).run();

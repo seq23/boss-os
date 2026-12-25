@@ -58,6 +58,7 @@ const JSON_OUT = process.argv.includes("--json");
  * applied here as well rather than relied upon to be absent.
  */
 import { GRID, GRID_OWNER, isExcluded } from "../../src/shared/boss/grid.mjs";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const PROPERTIES = GRID.flatMap((g) =>
   g.repos
@@ -136,6 +137,9 @@ async function main() {
   const recovered = results.reduce((n, r) => n + (r.recovered ?? 0), 0);
 
   console.log(`Spry shipping heartbeat — last ${WINDOW_DAYS} days, ${results.length} properties\n`);
+  // What the job owed (every property) and did (the ones it could actually read), for the daily check.
+  console.log(owedLines(results.length, "property reads", "the grid lists no property"));
+  console.log(`OUTPUT ${results.filter((r) => r.status !== "unreachable").length} property reads\n`);
 
   if (problems.length === 0) {
     // The whole point of the design: a good week is one sentence.
