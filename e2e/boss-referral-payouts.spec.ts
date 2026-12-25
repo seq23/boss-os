@@ -1,0 +1,37 @@
+import { test, expect } from "@playwright/test";
+import { unlock, tab, expectNoSidewaysScroll } from "./support/boss";
+
+/**
+ * THE ORDERS BEHIND A REFERRAL PAYOUT (25 Dec 2026). Payouts are paid by hand after each order is looked
+ * up in Stripe, so the Outreach screen lists them. The ledger's answer is stubbed with invented rows (no
+ * partner is created from a screen); a long payment id must wrap, never push the page sideways.
+ */
+const LONG = `pi_${"x".repeat(60)}`;
+const ledger = {
+  partners: [{ id: "rfp_test", business_key: "weddingchecklist", email: "planner@example.com", name: "Test Planner", code: "WED-TEST22", share_bps: 3000, created_at: 0 }],
+  payouts: [
+    { partner_id: "rfp_test", period: "2026-11", amount_cents: 270, conversions: 1, state: "computed", lines: JSON.stringify([{ order_ref: LONG, cents: 270 }]) },
+    { partner_id: "rfp_test", period: "2026-10", amount_cents: 300, conversions: 1, state: "surfaced", lines: null },
+  ],
+  conversions: [],
+};
+
+for (const width of [320, 390]) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`a payout shows its orders (${width} px, ${scheme})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await unlock(page);
+      await page.route("**/api/boss/outreach/referrals", (route) => route.fulfill({ json: { ok: true, data: ledger } }));
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+      await tab(page, "Team");
+      await page.getByRole("button", { name: "Outreach", exact: true }).click();
+      await expect(page.getByText(`2026-11 · $2.70 · ${LONG} 2.70`)).toBeVisible();
+      await expect(page.getByText("2026-10 · $3.00", { exact: true })).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      expect(errors).toEqual([]);
+    });
+  }
+}
