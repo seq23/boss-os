@@ -120,7 +120,7 @@ async function throughBroker(gate: (c: unknown) => Promise<unknown>) {
       : { ok: false, code: "GATES_NEEDED", check: check() };
   };
   const socket = join(dir, "t.sock");
-  const broker = await listenForSimoneTools(socket, { id: "c1", lease: "l1", message: { body: "send it" } }, api, () => false,
+  const broker = await listenForSimoneTools(socket, { id: "c1", lease: 1, message: { context: "send it" } }, api as never, () => false,
     undefined, { outreachGate: gate, browseLog: null, researchLog: null, readRoots: [] });
   try {
     const answer = await new Promise<any>((resolve, reject) => {
