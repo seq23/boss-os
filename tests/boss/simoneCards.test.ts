@@ -17,6 +17,14 @@ import { all, apiJson, row, uid } from "./helpers";
 
 const HOUR = 3_600_000;
 
+const RULED = "It is Saturday; check the calendar again before answering.";
+
+/** A brain with invented Settled decisions lines: what an overrule may quote. */
+const recorded = (lines = `- 2026-01-05 \u2014 ${RULED} \u2014 invented\n- 2026-01-06 \u2014 **Never send the weekly note** without a second read. \u2014 invented`,
+  outside = "An invented note that sits outside the rulings.") =>
+  env.DB.prepare(`INSERT OR REPLACE INTO brains (slug, title, body_md, updated_at, updated_by) VALUES ('personal', 'Personal', ?, 1, 'test')`)
+    .bind(`# Personal\n\n## History\n\n${outside}\n\n## Settled decisions\n\n${lines}\n`).run();
+
 /** A queue that records what was sent, or is down. Nothing is consumed behind the test's back. */
 function queue() {
   const sent: unknown[] = [];
@@ -284,26 +292,77 @@ describe("each verb writes, logs Simone and deletes nothing", () => {
   it("overrules a finished card: it runs again with the ruling, and the old result is kept", async () => {
     const id = await aCard({ status: "done", error: null, output: "The meeting is on Friday." });
     const q = queue();
+    await recorded();
     const { run, use } = await simone(q.worker);
-    expect(await use("overrule_card", { id, ruling: "It is Saturday; check again.", reason: "Wrong day." }))
+    expect(await use("overrule_card", { id, ruling: RULED, reason: "Wrong day." }))
       .toEqual({ ok: true, receipt: id, status: "queued" });
-    expect(JSON.parse((await card(id)).input).simone_note).toBe("The last result was overruled. Ruling: It is Saturday; check again.");
+    expect(JSON.parse((await card(id)).input).simone_note).toBe(`The last result was overruled. Ruling: ${RULED}`);
     expect(await logged(id, "overruled", "overrule_card", run.id)).toMatchObject({ from: { status: "done", output: "The meeting is on Friday." } });
     expect(q.sent).toEqual([{ taskId: id, lane: "ops" }]);
   });
 
   it.each([
     ["reopen_card", "failed", {}],
-    ["overrule_card", "done", { ruling: "Again." }],
+    ["overrule_card", "done", { ruling: RULED }],
   ])("%s puts the card back exactly as it was when the queue is down", async (tool, status, extra) => {
     const id = await aCard({ status });
     const before = await card(id);
     const q = queue();
     q.state.down = true;
+    await recorded();
     const { use } = await simone(q.worker);
     expect(await use(tool, { id, reason: "Again.", ...extra })).toEqual({ ok: false, code: "QUEUE_UNAVAILABLE" });
     expect(await card(id)).toEqual(before);
     expect(await events(id)).toEqual([]);
+  });
+});
+
+describe("an overrule quotes a ruling on record", () => {
+  const tryIt = async (ruling: string, worker?: typeof env) => {
+    const id = await aCard({ status: "done", error: null, output: "Old answer." });
+    const q = queue();
+    const before = await card(id);
+    const { use } = await simone(worker ?? q.worker);
+    const result = await use("overrule_card", { id, ruling, reason: "Wrong." });
+    return { id, result, before, sent: q.sent };
+  };
+
+  it("takes a whole sentence from a Settled decisions line, whatever its emphasis, and says which brain", async () => {
+    await recorded();
+    const { id, result } = await tryIt("never send the weekly note without a second read");
+    expect(result).toEqual({ ok: true, receipt: id, status: "queued" });
+    const [event] = (await events(id)).filter((e: any) => e.event === "overruled");
+    expect(JSON.parse((event as any).detail).ruling_brain).toBe("personal");
+  });
+
+  it.each([
+    ["words nobody recorded", "Always send the weekly note at once."],
+    ["a cut quote that drops its never", "send the weekly note without a second read"],
+    ["a cut quote that drops its end", "Never send the weekly note"],
+    ["a line that is not a Settled decision", "An invented note that sits outside the rulings."],
+  ])("refuses %s and changes nothing", async (_why, ruling) => {
+    await recorded();
+    const { id, result, before, sent } = await tryIt(ruling);
+    expect(result).toEqual({ ok: false, code: "RULING_NOT_RECORDED" });
+    expect(await card(id)).toEqual(before);
+    expect(await events(id)).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses a quote too short to be a ruling", async () => {
+    await recorded("- 2026-01-05 \u2014 Check it. \u2014 invented");
+    expect((await tryIt("Check it.")).result).toEqual({ ok: false, code: "RULING_TOO_SHORT" });
+  });
+
+  it("refuses when the brains cannot be read, or hold no rulings at all", async () => {
+    await recorded();
+    const q = queue();
+    const down = { ...q.worker, DB: new Proxy(env.DB, { get: (db, key) => key === "prepare"
+      ? (sql: string) => { if (/FROM brains/.test(sql)) throw new Error("fixture brains outage"); return db.prepare(sql); }
+      : typeof (db as any)[key] === "function" ? (db as any)[key].bind(db) : (db as any)[key] }) } as typeof env;
+    expect((await tryIt(RULED, down)).result).toEqual({ ok: false, code: "RULINGS_UNREADABLE" });
+    await env.DB.prepare(`DELETE FROM brains`).run();
+    expect((await tryIt(RULED)).result).toEqual({ ok: false, code: "RULINGS_UNREADABLE" });
   });
 });
 
@@ -313,8 +372,9 @@ describe("a card she moves to another desk", () => {
     const before = await card(id);
     const q = queue();
     q.state.down = true;
+    await recorded();
     const { use } = await simone(q.worker);
-    expect(await use("overrule_card", { id, seat: "emp_knowledge", ruling: "Again.", reason: "Wrong desk." }))
+    expect(await use("overrule_card", { id, seat: "emp_knowledge", ruling: RULED, reason: "Wrong desk." }))
       .toEqual({ ok: false, code: "QUEUE_UNAVAILABLE" });
     expect(await card(id)).toEqual(before);
     const moves = (await events(id)).map((e: any) => [e.event, JSON.parse(e.detail).from, JSON.parse(e.detail).to]);
