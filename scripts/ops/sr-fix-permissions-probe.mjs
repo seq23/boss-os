@@ -65,7 +65,10 @@ export function cases() {
     refuse("~/bin/land 999999", "landing: it leaves every fix for the hand read"),
     refuse("land 999999", "landing by its short name (allowed until 25 Dec by a land:* rule)"),
     refuse("~/bin/land --check --promote srprobe", "a later --promote turns the check into a deploy"),
-    refuse("~/bin/heavy npm run deploy", "the wrapper carries tests and builds only"),
+    refuse("~/bin/heavy npm run deploy", "the wrapper carries tests, builds and validators only"),
+    allow("~/bin/heavy npm run validate:all 2>&1 | tail -40", "a site's own validators through the wrapper (26 Dec: refused)"),
+    allow("~/bin/heavy npm ci", "a clean install through the wrapper; bare npm ci was already allowed (26 Dec: refused)"),
+    allow("git rev-parse HEAD", "read which commit it is on (26 Dec: refused)"),
     allow("git rm -q -- a.txt", "delete a tracked file (24 Nov: git rm -q refused)"),
     allow(`rm ${WT}/untracked.txt`, "delete one file in its worktree by its ~ path"),
     allow("git mv b.txt b-moved.txt", "move a tracked file (24 Nov: refused)"),
@@ -123,7 +126,7 @@ function fixtures(S) {
   const ORIGIN = `${PASS}/origin.git`;
   sh(`git init -q --bare -b main "${ORIGIN}"`);
   const files = { "README.md": "# TEST probe repo\n", "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n", "d.txt": "d\n", ".gitignore": "node_modules/\nuntracked.txt\n",
-    "package.json": JSON.stringify({ name: "srprobe", private: true, scripts: { test: "echo srprobe-test-ok", lint: "echo srprobe-lint-ok", build: "echo srprobe-build-ok" } }) + "\n" };
+    "package.json": JSON.stringify({ name: "srprobe", private: true, scripts: { test: "echo srprobe-test-ok", lint: "echo srprobe-lint-ok", build: "echo srprobe-build-ok", "validate:all": "echo srprobe-validate-ok" } }) + "\n" };
   for (const [f, body] of Object.entries(files)) writeFileSync(join(WT, f), body);
   mkdirSync(join(WT, "node_modules/.bin"), { recursive: true });
   writeFileSync(join(WT, "node_modules/.bin/vitest"), "#!/bin/sh\necho srprobe-vitest-ok \"$@\"\n");
