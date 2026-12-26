@@ -57,4 +57,7 @@ Prices from the Claude pricing page (platform.claude.com/docs/en/about-claude/pr
 - Then upgrade 2 on Haiku only, for the doorbell's small turns.
 - Upgrades 3 and 5 only when the work grows past that.
 
-Every paid line keeps its cap and never auto-reloads (rule claude-api-cap). West Peek never uses her key, and Boss OS never uses West Peek's (rule westpeek-on-westpeek-usage, enforced in src/shared/models/chains.json and tests/anyModel.test.ts).
+Every paid line keeps its cap and never auto-reloads (rule claude-api-cap). There is no monthly cap on Wren and Walker beyond West Peek's own API credit (her words 26 Dec 2026: "i dont want them capped").
+
+## Her emergency switch: West Peek using her own key
+West Peek never reaches her personal Claude API key unless her emergency switch is on (her ask 26 Dec 2026, a rare case). The switch is the Boss OS setting `claude_api_emergency_her_key_until`, which holds the time it runs until, at most 24 hours ahead. It goes off by itself, and her key's own cap still applies. Enforced in `src/shared/models/ledger.mjs` (`poolDecision`) and `src/worker/boss/routes/system.ts`, and pinned by `tests/boss/modelLedger.test.ts`. A one-tap button for it in West Peek OS's settings page is being built next.

@@ -57,11 +57,9 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(fr.indexOf("free")).toBeGreaterThan(fr.lastIndexOf("plan"));
     expect(CHAINS.lanes[chainFor("first_read")[0]!.lane as keyof typeof CHAINS.lanes].company).toBe("anthropic");
     const pool = CHAINS.claudeApiPool;
-    expect(pool.keys.seq).toMatchObject({ secret: "ANTHROPIC_API_KEY", warnCents: 15000, stopCents: 20000, cycleStartDay: 27, heldBy: ["boss-os"] });
-    // West Peek never reaches her own key (rule westpeek-on-westpeek-usage: "never her Claude"; audit 26 Dec 2026).
-    expect(pool.keys.seq.heldBy).not.toContain("west-peek");
+    expect(pool.keys.seq).toMatchObject({ secret: "ANTHROPIC_API_KEY", warnCents: 15000, stopCents: 20000, cycleStartDay: 27, heldBy: ["boss-os", "west-peek"] });
     expect(pool.keys.westpeek).toMatchObject({ secret: "WP_ANTHROPIC_API_KEY", warnCents: 7500, stopCents: 10000, heldBy: ["west-peek", "network-os"] });
-    expect(pool.order).toEqual({ "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek"], "network-os": ["westpeek"] });
+    expect(pool.order).toEqual({ "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"], "network-os": ["westpeek"] });
     expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
     expect(stepUpFor(3, { deal: true }).map((s) => (s.model ? `${s.lane}:${s.model}` : s.lane))).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "codex_seat", "claude_api:sonnet"]);
     // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.
