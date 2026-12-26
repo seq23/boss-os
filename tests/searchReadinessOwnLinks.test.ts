@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CHECKS } from "../src/shared/boss/searchReadiness/audit.mjs";
+import { applies, CHECKS } from "../src/shared/boss/searchReadiness/audit.mjs";
 
 // g1 and the repair prompt, after the 23 Dec 2026 ruling: links between our own sites carry nofollow.
 const own = "guides-one.example";
@@ -45,5 +45,21 @@ describe("g1: links between our own sites", () => {
     const rule = prompt.split("\n\n").find((p) => p.includes("The three publications link our own sites with normal links"))!;
     for (const d of ["founderoperatorlibrary.com", "memphisvendorlibrary.com", "professionalresourcelibrary.com"]) expect(rule).toContain(d);
     expect(rule).toContain("Never add one there");
+  });
+});
+
+describe("g4: the ownership line, after the 25 Dec 2026 ruling", () => {
+  const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+  const g4 = read("src/shared/boss/searchReadiness/checklist.json").items.find((i: any) => i.id === "g4");
+  const sites = read("src/shared/boss/searchReadiness/sites.json").grid_repos;
+
+  it("never asks the three publications for it", () => {
+    const publications = sites.filter((s: any) => s.repo === "authority-backlink-network");
+    expect(publications).toHaveLength(3);
+    for (const s of publications) expect(applies(g4, s), s.domain).toBe(false);
+  });
+
+  it("still asks a companion site", () => {
+    expect(applies(g4, { kind: "guide", roles: ["companion"] })).toBe(true);
   });
 });
