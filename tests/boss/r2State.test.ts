@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { readContainerState, writeContainerState } from "../../src/worker/boss/routes/duties";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
+import { STATE_MAX_BYTES } from "../../src/shared/boss/schedule/runner.mjs";
 import { uid } from "./helpers";
 
 /**
@@ -89,6 +90,18 @@ describe("container R2 state routes (/api/duties/state/:dir)", () => {
     await writeContainerState(env as any, "inbox-tidy", good.slice().buffer);
     await expect(writeContainerState(env as any, "inbox-tidy", new TextEncoder().encode("<html>error</html>").buffer as ArrayBuffer)).rejects.toThrow(/STATE_UNREADABLE/);
     expect(new Uint8Array(await (await readContainerState(env as any, "inbox-tidy")).arrayBuffer())).toEqual(good);
+  });
+
+  it("refuses an upload over the limit with 413 and keeps the good snapshot; one exactly at it is saved", async () => {
+    const sized = (n: number) => { const b = new Uint8Array(n); b.set([0x1f, 0x8b, 0x08, 0x00]); return b; };
+    const put = (body: Uint8Array) => signedRequest("/api/duties/state/inbox-tidy", { method: "PUT", headers: { "content-type": "application/gzip" }, body });
+    const saved = async () => (await (await readContainerState(env as any, "inbox-tidy")).arrayBuffer()).byteLength;
+    expect((await put(sized(STATE_MAX_BYTES))).status).toBe(200);
+    await writeContainerState(env as any, "inbox-tidy", sized(5).buffer as ArrayBuffer);
+    const over = await put(sized(STATE_MAX_BYTES + 1));
+    expect(over.status).toBe(413);
+    expect(await over.text()).toContain("STATE_TOO_LARGE");
+    expect(await saved()).toBe(5);
   });
 
   it("a storage outage is not reported as a directory never seeded", async () => {
