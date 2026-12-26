@@ -14,6 +14,8 @@ import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
 import { SIMONE } from "./simone";
 import { handOffCard } from "../routes/tasks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { allBrains } from "../brains/store";
+import { sectionBody } from "../../../shared/boss/brains/brain.mjs";
 
 export const SIMONE_CARD_TOOLS = ["open_card", "assign_card", "reopen_card", "replan_card", "close_card",
   "stop_run", "restart_run", "overrule_card", "file_repair"] as const;
@@ -61,7 +63,7 @@ type Card = {
   id: string; lane: string; title: string; status: string; employee_id: string | null; attempts: number;
   error: string | null; finished_at: number | null; input: string | null; output: string | null; last_start: number;
 };
-type Ctx = { env: Env; runId: string; run: string; lease: unknown[]; verb: CardTool; reason: string; now: number };
+type Ctx = { env: Env; runId: string; run: string; lease: unknown[]; verb: CardTool; reason: string; now: number; rulingBrain?: string };
 
 const refuse = (code: string) => ({ ok: false, code }) as const;
 
@@ -104,6 +106,37 @@ function withNote(card: Card, note: string) {
   return before ? { input: JSON.stringify({ ...before, simone_note: note }), had: before.simone_note ?? null } : null;
 }
 
+const plain = (s: string) => s.replace(/[*`]|__/g, "").replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'")
+  .replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * An overrule quotes a ruling she recorded (her ask 25 Dec 2026): whole sentences or clauses copied from one line of a
+ * live brain's Settled decisions, so a cut quote cannot drop its "never". This compares text only: it proves the
+ * ruling is on record, not that it applies to this card. Brains that cannot be read refuse; they never pass.
+ */
+async function recordedRuling(env: Env, ruling: string) {
+  const want = plain(ruling).replace(/\.+$/, "");
+  if (want.length < 20 || want.split(" ").length < 4) return refuse("RULING_TOO_SHORT");
+  let records: { slug: string; lines: string[] }[];
+  try {
+    records = (await allBrains(env)).map((b) => ({ slug: b.slug,
+      lines: (sectionBody(b.body_md, "Settled decisions") ?? "").split("\n").filter((l) => l.trim()) }));
+  } catch {
+    return refuse("RULINGS_UNREADABLE");
+  }
+  if (!records.some((r) => r.lines.length)) return refuse("RULINGS_UNREADABLE");
+  for (const { slug, lines } of records) {
+    for (const raw of lines) {
+      const line = plain(raw).replace(/^[-+] /, "");
+      for (let at = line.indexOf(want); at >= 0; at = line.indexOf(want, at + 1)) {
+        const opens = at === 0 || /([.;:!?(\u2014"] |["(])$/.test(line.slice(0, at));
+        if (opens && /^($|[.;!?)"]| \u2014| \()/.test(line.slice(at + want.length))) return { ok: true, slug } as const;
+      }
+    }
+  }
+  return refuse("RULING_NOT_RECORDED");
+}
+
 const closeRuns = (env: Env, taskId: string, why: string, now: number) =>
   env.DB.prepare(`UPDATE backend_runs SET status = 'cancelled', finished_at = ?, error = ? WHERE task_id = ? AND finished_at IS NULL`)
     .bind(now, why, taskId).run();
@@ -127,7 +160,8 @@ async function sendAgain(ctx: Ctx, card: Card, event: string, desk = card.employ
     return refuse("QUEUE_UNAVAILABLE");
   }
   await record(ctx, card.id, event, { from: { status: card.status, employee_id: card.employee_id, error: card.error,
-    finished_at: card.finished_at, output: card.output?.slice(0, 100_000) ?? null } });
+    finished_at: card.finished_at, output: card.output?.slice(0, 100_000) ?? null },
+    ...(ctx.rulingBrain ? { ruling_brain: ctx.rulingBrain } : {}) });
   return { ok: true, receipt: card.id, status: "queued" } as const;
 }
 
@@ -211,6 +245,9 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
     }
     case "overrule_card": {
       if (!is("done", "failed")) return refuse("CARD_NOT_ELIGIBLE");
+      const recorded = await recordedRuling(env, text.ruling!);
+      if (!recorded.ok) return recorded;
+      ctx.rulingBrain = recorded.slug;
       const noted = withNote(card, `The last result was overruled. Ruling: ${text.ruling}`);
       const desk = seat?.id ?? card.employee_id;
       if (!noted || !await change(ctx, card, desk, "status = 'queued', error = NULL, finished_at = NULL, input = ?",
