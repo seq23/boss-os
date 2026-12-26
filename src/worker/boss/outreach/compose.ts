@@ -18,8 +18,13 @@ export function footerCompany(b: Business): string {
   return b.kind === "local_guide" ? UMBRELLA_COMPANY : b.brand;
 }
 
+/** The plain-text CAN-SPAM footer: why they got it, the one-click opt-out, the company and postal address. */
+export function canSpamFooter(why: string, unsub: string, lines: string[]): string {
+  return `--\n${why} Unsubscribe with one click: ${unsub}\n${lines.join("\n")}\n`;
+}
+
 /** The footer's company line, e.g. "USCIS Exam Guides is a property of <the umbrella company>." + address. */
-function companyLines(b: Business, address: string): string[] {
+export function companyLines(b: Business, address: string): string[] {
   const company = footerCompany(b);
   return company === b.brand ? [`${b.brand}, ${address}`] : [`${b.brand} is a property of ${company}.`, `${company}, ${address} · ${UMBRELLA_CONTACT}`];
 }
@@ -132,7 +137,7 @@ export function composeEmail(i: ComposeInput): Composed {
     ? `You are receiving this because of your role at ${vars.org}, about a possible partnership.`
     : `You are receiving this because ${vars.org} is publicly listed as a business we think we can help.`;
   const body =
-    `${message}\n\n--\n${why} Unsubscribe with one click: ${unsub}\n${companyLines(i.business, address).join("\n")}\n`;
+    `${message}\n\n${canSpamFooter(why, unsub, companyLines(i.business, address))}`;
   const html =
     `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#222222;">` +
     `<div>${esc(message).replace(/\n/g, "<br>")}</div>` +

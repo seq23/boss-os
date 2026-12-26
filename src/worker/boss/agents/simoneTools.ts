@@ -45,6 +45,7 @@ import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { needsAttention, operatingReport } from "./simoneOperations";
 import { isSimoneCardTool, simoneCardTool } from "./simoneCards";
 import { addRecord } from "./liveDataAdds";
+import { sendOutreach, type GateAnswer } from "./gatedSend";
 import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
@@ -241,7 +242,18 @@ type OperatingRow = { state: string; coverage: string };
 const tally = (rows: OperatingRow[], key: keyof OperatingRow) =>
   rows.reduce<Record<string, number>>((counts, row) => ({ ...counts, [row[key]]: (counts[row[key]] ?? 0) + 1 }), {});
 
-export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown },
+/** A send needs words from her: a proven mail of hers for this task, or the page or "tell Simone". A daily run never has that. */
+async function ownerAskedForASend(env: Env, message: SimoneMessage, taskId: string): Promise<boolean> {
+  if (message.source === "boss_page" || message.source === "tell_simone") return true;
+  if (message.source !== "boss_inbound_mail" || !message.mail_id) return false;
+  const original = await env.DB.prepare(`SELECT from_addr FROM boss_inbound_mail WHERE id = ? AND authorised = 1 AND dmarc_pass = 1
+      AND task_id = ? AND outcome = 'SIMONE_QUEUED'`)
+    .bind(message.mail_id, taskId).first<{ from_addr: string }>();
+  return Boolean(original);
+}
+
+/** `gate` is set by the Mac's tool broker alone, never by the model: it builds the request. */
+export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown; gate?: unknown },
   now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
   const activeRun = SIMONE_LIVE_RUN;
@@ -1123,15 +1135,16 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const code = state === "expired" ? "INVITE_TIME_PASSED" : state === "clash" ? "CALENDAR_CLASH" : "CALENDAR_UNAVAILABLE";
     return { ok: false, code, line } as const;
   }
+  if (request.tool === "send_outreach") {
+    const message: SimoneMessage = JSON.parse(active.input);
+    if (!await ownerAskedForASend(env, message, request.id)) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
+    const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
+    const mailId = message.source === "boss_inbound_mail" ? message.mail_id ?? null : null;
+    return sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null }, now);
+  }
   if (request.tool === "send_as_simone") {
     const message: SimoneMessage = JSON.parse(active.input);
-    const original = message.source === "boss_inbound_mail" && message.mail_id
-      ? await env.DB.prepare(`SELECT from_addr FROM boss_inbound_mail WHERE id = ? AND authorised = 1 AND dmarc_pass = 1
-          AND task_id = ? AND outcome = 'SIMONE_QUEUED'`)
-        .bind(message.mail_id, request.id).first<{ from_addr: string }>()
-      : null;
-    const authorized = Boolean(original) || message.source === "boss_page" || message.source === "tell_simone";
-    if (!authorized) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
+    if (!await ownerAskedForASend(env, message, request.id)) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
     const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
     const todayStart = startOfDay(now);
     const countRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM boss_commands WHERE kind = 'simone_send' AND created_at >= ?`)
