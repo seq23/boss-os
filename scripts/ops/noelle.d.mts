@@ -3,7 +3,7 @@ export function cmdCard(
   tool: string,
   file: string,
   options?: {
-    call?: (method: string, path: string, body?: unknown) => Promise<{ ok?: boolean; code?: string } & Record<string, unknown>>;
+    call?: (method: string, path: string, body?: unknown) => Promise<unknown>;
     env?: Record<string, string | undefined>;
   },
 ): Promise<void>;
