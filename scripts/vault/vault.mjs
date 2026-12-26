@@ -278,7 +278,7 @@ async function main() {
       const { creditGate, withoutKeyAtCap } = await import("./credit-gate.mjs");
       const refused = await creditGate(childArgs, { ...process.env, ...secrets });
       if (refused) fail(refused);
-      // At the cap (switched on), no other child gets the API key either.
+      // At the cap, no other child gets the API key either.
       if (!("ANTHROPIC_API_KEY" in await withoutKeyAtCap({ ...process.env, ...secrets }))) {
         delete secrets.ANTHROPIC_API_KEY;
         delete process.env.ANTHROPIC_API_KEY;

@@ -72,10 +72,12 @@ back within 24 hours (or gives no time, once) and the lanes before hers could no
   credit run and talk (the vault's credit gate, `scripts/vault/credit-gate.mjs`, before the key is handed over;
   their spend is the usage log's `claude-credit` lines, posted by `macLedger().sync()`). At the cap no other vault
   child gets `ANTHROPIC_API_KEY` either.
-- **The switch.** The stop at `stopCents` is enforced once the setting `claude_api_cap_enforced` is `"true"`
-  (`PUT /api/boss/system/settings/claude_api_cap_enforced`). Recording and the `warnCents` Notices line run either
-  way; a ledger that cannot be read refuses either way. Offline, the Mac trusts the last total for 6 hours, plus
-  what it has not posted yet.
+- **The cap always holds.** At `stopCents` no more calls go out on that key until the next Central month, and the
+  next lane in the chain answers instead. No setting turns this off (the old `claude_api_cap_enforced` switch is
+  gone; only raising `claude_api_cap_dollars` lets more out). A ledger that cannot be read refuses. Nothing
+  reloads Console credit. The first refusal at the cap writes one Notices line per key per credit month. The stop
+  is judged on money already spent, so the call that crosses the line can end a little above it. Offline, the Mac
+  trusts the last total for 6 hours, plus what it has not posted yet.
 - **Her monthly budget is a setting, not code** (her ask 6 Dec 2026). `PUT /api/boss/system/settings/claude_api_cap_dollars`
   with whole dollars ("300") moves `stopCents`, and `warnCents` sits $50 below it. Delete the setting (or set nothing) and
   chains.json's default ($200 / $150) applies. A value outside 1 to 500 is refused when set, and ignored if found.
