@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { MEMORY_COPY_PREFIX } from "../../../shared/boss/simone/memoryCopy.mjs";
 import { CAP_DOLLARS_SETTINGS, capFromSetting } from "../../../shared/models/ledger.mjs";
-import { poolKey } from "../../../shared/models/chains.mjs";
+import { CLAUDE_API_POOL, poolKey } from "../../../shared/models/chains.mjs";
 import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
@@ -392,6 +392,12 @@ system.put("/settings/:key", async (c) => {
   const poolKeyId = Object.hasOwn(CAP_DOLLARS_SETTINGS, key) ? CAP_DOLLARS_SETTINGS[key]! : null;
   if (poolKeyId && capFromSetting(value, poolKeyId).capFrom !== "setting") {
     throw badRequest(`This Claude API cap is whole dollars from 1 to ${poolKey(poolKeyId).maxDollars}, e.g. "${Math.min(300, poolKey(poolKeyId).maxDollars)}".`);
+  }
+  if (key === CLAUDE_API_POOL.emergencyOnly.setting) {
+    // Her emergency switch (26 Dec 2026): the epoch ms it runs until, at most 24 h ahead, or "0" for off.
+    const until = Number(value);
+    const max = Date.now() + CLAUDE_API_POOL.emergencyOnly.maxHours * 3_600_000;
+    if (!Number.isFinite(until) || until < 0 || until > max) throw badRequest(`The emergency switch is "0" (off) or an end time in epoch ms at most ${CLAUDE_API_POOL.emergencyOnly.maxHours} hours ahead.`);
   }
   if (key === "cost_mode" && !SETTABLE_COST_MODES.includes(String(value) as never)) {
     throw badRequest("That is not a cost mode", `Use one of: ${SETTABLE_COST_MODES.join(", ")}.`);

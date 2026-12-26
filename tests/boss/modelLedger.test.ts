@@ -364,8 +364,17 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
     expect(await stops()).toEqual([{ key_id: "seq", stop: "CLAUDE_API_CAP", cents: 0 }]);
   });
 
-  it("West Peek uses its own key first; at its $100 it moves to her key as a named, logged failover; both full is refused", async () => {
+  it("West Peek never reaches her key while her emergency switch is off (her ask 26 Dec 2026)", async () => {
     await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    await seedKey("westpeek", 10000);
+    expect((await wpGate()).data).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP", failover: null });
+    await setSetting(env.DB, "claude_api_emergency_her_key_until", String(Date.now() - 1000));
+    expect((await wpGate()).data).toMatchObject({ allow: false, key: null, failover: null });
+  });
+
+  it("West Peek uses its own key first; with her emergency switch on, at its $100 it moves to her key as a named, logged failover; both full is refused", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    await setSetting(env.DB, "claude_api_emergency_her_key_until", String(Date.now() + 3_600_000));
     expect(await wpGate()).toMatchObject({ data: { scope: "west-peek", key: "westpeek", allow: true, stop: null, stopCents: 10000, warnCents: 7500 } });
     await seedKey("westpeek", 10000);
     const moved = (await wpGate()).data;
@@ -406,7 +415,8 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
     expect(creditOut(500, "credit balance")).toBe(false);
   });
 
-  it("West Peek OS marks its own key out of credit through the machine door, and its gate moves to her key", async () => {
+  it("West Peek OS marks its own key out of credit through the machine door, and with her emergency switch on its gate moves to her key", async () => {
+    await setSetting(env.DB, "claude_api_emergency_her_key_until", String(Date.now() + 3_600_000));
     expect((await spend([{ id: "wp-credit-out-1", at: Date.now() - 1000, key: "westpeek", stop: "CLAUDE_API_CREDIT_OUT" }], WP_TOKEN, { scope: "west-peek" })).status).toBe(201);
     expect((await wpGate()).data).toMatchObject({ key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", why: "CLAUDE_API_CREDIT_OUT" } });
   });

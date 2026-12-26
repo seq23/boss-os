@@ -107,7 +107,19 @@ export function capDecision({ totalCents, enforced, key = "seq", creditOut = fal
  * scope does not hold is CLAUDE_API_KEY_UNREACHABLE and never used. No key allowed: refused with the first key's stop.
  * An unknown scope is refused: a caller never silently gets another scope's order.
  */
-export function poolDecision({ scope, decisions }) {
+/** Keys a scope may reach only while her emergency switch is on (chains.json claudeApiPool.emergencyOnly). */
+export function emergencyOnlyKeys(scope) {
+  const e = CLAUDE_API_POOL.emergencyOnly;
+  return (e && Object.hasOwn(e.scopes ?? {}, String(scope))) ? e.scopes[scope] : [];
+}
+
+/** Is her emergency switch on at `now`? The setting is the epoch ms it runs until; unset, unreadable or past = off. */
+export function emergencyOn(value, now = Date.now()) {
+  const until = Number(value);
+  return Number.isFinite(until) && until > now;
+}
+
+export function poolDecision({ scope, decisions, emergency = false }) {
   const order = Object.hasOwn(CLAUDE_API_POOL.order, String(scope)) ? CLAUDE_API_POOL.order[scope] : null;
   if (!order) return { allow: false, key: null, stop: "CLAUDE_API_UNKNOWN_SCOPE", line: `NAMED STOP [CLAUDE_API_UNKNOWN_SCOPE] ${String(scope)} is not a scope in chains.json claudeApiPool`, failover: null, unreachable: [], keys: {} };
   const keys = {};
@@ -115,6 +127,7 @@ export function poolDecision({ scope, decisions }) {
   let chosen = null;
   for (const id of order) {
     if (!poolKey(id).heldBy.includes(scope)) { unreachable.push(id); continue; }
+    if (!emergency && emergencyOnlyKeys(scope).includes(id)) { unreachable.push(id); continue; }
     const d = decisions?.[id] ?? capDecision({ totalCents: null, enforced: true, key: id });
     keys[id] = d;
     if (d.allow && !chosen) chosen = id;
