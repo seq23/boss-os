@@ -17,8 +17,8 @@ function fakeSpawn(record: unknown, code: number, seen: { args?: string[]; post?
   return ((_node: string, args: string[]) => {
     const child = new EventEmitter();
     seen.args = args;
-    seen.post = readFileSync(args[args.indexOf("--file") + 1], "utf8");
-    if (record !== null) writeFileSync(args[args.indexOf("--out") + 1], JSON.stringify(record));
+    seen.post = readFileSync(args[args.indexOf("--file") + 1]!, "utf8");
+    if (record !== null) writeFileSync(args[args.indexOf("--out") + 1]!, JSON.stringify(record));
     queueMicrotask(() => child.emit("close", code));
     return child;
   }) as never;

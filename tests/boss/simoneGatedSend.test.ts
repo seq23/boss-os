@@ -5,7 +5,7 @@ import { claimSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { outreachHash } from "../../src/worker/boss/agents/gatedSend";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
-import { apiJson } from "./helpers";
+import { api, apiJson } from "./helpers";
 
 const BIZ = "keepmyproof";
 const TO = "venue@example.invalid";
@@ -50,6 +50,9 @@ async function sentBefore(n: number, to: string, type = "intro", business = BIZ)
 const rows = async (where: string) => ((await env.DB.prepare(`SELECT kind, state, spec, result FROM boss_commands WHERE ${where}`)
   .all<{ kind: string; state: string; spec: string; result: string | null }>()).results ?? []);
 const held = () => rows(`kind = 'email' AND state = 'shown'`);
+const queued = () => rows(`kind = 'email' AND state = 'outbox'`);
+const tick = async () => (await apiJson("/api/commands/tick", { method: "POST" })).body.data;
+const ownSentBy = (id: string) => apiJson(`/api/commands/${id}/own-sent`, { method: "POST", body: { message_id: "mac-1" } });
 
 describe("Simone's business email", () => {
   beforeEach(async () => {
@@ -69,15 +72,47 @@ describe("Simone's business email", () => {
     await address();
     await sentBefore(1, "someone-else@example.invalid");
     const out = await send({}, await passed());
-    expect(out).toMatchObject({ ok: true, business: BIZ, outreach_type: "intro", to: TO });
-    expect(gmail).toHaveLength(1);
-    const mime = atob(JSON.parse(gmail[0]!).raw.replace(/-/g, "+").replace(/_/g, "/"));
+    expect(out).toMatchObject({ ok: true, queued: true, business: BIZ, outreach_type: "intro", to: TO });
+    expect(await queued()).toHaveLength(1);
+    const work = await tick();
+    expect(work.own_sends).toMatchObject([{ id: out.receipt, to: TO, subject: WORDS.subject }]);
     const token = (await env.DB.prepare(`SELECT unsub_token, state FROM outreach_prospects WHERE email = ?`).bind(TO)
       .first<{ unsub_token: string; state: string }>())!;
     expect(token.state).toBe("done");
-    const text = mime.includes("Content-Transfer-Encoding: base64") ? atob(mime.split("\r\n\r\n").pop()!.replace(/\s/g, "")) : mime;
-    for (const line of ["AI assistant for KeepMyProof.", "100 Invented Street", token.unsub_token]) expect(text).toContain(line);
-    expect(await rows(`kind = 'email' AND json_extract(spec,'$.own_send') = 1 AND state = 'sent' AND id NOT LIKE 'old_%'`)).toHaveLength(1);
+    for (const line of ["AI assistant for KeepMyProof.", "100 Invented Street", token.unsub_token]) expect(work.own_sends[0].text).toContain(line);
+    // The Mac sends and reports back; only then does it read as sent, and it is not handed out again.
+    expect(await ownSentBy(out.receipt)).toMatchObject({ status: 200, body: { data: { recorded: true } } });
+    expect(await rows(`id = '${out.receipt}' AND state = 'sent'`)).toHaveLength(1);
+    expect(await ownSentBy(out.receipt)).toMatchObject({ body: { data: { recorded: false } } });
+    expect((await tick()).own_sends).toEqual([]);
+    expect(gmail).toHaveLength(0);
+  });
+
+  it("queues the draft she taps Send on, and records nothing as sent until the Mac says so", async () => {
+    await address();
+    const out = await send({}, await passed());
+    const id = (await env.DB.prepare(`SELECT id, tap_token FROM boss_commands WHERE kind = 'email' AND state = 'shown'`)
+      .first<{ id: string; tap_token: string }>())!;
+    expect(out).toMatchObject({ code: "FIRST_OF_KIND" });
+    // She can only tap what she was sent: the held draft owes her an email with its Send link.
+    const owed = (await env.DB.prepare(`SELECT notice FROM boss_commands WHERE id = ? AND notice_state = 'due'`)
+      .bind(id.id).first<{ notice: string }>())!;
+    expect(owed.notice).toContain(`/tap/${id.tap_token}?do=send`);
+    expect((await ownSentBy(id.id)).body.data.recorded).toBe(false);
+    const page = await (await api(`/api/auth/tap/${id.tap_token}?do=send`, { method: "POST" })).text();
+    expect(page).toContain("<h1>Queued</h1>");
+    expect(await queued()).toHaveLength(1);
+    expect((await tick()).own_sends).toMatchObject([{ id: id.id, to: TO }]);
+    expect(gmail).toHaveLength(0);
+  });
+
+  it("drops a queued email for someone who said stop before the Mac picked it up", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    const out = await send({}, await passed());
+    await env.DB.prepare(`INSERT INTO outreach_suppression (value, kind, reason, source, created_at) VALUES (?, 'email', 'asked', 'test', 1)`).bind(TO).run();
+    expect((await tick()).own_sends).toEqual([]);
+    expect(await rows(`id = '${out.receipt}' AND state = 'failed'`)).toHaveLength(1);
   });
 
   it("files the first of its kind for her tap and sends nothing", async () => {
@@ -85,6 +120,19 @@ describe("Simone's business email", () => {
     expect(await send({}, await passed())).toMatchObject({ ok: false, code: "FIRST_OF_KIND", requires_tap: true });
     expect(await held()).toHaveLength(1);
     expect(gmail).toHaveLength(0);
+  });
+
+  it("keeps the unsubscribe link and the disclosure line on a new version of a held draft", async () => {
+    await address();
+    await send({}, await passed());
+    await env.DB.prepare(`UPDATE boss_commands SET state = 'drafting' WHERE kind = 'email' AND state = 'shown'`).run();
+    const row = (await env.DB.prepare(`SELECT id FROM boss_commands WHERE state = 'drafting'`).first<{ id: string }>())!;
+    await apiJson(`/api/commands/${row.id}/draft`, { method: "POST", body: { subject: "A quick note", text: "New words." } });
+    const [next] = await held();
+    const text = JSON.parse(next!.result!).draft_text as string;
+    expect(text.startsWith("New words.")).toBe(true);
+    expect(text).toContain("AI assistant for KeepMyProof.");
+    expect(text).toMatch(/unsubscribe/i);
   });
 
   it("counts a first follow-up as its own kind", async () => {

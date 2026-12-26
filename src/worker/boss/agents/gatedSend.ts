@@ -4,7 +4,8 @@
  *
  * One email from Simone's own address for one live business on the business map. Nothing here is a
  * new gate or a new send path:
- *  - the sender rules are `validateSimoneOwnSend`, the send is `sendAsSimoneCommand`;
+ *  - the sender rules are `validateSimoneOwnSend`; a passed email waits as 'outbox' and the Mac job
+ *    sends it with the errand mail transport (the Worker has no send as Simone's mailbox);
  *  - the gates are `~/bin/pov-gates.mjs send-gates` (expert, quality, buyer, legal), run on the Mac by
  *    the tool broker, which alone can set `request.gate`; the model cannot;
  *  - her yes is the existing held draft (`boss_commands` kind 'email', state 'shown', her tap);
@@ -15,6 +16,7 @@
  * exactly these words, no NeverBounce "valid" for a new recipient.
  */
 import type { Env } from "../env";
+import { showHeldDraft } from "../commands/run";
 import { newId, sha256Hex } from "../lib/id";
 import { randomToken } from "../outreach/lists";
 import { hasPlaceholder } from "./mailNames";
@@ -23,13 +25,10 @@ import { isSuppressed, normaliseEmail } from "../outreach/suppression";
 import { effectivePostalAddress } from "../outreach/engine";
 import { canSpamFooter, companyLines, unsubscribeUrl } from "../outreach/compose";
 import { businessByKey } from "../outreach/catalog";
-import { recordAgentDecision } from "../routes/decisions";
-import { sendAsSimoneCommand } from "../commands/run";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 import { findEntry, reasonOf } from "../../../shared/boss/businessMap.mjs";
 import {
   validateSimoneOwnSend,
-  simoneSendDecision,
   SIMONE_OWN_MAILBOX,
   SIMONE_OWN_SEND_DAILY_CAP,
 } from "../../../shared/boss/commands/simoneMail.mjs";
@@ -114,7 +113,7 @@ export async function sendOutreach(
   }
 
   const prior = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM boss_commands WHERE kind = 'email' AND state = 'sent'
+    `SELECT COUNT(*) AS n FROM boss_commands WHERE kind = 'email' AND state IN ('sent','outbox')
        AND json_extract(spec,'$.business') = ? AND lower(json_extract(spec,'$.to')) = ?`,
   ).bind(entry.key, to).first<{ n: number }>();
   const already = prior?.n ?? 0;
@@ -124,26 +123,29 @@ export async function sendOutreach(
   const type = already > 0 ? "follow_up" : "intro";
 
   const waiting = await env.DB.prepare(
-    `SELECT id FROM boss_commands WHERE kind = 'email' AND state = 'shown'
+    `SELECT id, state FROM boss_commands WHERE kind = 'email' AND state IN ('shown','outbox')
        AND json_extract(spec,'$.business') = ? AND lower(json_extract(spec,'$.to')) = ? LIMIT 1`,
-  ).bind(entry.key, to).first<{ id: string }>();
-  if (waiting) return { ...refuse("ALREADY_WAITING", "A draft to them is already waiting for her tap."), receipt: waiting.id };
+  ).bind(entry.key, to).first<{ id: string; state: string }>();
+  if (waiting) {
+    const why = waiting.state === "shown" ? "A draft to them is already waiting for her tap." : "An email to them is already queued and has not gone yet.";
+    return { ...refuse("ALREADY_WAITING", why), receipt: waiting.id };
+  }
 
   const recipientName = typeof args?.recipient_name === "string" ? args.recipient_name.trim().slice(0, 80) : "";
 
   /** File the words as a draft that only her tap sends. */
   const holdForHer = async (code: string, reason: string, text: string) => {
     const id = `cmd_${(await sha256Hex(`send_outreach:${input.taskId}:${to}`)).slice(0, 32)}`;
-    const tapToken = `tap_${(await sha256Hex(`tap:${id}:${now}`)).slice(0, 24)}`;
-    await env.DB.prepare(
-      `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, tap_token, created_at, updated_at)
-       VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+    const filed = await env.DB.prepare(
+      `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+       VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
     ).bind(
       id, input.mailId,
-      JSON.stringify({ from_mailbox: SIMONE_OWN_MAILBOX, to, recipient_name: recipientName, business: entry.key, outreach_type: type, held_for: code }),
+      JSON.stringify({ from_mailbox: SIMONE_OWN_MAILBOX, to, recipient_name: recipientName, business: entry.key, outreach_type: type, held_for: code, footer: text.slice(body.length).trim() }),
       JSON.stringify({ draft_subject: subject, draft_text: text, shown_at: now }),
-      tapToken, now, now,
+      now, now,
     ).run();
+    if (filed.meta.changes) await showHeldDraft(env, id, reason, now);
     return { ok: false as const, code, reason, receipt: id, requires_tap: true };
   };
 
@@ -217,20 +219,19 @@ export async function sendOutreach(
   }
 
   const id = `cmd_${(await sha256Hex(`simone_send:${input.taskId}:${to}`)).slice(0, 32)}`;
+  // The Worker's mailboxes cannot send as Simone: the row waits in 'outbox' for the Mac's next mail run.
   const inserted = await env.DB.prepare(
-    `INSERT INTO boss_commands (id, mail_id, kind, state, spec, created_at, updated_at)
-     VALUES (?, ?, 'email', 'sending', ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
+    `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+     VALUES (?, ?, 'email', 'outbox', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
   ).bind(
     id, input.mailId,
-    JSON.stringify({ own_send: true, from: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, outreach_type: type, gated_sha256: hash }),
+    JSON.stringify({ own_send: true, from_mailbox: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, outreach_type: type, gated_sha256: hash, task_id: input.taskId, recipient_name: recipientName }),
+    JSON.stringify({ draft_subject: subject, draft_text: text }),
     now, now,
   ).first<{ id: string }>();
   if (!inserted) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
-  const out = await sendAsSimoneCommand(env, { command_id: id, from: valid.from, to, subject, text }, now);
-  if (!out.ok) return refuse("MAIL_SEND_FAILED", out.why);
-  await recordAgentDecision(env.DB, simoneSendDecision({ to, subject, taskId: input.taskId, recipientName }));
   return {
-    ok: true as const, receipt: id, message_id: out.messageId, from: valid.from, to, business: entry.key, outreach_type: type,
-    note: "Sent from the Simone mailbox after the gates.",
+    ok: true as const, receipt: id, queued: true as const, from: valid.from, to, business: entry.key, outreach_type: type,
+    note: "Passed the gates. Not sent yet: it goes from the Simone mailbox on the next mail run.",
   };
 }

@@ -211,6 +211,22 @@ async function main() {
     else { await api.post(`/commands/${e.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(e.id); }
   }
 
+  // Email from Simone's own address that passed the gates (or her tap) and is waiting in 'outbox'.
+  for (const s of work.own_sends ?? []) {
+    if ((await api.get(`/commands/${s.id}`)).state !== "outbox") continue;
+    const sent = await postErrandMail(errandMail({ to: s.to, subject: s.subject, text: s.text }), fetch, { commandId: s.id, idempotencyKey: sendKey("own-send", s.id) });
+    if (sent.duplicate === "busy") { console.log(`NOT SENT TWICE ${s.id}: another copy of this job is sending that email.`); continue; }
+    if (sent.duplicate) {
+      if ((await api.get(`/commands/${s.id}`)).state === "outbox") {
+        console.error(`NAMED STOP [OWN_SEND_UNRECORDED] ${s.id}: Resend already took this email under its key, but nothing recorded it; it is not sent again here.`);
+        failures.push(s.id);
+      } else console.log(`NOT SENT TWICE ${s.id}: another copy of this job already sent that email.`);
+      continue;
+    }
+    if (sent.ok) { await api.post(`/commands/${s.id}/own-sent`, { message_id: sent.id }); did++; }
+    else { await api.post(`/commands/${s.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(s.id); }
+  }
+
   // Her answer or her cancellation, in THEIR thread (her reply was the approval). Never a card: the
   // Worker refused those words before they were queued, and followUpProblems checks again here.
   for (const f of work.errand_follow_ups ?? []) {
@@ -276,7 +292,7 @@ async function main() {
   }
 
   // Notices last, so a lookup or draft made this tick goes out this tick.
-  const again = (work.lookups?.length || work.drafts?.length || work.codes?.length || work.errands?.length || work.errand_follow_ups?.length || work.campaigns?.length || did) ? await api.post("/commands/tick") : work;
+  const again = (work.lookups?.length || work.drafts?.length || work.codes?.length || work.errands?.length || work.errand_follow_ups?.length || work.own_sends?.length || work.campaigns?.length || did) ? await api.post("/commands/tick") : work;
   const [simone] = sendersFor("Simone");
   for (const n of again.notices ?? []) {
     if ((await api.get(`/commands/${n.id}`)).result?.owner_handling) continue;

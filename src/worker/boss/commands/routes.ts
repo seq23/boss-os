@@ -12,7 +12,7 @@ import { mailHistory } from "../mail/history";
 import { macCampaignWork } from "../outreach/campaign";
 import { ok, badRequest, conflict } from "../lib/http";
 import { operatingStopped } from "../lib/operatingStop";
-import { macWork, cancelCommand, errandTap, handleErrandSelf, codeAnswered, lookupAnswered, draftReady, bounced, noticeSent, commandFailed, getCommand, errandSent, errandFollowedUp, errandRemindersDue, errandReminded, openMeetingPrep, prepFinished, prepMentions, personalPreps } from "./run";
+import { macWork, cancelCommand, errandTap, handleErrandSelf, codeAnswered, lookupAnswered, draftReady, bounced, noticeSent, commandFailed, getCommand, errandSent, ownSent, errandFollowedUp, errandRemindersDue, errandReminded, openMeetingPrep, prepFinished, prepMentions, personalPreps } from "./run";
 
 export const commands = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -93,6 +93,13 @@ commands.post("/:id/errand-sent", async (c) => {
   const b = await c.req.json<{ message_id?: string; subject?: string; text?: string; request?: string }>().catch(() => null);
   if (!b?.message_id || !b?.subject || !b?.text) throw badRequest("message_id, subject and text are all required");
   return ok(c, { recorded: await errandSent(c.env, c.req.param("id"), { message_id: b.message_id, subject: b.subject, text: b.text, request: b.request ?? null }) });
+});
+
+// A queued email from Simone's own address went: the provider's id.
+commands.post("/:id/own-sent", async (c) => {
+  const b = await c.req.json<{ message_id?: string }>().catch(() => null);
+  if (!b?.message_id) throw badRequest("message_id is required");
+  return ok(c, { recorded: await ownSent(c.env, c.req.param("id"), b.message_id) });
 });
 
 // Her answer or cancellation went to the business in their thread.
