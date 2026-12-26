@@ -13,6 +13,7 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
 2. **Own-address sending (`send_as_simone`, `src/shared/boss/commands/simoneMail.mjs`)**:
    - Sends only from `simone@sequoiataylor.com` (Reply-To Simone).
    - Never in Sequoia's name; never asks for money; never `spry.vc`; no credentials; one message per recipient per task; daily cap (`SIMONE_OWN_SEND_DAILY_CAP = 5`); every send logged on **Decided for you**.
+   - **Business email (`send_outreach`, `src/worker/boss/agents/gatedSend.ts`)**: the same mailbox and cap, after the send gates; the holds and refusals are in `FEATURE_RULES.md`, "Simone: sending business email".
 3. **Drafts for Sequoia's yes (`draft_for_her`)**:
    - Word-for-word drafts in Decide (`Send / Change / Try again`) or Gmail Drafts (`draft_pending_allow` until Sequoia clicks Google "Allow" for personal Gmail `gmail.compose` and merges the `gmail-metadata-only.mjs` guard update).
    - Never calls `sendOne` or sends without her tap.

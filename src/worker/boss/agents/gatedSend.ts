@@ -40,6 +40,9 @@ export const MAX_EMAILS_PER_RECIPIENT = 4;
 /** Her yes, or a partner's: nothing for these goes out on the gates alone. */
 const PARTNER_BUSINESSES = ["west-peek", "west-peek-ventures"];
 
+/** Her own-mailbox sends are stored as kind 'email' marked own_send: boss_commands allows no kind of their own. */
+const OWN_SEND = `kind = 'email' AND json_extract(spec,'$.own_send') = 1`;
+
 /** The address is real words a person wrote; the gate is judged over exactly these. */
 export function outreachHash(business: string, to: string, subject: string, body: string): Promise<string> {
   return sha256Hex(JSON.stringify([business, to, subject, body]));
@@ -85,7 +88,7 @@ export async function sendOutreach(
   }
 
   const sent = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM boss_commands WHERE kind = 'simone_send' AND created_at >= ?`,
+    `SELECT COUNT(*) AS n FROM boss_commands WHERE ${OWN_SEND} AND created_at >= ?`,
   ).bind(startOfDay(now)).first<{ n: number }>();
   const valid = validateSimoneOwnSend(
     { to: args?.to, subject: args?.subject, body: args?.body },
@@ -111,7 +114,7 @@ export async function sendOutreach(
   }
 
   const prior = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM boss_commands WHERE kind IN ('email','simone_send') AND state = 'sent'
+    `SELECT COUNT(*) AS n FROM boss_commands WHERE kind = 'email' AND state = 'sent'
        AND json_extract(spec,'$.business') = ? AND lower(json_extract(spec,'$.to')) = ?`,
   ).bind(entry.key, to).first<{ n: number }>();
   const already = prior?.n ?? 0;
@@ -205,7 +208,7 @@ export async function sendOutreach(
     return holdForHer("NO_BUYER_ON_MAP", `The map names no buyer for ${entry.label}, so the buyer gate cannot run. It is filed for her tap.`, text);
   }
   const firstSent = await env.DB.prepare(
-    `SELECT 1 AS done FROM boss_commands WHERE kind IN ('email','simone_send') AND state = 'sent'
+    `SELECT 1 AS done FROM boss_commands WHERE kind = 'email' AND state = 'sent'
        AND json_extract(spec,'$.business') = ? AND json_extract(spec,'$.outreach_type') = ? LIMIT 1`,
   ).bind(entry.key, type).first<{ done: number }>();
   if (!firstSent) {
@@ -216,15 +219,18 @@ export async function sendOutreach(
   const id = `cmd_${(await sha256Hex(`simone_send:${input.taskId}:${to}`)).slice(0, 32)}`;
   const inserted = await env.DB.prepare(
     `INSERT INTO boss_commands (id, mail_id, kind, state, spec, created_at, updated_at)
-     VALUES (?, ?, 'simone_send', 'sending', ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
+     VALUES (?, ?, 'email', 'sending', ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
   ).bind(
     id, input.mailId,
-    JSON.stringify({ from: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, outreach_type: type, gated_sha256: hash }),
+    JSON.stringify({ own_send: true, from: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, outreach_type: type, gated_sha256: hash }),
     now, now,
   ).first<{ id: string }>();
   if (!inserted) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
   const out = await sendAsSimoneCommand(env, { command_id: id, from: valid.from, to, subject, text }, now);
   if (!out.ok) return refuse("MAIL_SEND_FAILED", out.why);
   await recordAgentDecision(env.DB, simoneSendDecision({ to, subject, taskId: input.taskId, recipientName }));
-  return { ok: true as const, receipt: id, message_id: out.messageId, from: valid.from, to, business: entry.key, outreach_type: type };
+  return {
+    ok: true as const, receipt: id, message_id: out.messageId, from: valid.from, to, business: entry.key, outreach_type: type,
+    note: "Sent from the Simone mailbox after the gates.",
+  };
 }

@@ -1140,7 +1140,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!await ownerAskedForASend(env, message, request.id)) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
     const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
     const mailId = message.source === "boss_inbound_mail" ? message.mail_id ?? null : null;
-    return sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null }, now);
+    return { ...await sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null }, now) };
   }
   if (request.tool === "send_as_simone") {
     const message: SimoneMessage = JSON.parse(active.input);
