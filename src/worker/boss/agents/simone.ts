@@ -22,6 +22,7 @@ import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
 import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
+import { GITHUB_RETRY_MS } from "./agentTurn";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -136,9 +137,6 @@ interface ClaimedTask {
  * instead of waiting behind it. A daily pass from an earlier Central day is never claimed (5 Dec 2026):
  * today's pass is the check, so yesterday's leftover never runs beside it.
  */
-/** A call gets one GitHub run an hour, so a run that keeps failing can never loop on the same call. */
-export const GITHUB_RETRY_MS = 60 * 60_000;
-
 /**
  * Claims the next call. `turn` marks the claim as a GitHub run's (agentTurn.ts); a claim without it clears that mark, so
  * a late GitHub run can no longer pick up a call her Mac has since taken. A call released as MAC_ONLY waits for her Mac.
