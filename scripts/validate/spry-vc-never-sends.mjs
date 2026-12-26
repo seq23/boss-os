@@ -107,6 +107,14 @@ const COMMAND_RUNNER = "src/worker/boss/commands/run.ts";
  * her answer and refused a row already answered. The tap is the approval; nothing else reaches act.
  */
 const INVITE_TAP = "src/worker/boss/invitations/tap.ts";
+/**
+ * THE SEVENTH (owner, 26 Dec 2026: the full agents never stand down). The Worker emails the developer when
+ * Simone or Noelle goes quiet, sticks or costs too much. It takes NO recipient and NO sender from its caller:
+ * the sender is a pinned westpeek.ventures constant, the recipients are her own two addresses built here,
+ * compose and nothing wider, and only the heartbeat may call it. Never spry.vc.
+ */
+const ALERT_SENDER = "src/worker/boss/mail/alertSend.ts";
+const ALERT_CALLER = "src/worker/boss/agents/heartbeat.ts";
 
 /** Drop comments and doc prose so a rule can be DESCRIBED in a file without the scan reading it as code. */
 function stripProse(src) {
@@ -259,6 +267,16 @@ export function violations(files) {
       const mailbox = /const MAILBOX = ["'`]([^"'`]+)["'`]/.exec(code)?.[1] ?? "";
       if (!/\bsub: MAILBOX\b/.test(code) || !/@westpeek\.ventures$/.test(mailbox)) bad.push(`${rel}: the prospect mailbox must be the pinned westpeek.ventures MAILBOX constant in the JWT's sub claim (it is "${mailbox || "missing"}").`);
       if (DOMAIN_RE.test(code)) bad.push(`${rel}: names ${DOMAIN} in code.`);
+    } else if (rel === ALERT_SENDER) {
+      if (!/\bmintComposeToken\b/.test(code) || !/messages\/send/.test(code)) bad.push(`${rel}: is the developer alert sender and no longer mints compose or sends — this guard is watching an empty room.`);
+      if (WIDER_THAN_COMPOSE.test(code)) bad.push(`${rel}: asks for a Gmail scope wider than compose.`);
+      if (DOMAIN_RE.test(code)) bad.push(`${rel}: names ${DOMAIN} in code. The alert never sends from it or to it.`);
+      const pinned = /const ALERT_MAILBOX = ["'`]([^"'`]+)["'`]/.exec(code)?.[1] ?? "";
+      if (!/@westpeek\.ventures$/.test(pinned) || !/mintComposeToken\(creds, ALERT_MAILBOX\b/.test(code)) bad.push(`${rel}: must sign in only as the pinned westpeek.ventures ALERT_MAILBOX.`);
+      const toLines = code.match(/\bto\s*=[^=\n][^\n]*/g) ?? [];
+      if (toLines.length !== 1 || !/^to = \[\.\.\.new Set\(\[ownerGmail\(env\), ALERT_MAILBOX\]\)\]\.join/.test(toLines[0]) || /\b(?:draft|opts|input|mail)\.(?:to|cc|bcc)\b|\b(?:Cc|Bcc):/.test(code)) bad.push(`${rel}: the recipients must be her own two addresses, built here and nowhere else.`);
+      const callers = Object.entries(files).filter(([f, src]) => f !== ALERT_SENDER && /\bsendDeveloperAlert\s*\(/.test(stripProse(src))).map(([f]) => f);
+      if (callers.some((f) => f !== ALERT_CALLER)) bad.push(`${rel}: sendDeveloperAlert is called from ${callers.filter((f) => f !== ALERT_CALLER).join(", ")}; only ${ALERT_CALLER} may (it holds once-per-block).`);
     } else if (/\bmintComposeToken\b/.test(code) && SEND_ENDPOINT.test(code) && rel !== DRAFT_MODULE) {
       // THE LAUNDERING ROUTE: borrow the draft module's compose token and send with it from a file
       // that never says GSC_SERVICE_ACCOUNT_JSON or `sub`, so the impersonation check above cannot see it.
@@ -314,6 +332,7 @@ if (process.argv.includes("--self-test")) {
     'async function send(business, raw) { assertSenderAllowed(business); await f(`${GMAIL}/messages/send`); }',
   ].join("\n");
   const CMD_OK = 'import { mintComposeToken } from "../wealth/gmailDraft";\nexport async function sendOne(env, input) {\nif (!mailboxAllowed(input.from)) return x;\nconst tok = await mintComposeToken(creds, input.from, f);\nawait f("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");\n}';
+  const ALERT_OK = 'const ALERT_MAILBOX = "a@westpeek.ventures";\nexport async function sendDeveloperAlert(env, draft) {\nconst to = [...new Set([ownerGmail(env), ALERT_MAILBOX])].join(", ");\nconst tok = await mintComposeToken(creds, ALERT_MAILBOX, f, now);\nawait f(`${GMAIL}/messages/send`);\n}';
   const RUN_OK = 'async function sendApprovedEmail(row) {\nif (row.state !== "approved") return no;\nawait sendOne(env, m);\n}';
   const TAP_OK = 'export async function claimTap(db, t) { return row; }\nasync function act(env, row) { await sendOne(env, m); }\nexport async function inviteTapPost(c, t) {\nconst row = await claimTap(db, t);\nif (!row) return gone;\nawait act(env, row);\n}';
   const cases = [
@@ -379,6 +398,12 @@ if (process.argv.includes("--self-test")) {
      { [COMMAND_SENDER]: CMD_OK, [COMMAND_RUNNER]: RUN_OK, "src/worker/boss/routes/x.ts": "await sendOne(env, m);" }, true],
     ["another file borrowing the compose token to send",
      { "src/worker/boss/routes/x.ts": 'import { mintComposeToken } from "../wealth/gmailDraft";\nawait fetchImpl("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");' }, true],
+    ["the developer alert sender as written", { [ALERT_SENDER]: ALERT_OK, [ALERT_CALLER]: "await sendDeveloperAlert(env, d);" }, false],
+    ["the alert sender taking a recipient from its caller", { [ALERT_SENDER]: ALERT_OK.replace('[ownerGmail(env), ALERT_MAILBOX]', '[draft.to]') }, true],
+    ["the alert sender adding a Cc", { [ALERT_SENDER]: ALERT_OK + "\nconst h = `Cc: ${x}`;" }, true],
+    ["the alert sender signing in as someone else", { [ALERT_SENDER]: ALERT_OK.replace("creds, ALERT_MAILBOX", "creds, draft.from") }, true],
+    ["the alert sender pinned off westpeek.ventures", { [ALERT_SENDER]: ALERT_OK.replace("a@westpeek.ventures", "a@example.com") }, true],
+    ["a second file calling the alert sender", { [ALERT_SENDER]: ALERT_OK, "src/worker/boss/x.ts": "await sendDeveloperAlert(env, d);" }, true],
     ["ANY OTHER impersonating file asking for compose",
      { "src/worker/boss/routes/wealth.ts": 'const S = "https://www.googleapis.com/auth/gmail.compose";\nconst claims = { iss, sub: mailbox, aud: "https://oauth2.googleapis.com/token" };' }, true],
   ];

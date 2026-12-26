@@ -1,0 +1,306 @@
+/**
+ * Simone and Noelle never go quiet unheard (agents/heartbeat.ts): every turn beats, and Kendra's tick pages the
+ * developer once per block when one is quiet, stuck or costly. Invented data, the network off, a stub Gmail.
+ */
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { alertEmail, beat, quietSince, runHeartbeatChecks } from "../../src/worker/boss/agents/heartbeat";
+import { runKendraChecks } from "../../src/worker/boss/alarms/kendra";
+import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
+import { setOperatingStop } from "../../src/worker/boss/lib/operatingStop";
+import { getSetting, setSetting } from "../../src/worker/boss/lib/settings";
+import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
+import { all, apiJson, insertTask } from "./helpers";
+
+const map = vi.hoisted(() => ({ noelle: "live" }));
+vi.mock("../../src/shared/boss/businessMap.mjs", async (load) => {
+  const real = await load<any>();
+  return { ...real, statusOf: (name: string) => (name === "Noelle" ? map.noelle : real.statusOf(name)) };
+});
+
+const E = env as any;
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 15, 20, 0); // Tue 15 Dec 2026, 14:00 Central
+
+async function fakeServiceAccount(): Promise<string> {
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true, ["sign", "verify"],
+  ) as CryptoKeyPair;
+  const der = await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer;
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(der))).replace(/(.{64})/g, "$1\n");
+  return JSON.stringify({ client_email: "gsc-bot@test.iam.gserviceaccount.com", private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n` });
+}
+
+const text = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+/** A Gmail that records each send, decoded: the subject, the recipients and the two bodies. */
+function gmail() {
+  const sent: { subject: string; to: string; plain: string; html: string; cards: string[] }[] = [];
+  const state = { down: false };
+  const fetch = vi.fn(async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (!u.endsWith("/messages/send")) throw new Error("unexpected request");
+    if (state.down) return new Response("no", { status: 503 });
+    const raw = atob(JSON.parse(init.body).raw.replace(/-/g, "+").replace(/_/g, "/"));
+    const header = (name: string) => raw.match(new RegExp(`^${name}: (.*)$`, "m"))![1]!.trim();
+    const part = (type: string) => text(raw.split(`Content-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n`)[1]!.split("--beat-")[0]!);
+    const cards = (await all<{ title: string }>("SELECT title FROM tasks WHERE employee_id = 'emp_chief' AND title LIKE 'Noelle %'")).map((r) => r.title);
+    sent.push({ subject: text(header("Subject").replace(/^=\?UTF-8\?B\?|\?=$/g, "")), to: header("To"), plain: part("text/plain"), html: part("text/html"), cards });
+    return Response.json({ id: `m${sent.length}` });
+  });
+  return { sent, state, fetch: fetch as unknown as typeof globalThis.fetch };
+}
+
+let KEY = "";
+let mail: ReturnType<typeof gmail>;
+const check = async (now: number) => runHeartbeatChecks({ ...E, GSC_SERVICE_ACCOUNT_JSON: KEY }, now, mail.fetch);
+const watched = async (at: number) => {
+  await setSetting(E.DB, "agent_watch_since:simone", String(at));
+  await setSetting(E.DB, "agent_watch_since:noelle", String(at));
+};
+/** Noelle beats on her own, so a test about Simone is only about Simone. */
+const bothBeat = async (at: number) => { await beat(E.DB, "simone", "wake", at); await beat(E.DB, "noelle", "call/claim", at); };
+const beatOf = async (agent: string) => JSON.parse((await getSetting(E.DB, `agent_heartbeat:${agent}`)) ?? "null");
+const spend = (employee: string, ts: number, usd: number) => E.DB.prepare(
+  `INSERT INTO usage_ledger (id, ts, lane, route_id, model_id, employee_id, task_id, in_tokens, out_tokens, cost_micros, status, detail)
+   VALUES (?, ?, 'ops', 'fixture', 'fixture', ?, NULL, 1, 1, ?, 'ok', NULL)`,
+).bind(crypto.randomUUID(), ts, employee, Math.round(usd * 1_000_000)).run();
+
+beforeEach(async () => {
+  KEY ||= await fakeServiceAccount();
+  map.noelle = "live";
+  mail = gmail();
+  await E.DB.prepare("DELETE FROM usage_ledger").run();
+  await E.DB.prepare("DELETE FROM settings WHERE key = 'owner_operating_stop' OR key LIKE 'agent\\_%' ESCAPE '\\'").run();
+  await E.DB.prepare("UPDATE tasks SET status = 'done' WHERE employee_id IN ('emp_chief','emp_growth')").run();
+});
+
+describe("quiet counts only her scheduled hours", () => {
+  it("counts silence inside the window", () => {
+    expect(quietSince("simone", NOW - 95 * MIN, NOW)).toBe(true);
+    expect(quietSince("simone", NOW - 60 * MIN, NOW)).toBe(false);
+    expect(quietSince("noelle", NOW - 230 * MIN, NOW)).toBe(false);
+    expect(quietSince("noelle", NOW - 245 * MIN, NOW)).toBe(true);
+  });
+
+  it("does not count the night", () => {
+    const lastNight = Date.UTC(2026, 11, 15, 5, 55); // 23:55 Central on the 14th
+    const morning = Date.UTC(2026, 11, 15, 16, 5); // 10:05 Central on the 15th
+    expect(quietSince("noelle", lastNight, morning)).toBe(false);
+    expect(quietSince("simone", lastNight, morning)).toBe(false);
+  });
+
+  it("holds on the day the clocks go back", () => {
+    const lastNight = Date.UTC(2026, 10, 1, 4, 55); // 23:55 CDT, 31 Oct
+    expect(quietSince("simone", lastNight, Date.UTC(2026, 10, 1, 16, 30))).toBe(false); // 10:30 CST: 65 minutes counted
+    expect(quietSince("simone", lastNight, Date.UTC(2026, 10, 1, 17, 0))).toBe(true); // 11:00 CST: 95
+  });
+});
+
+describe("quiet pages once per block", () => {
+  it("sends one STUCK email with a red banner to the developer, and not a second", async () => {
+    await watched(NOW - DAY);
+    await beat(E.DB, "simone", "wake", NOW - 2 * HOUR);
+    await beat(E.DB, "noelle", "call/claim", NOW);
+    expect((await check(NOW)).told).toEqual(["simone:quiet"]);
+    expect(mail.sent).toHaveLength(1);
+    const [email] = mail.sent;
+    expect(email!.subject.startsWith("🔴 STUCK — NEEDS YOU: Simone has gone quiet")).toBe(true);
+    expect(email!.to).toContain("sequoia@westpeek.ventures");
+    expect(email!.to).toContain("owner@example.com");
+    expect(email!.html).toContain("background:#c62828");
+    expect(email!.html).toContain("STUCK — NEEDS YOU");
+    expect(email!.plain.startsWith("STUCK. ")).toBe(true);
+
+    const again = await check(NOW + HOUR);
+    expect(again.found).toContain("simone:quiet");
+    expect(again.told).toEqual([]);
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("closes the block on a beat, holds a flap for 12 hours, then pages the new block", async () => {
+    await watched(NOW - DAY);
+    await bothBeat(NOW - 2 * HOUR);
+    await beat(E.DB, "noelle", "call/claim", NOW + DAY);
+    await check(NOW);
+    expect(mail.sent).toHaveLength(1);
+
+    await beat(E.DB, "simone", "wake", NOW + HOUR);
+    expect((await check(NOW + HOUR)).found).not.toContain("simone:quiet");
+
+    const flap = await check(NOW + 3 * HOUR); // quiet again within 12 hours of the email
+    expect(flap.found).toContain("simone:quiet");
+    expect(flap.told).toEqual([]);
+    expect(mail.sent).toHaveLength(1);
+
+    expect((await check(NOW + 13 * HOUR)).told).toEqual(["simone:quiet"]);
+    expect(mail.sent).toHaveLength(2);
+  });
+
+  it("tries again after a failed send, and only then counts it told", async () => {
+    await watched(NOW - DAY);
+    await bothBeat(NOW - 2 * HOUR);
+    await beat(E.DB, "noelle", "call/claim", NOW);
+    mail.state.down = true;
+    expect((await check(NOW)).notSent).toEqual(["simone:quiet"]);
+    mail.state.down = false;
+    expect((await check(NOW + HOUR)).told).toEqual(["simone:quiet"]);
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("says not checked when the beat cannot be read, and neither pages nor closes the block", async () => {
+    await watched(NOW - DAY);
+    await bothBeat(NOW - 2 * HOUR);
+    await beat(E.DB, "noelle", "call/claim", NOW);
+    await check(NOW);
+    // Torn text, and JSON that carries no time: both are unreadable, neither is a fresh beat.
+    for (const bad of ["not json", JSON.stringify({ at: "soon" })]) {
+      await setSetting(E.DB, "agent_heartbeat:simone", bad);
+      const r = await check(NOW + HOUR);
+      expect(r.notChecked).toContain("simone:quiet");
+      expect(r.found).not.toContain("simone:quiet");
+      expect(mail.sent).toHaveLength(1);
+      expect(JSON.parse((await getSetting(E.DB, "agent_alert_told:simone:quiet"))!).open).toBe(true);
+    }
+  });
+
+  it("does not page an agent who is off, and restarts her clock when she is switched on", async () => {
+    await watched(NOW - 3 * DAY);
+    await beat(E.DB, "simone", "wake", NOW);
+    await beat(E.DB, "noelle", "call/claim", NOW - 3 * DAY);
+    map.noelle = "off";
+    expect((await check(NOW)).found).toEqual([]);
+    map.noelle = "live";
+    await beat(E.DB, "simone", "wake", NOW + HOUR);
+    expect((await check(NOW + HOUR)).found).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
+  });
+
+  it("does not page while she has everything stopped", async () => {
+    await watched(NOW - 3 * DAY);
+    await bothBeat(NOW - 3 * DAY);
+    await setOperatingStop(E.DB, true, NOW - 2 * DAY);
+    expect((await check(NOW)).found).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
+  });
+
+  it("does not page the moment she resumes after a stop, though Kendra never ran while stopped", async () => {
+    await watched(NOW - 3 * DAY);
+    await bothBeat(NOW - 3 * DAY);
+    await setOperatingStop(E.DB, true, NOW - 3 * DAY + HOUR);
+    await setOperatingStop(E.DB, false, NOW);
+    expect((await check(NOW)).found).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
+    // The floor is the resume, not a free pass: still silent a day later pages.
+    expect((await check(NOW + DAY)).told.sort()).toEqual(["noelle:quiet", "simone:quiet"]);
+  });
+
+  it("opens a card for Simone about Noelle before the email", async () => {
+    await watched(NOW - DAY);
+    await beat(E.DB, "simone", "wake", NOW);
+    await beat(E.DB, "noelle", "call/claim", NOW - 6 * HOUR);
+    expect((await check(NOW)).told).toEqual(["noelle:quiet"]);
+    expect(mail.sent[0]!.cards).toEqual(["Noelle has gone quiet"]);
+    await check(NOW + HOUR);
+    expect(await all("SELECT id FROM tasks WHERE title = 'Noelle has gone quiet'")).toHaveLength(1);
+  });
+});
+
+describe("stuck and costly", () => {
+  const calm = async () => { await watched(NOW - DAY); await bothBeat(NOW); };
+  const card = async (over: { status: string; attempts: number; error?: string; at?: number }) => {
+    const id = await insertTask({ employee_id: "emp_chief", title: "Book the venue", status: over.status });
+    await E.DB.prepare("UPDATE tasks SET attempts = ?, error = ?, finished_at = ?, created_at = ? WHERE id = ?")
+      .bind(over.attempts, over.error ?? null, over.at ?? NOW - HOUR, (over.at ?? NOW) - DAY, id).run();
+  };
+
+  it("pages a card that keeps failing", async () => {
+    await calm();
+    await card({ status: "failed", attempts: 2 });
+    expect((await check(NOW)).told).toEqual(["simone:stuck"]);
+    expect(mail.sent[0]!.subject).toBe("🔴 STUCK — NEEDS YOU: Simone is stuck on the same work");
+    expect(mail.sent[0]!.plain).toContain("Book the venue");
+  });
+
+  it("does not page one failure, a wait for plan room, or an old card", async () => {
+    await calm();
+    await card({ status: "failed", attempts: 1 });
+    await card({ status: "queued", attempts: 5, error: "CLAUDE_LIMIT" });
+    await card({ status: "failed", attempts: 4, at: NOW - 5 * DAY });
+    expect((await check(NOW)).found).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
+  });
+
+  it("pages spend far above her usual day", async () => {
+    await calm();
+    for (let d = 1; d <= 14; d++) await spend("emp_chief", NOW - DAY - d * DAY + HOUR, 1);
+    await spend("emp_chief", NOW - HOUR, 10);
+    expect((await check(NOW)).told).toEqual(["simone:costly"]);
+    expect(mail.sent[0]!.plain).toContain("$10.00");
+    expect(mail.sent[0]!.plain).toContain("$1.00");
+  });
+
+  it("does not page under three times the usual, or under the $2 floor", async () => {
+    await calm();
+    for (let d = 1; d <= 14; d++) await spend("emp_chief", NOW - DAY - d * DAY + HOUR, 1);
+    await spend("emp_chief", NOW - HOUR, 2.9);
+    await spend("emp_growth", NOW - HOUR, 1.9);
+    expect((await check(NOW)).found).toEqual([]);
+  });
+});
+
+describe("every turn writes a beat", () => {
+  const token = `olt_${"d".repeat(64)}`;
+  const machine = { authorization: `Bearer ${token}` };
+  beforeEach(async () => {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    await setSetting(E.DB, TOKEN_KEY, [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join(""));
+  });
+
+  it("Simone's tick beats, and only with the machine token", async () => {
+    expect((await apiJson("/api/simone/wake", { method: "POST", body: {} })).status).toBe(401);
+    expect(await beatOf("simone")).toBeNull();
+    expect((await apiJson("/api/simone/wake", { method: "POST", body: {}, headers: machine })).status).toBe(200);
+    expect((await beatOf("simone")).via).toBe("wake");
+  });
+
+  it("Noelle's claim beats, and only with the machine token", async () => {
+    await apiJson("/api/growth/noelle/call/claim", { method: "POST", body: { device_id: "mac" } });
+    expect(await beatOf("noelle")).toBeNull();
+    expect((await apiJson("/api/growth/noelle/call/claim", { method: "POST", body: { device_id: "mac" }, headers: machine })).status).toBe(200);
+    expect((await beatOf("noelle")).via).toBe("call/claim");
+  });
+
+  it("a cloud turn that takes work beats for Simone", async () => {
+    await fileSimoneMessage(E, { source: "boss_inbound_mail", subject: "A venue", body: "Find the opening hours.", from: "owner@example.test" }, undefined, 1);
+    const later = Date.now() + 31 * MIN;
+    expect(await claimSimone(E, later, true)).not.toBeNull();
+    expect(await beatOf("simone")).toEqual({ at: later, via: "cloud" });
+  });
+
+  it("Kendra's hourly check is what runs it", async () => {
+    await watched(NOW - DAY);
+    await beat(E.DB, "simone", "wake", NOW - 2 * HOUR);
+    await beat(E.DB, "noelle", "call/claim", NOW);
+    vi.stubGlobal("fetch", mail.fetch);
+    try {
+      const out = await runKendraChecks({ ...E, GSC_SERVICE_ACCOUNT_JSON: KEY }, NOW);
+      expect(out.beats).toMatchObject({ told: ["simone:quiet"] });
+      expect(mail.sent.filter((m) => m.subject.includes("Simone has gone quiet"))).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("has a subject and banner for every state", () => {
+    for (const state of ["quiet", "stuck", "costly"] as const) {
+      const email = alertEmail("noelle", state, "Noelle is broken.");
+      expect(email.subject.startsWith("🔴 STUCK — NEEDS YOU: Noelle ")).toBe(true);
+      expect(email.html).toContain("background:#c62828");
+    }
+  });
+});

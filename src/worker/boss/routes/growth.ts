@@ -15,6 +15,7 @@ import { noelleCardTool } from "../agents/noelleCards";
 import { noelleDataTool } from "../agents/noelleData";
 import { noelleSendTool } from "../agents/noelleSend";
 import { noellePublishTool } from "../agents/noellePublish";
+import { beat } from "../agents/heartbeat";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
@@ -43,6 +44,13 @@ import { publishPlan, listPlanForNoelle, transitionPlanItemState, getOwnerPlanVi
  *                    cycle's decisions only (director.mjs backlinkOrders). No cycle yet → orders [].
  */
 export const growthRoutes = new Hono<{ Bindings: Env; Variables: Vars }>();
+
+// Every call Noelle's broker makes is her heartbeat (agents/heartbeat.ts). Her own session's calls carry no
+// machine token, so they never count as Noelle being alive.
+growthRoutes.use("/noelle/*", async (c, next) => {
+  if (await machineTokenOk(c)) await beat(c.env.DB, "noelle", c.req.path.split("/noelle/")[1] ?? "call");
+  await next();
+});
 
 const MAX_READINGS = 500;
 

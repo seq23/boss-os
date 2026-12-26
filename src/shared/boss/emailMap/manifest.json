@@ -1100,6 +1100,18 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/mac-cleanup.mjs"] }, { "repo": "~/bin", "paths": ["disk-sweep.sh"] }]
     },
     {
+      "id": "boss-agent-alerts", "business": "personal",
+      "what": "Simone or Noelle has gone quiet, is stuck on the same card, or is spending far more than usual. One email per problem, with a red banner; the card goes to Simone first for Noelle",
+      "name": "An assistant is stuck",
+      "sender": "Simone or Noelle", "owner": "Simone",
+      "from": "Your fund inbox", "to": "You (your two developer addresses)",
+      "as_her": true,
+      "when": "Checked every hour; only when a new problem appears, once per problem",
+      "runs": "cloud-cron", "trigger": "Boss OS Worker hourly check",
+      "pause": "Turn on the operating stop in Boss OS (it holds every hourly check)",
+      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/agents/heartbeat.ts", "src/worker/boss/mail/alertSend.ts"] }]
+    },
+    {
       "id": "boss-task-notices", "business": "personal",
       "what": "A stopped task, as a problem email (what happened, what we did, status); checked again first so a false alarm never goes. Also the reminder for an overdue Open Loops item that needs you (day 1 late, then every 3 days, at most 3)",
       "name": "A stopped task",

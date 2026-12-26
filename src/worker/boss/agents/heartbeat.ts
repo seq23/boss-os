@@ -1,0 +1,243 @@
+/**
+ * SIMONE AND NOELLE NEVER GO QUIET UNHEARD (her words 26 Dec 2026: "make same changes to simone and
+ * noelle"). Every turn of theirs writes a beat; Kendra's hourly tick asks three things of each:
+ *   quiet   no beat for longer than a healthy agent can be silent, counted only inside her scheduled hours;
+ *   stuck   the same card has failed again and again;
+ *   costly  the last 24 hours of paid spend are far above the fortnight before.
+ * One email per block (agent + state), "🔴 STUCK — NEEDS YOU:" with a red banner, to the developer. Noelle's
+ * goes to Simone first, as a card. A check that cannot read says "not checked": it never pages and never
+ * clears.
+ */
+import type { Env } from "../env";
+import { getSetting, setSetting } from "../lib/settings";
+import { logEvent } from "../lib/log";
+import { admitTask } from "../tasks/admit";
+import { raiseAlarm, clearAlarm } from "../alarms/kendra";
+import { operatingStopped, OPERATING_STOP } from "../lib/operatingStop";
+import { noelleMayRun } from "../growth/noelle";
+import { statusOf } from "../../../shared/boss/businessMap.mjs";
+import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { centralStamp } from "../../../shared/boss/words";
+import { ownerEmail } from "../../../shared/boss/mail/ownerLayout.mjs";
+import { sendDeveloperAlert } from "../mail/alertSend";
+
+export type AgentKey = "simone" | "noelle";
+export type BeatState = "quiet" | "stuck" | "costly";
+
+export const AGENTS = {
+  simone: {
+    name: "Simone", employee: "emp_chief",
+    // Her Mac job: every 10 minutes 06:00-06:20 and 10:00-23:50 Central (install-simone-commands.sh).
+    windows: [[360, 390], [600, 1440]],
+    // A run can take an hour and the next tick waits for it.
+    quietMinutes: 90,
+    stuckQueuedTries: 3,
+  },
+  noelle: {
+    name: "Noelle", employee: "emp_growth",
+    // Her Mac job: every 30 minutes 10:00-22:59 Central (noelle.sh). A long run (Sunday's above all) holds the tick
+    // lock, and its sessions make no Worker call between them, so she can be silent for hours while working.
+    windows: [[600, 1380]],
+    quietMinutes: 240,
+    // She gives up and answers at the third try, so two failed tries is as stuck as a waiting card gets.
+    stuckQueuedTries: 2,
+  },
+} as const;
+
+export const SPIKE_TIMES = 3;
+export const SPIKE_FLOOR_MICROS = 2_000_000; // $2: under this a "spike" is noise
+export const RESEND_GAP_MS = 12 * 3_600_000; // a condition that flaps cannot email more often than this
+const RECENT_MS = 48 * 3_600_000;
+const DAY_MS = 86_400_000;
+const STEP_MS = 5 * 60_000;
+const WAITS = ["CLAUDE_LIMIT", "CODEX_LIMIT", "MAC_ONLY"];
+
+const beatKey = (a: AgentKey) => `agent_heartbeat:${a}`;
+const sinceKey = (a: AgentKey) => `agent_watch_since:${a}`;
+const toldKey = (a: AgentKey, s: BeatState) => `agent_alert_told:${a}:${s}`;
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** One turn happened. A failed write is logged and never breaks the turn it rides on. */
+export async function beat(db: D1Database, agent: AgentKey, via: string, now = Date.now()): Promise<void> {
+  try {
+    await setSetting(db, beatKey(agent), JSON.stringify({ at: now, via }));
+  } catch (e) {
+    console.error(`heartbeat: ${agent}'s beat was not written (${why(e)})`);
+  }
+}
+
+function insideHours(agent: AgentKey, at: number): boolean {
+  const w = wallClock(at);
+  const minute = w.h * 60 + w.min;
+  return AGENTS[agent].windows.some(([from, to]) => minute >= from && minute < to);
+}
+
+/** Has she been silent for her whole allowance of SCHEDULED time? Night and the morning gap do not count. */
+export function quietSince(agent: AgentKey, lastSeen: number, now: number): boolean {
+  let counted = 0;
+  for (let at = now - STEP_MS; at >= lastSeen; at -= STEP_MS) {
+    if (insideHours(agent, at)) counted += STEP_MS / 60_000;
+    if (counted >= AGENTS[agent].quietMinutes) return true;
+  }
+  return false;
+}
+
+/** Is she supposed to be running at all? The business map and, for Noelle, her switch. */
+async function working(env: Env, agent: AgentKey): Promise<boolean> {
+  if (statusOf(AGENTS[agent].name) === "off" || await operatingStopped(env.DB)) return false;
+  return agent === "noelle" ? noelleMayRun(env) : true;
+}
+
+/** `null` = fine. A string = what is wrong, in words. Throwing = could not look. */
+async function quiet(env: Env, agent: AgentKey, now: number): Promise<string | null> {
+  if (!(await working(env, agent))) {
+    // While she is off the clock restarts, so switching her back on does not page on an old beat.
+    await setSetting(env.DB, sinceKey(agent), String(now));
+    return null;
+  }
+  const raw = await getSetting(env.DB, beatKey(agent));
+  const beatAt = raw === null ? 0 : Number((JSON.parse(raw) as { at?: unknown }).at);
+  if (!Number.isFinite(beatAt)) throw new Error("the beat is unreadable");
+  let since = Number(await getSetting(env.DB, sinceKey(agent)) ?? 0);
+  if (!since) {
+    since = now;
+    await setSetting(env.DB, sinceKey(agent), String(now));
+  }
+  // Kendra is held during an operating stop, so nothing restarted the clock then: count from when she resumed.
+  const resumed = await env.DB.prepare(`SELECT updated_at FROM settings WHERE key = ?`).bind(OPERATING_STOP).first<{ updated_at: number }>();
+  since = Math.max(since, Number(resumed?.updated_at ?? 0));
+  const lastSeen = Math.max(beatAt, since);
+  if (!quietSince(agent, lastSeen, now)) return null;
+  const heard = beatAt ? `Last heard from ${centralStamp(beatAt)} Central.` : `Never heard from since the watch began ${centralStamp(since)} Central.`;
+  return `${AGENTS[agent].name} has not checked in for more than ${AGENTS[agent].quietMinutes} minutes of her working hours. ${heard}`;
+}
+
+async function stuck(env: Env, agent: AgentKey, now: number): Promise<string | null> {
+  const { results } = await env.DB.prepare(
+    `SELECT t.title, t.attempts FROM tasks t
+      WHERE t.employee_id = ?
+        AND ((t.status = 'failed' AND t.attempts >= 2)
+          OR (t.status = 'queued' AND t.attempts >= ? AND COALESCE(t.error, '') NOT IN (${WAITS.map(() => "?").join(",")})))
+        AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id), t.finished_at, t.started_at, t.created_at) > ?
+      ORDER BY t.attempts DESC, t.created_at LIMIT 5`,
+  ).bind(AGENTS[agent].employee, AGENTS[agent].stuckQueuedTries, ...WAITS, now - RECENT_MS).all<{ title: string; attempts: number }>();
+  if (!results?.length) return null;
+  const list = results.map((r) => `"${r.title.slice(0, 80)}" (${r.attempts} tries)`).join("; ");
+  return `${AGENTS[agent].name} keeps failing on the same work: ${list}.`;
+}
+
+async function costly(env: Env, agent: AgentKey, now: number): Promise<string | null> {
+  const r = await env.DB.prepare(
+    `SELECT COALESCE(SUM(CASE WHEN ts > ? THEN cost_micros END), 0) AS today,
+            COALESCE(SUM(CASE WHEN ts <= ? THEN cost_micros END), 0) AS before
+       FROM usage_ledger WHERE employee_id = ? AND ts > ? AND ts <= ?`,
+  ).bind(now - DAY_MS, now - DAY_MS, AGENTS[agent].employee, now - 15 * DAY_MS, now).first<{ today: number; before: number }>();
+  if (!r) throw new Error("the spend did not read");
+  const norm = r.before / 14;
+  if (r.today <= Math.max(SPIKE_TIMES * norm, SPIKE_FLOOR_MICROS)) return null;
+  const usd = (m: number) => `$${(m / 1_000_000).toFixed(2)}`;
+  return `${AGENTS[agent].name} spent ${usd(r.today)} in the last 24 hours. Her usual day over the two weeks before is ${usd(norm)}.`;
+}
+
+const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { quiet, stuck, costly };
+
+const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> = {
+  quiet: {
+    subject: "has gone quiet",
+    act: "Check that the Mac is on, awake and online. Her job runs there.",
+    doing: "Boss OS looks again every hour and closes this once she checks in.",
+  },
+  stuck: {
+    subject: "is stuck on the same work",
+    act: "Open Boss OS, read the cards named above, and tell Claude to fix what stops them.",
+    doing: "Boss OS looks again every hour and closes this once the cards move.",
+  },
+  costly: {
+    subject: "is spending far more than usual",
+    act: "Open Boss OS spend. If it is not work you asked for, press the operating stop.",
+    doing: "Boss OS looks again every hour and closes this once the spend is back to normal.",
+  },
+};
+
+/** The red banner West Peek OS's stuck alarm wears, on Boss OS's own email layout. */
+const BANNER = `<div style="background:#c62828;color:#ffffff;padding:18px 20px;border-radius:6px 6px 0 0;font-size:22px;font-weight:800">🔴 STUCK — NEEDS YOU</div>`;
+
+export function alertEmail(agent: AgentKey, state: BeatState, broke: string) {
+  const words = WORDS[state];
+  const name = AGENTS[agent].name;
+  const subject = `🔴 STUCK — NEEDS YOU: ${name} ${words.subject}`;
+  const laid = ownerEmail({
+    who: "Kendra", layout: "alarm", subject: `${name} ${words.subject}`,
+    why: `${name} works on her own, so nobody else would notice this.`,
+    act: words.act, broke, doing: words.doing,
+    status: "It is waiting on you, the developer.",
+  });
+  return {
+    subject,
+    text: `STUCK. ${name} ${words.subject}.\n\n${laid.text}`,
+    html: laid.html.replace(/<body([^>]*)>/, `<body$1>${BANNER}`),
+    minimum: laid.minimum,
+  };
+}
+
+interface Told { open: boolean; sent: boolean; card: boolean; at: number }
+
+export interface HeartbeatResult {
+  found: string[];
+  told: string[];
+  notChecked: string[];
+  notSent: string[];
+}
+
+export async function runHeartbeatChecks(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<HeartbeatResult> {
+  const out: HeartbeatResult = { found: [], told: [], notChecked: [], notSent: [] };
+  for (const agent of Object.keys(AGENTS) as AgentKey[]) {
+    for (const state of Object.keys(CHECKS) as BeatState[]) {
+      const id = `${agent}:${state}`;
+      try {
+        const broke = await CHECKS[state](env, agent, now);
+        const raw = await getSetting(env.DB, toldKey(agent, state));
+        const told: Told = raw ? (JSON.parse(raw) as Told) : { open: false, sent: false, card: false, at: 0 };
+        const key = `output:beat-${state}:${agent}`;
+        if (broke === null) {
+          if (told.open) {
+            await clearAlarm(env, key, "it is back to normal", now);
+            await setSetting(env.DB, toldKey(agent, state), JSON.stringify({ ...told, open: false }));
+          }
+          continue;
+        }
+        out.found.push(id);
+        await raiseAlarm(env, { key, kind: "output_floor", text: broke, repair: false }, now);
+        const block: Told = told.open ? told : { open: true, sent: false, card: false, at: told.at };
+        if (agent === "noelle" && !block.card) {
+          // Simone first. A card that will not open never holds the email back.
+          try {
+            await admitTask(env, {
+              title: `Noelle ${WORDS[state].subject}`, lane: "ops", employee_id: "emp_chief",
+              input: { source: "heartbeat", agent, state, text: broke },
+            });
+            block.card = true;
+          } catch (e) {
+            console.error(`heartbeat: Simone's card for ${id} did not open (${why(e)})`);
+          }
+        }
+        await setSetting(env.DB, toldKey(agent, state), JSON.stringify(block));
+        if (block.sent || now - block.at < RESEND_GAP_MS) continue;
+        try {
+          await sendDeveloperAlert(env, alertEmail(agent, state, broke), { where: `agent ${state} alert`, employee: AGENTS[agent].employee }, fetchImpl, now);
+          await setSetting(env.DB, toldKey(agent, state), JSON.stringify({ ...block, sent: true, at: now }));
+          out.told.push(id);
+        } catch (e) {
+          // Not marked sent, so the next hour tries again.
+          out.notSent.push(id);
+          await logEvent(env.DB, { level: "error", scope: "alarms", event: "agent_alert_not_sent", lane: "ops", entityId: agent, detail: { state, message: why(e) } }).catch(() => {});
+        }
+      } catch (e) {
+        out.notChecked.push(id);
+        console.error(`heartbeat: ${id} was not checked (${why(e)})`);
+        await logEvent(env.DB, { level: "error", scope: "alarms", event: "agent_beat_not_checked", lane: "ops", entityId: agent, detail: { state, message: why(e) } }).catch(() => {});
+      }
+    }
+  }
+  return out;
+}

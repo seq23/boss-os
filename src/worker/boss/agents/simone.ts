@@ -23,6 +23,7 @@ import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
 import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
+import { beat } from "./heartbeat";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -164,6 +165,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
   if (!row) return null;
+  // A cloud turn that took work is Simone at work too; the Mac's claims beat in routes/simone.ts.
+  if (cloud) await beat(env.DB, "simone", "cloud", now);
   return simoneCall(env, row, now, cloud, records);
 }
 
