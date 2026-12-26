@@ -89,7 +89,7 @@ describe("nothing she types runs as a shell (F2)", () => {
 describe("card verbs (tail_powers)", () => {
   it("card reaches noelle.mjs with her file's bytes", async () => {
     const d = deps();
-    await handle({ argv: ["card", "close_card", "/Users/x/Work/noelle/card.json", ...RCPT], files: { "1": b64('{"id":"tsk_1","reason":"TEST"}') } }, d);
+    await handle({ argv: ["card", "close_card", "/Users/x/Work/noelle/card.json"], files: { "1": b64('{"id":"tsk_1","reason":"TEST"}') } }, d);
     const c = d.calls[0]!;
     expect(c.args.slice(0, -1)).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "card", "close_card"]);
     expect(c.files![c.args.at(-1)!]).toBe('{"id":"tsk_1","reason":"TEST"}');
