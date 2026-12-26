@@ -26,7 +26,6 @@ describe("the full-agent list", () => {
       "Simone.send_publish",
       "Simone.live_data_write",
       "Noelle.land_deploy",
-      "Noelle.tail_powers",
       "Noelle.two_lanes",
       "Noelle.send_publish",
       "Noelle.calendar",
