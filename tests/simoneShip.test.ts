@@ -181,7 +181,7 @@ describe("the ship verb", () => {
     }
     const run = harness({ reviewClass: "money", words: YES, answer: asked("yes, ship #41", { explicit_yes: true }) });
     await expect(simoneLand(ship(), run.deps)).resolves.toMatchObject({ ok: true });
-    expect(run.calls.detach[0][3]).toBe("yes, ship #41");
+    expect(run.calls.detach[0]![3]).toBe("yes, ship #41");
   });
 
   it("still refuses an undeclared class, a moved head and a second start", async () => {
@@ -220,7 +220,7 @@ describe("the detached ship run", () => {
       log: "/tmp/ship.log", sleep: (ms) => { slept.push(ms); },
       run: (command, args) => {
         ran.push([command, ...args]);
-        if (args[1] === "checks") return checks[Math.min(check++, checks.length - 1)];
+        if (args[1] === "checks") return checks[Math.min(check++, checks.length - 1)]!;
         if (args[1] === "view") return view;
         return { status: land, out: "" };
       },
