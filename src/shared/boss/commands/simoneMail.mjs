@@ -14,7 +14,7 @@ export const SIMONE_OWN_SEND_DAILY_CAP = 5;
 export const NOELLE_OWN_MAILBOX = "noelle@sequoiataylor.com";
 /**
  * The assistants that send from an address of their own. Both go through one gated path and share one
- * daily cap. Answers to either go to Simone's address, which is the one watched.
+ * daily cap. A mail answers to the name that signed it: each address is received by Boss OS.
  */
 export const ASSISTANT_SENDERS = Object.freeze({
   simone: Object.freeze({ key: "simone", name: "Simone", mailbox: SIMONE_OWN_MAILBOX, source: "simone_send" }),
@@ -81,7 +81,7 @@ export function validateSimoneOwnSend(input, { sentToday = 0, dailyCap = SIMONE_
     return { ok: false, code: `${who.key.toUpperCase()}_DAILY_SEND_CAP`, reason: `Daily send cap (${dailyCap}, shared by Sequoia's assistants) reached.` };
   }
 
-  return { ok: true, from: who.mailbox, replyTo: SIMONE_OWN_MAILBOX, to, subject, body };
+  return { ok: true, from: who.mailbox, replyTo: who.mailbox, to, subject, body };
 }
 
 /** Build the Decided-for-you decision payload for an assistant's own-address send. */

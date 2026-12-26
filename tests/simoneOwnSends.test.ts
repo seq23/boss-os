@@ -89,6 +89,19 @@ describe("Simone's own mail, sent by the Mac job", () => {
     }
   });
 
+  it("brings the answer back to whoever signed it, and refuses a mail whose answer would land elsewhere", () => {
+    const guard = (p: Record<string, any>) => errandPayloadProblems(p, { owner: "owner@example.invalid" });
+    for (const [sender, mailbox, other] of [
+      ["simone", "simone@sequoiataylor.com", "noelle@sequoiataylor.com"],
+      ["noelle", "noelle@sequoiataylor.com", "simone@sequoiataylor.com"],
+    ]) {
+      const payload = errandMail({ to: SEND.to, subject: "s", text: "t", business: "X", sender }) as any;
+      expect(payload.reply_to).toBe(mailbox);
+      expect(guard(payload)).toEqual([]);
+      expect(guard({ ...payload, reply_to: other })).toContain("Reply-To is not the sender's own address, so the answer would reach someone else");
+    }
+  });
+
   it("makes the site address a link a reader can tap, leaving punctuation outside and the leave link as words", () => {
     const off = "https://boss.example.test/u/x?a=1&b=2";
     const html = (errandMail({ to: SEND.to, subject: "s", text: `See <https://site.example.test/a>.\nSite: https://site.example.test\n\nUnsubscribe with one click: ${off}`, unsubscribe: off }) as any).html as string;

@@ -55,6 +55,44 @@ async function owe(env: Env, id: string, notice: Notice) {
   await env.DB.prepare(`UPDATE boss_commands SET notice = ?, notice_state = 'due', updated_at = ? WHERE id = ?`).bind(JSON.stringify(notice), Date.now(), id).run();
 }
 
+/**
+ * A BUSINESS ANSWERING AN ASSISTANT'S OWN EMAIL. Each assistant's mail replies to her own address, so the
+ * answer arrives here and nobody reads it for her. Nothing they wrote is run and nothing is sent back: she is
+ * told who answered and what they said, and that address is marked as having replied, which stops any follow-up.
+ * Null when the sender is nobody an assistant wrote to from that address.
+ */
+export async function assistantSendReplied(env: Env, mail: {
+  from: string; to: string; subject: string; text: string; dmarc: boolean;
+}, now: number): Promise<{ commandId: string; name: string } | null> {
+  const sender = Object.values(ASSISTANT_SENDERS).find((s) => s.mailbox === mail.to);
+  if (!sender || !mail.from) return null;
+  const sent = await env.DB.prepare(
+    `SELECT id, spec, notice, notice_state FROM boss_commands
+      WHERE kind = 'email' AND json_extract(spec,'$.own_send') = 1 AND state IN ('sent','outbox')
+        AND lower(json_extract(spec,'$.to')) = ? AND json_extract(spec,'$.from_mailbox') = ?
+      ORDER BY created_at DESC LIMIT 1`,
+  ).bind(mail.from, mail.to).first<{ id: string; spec: string; notice: string | null; notice_state: string }>();
+  if (!sent) return null;
+  const spec = j(sent.spec);
+  const said = mail.text.replace(/\s+/g, " ").trim();
+  const details = [
+    `${mail.from} wrote: "${mail.subject.slice(0, 200)}"`,
+    said ? said.slice(0, 600) : "Their message is in the mail history.",
+    ...(mail.dmarc ? [] : ["Their email could not be fully proven to come from them, so check it before acting on it."]),
+    "Nothing was sent back, and no follow-up goes to them.",
+  ];
+  // A notice the Mac has not picked up yet is added to, never overwritten.
+  const waiting = sent.notice_state === "due" && sent.notice ? (j(sent.notice).details as string[] | undefined) ?? [] : [];
+  await owe(env, sent.id, {
+    subject: `Reply to ${sender.name} from ${mail.from}`.slice(0, 200),
+    happened: `${mail.from} answered ${sender.name}'s email for ${spec.business_label ?? spec.business}.`,
+    details: [...waiting, ...details].slice(-12),
+  });
+  await env.DB.prepare(`UPDATE outreach_prospects SET state = 'replied', updated_at = ? WHERE lower(email) = ? AND source = ?`)
+    .bind(now, mail.from, sender.source).run();
+  return { commandId: sent.id, name: sender.name };
+}
+
 function tapToken(): string {
   const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
   const r = crypto.getRandomValues(new Uint8Array(28));

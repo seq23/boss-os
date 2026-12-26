@@ -1151,6 +1151,11 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
    engine already has scheduled, past the first email and three follow-ups, or past the daily cap.
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
    recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
+6. **A reply comes back to whoever signed.** Simone's mail and Noelle's each reply to the sender's own mailbox, and a
+   mail whose Reply-To is anyone else is refused. The person written to answering that mailbox is told to Sequoia (who,
+   the subject, their words, and a warning when the mail could not be proven theirs). Nothing they wrote is run, nothing
+   is sent back, their address is marked replied, and neither assistant emails it again (`THEY_REPLIED`). A reply
+   from any other address is kept in the mail history and is not announced.
 
 ## Noelle: calendar and adding to live data
 
@@ -1176,8 +1181,7 @@ Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". N
    tapped still goes.
 2. **The same gates, holds and refusals** as "Simone: sending business email" above: the gates, NeverBounce, what
    waits for her tap, what is never sent, the footer, unsubscribe link and AI line. A gate is told the sender is
-   Noelle. It goes from Noelle's mailbox; replies come to Simone's, which is read.
-   An email not from Simone says in its footer that replies go to Simone, also an AI assistant. Every business email
+   Noelle. It goes from Noelle's mailbox and its Reply-To is that same mailbox. Every business email
    carries the business's own site above the footer when the site is live and the words do not already name it.
 3. **One daily cap** for both assistants' own sends.
 4. **No copy of each send** goes to her: she is emailed only when she must act (a held draft). A send that went without

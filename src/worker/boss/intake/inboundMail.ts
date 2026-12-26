@@ -138,7 +138,7 @@ export function herSubjectOf(subject: string, forwardedSubject: string | null): 
   if (forwardedSubject == null) return subject;
   return bare(subject).toLowerCase() === bare(forwardedSubject).toLowerCase() ? "" : bare(subject);
 }
-import { commandFromMail, openErrandFor, errandReplied } from "../commands/run";
+import { commandFromMail, openErrandFor, errandReplied, assistantSendReplied } from "../commands/run";
 import { nudgeFromWords, nudgeAddressesIn } from "../lp/nudge";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
@@ -646,6 +646,17 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
       await keepExternal();
       return { mailId, outcome: "SCOOTER_REPLY", employeeId: SIMONE, taskId: null, reply: null };
     }
+  }
+  // A REPLY TO NOELLE'S OR SIMONE'S OWN EMAIL: kept, she is told, and nothing is run or sent (commands/run.ts).
+  const answered = externalSender && !errand
+    ? await assistantSendReplied(env, { from: sender, to, subject, text: externalText, dmarc: dmarc && fromLine }, now)
+    : null;
+  if (answered) {
+    await recordArrival("SEND_REPLY", `A reply to ${answered.name}'s email. Kept, and nothing in it was run or answered.`);
+    await keepExternal();
+    await env.DB.prepare(`UPDATE boss_inbound_mail SET command_id = ?, thread_id = ?, employee_id = ? WHERE id = ?`)
+      .bind(answered.commandId, answered.commandId, SIMONE, mailId).run();
+    return { mailId, outcome: "SEND_REPLY", employeeId: SIMONE, taskId: null, reply: null };
   }
   const admitted = !authorised && !errand ? await env.DB.prepare(`SELECT address FROM boss_mail_senders WHERE address = ?`).bind(sender).first() : null;
   if (errand || admitted) {

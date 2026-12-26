@@ -33,7 +33,6 @@ import {
   validateSimoneOwnSend,
   ASSISTANT_SENDERS,
   SIMONE_OWN_SEND_DAILY_CAP,
-  SIMONE_OWN_MAILBOX,
   type AssistantKey,
 } from "../../../shared/boss/commands/simoneMail.mjs";
 
@@ -117,6 +116,9 @@ export async function sendOutreach(
   if (known.some((p) => p.state === "suppressed" || p.state === "bounced")) {
     return refuse("RECIPIENT_SUPPRESSED", "They asked not to be mailed, or their address bounced.");
   }
+  if (known.some((p) => ASSISTANT_SOURCES.includes(p.source) && p.state === "replied")) {
+    return refuse("THEY_REPLIED", "They answered an earlier email. That is a conversation now, not a follow-up.");
+  }
   if (known.some((p) => !ASSISTANT_SOURCES.includes(p.source) && p.state !== "replied")) {
     return refuse("ENGINE_OWNS_RECIPIENT", "Outreach already has this address on its own schedule. A second sender would double up.");
   }
@@ -165,9 +167,7 @@ export async function sendOutreach(
     .bind(outreachKey).first<{ postal_address: string | null }>();
   const { address } = await effectivePostalAddress(env.DB, outreachKey, own?.postal_address);
   if (!address) return refuse("NO_POSTAL_ADDRESS", `No postal address is on file for ${entry.label}, so no business email can go.`);
-  // Replies all go to Simone's watched mailbox, so another sender's mail says who is at that address.
-  const replies = who.mailbox === SIMONE_OWN_MAILBOX ? "" : " Replies go to Simone, also an AI assistant.";
-  const why = `Sent by ${who.name}, an AI assistant for ${entry.label}.${replies}`;
+  const why = `Sent by ${who.name}, an AI assistant for ${entry.label}.`;
   const lines = catalog ? companyLines(catalog, address) : [`${entry.label}, ${address}`];
   // The reader needs a way to the thing being written about. Only a live site of this business, never a guessed one.
   const site = sites.rows.find((s) => s.id === entry.key && s.status === "live");

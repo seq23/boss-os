@@ -991,7 +991,8 @@
       "runs": "mac", "trigger": "Mac job com.seq.boss-simone-commands, every 10 minutes at 06:00, 06:10, 06:20 and from 10:00–23:50 Central",
       "pause": "Pause or stop Simone; a held draft goes only on your tap",
       "launchd": ["com.seq.boss-simone-commands"],
-      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }]
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_my4gdh93523d (claude seat) looked at /private/tmp/claude-501/s/954855331123/scratchpad/n6review/simone-business.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 1 planned placeholder(s) excluded", "review": "sr_my4gdh93523d"}
     },
     {
       "id": "noelle-business-email", "business": "personal",
@@ -1003,7 +1004,8 @@
       "runs": "mac", "trigger": "Mac job com.seq.boss-simone-commands, every 10 minutes at 06:00, 06:10, 06:20 and from 10:00–23:50 Central",
       "pause": "Pause or stop Noelle; a held draft goes only on your tap",
       "launchd": ["com.seq.boss-simone-commands"],
-      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }]
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_my4gcvq9vv6j (claude seat) looked at /private/tmp/claude-501/s/954855331123/scratchpad/n6review/noelle-business.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 1 planned placeholder(s) excluded", "review": "sr_my4gcvq9vv6j"}
     },
     {
       "id": "practice-lapse", "business": "personal",
