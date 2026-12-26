@@ -98,6 +98,10 @@ describe("noelle ship", () => {
     expect(() => sheet()).toThrow();
   });
 
+  it("asks GitHub nothing when the call holds no words", async () => {
+    expect((await ship({ words: "" })).ghCalls).toEqual([]);
+  });
+
   it("lands a review-required change only on a yes that names the pull request", async () => {
     const run = await ship({ words: YES, pull: { labels: [{ name: "review-required" }] }, reader: asked("yes, ship #41 today", { explicit_yes: true }) });
     expect(run.result).toMatchObject({ ok: true });
