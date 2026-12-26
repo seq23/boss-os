@@ -590,7 +590,7 @@ describe("R2 state sync for --state container jobs (scripts/ops/r2-state.mjs)", 
         methods.push(String(init.method));
         return new Response("{}", { status: 200 });
       };
-      const tar = (args: string[]) => { writeFileSync(args[1], Buffer.alloc(STATE_MAX_BYTES + 1)); };
+      const tar = (args: string[]) => { writeFileSync(args[1]!, Buffer.alloc(STATE_MAX_BYTES + 1)); };
       await expect(pushState({ dirs: ["inbox-tidy"], bucket: "b", origin: "https://boss.test", passcode: "p", stateHome: src, fetchImpl: fetchMock as any, tar: tar as any }))
         .rejects.toMatchObject({ message: expect.stringContaining("over the"), code: 4 });
       expect(methods).toEqual([]);
