@@ -55,6 +55,11 @@
       "platform": "google play console",
       "what": "Play Console opened in the owner's Chrome for the app listings",
       "date": "2026-12-25"
+    },
+    {
+      "platform": "perplexity",
+      "what": "Perplexity answers page in Chrome",
+      "date": "2026-12-26"
     }
   ]
 }
