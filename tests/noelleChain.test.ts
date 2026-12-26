@@ -53,8 +53,9 @@ exec ${CODEX} "$@"`);
   const prompt = join(dir, "guard", "runs", "r", "s0-call", "persona-full.md");
   mkdirSync(join(prompt, ".."), { recursive: true });
   writeFileSync(prompt, "TEST charter (noelle chain test)");
+  // her live plan-usage file never reaches the test: past 75% weekly use ai-run skips the Claude lane and the chain test failed on her Mac only
   const env = (extra: Record<string, string> = {}) => ({
-    ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1", AI_RUN_CHAINS_MJS: join(REPO, "src/shared/models/chains.mjs"), CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-TEST-noelle-chain",
+    ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1", AI_RUN_CLAUDE_USAGE_FILE: join(dir, "no-usage.json"), AI_RUN_CHAINS_MJS: join(REPO, "src/shared/models/chains.mjs"), CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-TEST-noelle-chain",
     AI_RUN_CLAUDE_BIN: join(LANES, "claude.mjs"), AI_RUN_AGY_BIN: join(LANES, "agy.mjs"), AI_RUN_CODEX_BIN: join(LANES, "codex.mjs"),
     NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --max-turns 5 --append-system-prompt-file ${prompt}`,
     NOELLE_CLAUDE_REAL: claude, NOELLE_AGY_REAL: agy, NOELLE_CODEX_REAL: codex, NOELLE_AGY_HOME: join(dir, "agy-lane"), CODEX_HOME: join(dir, "codex-home"), TMPDIR: join(run, "tmp"), ...extra,
