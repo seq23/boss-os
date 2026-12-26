@@ -159,6 +159,8 @@ export function noticeArgs(id, notice, to = OWNER_TO, { layout = null } = {}) {
 export async function runOwnSends(sends, api, { fetchImpl = fetch } = {}) {
   let did = 0;
   const failures = [];
+  // No list is not an empty list: the Worker did not answer for these, so no count is claimed.
+  if (!Array.isArray(sends)) { console.log("OWN_SENDS not offered by the Worker."); return { did, failures }; }
   for (const s of sends) {
     if ((await api.get(`/commands/${s.id}`)).state !== "outbox") continue;
     // Fail closed: an email with no working way to stop more of them does not go.
@@ -180,6 +182,7 @@ export async function runOwnSends(sends, api, { fetchImpl = fetch } = {}) {
     if (sent.ok) { await api.post(`/commands/${s.id}/own-sent`, { message_id: sent.id }); did++; }
     else { await api.post(`/commands/${s.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(s.id); }
   }
+  console.log(`OWN_SENDS ${sends.length} waiting, ${did} sent.`);
   return { did, failures };
 }
 
@@ -240,7 +243,7 @@ async function main() {
   }
 
   // Email from Simone's own address that passed the gates (or her tap) and is waiting in 'outbox'.
-  const own = await runOwnSends(work.own_sends ?? [], api);
+  const own = await runOwnSends(work.own_sends, api);
   did += own.did; failures.push(...own.failures);
 
   // Her answer or her cancellation, in THEIR thread (her reply was the approval). Never a card: the

@@ -104,6 +104,17 @@ describe("Simone's own mail, sent by the Mac job", () => {
     }
   });
 
+  it("says each run how many waited and how many went, and claims no count when the Worker sent no list", async () => {
+    const said = () => vi.mocked(console.log).mock.calls.flat().join(" ");
+    await runOwnSends([], boss().api, { fetchImpl: resend().fetchImpl });
+    await runOwnSends([SEND], boss().api, { fetchImpl: resend().fetchImpl });
+    expect(said()).toContain("OWN_SENDS 0 waiting, 0 sent.");
+    expect(said()).toContain("OWN_SENDS 1 waiting, 1 sent.");
+    vi.mocked(console.log).mockClear();
+    expect(await runOwnSends(undefined as any, boss().api)).toEqual({ did: 0, failures: [] });
+    expect(said()).toBe("OWN_SENDS not offered by the Worker.");
+  });
+
   it("does not send what stopped waiting since the tick read it (they opted out)", async () => {
     const b = boss(["skipped"]);
     const r = resend();
