@@ -40,6 +40,9 @@ import { foldedSignals, homeBrains, sessionPlaybooks } from "../../../shared/bos
 import { listBets } from "./bets";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
+import { operatingStopped } from "../lib/operatingStop";
+import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { GITHUB_RETRY_MS } from "../agents/agentTurn";
 import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
@@ -513,32 +516,86 @@ const CALL_WHERE = `t.employee_id = '${DIRECTOR}' AND t.status = 'queued' AND ${
 /** A claimed call whose run died (Mac asleep, reboot) and never replied or released: no other reaper sees it. */
 export const CALL_STALE_MS = 3 * 3_600_000;
 
+/*
+ * The second lane (agents/noelleFallback.ts). A claim made for a GitHub run is marked `agent_dispatch`: while one is
+ * held her Mac claims nothing, GitHub claims nothing while any call is running, and a reply or release must name the
+ * same turn, so she is never run twice on one call.
+ */
+const GITHUB_HOLD_SQL = `SELECT 1 FROM tasks g WHERE g.employee_id = '${DIRECTOR}' AND g.status = 'running'
+  AND json_valid(g.input) AND json_extract(g.input, '$.agent_dispatch') IS NOT NULL AND json_extract(g.input, '$.agent_github_at') > ?`;
+const SAME_TURN_SQL = `(CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_dispatch') END) IS ?`;
+const ANOTHER_RUNNER = "another runner holds this call";
+
+/** A GitHub run of hers is still inside its lease. */
+export async function noelleOnGithub(env: Env, now = Date.now()): Promise<boolean> {
+  return Boolean(await env.DB.prepare(`${GITHUB_HOLD_SQL} LIMIT 1`).bind(now - CALL_STALE_MS).first());
+}
+
+/** Her switch and Boss OS's stop both say run. An unreadable switch reads as stopped. */
+export async function noelleMayRun(env: Env): Promise<boolean> {
+  return !(await operatingStopped(env.DB)) && readControl(await getSetting(env.DB, NOELLE_CONTROL_KEY)).state === "run";
+}
+
 async function returnStaleCalls(env: Env, now: number) {
   const stale = (await env.DB.prepare(
-    `SELECT t.id, t.attempts FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running'
+    `SELECT t.id, t.attempts, json_extract(t.input, '$.agent_dispatch') AS turn FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running'
        AND ${CALL_SOURCE_SQL}
        AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id AND e.event = 'noelle_call_claimed'), 0) < ?
      LIMIT 20`).bind(now - CALL_STALE_MS).all<any>()).results ?? [];
-  for (const r of stale) await releaseCall(env, { task_id: String(r.id), stop: "NAMED STOP [CALL_RUN_LOST] her run on the Mac ended without a reply or a stop (asleep or restarted)" }, now);
+  for (const r of stale) {
+    await releaseCall(env, { task_id: String(r.id), turn: r.turn ?? null, stop: `NAMED STOP [CALL_RUN_LOST] her run on ${r.turn ? "GitHub" : "the Mac"} ended without a reply or a stop (asleep or restarted)` }, now);
+  }
 }
 
-export async function claimCall(env: Env, deviceId: string, now = Date.now()) {
+function callPayload(r: { id: unknown; title: unknown; input: unknown }, tries: number) {
+  let input: any = {}; try { input = JSON.parse(String(r.input ?? "{}")); } catch { input = {}; }
+  return { task_id: String(r.id), slot: `call:${r.id}`, source: String(input.source ?? ""), title: String(r.title ?? ""), subject: String(input.subject ?? r.title ?? ""), body: String(input.body ?? "").slice(0, 20_000),
+    ...(typeof input.untrusted_context === "string" ? { context: input.untrusted_context.slice(0, 20_000) } : {}), try: tries };
+}
+
+/** Claims the next waiting call. `turn` marks the claim as a GitHub run's; her Mac's claim passes none and clears the mark. */
+export async function claimCall(env: Env, deviceId: string, now = Date.now(), turn: string | null = null) {
   const db = env.DB;
   await returnStaleCalls(env, now);
+  // GitHub only: never a call that needs her Mac, at most one run an hour per call, and it gives up after CALL_TRIES.
+  const githubOnly = turn
+    ? ` AND json_extract(t.input, '$.noelle_mac_only') IS NOT 1 AND COALESCE(json_extract(t.input, '$.agent_github_at'), 0) <= ? AND COALESCE(json_extract(t.input, '$.agent_github_fails'), 0) < ${CALL_TRIES}`
+    : "";
   const rows = (await db.prepare(
     `SELECT t.id, t.title, t.input, t.attempts FROM tasks t WHERE ${CALL_WHERE}
-       AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.event = 'noelle_call_waits' AND e.ts > ?)
-     ORDER BY t.created_at LIMIT 5`).bind(now - CALL_LIMIT_WAIT_MS).all<any>()).results ?? [];
+       AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.event = 'noelle_call_waits' AND e.ts > ?)${githubOnly}
+     ORDER BY t.created_at LIMIT 5`).bind(now - CALL_LIMIT_WAIT_MS, ...(turn ? [now - GITHUB_RETRY_MS] : [])).all<any>()).results ?? [];
+  const take = `UPDATE tasks SET status = 'running', started_at = COALESCE(started_at, ?), attempts = attempts + 1`;
   for (const r of rows) {
-    const won = await db.prepare(`UPDATE tasks SET status = 'running', started_at = COALESCE(started_at, ?), attempts = attempts + 1 WHERE id = ? AND status = 'queued'`).bind(now, r.id).run();
-    if (!won.meta?.changes) continue; // another tick took it
+    const won = turn
+      ? await db.prepare(`${take}, input = json_set(input, '$.agent_dispatch', ?, '$.agent_github_at', ?) WHERE id = ? AND status = 'queued'
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running' AND ${CALL_SOURCE_SQL})`).bind(now, turn, now, r.id).run()
+      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL})`)
+        .bind(now, r.id, now - CALL_STALE_MS).run();
+    if (!won.meta?.changes) continue; // another tick took it, or the other lane holds her
     await db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'noelle_call_claimed',?)`)
       .bind(newId("tev"), r.id, now, JSON.stringify({ device_id: deviceId.slice(0, 80), try: Number(r.attempts ?? 0) + 1 })).run();
-    let input: any = {}; try { input = JSON.parse(r.input ?? "{}"); } catch { input = {}; }
-    return { task_id: String(r.id), slot: `call:${r.id}`, source: String(input.source ?? ""), title: String(r.title ?? ""), subject: String(input.subject ?? r.title ?? ""), body: String(input.body ?? "").slice(0, 20_000),
-      ...(typeof input.untrusted_context === "string" ? { context: input.untrusted_context.slice(0, 20_000) } : {}), try: Number(r.attempts ?? 0) + 1 };
+    return callPayload(r, Number(r.attempts ?? 0) + 1);
   }
   return null;
+}
+
+/** The call a GitHub run was started for: still running, on that lease, and marked with that run's turn. Else null. */
+export async function claimedNoelle(env: Env, id: string, lease: number, turn: string) {
+  if (!turn) return null;
+  const row = await env.DB.prepare(
+    `SELECT t.id, t.title, t.input, t.attempts FROM tasks t WHERE t.id = ? AND t.employee_id = '${DIRECTOR}' AND t.status = 'running'
+       AND ${CALL_SOURCE_SQL} AND t.attempts = ? AND json_extract(t.input, '$.agent_dispatch') = ?`,
+  ).bind(id, lease, turn).first<any>();
+  return row ? callPayload(row, lease) : null;
+}
+
+/** Puts a call back when its GitHub run never started: no try counted; `agent_github_at` stays, so the next run is an hour off. */
+export async function undoGithubClaim(env: Env, id: string, lease: number) {
+  await env.DB.prepare(
+    `UPDATE tasks SET status = 'queued', attempts = MAX(attempts - 1, 0), input = json_remove(input, '$.agent_dispatch')
+       WHERE id = ? AND employee_id = '${DIRECTOR}' AND status = 'running' AND attempts = ?`,
+  ).bind(id, lease).run();
 }
 
 async function callTask(db: D1Database, id: string) {
@@ -566,9 +623,10 @@ export async function replyCall(env: Env, body: any, now = Date.now()) {
   if (!id || !text) return { replied: false, why: "send { task_id, text }" };
   const t = await callTask(env.DB, id);
   if (!t) return { replied: false, why: "not a call on Noelle's seat" };
-  const won = await env.DB.prepare(`UPDATE tasks SET status = 'done', output = ?, finished_at = ? WHERE id = ? AND status = 'running'`)
-    .bind(JSON.stringify({ text, model: "Noelle (Claude, her own session)" }), now, id).run();
-  if (!won.meta?.changes) return { replied: false, why: `already ${t.status}: nothing is answered twice` };
+  const turn = typeof body?.turn === "string" ? body.turn : null;
+  const won = await env.DB.prepare(`UPDATE tasks SET status = 'done', output = ?, finished_at = ? WHERE id = ? AND status = 'running' AND ${SAME_TURN_SQL}`)
+    .bind(JSON.stringify({ text, model: "Noelle (Claude, her own session)" }), now, id, turn).run();
+  if (!won.meta?.changes) return { replied: false, why: t.status === "running" ? ANOTHER_RUNNER : `already ${t.status}: nothing is answered twice` };
   await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'completed',?)`)
     .bind(newId("tev"), id, now, JSON.stringify({ by: "noelle_call", run: typeof body.run === "string" ? body.run.slice(0, 40) : null })).run();
   let input: Record<string, unknown> = {}; try { input = JSON.parse(t.input ?? "{}"); } catch { input = {}; }
@@ -583,6 +641,21 @@ export async function releaseCall(env: Env, body: any, now = Date.now()) {
   const stop = typeof body?.stop === "string" ? body.stop.slice(0, 400) : "NAMED STOP [CALL_STOPPED]";
   const t = id ? await callTask(env.DB, id) : null;
   if (!t || t.status !== "running") return { released: false, why: "not a running call" };
+  let held: Record<string, unknown> = {}; try { held = JSON.parse(t.input ?? "{}"); } catch { held = {}; }
+  if ((held.agent_dispatch ?? null) !== (typeof body?.turn === "string" ? body.turn : null)) return { released: false, why: ANOTHER_RUNNER };
+  // A GitHub run that stopped (usage limit aside) never costs one of her tries and never sends the give-up email: her Mac
+  // still gets the call. MAC_ONLY keeps it off GitHub for good.
+  if (held.agent_dispatch && !/\[CLAUDE_LIMIT\]|\[HELD_UNTIL\]/.test(stop)) {
+    const macOnly = /\[MAC_ONLY\]/.test(stop);
+    const { agent_dispatch: _turn, ...rest } = held;
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE tasks SET status = 'queued', attempts = MAX(attempts - 1, 0), input = ? WHERE id = ? AND status = 'running' AND ${SAME_TURN_SQL}`)
+        .bind(JSON.stringify({ ...rest, agent_github_fails: Number(held.agent_github_fails ?? 0) + 1, ...(macOnly ? { noelle_mac_only: true } : {}) }), id, held.agent_dispatch),
+      env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
+        .bind(newId("tev"), id, now, macOnly ? "noelle_call_mac_only" : "noelle_call_stopped", JSON.stringify({ stop })),
+    ]);
+    return { released: true, waits: false };
+  }
   // Claude usage limit: the Boss OS ladder (Workers AI, then Gemini) answers this call
   // (coordinator ruling 24 Nov 2026, the full chain, unmasked). Marked so the Mac never claims it again.
   if (/\[CLOUD_ANSWER\]/.test(stop)) {
@@ -600,7 +673,8 @@ export async function releaseCall(env: Env, body: any, now = Date.now()) {
     return { released: false, gave_up: true, replied: r.replied };
   }
   await env.DB.batch([
-    env.DB.prepare(`UPDATE tasks SET status = 'queued'${limit ? ", attempts = MAX(attempts - 1, 0)" : ""} WHERE id = ? AND status = 'running'`).bind(id),
+    // A GitHub run out of usage gives the call back whole: no try spent, and no GitHub turn left on it.
+    env.DB.prepare(`UPDATE tasks SET status = 'queued'${limit ? ", attempts = MAX(attempts - 1, 0)" : ""}${held.agent_dispatch ? ", input = json_remove(input, '$.agent_dispatch')" : ""} WHERE id = ? AND status = 'running'`).bind(id),
     env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
       .bind(newId("tev"), id, now, limit ? "noelle_call_waits" : "noelle_call_stopped", JSON.stringify({ stop })),
   ]);

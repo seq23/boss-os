@@ -76,7 +76,8 @@ export async function commandTapPost(c: Context<any>, token: string): Promise<Re
   if (!row || ["sent", "cancelled"].includes(row.state)) return c.html(page("This link has done its job", "Nothing else to do here."));
   if (action === "send") {
     const line = await approveAndSend(env, row);
-    return c.html(page(/^Sent/.test(line) ? "Sent" : /^Held/.test(line) ? "Held until it's live" : "Not sent", line));
+    const heading = /^Sent/.test(line) ? "Sent" : /^Held/.test(line) ? "Held until it's live" : /^(Queued|That email is queued)/.test(line) ? "Queued" : "Not sent";
+    return c.html(page(heading, line));
   }
   if (action === "retry") return c.html(page("Rewriting it", await redraft(env, row, null)));
   if (action === "change") {

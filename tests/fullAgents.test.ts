@@ -24,7 +24,6 @@ describe("the full-agent list", () => {
     const missing = missingCapabilities();
     expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
       "Simone.send_publish",
-      "Noelle.two_lanes",
       "Noelle.send_publish",
     ]);
     // Noelle's signed-in browser is her ruling now (11 Dec 2026: "why does she need to sign in to pintereest").

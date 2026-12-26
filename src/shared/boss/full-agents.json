@@ -80,7 +80,7 @@
         { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await simoneTurn(env)" },
         { "path": "src/worker/boss/agents/agentTurn.ts", "shows": "export async function dispatchAgentTurn" }
       ] },
-      "send_publish": { "state": "missing", "loop": "zjhe3z", "due": "2027-01-08", "why": "no send or post tool behind the panel, quality, buyer and legal gates (audit F5)" },
+      "send_publish": { "state": "missing", "loop": "zjhe3z", "due": "2027-01-08", "why": "she can send business email after the gates (send_outreach); she has no publish or post tool yet (audit F5)" },
       "calendar": { "state": "have", "proof": [
         { "path": "scripts/ops/simone.mjs", "shows": "Use calendar_agenda" },
         { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "request.tool === \"block_calendar\"" }
@@ -144,7 +144,11 @@
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "card: { n: [2], files: [1], via: \"noelle\" }" },
         { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool card <tool> <file.json>" }
       ] },
-      "two_lanes": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "her GitHub lane only dry-runs while she is off" },
+      "two_lanes": { "state": "have", "proof": [
+        { "path": ".github/workflows/agent-turn.yml", "shows": "Give Noelle's call back to her Mac" },
+        { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await noelleTurn(env)" },
+        { "path": "src/worker/boss/agents/noelleFallback.ts", "shows": "export async function routeNoelleWhenMacIsDown" }
+      ] },
       "send_publish": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no send or post tool behind the gates; built after Simone's" },
       "calendar": { "state": "have", "proof": [
         { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool data calendar_agenda <file.json>" },

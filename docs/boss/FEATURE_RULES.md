@@ -1136,6 +1136,22 @@ without asking, through one tool (`add_record`, `src/worker/boss/agents/liveData
 5. **Every row is logged under Simone** and shows on Decided for you, where her Undo opens the job to
    mark it dropped or archived. Nothing is deleted.
 
+## Simone: sending business email
+
+Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". Simone may send one business email
+through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac in
+`scripts/ops/lib/simone-send-gates.mjs`):
+
+1. **Only a run she started** may call it. A daily run is refused.
+2. **The existing gates, in order:** expert, quality, buyer, legal (`pov-gates.mjs send-gates`), then NeverBounce for
+   a first email. A gate that fails or cannot be run sends nothing, and the answer counts only for the exact words checked.
+3. **Waits for her tap** (filed as a draft): LP mail and West Peek mail (never shown to a gate model), the first email
+   and the first follow-up of each business, and a business the map names no buyer for.
+4. **Never sent:** a business that is not live on the map, a suppressed or unsubscribed address, a person the outreach
+   engine already has scheduled, past the first email and three follow-ups, or past the daily cap.
+5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
+   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
+
 ## Noelle: calendar and adding to live data
 
 Her words, 25 Dec 2026: "do all of this now that is still to build". Noelle has Simone's calendar and

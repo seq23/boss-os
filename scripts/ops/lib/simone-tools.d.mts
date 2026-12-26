@@ -22,6 +22,8 @@ export function listenForSimoneTools(
   options?: {
     /** Stands in for the no-tools mail reader of the daily run (tests). */
     askReader?: import("./sealed-mail.mjs").ReaderAsk;
+    /** Stands in for the send gates and address check run on this Mac (tests). */
+    outreachGate?: (check: unknown) => Promise<unknown>;
     /** Files read into the copy ledger at the start (default: her sandbox's allowRead roots). */
     readRoots?: string[];
     readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;

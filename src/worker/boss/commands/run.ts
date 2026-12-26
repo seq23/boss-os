@@ -13,6 +13,9 @@ import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { recipientLines } from "../../../shared/boss/mail/replyNeed.mjs";
 import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store";
 import { SIMONE } from "../agents/simoneAuthority";
+import { SIMONE_OWN_MAILBOX, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
+import { isSuppressed } from "../outreach/suppression";
+import { recordAgentDecision } from "../routes/decisions";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
 
 export const ORIGIN = "https://boss.sequoiataylor.com";
@@ -131,6 +134,20 @@ function draftCard(row: CommandRow, spec: Json, result: Json): Json {
   };
 }
 
+/** A send that needs her yes: the same draft card, with the same three taps, in an email to her. */
+export async function showHeldDraft(env: Env, id: string, why: string, now = Date.now()): Promise<void> {
+  const row = await getCommand(env, id);
+  if (!row || row.kind !== "email" || row.state !== "shown") return;
+  const spec = j(row.spec);
+  await save(env, id, { tap_token: row.tap_token ?? tapToken() }, now);
+  const fresh = (await getCommand(env, id))!;
+  await owe(env, id, {
+    subject: `Email to ${spec.recipient_name || spec.to}: ready for your Send`,
+    happened: `${why} It goes only when you tap Send (or reply "send").`,
+    decide: [draftCard(fresh, spec, j(fresh.result))],
+  });
+}
+
 /** Is everything this email waits on done? The repo job gates the SEND, never the draft. */
 async function repoReady(env: Env, row: CommandRow): Promise<{ ready: boolean; what: string | null }> {
   for (const id of (row.waits_on ?? "").split(",").filter(Boolean)) {
@@ -161,6 +178,11 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
   if (!gate.ready) {
     await save(env, id, { state: "held" }, now);
     return { sent: false, line: `Held until Danielle's change is live (${gate.what}). It goes on its own the moment it lands, exactly as you saw it.` };
+  }
+  // Simone's own address is not a Workspace mailbox: the Mac job sends it on its next mail run.
+  if (spec.from_mailbox === SIMONE_OWN_MAILBOX) {
+    await save(env, id, { state: "outbox" }, now);
+    return { sent: false, line: `Queued, not sent yet: it goes from ${spec.from_mailbox} on the next mail run.` };
   }
   const out = await sendOne(env, { from: spec.from_mailbox, to: spec.to, subject: result.draft_subject, text: result.draft_text, command_id: row.id });
   if (!out.ok) {
@@ -200,6 +222,7 @@ export async function sendAsSimoneCommand(
 
 /** Her Send (tap or reply). Approves exactly what she was shown, then sends or holds. */
 export async function approveAndSend(env: Env, row: CommandRow, now = Date.now()): Promise<string> {
+  if (row.state === "outbox") return "That email is queued and goes on the next mail run.";
   if (row.state !== "shown") return row.state === "sent" ? "That email has already gone." : "There is no draft waiting for your Send on this one yet.";
   await save(env, row.id, { state: "approved" }, now);
   return (await sendApprovedEmail(env, row.id, now)).line;
@@ -268,7 +291,11 @@ export async function draftReady(env: Env, id: string, draft: { subject: string;
   const row = await getCommand(env, id);
   if (!row || row.kind !== "email" || row.state !== "drafting") return;
   const spec = j(row.spec);
-  const result = { ...j(row.result), draft_subject: String(draft.subject).slice(0, 200), draft_text: String(draft.text).slice(0, 8000), shown_at: now };
+  // A business email keeps its CAN-SPAM footer and disclosure line through every new version.
+  const footer = typeof spec.footer === "string" ? spec.footer : "";
+  const words = String(draft.text).slice(0, 8000);
+  const kept = footer && !words.includes(footer) ? `${words}\n\n${footer}` : words;
+  const result = { ...j(row.result), draft_subject: String(draft.subject).slice(0, 200), draft_text: kept, shown_at: now };
   const token = row.tap_token ?? tapToken();
   await save(env, id, { state: "shown", result, tap_token: token }, now);
   const fresh = (await getCommand(env, id))!;
@@ -517,7 +544,7 @@ export async function macWork(env: Env, now = Date.now()) {
     if (!(await repoReady(env, row)).ready) continue;
     await save(env, h.id, { state: "approved" }, now);
     const r = await sendApprovedEmail(env, h.id, now);
-    await owe(env, h.id, { subject: "Your email went", happened: r.line });
+    await owe(env, h.id, { subject: r.sent ? "Your email went" : "Your email has not gone yet", happened: r.line });
   }
   const rows = async (sql: string, ...b: unknown[]) => ((await env.DB.prepare(sql).bind(...b).all<CommandRow>()).results ?? []);
   const lookups = await rows(`SELECT * FROM boss_commands WHERE kind = 'lookup' AND state = 'queued' ORDER BY created_at LIMIT 5`);
@@ -528,12 +555,25 @@ export async function macWork(env: Env, now = Date.now()) {
   const errands = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'queued' ORDER BY created_at LIMIT 10`);
   // Her answer or her cancellation, to go to the business in THEIR thread (In-Reply-To their message).
   const followUps = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'follow_up' ORDER BY updated_at LIMIT 10`);
+  // Passed the gates (or her tap) and waiting for the Mac to send. Anyone who said stop since then is dropped.
+  const own_sends: Array<{ id: string; to: string; subject: string; text: string; unsubscribe: string | null; business: string | null }> = [];
+  for (const r of await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'outbox' ORDER BY created_at LIMIT 10`)) {
+    const spec = j(r.spec); const result = j(r.result);
+    if (await isSuppressed(env.DB, spec.to)) {
+      await save(env, r.id, { state: "failed", result: { ...result, why: "They asked not to be mailed, or their address bounced." } }, now);
+      await owe(env, r.id, { subject: "An email did not go", happened: `${spec.to} asked not to be mailed, or the address bounced, so the queued email was not sent.` });
+      continue;
+    }
+    own_sends.push({ id: r.id, to: spec.to, subject: result.draft_subject, text: result.draft_text, unsubscribe: spec.unsubscribe_url ?? null, business: spec.business_label ?? null });
+  }
   return {
+    own_sends,
     lookups: lookups.map((r) => ({ id: r.id, spec: j(r.spec) })),
     // Each draft carries her recent corrections of Simone's drafts for that business (the Mac drafts on her Claude seat).
     drafts: await Promise.all(drafts.map(async (r) => ({ id: r.id, spec: j(r.spec), change_note: j(r.result).change_note ?? null, previous: j(r.result).previous ?? null,
       rewrite_reasons: await rewriteReasonsBlock(env.DB, SIMONE, j(r.spec).brand ?? null, true) }))),
-    bounce_checks: watch.map((r) => ({ id: r.id, mailbox: r.kind === "invite" ? j(r.result).mailbox : j(r.spec).from_mailbox, address: r.kind === "invite" ? j(r.result).guest : j(r.spec).to, since: j(r.result).sent_at ?? r.updated_at })),
+    // Simone's own address is not a mailbox the Mac can read, so it is not watched for bounces here.
+    bounce_checks: watch.filter((r) => j(r.spec).from_mailbox !== SIMONE_OWN_MAILBOX).map((r) => ({ id: r.id, mailbox: r.kind === "invite" ? j(r.result).mailbox : j(r.spec).from_mailbox, address: r.kind === "invite" ? j(r.result).guest : j(r.spec).to, since: j(r.result).sent_at ?? r.updated_at })),
     notices: notices.map((r) => ({ id: r.id, notice: j(r.notice) })),
     codes: codes.map((r) => ({ id: r.id, spec: j(r.spec) })),
     errands: errands.map((r) => ({ id: r.id, spec: j(r.spec), asked_at: r.created_at })),
@@ -563,10 +603,24 @@ export async function commandFailed(env: Env, id: string, why: string, now = Dat
     await owe(env, id, { subject: `time-2-read code ${cs.code}`, happened: `I couldn't reach time-2-read's code table myself (${why}), so Danielle is ${cs.op === "create" ? "adding" : "turning off"} ${cs.code} as a one-line change instead. I'll tell you when it's live.` });
     return;
   }
-  const what = row.kind === "lookup" ? `look up ${j(row.spec).name}'s email (${why})` : row.kind === "email" ? `draft that email (${why})` : `finish this (${why})`;
+  const what = row.kind === "lookup" ? `look up ${j(row.spec).name}'s email (${why})` : row.kind === "email" ? `${row.state === "outbox" ? "send" : "draft"} that email (${why})` : `finish this (${why})`;
   const line = await cantYetLine(env, row, what, now);
   await save(env, id, { state: "failed", result: { ...j(row.result), why } }, now);
   await owe(env, id, { subject: "Simone hit a wall", happened: line });
+}
+
+/** The Mac sent a queued Simone email. Only an 'outbox' row can be recorded, so a repeat changes nothing. */
+export async function ownSent(env: Env, id: string, messageId: string, now = Date.now()): Promise<boolean> {
+  const row = await getCommand(env, id);
+  if (!row || row.kind !== "email" || row.state !== "outbox") return false;
+  const spec = j(row.spec);
+  await save(env, id, { state: "sent", result: { ...j(row.result), message_id: messageId, sent_at: now } }, now);
+  // A held draft she tapped is her send, not a call Simone made for her.
+  await audit(env.DB, { actor: spec.held_for ? "owner" : "simone", lane: "ops", entityType: "boss_command", entityId: id, action: "simone_own_address_sent", detail: { from: spec.from_mailbox, message_id: messageId } });
+  if (!spec.held_for) {
+    await recordAgentDecision(env.DB, simoneSendDecision({ to: spec.to, subject: j(row.result).draft_subject, taskId: spec.task_id ?? id, recipientName: spec.recipient_name || null }));
+  }
+  return true;
 }
 
 // ─── Errands: sent on her word, watched for the answer ─────────────────────

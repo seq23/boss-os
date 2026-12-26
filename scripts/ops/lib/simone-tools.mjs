@@ -14,6 +14,7 @@ import { RESEARCH_TOOLS, createSimoneResearch } from "./simone-research.mjs";
 import { HELPER_TIMEOUT_MS, runHelper } from "./helper.mjs";
 import { sealResult } from "./sealed-mail.mjs";
 import { DAILY_FACT_TOOLS } from "../../../src/shared/boss/simoneDaily.mjs";
+import { outreachGate } from "./simone-send-gates.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -125,10 +126,20 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
       try {
         const { tool, task } = JSON.parse(input);
         if (typeof tool !== "string") throw new Error("Missing tool name");
-        const request = () => api("POST", "/tool", {
-          id: call.id, lease: call.lease, tool, task, ...(daily ? { sealed: true } : {}),
+        const request = (extra = {}) => api("POST", "/tool", {
+          id: call.id, lease: call.lease, tool, task, ...(daily ? { sealed: true } : {}), ...extra,
         });
         let result = await (tool === "read_mail_material" ? (mailMaterial ??= request()) : request());
+        // send_outreach: Boss OS names the exact words that need the gates, they run here (they need the Mac),
+        // and the answer goes back with the same request. The model sends only the task; it never sees or sets this.
+        if (tool === "send_outreach" && result.code === "GATES_NEEDED" && result.check) {
+          const check = result.check;
+          const gate = await (options.outreachGate ?? outreachGate)(check)
+            .catch(() => ({ sha256: check.sha256, verdict: "UNKNOWN", address_valid: false, why: "the gates could not be run" }));
+          result = await request({ gate });
+        }
+        // Whatever Boss OS answers, the words to check stay with the broker.
+        if (tool === "send_outreach") delete result.check;
         if (result.ok && tool === "github") {
           result = await simoneGitHub(call, task, hasCredential, {
             ...options.github, recheck: async () => (await request()).ok, readings,

@@ -3,14 +3,14 @@
  * with the turn it was given, what it may print in a public log, and who may start it.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 // @ts-expect-error plain script, no types
-import { MAC_ONLY, dispatchedApi, dispatchedTurn, dryRun, publicLine } from "../scripts/ops/agent-turn.mjs";
+import { MAC_ONLY, dispatchedApi, dispatchedTurn, noelleTurn, publicLine } from "../scripts/ops/agent-turn.mjs";
 
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const turn = { id: "call_test", lease: 2, turn: "turn-token" };
@@ -82,20 +82,72 @@ describe("the public log", () => {
   });
 });
 
-describe("Noelle's dry run", () => {
-  const home = mkdtempSync(join(tmpdir(), "noelle-lane-"));
+describe("Noelle's GitHub turn", () => {
+  const env = { AGENT_TURN_ID: "tk_1", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "turn-a", CLAUDE_CODE_OAUTH_TOKEN: "seat-token-invented-0123456789", HOME: tmpdir() };
+  const call = { task_id: "tk_1", source: "boss_page", title: "t", subject: "Which page first?", body: "What should go up first this week?", try: 1 };
+  const context = { today: "2026-12-26", playbooks: { a: { label: "Alpha", held: false, text: "ALPHA-PLAYBOOK" }, b: { label: "Beta", held: true, text: "HELD-PLAYBOOK" } }, businesses: [] };
+  const boss = (over: Record<string, any> = {}) => {
+    const calls: { path: string; body?: any }[] = [];
+    const answers: Record<string, any> = { "/call/claimed": { call }, "/context": context, "/call/reply": { replied: true }, "/call/release": { released: true }, ...over };
+    const api = async (_method: string, path: string, body?: any) => {
+      calls.push({ path, body });
+      if (answers[path] instanceof Error) throw answers[path];
+      return answers[path];
+    };
+    return { api, calls, paths: () => calls.map((c) => c.path) };
+  };
+  const answer = (out: string, code = 0) => async () => ({ code, out });
 
-  it("is not ready while the seq-bin launcher is missing", () => {
-    expect(dryRun({ home, probe: () => {} })).toEqual({ state: "retry", code: "DRY_RUN_NO_AI_RUN" });
+  it("answers the leased call on the locked Claude seat and replies with the same turn", async () => {
+    const b = boss();
+    let asked: any;
+    const result = await noelleTurn(env, { api: b.api, runAsImpl: (async (key: string, opts: any) => { asked = { key, ...opts }; return { code: 0, out: "Put the Alpha page up first." }; }) as any });
+    expect(result).toEqual({ state: "done", code: "REPLY_SENT" });
+    expect(b.calls[0]).toEqual({ path: "/call/claimed", body: { id: "tk_1", lease: 1, turn: "turn-a" } });
+    expect(b.calls.at(-1)).toEqual({ path: "/call/reply", body: { task_id: "tk_1", text: "Put the Alpha page up first.", turn: "turn-a" } });
+    expect(asked.key).toBe("growth.noelle");
+    expect(asked.env.AI_RUN_CLAUDE_ARGS).toContain("--permission-mode dontAsk");
+    expect(asked.env.AI_RUN_CLAUDE_ARGS).toContain("--tools WebSearch ");
+    expect(asked.env.AI_RUN_NO_CREDIT).toBe("1");
+    expect(asked.env.BOSS_OPEN_LOOPS_TOKEN).toBeUndefined();
+    expect(asked.prompt).toContain("What should go up first this week?");
+    expect(asked.prompt).toContain("ALPHA-PLAYBOOK");
+    expect(asked.prompt).not.toContain("HELD-PLAYBOOK");
+    expect(asked.prompt).toContain("# Working rules");
   });
 
-  it("names the missing tool, and is ready only when all three are there", () => {
-    mkdirSync(join(home, "bin"));
-    writeFileSync(join(home, "bin", "ai-run"), "");
-    const without = (missing: string) => (cmd: string) => { if (cmd === missing) throw new Error("not found"); };
-    expect(dryRun({ home, probe: without("claude") })).toEqual({ state: "retry", code: "DRY_RUN_NO_CLAUDE" });
-    expect(dryRun({ home, probe: without("bwrap") })).toEqual({ state: "retry", code: "DRY_RUN_NO_BWRAP" });
-    expect(dryRun({ home, probe: () => {} })).toEqual({ state: "dry-run", code: "LANE_READY" });
+  it("does nothing when the lease is no longer hers", async () => {
+    const b = boss({ "/call/claimed": { call: null } });
+    expect(await noelleTurn(env, { api: b.api, runAsImpl: answer("x") as any })).toEqual({ state: "idle", code: "NOELLE_CALL_GONE" });
+    expect(b.paths()).toEqual(["/call/claimed"]);
+  });
+
+  it("claims nothing without her seat token", async () => {
+    const b = boss();
+    expect(await noelleTurn({ ...env, CLAUDE_CODE_OAUTH_TOKEN: "" }, { api: b.api })).toEqual({ state: "retry", code: "NO_SEAT_TOKEN" });
+    expect(b.paths()).toEqual([]);
+  });
+
+  it.each([
+    ["a failed seat", {}, answer("", 1), "retry", "NOELLE_LANE_FAILED"],
+    ["an empty answer", {}, answer("  "), "retry", "NOELLE_LANE_FAILED"],
+    ["work that needs her Mac", {}, answer("I need Chrome.\nMAC_ONLY"), "refused", "MAC_ONLY"],
+    ["an answer carrying her token", {}, answer(`here: ${env.CLAUDE_CODE_OAUTH_TOKEN}`), "refused", "SECRET_OUTPUT"],
+    ["an unread context", { "/context": new Error("409") }, answer("x"), "retry", "GITHUB_TURN_ERROR"],
+    ["a reply that was not taken", { "/call/reply": { replied: false } }, answer("x"), "retry", "REPLY_REFUSED"],
+  ])("puts the call back after %s", async (_name, over, run, state, code) => {
+    const b = boss(over);
+    expect(await noelleTurn(env, { api: b.api, runAsImpl: run as any })).toEqual({ state, code });
+    const released = b.calls.at(-1)!;
+    expect(released.path).toBe("/call/release");
+    expect(released.body).toMatchObject({ task_id: "tk_1", turn: "turn-a" });
+    expect(released.body.stop).toContain(`NAMED STOP [${code}]`);
+    if (code !== "REPLY_REFUSED") expect(b.paths()).not.toContain("/call/reply");
+  });
+
+  it("is not reported done when the release itself fails", async () => {
+    const b = boss({ "/call/release": new Error("500") });
+    expect(await noelleTurn(env, { api: b.api, runAsImpl: answer("MAC_ONLY") as any })).toEqual({ state: "retry", code: "MAC_ONLY" });
   });
 });
 
@@ -104,6 +156,12 @@ describe("who may start the job", () => {
 
   it("is dispatch only, so no fork or pull request can reach her seat", () => {
     expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+  });
+
+  it("gives each agent's call back when its run fails or is cancelled", () => {
+    const last = workflow.jobs.turn.steps.filter((step: any) => String(step.if ?? "").includes("failure() || cancelled()"));
+    expect(last.map((step: any) => [step.if.match(/inputs\.agent == '(\w+)'/)[1], step.run.match(/api\/boss\/([\w/]*release)/)[1]]))
+      .toEqual([["simone", "simone/release"], ["noelle", "growth/noelle/call/release"]]);
   });
 
   it("runs main's code only, inside the reviewed-main environment", () => {

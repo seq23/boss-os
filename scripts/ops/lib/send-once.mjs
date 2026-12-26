@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto";
 
-const KINDS = new Set(["errand", "errand-follow-up", "notice", "campaign-notice"]);
+const KINDS = new Set(["errand", "errand-follow-up", "notice", "campaign-notice", "own-send"]);
 
 export function sendKey(kind, id, content) {
   if (!KINDS.has(kind)) throw new Error(`unknown send kind ${kind}`);

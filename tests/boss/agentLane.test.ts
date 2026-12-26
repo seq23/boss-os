@@ -3,14 +3,17 @@
  * A turn never runs twice, never vanishes, and every failover is logged with a named stop.
  */
 import { env } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_TURN_URL } from "../../src/worker/boss/agents/agentTurn";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
-import { all, apiJson, row } from "./helpers";
+import { claimCall } from "../../src/worker/boss/growth/noelle";
+import { routeNoelleWhenMacIsDown } from "../../src/worker/boss/agents/noelleFallback";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
+import { all, apiJson, insertTask, row } from "./helpers";
 
 const NOW = 10 * 60 * 60_000;
 const MINUTE = 60_000;
@@ -119,5 +122,82 @@ describe("Simone's failover from her Mac to GitHub", () => {
     // Another run's turn gets nothing, token or not: one claim, one run.
     const other = await apiJson<any>("/api/simone/claimed", { method: "POST", body: { ...body, turn: "some-other-run" }, headers: { authorization: `Bearer ${token}` } });
     expect(other.body.data.call).toBeNull();
+  });
+});
+
+describe("Noelle's failover from her Mac to GitHub", () => {
+  const mailed = () => insertTask({
+    status: "queued", employee_id: "emp_growth", lane: "ops", title: "Porch reels", intake_kind: "one_off",
+    input: JSON.stringify({ source: "boss_inbound_mail", from: "owner@example.test", subject: "#noelle porch reels", tag: "#noelle", body: "Queue three porch reels." }),
+  });
+  const control = (state: string) => setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state }));
+  beforeEach(async () => {
+    await env.DB.exec(`DELETE FROM task_events WHERE task_id IN (SELECT id FROM tasks WHERE employee_id = 'emp_growth'); DELETE FROM tasks WHERE employee_id = 'emp_growth'; DELETE FROM sync_device WHERE device_id = 'fixture-mac';`);
+    await control("run");
+  });
+
+  it("starts nothing while her Mac has been seen in the last ten minutes", async () => {
+    const id = await mailed();
+    await macSeenAt(NOW - 9 * MINUTE);
+    const fetchImpl = github(204);
+    expect(await routeNoelleWhenMacIsDown(gh, NOW, fetchImpl)).toBe("mac_online");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await task(id)).toEqual({ status: "queued", attempts: 0 });
+  });
+
+  it("claims and starts nothing while she is paused or stopped", async () => {
+    const id = await mailed();
+    const fetchImpl = github(204);
+    for (const state of ["paused", "stopped"]) {
+      await control(state);
+      expect(await routeNoelleWhenMacIsDown(gh, NOW, fetchImpl)).toBe("refused");
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await task(id)).toEqual({ status: "queued", attempts: 0 });
+  });
+
+  it("starts one GitHub run on the call's lease, logs the failover, and holds her Mac off meanwhile", async () => {
+    const id = await mailed();
+    const fetchImpl = github(204);
+    expect(await routeNoelleWhenMacIsDown(gh, NOW, fetchImpl)).toBe("dispatched");
+    expect(String(fetchImpl.mock.calls[0]![0])).toBe(AGENT_TURN_URL);
+    expect(inputs(fetchImpl).inputs).toMatchObject({ agent: "noelle", id, lease: "1" });
+    expect(await failovers(id)).toEqual(["MAC_AWAY_DISPATCHED_TO_GITHUB"]);
+
+    const second = await mailed();
+    expect(await routeNoelleWhenMacIsDown(gh, NOW + MINUTE, fetchImpl)).toBe("github_busy");
+    expect(await claimCall(env, "mac", NOW + MINUTE)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await task(second)).toEqual({ status: "queued", attempts: 0 });
+  });
+
+  it("undoes the claim and names the stop when GitHub refuses the run", async () => {
+    const id = await mailed();
+    expect(await routeNoelleWhenMacIsDown(gh, NOW, github(500))).toBe("idle");
+    expect(await task(id)).toEqual({ status: "queued", attempts: 0 });
+    expect(await failovers(id)).toEqual(["NAMED STOP [AGENT_DISPATCH_FAILED]"]);
+    // GitHub waits an hour before it is asked again; her Mac may take the call at once.
+    const fetchImpl = github(204);
+    expect(await routeNoelleWhenMacIsDown(gh, NOW + 5 * MINUTE, fetchImpl)).toBe("idle");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await claimCall(env, "mac", NOW + 5 * MINUTE)).toMatchObject({ task_id: id, try: 1 });
+  });
+
+  it("hands a dispatched run its call only with the machine token and its own turn, and puts it back once paused", async () => {
+    const id = await mailed();
+    const fetchImpl = github(204);
+    await routeNoelleWhenMacIsDown(gh, Date.now(), fetchImpl);
+    const token = `olt_${"d".repeat(64)}`;
+    await setSetting(env.DB, TOKEN_KEY, await sha256Hex(token));
+    const body = { id, lease: 1, turn: inputs(fetchImpl).inputs.turn };
+    const claimed = (over: Record<string, unknown> = {}, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
+      apiJson<any>("/api/growth/noelle/call/claimed", { method: "POST", body: { ...body, ...over }, headers });
+    expect((await claimed({}, {})).status).toBe(401);
+    expect((await claimed({ turn: "some-other-run" })).body.data.call).toBeNull();
+    expect((await claimed()).body.data.call).toMatchObject({ task_id: id, try: 1 });
+
+    await control("paused");
+    expect((await claimed()).body.data.call).toBeNull();
+    expect(await task(id)).toEqual({ status: "queued", attempts: 0 });
   });
 });
