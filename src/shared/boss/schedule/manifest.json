@@ -6560,6 +6560,7 @@
       ],
       "emails": true,
       "heavy": true,
+      "run_record": "mac",
       "trigger": {
         "duty": "duty_pnp_marketplace",
         "duty_born_live": true,

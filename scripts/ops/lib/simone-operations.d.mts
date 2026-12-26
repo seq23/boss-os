@@ -9,7 +9,7 @@ type CheckInputs = {
     agents: { id: string; name: string; role: string; paused?: boolean }[];
     duties: { id: string; name: string; employeeId: string; scheduled: boolean; paused?: boolean }[];
     mailboxes: { id: string; name: string; handler: string }[];
-    workerEvidence?: { day: string; duties: Record<string, { source: number; handled: number }> | null };
+    workerEvidence?: { day: string; dutyBatches: Record<string, { day: string; source: number; handled: number; open: number; carried: number; waiting: { since: number; until: number } | null }> | null };
   };
   launchd: { configured: Set<string>; loaded: Set<string> | null; disabled: Set<string> | null };
   files: { repo: string; files: { file: string; crons: string[]; dispatch?: string[] }[]; active: Set<string> | null }[];

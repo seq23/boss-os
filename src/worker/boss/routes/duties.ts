@@ -56,10 +56,12 @@ import { recordSlot, startByHand } from "../cron/dispatch";
 import { recordMacRun } from "../agents/macRun";
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import { STATE_DIR_RE, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
-import { isDue, nextDueAt, EARLY_RUN_GRACE_MS } from "../duties/cadence";
+import { isDue, EARLY_RUN_GRACE_MS } from "../duties/cadence";
 import { effectiveNextDue } from "../duties/clock";
 import { claimErrand, settleErrand, isClaimRunner } from "../duties/claim";
+import { advance, creditFrom, stampDutyRun } from "../duties/stamp";
 export { EARLY_RUN_GRACE_MS };
+export { advance, creditFrom };
 import {
   dutyBrief, editDuty, employeeDuties, loadDuty, pauseDuty, removeDuty, teamCards, allDuties, undoDuty, type EditInput,
 } from "../duties/ownerEdits";
@@ -76,47 +78,6 @@ const text = (v: unknown, max = MAX_REASON): string | null => {
   const s = String(v).trim();
   return s ? s.slice(0, max) : null;
 };
-
-/**
- * Advance a duty's clock, or leave it alone and say why.
- *
- * An unschedulable duty keeps its old clock rather than being given an invented one. It reads as
- * overdue, which is the honest render of "nobody can say when this runs next".
- */
-export function advance(
-  duty: { local_hour: number; local_minute: number; timezone: string; cadence: string; weekday: number | null; weekdays: string | null },
-  now: number,
-): number | null {
-  let weekdays: number[] | null = null;
-  try { weekdays = duty.weekdays ? (JSON.parse(duty.weekdays) as number[]) : null; } catch { weekdays = null; }
-  try {
-    return nextDueAt(
-      {
-        local_hour: duty.local_hour, local_minute: duty.local_minute, timezone: duty.timezone,
-        cadence: duty.cadence as "daily" | "weekly" | "monthly", weekday: duty.weekday, weekdays,
-      },
-      now,
-    );
-  } catch {
-    return null;
-  }
-}
-
-/**
- * WHICH SLOT A RUN ANSWERS FOR. A run that lands a little BEFORE its due time is that slot's run.
- *
- * 23 Oct 2026: her Mac was on Eastern time. launchd fires on the Mac's wall clock, the duty is kept
- * in Central, so the weekly archive audit fired at 08:40 Eastern = 07:40 Central, an hour before its
- * 08:40 Central slot. The run succeeded, but `advance(now)` found the slot still ahead and left it
- * there; an hour later the slot passed with "no run", and Today said "missed 1 scheduled run" for
- * three days about a duty that had run. (The mailbox sweep, the same evening, fired an hour early
- * too.) A Mac that travels east fires early by the zone difference; EARLY_RUN_GRACE_MS covers
- * Central → Europe. A run more than that early is a genuine extra run and does not consume the slot.
- */
-
-export function creditFrom(nextDueAt: number | null, now: number): number {
-  return nextDueAt !== null && nextDueAt > now && nextDueAt - now <= EARLY_RUN_GRACE_MS ? nextDueAt : now;
-}
 
 /**
  * "This launchd job just finished, and here is how it went."
@@ -356,29 +317,7 @@ duties.post("/ran", async (c) => {
       steps ? JSON.stringify(steps) : null, outputs ? JSON.stringify(outputs) : null, owedCount, waitUntil, waitFor)
     .run();
 
-  if (outcome === "ok") {
-    const next = advance(duty, creditFrom(duty.next_due_at ?? null, now));
-    await c.env.DB
-      .prepare(
-        next === null
-          ? `UPDATE standing_duties SET last_run_at = ?, last_outcome = 'ok', last_outcome_at = ?, last_failure_reason = NULL WHERE id = ?`
-          : `UPDATE standing_duties SET last_run_at = ?, last_outcome = 'ok', last_outcome_at = ?, last_failure_reason = NULL, next_due_at = ? WHERE id = ?`,
-      )
-      .bind(...(next === null ? [now, now, duty.id] : [now, now, next, duty.id]))
-      .run();
-  } else {
-    /*
-     * `last_run_at` IS NOT TOUCHED, AND `next_due_at` IS NOT ADVANCED.
-     *
-     * The duty last ran when it last WORKED, and it is still due, because the work did not happen.
-     * Writing either of them here would turn a failure into the appearance of a run — which is the
-     * "stamp it on schedule" shortcut arriving through a side door.
-     */
-    await c.env.DB
-      .prepare(`UPDATE standing_duties SET last_outcome = 'failed', last_outcome_at = ?, last_failure_reason = ? WHERE id = ?`)
-      .bind(now, reason, duty.id)
-      .run();
-  }
+  await stampDutyRun(c.env.DB, duty, outcome as "ok" | "failed", reason, now);
 
   await logEvent(c.env.DB, {
     level: outcome === "failed" ? "warn" : "info",

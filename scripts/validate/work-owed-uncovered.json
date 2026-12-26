@@ -1,9 +1,15 @@
 [
-  "local-jobs",
-  "meet-listener",
-  "pnp-fb-groups",
-  "pnp-marketplace",
-  "seat-claimer",
-  "topbarz-backup-songs",
+  {
+    "id": "local-jobs",
+    "why": "Always on: it claims whatever West Peek OS queues and restarts when that repo moves, so a run has no list of work it owed. The queue that could count it is West Peek OS's, which Boss OS does not read."
+  },
+  {
+    "id": "meet-listener",
+    "why": "Always on: it joins a meeting only when West Peek OS has one open. No list of meetings owed exists on this Mac, so a count would be its own word for itself, and it sends no run record."
+  },
+  {
+    "id": "seat-claimer",
+    "why": "Always on: it takes West Peek OS's plan-seat turns as they are asked. What is still waiting is counted in West Peek OS's queue, not on this Mac, and it sends no run record."
+  },
   "yt-comparison-youtube"
 ]

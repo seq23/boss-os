@@ -100,6 +100,12 @@ jobs:
           git clone --quiet --depth=1 https://github.com/seq23/seq-bin "$RUNNER_TEMP/seq-bin"
           echo "SEQ_BIN_DIR=$RUNNER_TEMP/seq-bin" >> "$GITHUB_ENV"
 
+      # Two Mac jobs live in other public repos: the work-owed check reads their merged scripts there.
+      - name: Read the other repos whose Mac jobs are on the Schedule
+        run: |
+          for repo in p-n-p topbarz-voting; do git clone --quiet --depth=1 "https://github.com/seq23/$repo" "$RUNNER_TEMP/repos/$repo"; done
+          echo "OTHER_REPOS_DIR=$RUNNER_TEMP/repos" >> "$GITHUB_ENV"
+
       - name: All registered scans
         run: npm run validate:scans
 

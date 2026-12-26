@@ -111,8 +111,10 @@ it("gives Simone a daily registry verdict for a handled source, zero output, and
       slots: ["daily 04:00"], trigger: { duty: "duty-source" } }],
     workerJobs: { "daily-check": job },
   };
-  const read = async (duties: Record<string, { source: number; handled: number }> | null) => {
-    const inputs = { ...args.inputs, workerEvidence: { day: "2026-11-22", duties } };
+  const read = async (counts: Record<string, { source: number; handled: number }> | null) => {
+    const dutyBatches = counts && Object.fromEntries(Object.entries(counts)
+      .map(([duty, c]) => [duty, { day: "2026-11-22", open: c.source - c.handled, carried: 0, waiting: null, ...c }]));
+    const inputs = { ...args.inputs, workerEvidence: { day: "2026-11-22", dutyBatches } };
     const report = await checkOperations({ ...args, schedule, inputs });
     return { row: report.rows.find(({ id }) => id === "worker-check:daily-check"), issues: report.issues };
   };

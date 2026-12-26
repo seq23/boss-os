@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CENTRAL, dayOf, instantAt, wallClock } from "../../../src/shared/boss/schedule/clock.mjs";
+import { CENTRAL, dayOf, instantAt, startOfDay, wallClock } from "../../../src/shared/boss/schedule/clock.mjs";
+import { maxQuietMs } from "../../../src/shared/boss/supervision/owed.mjs";
 import { isContainerEvent } from "../../../src/shared/boss/schedule/runner.mjs";
 import { statusOf } from "../../../src/shared/boss/businessMap.mjs";
 import { isPausedRow } from "../red-jobs.mjs";
@@ -22,9 +23,26 @@ export function dueOn(slots, day) {
   });
 }
 
-function readCount(spec, duty, evidence) {
-  if (spec.count === "duty-input") return evidence.duties ? evidence.duties[duty]?.source ?? 0 : null;
-  if (spec.count === "duty-handled") return evidence.duties ? evidence.duties[duty]?.handled ?? 0 : null;
+/**
+ * What a duty job is judged on: the batch filed on or after the last day it was due (so a late finish counts for
+ * that run and never for a due day that filed nothing), plus older tasks never finished. null = not read.
+ */
+function dutyBatch(slots, duty, day, evidence) {
+  if (!evidence.dutyBatches) return null;
+  const batch = evidence.dutyBatches[duty];
+  if (!batch) return { source: 0, handled: 0 };
+  let owedSince = day;
+  for (let back = 0; back < 40 && dueOn(slots, owedSince) === false; back++) {
+    owedSince = dayOf(Date.parse(`${owedSince}T18:00:00Z`), CENTRAL, -1);
+  }
+  const current = batch.day >= owedSince;
+  return { source: (current ? batch.source : batch.open) + batch.carried, handled: current ? batch.handled : 0,
+    filed: current && batch.day !== day ? batch.day : null, waiting: batch.waiting };
+}
+
+function readCount(spec, duty, evidence, batch) {
+  if (spec.count === "duty-input") return batch ? batch.source : null;
+  if (spec.count === "duty-handled") return batch ? batch.handled : null;
   if (spec.count === "sites") return evidence.siteAudit?.source ?? null;
   if (spec.count === "site-audit") return evidence.siteAudit?.handled ?? null;
   if (spec.count === "properties") return evidence.propertyCount ?? null;
@@ -126,9 +144,12 @@ function check(job, schedule, id, evidence, launchd) {
     if (!evidence.runs || !evidence.workflows) return { state: "unknown", evidence: `${day}: couldn't read the run ledgers.` };
     return { state: "no_proof", evidence: `${day}: nothing records its runs or what it handled yet.` };
   }
-  const source = readCount(job.source, trigger.duty, evidence);
-  const handled = readCount(job.handled, trigger.duty, evidence);
-  if (due === false && !receipt?.source && !handled) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
+  const batch = job.source?.count === "duty-input" ? dutyBatch(schedule?.slots, trigger.duty, day, evidence) : null;
+  const source = readCount(job.source, trigger.duty, evidence, batch);
+  const handled = readCount(job.handled, trigger.duty, evidence, batch);
+  // A batch that could not be read cannot say nothing is owed: a late finish may be waiting to be counted.
+  const unread = job.source?.count === "duty-input" && !batch;
+  if (due === false && !unread && !receipt?.source && !handled && !batch?.source) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
   if (!Number.isSafeInteger(source) || !Number.isSafeInteger(handled) || source < 0 || handled < 0) {
     const absent = [
       source === null && (job.source.evidence ?? "the source count"),
@@ -136,14 +157,22 @@ function check(job, schedule, id, evidence, launchd) {
     ].filter(Boolean);
     return { state: "unknown", evidence: `${day}: couldn't check ${absent.join(" or ") || "the source and handled counts"}.` };
   }
-  if (handled < source) return { state: "missing", evidence: `${day}: handled ${handled} of ${source} source items.`, work: { owed: source, done: handled } };
+  const counted = `${day}: handled ${handled} of ${source} source items${batch?.filed ? ` (filed ${batch.filed})` : ""}`;
+  if (handled < source) {
+    const work = { owed: source, done: handled };
+    // Held for AI plan room is a wait, not a miss, until the job has been owed it longer than one run to the next.
+    const { waiting } = batch ?? {};
+    return waiting && startOfDay(Date.parse(`${day}T18:00:00Z`) + 86_400_000) - waiting.since <= maxQuietMs(schedule?.slots)
+      ? { state: "nothing_due", evidence: `${counted}; the rest is waiting for AI plan room.`, work: { ...work, until: waiting.until } }
+      : { state: "missing", evidence: `${counted}.`, work };
+  }
   // A mail count of zero is a reading (the mailboxes were listed and held nothing); a duty input of zero is not.
   // Its owner is switched off on the business map (Noelle), so no task being filed is what "off" means.
   if (source === 0 && statusOf(job.owner) === "off") return { state: "nothing_due", evidence: `${day}: ${job.owner} is switched off, so nothing was due.` };
   if (source === 0 && due && job.source.count !== "mail-listed") return { state: "unknown", evidence: `${day}: couldn't check coverage; a duty was due, but no input task was filed.` };
   return source === 0
     ? { state: "nothing_due", evidence: `${day}: the source had no items to handle.`, work: { owed: 0, done: 0 } }
-    : { state: "verified", evidence: `${day}: handled ${handled} of ${source} source items.`, work: { owed: source, done: handled } };
+    : { state: "verified", evidence: `${counted}.`, work: { owed: source, done: handled } };
 }
 
 /** Reuse Simone's report row states and evidence so the existing alert path handles misses. */
