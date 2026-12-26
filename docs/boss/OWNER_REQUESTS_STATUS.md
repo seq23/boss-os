@@ -5,8 +5,8 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 (`business-map.json`, `full-agents.json`, `accountsPlan.json`, `accountsSetup.json`).
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
-- **Total tracked items:** 43 (43 from repo registries)
-- **By state:** open: 16 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
+- **Total tracked items:** 42 (42 from repo registries)
+- **By state:** open: 15 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
