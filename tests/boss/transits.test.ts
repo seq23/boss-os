@@ -184,7 +184,9 @@ describe("the sky endpoint returns the whole sky", () => {
     for (const k of ["sun", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron"]) {
       expect(keys, `${k} missing from the sky`).toContain(k);
     }
-  });
+  // The first request in the file also loads the whole worker, which took 5.2s on a busy CI
+  // runner (26 Dec 2026) against the 5s default.
+  }, 20_000);
 
   it("agrees with the natal chart's own arithmetic, rather than being a second implementation", async () => {
     // Two code paths producing two answers for one sky is how a screen and a report quietly

@@ -21,7 +21,7 @@
 import { CLAUDE_API_POOL, KIND_IDS, LANE_IDS, POOL_KEY_IDS, poolKey } from "../../../shared/models/chains.mjs";
 import {
   CAP_SETTING, capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
-  claudeApiWarnLine, cloudflareOverageLine, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine, workersAiOverageCents,
+  claudeApiWarnLine, cloudflareOverageLine, emergencyOn, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine, workersAiOverageCents,
   type CapDecision, type NoticeLine, type PoolDecision,
 } from "../../../shared/models/ledger.mjs";
 import { appendMorningLines } from "../mail/morningSection.ts";
@@ -59,6 +59,15 @@ export async function claudeApiState(db: D1Database | undefined, now = Date.now(
   }
 }
 
+/** Her emergency switch for West Peek reaching her own key (chains.json claudeApiPool.emergencyOnly). Unreadable = off. */
+async function herKeyEmergencyOn(db: D1Database | undefined, now: number): Promise<boolean> {
+  if (!db) return false;
+  try {
+    const v = await db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CLAUDE_API_POOL.emergencyOnly.setting).first<string>("value");
+    return emergencyOn(v, now);
+  } catch { return false; }
+}
+
 export type ClaudeApiGate = PoolDecision & Omit<ClaudeApiState, "key"> & { scope: string; states: Record<string, ClaudeApiState> };
 
 /**
@@ -72,7 +81,7 @@ export async function claudeApiGate(db: D1Database | undefined, now = Date.now()
   const states: Record<string, ClaudeApiState> = {};
   for (const id of held) states[id] = await claudeApiState(db, now, id);
   const decisions = Object.fromEntries(held.map((id) => [id, capDecision(states[id]!)]));
-  const pool = poolDecision({ scope, decisions });
+  const pool = poolDecision({ scope, decisions, emergency: await herKeyEmergencyOn(db, now) });
   if (db) await logPoolStops(db, scope, pool, states, now);
   const shown = states[pool.key ?? held[0] ?? ""] ?? await claudeApiState(undefined, now);
   const { key: _k, ...rest } = shown;

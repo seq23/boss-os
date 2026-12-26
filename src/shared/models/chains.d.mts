@@ -4,7 +4,7 @@ export const LANE_IDS: readonly string[];
 export const KIND_IDS: readonly string[];
 export const COOLDOWN_MS: number;
 export interface PoolKey { account: string; secret: string; heldBy: string[]; warnCents: number; stopCents: number; cycleStartDay: number; dollarsSetting: string; maxDollars: number }
-export const CLAUDE_API_POOL: Readonly<{ stop: string; creditStop: string; failover: string; unreachable: string; keys: Record<string, PoolKey>; order: Record<string, string[]>; westPeekSide: string; why: string }>;
+export const CLAUDE_API_POOL: Readonly<{ stop: string; creditStop: string; failover: string; unreachable: string; keys: Record<string, PoolKey>; order: Record<string, string[]>; emergencyOnly: { why: string; setting: string; maxHours: number; stop: string; scopes: Record<string, string[]> }; westPeekSide: string; why: string }>;
 export const POOL_KEY_IDS: readonly string[];
 export const POOL_SCOPES: readonly string[];
 export function poolKey(id?: string): PoolKey;

@@ -96,6 +96,16 @@ try {
   die(`${[err.stdout, err.stderr].filter(Boolean).join("\n").trim() || err.message}`);
 }
 
+/*
+ * THEN THE REST OF THE WIRING (26 Dec 2026): every binding, var and required secret, by name, before anything changes.
+ */
+say("0/4  checking production holds every binding, var and secret the repo lists…");
+try {
+  say(`     ${run("node scripts/deploy/production-wiring.mjs").trim()}`);
+} catch (err) {
+  die(`${[err.stdout, err.stderr].filter(Boolean).join("\n").trim() || err.message}`);
+}
+
 say("1/4  applying migrations…");
 try {
   const out = run("npx wrangler d1 migrations apply WP_OS_DB --env production --remote");
