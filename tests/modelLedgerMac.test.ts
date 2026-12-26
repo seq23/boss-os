@@ -286,14 +286,16 @@ describe("the two-key pool's rules (her ask 9 Dec 2026: her own $200 key and Wes
     expect(full.line).toMatch(/CLAUDE_API_KEY_UNREACHABLE/);
   });
 
-  it("West Peek uses its key first, then hers as a named failover (cap, credit-out or unread), and refuses when both are off", () => {
+  it("West Peek uses its key first, then hers as a named failover (cap, credit-out or unread) only while her emergency switch is on, and refuses when both are off", () => {
     expect(poolDecision({ scope: "west-peek", decisions: { westpeek: d("westpeek", 0), seq: d("seq", 0) } })).toMatchObject({ allow: true, key: "westpeek", stop: null });
+    // Her ask 26 Dec 2026: with the switch off, West Peek never reaches her key.
+    expect(poolDecision({ scope: "west-peek", decisions: { westpeek: d("westpeek", 10000), seq: d("seq", 0) } })).toMatchObject({ allow: false, key: null, failover: null });
     for (const [off, why] of [[d("westpeek", 10000), "CLAUDE_API_CAP"], [d("westpeek", 0, true), "CLAUDE_API_CREDIT_OUT"], [d("westpeek", null), "CLAUDE_API_LEDGER_UNREAD"]] as const) {
-      const p = poolDecision({ scope: "west-peek", decisions: { westpeek: off, seq: d("seq", 0) } });
+      const p = poolDecision({ scope: "west-peek", decisions: { westpeek: off, seq: d("seq", 0) }, emergency: true });
       expect(p).toMatchObject({ allow: true, key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", to: "seq", why } });
       expect(p.line).toMatch(/^NAMED STOP \[CLAUDE_API_KEY_FAILOVER\]/);
     }
-    expect(poolDecision({ scope: "west-peek", decisions: { westpeek: d("westpeek", 10000), seq: d("seq", 20000) } })).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP" });
+    expect(poolDecision({ scope: "west-peek", decisions: { westpeek: d("westpeek", 10000), seq: d("seq", 20000) }, emergency: true })).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP" });
     // A key with no decision is unread, never allowed; an unknown scope never borrows another's order.
     expect(poolDecision({ scope: "west-peek", decisions: {} })).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
     expect(poolDecision({ scope: "everyone", decisions: { seq: d("seq", 0) } })).toMatchObject({ allow: false, stop: "CLAUDE_API_UNKNOWN_SCOPE" });
