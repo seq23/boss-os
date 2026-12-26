@@ -32,13 +32,17 @@ const MAIN_COMMIT = 'https://api.github.com/repos/seq23/boss-os/commits/main';
 const PROOF_USAGE = 'proof <rule id> [phrase…] [--verify] [--post owner/repo#n]';
 const write = (out, text) => { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, text); };
 
+// Where a rule's own line starts in the rendered copy. The generated check and the pinned read both count only there.
+const ownLine = (id) => `- **${id}**: `;
+const quoted = (s) => `"${s.replace(/[\\$`]/g, '\\$&')}"`;
+
 // The live check for a landed rule: public, no shell, no sign-in. null when the id is not in the registry.
 function proofPatterns(reg, id, phrases) {
   const r = reg.rules.find((x) => x.id === id);
   if (!r) return null;
   const marker = `**${id}**`;
   const lines = claudeRules(reg).split('\n');
-  const ruleLine = lines.find((line) => line.startsWith(`- ${marker}: `));
+  const ruleLine = lines.find((line) => line.startsWith(ownLine(id)));
   if (!ruleLine) {
     throw new Error(`NAMED STOP [RULES_NOT_IN_PUBLIC_COPY] ${id} has no marker in ${DOC_PATH}`);
   }
@@ -57,7 +61,7 @@ export function proofFor(reg, id, phrases = []) {
   return {
     outcome: `${subject} in the public rendered rules on main.`,
     checks: patterns.map((pattern) => ({
-      check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -Fc -- "${pattern.replace(/[\\$`]/g, '\\$&')}"`,
+      check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -F -- ${quoted(ownLine(id))} | grep -Fc -- ${quoted(pattern)}`,
       expect: '>=1',
     })),
   };
@@ -79,7 +83,7 @@ export async function verifyProof(reg, id, phrases = [], fetchImpl = fetch) {
     sha = commit.sha;
     const lines = (await (await read(RAW_MAIN.replace('/main/', `/${sha}/`) + DOC_PATH)).text()).split('\n');
     // Only the selected rule's own line counts: the same words under another rule prove nothing.
-    const own = lines.filter((line) => line.startsWith(`- **${id}**: `));
+    const own = lines.filter((line) => line.startsWith(ownLine(id)));
     const counts = patterns.map((pattern) => own.filter((line) => line.includes(pattern)).length);
     const seen = counts.map((count, i) => `${JSON.stringify(patterns[i])} = ${count}`).join(', ');
     const passed = counts.every((count) => count >= 1);
