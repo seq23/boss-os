@@ -251,18 +251,6 @@
       "note": "Missing capability tracked in Open Loops f71t6a"
     },
     {
-      "id": "full-agents:noelle:tail_powers",
-      "kind": "owner-request",
-      "item": "Noelle: the tail's powers on work cards (open, assign, retry, reopen, re-plan, close, stop or restart a run, file a repair that checks daily, overrule)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2027-01-15",
-      "until": "2027-01-15",
-      "loop": "f71t6a",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops f71t6a"
-    },
-    {
       "id": "full-agents:noelle:two_lanes",
       "kind": "owner-request",
       "item": "Noelle: a second place to run, so work goes on when her Mac is away",
