@@ -60,6 +60,11 @@
       "platform": "perplexity",
       "what": "Perplexity answers page in Chrome",
       "date": "2026-12-26"
+    },
+    {
+      "platform": "bing webmaster",
+      "what": "signed in once in the main Chrome for site search reports",
+      "date": "2026-12-26"
     }
   ]
 }
