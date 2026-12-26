@@ -1152,6 +1152,20 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
    recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
 
+## Noelle: calendar and adding to live data
+
+Her words, 25 Dec 2026: "do all of this now that is still to build". Noelle has Simone's calendar and
+add-only paths, never a second copy (`src/worker/boss/agents/noelleData.ts`, `noelle-tool data`):
+
+1. **Calendar:** she reads the agenda (only an event the owner made by hand shows its title; an
+   invitation, an event from mail and a block an agent added show none) and adds a block with no guests.
+   She cannot edit or delete an event.
+2. **Live data:** the same list as Simone's, add only, logged under Noelle; a person is always private.
+3. **Bounds:** ten writes in any 24 hours, refused while she is paused or stopped, shown on Decided for you.
+4. **Privacy:** once a run reads the calendar, the broker keeps it off free routes for the rest of that run,
+   and her free-lane draft sends no handoff text for 14 days. A file she writes herself is covered by her
+   charter only.
+
 ## Simone: was the work really done
 
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.

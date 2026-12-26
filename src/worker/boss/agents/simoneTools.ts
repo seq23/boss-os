@@ -8,8 +8,8 @@ import { herWords, ownWords } from "../../../shared/boss/intake/messageBody.mjs"
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
 import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, verifiedBookingChannels } from "../commands/run";
-import { calendarAgenda, calendarFreeBusy, cancelCalendarBlock, clashes, editCalendarBlock, mailboxAllowed, putOnCalendar, type CalendarBlockPeriod,
-  type CalendarBlockVersion } from "../commands/google";
+import { calendarAgenda, calendarFreeBusy, calendarReadWindow, cancelCalendarBlock, clashes, dateOnly, editCalendarBlock, mailboxAllowed, newBlockPeriod,
+  OFFSET_TIMESTAMP, putOnCalendar, type CalendarBlockPeriod, type CalendarBlockVersion } from "../commands/google";
 import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
 import { hasPlaceholder, placeholder } from "./mailNames";
 import { validateSimoneOwnSend, simoneSendDecision, validateDraftForHer, SIMONE_OWN_SEND_DAILY_CAP } from "../../../shared/boss/commands/simoneMail.mjs";
@@ -139,7 +139,6 @@ export const VOICE_TOOLS: ReadonlySet<string> = new Set([
 /** The pre-gate own-address send (#655) is switched off; its code is kept (retire-never-kill). Sends go by send_outreach. */
 const SEND_AS_SIMONE_RETIRED: boolean = true;
 
-const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
   AND attempts = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'
   AND ${SIMONE_AVAILABLE} AND ${OPERATIONS_ENABLED}`;
@@ -155,12 +154,6 @@ async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: r
       .bind(message.mail_id, id).first());
   return Boolean(trusted && await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${SIMONE_LIVE_RUN}
     AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first());
-}
-
-function dateOnly(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const instant = Date.parse(value);
-  return Number.isFinite(instant) && dayOf(instant, "UTC") === value;
 }
 
 /** A forwarded mail's words are its sender's, so an event named by them says so (read by herOwnEvent). */
@@ -556,17 +549,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const calendar = args?.calendar ?? DEFAULT_MAILBOX;
     const from = args?.from;
     const to = args?.to;
+    const window = calendarReadWindow(from, to);
     if (!args || (request.tool === "calendar_agenda" && Object.keys(args).some((key) => !["from", "to", "calendar"].includes(key))) ||
-        typeof calendar !== "string" || !mailboxAllowed(calendar) ||
-        typeof from !== "string" || !OFFSET_TIMESTAMP.test(from) ||
-        typeof to !== "string" || !OFFSET_TIMESTAMP.test(to)) {
+        typeof calendar !== "string" || !mailboxAllowed(calendar) || !window) {
       return { ok: false, code: "CALENDAR_WINDOW_REQUIRED" } as const;
     }
-    const start = Date.parse(from);
-    const end = Date.parse(to);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 14 * 86_400_000) {
-      return { ok: false, code: "CALENDAR_WINDOW_REQUIRED" } as const;
-    }
+    const { start, end } = window;
     if (!await simoneAccountGate(env, calendar.toLowerCase(), "calendar", now)) return { ok: false, code: "GOOGLE_ACCOUNT_OFF" } as const;
     try {
       const result = request.tool === "calendar_agenda"
@@ -680,26 +668,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
       }
     }
-    const { at, minutes } = args;
-    let period: CalendarBlockPeriod;
-    if ("date" in args || "through" in args) {
-      const { date, through = date } = args;
-      if (!dateOnly(date) || !dateOnly(through) || date < dayOf(active.created_at, OWNER_TZ) ||
-          through < date || at !== undefined || minutes !== undefined) {
-        return { ok: false, code: "CALENDAR_BLOCK_TIME_REQUIRED" } as const;
-      }
-      const end = dayOf(Date.parse(through), "UTC", 1);
-      if (!dateOnly(end)) return { ok: false, code: "CALENDAR_BLOCK_TIME_REQUIRED" } as const;
-      period = { allDay: true, start: date, end };
-    } else {
-      if (typeof at !== "string" || !OFFSET_TIMESTAMP.test(at) ||
-          typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
-        return { ok: false, code: "CALENDAR_BLOCK_TIME_REQUIRED" } as const;
-      }
-      const start = Date.parse(at);
-      if (!Number.isFinite(start) || start <= active.created_at) return { ok: false, code: "CALENDAR_BLOCK_TIME_REQUIRED" } as const;
-      period = { allDay: false, start, end: start + minutes * 60_000 };
-    }
+    const period = newBlockPeriod(args, active.created_at);
+    if (!period) return { ok: false, code: "CALENDAR_BLOCK_TIME_REQUIRED" } as const;
     const eventId = (await sha256Hex(JSON.stringify(["simone-calendar-block", request.id, mailbox, title, period.start, period.end]))).slice(0, 32);
     try {
       const result = await putOnCalendar(env, { mailbox, eventId, title, ...period, where: null, note: "",

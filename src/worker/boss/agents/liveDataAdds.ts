@@ -1,10 +1,10 @@
 /**
- * Simone's add-only write to live data (audit F4, 25 Dec 2026).
+ * The add-only write to live data: Simone's (audit F4, 25 Dec 2026), and Noelle's since 26 Dec 2026.
  *
  * THE LIST IS THE BOUNDARY. `ADDABLE` names every table and every column she may fill; a record or a
  * column that is not on it is refused by name. The only SQL here is INSERT: nothing is updated or
  * deleted, so a wrong row is pulled back through Decided for you, never overwritten. Every row and its
- * audit line (actor Simone) are one batch, and the INSERT only lands while her run is still live.
+ * audit line (actor: whoever added it) are one batch, and the INSERT only lands while that agent may still act.
  * A person is always `private`; no LP, deal, money or outreach table is on the list.
  */
 import type { Env } from "../env";
@@ -30,7 +30,8 @@ const BOUNDS: Record<string, number> = { name: 200, kind: 40, domain: 200, notes
 const refuse = (code: string, extra: Record<string, unknown> = {}) => ({ ok: false as const, code, ...extra });
 
 export async function addRecord(env: Env, request: { task?: unknown },
-  live: { run: string; lease: unknown[] }, now: number) {
+  // `run` is the SQL that must still be true when the row lands; `from` is its table and `actor` signs the audit line.
+  live: { run: string; lease: unknown[]; from?: "tasks" | "(SELECT 1)"; actor?: "Simone" | "Noelle" }, now: number) {
   const args = typeof request.task === "string" && request.task.length <= 8000 ? readJsonObject(request.task) : null;
   if (!args) return refuse("RECORD_ARGUMENTS_REQUIRED");
   const kind = args.record;
@@ -51,7 +52,7 @@ export async function addRecord(env: Env, request: { task?: unknown },
   }
 
   const db = env.DB;
-  const stillLive = `EXISTS (SELECT 1 FROM tasks WHERE ${live.run})`;
+  const stillLive = `EXISTS (SELECT 1 FROM ${live.from ?? "tasks"} WHERE ${live.run})`;
   let id: string, label: string, insert: D1PreparedStatement;
   let already: () => Promise<{ id: string } | null>;
 
@@ -96,12 +97,12 @@ export async function addRecord(env: Env, request: { task?: unknown },
     already = () => db.prepare(`SELECT id FROM follow_ups WHERE ${same}`).bind(person.id, f.title, due).first<{ id: string }>();
   }
 
-  const [added] = await db.batch([insert, auditOfPrevious(db, { actor: "Simone", lane: "ops", entityType: kind, entityId: id,
+  const [added] = await db.batch([insert, auditOfPrevious(db, { actor: live.actor ?? "Simone", lane: "ops", entityType: kind, entityId: id,
     action: "record.added", detail: { table: shape.table, fields: Object.keys(f).filter((k) => k !== "reason"), reason: f.reason } },
     "rows", { onlyIfChanged: true })]);
   if (added!.meta.changes !== 1) {
     const there = await already();
-    return there ? refuse("RECORD_ALREADY_ON_FILE", { id: there.id }) : refuse("STALE_SIMONE_RUN");
+    return there ? refuse("RECORD_ALREADY_ON_FILE", { id: there.id }) : refuse(`STALE_${(live.actor ?? "Simone").toUpperCase()}_RUN`);
   }
   return { ok: true as const, receipt: id, record: kind, name: label.slice(0, 120) };
 }

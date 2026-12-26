@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-ignore plain .mjs
 import { writeFreeDraft, privateSession, handoffWithPointer, FREE_DRAFT_MARK } from "../scripts/ops/lib/noelle-free-draft.mjs";
+// @ts-ignore plain .mjs
+import { cmdData, CALENDAR_STAMP } from "../scripts/ops/noelle.mjs";
 
 function setup(sess: string, handoff = "TEST handoff: next do pins for keepmyproof") {
   const root = mkdtempSync(join(tmpdir(), "nfd-"));
@@ -55,6 +57,25 @@ describe("Noelle's free draft", () => {
     const r = await writeFreeDraft({ sessDir, handoffPath, day: "2026-12-14", read: async () => ({ code: 3, out: "", err: "every free lane refused" }) });
     expect(r.code).toBe(3); expect(r.line).toMatch(/FREE_DRAFT_NONE/);
     expect(readFileSync(handoffPath, "utf8")).toBe("TEST handoff: next do pins for keepmyproof");
+  });
+  it("after she reads the calendar, the free lane gets no handoff text for 14 days", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nfd-guard-"));
+    const stamp = join(dir, CALENDAR_STAMP);
+    const task = join(dir, "a.json"); writeFileSync(task, '{"from":"2026-12-28T00:00:00-06:00","to":"2026-12-29T00:00:00-06:00"}');
+    // The real stamp: her calendar read writes it even when the answer is refused.
+    await expect(cmdData("calendar_agenda", task, { env: { NOELLE_GUARD_DIR: dir }, call: async () => ({ ok: false, code: "PAUSED" }) })).rejects.toThrow(/NAMED STOP \[PAUSED\]/);
+    const source = async () => {
+      const { sessDir, handoffPath } = setup("s2-growth-keepmyproof"); let sent = "";
+      await writeFreeDraft({ sessDir, handoffPath, day: "2026-12-26", calendarStamp: stamp, read: async (a: any) => { sent = a.source; return { code: 0, out: "TEST", err: "" }; } });
+      return sent;
+    };
+    expect(await source()).not.toMatch(/pins for keepmyproof/);
+    writeFileSync(stamp, new Date(Date.now() - 13 * 86_400_000).toISOString());
+    expect(await source()).not.toMatch(/pins for keepmyproof/);
+    writeFileSync(stamp, "not a date");
+    expect(await source()).not.toMatch(/pins for keepmyproof/);
+    writeFileSync(stamp, new Date(Date.now() - 15 * 86_400_000).toISOString());
+    expect(await source()).toMatch(/pins for keepmyproof/);
   });
   it("the runner calls it only when every lane is out, then still stops the day", () => {
     const sh = readFileSync("scripts/ops/noelle.sh", "utf8");
