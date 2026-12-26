@@ -19,7 +19,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { STATE_DIR_RE } from "../../src/shared/boss/schedule/runner.mjs";
+import { STATE_DIR_RE, STATE_MAX_BYTES } from "../../src/shared/boss/schedule/runner.mjs";
 
 const DEFAULT_ORIGIN = "https://boss.sequoiataylor.com";
 const TIMEOUT_MS = 60_000;
@@ -139,6 +139,9 @@ export async function pushState({
       const buf = readFileSync(tgz);
       if (buf.length === 0) {
         throw Object.assign(new Error(`NAMED STOP [STATE_NOT_SAVED] archived tarball for ${dir} is empty.`), { code: 4 });
+      }
+      if (buf.length > STATE_MAX_BYTES) {
+        throw Object.assign(new Error(`NAMED STOP [STATE_NOT_SAVED] the ${dir} tarball is ${buf.length} bytes, over the ${STATE_MAX_BYTES} byte limit; the last saved copy is unchanged.`), { code: 4 });
       }
       const res = await fetchImpl(`${origin}/api/boss/duties/state/${encodeURIComponent(dir)}`, {
         method: "PUT",

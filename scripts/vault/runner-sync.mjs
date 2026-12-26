@@ -18,44 +18,23 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runnerRowProblems, RUNNER_OPTIONAL_SECRETS, runnerSecretNames } from "../../src/shared/boss/schedule/runner.mjs";
 import { isWestPeekKey } from "../lib/vault-env.mjs";
+import { parseRunnerVar, parseRunnerWorkerName, readToml } from "../../src/shared/boss/schedule/runnerToml.mjs";
+
+export { parseRunnerVar, parseRunnerWorkerName };
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const RUNNER_WRANGLER_REL = "workers/jobs-runner/wrangler.toml";
 export const SCHEDULE_REL = "src/shared/boss/schedule/manifest.json";
-
-/** Parse the top-level `name = "..."` from `workers/jobs-runner/wrangler.toml`. Pure. */
-export function parseRunnerWorkerName(tomlText) {
-  let inSection = false;
-  for (const raw of String(tomlText ?? "").split("\n")) {
-    const line = raw.split("#")[0].trim();
-    if (!line) continue;
-    if (line.startsWith("[")) { inSection = true; continue; }
-    if (inSection) continue;
-    const m = /^name\s*=\s*"([^"]+)"/.exec(line);
-    if (m) return m[1];
-  }
-  return null;
-}
-
-/** Parse a `[vars]` string value (e.g. `STATE_BUCKET = "boss-os-documents"`) from wrangler.toml. Pure. */
-export function parseRunnerVar(tomlText, varName) {
-  let inVars = false;
-  for (const raw of String(tomlText ?? "").split("\n")) {
-    const line = raw.split("#")[0].trim();
-    if (!line) continue;
-    if (line.startsWith("[")) { inVars = line === "[vars]"; continue; }
-    if (!inVars) continue;
-    const m = new RegExp(`^${varName}\\s*=\\s*"([^"]+)"`).exec(line);
-    if (m) return m[1];
-  }
-  return null;
-}
 
 /**
  * Compute the exact runner secret sync plan, or `{ error }` when the run must refuse before writing.
  * Pure: touches no vault, disk or Cloudflare.
  */
 export function planRunnerSync({ manifest, secrets, tomlText, env = {} }) {
+  const unreadable = readToml(tomlText).error;
+  if (unreadable) {
+    return { error: `NAMED STOP [RUNNER_TOML_UNREADABLE] ${RUNNER_WRANGLER_REL} is not valid TOML: ${unreadable}` };
+  }
   const workerName = parseRunnerWorkerName(tomlText);
   if (!workerName) {
     return { error: `NAMED STOP [RUNNER_NO_WORKER_NAME] ${RUNNER_WRANGLER_REL} has no top-level name.` };
