@@ -12,6 +12,11 @@ import { setSetting } from "../../src/worker/boss/lib/settings";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { all, apiJson, row, uid } from "./helpers";
 
+const RULED = "Lead with the price on every venue page.";
+/** A brain with one invented Settled decisions line: what an overrule may quote. */
+const recorded = () => env.DB.prepare(`INSERT OR REPLACE INTO brains (slug, title, body_md, updated_at, updated_by) VALUES ('personal', 'Personal', ?, 1, 'test')`)
+  .bind(`# Personal\n\n## Settled decisions\n\n- 2026-01-05 \u2014 ${RULED} \u2014 invented\n`).run();
+
 const RUN = "noelle-2026-12-25-0900-1";
 
 /** A queue that records what was sent, or is down. Nothing is consumed behind the test's back. */
@@ -170,12 +175,41 @@ describe("each verb writes, logs her and deletes nothing", () => {
   });
 
   it("overrules a finished card with the ruling on it", async () => {
+    await recorded();
     const id = await aCard({ status: "done", error: null, output: "A weak draft." });
     const q = queue();
-    expect(await use("overrule_card", { id, ruling: "Lead with the price.", ...why }, q.worker)).toMatchObject({ ok: true, status: "queued" });
-    expect(JSON.parse((await card(id)).input).noelle_note).toContain("Lead with the price.");
+    expect(await use("overrule_card", { id, ruling: RULED, ...why }, q.worker)).toMatchObject({ ok: true, status: "queued" });
+    expect(JSON.parse((await card(id)).input).noelle_note).toContain(RULED);
     const detail = JSON.parse((await events(id)).find((e) => e.event === "overruled")!.detail);
     expect(detail.from).toMatchObject({ status: "done", output: "A weak draft." });
+    expect(detail.ruling_brain).toBe("personal");
+  });
+
+  const overrule = async (ruling: string, broken = false) => {
+    const id = await aCard({ status: "done", error: null, output: "Old answer." });
+    const q = queue();
+    const down = { ...q.worker, DB: new Proxy(env.DB, { get: (db, key) => key === "prepare"
+      ? (sql: string) => { if (/FROM brains/.test(sql)) throw new Error("fixture brains outage"); return db.prepare(sql); }
+      : typeof (db as any)[key] === "function" ? (db as any)[key].bind(db) : (db as any)[key] }) } as typeof env;
+    const before = await card(id);
+    const result = await use("overrule_card", { id, ruling, ...why }, broken ? down : q.worker);
+    return { id, result, before, sent: q.sent };
+  };
+
+  it("refuses an overrule whose ruling nobody recorded, and changes nothing", async () => {
+    await recorded();
+    const { id, result, before, sent } = await overrule("Always lead with the price.");
+    expect(result).toEqual({ ok: false, code: "RULING_NOT_RECORDED" });
+    expect(await card(id)).toEqual(before);
+    expect(await events(id)).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses an overrule when the brains cannot be read", async () => {
+    await recorded();
+    const { id, result, before } = await overrule(RULED, true);
+    expect(result).toEqual({ ok: false, code: "RULINGS_UNREADABLE" });
+    expect(await card(id)).toEqual(before);
   });
 
   it("files a repair in the server's words, never hers", async () => {

@@ -114,7 +114,7 @@ const plain = (s: string) => s.replace(/[*`]|__/g, "").replace(/[\u201c\u201d]/g
  * live brain's Settled decisions, so a cut quote cannot drop its "never". This compares text only: it proves the
  * ruling is on record, not that it applies to this card. Brains that cannot be read refuse; they never pass.
  */
-async function recordedRuling(env: Env, ruling: string) {
+export async function recordedRuling(env: Env, ruling: string) {
   const want = plain(ruling).replace(/\.+$/, "");
   if (want.length < 20 || want.split(" ").length < 4) return refuse("RULING_TOO_SHORT");
   let records: { slug: string; lines: string[] }[];
