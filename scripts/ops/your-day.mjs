@@ -1001,7 +1001,8 @@ export function fullAgentsSectionFor(data = {}) {
 /** The same list as one Systems line: how many, and the first due day. The full list is on Open Loops. */
 export function fullAgentsLine(rows) {
   const first = [...rows].map((r) => String(r.due)).sort()[0];
-  return `${plural(rows.length, "thing")} Simone and Noelle still cannot do, the first due ${dayWords(first)}.`;
+  const who = [...new Set(rows.map((r) => String(r.agent)))].join(" and ");
+  return `${plural(rows.length, "thing")} ${who} still cannot do, the first due ${dayWords(first)}.`;
 }
 
 /**

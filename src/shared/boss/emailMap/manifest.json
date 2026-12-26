@@ -805,6 +805,17 @@
       "code": [{ "repo": "authority-backlink-network", "paths": [".github/workflows/authority-v4-autopilot.yml"] }]
     },
     {
+      "id": "simone-publish", "business": "personal",
+      "what": "A LinkedIn post you asked Simone for: the link and how to take it down, or, for a business's first post, the words waiting for your yes",
+      "name": "Simone's LinkedIn post",
+      "sender": "Simone", "owner": "Simone",
+      "from": "Simone <simone@sequoiataylor.com>", "to": "You",
+      "when": "Only when you ask her to post",
+      "runs": "mac", "trigger": "You ask Simone to post",
+      "pause": "Stop asking her to post; nothing posts on a schedule",
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/lib/simone-publish.mjs"] }]
+    },
+    {
       "id": "kdp-surface-report", "business": "industry-guides",
       "what": "Kindle: what this month's Amazon KDP mail means, and anything that needs you",
       "name": "Kindle monthly report",

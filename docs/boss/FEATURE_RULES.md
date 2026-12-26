@@ -1152,6 +1152,22 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
    recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
 
+## Simone: posting to social media
+
+Same words of hers, 25 Dec 2026. Simone may publish one post through `publish_post`
+(`src/worker/boss/agents/gatedPublish.ts`, gates and sender on her Mac in `scripts/ops/lib/simone-publish.mjs`):
+
+1. **Only a run she started** may call it. A daily run is refused, and nothing posts on a schedule.
+2. **LinkedIn only**, the one channel with a post-by-API sender today. Reddit is refused (hers to post); Pinterest
+   and every other channel are refused with no sender, so they cannot be posted yet.
+3. **One live business** on the map, 40 to 3000 characters, with no blank left to fill and no key the Worker holds.
+4. **The existing gates:** Noelle's post checks, then `pov-gates.mjs send-gates`. The answer counts only for the
+   exact words checked; a gate, brain or posted record that cannot be read posts nothing.
+5. **Waits for her yes** in Approvals: the first LinkedIn post for each business, and every West Peek post. She gets
+   an email about it. Her yes does not post by itself: she asks Simone to post the approved one.
+6. **After posting** she gets an email with the link and how to delete the post. A post LinkedIn did not clearly
+   answer is never sent again by itself.
+
 ## Simone: was the work really done
 
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.

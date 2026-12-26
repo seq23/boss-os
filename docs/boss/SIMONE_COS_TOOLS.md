@@ -14,6 +14,9 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
    - Sends only from `simone@sequoiataylor.com` (Reply-To Simone), after the send gates.
    - Never in Sequoia's name; never asks for money; never `spry.vc`; no credentials; one message per recipient per task; daily cap (`SIMONE_OWN_SEND_DAILY_CAP = 5`). The holds and refusals are in `FEATURE_RULES.md`, "Simone: sending business email".
    - **`send_as_simone` is retired**: it had no gates, so it refuses with `SEND_AS_SIMONE_RETIRED` and sends nothing. Its code is kept (`src/worker/boss/agents/simoneTools.ts`).
+3. **Posting (`publish_post`, `src/worker/boss/agents/gatedPublish.ts`, `scripts/ops/lib/simone-publish.mjs`)**:
+   - LinkedIn only; Reddit is refused. The first post for a business, and every West Peek post, waits for her yes.
+   - The holds and refusals are in `FEATURE_RULES.md`, "Simone: posting to social media".
 3. **Drafts for Sequoia's yes (`draft_for_her`)**:
    - Word-for-word drafts in Decide (`Send / Change / Try again`) or Gmail Drafts (`draft_pending_allow` until Sequoia clicks Google "Allow" for personal Gmail `gmail.compose` and merges the `gmail-metadata-only.mjs` guard update).
    - Never calls `sendOne` or sends without her tap.
