@@ -58,6 +58,24 @@ function selfTest() {
     cases.push([name, ok, got.join(" | ")]);
   };
 
+  // An invented missing capability: these cases must not depend on which one is really missing today.
+  const inventMissing = (s) => {
+    s.sources.fullAgents.agents.Simone.signed_in_browser = { state: "missing", loop: "abc123", due: "2026-12-31" };
+    const row = {
+      id: "full-agents:simone:signed_in_browser",
+      kind: "owner-request",
+      item: "Simone: an invented missing capability",
+      source: "src/shared/boss/full-agents.json",
+      state: "open",
+      date: "2026-12-31",
+      until: "2026-12-31",
+      loop: "abc123",
+      owner: "claude",
+    };
+    s.openLoopsFile.rows.push(row);
+    return row;
+  };
+
   check("live repo state passes", () => {}, null);
   check(
     "dropping an owner request row from open-loops.json fails",
@@ -96,8 +114,7 @@ function selfTest() {
   check(
     "marking a missing full-agent capability as applied in open-loops.json fails",
     (s) => {
-      const row = s.openLoopsFile.rows.find((r) => r.id === "full-agents:simone:signed_in_browser");
-      row.state = "applied";
+      inventMissing(s).state = "applied";
     },
     "STATE_MISMATCH",
   );
@@ -112,8 +129,7 @@ function selfTest() {
   check(
     "mismatched Open Loops ID fails",
     (s) => {
-      const row = s.openLoopsFile.rows.find((r) => r.id === "full-agents:simone:signed_in_browser");
-      row.loop = "zzzzzz";
+      inventMissing(s).loop = "zzzzzz";
     },
     "LOOP_MISMATCH",
   );

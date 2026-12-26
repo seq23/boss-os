@@ -68,9 +68,22 @@ describe("owner requests and approved decisions tracking", () => {
 
   it("fails when a tracking row disagrees with its source state or date, or the generated status file is stale", () => {
     const { sources, openLoopsFile, statusMarkdown } = loadAll();
+    // An invented missing capability, so the case does not depend on which one is really missing today.
+    const badSources = JSON.parse(JSON.stringify(sources));
+    badSources.fullAgents.agents.Simone.signed_in_browser = { state: "missing", loop: "abc123", due: "2026-12-31" };
     const badState = JSON.parse(JSON.stringify(openLoopsFile));
-    badState.rows.find((r: any) => r.id === "full-agents:simone:signed_in_browser").state = "applied";
-    expect(ownerRequestsProblems(sources, badState).some((p) => p.includes("STATE_MISMATCH"))).toBe(true);
+    badState.rows.push({
+      id: "full-agents:simone:signed_in_browser",
+      kind: "owner-request",
+      item: "Simone: an invented missing capability",
+      source: "src/shared/boss/full-agents.json",
+      state: "applied",
+      date: "2026-12-31",
+      until: "2026-12-31",
+      loop: "abc123",
+      owner: "claude",
+    });
+    expect(ownerRequestsProblems(badSources, badState).some((p) => p.includes("STATE_MISMATCH"))).toBe(true);
 
     const stale = statusMarkdown.replace("Total tracked items:", "Total items:");
     expect(ownerRequestsProblems(sources, openLoopsFile, { statusMarkdown: stale }).some((p) => p.includes("STALE_STATUS_FILE"))).toBe(true);
