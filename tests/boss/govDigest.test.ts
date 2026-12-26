@@ -254,6 +254,19 @@ describe("taps: a GET never acts; Yes builds a paste-only kit; Stop pauses the l
     expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("Copy");
   });
 
+  it("the health line reports what was queued, held and really sent, never a queued digest as sent", async () => {
+    const first: any = await runGovDigest(env as any, MON_0730, deps(net(), ok));
+    expect(first.digest!.health).toMatch(/\d digests? queued to send, \d lanes? held/);
+    expect(first.digest!.health).not.toContain(" sent");
+    const rows = (await env.DB.prepare(`SELECT id FROM gov_outbox WHERE kind = 'digest'`).all<any>()).results;
+    const next: any = await runGovDigest(env as any, MON_0730 + 7 * DAY, deps(net(), ok));
+    expect(next.digest!.health).toContain(`of the 2026-12-14 digests, 0 of ${rows.length} sent`);
+    await env.DB.prepare(`UPDATE gov_outbox SET emailed_at = 1 WHERE id = ?`).bind(rows[0].id).run();
+    const third: any = await runGovDigest(env as any, MON_0730 + 14 * DAY, deps(net(), ok));
+    const last = (await env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(emailed_at) AS s FROM gov_outbox WHERE kind = 'digest' AND key LIKE '%:2026-12-21'`).first<any>());
+    expect(third.digest!.health).toContain(`of the 2026-12-21 digests, ${last.s} of ${last.n} sent`);
+  });
+
   it("an oversized tap submission is refused before it is read, and records nothing", async () => {
     await runGovDigest(env as any, MON_0730, deps(net(), ok));
     const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();

@@ -167,7 +167,12 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
   let waiting = false;
   const sent: Lane[] = [];
   const notes: { lane: Lane; cards: number; note: string }[] = [];
-  const health = { feeds, seen: items.length, kept: verdicts.length, dropped: final.dropped.length };
+  // Queueing is not sending: what went out is read from the earlier rows the mail provider accepted.
+  const earlier = await db.prepare(
+    `SELECT substr(key, -10) AS day, COUNT(*) AS queued, COUNT(emailed_at) AS sent FROM gov_outbox WHERE kind = 'digest' AND substr(key, -10) < ? GROUP BY day ORDER BY day DESC LIMIT 1`,
+  ).bind(week).first<{ day: string; queued: number; sent: number }>();
+  const health = { feeds, seen: items.length, kept: verdicts.length, dropped: final.dropped.length, earlier };
+  const held = () => notes.filter((n) => n.note).length;
 
   // Her lane last, so her copy carries the other lanes and the weekly health line (Decision 18).
   for (const lane of [...LANES.filter((l) => l !== "sequoia"), "sequoia" as const]) {
@@ -217,7 +222,7 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
       lane, now, cards, watch, dropped, entities: laneEntities, feeds, asks, stopLink: tap(stopToken, "stop"),
       summarySkipped: skipped ? (waiting ? "free allowance used up" : "free Gemini did not answer") : null,
       otherLanes: lane === "sequoia" ? notes.filter((n) => n.lane !== "sequoia") : undefined,
-      health: lane === "sequoia" ? healthLine({ ...health, sent: sent.length + 1, skippedForAllowance: skipped }) : null, paused: null,
+      health: lane === "sequoia" ? healthLine({ ...health, queued: sent.length + 1, held: held(), skippedForAllowance: skipped }) : null, paused: null,
     }, zoneShift);
     await db.prepare(`INSERT OR IGNORE INTO gov_outbox (id, key, kind, lane, subject, body, stop_token, send_after, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
       .bind(`gvo_${lane}_${week}`, `digest:${lane}:${week}`, "digest", lane, text.subject, JSON.stringify(text.layout), stopToken, now, now).run();
@@ -225,7 +230,7 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
     notes.push({ lane, cards: cards.length, note: "" });
   }
 
-  const hl = healthLine({ ...health, sent: sent.length, skippedForAllowance: skipped });
+  const hl = healthLine({ ...health, queued: sent.length, held: held(), skippedForAllowance: skipped });
   return { week, sent, notes, health: hl, waiting };
 }
 
