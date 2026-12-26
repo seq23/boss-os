@@ -1,5 +1,4 @@
 export const LEDGER_TZ: string;
-export const CAP_SETTING: string;
 export const CAP_DOLLARS_SETTING: string;
 export const CAP_DOLLARS_MAX: number;
 export const CAP_DOLLARS_SETTINGS: Readonly<Record<string, string>>;
@@ -17,11 +16,12 @@ export interface PoolDecision { allow: boolean; key: string | null; stop: string
 export function ledgerMonth(now?: number, key?: string): string;
 export function ledgerDay(now?: number): string;
 export function centralClock(now?: number): { hour: number; weekday: string };
-export function capDecision(a: { totalCents: number | null | undefined; enforced: boolean; key?: string; creditOut?: boolean; stopCents?: number; warnCents?: number }): CapDecision;
+export function capDecision(a: { totalCents: number | null | undefined; key?: string; creditOut?: boolean; stopCents?: number; warnCents?: number }): CapDecision;
 export function poolDecision(a: { scope: string; decisions: Record<string, CapDecision>; emergency?: boolean }): PoolDecision;
 export function emergencyOnlyKeys(scope: string): string[];
 export function emergencyOn(value: unknown, now?: number): boolean;
 export function claudeApiWarnLine(month: string, totalCents: number, stopCents?: number, key?: string): NoticeLine;
+export function claudeApiStopLine(month: string, totalCents: number, stopCents?: number, key?: string): NoticeLine;
 export function claudeApiCents(modelId: string, inTokens: number, outTokens: number): number | null;
 export function workersAiOverageCents(neuronsByDay: Record<string, number> | null | undefined): number;
 export function cloudflareOverageLine(month: string, byAccount: Record<string, number>): NoticeLine;

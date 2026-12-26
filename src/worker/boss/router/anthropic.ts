@@ -57,7 +57,7 @@ export const anthropic: ProviderAdapter = {
 
     /*
      * THE CAP (her words 4 Dec 2026: "claude api fallback is last resort but cap it"). No ledger, a model with no
-     * price, a ledger that cannot be read, or the month at its cap (once switched on): refused before any request.
+     * price, a ledger that cannot be read, or the month at its cap: refused before any request.
      */
     const ledger = ctx.claudeApiLedger;
     if (!ledger) throw new ProviderCallError("NAMED STOP [CLAUDE_API_LEDGER_UNREAD] this call path writes no Claude API ledger, so it never spends on the API", null, false);

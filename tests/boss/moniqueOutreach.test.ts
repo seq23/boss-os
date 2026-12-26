@@ -857,7 +857,6 @@ describe("the tick", () => {
 
   it("at the Claude API's cap, free lanes down, every reply stays unread and held, and the unsubscribe is honoured on the next tick that reads it", async () => {
     await env.DB.exec("DELETE FROM claude_api_ledger");
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
     try {
       // Her key's month at its stop (the cap as the ledger reads it), as rows of at most $100 each (MAX_ROW_CENTS).
       const { stopCents: stop } = await claudeApiState(env.DB);
@@ -890,7 +889,7 @@ describe("the tick", () => {
       const alert = (await outreachStopAlerts(env as any)).find((a) => a.source_id === "replies_held");
       expect(alert?.text).toMatch(/2 replies could not be read \(the Claude API's monthly cap is reached\)/);
       // The cap lifts (a new credit month, or she raises it): the next tick reads both and honours the unsubscribe.
-      await setSetting(env.DB, "claude_api_cap_enforced", "false");
+      await setSetting(env.DB, "claude_api_cap_dollars", "500");
       const next = await runOutreachTick(await tickEnv(), TUESDAY_10AM + 3_600_000, mail.fetchImpl);
       expect(next.held).toBeUndefined();
       expect(hosts.slice(-2), "the cap lifted: both are read on the paid API").toEqual(["api.anthropic.com", "api.anthropic.com"]);
@@ -900,7 +899,7 @@ describe("the tick", () => {
       expect((await row<any>(`SELECT COUNT(*) AS n FROM claude_api_ledger WHERE caller = 'outreach_reply'`)).n).toBe(2);
     } finally {
       await env.DB.exec("DELETE FROM claude_api_ledger");
-      await env.DB.prepare(`DELETE FROM settings WHERE key = 'claude_api_cap_enforced'`).run();
+      await env.DB.prepare(`DELETE FROM settings WHERE key = 'claude_api_cap_dollars'`).run();
     }
   });
 

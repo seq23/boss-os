@@ -10,8 +10,9 @@
  * - A scope (boss-os, west-peek) uses the keys in its `order`. When its first key is at its cap or out of credit it
  *   moves to the next key it holds: CLAUDE_API_KEY_FAILOVER, a named stop written to the ledger. A key the scope does
  *   not hold (Boss OS never holds the West Peek key) is CLAUDE_API_KEY_UNREACHABLE, never a call on it.
- * - The stop is enforced only once the coordinator turns `claude_api_cap_enforced` on (after reading her real
- *   Console balance). The ledger records and warns either way; a ledger that cannot be read refuses either way.
+ * - The stop always holds: no setting turns it off. `claude_api_cap_dollars` moves the figure (whole dollars, 1 to
+ *   500), a missing or unreadable setting means the default, and a ledger that cannot be read refuses. Reaching the
+ *   stop writes one Notices line that month. Nothing here ever reloads or raises anything.
  * - Workers AI: 10,000 neurons a UTC day free per account, then $0.011 per 1,000 (Cloudflare pricing). Both accounts'
  *   overage counts toward her $10; past it the main account's lane stops and one Notices line goes out that day.
  */
@@ -20,7 +21,6 @@ import { CHAINS, CLAUDE_API_POOL, LANE_IDS, POOL_KEY_IDS, claudeApiCents, poolKe
 export { claudeApiCents };
 
 export const LEDGER_TZ = "America/Chicago";
-export const CAP_SETTING = "claude_api_cap_enforced";
 /**
  * Her monthly budget, in whole dollars, as a Boss OS setting (her ask 6 Dec 2026: a cap change is one
  * setting, never a code change): `PUT /api/boss/system/settings/claude_api_cap_dollars` with "300".
@@ -80,11 +80,11 @@ const keyName = (key) => (key === "seq" ? "the Claude API" : `the ${key === "wes
 const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
 
 /**
- * May a claude_api call go out on one key? `totalCents` null means its ledger could not be read: refused, switch or
- * no switch. `creditOut` (Anthropic said this key's credit is used up this month, a ledger row) refuses switch or no
- * switch: the API itself would refuse. Returns { allow, warn, stop, line, key }: `stop` is the named stop when refused.
+ * May a claude_api call go out on one key? `totalCents` null means its ledger could not be read: refused. So is a
+ * total at or past `stopCents`, and `creditOut` (Anthropic said this key's credit is used up this month, a ledger
+ * row): the API itself would refuse. Returns { allow, warn, stop, line, key }: `stop` is the named stop when refused.
  */
-export function capDecision({ totalCents, enforced, key = "seq", creditOut = false, stopCents = poolKey(key).stopCents, warnCents = poolKey(key).warnCents }) {
+export function capDecision({ totalCents, key = "seq", creditOut = false, stopCents = poolKey(key).stopCents, warnCents = poolKey(key).warnCents }) {
   const name = keyName(key);
   if (totalCents === null || totalCents === undefined || !Number.isFinite(Number(totalCents))) {
     return { allow: false, warn: false, key, stop: "CLAUDE_API_LEDGER_UNREAD", line: `NAMED STOP [CLAUDE_API_LEDGER_UNREAD] the ledger for ${name} could not be read, so no API call goes out on it` };
@@ -94,10 +94,10 @@ export function capDecision({ totalCents, enforced, key = "seq", creditOut = fal
   if (creditOut === true) {
     return { allow: false, warn, key, stop: CLAUDE_API_POOL.creditStop, line: `NAMED STOP [${CLAUDE_API_POOL.creditStop}] Anthropic says ${name} has no credit left this month (${dollars(total)} counted); it stays off until ${renewDay(key)}` };
   }
-  if (enforced && total >= stopCents) {
+  if (total >= stopCents) {
     return { allow: false, warn, key, stop: CLAUDE_API_POOL.stop, line: `NAMED STOP [${CLAUDE_API_POOL.stop}] ${name} has used ${dollars(total)} of its ${dollars(stopCents)} this credit month; it stays off until ${renewDay(key)}` };
   }
-  return { allow: true, warn, key, stop: null, line: `${cap1(name)} this credit month: ${dollars(total)} of ${dollars(stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
+  return { allow: true, warn, key, stop: null, line: `${cap1(name)} this credit month: ${dollars(total)} of ${dollars(stopCents)}` };
 }
 
 /**
@@ -128,7 +128,7 @@ export function poolDecision({ scope, decisions, emergency = false }) {
   for (const id of order) {
     if (!poolKey(id).heldBy.includes(scope)) { unreachable.push(id); continue; }
     if (!emergency && emergencyOnlyKeys(scope).includes(id)) { unreachable.push(id); continue; }
-    const d = decisions?.[id] ?? capDecision({ totalCents: null, enforced: true, key: id });
+    const d = decisions?.[id] ?? capDecision({ totalCents: null, key: id });
     keys[id] = d;
     if (d.allow && !chosen) chosen = id;
   }
@@ -136,7 +136,7 @@ export function poolDecision({ scope, decisions, emergency = false }) {
   const firstD = keys[first] ?? null;
   const gone = unreachable.length ? `; ${unreachable.map(keyName).join(" and ")} is not held by ${scope} (${CLAUDE_API_POOL.unreachable})` : "";
   if (!chosen) {
-    const lead = firstD ?? Object.values(keys)[0] ?? capDecision({ totalCents: null, enforced: true, key: first });
+    const lead = firstD ?? Object.values(keys)[0] ?? capDecision({ totalCents: null, key: first });
     const others = Object.values(keys).filter((d) => d !== lead).map((d) => d.line).join("; ");
     return { allow: false, key: null, stop: lead.stop, line: `${lead.line}${others ? `; ${others}` : ""}${gone}, so no API call goes out`, failover: null, unreachable, keys };
   }
@@ -151,6 +151,12 @@ export function poolDecision({ scope, decisions, emergency = false }) {
 export function claudeApiWarnLine(month, totalCents, stopCents, key = "seq") {
   const stop = stopCents ?? poolKey(key).stopCents;
   return { key: key === "seq" ? `claude-api:warn:${month}` : `claude-api:warn:${key}:${month}`, text: `${cap1(keyName(key))} has used ${dollars(totalCents)} of its ${dollars(stop)} this credit month; it stops by itself at ${dollars(stop)} until it renews on ${renewDay(key)}.` };
+}
+
+/** The once-a-month Notices line when a key first refuses at its cap. One sentence. */
+export function claudeApiStopLine(month, totalCents, stopCents, key = "seq") {
+  const stop = stopCents ?? poolKey(key).stopCents;
+  return { key: key === "seq" ? `claude-api:stop:${month}` : `claude-api:stop:${key}:${month}`, text: `${cap1(keyName(key))} has used ${dollars(totalCents)}, so it has stopped at its ${dollars(stop)} cap and no more calls go out on it until ${renewDay(key)}.` };
 }
 
 /** Workers AI overage in cents for one account's { "YYYY-MM-DD": neurons }. */
