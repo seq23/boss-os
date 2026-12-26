@@ -37,7 +37,7 @@ import {
 export const MAX_EMAILS_PER_RECIPIENT = 4;
 
 /** Her yes, or a partner's: nothing for these goes out on the gates alone. */
-const PARTNER_BUSINESSES = ["west-peek", "west-peek-ventures"];
+export const PARTNER_BUSINESSES = ["west-peek", "west-peek-ventures"];
 
 /** Her own-mailbox sends are stored as kind 'email' marked own_send: boss_commands allows no kind of their own. */
 const OWN_SEND = `kind = 'email' AND json_extract(spec,'$.own_send') = 1`;
