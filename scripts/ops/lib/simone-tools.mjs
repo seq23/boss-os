@@ -15,6 +15,7 @@ import { HELPER_TIMEOUT_MS, runHelper } from "./helper.mjs";
 import { sealResult } from "./sealed-mail.mjs";
 import { DAILY_FACT_TOOLS } from "../../../src/shared/boss/simoneDaily.mjs";
 import { outreachGate } from "./simone-send-gates.mjs";
+import { publishWithGates } from "./simone-publish.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -140,6 +141,11 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         }
         // Whatever Boss OS answers, the words to check stay with the broker.
         if (tool === "send_outreach") delete result.check;
+        // publish_post: the gates, the one post by API, her record and her email all happen here on the Mac.
+        if (tool === "publish_post") {
+          if (result.code === "GATES_NEEDED" && result.check) result = await (options.publish ?? publishWithGates)(result.check, { request });
+          delete result.check;
+        }
         if (result.ok && tool === "github") {
           result = await simoneGitHub(call, task, hasCredential, {
             ...options.github, recheck: async () => (await request()).ok, readings,

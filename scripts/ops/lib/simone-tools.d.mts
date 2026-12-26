@@ -24,6 +24,8 @@ export function listenForSimoneTools(
     askReader?: import("./sealed-mail.mjs").ReaderAsk;
     /** Stands in for the send gates and address check run on this Mac (tests). */
     outreachGate?: (check: unknown) => Promise<unknown>;
+    /** publish_post: the gates, the post and her email, all on the Mac. */
+    publish?: (check: unknown, deps: { request: (extra?: Record<string, unknown>) => Promise<unknown> }) => Promise<unknown>;
     /** Files read into the copy ledger at the start (default: her sandbox's allowRead roots). */
     readRoots?: string[];
     readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;
