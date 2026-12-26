@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
 import { layoutEmail } from "../../src/shared/boss/mail/plain.mjs";
-import { runGovDigest, type GovDeps } from "../../src/worker/boss/gov/run";
+import { Hono } from "hono";
+import { CLAIM_HOLD_MS, govTapPost, runGovDigest, type GovDeps } from "../../src/worker/boss/gov/run";
 import type { GovWriteInput, GovWriteResult } from "../../src/worker/boss/gov/govWrite";
 
 const MON_0730 = Date.UTC(2026, 11, 14, 13, 30); // Monday 14 Dec 2026, 07:30 Central
@@ -175,6 +176,82 @@ describe("taps: a GET never acts; Yes builds a paste-only kit; Stop pauses the l
     expect((await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST")).status).toBe(303);
     expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("Copy");
     expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM gov_outbox WHERE kind = 'reminder'`).first<any>()).n).toBe(2);
+  });
+
+  /** The real tap handler with a writer that waits to be told, so a second tap lands while the first is still writing. */
+  function slowTap(write: () => Promise<GovWriteResult>) {
+    const d: GovDeps = { ...deps(net(), ok), write };
+    const app = new Hono<any>().post("/tap/:token", (c) => govTapPost(c, c.req.param("token"), d));
+    return async (token: string) => app.request(`https://boss.test/tap/${token}?do=yes`, { method: "POST" }, env, createExecutionContext());
+  }
+  const bid = async () => {
+    await runGovDigest(env as any, MON_0730, deps(net(), ok));
+    return env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();
+  };
+
+  it("a second Yes while the first is still writing the kit makes no second writer call", async () => {
+    const card = await bid();
+    let calls = 0;
+    let started!: () => void;
+    let release!: () => void;
+    const writing = new Promise<void>((r) => { started = r; });
+    const gate = new Promise<void>((r) => { release = r; });
+    const post = slowTap(async () => { calls++; started(); await gate; return ok(); });
+
+    const first = post(card.tap_token);
+    await writing;
+    const second = await post(card.tap_token);
+    expect(second.status).toBe(200);
+    expect(await second.text()).toContain("building your kit");
+    const look = await tap(`/api/auth/tap/${card.tap_token}?do=kit`);
+    expect(look.text).toContain("building your kit");
+    expect(look.text).not.toContain("did not finish");
+    release();
+    expect((await first).status).toBe(303);
+    expect(calls).toBe(1);
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("Copy");
+  });
+
+  it("a build that throws is free to tap again at once", async () => {
+    const card = await bid();
+    let calls = 0;
+    const post = slowTap(async () => { calls++; if (calls === 1) throw new Error("writer down"); return ok(); });
+    expect((await post(card.tap_token)).status).toBe(500);
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("did not finish");
+    expect((await post(card.tap_token)).status).toBe(303);
+    expect(calls).toBe(2);
+  });
+
+  it("a tap that read the card just before the first one finished writes nothing again", async () => {
+    const card = await bid();
+    // The first tap finishes between this tap's read of the card and its claim.
+    const gapDb = new Proxy(env.DB, {
+      get(db, key) {
+        if (key !== "prepare") return (db as any)[key].bind(db);
+        return (sql: string) => {
+          if (!sql.startsWith("INSERT OR IGNORE INTO gov_runs")) return db.prepare(sql);
+          return { bind: (...a: unknown[]) => ({ run: async () => {
+            await db.prepare(`UPDATE gov_cards SET kit_json = '{}' WHERE id = ?`).bind(card.id).run();
+            return db.prepare(sql).bind(...a).run();
+          } }) };
+        };
+      },
+    });
+    let calls = 0;
+    const d: GovDeps = { ...deps(net(), ok), write: async () => { calls++; return ok(); } };
+    const app = new Hono<any>().post("/tap/:token", (c) => govTapPost(c, c.req.param("token"), d));
+    const res = await app.request(`https://boss.test/tap/${card.tap_token}?do=yes`, { method: "POST" }, { ...env, DB: gapDb }, createExecutionContext());
+    expect(res.status).toBe(303);
+    expect(calls).toBe(0);
+  });
+
+  it("a build that died holding its claim can be tapped again once the hold has passed", async () => {
+    const card = await bid();
+    await env.DB.prepare(`UPDATE gov_cards SET status = 'yes' WHERE id = ?`).bind(card.id).run();
+    await env.DB.prepare(`INSERT INTO gov_runs (kind, day, status, claimed_at) VALUES ('kit', ?, 'running', ?)`).bind(card.id, Date.now() - CLAIM_HOLD_MS - 1000).run();
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("did not finish");
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST")).status).toBe(303);
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("Copy");
   });
 
   it("an oversized tap submission is refused before it is read, and records nothing", async () => {
