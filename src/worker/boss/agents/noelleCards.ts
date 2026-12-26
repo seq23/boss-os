@@ -13,7 +13,7 @@ import { readJsonObject } from "../router/types";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm } from "../alarms/kendra";
 import { SIMONE } from "./simone";
-import { DEAD_RUN_MS, LAST_START, MAY_RERUN, REPAIR_WATCH_PREFIX, TOUCHABLE, closeRuns } from "./simoneCards";
+import { DEAD_RUN_MS, LAST_START, MAY_RERUN, REPAIR_WATCH_PREFIX, TOUCHABLE, closeRuns, recordedRuling } from "./simoneCards";
 import { CALL_SOURCES } from "../growth/noelle";
 import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
@@ -52,12 +52,13 @@ type Card = {
   id: string; lane: string; status: string; attempts: number; error: string | null; finished_at: number | null;
   input: string | null; output: string | null; last_start: number;
 };
-type Ctx = { env: Env; run: string; verb: CardTool; reason: string; now: number };
+type Ctx = { env: Env; run: string; verb: CardTool; reason: string; now: number; rulingBrain?: string };
 
 const refuse = (code: string) => ({ ok: false, code }) as const;
 
 async function record(ctx: Ctx, taskId: string, event: string, detail: Record<string, unknown>) {
-  const full = { by: "Noelle", run: ctx.run, verb: ctx.verb, reason: ctx.reason, ...detail };
+  const full = { by: "Noelle", run: ctx.run, verb: ctx.verb, reason: ctx.reason, ...detail,
+    ...(ctx.rulingBrain ? { ruling_brain: ctx.rulingBrain } : {}) };
   await ctx.env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
     .bind(newId("tev"), taskId, ctx.now, event, JSON.stringify(full)).run();
   await audit(ctx.env.DB, { actor: "Noelle", lane: "ops", entityType: "task", entityId: taskId, action: `card.${ctx.verb}`,
@@ -171,6 +172,10 @@ export async function noelleCardTool(env: Env, request: unknown, now: number) {
     }
     case "overrule_card": {
       if (!is("done", "failed")) return refuse("CARD_NOT_ELIGIBLE");
+      // Simone's check, not a copy: the text must be a ruling a brain's Settled decisions hold.
+      const recorded = await recordedRuling(env, text.ruling!);
+      if (!recorded.ok) return recorded;
+      ctx.rulingBrain = recorded.slug;
       const noted = withNote(card, `The last result was overruled. Ruling: ${text.ruling}`);
       if (!noted || !await change(ctx, card, "status = 'queued', error = NULL, finished_at = NULL, input = ?", [noted.input], MAY_RERUN))
         return refuse("CARD_NOT_ELIGIBLE");
