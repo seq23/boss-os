@@ -1246,3 +1246,16 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 7. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
 8. Simone works the queue with the tail's card verbs (her yes 25 Dec 2026, full agents): open, assign, reopen, re-plan, close, stop or restart a run, overrule, and file a repair. Only in a trusted run (her page, telling her, her daily wake, or her own authenticated email). Each is an additive write logged with Simone as actor; none deletes. Payments, sends and publishing stay behind their own gates: a card verb queues work, it does not lift one. An overrule must quote a ruling on record (her ask 25 Dec 2026): whole sentences or clauses from one line of a live brain's Settled decisions, checked in code, and refused when the brains cannot be read. That proves the ruling is on record, not that it applies to the card. A repair she files is checked in every daily operating report and stays open until a later run proves it; from the next working day it is on her list. Code: `src/worker/boss/agents/simoneCards.ts`. Noelle's overrule of her own growth cards takes the same check.
 
+
+## Simone and Noelle: a quiet, stuck or costly assistant
+
+Her words 26 Dec 2026: "walker and wren never stand down they ar always on 24/7 and checking everyone's work and getting
+alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents/heartbeat.ts`, sent by
+`src/worker/boss/mail/alertSend.ts`. Tests: `tests/boss/agentHeartbeat.test.ts`.
+
+1. Each turn writes a heartbeat. Simone's are her own route calls and the cloud claim; Noelle's are the `/noelle/*` calls that carry the machine token.
+2. The hourly check finds three things: quiet (no heartbeat past the expected gap, inside the hours the agent is scheduled), stuck (the same card failing again and again) and cost-spiking (today's spend far over the rolling norm).
+3. One block is one alert. It is sent again only after the trouble has cleared and come back, and never within 12 hours of the last one.
+4. Noelle's alert is filed first as a card for Simone, then emailed. Every alert goes to her two developer addresses, subject starting "🔴 STUCK — NEEDS YOU:", with a red banner.
+5. The sender takes no recipient from its caller. A send that fails is tried again; a heartbeat that cannot be read is reported as not checked, never as fine.
+6. The operating stop holds the check. An assistant that is switched off (Noelle today) is never counted quiet. Neither stop counts toward quiet when it ends.

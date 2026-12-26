@@ -30,6 +30,7 @@ import {
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { watchSimone } from "../agents/supervision";
+import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, setSetting } from "../lib/settings";
 import { appendMorningLines } from "../mail/morningSection";
@@ -295,6 +296,7 @@ export interface KendraResult {
   morning?: MorningVerdict | "not read";
   vault?: VaultVerdict | "not read";
   simone?: "ran" | "early" | "off" | "red" | "not read";
+  beats?: HeartbeatResult | "not read";
 }
 
 // ─── C. The morning email that did not go ────────────────────────────────────────────────────
@@ -552,6 +554,8 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     return "not read" as const;
   });
   out.morning = await morningEmailCheck(env, now).catch((e: unknown) => { console.error(`kendra: the morning email check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
+  // ── Quiet, stuck or costly: Simone and Noelle (her words 26 Dec 2026). ───────────────────────
+  out.beats = await runHeartbeatChecks(env, now).catch((e: unknown) => { console.error(`kendra: the heartbeat check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;
 }
 

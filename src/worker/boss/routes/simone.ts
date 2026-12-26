@@ -15,6 +15,7 @@ import { saveMailNames, simoneTool } from "../agents/simoneTools";
 import { guardedSimoneTool } from "../agents/actionLog";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
+import { beat } from "../agents/heartbeat";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { getSettings, setSetting } from "../lib/settings";
@@ -96,12 +97,14 @@ simone.get("/message/:id", async (c) => {
 
 simone.post("/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "claim");
   return ok(c, { call: await claimSimone(c.env) });
 });
 
 /** A GitHub run reads the one call it was started for. It claims nothing: the Worker claimed before it dispatched. */
 simone.post("/claimed", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "claimed");
   const b = await c.req.json<{ id?: unknown; lease?: unknown; turn?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.turn !== "string" || !b.turn) {
     throw badRequest("A task, lease and turn are required.");
@@ -111,6 +114,7 @@ simone.post("/claimed", async (c) => {
 
 simone.post("/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "release");
   const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.code !== "string" || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
   const p = b.partial;
@@ -125,6 +129,7 @@ simone.post("/release", async (c) => {
 
 simone.post("/reply", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "reply");
   const b = await c.req.json<{ id: string; lease: number; text: string; work: string[]; assignments?: unknown; stop?: "ACTION_RESTRICTED" }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.text !== "string" ||
       b.text.length > 20_000 || !Array.isArray(b.work) || b.work.length > 100 ||
@@ -138,6 +143,7 @@ simone.post("/reply", async (c) => {
 /** The Mac's reading step hands over who sent each message and its subject. No run tool can call or read this. */
 simone.post("/names", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "names");
   const b = await c.req.json<{ id?: unknown; lease?: unknown; names?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || !Array.isArray(b.names)) {
     throw badRequest("A Simone task, lease and names are required.");
@@ -147,6 +153,7 @@ simone.post("/names", async (c) => {
 
 simone.post("/tool", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "tool");
   const b = await c.req.json<{ id: string; lease: number; tool: string; task?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.tool !== "string" || b.tool.length > 60) {
     throw badRequest("A Simone task, lease and tool are required.");
@@ -177,6 +184,7 @@ async function simoneDecided(env: Env, b: { id: string; tool: string; task?: unk
 
 simone.post("/handoff", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "handoff");
   const b = await c.req.json<{ id: string; lease: number; assignments: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease)) throw badRequest("A Simone task and lease are required.");
   return ok(c, await finishSimoneHandoff(c.env, b));
@@ -247,6 +255,7 @@ simone.get("/memory-copy", async (c) => {
 
 simone.post("/wake", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "wake");
   if (await operatingStopped(c.env.DB)) return ok(c, { stopped: true });
   const taskIds = await fileSimoneDaily(c.env);
   return ok(c, { taskId: taskIds[0], taskIds });
