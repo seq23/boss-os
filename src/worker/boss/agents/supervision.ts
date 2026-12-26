@@ -16,6 +16,7 @@ import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { newId } from "../lib/id";
 import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
+import { checkSimoneRepairs } from "./simoneCards";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
@@ -274,6 +275,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     await raiseAlarm(env, { key, kind: "output_floor", text, hers, repair, first_at: first, subject_id: members.join(","), owner: now_?.owner }, now);
     lines.push({ text, hers, told: Boolean(was?.hers) || members.every((id) => known.get(id)?.told) });
   }
+  lines.push(...await checkSimoneRepairs(env, now, pastOneWorkingDay));
   await tellHer(env, items, duties, now);
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
   const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);

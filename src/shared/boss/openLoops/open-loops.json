@@ -227,18 +227,6 @@
       "note": "Tracked and gated by validate:full-agents"
     },
     {
-      "id": "full-agents:simone:tail_powers",
-      "kind": "owner-request",
-      "item": "Simone: the tail's powers on work cards (open, assign, retry, reopen, re-plan, close, stop or restart a run, file a repair that checks daily, overrule)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2026-12-31",
-      "until": "2026-12-31",
-      "loop": "8p18k6",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops 8p18k6"
-    },
-    {
       "id": "full-agents:simone:send_publish",
       "kind": "owner-request",
       "item": "Simone: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do)",

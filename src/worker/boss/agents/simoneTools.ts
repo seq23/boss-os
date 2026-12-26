@@ -43,6 +43,7 @@ import { addedLines, copyLedger } from "../../../shared/boss/service/copiedText.
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { needsAttention, operatingReport } from "./simoneOperations";
+import { isSimoneCardTool, simoneCardTool } from "./simoneCards";
 import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
@@ -137,6 +138,19 @@ const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[
 const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
   AND attempts = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'
   AND ${SIMONE_AVAILABLE} AND ${OPERATIONS_ENABLED}`;
+
+/**
+ * A run that may act for her: one she started herself (or her daily wake), still live and not steered to a hold.
+ * A forwarded email counts only when it is hers and passed DMARC. Everything that acts goes through this one door.
+ */
+async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: readonly unknown[]) {
+  const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
+    (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
+      WHERE id = ? AND task_id = ? AND authorised = 1 AND dmarc_pass = 1 AND outcome = 'SIMONE_QUEUED'`)
+      .bind(message.mail_id, id).first());
+  return Boolean(trusted && await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${SIMONE_LIVE_RUN}
+    AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first());
+}
 
 function dateOnly(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -264,12 +278,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       // Each acts on the open web, so each needs a run the owner started herself (or her daily wake) that she has not
       // steered to a hold. The Mac does the work after this answer; authorization itself is never a work receipt.
       const message: SimoneMessage = JSON.parse(active.input);
-      const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
-        (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
-          WHERE id = ? AND task_id = ? AND authorised = 1 AND dmarc_pass = 1 AND outcome = 'SIMONE_QUEUED'`)
-          .bind(message.mail_id, request.id).first());
-      if (!trusted || !await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${activeRun}
-        AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first()) {
+      if (!await trustedRun(env, message, request.id, lease)) {
         return { ok: false, code: request.tool === "github" ? "GITHUB_NOT_AUTHORIZED"
           : request.tool === "browse" ? "BROWSE_NOT_AUTHORIZED"
           : request.tool === "helper" ? "HELPER_NOT_AUTHORIZED" : "RESEARCH_NOT_AUTHORIZED" } as const;
@@ -1229,7 +1238,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const { id, status, unconfirmed_voice } = res.ask;
     return { ok: true, receipt: id, ask: unconfirmed_voice ? { id, status } : res.ask } as const;
   }
-  if (request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
+  const cardVerb = isSimoneCardTool(request.tool);
+  if (!cardVerb && request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
+  if (!await trustedRun(env, JSON.parse(active.input), request.id, lease)) return { ok: false, code: "CARD_NOT_AUTHORIZED" } as const;
+  if (cardVerb) {
+    return { ...await simoneCardTool(env, request, { run: `${activeRun} AND json_extract(input, '$.steer_pending') IS NULL`, lease: [...lease] }, now) };
+  }
   if (typeof request.task !== "string" || !request.task || request.task.length > 160) return { ok: false, code: "TASK_REQUIRED" } as const;
   const failed = await env.DB.prepare(`SELECT attempts, error, finished_at FROM tasks WHERE id = ? AND status = 'failed'`)
     .bind(request.task).first<{ attempts: number; error: string | null; finished_at: number | null }>();

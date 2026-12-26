@@ -69,7 +69,12 @@
         { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "asked?.action === \"ship\"" },
         { "path": "scripts/ops/lib/helper.mjs", "shows": "helper-guard.mjs" }
       ] },
-      "tail_powers": { "state": "missing", "loop": "8p18k6", "due": "2026-12-31", "why": "she can only retry an eligible internal run; open, assign, reopen, re-plan, close, stop or restart, daily repair and overrule are not built (audit F3)" },
+      "tail_powers": { "state": "have", "note": "nine card verbs from a trusted run, each logged with her as actor, none deleting; a repair stays on her daily check until a later run proves it", "proof": [
+        { "path": "src/worker/boss/agents/simoneCards.ts", "shows": "export const SIMONE_CARD_TOOLS" },
+        { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "isSimoneCardTool(request.tool)" },
+        { "path": "src/shared/boss/agents/agentTools.json", "shows": "\"overrule_card\": \"write\"" },
+        { "path": "src/worker/boss/agents/supervision.ts", "shows": "checkSimoneRepairs(env, now, pastOneWorkingDay" }
+      ] },
       "two_lanes": { "state": "have", "proof": [
         { "path": ".github/workflows/agent-turn.yml", "shows": "options: [simone, noelle]" },
         { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await simoneTurn(env)" },

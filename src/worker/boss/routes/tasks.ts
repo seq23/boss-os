@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
-import { audit } from "../lib/audit";
+import { audit, auditOfPrevious } from "../lib/audit";
 import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { classify } from "../intake/classify";
 import { admitTask, suggestOwner } from "../tasks/admit";
@@ -96,6 +96,29 @@ tasks.post("/:id/requeue", async (c) => {
   await audit(c.env.DB, { actor: "boss", lane: task.lane, entityType: "task", entityId: id, action: "requeued" });
   return ok(c, { requeued: true });
 });
+
+/**
+ * The same handoff for an agent working inside the Worker (Simone's card verbs). The write is compared
+ * against the desk it was read on and the caller's own conditions, and both records go in the same
+ * batch, only if the card really moved. `also` changes the card in that one statement, so a move and
+ * its reopening cannot half happen.
+ */
+export async function handOffCard(db: D1Database, h: {
+  id: string; lane: string; from: string | null; to: string | null; actor: string; reason: string; now: number;
+  by: Record<string, unknown>; also?: { set: string; binds: unknown[] }; where: { sql: string; binds: unknown[] };
+}): Promise<boolean> {
+  const detail = { ...h.by, from: h.from, to: h.to, reason: h.reason };
+  const [moved] = await db.batch([
+    db.prepare(`UPDATE tasks SET employee_id = ?${h.also ? `, ${h.also.set}` : ""}
+      WHERE id = ? AND employee_id IS ? AND ${h.where.sql}`)
+      .bind(h.to, ...(h.also?.binds ?? []), h.id, h.from, ...h.where.binds),
+    auditOfPrevious(db, { actor: h.actor, lane: h.lane, entityType: "task", entityId: h.id, action: "handed_off", detail },
+      "rows", { onlyIfChanged: true }),
+    db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?,?,?,'handed_off',? WHERE changes() > 0`)
+      .bind(newId("tev"), h.id, h.now, JSON.stringify(detail)),
+  ]);
+  return moved!.meta.changes > 0;
+}
 
 /**
  * HAND A PIECE OF WORK TO A COLLEAGUE.

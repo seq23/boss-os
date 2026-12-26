@@ -32,8 +32,11 @@ describe("the registry covers every tool Simone can call, and nothing else", () 
     const src = read("src/worker/boss/agents/simoneTools.ts");
     // The record reads are a table, not a literal: its keys are the first block of the file (the boss test compares the real object).
     const table = src.slice(src.indexOf("export const SIMONE_RECORD_READS = {"), src.indexOf("} as const;", src.indexOf("export const SIMONE_RECORD_READS = {")));
+    // The card verbs are a second table, in their own file; retry_team_task is only ever compared with !==.
+    const cards = read("src/worker/boss/agents/simoneCards.ts");
+    const cardList = cards.slice(cards.indexOf("SIMONE_CARD_TOOLS = ["), cards.indexOf("] as const", cards.indexOf("SIMONE_CARD_TOOLS = [")));
     const lit = new Set<string>([
-      ...[...src.matchAll(/request\.tool === "(\w+)"/g), ...src.matchAll(/\bcase "(\w+)":/g), ...table.matchAll(/^  ([a-z_0-9]+):/gm)].map((m) => m[1] as string)]);
+      ...[...src.matchAll(/request\.tool [!=]== "(\w+)"/g), ...src.matchAll(/\bcase "(\w+)":/g), ...cardList.matchAll(/"(\w+)"/g), ...table.matchAll(/^  ([a-z_0-9]+):/gm)].map((m) => m[1] as string)]);
     const reg = Object.keys(REGISTRY.named.simone);
     expect(lit.size).toBeGreaterThan(40);
     expect(reg.filter((t) => !lit.has(t))).toEqual([]);
