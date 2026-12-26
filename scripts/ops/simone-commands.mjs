@@ -155,7 +155,7 @@ export function noticeArgs(id, notice, to = OWNER_TO, { layout = null } = {}) {
   };
 }
 
-/** Send what waits in 'outbox' from Simone's own mailbox, each one once, each with its one-click unsubscribe. */
+/** Send what waits in 'outbox' from its assistant's own mailbox (Simone's or Noelle's), each one once, each with its one-click unsubscribe. */
 export async function runOwnSends(sends, api, { fetchImpl = fetch } = {}) {
   let did = 0;
   const failures = [];
@@ -170,7 +170,7 @@ export async function runOwnSends(sends, api, { fetchImpl = fetch } = {}) {
       failures.push(s.id);
       continue;
     }
-    const sent = await postErrandMail(errandMail({ to: s.to, subject: s.subject, text: s.text, unsubscribe: s.unsubscribe, business: s.business }), fetchImpl, { commandId: s.id, idempotencyKey: sendKey("own-send", s.id) });
+    const sent = await postErrandMail(errandMail({ to: s.to, subject: s.subject, text: s.text, unsubscribe: s.unsubscribe, business: s.business, sender: s.sender }), fetchImpl, { commandId: s.id, idempotencyKey: sendKey("own-send", s.id) });
     if (sent.duplicate === "busy") { console.log(`NOT SENT TWICE ${s.id}: another copy of this job is sending that email.`); continue; }
     if (sent.duplicate) {
       if ((await api.get(`/commands/${s.id}`)).state === "outbox") {

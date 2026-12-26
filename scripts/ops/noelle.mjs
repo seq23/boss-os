@@ -580,6 +580,36 @@ export async function cmdData(tool, file, { call = bossMachine(), env = process.
 }
 
 /**
+ * `send <json file>` (loop f71t6a): one business email, through the same gated path Simone's sends take. The Worker
+ * (noelleSend.ts) holds every rule and names the exact words that need the gates; they run here (they need the
+ * Mac) and the answer goes back with the same task. The task file is only what to send: a "gate" in it is nothing.
+ */
+export async function cmdSend(file, { call = bossMachine(), env = process.env, gates = null } = {}) {
+  if (!file) throw new Error("NAMED STOP [SEND_USAGE] send <json file>");
+  let task;
+  try { task = JSON.parse(readFileSync(file, "utf8")); } catch { throw new Error("NAMED STOP [SEND_JSON] the file is not readable JSON"); }
+  const request = (extra = {}) => call("POST", "/send", { run: env.NOELLE_RUN_ID ?? null, task, ...extra });
+  let res = await request();
+  if (res?.code === "GATES_NEEDED" && res.check) {
+    const check = res.check;
+    const run = gates ?? (await import("./lib/simone-send-gates.mjs")).outreachGate;
+    const gate = await run(check)
+      .catch(() => ({ sha256: check.sha256, verdict: "UNKNOWN", address_valid: false, why: "the gates could not be run" }));
+    res = await request({ gate });
+  }
+  // Whatever Boss OS answers, the words to check stay here.
+  if (res) delete res.check;
+  if (res?.requires_tap === true) {
+    console.log(untrusted("send", JSON.stringify(res)));
+    console.log("OUTPUT send not sent: held for her tap");
+    return;
+  }
+  if (res?.ok !== true) throw new Error(`NAMED STOP [${String(res?.code ?? "SEND_UNREAD").replace(/[^A-Z0-9_]/g, "")}] send refused; nothing sent`);
+  console.log(untrusted("send", JSON.stringify(res)));
+  console.log("OUTPUT send queued");
+}
+
+/**
  * `card <tool> <json file>` (loop f71t6a): her verbs on her own growth cards. The Worker (noelleCards.ts) holds every
  * rule; what comes back holds card titles and replies, so it prints as data, never as instructions.
  */
@@ -921,6 +951,7 @@ async function main() {
   if (cmd === "bet") return cmdBet(a);
   if (cmd === "card") return cmdCard(a, b);
   if (cmd === "data") return cmdData(a, b);
+  if (cmd === "send") return cmdSend(a);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
   if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
   if (["search-console", "post-results"].includes(cmd) && a && b && !c) {
@@ -930,7 +961,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|data|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|data|send|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 

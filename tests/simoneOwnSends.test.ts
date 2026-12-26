@@ -85,8 +85,30 @@ describe("Simone's own mail, sent by the Mac job", () => {
     expect(r.calls[0]!.body.from).toBe("Simone at Evil bossexample.invalidBcc x <simone@sequoiataylor.com>");
     for (const from of ["Simone at X <other@example.invalid>", "Simone at X <a@example.invalid> <simone@sequoiataylor.com>", "Boss <simone@sequoiataylor.com>"]) {
       const payload = { ...errandMail({ to: SEND.to, subject: "s", text: "t" }), from };
-      expect(errandPayloadProblems(payload, { owner: "owner@example.invalid" })).toContain("not from Simone's own address");
+      expect(errandPayloadProblems(payload, { owner: "owner@example.invalid" })).toContain("not from Simone's or Noelle's own address");
     }
+  });
+
+  it("brings the answer back to whoever signed it, and refuses a mail whose answer would land elsewhere", () => {
+    const guard = (p: Record<string, any>) => errandPayloadProblems(p, { owner: "owner@example.invalid" });
+    for (const [sender, mailbox, other] of [
+      ["simone", "simone@sequoiataylor.com", "noelle@sequoiataylor.com"],
+      ["noelle", "noelle@sequoiataylor.com", "simone@sequoiataylor.com"],
+    ]) {
+      const payload = errandMail({ to: SEND.to, subject: "s", text: "t", business: "X", sender }) as any;
+      expect(payload.reply_to).toBe(mailbox);
+      expect(guard(payload)).toEqual([]);
+      expect(guard({ ...payload, reply_to: other })).toContain("Reply-To is not the sender's own address, so the answer would reach someone else");
+    }
+  });
+
+  it("makes the site address a link a reader can tap, leaving punctuation outside and the leave link as words", () => {
+    const off = "https://boss.example.test/u/x?a=1&b=2";
+    const html = (errandMail({ to: SEND.to, subject: "s", text: `See <https://site.example.test/a>.\nSite: https://site.example.test\n\nUnsubscribe with one click: ${off}`, unsubscribe: off }) as any).html as string;
+    expect(html).toContain('<a href="https://site.example.test/a">https://site.example.test/a</a>&gt;.');
+    expect(html).toContain('Site: <a href="https://site.example.test">https://site.example.test</a>\n');
+    expect(html).toContain('<a href="https://boss.example.test/u/x?a=1&amp;b=2">Unsubscribe with one click</a>');
+    expect(html.match(/<a /g)).toHaveLength(3);
   });
 
   it("tells Simone she is an AI, so her email never claims she met the person", () => {

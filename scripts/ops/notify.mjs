@@ -43,6 +43,7 @@ import { ownerDoor, eventKey } from "../../src/shared/boss/mail/ownerDoor.mjs";
 import { isOwner } from "../../src/shared/boss/intake/mail.mjs";
 import { ownerSenders } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { SEAT_ADDRESSES } from "../../src/shared/boss/seats/office.mjs";
+import { ASSISTANT_SENDERS } from "../../src/shared/boss/commands/simoneMail.mjs";
 
 const ARGS = process.argv.slice(2);
 /** Every value of a repeatable flag (`--file a.csv --file b.png`). */
@@ -581,10 +582,12 @@ export async function sendAsEmployee(who, msg, fetchImpl = fetch) {
  * to Sequoia Taylor", from simone@ with Reply-To simone@ so the answer comes back to the Worker's
  * watch (`openErrandFor`), and NO copy to her by default (owner: "she doesnt have to cc me next
  * time"). Never the owner layout: this is a letter to a stranger, not a Boss OS notice.
+ * Noelle's gated sends use the same door from her own address, with Reply-To her own too (26 Dec 2026):
+ * a mail answers to the name that signed it. Boss OS receives both addresses, so both are watched.
  */
 export const ERRAND_FROM = "Simone <simone@sequoiataylor.com>";
 export const ERRAND_REPLY_TO = "simone@sequoiataylor.com";
-export function errandMail({ to, subject, text, cc = [], inReplyTo = null, unsubscribe = null, business = null }) {
+export function errandMail({ to, subject, text, cc = [], inReplyTo = null, unsubscribe = null, business = null, sender = "simone" }) {
   // In their thread (26 Oct 2026): a follow-up answers THEIR message, so their mail client threads it.
   const thread = isMessageId(inReplyTo) ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
   // RFC 8058 one-click, https only. No mailto: nothing reads an "unsubscribe" mail sent to Simone.
@@ -592,19 +595,23 @@ export function errandMail({ to, subject, text, cc = [], inReplyTo = null, unsub
   const headers = { ...thread, ...leave };
   // An own send names its business in the inbox, and its leave link reads as one word, not a bare URL.
   const name = String(business ?? "").replace(/[<>",;:()@\\[\]\r\n]/g, "").trim().slice(0, 60);
-  const from = name ? `Simone at ${name} ${ERRAND_ADDRESS}` : ERRAND_FROM;
+  const who = ASSISTANT_SENDERS[sender] ?? ASSISTANT_SENDERS.simone;
+  const from = `${who.name}${name ? ` at ${name}` : ""} <${who.mailbox}>`;
   const html = unsubscribe ? { html: leaveLinkHtml(text, unsubscribe) } : {};
-  return { from, to: [to], reply_to: ERRAND_REPLY_TO, subject: String(subject).slice(0, 200), text, ...html, ...(cc.length ? { cc } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+  return { from, to: [to], reply_to: who.mailbox, subject: String(subject).slice(0, 200), text, ...html, ...(cc.length ? { cc } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
 }
-const ERRAND_ADDRESS = ERRAND_FROM.slice(ERRAND_FROM.indexOf("<"));
-const fromSimone = (from) => from === ERRAND_FROM
-  || (typeof from === "string" && from.startsWith("Simone at ") && from.indexOf("<") === from.lastIndexOf("<") && from.endsWith(` ${ERRAND_ADDRESS}`));
-/** The same words as the text part, with the unsubscribe address shown as a link: the footer's own phrase becomes the link, so the word is not said twice. */
+/** Whose From this is, exactly: her name, optionally "at <business>", then her address. Null for any other. */
+const assistantFrom = (from) => (typeof from === "string" && from.indexOf("<") === from.lastIndexOf("<")
+  && Object.values(ASSISTANT_SENDERS).find(({ name, mailbox }) => from === `${name} <${mailbox}>`
+    || (from.startsWith(`${name} at `) && from.endsWith(` <${mailbox}>`)))) || null;
+/** The same words as the text part, with every https address a link and the unsubscribe one shown as words: the footer's own phrase becomes the link, so the word is not said twice. */
 function leaveLinkHtml(text, url) {
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const link = (words) => `<a href="${esc(url)}">${words}</a>`;
   const phrase = `Unsubscribe with one click: ${esc(url)}`;
-  const body = esc(text);
+  // A bare address is plain text in an HTML part: trailing punctuation and escaped brackets stay outside the link.
+  const body = esc(text).replace(/https:\/\/[^\s]+?(?=[.,;:!?)]*(?:\s|$|&(?:lt|gt|quot);))/g,
+    (found) => (found === esc(url) ? found : `<a href="${found}">${found}</a>`));
   return `<div style="white-space:pre-wrap">${body.includes(phrase)
     ? body.replace(phrase, () => link("Unsubscribe with one click"))
     : body.replace(esc(url), () => link("Unsubscribe"))}</div>`;
@@ -615,8 +622,9 @@ export function errandPayloadProblems(p, { owner = ownerTo() } = {}) {
   if (!ownerSenders().length) out.push("BOSS_EXTRA_OWNER_SENDERS is not set, so her own addresses cannot be told from a business's");
   // An errand is a letter to a business. Mail to HER has one door, postEmployeeMail, and its minimum.
   if ((p?.to ?? []).some((a) => String(a).toLowerCase() === String(owner).toLowerCase() || isOwner(a))) out.push("addressed to the owner (her mail goes through postEmployeeMail, never as an errand)");
-  if (!fromSimone(p?.from)) out.push("not from Simone's own address");
-  if (p?.reply_to !== ERRAND_REPLY_TO) out.push("Reply-To is not Simone's address, so the answer would not be watched");
+  const signer = assistantFrom(p?.from);
+  if (!signer) out.push("not from Simone's or Noelle's own address");
+  else if (p?.reply_to !== signer.mailbox) out.push("Reply-To is not the sender's own address, so the answer would reach someone else");
   if (!Array.isArray(p?.to) || p.to.length !== 1) out.push("not exactly one business");
   const copies = [...(p?.cc ?? []), ...(p?.bcc ?? [])].map((a) => String(a).toLowerCase());
   if (copies.includes(String(owner).toLowerCase())) out.push("copies the owner (no Cc by default)");

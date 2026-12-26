@@ -19,3 +19,13 @@ export function cmdData(
     now?: () => Date;
   },
 ): Promise<void>;
+
+/** send <json file>: one business email through Boss OS's gated send, as Noelle. */
+export function cmdSend(
+  file: string,
+  options?: {
+    call?: (method: string, path: string, body?: unknown) => Promise<unknown>;
+    env?: Record<string, string | undefined>;
+    gates?: unknown;
+  },
+): Promise<void>;
