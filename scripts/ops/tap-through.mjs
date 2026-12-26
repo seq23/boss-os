@@ -15,7 +15,7 @@
  *                      (no aria-checked / aria-selected): the chosen option or a dead one, a screen reader
  *                      cannot tell which (react-native-web 0.21 drops accessibilityState)
  *   UNMAPPED_SCREEN    a screen this change touched that the run could not open (a route with a value in
- *                      its path, never reached by a journey)
+ *                      its path, never reached by a journey), or one the flow calls switched off that opened
  * and stops BY NAME, never a pass (rule-zero-shapes), on PREVIEW_DOWN, FLOW_INVALID, FLOW_TAPS_NOTHING and
  * CHANGED_SCREENS_UNMAPPED (screen files changed and no expo-router route maps them).
  *
@@ -111,6 +111,10 @@ export function flowProblems(flow) {
   for (const [route, st] of Object.entries(flow.route_storage_for ?? {})) {
     if (!route.startsWith("/")) out.push(`route_storage_for "${route}": the key is a route path starting with "/"`);
     if (!st || typeof st !== "object" || Array.isArray(st) || !Object.keys(st).length) out.push(`route_storage_for "${route}": the value is the storage map to set before opening it (key → value)`);
+  }
+  // A screen behind a build switch that is off: the run proves it still sends people to `lands`.
+  for (const o of flow.switched_off ?? []) {
+    if (!o?.route?.startsWith?.("/") || !o?.lands?.startsWith?.("/") || o.route === o.lands || !o?.why) out.push("each switched_off entry needs `route` and `lands` (two different route paths starting with \"/\") and `why`");
   }
   return out;
 }
@@ -660,6 +664,9 @@ async function changedPass({ browser, flow, target, origin, change, ctx, report,
       await c.page.waitForTimeout(500);
       const landed = local(pathOf(c.page.url()));
       const where = `changed screen ${r.route}`;
+      const off = (flow.switched_off ?? []).find((o) => o.route === r.route);
+      if (off && landed === off.lands) { row.result = `switched off in this build (${off.why}): opening it goes to ${landed}, as declared; its controls were NOT tapped`; continue; }
+      if (off && r.re.test(landed)) ctx.failures.push({ code: "UNMAPPED_SCREEN", where, what: `the flow says ${r.route} is switched off and it opened: remove its switched_off entry and add a journey that walks it` });
       if (!r.re.test(landed) && !(flow.routes?.[r.route] && landed === local(pathOf(joinUrl(target, j.start))))) {
         row.result = `opening it went to ${landed} (it needs sign-in or data first)`;
         if (ch) ctx.failures.push({ code: "UNMAPPED_SCREEN", where, what: `${r.file} changed and opening ${url} went to ${landed}: add a journey that reaches it (with test values), or route_storage (route_storage_for { "${r.route}": {…} } for this screen alone) to the flow` });
@@ -733,6 +740,10 @@ export async function selfTest({ chromium = null, log = console.log, keep = null
     { name: "a changed screen only a member can open, with no storage for it, fails by name", ...routes, changed: ["app/vault.tsx"], exit: 1, has: [["UNMAPPED_SCREEN", "went to /"]] },
     { name: "a changed member-only screen with its own route_storage_for is opened and swept", ...routes, flow: "routes/routes-member.flow.json", changed: ["app/vault.tsx"], exit: 1, has: [["DEAD_BUTTON", "Unlock all"]], lacks: [["UNMAPPED_SCREEN", "vault"]], routes: ["/vault"] },
     { name: "route_storage_for with a key that is no route is an invalid flow", flow: "routes/routes-bad-storage.flow.json", target: srv.url, exit: 9, stop: "FLOW_INVALID", says: "route_storage_for" },
+    { name: "a changed screen declared switched off, which goes where the flow says, passes", ...routes, flow: "routes/routes-switched-off.flow.json", changed: ["app/vault.tsx"], exit: 0, off: ["/vault"] },
+    { name: "a changed screen declared switched off that goes somewhere else fails by name", ...routes, flow: "routes/routes-switched-off-elsewhere.flow.json", changed: ["app/vault.tsx"], exit: 1, has: [["UNMAPPED_SCREEN", "went to /"]] },
+    { name: "a screen declared switched off that opens fails by name", ...routes, flow: "routes/routes-switched-off-opens.flow.json", changed: ["app/vault.tsx"], exit: 1, has: [["UNMAPPED_SCREEN", "is switched off and it opened"]] },
+    { name: "a switched_off entry with no reason is an invalid flow", flow: "routes/routes-switched-off-no-why.flow.json", target: srv.url, exit: 9, stop: "FLOW_INVALID", says: "switched_off" },
     { name: "a changed screen whose path takes a value, never reached, fails by name", ...routes, changed: ["app/item/[id].tsx"], exit: 1, has: [["UNMAPPED_SCREEN", "item/[id]"]] },
     { name: "screen files changed with no route that maps them is a named stop", ...routes, files: ["src/Screen.tsx", "package.json"], changed: ["src/Screen.tsx"], exit: 9, stop: "CHANGED_SCREENS_UNMAPPED" },
     { name: "a flow that taps nothing is a named stop", flow: "taps-nothing.flow.json", target: srv.url, exit: 9, stop: "FLOW_TAPS_NOTHING" },
@@ -749,6 +760,7 @@ export async function selfTest({ chromium = null, log = console.log, keep = null
       for (const [code, text] of c.has ?? []) if (!named(code, text)) bad.push(`${c.name}: no ${code} for "${text}" (${r.report.failures.map((f) => `${f.code} ${f.what}`).join(" | ").slice(0, 400)})`);
       for (const [code, text] of c.lacks ?? []) if (named(code, text)) bad.push(`${c.name}: "${text}" was named ${code}, wrongly`);
       if (c.says && !r.line.includes(c.says)) bad.push(`${c.name}: the stop does not say "${c.says}" (${r.line})`);
+      for (const rt of c.off ?? []) if (!r.report.routes.some((x) => x.route === rt && x.result.startsWith("switched off in this build"))) bad.push(`${c.name}: the report does not say ${rt} is switched off`);
       for (const rt of c.routes ?? []) if (!r.report.routes.some((x) => x.route === rt && x.result.startsWith("opened"))) bad.push(`${c.name}: the changed screen ${rt} was not opened and swept`);
       // every sweep tap is on a sheet the reviewer opens (review of #509: sweeps left no capture)
       const sheets = r.report.shots.filter((s) => s.file.startsWith("sweep-sheet-") && existsSync(join(tmp, String(i), s.file)));

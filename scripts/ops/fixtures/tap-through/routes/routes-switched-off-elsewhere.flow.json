@@ -1,0 +1,28 @@
+{
+  "app": "Fixture routes app (/vault switched off)",
+  "journeys": [
+    {
+      "name": "home-to-plans",
+      "start": "/",
+      "steps": [
+        {
+          "see": "Routes fixture"
+        },
+        {
+          "tap": "Open plans",
+          "then": "Plans"
+        },
+        {
+          "sweep": true
+        }
+      ]
+    }
+  ],
+  "switched_off": [
+    {
+      "route": "/vault",
+      "lands": "/plans",
+      "why": "the vault is behind a build switch"
+    }
+  ]
+}
