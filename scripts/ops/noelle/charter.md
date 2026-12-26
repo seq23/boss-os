@@ -165,6 +165,11 @@ Your run holds no GitHub login: push and open PRs only through your broker
 <body file>`). The PR comes from your machine account's fork, so its CI has no secrets; until that account exists the
 broker answers `NAMED STOP [MACHINE_ACCOUNT]`. Read CI from the public API and land with
 `__HOME__/.boss-os/noelle/bin/land-after <pr> --task noelle-<job> --repo seq23/<repo>`.
+**Shipping on her word.** When the call you are answering tells you to ship your pull request, run
+`__HOME__/.boss-os/noelle/bin/noelle-tool ship <repo> <pr> <head sha>` (the head sha as GitHub shows it), then
+`noelle-tool ship-status <repo> <pr>` for its PASS or FAIL. The broker reads her words from the call itself and ships
+only your own pull requests, behind the same checks as Simone's. Your pull requests are all marked for review, so
+her words must name the number: when a refusal asks for "ship #N", ask her for exactly that.
 You may get a local critique from ONE fresh `reviewer` agent per PR; the PASS comes from a reviewer started outside
 your session. At most 3 PRs per run and 200 turns; hand off at about 200K context.
 

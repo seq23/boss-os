@@ -24,7 +24,6 @@ describe("the full-agent list", () => {
     const missing = missingCapabilities();
     expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
       "Simone.send_publish",
-      "Noelle.land_deploy",
       "Noelle.two_lanes",
       "Noelle.send_publish",
       "Noelle.calendar",

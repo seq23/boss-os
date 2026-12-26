@@ -239,18 +239,6 @@
       "note": "Missing capability tracked in Open Loops zjhe3z"
     },
     {
-      "id": "full-agents:noelle:land_deploy",
-      "kind": "owner-request",
-      "item": "Noelle: shipping a PR on her words (land it, deploy it, check it live; money, private data, store and launch still wait for her yes)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2027-01-15",
-      "until": "2027-01-15",
-      "loop": "f71t6a",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops f71t6a"
-    },
-    {
       "id": "full-agents:noelle:two_lanes",
       "kind": "owner-request",
       "item": "Noelle: a second place to run, so work goes on when her Mac is away",

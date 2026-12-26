@@ -88,7 +88,7 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const RUNTIMES = new Set(["node", "tsx", "bun"]);
 const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
 /** The programs that land or merge a pull request. */
-const LANDERS = new Set(["land", "land-after", "device-gate-merge", "ship-run.mjs", "ship.mjs"]);
+const LANDERS = new Set(["land", "land-after", "device-gate-merge", "ship-run.mjs", "ship.mjs", "noelle-ship.mjs"]);
 const MAIN = new Set(["main", "master"]);
 
 /** Flags skipped with their values: the words left are the program's own subjects. */

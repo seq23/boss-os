@@ -32,7 +32,7 @@ import { driveIdsIn, readEverything, recordingsIn, EMPTY_FILES, type FilesRead }
 import { asksIn, gotItLines, filesForTask } from "./gotIt";
 import { firstRead, briefForTask, unclearLines, decides, type FirstRead } from "./firstRead";
 import { takenOverJob, addToTakenOver, takenOverReply } from "../service/takeover";
-import { taskBodyFrom, ownWords, herWords, outsideQuote, readableText } from "../../../shared/boss/intake/messageBody.mjs";
+import { taskBodyFrom, ownWords, herWords, outsideQuote, readableText, BOSS_REPLY_HEADER } from "../../../shared/boss/intake/messageBody.mjs";
 import { parseMail, decodeHeader, type ParsedMail } from "../../../shared/mail/parseMail.mjs";
 import { triage, triageLines, shortTitle, type TriageJob } from "../../../shared/boss/intake/triage.mjs";
 import { parseResearchPage } from "../../../shared/boss/research/page.mjs";
@@ -1476,7 +1476,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   // it answers. Only that email: it is built from Boss OS rows with nothing from the fund, so it
   // is safe as model input; other emails' text stays in boss_mail_refs (LOCAL_ONLY for AI).
   // One string for the whole-message task and every triaged job, so simone@ and boss@ replies keep it.
-  const replyingTo = threadRefs.context && threadRefs.refs.some((r) => r.startsWith("yd_")) ? `\n\nShe is replying to this email from Boss OS:\n${threadRefs.context}` : "";
+  const replyingTo = threadRefs.context && threadRefs.refs.some((r) => r.startsWith("yd_")) ? `\n\n${BOSS_REPLY_HEADER}\n${threadRefs.context}` : "";
   const triageTasks: Array<{ job: TriageJob<BossSeat>; taskId: string | null; failure: string | null }> = [];
   // Admitted INSIDE the one guarded admission branch below, never beside it (validate:book-verbs).
   const admitTriaged = async () => {
