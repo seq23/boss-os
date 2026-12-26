@@ -34,7 +34,7 @@ async function forwardedRun() {
   return call;
 }
 
-const act = (call: { id: string; lease: string }, tool: string, task: unknown, extra: Record<string, unknown> = {}) =>
+const act = (call: { id: string; lease: number }, tool: string, task: unknown, extra: Record<string, unknown> = {}) =>
   simoneTool(env, { id: call.id, lease: call.lease, tool, task: typeof task === "string" ? task : JSON.stringify(task), ...extra } as never) as Promise<any>;
 
 /** Everything a send, post, invite or errand would leave behind. */
