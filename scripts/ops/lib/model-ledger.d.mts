@@ -2,7 +2,7 @@ import type { CapDecision } from "../../../src/shared/models/ledger.mjs";
 export interface LedgerPaths { dir: string; state: string; queue: string; aiRunLog: string; log?: string }
 export interface SpendRow { id: string; at: number; source: string; caller?: string | null; kind?: string | null; model?: string | null; inTokens?: number; outTokens?: number; cents: number; costKnown?: boolean }
 export interface CallRow { id: string; at: number; lane: string; kind: string; source: string }
-export interface GateResult extends CapDecision { totalCents: number | null; enforced: boolean; from: "boss-os" | "last-known" | "none" }
+export interface GateResult extends CapDecision { totalCents: number | null; from: "boss-os" | "last-known" | "none" }
 export interface MacLedger {
   gate(): Promise<GateResult>;
   spend(row: Partial<SpendRow> & { source: string; cents: number }): Promise<"posted" | "queued" | "dropped">;
