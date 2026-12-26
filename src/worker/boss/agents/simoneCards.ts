@@ -12,6 +12,7 @@ import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
 import { SIMONE } from "./simone";
+import { handOffCard } from "../routes/tasks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 
 export const SIMONE_CARD_TOOLS = ["open_card", "assign_card", "reopen_card", "replan_card", "close_card",
@@ -72,13 +73,24 @@ async function record(ctx: Ctx, taskId: string, event: string, detail: Record<st
     detail: { run: ctx.runId, reason: ctx.reason } });
 }
 
-/** One compare-and-set write: the card as read, still touchable, and Simone's run still live. */
-async function change(ctx: Ctx, card: Card, set: string, setBinds: unknown[], guard = "1", guardBinds: unknown[] = []) {
-  return ctx.env.DB.prepare(`UPDATE tasks SET ${set}
-    WHERE id = ? AND status = ? AND attempts = ? AND error IS ? AND finished_at IS ? AND input IS ?
-      AND ${TOUCHABLE} AND (${guard}) AND EXISTS (SELECT 1 FROM tasks WHERE ${ctx.run})
-    RETURNING id`).bind(...setBinds, card.id, card.status, card.attempts, card.error, card.finished_at, card.input,
-    ...guardBinds, ...ctx.lease).first<{ id: string }>();
+/** The card as it was read, still touchable, and Simone's run still live. */
+function asRead(ctx: Ctx, card: Card, guard: string, guardBinds: unknown[]) {
+  return { sql: `status = ? AND attempts = ? AND error IS ? AND finished_at IS ? AND input IS ?
+      AND ${TOUCHABLE} AND (${guard}) AND EXISTS (SELECT 1 FROM tasks WHERE ${ctx.run})`,
+    binds: [card.status, card.attempts, card.error, card.finished_at, card.input, ...guardBinds, ...ctx.lease] };
+}
+
+/** One compare-and-set write. A card that also changes desk goes through the audited handoff, in the same statement. */
+async function change(ctx: Ctx, card: Card, desk: string | null, set: string, setBinds: unknown[],
+  guard = "1", guardBinds: unknown[] = []): Promise<boolean> {
+  const where = asRead(ctx, card, guard, guardBinds);
+  if (desk !== card.employee_id) {
+    return handOffCard(ctx.env.DB, { id: card.id, lane: card.lane, from: card.employee_id, to: desk, actor: "Simone",
+      reason: ctx.reason, now: ctx.now, by: { by: "Simone", run: ctx.runId, verb: ctx.verb },
+      also: set ? { set, binds: setBinds } : undefined, where });
+  }
+  return Boolean(await ctx.env.DB.prepare(`UPDATE tasks SET ${set} WHERE id = ? AND ${where.sql} RETURNING id`)
+    .bind(...setBinds, card.id, ...where.binds).first());
 }
 
 async function seatFor(env: Env, seat: string) {
@@ -97,13 +109,21 @@ const closeRuns = (env: Env, taskId: string, why: string, now: number) =>
     .bind(now, why, taskId).run();
 
 /** Put a changed card back on the queue; a queue that is down puts it back exactly as it was. */
-async function sendAgain(ctx: Ctx, card: Card, event: string) {
+async function sendAgain(ctx: Ctx, card: Card, event: string, desk = card.employee_id) {
   try {
     await ctx.env.TASKS.send({ taskId: card.id, lane: card.lane });
   } catch {
-    await ctx.env.DB.prepare(`UPDATE tasks SET status = ?, error = ?, finished_at = ?, input = ?, employee_id = ?
-      WHERE id = ? AND status = 'queued' AND attempts = ?`)
-      .bind(card.status, card.error, card.finished_at, card.input, card.employee_id, card.id, card.attempts).run();
+    const set = "status = ?, error = ?, finished_at = ?, input = ?";
+    const binds = [card.status, card.error, card.finished_at, card.input];
+    const where = { sql: "status = 'queued' AND attempts = ?", binds: [card.attempts] };
+    if (desk !== card.employee_id) {
+      await handOffCard(ctx.env.DB, { id: card.id, lane: card.lane, from: desk, to: card.employee_id, actor: "Simone",
+        reason: "The queue was down, so the handoff was put back.", now: ctx.now,
+        by: { by: "Simone", run: ctx.runId, verb: ctx.verb }, also: { set, binds }, where });
+    } else {
+      await ctx.env.DB.prepare(`UPDATE tasks SET ${set} WHERE id = ? AND ${where.sql}`)
+        .bind(...binds, card.id, ...where.binds).run();
+    }
     return refuse("QUEUE_UNAVAILABLE");
   }
   await record(ctx, card.id, event, { from: { status: card.status, employee_id: card.employee_id, error: card.error,
@@ -146,14 +166,16 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
   switch (verb) {
     case "assign_card": {
       if (!is("queued", "failed")) return refuse("CARD_NOT_ELIGIBLE");
-      if (!await change(ctx, card, "employee_id = ?", [seat!.id])) return refuse("CARD_NOT_ELIGIBLE");
-      await record(ctx, card.id, "handed_off", { from: card.employee_id, to: seat!.id });
+      if (seat!.id === card.employee_id) return refuse("CARD_ALREADY_THERE");
+      if (!await change(ctx, card, seat!.id, "", [])) return refuse("CARD_NOT_ELIGIBLE");
+      await audit(env.DB, { actor: "Simone", lane: "ops", entityType: "task", entityId: card.id, action: "card.assign_card",
+        detail: { run: ctx.runId, reason: ctx.reason } });
       return { ok: true, receipt: card.id } as const;
     }
     case "replan_card": {
       if (!is("queued", "failed")) return refuse("CARD_NOT_ELIGIBLE");
       const noted = withNote(card, text.brief!);
-      if (!noted || !await change(ctx, card, "input = ?, employee_id = ?", [noted.input, seat?.id ?? card.employee_id]))
+      if (!noted || !await change(ctx, card, seat?.id ?? card.employee_id, "input = ?", [noted.input]))
         return refuse("CARD_NOT_ELIGIBLE");
       await record(ctx, card.id, "replanned", { note: text.brief, note_before: noted.had,
         from: card.employee_id, to: seat?.id ?? card.employee_id });
@@ -167,7 +189,8 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
       // A live cloud run cannot be interrupted and would write over the stop, so only a Mac run or a dead one stops.
       const guard = `status <> 'running' OR EXISTS (SELECT 1 FROM backend_runs WHERE task_id = tasks.id AND finished_at IS NULL)
         OR ${LAST_START} <= ?`;
-      if (!await change(ctx, card, "status = 'cancelled', error = ?, finished_at = ?", [why, now], guard, [now - DEAD_RUN_MS]))
+      if (!await change(ctx, card, card.employee_id, "status = 'cancelled', error = ?, finished_at = ?", [why, now],
+        guard, [now - DEAD_RUN_MS]))
         return refuse(card.status === "running" ? "CARD_STILL_RUNNING" : "CARD_NOT_ELIGIBLE");
       await closeRuns(env, card.id, why, now);
       await record(ctx, card.id, stop ? "stopped" : "closed", { from: { status: card.status, error: card.error } });
@@ -175,12 +198,13 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
     }
     case "reopen_card": {
       if (!(is("failed", "done") || endedByHer)) return refuse("CARD_NOT_ELIGIBLE");
-      if (!await change(ctx, card, "status = 'queued', error = NULL, finished_at = NULL", [], MAY_RERUN)) return refuse("CARD_NOT_ELIGIBLE");
+      if (!await change(ctx, card, card.employee_id, "status = 'queued', error = NULL, finished_at = NULL", [], MAY_RERUN))
+        return refuse("CARD_NOT_ELIGIBLE");
       return sendAgain(ctx, card, "requeued");
     }
     case "restart_run": {
       if (!(is("running") || (card.status === "cancelled" && card.error?.startsWith("Stopped by Simone:")))) return refuse("CARD_NOT_ELIGIBLE");
-      if (!await change(ctx, card, "status = 'queued', error = NULL, finished_at = NULL", [],
+      if (!await change(ctx, card, card.employee_id, "status = 'queued', error = NULL, finished_at = NULL", [],
         `${MAY_RERUN} AND (status <> 'running' OR ${LAST_START} <= ?)`, [now - DEAD_RUN_MS]))
         return refuse(card.status === "running" && card.last_start > now - DEAD_RUN_MS ? "CARD_STILL_RUNNING" : "CARD_NOT_ELIGIBLE");
       return sendAgain(ctx, card, "requeued");
@@ -188,9 +212,10 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
     case "overrule_card": {
       if (!is("done", "failed")) return refuse("CARD_NOT_ELIGIBLE");
       const noted = withNote(card, `The last result was overruled. Ruling: ${text.ruling}`);
-      if (!noted || !await change(ctx, card, "status = 'queued', error = NULL, finished_at = NULL, input = ?, employee_id = ?",
-        [noted.input, seat?.id ?? card.employee_id], MAY_RERUN)) return refuse("CARD_NOT_ELIGIBLE");
-      return sendAgain(ctx, card, "overruled");
+      const desk = seat?.id ?? card.employee_id;
+      if (!noted || !await change(ctx, card, desk, "status = 'queued', error = NULL, finished_at = NULL, input = ?",
+        [noted.input], MAY_RERUN)) return refuse("CARD_NOT_ELIGIBLE");
+      return sendAgain(ctx, card, "overruled", desk);
     }
   }
 }

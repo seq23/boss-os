@@ -89,7 +89,7 @@ describe("the real /api/simone/tool route", () => {
     }
     expect((await call("retry_team_task", "tsk_nobody")).body.data).toMatchObject({ ok: false, code: "TASK_NOT_RETRYABLE" });
     const id = await aCard({ status: "queued", error: null, finished_at: null });
-    expect((await call("assign_card", JSON.stringify({ id, seat: "emp_research", reason: "Research owns it." }))).body.data)
+    expect((await call("assign_card", JSON.stringify({ id, seat: "emp_knowledge", reason: "Knowledge owns it." }))).body.data)
       .toMatchObject({ ok: true, receipt: id });
   });
 });
@@ -127,7 +127,7 @@ describe("the cards she may touch", () => {
     const before = await card(id);
     const { use } = await simone();
     for (const tool of ["close_card", "reopen_card", "assign_card"]) {
-      const args = tool === "assign_card" ? { id, seat: "emp_research", reason: "Try." } : { id, reason: "Try." };
+      const args = tool === "assign_card" ? { id, seat: "emp_knowledge", reason: "Try." } : { id, reason: "Try." };
       expect(await use(tool, args), tool).toEqual({ ok: false, code: "CARD_NOT_ELIGIBLE" });
     }
     expect(await card(id)).toEqual(before);
@@ -178,6 +178,14 @@ describe("each verb writes, logs Simone and deletes nothing", () => {
     expect(await use("assign_card", { id, seat: "emp_research", reason: "Research owns it." })).toEqual({ ok: true, receipt: id });
     expect((await card(id)).employee_id).toBe("emp_research");
     expect(await logged(id, "handed_off", "assign_card", run.id)).toMatchObject({ from: null, to: "emp_research" });
+  });
+
+  it("says a card is already on that desk and records no handoff", async () => {
+    const id = await aCard();
+    const { use } = await simone();
+    expect(await use("assign_card", { id, seat: "emp_research", reason: "Research owns it." }))
+      .toEqual({ ok: false, code: "CARD_ALREADY_THERE" });
+    expect(await events(id)).toEqual([]);
   });
 
   it("re-plans, and the worker reads her note over the old brief", async () => {
@@ -275,6 +283,21 @@ describe("each verb writes, logs Simone and deletes nothing", () => {
     expect(await use(tool, { id, reason: "Again.", ...extra })).toEqual({ ok: false, code: "QUEUE_UNAVAILABLE" });
     expect(await card(id)).toEqual(before);
     expect(await events(id)).toEqual([]);
+  });
+});
+
+describe("a card she moves to another desk", () => {
+  it("comes back to its old desk when the queue is down, with the move and the put-back both on record", async () => {
+    const id = await aCard({ status: "done" });
+    const before = await card(id);
+    const q = queue();
+    q.state.down = true;
+    const { use } = await simone(q.worker);
+    expect(await use("overrule_card", { id, seat: "emp_knowledge", ruling: "Again.", reason: "Wrong desk." }))
+      .toEqual({ ok: false, code: "QUEUE_UNAVAILABLE" });
+    expect(await card(id)).toEqual(before);
+    const moves = (await events(id)).map((e: any) => [e.event, JSON.parse(e.detail).from, JSON.parse(e.detail).to]);
+    expect(moves.sort()).toEqual([["handed_off", "emp_knowledge", "emp_research"], ["handed_off", "emp_research", "emp_knowledge"]]);
   });
 });
 

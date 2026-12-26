@@ -199,13 +199,13 @@ const ACTIONS = [
   "send_as_simone", "create_invite", "block_calendar", "edit_calendar_block", "cancel_calendar_block", "change_duty",
   "pause_failed_duty", "resume_recovered_duty", "set_noelle_control", "edit_brain", "record_constraint", "apply_morning_reply",
   "steer_thread", "direct_meeting_prep", "time2read_access_code", "dismiss_match", "route_partner_campaign", "note_for_noelle",
-  "queue_errand", "update_book", "stop_commitment", "retry_team_task", "complete_ask", "gmail", "calendar", "drive", "docs",
+  "queue_errand", "update_book", "stop_commitment", "retry_team_task", "open_card", "assign_card", "reopen_card", "replan_card", "close_card", "stop_run", "restart_run", "file_repair", "overrule_card", "complete_ask", "gmail", "calendar", "drive", "docs",
   "sheets", "github", "browse", "research_last30days", "video_notes", "helper", "read_personal_mail", "read_personal_drive",
   "search_workspace_mail", "read_workspace_mail", "search_workspace_drive", "read_workspace_drive", "read_mail_material",
   "a_tool_added_next_month",
 ];
 
-const UNNAMED = new Set(["retry_team_task", "a_tool_added_next_month"]);
+const UNNAMED = new Set(["a_tool_added_next_month"]);
 
 async function spoken(text = ASK) {
   expect(await fileVoiceAsk(env, { body: text })).toBe("saved");
