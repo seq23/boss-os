@@ -95,6 +95,7 @@
       "create_invite": "send",
       "send_as_simone": "send",
       "send_outreach": "send",
+      "publish_post": "send",
       "draft_for_her": "write",
       "route_search_alert": "control",
       "log_ask": "write",

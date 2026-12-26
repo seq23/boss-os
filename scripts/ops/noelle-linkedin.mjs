@@ -118,6 +118,24 @@ export function checkGates(post, record, cmd = GATES_CMD) {
 
 export const postBody = (author, text) => ({ author, commentary: littleText(text), visibility: "PUBLIC", distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: "PUBLISHED", isReshareDisabledByAuthor: false });
 
+/**
+ * THE ONE LINKEDIN POST CALL (the alias profile), shared by Noelle's run and Simone's publish_post. Answers
+ * { urn } or { code, why, clear }: clear means nothing can have been posted (no key, a refused key, or a 4xx answer).
+ * A 5xx or a 201 with no post id is NOT clear; a lost connection throws.
+ */
+export async function publishLinkedIn(text, { env = process.env, fetchImpl = fetch } = {}) {
+  const token = env[TOKEN_KEY];
+  if (!token) return { code: "LINKEDIN_KEY_MISSING", why: `${TOKEN_KEY} is not in the vault`, clear: true };
+  let me; try { me = await fetchImpl("https://api.linkedin.com/v2/userinfo", { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) }); }
+  catch (e) { return { code: "LINKEDIN_NOT_REACHED", why: `LinkedIn did not answer the key check (${String(e?.message ?? e).slice(0, 80)})`, clear: true }; }
+  const sub = me.ok ? (await me.json().catch(() => null))?.sub : null;
+  if (!sub) return { code: "LINKEDIN_KEY_REFUSED", why: `LinkedIn refused the key (${me.status}); renew it with authority-backlink-network scripts/linkedin_auth.py`, clear: true };
+  const res = await fetchImpl("https://api.linkedin.com/rest/posts", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "linkedin-version": API_VERSION, "x-restli-protocol-version": "2.0.0" }, body: JSON.stringify(postBody(`urn:li:person:${sub}`, text)), signal: AbortSignal.timeout(20_000) });
+  const urn = res.headers?.get?.("x-restli-id") ?? null;
+  if (res.status !== 201 || !urn) return { code: "LINKEDIN_POST_REFUSED", why: `LinkedIn answered ${res.status}${urn ? "" : " with no post id"}`, clear: res.status >= 400 && res.status < 500 };
+  return { urn };
+}
+
 /** One run. deps: { bank, ledger, control, map, brain: async (slug) => md|null, gates, check, reload: () => bank, env, fetchImpl, live, saveLedger, now }. */
 export async function run({ bank, ledger, control, map, brain, gates = runGates, check = checkGates, reload = () => bank, env = process.env, fetchImpl = fetch, live = false, saveLedger = () => {}, now = Date.now() }) {
   const lines = [];
@@ -161,15 +179,10 @@ export async function run({ bank, ledger, control, map, brain, gates = runGates,
   if (!live) { lines.push(`dry run: passed every gate, would post ${next.p.id} (${next.p.business}): ${next.p.text.slice(0, 80)}…`); return { lines, out: `OUTPUT: posted 0 (dry run), held ${heldNow}, waiting ${waiting() + 1}` }; }
   const still = await switchState();
   if (still !== "run") return off(still);
-  const token = env[TOKEN_KEY];
-  if (!token) return { lines, stop: `NAMED STOP [LINKEDIN_KEY_MISSING] ${TOKEN_KEY} is not in the vault` };
-  const me = await fetchImpl("https://api.linkedin.com/v2/userinfo", { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
-  const sub = me.ok ? (await me.json().catch(() => null))?.sub : null;
-  if (!sub) return { lines, stop: `NAMED STOP [LINKEDIN_KEY_REFUSED] LinkedIn refused the key (${me.status}); renew it with authority-backlink-network scripts/linkedin_auth.py` };
-  const res = await fetchImpl("https://api.linkedin.com/rest/posts", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "linkedin-version": API_VERSION, "x-restli-protocol-version": "2.0.0" }, body: JSON.stringify(postBody(`urn:li:person:${sub}`, next.p.text)), signal: AbortSignal.timeout(20_000) });
-  const urn = res.headers?.get?.("x-restli-id") ?? null;
-  if (res.status !== 201 || !urn) return { lines, stop: `NAMED STOP [LINKEDIN_POST_REFUSED] ${next.p.id}: LinkedIn answered ${res.status}${urn ? "" : " with no post id"}` };
-  saveLedger({ ...book, posted: [...book.posted, { id: next.p.id, urn, at: now }] });
+  const sent = await publishLinkedIn(next.p.text, { env, fetchImpl });
+  if (!sent.urn) return { lines, stop: `NAMED STOP [${sent.code}] ${sent.code === "LINKEDIN_POST_REFUSED" ? `${next.p.id}: ` : ""}${sent.why}` };
+  const { urn } = sent;
+  saveLedger({ ...book, posted: [...book.posted, { id: next.p.id, business: next.p.business, urn, at: now }] });
   lines.push(`posted ${next.p.id} as ${urn}`);
   return { lines, out: `OUTPUT: posted 1, held ${heldNow}, waiting ${waiting()}` };
 }

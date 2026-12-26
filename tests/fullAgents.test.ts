@@ -23,7 +23,6 @@ describe("the full-agent list", () => {
     ]));
     const missing = missingCapabilities();
     expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
-      "Simone.send_publish",
       "Noelle.send_publish",
     ]);
     // Noelle's signed-in browser is her ruling now (11 Dec 2026: "why does she need to sign in to pintereest").
@@ -60,9 +59,9 @@ describe("the morning email", () => {
   it("names every missing capability with its due day, and the email says how many in one Systems line (21 Dec 2026)", () => {
     const section = fullAgentsSectionFor({ fullAgentsMissing: missingCapabilities() });
     expect(section?.items).toHaveLength(missingCapabilities().length);
-    expect(section?.items[0]?.text).toBe("Simone: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do). Due Friday, January 8.");
+    expect(section?.items[0]?.text).toBe("Noelle: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do). Due Friday, January 15.");
     const e = buildDay({ fullAgentsMissing: missingCapabilities() }, NOW);
-    expect(e.text).toMatch(new RegExp(`Systems[\\s\\S]*${missingCapabilities().length} things? Simone and Noelle still cannot do, the first due Friday, January 8\\.`));
+    expect(e.text).toMatch(new RegExp(`Systems[\\s\\S]*${missingCapabilities().length} things? Noelle still cannot do, the first due Friday, January 15\\.`));
   });
 
   it("the morning run's read puts the live list on the data", () => {

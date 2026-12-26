@@ -46,6 +46,7 @@ import { needsAttention, operatingReport } from "./simoneOperations";
 import { isSimoneCardTool, simoneCardTool } from "./simoneCards";
 import { addRecord } from "./liveDataAdds";
 import { sendOutreach, type GateAnswer } from "./gatedSend";
+import { publishPost, type PublishGate } from "./gatedPublish";
 import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
@@ -1114,6 +1115,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
     const mailId = message.source === "boss_inbound_mail" ? message.mail_id ?? null : null;
     return { ...await sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null }, now) };
+  }
+  if (request.tool === "publish_post") {
+    const message: SimoneMessage = JSON.parse(active.input);
+    if (!await ownerAskedForASend(env, message, request.id)) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
+    const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
+    return { ...await publishPost(env, { args, gate: (request.gate ?? null) as PublishGate | null }, now) };
   }
   if (request.tool === "send_as_simone") {
     if (SEND_AS_SIMONE_RETIRED) {
