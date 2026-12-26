@@ -50,7 +50,7 @@ describe("Noelle's publish", () => {
     await control("run");
     const gate = await passed({ urn: "urn:li:share:1" });
     expect((await publish({}, gate, "simone-1")).code).toBe("NOELLE_RUN_REQUIRED");
-    expect((await publish({}, gate, undefined as unknown)).code).toBe("NOELLE_RUN_REQUIRED");
+    expect((await publish({}, gate, null)).code).toBe("NOELLE_RUN_REQUIRED"); // undefined would take the helper's default
     expect(await noellePublishTool(env, { run: RUN, gate }, Date.now())).toEqual({ ok: false, code: "NOELLE_ARGUMENTS_REQUIRED" });
     expect((await publish({ urn: "urn:li:share:9" }, gate)).code).toBe("NOELLE_ARGUMENTS_UNKNOWN");
     expect(await anyRows()).toBe(0);
