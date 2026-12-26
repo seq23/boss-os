@@ -229,6 +229,12 @@ export function jobProblems(settings, job) {
   // whose own guard runs on every Agent call (`agentGuard`): a PreToolUse hook on "*" or "Agent" that runs it. Allowing Agent without that hook fails by name.
   const guarded = job.agentGuard && (settings.hooks?.PreToolUse ?? []).some((h) => ["*", "Agent"].includes(h.matcher) && JSON.stringify(h.hooks ?? []).includes(job.agentGuard));
   if (job.agentGuard && !guarded) out.push(`${tag} allows Agent without ${job.agentGuard} on every Agent call`);
+  // Her web reading list (26 Dec 2026): bare WebFetch stays (a domain rule would widen her commands' network), so
+  // her guard is the fence: it must see every tool, and the list it reads must not be empty.
+  if (job.sandbox?.webFetchWhole) {
+    if (!(settings.hooks?.PreToolUse ?? []).some((h) => h.matcher === "*" && JSON.stringify(h.hooks ?? []).includes(job.agentGuard))) out.push(`${tag}: her web reading list is not enforced, ${job.agentGuard} does not run on every tool`);
+    if (!settings._webDomains?.length) out.push(`${tag}: _webDomains (her web reading list) is empty`);
+  }
   // 24 Nov 2026, a real locked run: "Task" in deny took the Agent tool away entirely, so the reviewer was never offered.
   if (job.needs.includes("Agent") && (deny.has("Task") || deny.has("Agent"))) out.push(`${tag} needs Agent, but its deny holds ${deny.has("Task") ? "Task" : "Agent"}, which removes the Agent tool`);
   for (const d of [...COMMON_DENY.filter((c) => !(["Agent", "Task"].includes(c) && guarded)), ...(job.mustDeny ?? [])]) if (!deny.has(d)) out.push(`${tag}: deny is missing ${d}`);

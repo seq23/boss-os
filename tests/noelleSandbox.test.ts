@@ -25,7 +25,7 @@ function rendered() {
 }
 const both = (s: { sandbox: { network: { allowedDomains: string[] } } }) => [s.sandbox.network.allowedDomains, webFetchHosts(s)] as string[][];
 
-describe("S1: her commands reach only her named hosts; her reads (WebFetch) reach every public page (29 Nov 2026)", () => {
+describe("S1: her commands reach only her named hosts; WebFetch stays bare and her guard holds her reading list (26 Dec 2026)", () => {
   it("the rendered settings refuse an unlisted domain, a random *.workers.dev and a stranger's *.pages.dev to her commands", () => {
     const s = rendered();
     // Bare WebFetch since 29 Nov 2026 (the approved plan, step 5): proof 0 (scripts/ops/noelle-proof0.sh) showed it
@@ -63,6 +63,8 @@ describe("S1: her commands reach only her named hosts; her reads (WebFetch) reac
     expect(jobProblems(real, job)).toEqual([]);
     const breaks: [string, (s: any) => void, RegExp][] = [
       ["WebFetch taken away", (s) => { s.permissions.allow = s.permissions.allow.filter((a: string) => a !== "WebFetch"); }, /webFetchWhole is set but bare WebFetch is not allowed/],
+      ["her guard off the web tools", (s) => { for (const h of s.hooks.PreToolUse) if (h.matcher === "*") h.matcher = "Agent"; }, /her web reading list is not enforced/],
+      ["her web reading list emptied", (s) => { s._webDomains = []; }, /_webDomains \(her web reading list\) is empty/],
       ["a WebFetch domain rule beside it", (s) => s.permissions.allow.push("WebFetch(domain:evil.example)"), /one shape only/],
       ["WebFetch a path rule", (s) => s.permissions.allow.push("WebFetch(https://evil.example/*)"), /allowed only as WebFetch\(domain:/],
       ["a second Unix socket", (s) => s.sandbox.network.allowUnixSockets.push("/var/run/docker.sock"), /allowUnixSockets is not exactly/],
@@ -135,11 +137,12 @@ describe("N1 (model plan, 4 Dec 2026): her whole chain through walled lanes, the
 });
 
 describe("the persona says what is true", () => {
-  it("says her commands reach only her named hosts, her reads are open through WebFetch or the web-fetch agent, and 'couldn't read', never a guess", () => {
+  it("says her commands reach only her named hosts, she reads pages only on her web reading list (WebFetch or the web-fetch agent), and 'couldn't read', never a guess", () => {
     const p = readFileSync(join(ROOT, "scripts/ops/noelle/charter.md"), "utf8");
     expect(p).not.toMatch(/preview sites and Buffer/);
     expect(p).toMatch(/its network reaches only GitHub,\s+npm, Boss OS and your own businesses' sites/);
-    expect(p).toMatch(/\*\*Reading the web is open\*\*[\s\S]{0,300}`web-fetch` agent/);
+    expect(p).toMatch(/A page is read\s+only on your web reading list[\s\S]{0,400}`web-fetch` agent/);
+    expect(p).toMatch(/NAMED STOP \[WEB_DOMAIN\]/);
     expect(p).toMatch(/say you couldn't read it, never guess/);
     expect(p).not.toMatch(/each run as a\s+command on its own/); // the old excluded-command rule is gone
   });
