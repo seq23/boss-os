@@ -1141,8 +1141,9 @@ without asking, through one tool (`add_record`, `src/worker/boss/agents/liveData
 Her words, 25 Dec 2026: "do all of this now that is still to build". Noelle has Simone's calendar and
 add-only paths, never a second copy (`src/worker/boss/agents/noelleData.ts`, `noelle-tool data`):
 
-1. **Calendar:** she reads the agenda (an event she did not make herself shows no title) and adds a block
-   with no guests. She cannot edit or delete an event.
+1. **Calendar:** she reads the agenda (only an event the owner made by hand shows its title; an
+   invitation, an event from mail and a block an agent added show none) and adds a block with no guests.
+   She cannot edit or delete an event.
 2. **Live data:** the same list as Simone's, add only, logged under Noelle; a person is always private.
 3. **Bounds:** ten writes in any 24 hours, refused while she is paused or stopped, shown on Decided for you.
 4. **Privacy:** once a run reads the calendar, the broker keeps it off free routes for the rest of that run,
