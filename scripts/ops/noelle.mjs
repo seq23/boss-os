@@ -555,6 +555,30 @@ async function cmdLedger(business, channel, kind, item, receipt) {
   console.log(`OUTPUT ledger ${res.written ? "row written" : res.duplicate ? "row already there" : `not written (${res.why})`}`);
 }
 
+/** Where the time of her last calendar read is kept (in the guard folder, outside her session's reach). */
+export const CALENDAR_STAMP = "calendar-read";
+
+/**
+ * `data <tool> <json file>` (loop f71t6a): her calendar (read, block time) and add-only live data. The Worker
+ * (noelleData.ts) holds every rule. The calendar stamp is written BEFORE the read, so a read that half fails
+ * still keeps her handoff off the free lanes (noelle-free-draft.mjs).
+ */
+export async function cmdData(tool, file, { call = bossMachine(), env = process.env, now = () => new Date() } = {}) {
+  if (!tool || !file) throw new Error("NAMED STOP [DATA_USAGE] data <tool> <json file>");
+  let task;
+  try { task = JSON.parse(readFileSync(file, "utf8")); } catch { throw new Error("NAMED STOP [DATA_JSON] the file is not readable JSON"); }
+  if (tool === "calendar_agenda") {
+    const dir = env.NOELLE_GUARD_DIR ?? GUARD_DIR();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, CALENDAR_STAMP), now().toISOString());
+  }
+  const res = await call("POST", "/data", { run: env.NOELLE_RUN_ID ?? null, tool, task });
+  const name = String(tool).replace(/[^a-z_]/g, "");
+  if (res?.ok !== true) throw new Error(`NAMED STOP [${String(res?.code ?? "DATA_UNREAD").replace(/[^A-Z0-9_]/g, "")}] data ${name} refused; nothing changed`);
+  console.log(untrusted("data", JSON.stringify(res)));
+  console.log(`OUTPUT data ${name} done`);
+}
+
 /**
  * `card <tool> <json file>` (loop f71t6a): her verbs on her own growth cards. The Worker (noelleCards.ts) holds every
  * rule; what comes back holds card titles and replies, so it prints as data, never as instructions.
@@ -881,7 +905,7 @@ async function main() {
   if (cmd === "free-draft" && a && /^[A-Za-z0-9_-]+$/.test(b ?? "") && !c) {
     const { writeFreeDraft } = await import("./lib/noelle-free-draft.mjs");
     const { freeRead } = await import("./free-read.mjs");
-    const r = await writeFreeDraft({ sessDir: join(keepDir(a), b), handoffPath: join(HOME_DIR(), "HANDOFF.md"), day: dayOf(Date.now()), read: freeRead });
+    const r = await writeFreeDraft({ sessDir: join(keepDir(a), b), handoffPath: join(HOME_DIR(), "HANDOFF.md"), day: dayOf(Date.now()), read: freeRead, calendarStamp: join(GUARD_DIR(), CALENDAR_STAMP) });
     console.log(r.line);
     process.exitCode = r.code;
     return;
@@ -895,6 +919,7 @@ async function main() {
   if (cmd === "brain-write") return cmdBrainWrite(a, b, c);
   if (cmd === "bet") return cmdBet(a);
   if (cmd === "card") return cmdCard(a, b);
+  if (cmd === "data") return cmdData(a, b);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
   if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
   if (["search-console", "post-results"].includes(cmd) && a && b && !c) {
@@ -904,7 +929,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|data|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 

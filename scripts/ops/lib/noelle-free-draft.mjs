@@ -21,6 +21,17 @@ export const FREE_DRAFT_MARK = "<!-- free-draft -->";
 const SOURCE_CAP = 60_000;
 const PRIVATE_RE = /\bwkys\b|we[- ]keep[- ]you[- ]spry/i;
 
+/** How long a calendar read keeps her handoff out of the free draft. */
+export const CALENDAR_HOLD_DAYS = 14;
+
+/** True when she read the calendar lately, or the stamp cannot be judged (fail closed). No stamp = never read. */
+export function calendarHeld(stampPath, now = Date.now()) {
+  if (!stampPath || !existsSync(stampPath)) return false;
+  let at;
+  try { at = Date.parse(readFileSync(stampPath, "utf8").trim()); } catch { return true; }
+  return !Number.isFinite(at) || now - at <= CALENDAR_HOLD_DAYS * 86_400_000;
+}
+
 /** True when this session or her handoff touches a private business: no free model may read it. Pure. */
 export function privateSession(sessId, handoff) {
   const parts = String(sessId).toLowerCase().split("-");
@@ -54,7 +65,7 @@ export function handoffWithPointer(handoff, draftPath, day) {
  * Run it: { code, line }. code 0 written, 2 nothing to read, 3 no free lane answered, 4 private. `read` is free-read.mjs's
  * freeRead (injectable for tests).
  */
-export async function writeFreeDraft({ sessDir, handoffPath, day, read }) {
+export async function writeFreeDraft({ sessDir, handoffPath, day, read, calendarStamp }) {
   const personaPath = join(sessDir, "persona-full.md");
   if (!existsSync(personaPath)) return { code: 2, line: "NAMED STOP [FREE_DRAFT_NO_PROMPT] the session's system prompt is missing; no free draft" };
   const handoff = existsSync(handoffPath) ? readFileSync(handoffPath, "utf8") : "";
@@ -62,7 +73,8 @@ export async function writeFreeDraft({ sessDir, handoffPath, day, read }) {
   if (privateSession(basename(sessDir), handoff)) return { code: 4, line: "NAMED STOP [FREE_DRAFT_PRIVATE] the session or handoff names WKYS, which never reaches a free model; no free draft" };
   const r = await read({
     worker: "noelle", instruction: FREE_DRAFT_INSTRUCTION,
-    source: freeDraftSource(persona, handoff), maxOutputTokens: 4000,
+    // Her handoff may repeat what the calendar showed: it is left out of the free read after a recent one.
+    source: freeDraftSource(persona, calendarHeld(calendarStamp) ? "" : handoff), maxOutputTokens: 4000,
   });
   if (r.code !== 0 || !r.out.trim()) return { code: 3, line: `NAMED STOP [FREE_DRAFT_NONE] ${r.err || "no free lane answered"}` };
   const draftPath = join(sessDir, FREE_DRAFT_FILE);

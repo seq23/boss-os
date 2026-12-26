@@ -12,6 +12,7 @@ import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
 import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
 import { noelleCardTool } from "../agents/noelleCards";
+import { noelleDataTool } from "../agents/noelleData";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
@@ -85,7 +86,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/call/words", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/card", "/api/growth/noelle/control","/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/call/words", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/card", "/api/growth/noelle/data", "/api/growth/noelle/control","/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan"]);
 /** Matches both exact NOELLE_PATHS and parameterized machine routes (PATCH /api/growth/noelle/plan/:id/state). */
 export const isNoellePath = (path: string) =>
   NOELLE_PATHS.has(path) || /^\/api\/growth\/noelle\/plan\/[^/]+\/state$/.test(path);
@@ -253,6 +254,10 @@ growthRoutes.post("/noelle/call/words", async (c) => {
 growthRoutes.post("/noelle/card", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   return ok(c, await noelleCardTool(c.env, await c.req.json<any>().catch(() => null), Date.now()));
+});
+growthRoutes.post("/noelle/data", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  return ok(c, await noelleDataTool(c.env, await c.req.json<any>().catch(() => null), Date.now()));
 });
 growthRoutes.post("/noelle/call/reply", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");

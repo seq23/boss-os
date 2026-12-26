@@ -17,7 +17,7 @@ import { stageSentMail } from "../mail/history";
 import { throughOwnerDoor } from "../mail/ownerDoor";
 import type { Env } from "../env";
 import { serviceAccountFrom, mintComposeToken, type ServiceAccount } from "../wealth/gmailDraft";
-import { WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
+import { OWNER_TZ, WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
 import { CENTRAL, dayOf, instantAt } from "../../../shared/boss/schedule/clock.mjs";
 import { herOwnEvent, MAIL_WORDS } from "../../../shared/boss/invitations/invitations.mjs";
 const fromMail = { [MAIL_WORDS]: "1" };
@@ -607,6 +607,38 @@ export async function answerInvite(env: Env, input: { mailbox: string; uid: stri
 export type CalendarBlockPeriod =
   | { allDay: true; start: string; end: string }
   | { allDay: false; start: number; end: number | null };
+
+export const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
+const offsetTimestamp = (value: unknown): value is string => typeof value === "string" && OFFSET_TIMESTAMP.test(value);
+
+export function dateOnly(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) && dayOf(instant, "UTC") === value;
+}
+
+/** A read window an agent may ask for: two offset timestamps, in order, at most 14 days. */
+export function calendarReadWindow(from: unknown, to: unknown): { start: number; end: number } | null {
+  if (!offsetTimestamp(from) || !offsetTimestamp(to)) return null;
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  return Number.isFinite(start) && Number.isFinite(end) && end > start && end - start <= 14 * 86_400_000 ? { start, end } : null;
+}
+
+/** A new block from an agent's arguments: `date`/`through` (all day) or `at`/`minutes`, never before `after`. */
+export function newBlockPeriod(args: Record<string, unknown>, after: number): CalendarBlockPeriod | null {
+  const { at, minutes } = args;
+  if ("date" in args || "through" in args) {
+    const { date, through = date } = args;
+    if (!dateOnly(date) || !dateOnly(through) || date < dayOf(after, OWNER_TZ) ||
+        through < date || at !== undefined || minutes !== undefined) return null;
+    const end = dayOf(Date.parse(through), "UTC", 1);
+    return dateOnly(end) ? { allDay: true, start: date, end } : null;
+  }
+  if (!offsetTimestamp(at) || typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return null;
+  const start = Date.parse(at);
+  return Number.isFinite(start) && start > after ? { allDay: false, start, end: start + minutes * 60_000 } : null;
+}
 
 /** Put an event on her own calendar with no guests: nobody is emailed (sendUpdates=none). */
 export async function putOnCalendar(env: Env, input: CalendarBlockPeriod & { mailbox: string; title: string; where: string | null; note: string; eventId?: string; mailWords?: boolean }):
