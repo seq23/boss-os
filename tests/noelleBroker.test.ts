@@ -14,6 +14,7 @@ import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, 
 import { FILE_ARGS, request, send } from "../scripts/ops/noelle-broker-client.mjs";
 // @ts-expect-error plain .mjs
 import { HER_REPOS, REPO_BUSINESS } from "../scripts/ops/noelle-guard.mjs";
+import { cmdCard } from "../scripts/ops/noelle.mjs";
 import { readControl, applyControl, DEFAULT_CONTROL } from "../src/shared/boss/growth/noelleControl.mjs";
 
 type Call = { cmd: string; args: string[]; cwd?: string; fileRoots?: string | null; files?: Record<string, string>; playbook?: string };
@@ -82,6 +83,27 @@ describe("nothing she types runs as a shell (F2)", () => {
     expect(c.args).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "notice", "approvalprep", ...evil.slice(0, 3)]);
     expect(d.calls[1]!.args.at(-1)).toBe(evil[3]);
     expect(plan("open-pr", ["a", "b", "c", "d"], { repo: "/r" })).toEqual(["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "open-pr", "a", "b", "c", "d"], "/r"]);
+  });
+});
+
+describe("card verbs (tail_powers)", () => {
+  it("card reaches noelle.mjs with her file's bytes", async () => {
+    const d = deps();
+    await handle({ argv: ["card", "close_card", "/Users/x/Work/noelle/card.json", ...RCPT], files: { "1": b64('{"id":"tsk_1","reason":"TEST"}') } }, d);
+    const c = d.calls[0]!;
+    expect(c.args.slice(0, -1)).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "card", "close_card"]);
+    expect(c.files![c.args.at(-1)!]).toBe('{"id":"tsk_1","reason":"TEST"}');
+  });
+
+  it("a refusal or an unreadable answer is a NAMED STOP, never done", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "card-")), "c.json");
+    writeFileSync(file, '{"id":"tsk_1","reason":"TEST"}');
+    const sent: unknown[] = [];
+    const call = (answer: unknown) => async (...a: unknown[]) => { sent.push(a); return answer; };
+    const env = { NOELLE_RUN_ID: "noelle-2026-12-25-0900-1" };
+    await expect(cmdCard("close_card", file, { call: call({ ok: false, code: "CARD_NOT_FOUND" }), env })).rejects.toThrow(/NAMED STOP \[CARD_NOT_FOUND\].*nothing changed/);
+    await expect(cmdCard("close_card", file, { call: call(undefined), env })).rejects.toThrow(/NAMED STOP \[CARD_UNREAD\]/);
+    expect(sent[0]).toEqual(["POST", "/card", { run: env.NOELLE_RUN_ID, tool: "close_card", task: { id: "tsk_1", reason: "TEST" } }]);
   });
 });
 

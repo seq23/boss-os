@@ -129,7 +129,12 @@
         { "path": "scripts/ops/noelle-agy-signin.mjs", "shows": "agy inside the walls" }
       ] },
       "land_deploy": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "her broker can queue a land but has no ship that checks her words; built and dry-run while she is off" },
-      "tail_powers": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no card tools; built after Simone's" },
+      "tail_powers": { "state": "have", "note": "card verbs on her own growth cards only, through her broker, refused while she is paused or stopped, a daily cap on new runs; no assign, she has one desk", "proof": [
+        { "path": "src/worker/boss/agents/noelleCards.ts", "shows": "export const NOELLE_CARD_TOOLS" },
+        { "path": "src/worker/boss/routes/growth.ts", "shows": "noelleCardTool(" },
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "card: { n: [2], files: [1], via: \"noelle\" }" },
+        { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool card <tool> <file.json>" }
+      ] },
       "two_lanes": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "her GitHub lane only dry-runs while she is off" },
       "send_publish": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no send or post tool behind the gates; built after Simone's" },
       "calendar": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "invitations reach her as mail only; no calendar tool" },
