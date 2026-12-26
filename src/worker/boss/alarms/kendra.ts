@@ -272,7 +272,9 @@ export async function runsFor(env: Env, d: DutyFloorRow): Promise<Run[]> {
     return out;
   }
   const { results } = await env.DB.prepare(
-    `SELECT outcome, output_count, finished_at FROM duty_runs WHERE duty_id = ? AND finished_at >= ? ORDER BY finished_at DESC LIMIT ?`,
+    // A run that says nothing was owed, and made nothing, is not a run of the work: neither low nor the proof that clears.
+    `SELECT outcome, output_count, finished_at FROM duty_runs WHERE duty_id = ? AND finished_at >= ?
+       AND NOT (outcome = 'ok' AND owed_count IS 0 AND COALESCE(output_count, 0) = 0) ORDER BY finished_at DESC LIMIT ?`,
   ).bind(d.id, since, MAX_RUNS).all<Run>();
   return results ?? [];
 }

@@ -2,6 +2,8 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { superviseJobs } from "../../src/worker/boss/agents/supervision";
 import { recordMacRun } from "../../src/worker/boss/agents/macRun";
+import { runsFor } from "../../src/worker/boss/alarms/kendra";
+import { floorVerdict } from "../../src/shared/boss/alarms/rules.mjs";
 import { api } from "./helpers";
 
 /**
@@ -104,5 +106,61 @@ describe("the daily check reads a Mac run as what it says", () => {
     await run({ owed_count: 1, output_count: 1 }, Date.UTC(2027, 2, 15, 4, 59));
     await run({ owed_count: 1, output_count: 1 }, Date.UTC(2027, 2, 15, 5, 1));
     expect((await rows()).map((r: any) => r.key)).toEqual([`${JOB}:own:2027-03-13`, `${JOB}:own:2027-03-14`, `${JOB}:own:2027-03-15`]);
+  });
+});
+
+describe("a duty whose script writes no duty run (the marketplace listings)", () => {
+  const DUTY = "duty_pnp_marketplace";
+  const SHOP = (body: Record<string, unknown>, now = NOW) => recordMacRun(env.DB, { label: "com.seq.boss-fb-renew", exit_code: 0, ...body }, now);
+  const due = { owed_count: 1, output_count: 1 };
+  const quiet = { owed_count: 0, owed_why: "no weekly renewal is due" };
+  const kept = async () => (await env.DB.prepare(`SELECT outcome, owed_count, output_count, reason, source FROM duty_runs WHERE duty_id = ? ORDER BY finished_at, rowid`).bind(DUTY).all<any>()).results;
+
+  beforeEach(async () => {
+    // The live duty row was made by hand, not by a migration.
+    await env.DB.prepare(`INSERT OR IGNORE INTO standing_duties (id, name, employee_id, lane, local_hour, local_minute, timezone, cadence,
+      next_due_at, executor, task_kind, task_title, success_criteria, suspended, output_floor, output_runs, output_metric, output_since)
+      VALUES (?, 'Marketplace listings', 'emp_research', 'ops', 13, 40, 'America/Chicago', 'daily', ?, 'local_job', 'ops', 'Renew the listings', 'Every listing checked', 0, 1, 2, 'listings checked', 0)`)
+      .bind(DUTY, NOW).run();
+    await env.DB.prepare(`DELETE FROM duty_runs WHERE duty_id = ?`).bind(DUTY).run();
+  });
+
+  it("keeps the report as the duty's run, and the daily check reads it", async () => {
+    expect(await SHOP(due)).toEqual({ recorded: true, job: "pnp-marketplace" });
+    expect(await kept()).toEqual([{ outcome: "ok", owed_count: 1, output_count: 1, reason: null, source: "launchd" }]);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM cloud_job_dispatches WHERE job = 'pnp-marketplace'`).first<{ n: number }>())!.n).toBe(0);
+    expect((await item(Date.now(), "pnp-marketplace")).state).toBe("done");
+    await SHOP(quiet);
+    expect((await kept())[1]).toMatchObject({ outcome: "ok", owed_count: 0, output_count: null, reason: "NOTHING OWED because no weekly renewal is due" });
+  });
+
+  it("keeps a failed run as failed and an unsaid count as empty", async () => {
+    await SHOP({ exit_code: 1 });
+    expect((await kept())[0]).toMatchObject({ outcome: "failed", owed_count: null, output_count: null, reason: "the job exited 1" });
+  });
+
+  it("moves the duty's clock on a good run, and leaves it where it was on a failed one", async () => {
+    const stamp = () => env.DB.prepare(`SELECT last_run_at, last_outcome, last_failure_reason, next_due_at FROM standing_duties WHERE id = ?`).bind(DUTY).first<any>();
+    await env.DB.prepare(`UPDATE standing_duties SET last_run_at = NULL, last_outcome = NULL, next_due_at = ? WHERE id = ?`).bind(NOW - 86_400_000, DUTY).run();
+    await SHOP({ exit_code: 1 });
+    expect(await stamp()).toEqual({ last_run_at: null, last_outcome: "failed", last_failure_reason: "the job exited 1", next_due_at: NOW - 86_400_000 });
+    await SHOP(due);
+    const after = await stamp();
+    expect(after).toMatchObject({ last_run_at: NOW, last_outcome: "ok", last_failure_reason: null });
+    expect(after.next_due_at).toBeGreaterThan(NOW);
+  });
+
+  it("days that owed nothing are neither low runs nor the run that clears the floor", async () => {
+    const floor = async () => runsFor(env, (await env.DB.prepare(`SELECT * FROM standing_duties WHERE id = ?`).bind(DUTY).first<any>())!);
+    const verdict = async () => floorVerdict({ output_floor: 1, output_runs: 2 } as never, await floor());
+    await SHOP(quiet);
+    await SHOP(quiet);
+    expect(await verdict()).toMatchObject({ alarm: false, clear: null });
+    await SHOP({ owed_count: 1, output_count: 0 });
+    await SHOP(quiet);
+    expect((await verdict()).alarm).toBe(false);
+    await SHOP({ owed_count: 1, output_count: 0 });
+    await SHOP(quiet);
+    expect((await verdict()).alarm).toBe(true);
   });
 });

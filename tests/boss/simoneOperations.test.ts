@@ -21,7 +21,7 @@ it("keeps one fresh inventory, makes it available to Simone, and publishes a sam
   const input = (await apiJson("/api/simone/operations/inputs", { headers })).body.data;
   expect(input.agents.length).toBeGreaterThan(1);
   expect(input.duties.length).toBeGreaterThan(1);
-  expect(input.workerEvidence).toMatchObject({ duties: expect.any(Object), runs: expect.any(Object), workflows: expect.any(Object),
+  expect(input.workerEvidence).toMatchObject({ dutyBatches: expect.any(Object), runs: expect.any(Object), workflows: expect.any(Object),
     worker: expect.any(Object), properties: expect.any(Object) });
   expect((await apiJson("/api/simone/operations/report", { method: "POST", headers, body: { ...body, rows: [] } })).status).toBe(400);
   expect((await apiJson("/api/simone/operations/report", { method: "POST", body })).status).toBe(401);

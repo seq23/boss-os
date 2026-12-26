@@ -96,6 +96,8 @@ const INSTALLER = "scripts/ops/install-agent-launchd.sh";
 const WRAPPER = "scripts/ops/duty-run.sh";
 const REPORTER = "scripts/ops/duty-ran.mjs";
 const ENDPOINT = "src/worker/boss/routes/duties.ts";
+/* What a finished run writes on the duty: the route and the Mac run report both call it. */
+const STAMP = "src/worker/boss/duties/stamp.ts";
 
 /**
  * Every `duty-run.sh <token>` the installer writes into a plist.
@@ -192,7 +194,7 @@ function scan() {
     }
   }
 
-  for (const f of [INSTALLER, WRAPPER, REPORTER, ENDPOINT]) {
+  for (const f of [INSTALLER, WRAPPER, REPORTER, ENDPOINT, STAMP]) {
     if (!existsSync(join(ROOT, f))) problems.push(`${f} does not exist, so the launchd-to-D1 link has no ${f.endsWith(".ts") ? "server" : "client"} half.`);
   }
   if (problems.length) return { declared, wrapped: [], problems };
@@ -270,12 +272,15 @@ function scan() {
    * to render them. It reported that the failure branch wrote both. An unbounded slice is how a
    * validator invents a defect, and inventing one teaches people to ignore the next real finding.
    *
-   * `await logEvent` is the first statement after the if/else, so it is the end marker.
+   * The if/else is the last thing in its file, so the file's end is the end marker.
    */
-  const branchStart = endpoint.indexOf('if (outcome === "ok")');
-  const branchEnd = endpoint.indexOf("await logEvent", branchStart);
-  if (branchStart === -1 || branchEnd === -1) {
-    problems.push(`${ENDPOINT} no longer has an if (outcome === "ok") / else pair this scan can read. That is a broken scan, not a clean file.`);
+  if (!/await stampDutyRun\(/.test(endpoint)) {
+    problems.push(`${ENDPOINT} does not call stampDutyRun, so a run it records never reaches the duty's clock.`);
+  }
+  const stamp = read(STAMP);
+  const branchStart = stamp.indexOf('if (outcome === "ok")');
+  if (branchStart === -1) {
+    problems.push(`${STAMP} no longer has an if (outcome === "ok") / else pair this scan can read. That is a broken scan, not a clean file.`);
     return { declared, wrapped, problems };
   }
   /*
@@ -286,27 +291,27 @@ function scan() {
    * the explanation, and the explanation is the most valuable thing in the file.
    */
   const codeOnly = (src) => src.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
-  const both = codeOnly(endpoint.slice(branchStart, branchEnd));
+  const both = codeOnly(stamp.slice(branchStart));
   const elseAt = both.indexOf("} else {");
   const okBranch = both.slice(0, elseAt);
   const failBranch = both.slice(elseAt);
   if (!/last_run_at\s*=\s*\?/.test(okBranch)) {
-    problems.push(`${ENDPOINT} does not write last_run_at on a successful run, so a run that happened still reads as one that did not.`);
+    problems.push(`${STAMP} does not write last_run_at on a successful run, so a run that happened still reads as one that did not.`);
   }
   if (/last_run_at/.test(failBranch)) {
     problems.push(
-      `${ENDPOINT} writes last_run_at on the FAILURE branch. A failed run must not look like a run: the duty ` +
+      `${STAMP} writes last_run_at on the FAILURE branch. A failed run must not look like a run: the duty ` +
       `last ran when it last worked.`,
     );
   }
   if (/next_due_at/.test(failBranch)) {
     problems.push(
-      `${ENDPOINT} advances next_due_at on the FAILURE branch. A duty whose work did not happen is still due.`,
+      `${STAMP} advances next_due_at on the FAILURE branch. A duty whose work did not happen is still due.`,
     );
   }
   if (!/last_outcome\s*=\s*'failed'/.test(failBranch)) {
     problems.push(
-      `${ENDPOINT} does not record last_outcome = 'failed'. A failure that writes nothing leaves the previous ` +
+      `${STAMP} does not record last_outcome = 'failed'. A failure that writes nothing leaves the previous ` +
       `success standing and unqualified, which is how a job fails quietly for a week.`,
     );
   }

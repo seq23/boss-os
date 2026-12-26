@@ -19,7 +19,9 @@
  * day this started are named in work-owed-uncovered.json.
  *
  * A Mac job whose plist and script live in seq23/seq-bin is read there: `SEQ_BIN_DIR`, else ~/bin. CI clones it. A
- * seq-bin that cannot be read refuses.
+ * seq-bin that cannot be read refuses. A Mac job whose script lives in another public repo is named in OTHER_REPOS and
+ * read there as merged (origin/main), under `OTHER_REPOS_DIR`, else ~/GitHub; a repo that cannot be read refuses.
+ * A duty row marked `run_record: "mac"` sends the Mac's run record, so it is read from its launchd job the same way.
  *
  * That list only shrinks, and it is compared with the one on origin/main (no count typed here: two PRs that each take a
  * job off both merge clean). The one addition allowed is a job with no duty, which has no script to print OWED from, and
@@ -64,6 +66,28 @@ const OWES = { test: (text) => {
 const SEQ_OWES = /^(?!\s*(?:#|\/\/|\*))[^#\n]*["'`]OWED (?=[1-9$%{])/m;
 /** Where the Mac's own scripts and their launchd plists are (seq23/seq-bin). */
 const SEQ_BIN = process.env.SEQ_BIN_DIR || join(homedir(), "bin");
+
+/** Jobs whose script is in another public repo: the launchd label, the plist that names it, the script that counts. */
+export const OTHER_REPOS = {
+  "com.seq.pnp-fb-groups": { repo: "p-n-p", plist: "scripts/fb-groups/com.seq.pnp-fb-groups.plist", script: "scripts/fb-groups/run.sh" },
+  "xyz.topbarz.backup-songs": { repo: "topbarz-voting", plist: "scripts/launchd/xyz.topbarz.backup-songs.plist", script: "scripts/backup-songs.mjs" },
+};
+const REPOS_DIR = process.env.OTHER_REPOS_DIR || join(homedir(), "GitHub");
+
+/** Git in another repo's checkout: the merged copy, whatever branch is checked out there. null = could not be read. */
+function otherGit(repo, args) {
+  try {
+    return execFileSync("git", ["-C", join(REPOS_DIR, repo), ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch {
+    return null;
+  }
+}
+
+/** That job's plist names this label and its script writes a real count. */
+function otherSays(label, { repo, plist, script }, read) {
+  const named = (read(repo, plist) ?? "").replace(/>\s+</g, "><").includes(`<key>Label</key><string>${label}</string>`);
+  return named && SEQ_OWES.test(read(repo, script) ?? "");
+}
 
 /** The script a seq-bin plist starts: the last bin/ file in its arguments, the mac-window wrapper aside. */
 export function seqScript(plist) {
@@ -220,9 +244,11 @@ function owedRows(m, sql, readScript, repo = REPO) {
   // A Mac job with no duty sends its own run record (mac-run-record.mjs): what each of its launchd jobs prints.
   const commands = launchdCommands(repo.installers ?? []);
   const launched = (row) => {
-    const labels = row.system === "mac" && !row.trigger?.duty ? [].concat(row.trigger?.launchd ?? []) : [];
+    const byMac = row.system === "mac" && (!row.trigger?.duty || row.run_record === "mac");
+    const labels = byMac ? [].concat(row.trigger?.launchd ?? []) : [];
     return labels.length > 0 && labels.every((label) => {
-      // No installer here writes it: its plist and script are seq-bin's.
+      // No installer here writes it: its script is another repo's, or its plist and script are seq-bin's.
+      if (!commands[label] && OTHER_REPOS[label]) return otherSays(label, OTHER_REPOS[label], repo.otherFile);
       if (!commands[label]) {
         const script = seqScript(repo.seqFile(`launchd/${label}.plist`));
         return Boolean(script) && seqSays(script, repo.seqFile);
@@ -253,6 +279,7 @@ export function coverageProblems(m, sql, readScript, listed, base, repo = REPO) 
   const countIt = "give its workerJobs entry a source and handled count";
   const out = [];
   if (!repo.seqRead) out.push(`seq-bin could not be read, so no job that lives there is checked: clone seq23/seq-bin and set SEQ_BIN_DIR to it`);
+  for (const name of repo.otherUnread) out.push(`${name} could not be read, so its job is not checked: clone seq23/${name} beside the others and set OTHER_REPOS_DIR to that folder`);
   for (const [id, row] of rows) {
     if (named.has(id) || covered(row)) continue;
     out.push(row.trigger?.duty
@@ -318,6 +345,9 @@ const seqFile = (f) => { const p = join(SEQ_BIN, f ?? ""); return f && existsSyn
 const REPO = {
   seqFile,
   seqRead: existsSync(join(SEQ_BIN, "launchd")),
+  otherFile: (repo, file) => otherGit(repo, ["show", `origin/main:${file}`]),
+  otherUnread: [...new Set(Object.values(OTHER_REPOS).map((o) => o.repo))]
+    .filter((repo) => otherGit(repo, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]) === null),
   pkg: JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")),
   readFile: (f) => { const p = join(ROOT, f); return f && existsSync(p) ? readFileSync(p, "utf8") : null; },
   workerSources: readdirSync(join(ROOT, "src/worker"), { recursive: true }).filter((f) => f.endsWith(".ts"))
@@ -403,6 +433,10 @@ function selfTest() {
     ["a seq-bin wrapper that runs another tool which says it", () => seq("~/bin/a.sh", { "a.sh": 'node "$BIN/b.mjs"\n', "b.mjs": ECHO })],
     ["a seq-bin wrapper that only names its own program in a comment", () => seq("~/bin/a.sh", { "a.sh": '# node "$BIN/a.mjs"\n', "a.mjs": ECHO })],
     ["a seq-bin wrapper whose own program says nothing", () => seq("~/bin/a.sh", { "a.sh": 'node "$BIN/a.mjs"\n', "a.mjs": "" })],
+    ["a p-n-p job whose script says nothing", () => without1("pnp-fb-groups", { ...REPO, otherFile: (r, f) => (f.endsWith("run.sh") ? "# none\n" : REPO.otherFile(r, f)) })],
+    ["a topbarz job whose plist names another job", () => without1("topbarz-backup-songs", { ...REPO, otherFile: (r, f) => (f.endsWith(".plist") ? "<key>Label</key><string>x</string>" : REPO.otherFile(r, f)) })],
+    ["another repo that cannot be read", () => owes(manifest, migrationSql, readScript, UNCOVERED, onMain, { ...REPO, otherUnread: ["p-n-p"] }).filter((p) => p.startsWith("p-n-p could not be read"))],
+    ["the marketplace row with no Mac run record", () => named(owes({ ...manifest, rows: manifest.rows.map((r) => (r.id === "pnp-marketplace" ? { ...r, run_record: undefined } : r)) }), "pnp-marketplace")],
     ["a seq-bin that cannot be read", () => owes(manifest, migrationSql, readScript, UNCOVERED, onMain, { ...REPO, seqRead: false }).filter((p) => p.startsWith("seq-bin could not be read"))],
     ["a Mac job whose last script says nothing, though an earlier one does", () => mac(BOTH, { "a.mjs": speaks, "b.mjs": "// none" })],
     ["a Mac job no installer here writes", () => mac(plist("B", "node scripts/ops/a.mjs"), { "a.mjs": speaks })],

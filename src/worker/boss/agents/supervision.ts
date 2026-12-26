@@ -18,7 +18,7 @@ import { newId } from "../lib/id";
 import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
-export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number } };
+export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
 interface DutyRow {
   id: string; name: string; suspended: number; removed_at: number | null; created_at: number | string | null; reports: number;
   finished_at: number | null; outcome: string | null; reason: string | null; output_count: number | null;
@@ -70,7 +70,7 @@ function fromCheck(check: CheckRow | undefined, now: number): Outcome | null {
   if (check.coverage === "paused") return { state: "stopped", code: "PAUSED_UNCHOSEN", proof: "Switched off where it runs (her Mac), but neither the Schedule nor the employee page says it is paused: nobody chose this pause." };
   if (check.work) {
     return outcomeOf({ off: false, reports: true, quiet: null, since: null, now,
-      run: { at: now, outcome: "ok", reason: null, done: check.work.done, owed: check.work.owed, waitUntil: null, waitFor: null } });
+      run: { at: now, outcome: "ok", reason: null, done: check.work.done, owed: check.work.owed, waitUntil: check.work.until ?? null, waitFor: "AI plan room" } });
   }
   if (check.state === "missing") return { state: "stopped", code: "FAILED", proof: check.evidence };
   if (check.state === "unknown") return { state: "unread", proof: check.evidence };

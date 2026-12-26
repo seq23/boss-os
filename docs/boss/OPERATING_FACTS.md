@@ -181,6 +181,9 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   `~/bin/mac-window` in seq-bin (seq-bin #464), which hands it the launchd label, the exit code and the job's log
   after each run; it sends only for a label a Mac Schedule row lists, to `POST /api/boss/duties/mac-run`. A record
   it cannot send ends in a named stop in the job's own log and never changes the job's result.
+  A duty whose script files no duty run of its own is marked `run_record: "mac"` on its Schedule row, and the
+  Worker keeps this record as the duty's run. A job whose script is in another public repo is named in
+  `OTHER_REPOS` in `scripts/validate/every-job-names-its-output.mjs`, which reads it as merged there.
 - The Executive Intelligence Report is researched by Claude Code on the Mac: launchd
   `com.seq.boss-agent` runs `agent.mjs work-once` at the claim times; the run works in
   `~/.boss-os/reports` (not a repo, deliberately). A dispatch by hand needs

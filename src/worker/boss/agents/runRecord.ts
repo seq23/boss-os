@@ -61,16 +61,23 @@ export async function writeRun(db: D1Database, job: string, r: SaidRun, now = Da
  */
 export async function recordDutyRun(db: D1Database, r: RunRecord & { duty: string; job: string; metric: string; manual?: boolean }, now = Date.now()): Promise<void> {
   try {
-    const at = Date.now();
-    const reason = r.failed?.slice(0, 300) ?? (r.owed === 0 && r.why ? `NOTHING OWED because ${r.why.slice(0, 160)}` : null);
-    await db.prepare(
-      `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, reason, source, created_at, output_count, output_metric, owed_count)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).bind(newId("dr"), r.duty, `worker:${r.job}`, now, at, r.failed || r.owed === null ? "failed" : "ok", reason, r.manual ? "manual" : "worker", at,
-      r.done, r.metric, r.owed === null ? OWED_UNREAD : r.owed).run();
+    await writeDutyRun(db, { ...r, localJob: `worker:${r.job}`, source: r.manual ? "manual" : "worker" }, now);
   } catch (err) {
     console.error(`boss duty run record for ${r.duty} was not written`, err);
   }
+}
+
+/** The duty-run write itself. It throws, and keeps `writeRun`'s meanings: an unsaid `owed` or `done` stays empty. */
+export async function writeDutyRun(db: D1Database, r: SaidRun & { duty: string; localJob: string; source: "worker" | "manual" | "launchd"; metric: string | null }, now = Date.now()): Promise<void> {
+  const at = Date.now();
+  const reason = r.failed?.slice(0, 300) ?? (r.owed === 0 && r.why ? `NOTHING OWED because ${r.why.slice(0, 160)}` : null);
+  await db.prepare(
+    `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, reason, source, created_at, output_count, output_metric, owed_count,
+       wait_until, wait_for)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(newId("dr"), r.duty, r.localJob, now, at, r.failed || r.owed === null ? "failed" : "ok", reason, r.source, at,
+    r.done, r.done === null ? null : r.metric, r.owed === undefined ? null : r.owed === null ? OWED_UNREAD : r.owed,
+    r.waitUntil ?? null, r.waitFor?.slice(0, 120) ?? null).run();
 }
 
 /**
