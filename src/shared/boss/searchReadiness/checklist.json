@@ -1326,9 +1326,8 @@
     "mode": "auto",
     "type": "ownership_disclosure",
     "source": "html",
-    "how": "Pages that link portfolio sites carry a common-ownership line (\"commonly owned\", \"common ownership\", \"same owner\", \"affiliated\").",
+    "how": "Pages that link portfolio sites carry a common-ownership line (\"commonly owned\", \"common ownership\", \"same owner\", \"affiliated\"). Not the three publications: since 25 Dec 2026 their pages carry no ownership note.",
     "applies_to": [
-     "authority",
      "role:companion"
     ]
    }
