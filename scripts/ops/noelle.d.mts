@@ -29,3 +29,13 @@ export function cmdSend(
     gates?: unknown;
   },
 ): Promise<void>;
+
+/** publish <json file>: one post through the same gated path as Simone's, as Noelle. */
+export function cmdPublish(
+  file: string,
+  options?: {
+    call?: (method: string, path: string, body?: unknown) => Promise<unknown>;
+    env?: Record<string, string | undefined>;
+    publish?: unknown;
+  },
+): Promise<void>;
