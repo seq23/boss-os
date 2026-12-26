@@ -208,6 +208,11 @@ jobs:
       - name: Plan review refuses unsourced, incomplete or undefined plans
         run: npx vitest run tests/planReview.test.ts
 
+      # A binding, var or key the Worker reads that production is not wired with is refused before
+      # merge (lesson of 21-25 Dec 2026, seen 20 times); the deploy also checks the live secret names.
+      - name: Production wiring refuses an unwired binding, var or key
+        run: npx vitest run tests/productionWiring.test.ts
+
       - name: Build client
         run: npm run build
 
