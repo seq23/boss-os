@@ -1464,8 +1464,8 @@
   {
    "id": "peer-sessions",
    "checkpoint": "always",
-   "short": "Check peers, PRs and worktrees first; one agent per repo. Send any fix or finding to a peer on the same business that turn.",
-   "rule": "Before acting on a repo, check for peer sessions and agents already on it (ListAgents, open PRs, worktrees); one agent per repo; never collide with a peer. When a peer session works on the same business, every fix or finding I make there is sent to it by SendMessage that same turn (her words 11 Dec 2026: \"any fixes u r doing here need to send message to the other sesion letting it know\").",
+   "short": "Check peers, PRs and worktrees first; one agent per repo, or 2-3 builders on separate files in a blitz. Send any fix or finding to a peer on the same business that turn.",
+   "rule": "Before acting on a repo, check for peer sessions and agents already on it (ListAgents, open PRs, worktrees); one agent per repo; in a blitz, 2-3 builders per repo, each on its own files and rebased on fresh main before each PR (her yes 26 Dec 2026: \"yes run 2-3 builders\"); never collide with a peer. When a peer session works on the same business, every fix or finding I make there is sent to it by SendMessage that same turn (her words 11 Dec 2026: \"any fixes u r doing here need to send message to the other sesion letting it know\").",
    "history": [
     "check-for-siblings-before-authorizing-an-agent",
     "peer-session-may-be-fixing-the-same-red-main",
