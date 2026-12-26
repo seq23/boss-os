@@ -5,12 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
-  HELPER_DENY, HELPER_TOOLS, HELPER_TIMEOUT_MS, helperClaudeArgs, helperCodexArgs, helperPrompt, helperSettings, runHelper, streamResult,
+  HELPER_DENY, HELPER_GUARD, HELPER_TOOLS, HELPER_TIMEOUT_MS, helperClaudeArgs, helperCodexArgs, helperPrompt, helperSettings, runHelper, streamResult,
 } from "../scripts/ops/lib/helper.mjs";
+import { HELPER_MARKER, hookRefusal, refusal } from "../scripts/ops/lib/helper-guard.mjs";
 // @ts-expect-error plain .mjs
 import { HELPER_MAX, HELPER_VERB_TIMEOUT_MS, VERBS, handle, plan } from "../scripts/ops/noelle-broker.mjs";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
@@ -19,7 +21,7 @@ import { HELPER_CLIENT_TIMEOUT_MS, callSimoneTool } from "../scripts/ops/lib/sim
 const result = (text: string) => `${JSON.stringify({ type: "system" })}\n${JSON.stringify({ type: "result", result: text, is_error: false })}\n`;
 
 describe("the helper has what her own Claude Code session has", () => {
-  it("shell, files, web search, any page; behind the command guard; denied paying, keychain, merging outside land and force pushes", () => {
+  it("shell, files, web search, any page; behind the command guard; denied paying, keychain, merging, deploying and force pushes", () => {
     expect(HELPER_TOOLS).toEqual(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]);
     const args = helperClaudeArgs({ model: "sonnet", home: "/h" });
     expect(args).toContain("--strict-mcp-config");
@@ -67,6 +69,75 @@ describe("the helper has what her own Claude Code session has", () => {
   it("reads only a successful result event", () => {
     expect(streamResult(`${JSON.stringify({ type: "result", result: "bad", is_error: true })}\n`)).toBe("");
     expect(streamResult("not json\n" + result("good"))).toBe("good");
+  });
+});
+
+describe("the helper never lands, merges or deploys: only Simone's ship does, after it reads her yes", () => {
+  const at = { dir: "/repo", home: "/h", branchOf: () => "agent-fix" };
+
+  it("refuses every ordinary way of landing, merging or deploying", () => {
+    for (const line of [
+      'land --owner="ship it" 12', "~/bin/land 12", "cd /x && land-after 12 --task y", "LAND_TASK=x land 12", "bash -lc 'land 12'",
+      "echo $(land 12)", "timeout 900 land 12", "node scripts/ops/simone/ship-run.mjs 12 abc /t words", "npm run deploy:production",
+      "node scripts/deploy/production.mjs", "cd scripts/deploy && node production.mjs", "npx wrangler deploy",
+      "npm run vault:run -- wrangler deploy", "gh pr merge 12 --squash", "gh -R seq23/boss-os pr merge 12",
+      "gh workflow run deploy.yml -R seq23/boss-os", "gh api -X PUT repos/seq23/boss-os/pulls/12/merge",
+      "git push origin main", "git push origin HEAD:refs/heads/main", "git push --mirror", "device-gate-merge 12",
+    ]) expect(refusal(line, at), line).toBeTruthy();
+    expect(refusal("git -C /other push", { ...at, branchOf: () => "main" })).toBeTruthy();
+    expect(refusal("git push", { ...at, branchOf: () => null })).toMatch(/which branch/);
+  });
+
+  it("leaves the helper's own work alone: push its branch, open and read pull requests, dry runs, reading files", () => {
+    for (const line of [
+      "git push -u origin agent-fix", "git push", "gh pr create --fill", "gh pr view 12", "cat scripts/deploy/production.mjs",
+      "grep -n land docs/x.md", "npx wrangler deploy --dry-run", "npm run typecheck", "echo 'land it'", "gh workflow run e2e.yml",
+    ]) expect(refusal(line, at), line).toBeNull();
+  });
+
+  it("the hook exits 2 with the reason, lets ordinary work through, and refuses what it cannot read", () => {
+    const hook = (input: string) => spawnSync(process.execPath, [HELPER_GUARD], { input, encoding: "utf8" });
+    const refused = hook(JSON.stringify({ tool_input: { command: "land 12" }, cwd: tmpdir() }));
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toMatch(/^REFUSED: the helper never lands/);
+    expect(hook(JSON.stringify({ tool_input: { command: "ls" }, cwd: tmpdir() })).status).toBe(0);
+    expect(hook("not json").status).toBe(2);
+    expect(hookRefusal(JSON.stringify({ tool_input: {} }))).toMatch(/could not read/);
+    expect(hookRefusal(JSON.stringify({ tool_input: { command: ["bash", "-lc", "land 1"] } }))).toBeTruthy();
+  });
+
+  it("both seats run the hook and carry the marker", async () => {
+    const hooks = helperSettings("/h").hooks.PreToolUse[0]?.hooks.map((h: { command: string }) => h.command) ?? [];
+    expect(hooks.some((c: string) => c.includes(HELPER_GUARD))).toBe(true);
+    const codexArgs = helperCodexArgs("/o");
+    expect(codexArgs).toContain("--dangerously-bypass-hook-trust");
+    expect(codexArgs.find((a: string) => a.startsWith("hooks.PreToolUse="))).toContain(HELPER_GUARD);
+
+    const marks: Record<string, string | undefined> = {};
+    await runHelper({ task: "x" }, { exists: () => true, env: { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" }, home: "/h",
+      run: async (cmd: string, _a: string[], o: { env: Record<string, string> }) => { marks[cmd] = o.env[HELPER_MARKER]; return { code: 1, out: "", why: "exit 1" }; } });
+    expect(marks).toEqual({ claude: "1", codex: "1" });
+
+    expect(await runHelper({ task: "x" }, { exists: (p: string) => p !== HELPER_GUARD, env: {} })).toMatchObject({ code: "HELPER_GUARD_MISSING" });
+  });
+
+  it("ship-run and the deploy script refuse inside a helper, however they were started", () => {
+    const root = mkdtempSync(join(tmpdir(), "helper-marker-"));
+    const env = { PATH: "/usr/bin:/bin", HOME: root, [HELPER_MARKER]: "1" };
+    const shipped = spawnSync(process.execPath, ["scripts/ops/simone/ship-run.mjs", "1", "abc", join(root, "tasks"), "w"], { env, encoding: "utf8", timeout: 20000 });
+    expect(shipped.status).toBe(2);
+    expect(shipped.stderr).toMatch(/REFUSED: the helper never lands/);
+    expect(existsSync(join(root, "tasks"))).toBe(false);
+
+    // The deploy script runs from a copy with no production config, so it can never reach a real deploy here.
+    for (const file of ["scripts/deploy/production.mjs", "scripts/ops/lib/helper-guard.mjs"]) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      copyFileSync(file, join(root, file));
+    }
+    writeFileSync(join(root, "wrangler.toml"), 'name = "x"\n');
+    const deployed = spawnSync(process.execPath, [join(root, "scripts/deploy/production.mjs")], { env, encoding: "utf8", timeout: 20000 });
+    expect(deployed.status).toBe(1);
+    expect(deployed.stderr).toMatch(/the helper never lands, merges or deploys/);
   });
 });
 

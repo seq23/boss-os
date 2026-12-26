@@ -17,10 +17,14 @@
  */
 
 import { execSync } from "node:child_process";
+import { HELPER_MARKER, HELPER_REFUSAL } from "../ops/lib/helper-guard.mjs";
 
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: "pipe", encoding: "utf8", ...opts });
 const say = (s) => process.stdout.write(`${s}\n`);
 const die = (s) => { process.stderr.write(`\n✗ ${s}\n`); process.exit(1); };
+
+// Her helper never deploys: land does, started by the agent that asked (25 Dec 2026).
+if (process.env[HELPER_MARKER]) die(HELPER_REFUSAL);
 
 // ---------------------------------------------------------------------------
 // COMMISSIONING GATE (Boss OS). This repo began as a copy of West Peek OS, whose
