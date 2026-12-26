@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { api, apiJson } from "./helpers";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, finishSimoneHandoff, replySimone } from "../../src/worker/boss/agents/simone";
-import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
+import { simoneTool } from "./brokerCall";
 import { recordMailRefs } from "../../src/worker/boss/intake/mailRefs";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
