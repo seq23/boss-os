@@ -17,9 +17,21 @@
  */
 import { cleanText, lineProblems } from "./plain.mjs";
 import { formatIn } from "../schedule/clock.mjs";
+import { ownerSenders } from "../settings/ownerAddresses.mjs";
 
 /** Never a person: no-reply and system addresses, and the social networks' own notices. */
 export const SYSTEM_SENDER = /^(?:no-?reply|do-?not-?reply|register|notifications?|mailer-daemon|postmaster|bounces?\b|bounces\+)|@(?:[a-z0-9-]+\.)*(?:tiktok|facebookmail|google|linkedin|instagram)\.com$/i;
+
+/**
+ * The business's own mail lands in the same inbox: the owner's own notes and the invoices and signed
+ * copies Porch & Party sends. Counted as offices, they read as "5 of 7 office replies never reached
+ * the morning email" when no office was waiting (26 Dec 2026). When the owner's addresses cannot be read, a
+ * reply is shown, never dropped.
+ */
+const OWN_BUSINESS = /@(?:[a-z0-9-]+\.)*porchandparty901\.com$/i;
+function readOwners() {
+  try { return ownerSenders(); } catch { return []; }
+}
 
 /** "caddison@thememphian.com" → "The Memphian". */
 export const orgOf = (email) => {
@@ -35,12 +47,13 @@ const MAX_WORDS = 900;
 export const replyKey = (source, r) => `reply:${source}:${String(r.message_id || r.id)}`;
 
 /** Only people's replies, each once (by Message-ID, else by its stored id), oldest first. Pure. */
-export function realReplies(replies) {
+export function realReplies(replies, { owners = readOwners() } = {}) {
+  const ours = new Set(owners.map((a) => String(a).trim().toLowerCase()));
   const seen = new Set();
   const out = [];
   for (const r of [...(replies ?? [])].sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
     const email = String(r?.email ?? "").trim().toLowerCase();
-    if (r?.kind !== "reply" || !EMAIL.test(email) || SYSTEM_SENDER.test(email)) continue;
+    if (r?.kind !== "reply" || !EMAIL.test(email) || SYSTEM_SENDER.test(email) || OWN_BUSINESS.test(email) || ours.has(email)) continue;
     const id = String(r.message_id || r.id || "");
     if (!id || seen.has(id)) continue;
     seen.add(id);

@@ -44,6 +44,14 @@ describe("every real reply becomes a Decide card with their words and a Reply bu
     expect(mail.digest.decide.map((d: { key: string }) => d.key)).toContain(card.key);
   });
 
+  it("our own mail in the same inbox is never an office: the owner's notes and Porch & Party's invoices (26 Dec 2026)", () => {
+    const own = reply({ id: "own-1", email: "Owner@example.com", message_id: "<own1@x>", subject: "Party plan (internal)" });
+    const invoice = reply({ id: "own-2", email: "hello@porchandparty901.com", message_id: "<own2@x>", subject: "Invoice from Porch & Party" });
+    const office = reply({ email: "pat@notporchandparty901.example" });
+    const kept = realReplies([own, invoice, office], { owners: ["owner@example.com"] });
+    expect(kept.map((r) => r.email)).toEqual([office.email]);
+  });
+
   it("de-duplicates: the same reply read twice (backfill, a second read) is one card, shown once", () => {
     const twice = [reply(), reply({ id: "in-1-again" }), reply()];
     expect(realReplies(twice)).toHaveLength(1);
