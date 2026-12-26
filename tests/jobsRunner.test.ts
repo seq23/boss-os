@@ -5,14 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   containerRows,
-  hasJobsRunnerBinding,
   isContainerEvent,
   parseRetiredLaunchd,
   retiredSyncProblems,
-  runnerBindingProblems,
   runnerRowProblems,
   runnerSecretNames,
   runnerSpec,
+  STATE_MAX_BYTES,
   runnerStateDirs,
   backupPairProblems,
   claimTtlMinutes,
@@ -23,6 +22,7 @@ import {
 } from "../src/shared/boss/schedule/runner.mjs";
 import { toBossEnv } from "../src/worker/bossMount";
 import { isWestPeekKey } from "../scripts/lib/vault-env.mjs";
+import { hasJobsRunnerBinding, runnerBindingProblems } from "../src/shared/boss/schedule/runnerToml.mjs";
 import {
   parseRunnerVar,
   parseRunnerWorkerName,
@@ -471,6 +471,35 @@ describe("vault:sync:runner (scripts/vault/runner-sync.mjs)", () => {
   });
 });
 
+describe("wrangler.toml is read as TOML, not line by line (runnerToml.mjs)", () => {
+  const bound = (toml: string) => hasJobsRunnerBinding(toml, "boss-jobs-runner");
+
+  it("reads valid TOML a line parser guesses wrong: single quotes, an inline table, a # inside a string", () => {
+    expect(parseRunnerWorkerName("name = 'boss-jobs-runner'\n")).toBe("boss-jobs-runner");
+    expect(parseRunnerVar("[vars]\nSTATE_BUCKET = 'a#b'\n", "STATE_BUCKET")).toBe("a#b");
+    expect(bound('[env.production]\nservices = [{ binding = "JOBS_RUNNER", service = "boss-jobs-runner" }]\n')).toBe(true);
+  });
+
+  it("does not take a binding written inside a multi-line string for a real one", () => {
+    const quoted = 'note = """\n[[env.production.services]]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n"""\n';
+    expect(bound(quoted)).toBe(false);
+  });
+
+  it("takes only the right type: a number is not a name, a table is not a list of services", () => {
+    expect(parseRunnerWorkerName("name = 42\n")).toBeNull();
+    expect(parseRunnerVar("[vars]\nSTATE_BUCKET = true\n", "STATE_BUCKET")).toBeNull();
+    expect(bound('[env.production.services]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n')).toBe(false);
+  });
+
+  it("refuses a file that is not TOML, even when the lines it wants look right", () => {
+    const runnerWrangler = readFileSync("workers/jobs-runner/wrangler.toml", "utf8");
+    const broken = `${readFileSync("wrangler.toml", "utf8")}\nbroken = [\n`;
+    expect(runnerBindingProblems(M(), broken, runnerWrangler).join()).toMatch(/wrangler\.toml: not valid TOML/);
+    const plan = planRunnerSync({ manifest: M(), secrets: {}, tomlText: 'name = "boss-jobs-runner"\nbroken = [\n' });
+    expect((plan as { error: string }).error).toContain("RUNNER_TOML_UNREADABLE");
+  });
+});
+
 describe("R2 state sync for --state container jobs (scripts/ops/r2-state.mjs)", () => {
   it("parses and validates state dirs, refusing path traversal", () => {
     expect(parseStateDirs("inbox-tidy, pnp-listings, inbox-tidy")).toEqual(["inbox-tidy", "pnp-listings"]);
@@ -547,6 +576,25 @@ describe("R2 state sync for --state container jobs (scripts/ops/r2-state.mjs)", 
       expect(readFileSync(join(home, "inbox-tidy", "a.json"), "utf8")).toBe("old");
     } finally {
       rmSync(home, { recursive: true, force: true });
+      rmSync(src, { recursive: true, force: true });
+    }
+  });
+
+  it("does not upload a tarball over the limit, and says so", async () => {
+    const src = mkdtempSync(join(tmpdir(), "r2-big-"));
+    try {
+      mkdirSync(join(src, "inbox-tidy"), { recursive: true });
+      const methods: string[] = [];
+      const fetchMock = async (url: string, init: RequestInit = {}) => {
+        if (url.endsWith("/unlock")) return new Response("{}", { status: 200, headers: { "set-cookie": "boss_session=s; Path=/" } });
+        methods.push(String(init.method));
+        return new Response("{}", { status: 200 });
+      };
+      const tar = (args: string[]) => { writeFileSync(args[1], Buffer.alloc(STATE_MAX_BYTES + 1)); };
+      await expect(pushState({ dirs: ["inbox-tidy"], bucket: "b", origin: "https://boss.test", passcode: "p", stateHome: src, fetchImpl: fetchMock as any, tar: tar as any }))
+        .rejects.toMatchObject({ message: expect.stringContaining("over the"), code: 4 });
+      expect(methods).toEqual([]);
+    } finally {
       rmSync(src, { recursive: true, force: true });
     }
   });

@@ -46,6 +46,11 @@ export const RUNNER_MAX_TIMEOUT_MIN = 30;
 const SECRET_NAME_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const JOB_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const STATE_DIR_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/**
+ * The largest saved-state tarball, in bytes. A Worker takes a 100 MB request at most and has 128 MB of memory, and the
+ * upload is held whole before it is stored. The largest snapshot on 26 Dec 2026 was 33 MiB.
+ */
+export const STATE_MAX_BYTES = 64 * 1024 * 1024;
 const LAUNCHD_LABEL_RE = /^com\.seq\.[a-z0-9.-]+$/;
 
 /** The two runners that may share one errand, each claiming it first (duty-run.sh --claim <runner>). */
@@ -266,56 +271,6 @@ export function retiredSyncProblems(manifest, retiredText, installedLabels = [])
     if (installed.has(lbl)) out.push(`${r.id}: container row retires ${lbl}, which is still installed by install-agent-launchd.sh (two runners)`);
   }
   return out;
-}
-
-/**
- * Does root `wrangler.toml` bind `JOBS_RUNNER` to the jobs-runner Worker under `[env.production]`?
- * Wrangler does NOT inherit bindings into named environments, so a top-level `[[services]]` block
- * does not reach production — `[[env.production.services]]` must declare it explicitly. Pure.
- */
-export function hasJobsRunnerBinding(rootWranglerToml, expectedService = "boss-jobs-runner") {
-  let inProdServices = false;
-  let binding = null;
-  let service = null;
-  const check = () => binding === "JOBS_RUNNER" && service === expectedService;
-  for (const raw of String(rootWranglerToml ?? "").split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
-    if (!line) continue;
-    const hdr = /^\[+([^\]]+)\]+$/.exec(line);
-    if (hdr) {
-      if (inProdServices && check()) return true;
-      inProdServices = /^\[\[env\.production\.services\]\]$/.test(line);
-      binding = null;
-      service = null;
-      continue;
-    }
-    if (!inProdServices) continue;
-    const kv = /^([a-zA-Z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)')$/.exec(line);
-    if (!kv) continue;
-    const val = kv[2] ?? kv[3] ?? "";
-    if (kv[1] === "binding") binding = val;
-    if (kv[1] === "service") service = val;
-  }
-  return inProdServices && check();
-}
-
-/**
- * Never land a container Schedule row without the production `JOBS_RUNNER` service binding wired
- * in root `wrangler.toml`: otherwise the Mac plist is retired while the cloud clock returns
- * `no_token` on every slot. Pure.
- */
-export function runnerBindingProblems(manifest, rootWranglerToml, runnerWranglerToml = "") {
-  const rows = containerRows(manifest);
-  if (rows.length === 0) return [];
-  const nameMatch = /^\s*name\s*=\s*"([^"]+)"/m.exec(String(runnerWranglerToml ?? ""));
-  const expectedService = nameMatch?.[1]?.trim() || "boss-jobs-runner";
-  if (!hasJobsRunnerBinding(rootWranglerToml, expectedService)) {
-    return [
-      `wrangler.toml: ${rows.length} container row(s) (${rows.map((r) => r.id).join(", ")}) exist in the Schedule, `
-      + `but [env.production] has no [[env.production.services]] binding = "JOBS_RUNNER" pointing to "${expectedService}"`,
-    ];
-  }
-  return [];
 }
 
 /**

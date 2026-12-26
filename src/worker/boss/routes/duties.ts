@@ -45,17 +45,18 @@
  */
 
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { ok, badRequest, notFound, conflict } from "../lib/http";
+import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
 import { getSetting, setSetting } from "../lib/settings";
 import { materialiseDueDuties } from "../duties/materialise";
 import { recordSlot, startByHand } from "../cron/dispatch";
 import { recordMacRun } from "../agents/macRun";
 import schedule from "../../../shared/boss/schedule/manifest.json";
-import { STATE_DIR_RE, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
+import { STATE_DIR_RE, STATE_MAX_BYTES, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
 import { isDue, EARLY_RUN_GRACE_MS } from "../duties/cadence";
 import { effectiveNextDue } from "../duties/clock";
 import { claimErrand, settleErrand, isClaimRunner } from "../duties/claim";
@@ -156,7 +157,12 @@ export async function writeContainerState(
 
 duties.get("/state/:dir", async (c) => readContainerState(c.env, c.req.param("dir")));
 
-duties.put("/state/:dir", async (c) => {
+// Counted as it arrives (or by its declared length), so an oversized snapshot is never held or stored.
+const stateLimit = bodyLimit({
+  maxSize: STATE_MAX_BYTES,
+  onError: () => { throw new AppError(413, `NAMED STOP [STATE_TOO_LARGE] a state tarball is at most ${STATE_MAX_BYTES} bytes.`); },
+});
+duties.put("/state/:dir", stateLimit, async (c) => {
   const saved = await writeContainerState(c.env, c.req.param("dir"), await c.req.arrayBuffer());
   return ok(c, saved);
 });
