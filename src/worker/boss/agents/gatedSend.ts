@@ -204,7 +204,7 @@ export async function sendOutreach(
   if (!input.gate && (runGates || verifyAddress)) {
     return {
       ...refuse("GATES_NEEDED", "Not sent: the gates have not run on these words."),
-      check: {
+      check: { sender: who.name,
         sha256: hash, run_gates: runGates, verify_address: verifyAddress,
         business: { key: entry.key, label: entry.label, brain, buyer },
         to, subject, text: withFooter(unsubscribeUrl("per-recipient-link")),

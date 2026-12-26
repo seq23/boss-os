@@ -982,6 +982,30 @@
       "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/commands/google.ts", "src/worker/boss/commands/run.ts"] }]
     },
     {
+      "id": "simone-business-email", "business": "personal",
+      "what": "A business email Simone writes and sends herself, after the expert, quality, buyer and legal checks, the address check and the opt-out footer; the first of a new kind and any investor or West Peek email waits for your tap",
+      "name": "Simone's business email",
+      "sender": "Simone", "owner": "Simone",
+      "from": "Simone <simone@sequoiataylor.com>", "to": "The one business address it names",
+      "when": "On the next Mac tick after the checks pass",
+      "runs": "mac", "trigger": "Mac job com.seq.boss-simone-commands, every 10 minutes at 06:00, 06:10, 06:20 and from 10:00–23:50 Central",
+      "pause": "Pause or stop Simone; a held draft goes only on your tap",
+      "launchd": ["com.seq.boss-simone-commands"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }]
+    },
+    {
+      "id": "noelle-business-email", "business": "personal",
+      "what": "A business email Noelle writes and sends herself, after the expert, quality, buyer and legal checks, the address check and the opt-out footer; the first of a new kind and any investor or West Peek email waits for your tap",
+      "name": "Noelle's business email",
+      "sender": "Noelle", "owner": "Noelle",
+      "from": "Noelle <noelle@sequoiataylor.com>", "to": "The one business address it names",
+      "when": "On the next Mac tick after the checks pass",
+      "runs": "mac", "trigger": "Mac job com.seq.boss-simone-commands, every 10 minutes at 06:00, 06:10, 06:20 and from 10:00–23:50 Central",
+      "pause": "Pause or stop Noelle; a held draft goes only on your tap",
+      "launchd": ["com.seq.boss-simone-commands"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }]
+    },
+    {
       "id": "practice-lapse", "business": "personal",
       "what": "Tough love when you miss your morning gate: the count, your own target, what waits on you, and one small action",
       "name": "Missed-gate tough love",

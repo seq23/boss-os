@@ -15,6 +15,7 @@ import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store"
 import { SIMONE } from "../agents/simoneAuthority";
 import { ASSISTANT_MAILBOXES, ASSISTANT_SENDERS, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
 import { isSuppressed } from "../outreach/suppression";
+import { noelleRunning } from "../lib/noelleRunning";
 import { recordAgentDecision } from "../routes/decisions";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
 
@@ -557,7 +558,10 @@ export async function macWork(env: Env, now = Date.now()) {
   const followUps = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'follow_up' ORDER BY updated_at LIMIT 10`);
   // Passed the gates (or her tap) and waiting for the Mac to send. Anyone who said stop since then is dropped.
   const own_sends: Array<{ id: string; to: string; subject: string; text: string; unsubscribe: string | null; business: string | null; sender: string }> = [];
-  for (const r of await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'outbox' ORDER BY created_at LIMIT 10`)) {
+  // Noelle paused or stopped after a send passed its gates: it waits. A draft she tapped herself (held_for) still goes.
+  const holdFrom = await noelleRunning(env) ? "" : ASSISTANT_SENDERS.noelle.mailbox;
+  for (const r of await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'outbox'
+    AND NOT (coalesce(json_extract(spec, '$.from_mailbox'), '-') = ? AND json_extract(spec, '$.held_for') IS NULL) ORDER BY created_at LIMIT 10`, holdFrom)) {
     const spec = j(r.spec); const result = j(r.result);
     if (await isSuppressed(env.DB, spec.to)) {
       await save(env, r.id, { state: "failed", result: { ...result, why: "They asked not to be mailed, or their address bounced." } }, now);

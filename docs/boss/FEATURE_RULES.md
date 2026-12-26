@@ -1166,6 +1166,23 @@ add-only paths, never a second copy (`src/worker/boss/agents/noelleData.ts`, `no
    and her free-lane draft sends no handoff text for 14 days. A file she writes herself is covered by her
    charter only.
 
+## Noelle: sending business email
+
+Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". Noelle sends through the same
+`send_outreach` as Simone, never a second copy (`src/worker/boss/agents/noelleSend.ts`, `noelle-tool send`):
+
+1. **Bounds:** only a run of hers, one business email at a time. Refused while she is paused or stopped, or when
+   that cannot be read. A mail already queued from her mailbox waits while she is not running; one the owner
+   tapped still goes.
+2. **The same gates, holds and refusals** as "Simone: sending business email" above: the gates, NeverBounce, what
+   waits for her tap, what is never sent, the footer, unsubscribe link and AI line. A gate is told the sender is
+   Noelle. It goes from Noelle's mailbox; replies come to Simone's, which is read.
+3. **One daily cap** for both assistants' own sends.
+4. **No copy of each send** goes to her: she is emailed only when she must act (a held draft). A send that went without
+   her tap shows on Decided for you, under Noelle.
+
+Publishing is not part of this yet.
+
 ## Simone: was the work really done
 
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.

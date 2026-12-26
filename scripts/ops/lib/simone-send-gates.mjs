@@ -72,7 +72,7 @@ export async function outreachGate(check, { gates = runSendGates, verify = never
         text: `SUBJECT: ${subject}\n\n${text}`,
         photo: null,
         playbook,
-        facts: `- It goes to one recipient, from Simone, the owner's AI assistant, for ${business.label}.`,
+        facts: `- It goes to one recipient, from ${check.sender ?? "Simone"}, the owner's AI assistant, for ${business.label}.`,
         expert: `a deliverability and compliance veteran who owns ${business.label}'s outreach`,
         expert_card: "copy-outreach",
         buyer: `${business.buyer}, reading it in a full inbox`,

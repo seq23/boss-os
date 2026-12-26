@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { KEPT_CAPITALS, cleanSubject, plainProblems } from "../src/shared/boss/mail/plain.mjs";
+import { decisionProblems } from "../src/shared/boss/decisions/decisions.mjs";
 import {
   SIMONE_OWN_MAILBOX,
   SIMONE_OWN_SEND_DAILY_CAP,
@@ -85,6 +86,9 @@ describe("Step 3: send_as_simone own-address sending hard stops", () => {
       expect(decision.by).toBe("simone");
       expect(decision.kind).toBe("public");
       expect(decision.source_ref).toBe("simone_send:tsk_abc123:venue@example.com");
+      // Stored, not only built: the list refuses an unknown source or a long line, and the send would not show.
+      expect(decisionProblems(decision, { slugs: ["personal"] })).toEqual([]);
+      expect(decisionProblems(simoneSendDecision({ to: res.to, subject: "Long ".repeat(90), taskId: "tsk_long", sender: "noelle" }), { slugs: ["personal"] })).toEqual([]);
     }
   });
 

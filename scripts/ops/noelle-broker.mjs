@@ -65,6 +65,8 @@ export const VERBS = Object.freeze({
   // Card verbs on her own growth cards (loop f71t6a): card <tool> <json file>; the rules and caps are the Worker (noelleCards.ts).
   card: { n: [2], files: [1], via: "noelle" },
   data: { n: [2], files: [1], via: "noelle" },
+  // One business email through the gated path (send <json file>; noelleSend.ts holds every rule). slow: the send gates run inside it.
+  send: { n: [1], files: [0], via: "noelle", slow: true },
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },
@@ -253,7 +255,7 @@ export async function handle(raw, deps) {
     // calendar read in this run, every later source is private: calendar details never reach a free lane.
     if (verb === "data" && given[0] === "calendar_agenda") deps.calendarRead = true;
     const lane = !spec.lane ? null : deps.calendarRead ? { lane: "private" } : (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") });
-    return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(spec.via === "helper" ? { timeout: HELPER_VERB_TIMEOUT_MS } : {}), ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
+    return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(spec.via === "helper" || spec.slow ? { timeout: HELPER_VERB_TIMEOUT_MS } : {}), ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });
   }
