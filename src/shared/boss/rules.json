@@ -253,7 +253,7 @@
   {
    "id": "brief-her-words",
    "checkpoint": "brief",
-   "rule": "Every brief quotes her words verbatim: ASKED FOR: \"...\".",
+   "rule": "Every brief quotes her words verbatim: ASKED FOR: \"...\". The brief gate refuses a builder brief without it.",
    "enforce": [
     {
      "by": "code",
@@ -265,7 +265,7 @@
   {
    "id": "brief-expert-pov",
    "checkpoint": "brief",
-   "rule": "Every brief names the expert: EXPERT POV.",
+   "rule": "Every brief names the expert: EXPERT POV. The brief gate warns when it is missing; it never stops the launch.",
    "enforce": [
     {
      "by": "code",
@@ -277,7 +277,7 @@
   {
    "id": "brief-customer-pov",
    "checkpoint": "brief",
-   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (generic words refused). An audit or hostile review of a live site, or of anything a customer receives (a config, kit, setup or deliverable), walks that customer's whole journey, step by step from arrival to what they receive and use, and reports where they hesitate, get stuck, wait or leave; an audit of only the parts is not an audit (her words 19 Dec 2026: \"claude agent should be using POV of a customer journey\"; 26 Dec 2026: \"i feel like your fucking audit should have surfaced this\").",
+   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (the brief gate warns on a missing line or generic words; it never stops the launch). An audit or hostile review of a live site, or of anything a customer receives (a config, kit, setup or deliverable), walks that customer's whole journey, step by step from arrival to what they receive and use, and reports where they hesitate, get stuck, wait or leave; an audit of only the parts is not an audit (her words 19 Dec 2026: \"claude agent should be using POV of a customer journey\"; 26 Dec 2026: \"i feel like your fucking audit should have surfaced this\").",
    "enforce": [
     {
      "by": "code",
@@ -289,7 +289,7 @@
   {
    "id": "brief-entails",
    "checkpoint": "brief",
-   "rule": "Every brief lists ENTAILS: two or more parts split by ;.",
+   "rule": "Every brief lists ENTAILS: two or more parts split by ;. The brief gate warns when it does not; it never stops the launch.",
    "enforce": [
     {
      "by": "code",
@@ -301,8 +301,8 @@
   {
    "id": "brief-one-try",
    "checkpoint": "brief",
-   "short": "A refused agent launch names every missing line in one refusal; a missing chat line only warns.",
-   "rule": "The brief gate gathers every stop and names them all in ONE refusal, never one stop per launch attempt; a missing chat-only line (like the reply format) warns and never stops a launch. Her words 16 Dec 2026: \"launching a builder should not take this many triees\".",
+   "short": "The brief gate refuses only on safety; paperwork gaps warn in one line and the launch goes on.",
+   "rule": "The brief gate refuses a builder launch only on safety: no ASKED FOR with her quoted words, no REVIEW CLASS, an agent type without the 200K cap, parked work, an ask-first act, or a brief for something new without a sound panel file (PANEL, expert-first). A paperwork gap (SCOPE, EXPERT POV, CUSTOMER POV, ENTAILS, DOCS, BUYER BAR, CARD, VIEWS, WILL PAY) is one warning line and the launch goes on (her go 26 Dec 2026, a blitz). It gathers every stop and names them all in ONE refusal, never one stop per launch attempt; a missing chat-only line (like the reply format) warns and never stops a launch. Her words 16 Dec 2026: \"launching a builder should not take this many triees\".",
    "enforce": [
     {
      "by": "code",
@@ -315,7 +315,7 @@
    "id": "brief-scope-review-class",
    "checkpoint": "brief",
    "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach) for my hand review.",
-   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach; the class tells the coordinator's hand review what to check until 1 Jan 2027, and from 2 Jan 2027 the reviewer agent too (hand-review; her words 17 Dec 2026: \"i want reviewer agents back after jan 1\").",
+   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach (the brief gate refuses without REVIEW CLASS and only warns without SCOPE); the class tells the coordinator's hand review what to check until 1 Jan 2027, and from 2 Jan 2027 the reviewer agent too (hand-review; her words 17 Dec 2026: \"i want reviewer agents back after jan 1\").",
    "enforce": [
     {
      "by": "code",
@@ -327,8 +327,8 @@
   {
    "id": "buyer-bar",
    "checkpoint": "brief",
-   "short": "A sold-product brief carries BUYER BAR (price, buyer, comparison, hand-made sample) and MUST FIND per buyer type.",
-   "rule": "A brief naming a sold product carries BUYER BAR: price — buyer — what they compare it to — the hand-made sample; and MUST FIND: one item per buyer type on the business map.",
+   "short": "A sold-product brief carries BUYER BAR (price, buyer, comparison, hand-made sample) and MUST FIND per buyer type; a miss warns.",
+   "rule": "A brief naming a sold product carries BUYER BAR: price — buyer — what they compare it to — the hand-made sample; and MUST FIND: one item per buyer type on the business map. The brief gate warns when either is missing; it never stops the launch.",
    "words": "how was this not already a thing ... obviously our system is still broken if this was a miss (6 Dec 2026)",
    "enforce": [
     {
