@@ -80,6 +80,9 @@ describe("Simone's business email", () => {
       .first<{ unsub_token: string; state: string }>())!;
     expect(token.state).toBe("done");
     for (const line of ["AI assistant for KeepMyProof.", "100 Invented Street", token.unsub_token]) expect(work.own_sends[0].text).toContain(line);
+    // A way to the thing written about. Her own mailbox takes the replies, so no other name is brought in.
+    expect(work.own_sends[0].text).toContain("KeepMyProof: https://keepmyproof.com\n");
+    expect(work.own_sends[0].text).not.toContain("Replies go to Simone");
     // The same link goes to the Mac for the List-Unsubscribe header.
     expect(work.own_sends[0].unsubscribe).toMatch(/^https:\/\//);
     expect(work.own_sends[0].unsubscribe).toContain(token.unsub_token);

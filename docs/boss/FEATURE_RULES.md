@@ -1177,6 +1177,8 @@ Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". N
 2. **The same gates, holds and refusals** as "Simone: sending business email" above: the gates, NeverBounce, what
    waits for her tap, what is never sent, the footer, unsubscribe link and AI line. A gate is told the sender is
    Noelle. It goes from Noelle's mailbox; replies come to Simone's, which is read.
+   An email not from Simone says in its footer that replies go to Simone, also an AI assistant. Every business email
+   carries the business's own site above the footer when the site is live and the words do not already name it.
 3. **One daily cap** for both assistants' own sends.
 4. **No copy of each send** goes to her: she is emailed only when she must act (a held draft). A send that went without
    her tap shows on Decided for you, under Noelle.

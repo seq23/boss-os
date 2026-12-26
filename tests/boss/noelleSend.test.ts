@@ -58,6 +58,9 @@ describe("Noelle's business email", () => {
     const work = await tick();
     expect(work.own_sends).toMatchObject([{ id: out.receipt, to: TO, sender: "noelle" }]);
     expect(work.own_sends[0].text).toContain("100 Invented Street");
+    // A way to the thing written about, and who is at the reply address.
+    expect(work.own_sends[0].text).toContain("KeepMyProof: https://keepmyproof.com\n");
+    expect(work.own_sends[0].text).toContain("AI assistant for KeepMyProof. Replies go to Simone, also an AI assistant.");
     expect(work.own_sends[0].unsubscribe).toMatch(/^https:\/\//);
     expect(await apiJson(`/api/commands/${out.receipt}/own-sent`, { method: "POST", body: { message_id: "mac-1" } }))
       .toMatchObject({ status: 200, body: { data: { recorded: true } } });

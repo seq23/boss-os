@@ -603,12 +603,14 @@ export function errandMail({ to, subject, text, cc = [], inReplyTo = null, unsub
 const fromAssistant = (from) => typeof from === "string" && from.indexOf("<") === from.lastIndexOf("<")
   && Object.values(ASSISTANT_SENDERS).some(({ name, mailbox }) => from === `${name} <${mailbox}>`
     || (from.startsWith(`${name} at `) && from.endsWith(` <${mailbox}>`)));
-/** The same words as the text part, with the unsubscribe address shown as a link: the footer's own phrase becomes the link, so the word is not said twice. */
+/** The same words as the text part, with every https address a link and the unsubscribe one shown as words: the footer's own phrase becomes the link, so the word is not said twice. */
 function leaveLinkHtml(text, url) {
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const link = (words) => `<a href="${esc(url)}">${words}</a>`;
   const phrase = `Unsubscribe with one click: ${esc(url)}`;
-  const body = esc(text);
+  // A bare address is plain text in an HTML part: trailing punctuation and escaped brackets stay outside the link.
+  const body = esc(text).replace(/https:\/\/[^\s]+?(?=[.,;:!?)]*(?:\s|$|&(?:lt|gt|quot);))/g,
+    (found) => (found === esc(url) ? found : `<a href="${found}">${found}</a>`));
   return `<div style="white-space:pre-wrap">${body.includes(phrase)
     ? body.replace(phrase, () => link("Unsubscribe with one click"))
     : body.replace(esc(url), () => link("Unsubscribe"))}</div>`;

@@ -89,6 +89,15 @@ describe("Simone's own mail, sent by the Mac job", () => {
     }
   });
 
+  it("makes the site address a link a reader can tap, leaving punctuation outside and the leave link as words", () => {
+    const off = "https://boss.example.test/u/x?a=1&b=2";
+    const html = (errandMail({ to: SEND.to, subject: "s", text: `See <https://site.example.test/a>.\nSite: https://site.example.test\n\nUnsubscribe with one click: ${off}`, unsubscribe: off }) as any).html as string;
+    expect(html).toContain('<a href="https://site.example.test/a">https://site.example.test/a</a>&gt;.');
+    expect(html).toContain('Site: <a href="https://site.example.test">https://site.example.test</a>\n');
+    expect(html).toContain('<a href="https://boss.example.test/u/x?a=1&amp;b=2">Unsubscribe with one click</a>');
+    expect(html.match(/<a /g)).toHaveLength(3);
+  });
+
   it("tells Simone she is an AI, so her email never claims she met the person", () => {
     const prompt = simonePrompt({ message: { source: "email", to: null }, roster: [] } as any);
     expect(prompt).toContain("never write as if you yourself met, saw, called or spoke with them");
