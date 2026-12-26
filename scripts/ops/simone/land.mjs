@@ -12,8 +12,13 @@
  *     tool-less Claude seat, never her own session) reading the diff must also answer "none". Any class, any doubt,
  *     a diff too big to read whole, or a model that does not answer is a refusal: a reviewer or Sequoia lands it;
  *   - land's own read-only `land --check` must accept it before anything changes;
- *   - she never gets `--owner`, `gh pr merge`, or a token of her own: the argv below is fixed, the PR number is the
- *     only value of hers in it.
+ *   - `land` never gets `--owner`, `gh pr merge`, or a token of her own: the argv below is fixed, the PR number is
+ *     the only value of hers in it.
+ *
+ * `ship` (owner, 25 Dec 2026: full agents land, deploy and prove their own work) is the same PR, the same ledger,
+ * path and branch checks, landed with `land --owner` carrying the OWNER'S OWN words from the run she started. No
+ * argument of Simone's reaches those words. ship.mjs decides whether they cover this PR, and ship-run.mjs waits for
+ * green, lands, deploys and leaves the result on the task sheet.
  *
  * A head that moves after the check: the ledger marks the PR landing at the checked head, and the broker refuses any
  * further push to that branch until the land ends in FAIL (github.mjs, LAND_IN_PROGRESS). `land_status` reads the land
@@ -22,8 +27,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { askClaudeJson } from "../lib/duty-kit.mjs";
+import { OWNER_SOURCES, shipGate } from "./ship.mjs";
+import { writeSheet } from "./ship-run.mjs";
+import { fileURLToPath } from "node:url";
 
 const SHA = /^[a-f0-9]{40}$/;
 export const LAND_REPO = "boss-os";
@@ -120,23 +128,38 @@ export function readClass({ title, body, diff }, run = spawnSync) {
 /** land's own words, trimmed for her: what it refused, never more than 1,500 characters. */
 const brief = (text) => String(text ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim().slice(0, 1_500);
 
+/** A ship or land whose sheet has no ending after this long died with its process: it may be started again. */
+const RUN_MAX_MS = 3 * 60 * 60_000;
+
+/** The ship run, detached from the broker so a land outlives this tool call. */
+function startShip(argv) {
+  spawn(process.execPath, [fileURLToPath(new URL("./ship-run.mjs", import.meta.url)), ...argv],
+    { detached: true, stdio: "ignore" }).unref();
+}
+
 /**
- * `args` is her request ({repo, action: "land" | "land_status", pr, head}). `git` runs git in the broker's scratch
+ * `args` is her request ({repo, action: "land" | "land_status" | "ship" | "ship_status", pr, head}). `git` runs git in the broker's scratch
  * clone, `gh` runs gh, `exec(command, argv, cwd)` runs land/land-after and resolves {code, out}. Never throws.
  */
 export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = defaultLedgerFile(),
-  tasksDir = defaultTasksDir(), readClassOf = readClass, hasCredential = () => false } = {}) {
+  tasksDir = defaultTasksDir(), readClassOf = readClass, hasCredential = () => false, owner, readAskOf,
+  detach = startShip } = {}) {
   const { action, pr, head } = args;
-  const allowed = action === "land" ? ["repo", "action", "pr", "head"] : ["repo", "action", "pr"];
+  const starts = action === "land" || action === "ship";
+  const ship = action === "ship";
+  const allowed = starts ? ["repo", "action", "pr", "head"] : ["repo", "action", "pr"];
   if (Object.keys(args).some((key) => !allowed.includes(key)) || !Number.isSafeInteger(pr) || pr < 1 ||
-      (action === "land" && !SHA.test(head))) return failure("GITHUB_LAND_REQUEST_REQUIRED");
+      (starts && !SHA.test(head))) return failure("GITHUB_LAND_REQUEST_REQUIRED");
+  // ship.mjs: her words are the broker's copy of her message, never an argument.
+  const words = OWNER_SOURCES.includes(owner?.source) ? String(owner.words ?? "").trim() : "";
+  if (ship && !words) return failure("SHIP_NEEDS_HER_WORDS");
   if (args.repo !== LAND_REPO) return failure("GITHUB_REPO_NOT_AUTHORIZED");
   const key = `${LAND_REPO}#${pr}`;
   const mine = readLedger(ledgerFile)[key];
   if (!mine?.branch?.startsWith("simone/")) return failure("LAND_NOT_HER_PR");
   const url = `https://github.com/${LAND_PROJECT}/pull/${pr}`;
 
-  if (action === "land_status") {
+  if (!starts) {
     const line = sheetLine(pr, tasksDir);
     if (!mine.landing) return failure("LAND_NOT_STARTED");
     if (!line) return { ok: true, receipt: url, state: "starting", head: mine.landing.head };
@@ -153,11 +176,11 @@ export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = de
   if (pull?.state !== "open" || pull.base?.ref !== "main" || pull.head?.ref !== mine.branch ||
       pull.head?.repo?.full_name !== LAND_PROJECT) return failure("LAND_NOT_HER_PR");
   if (pull.head?.sha !== head) return failure("GITHUB_HEAD_CHANGED", { head: pull.head?.sha });
-  if (!Array.isArray(pull.labels) || pull.labels.some((label) => label?.name === "review-required")) {
-    return failure("LAND_NEEDS_REVIEW", { why: "it carries the review-required label" });
-  }
+  if (!Array.isArray(pull.labels)) return failure("GITHUB_COULD_NOT_CHECK");
+  const labelled = pull.labels.some((label) => label?.name === "review-required");
+  if (labelled && !ship) return failure("LAND_NEEDS_REVIEW", { why: "it carries the review-required label" });
   const declared = declaredClass(pull.body);
-  if (declared !== "none") {
+  if (declared !== "none" && !(ship && declared)) {
     return failure(declared ? "LAND_NEEDS_REVIEW" : "LAND_CLASS_UNDECLARED",
       { why: declared ? `its body says Review class: ${declared}` : "its body has no Review class: none line" });
   }
@@ -184,11 +207,22 @@ export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = de
   let judged;
   try { judged = await readClassOf({ title: pull.title ?? "", body: pull.body ?? "", diff }); } catch { judged = null; }
   if (judged === null) return failure("LAND_CLASS_UNCHECKED");
-  if (judged !== "none") return failure("LAND_NEEDS_REVIEW", { why: `the class reader judged it ${judged}` });
-
-  // land's own read-only check of every description line, before anything changes.
-  const checked = await exec("land", ["--check", String(pr)]);
-  if (checked.code !== 0) return failure("LAND_CHECK_REFUSED", { land: hasCredential(checked.out) ? "" : brief(checked.out) });
+  let quote;
+  if (ship) {
+    const gate = await shipGate({ words, pr, title: pull.title ?? "", body: pull.body ?? "", diff,
+      classes: [declared, judged, ...(labelled ? ["review-required"] : [])] }, { readAskOf, hasCredential });
+    if (!gate.ok) return failure(gate.code, { why: gate.why });
+    quote = gate.quote;
+    const line = sheetLine(pr, tasksDir);
+    if (mine.landing && !/^STATUS:\s*(FAIL|PASS|DONE)\b/.test(line ?? "") &&
+        Date.now() - Date.parse(mine.landing.at) < RUN_MAX_MS) return failure("LAND_IN_PROGRESS");
+  } else {
+    if (judged !== "none") return failure("LAND_NEEDS_REVIEW", { why: `the class reader judged it ${judged}` });
+    // land's own read-only check of every description line, before anything changes. A ship skips it: without her
+    // words it would refuse for the review her words stand in for; land itself runs every check when it ships.
+    const checked = await exec("land", ["--check", String(pr)]);
+    if (checked.code !== 0) return failure("LAND_CHECK_REFUSED", { land: hasCredential(checked.out) ? "" : brief(checked.out) });
+  }
 
   // From here the branch takes no push (pushHold) until this land fails, so land merges the head checked above.
   const ledger = readLedger(ledgerFile);
@@ -203,7 +237,14 @@ export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = de
     const again = JSON.parse(await gh(["api", `repos/${LAND_PROJECT}/pulls/${pr}`, "--method=GET"]));
     if (again?.head?.sha !== head) { release(); return failure("GITHUB_HEAD_CHANGED", { head: again?.head?.sha }); }
   } catch { release(); return failure("GITHUB_COULD_NOT_CHECK"); }
-  // The fixed argv: never --owner, never a value of hers but the PR number.
+  if (ship) {
+    try {
+      writeSheet(tasksDir, pr, head, "landing", "shipping on her words");
+      await detach([String(pr), head, tasksDir, quote]);
+    } catch { release(); return failure("LAND_REFUSED", { why: "the ship run could not be started" }); }
+    return { ok: true, receipt: url, head, state: "landing", paths: paths.length };
+  }
+  // A plain land's fixed argv: never --owner, never a value of hers but the PR number.
   const started = await exec("land-after", [String(pr), "--task", sheetSlug(pr), "--repo", LAND_PROJECT]);
   if (started.code !== 0) {
     release();

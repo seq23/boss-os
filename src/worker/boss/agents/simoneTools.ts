@@ -203,7 +203,7 @@ function inviteSpec(value: unknown, ownerText: string) {
 async function publicDraftRefusal(env: Env, task: unknown): Promise<{ ok?: false; code?: string }> {
   const args = typeof task === "string" ? readJsonObject(task) : null;
   // A land or its status carries no words of hers (a PR number and a head): the Mac broker checks the rest (land.mjs).
-  if (!args || args.action === "read" || args.action === "land" || args.action === "land_status") {
+  if (!args || ["read", "land", "land_status", "ship", "ship_status"].includes(String(args.action))) {
     return args ? {} : { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
   }
   const title = typeof args.title === "string" ? args.title : "";
@@ -276,6 +276,11 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       }
       // The research tools (scripts/ops/lib/simone-research.mjs) read public discussion and one video's captions.
       if (request.tool !== "github") return { ok: true } as const;
+      // `ship` carries her words onto a public PR and deploys: only a run SHE started has words of hers to carry.
+      const asked = typeof request.task === "string" ? readJsonObject(request.task) : null;
+      if (asked?.action === "ship" && !["boss_page", "tell_simone", "boss_inbound_mail"].includes(String(message.source))) {
+        return { ok: false, code: "SHIP_NEEDS_HER_WORDS" } as const;
+      }
       return { ok: true, ...await publicDraftRefusal(env, request.task) } as const;
     }
     case "google_accounts":

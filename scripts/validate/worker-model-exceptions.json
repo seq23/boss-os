@@ -143,6 +143,12 @@
       "call askClaudeJson"
     ]
   },
+  "scripts/ops/simone/ship.mjs": {
+    "reason": "Simone ships on her words: the reader that judges whether her own message asks for this change runs on a locked, tool-less Claude seat beside the broker, like the land reader. Her message never goes to a free lane, and no answer is a refusal.",
+    "edges": [
+      "call askClaudeJson"
+    ]
+  },
   "scripts/ops/simone/public-draft.mjs": {
     "reason": "Simone's GitHub broker: the reader model that judges whether a public-repo draft carries private text runs on her own locked Claude seat, beside her tools (boss-os #619; simone-tools.mjs, #582). Unsure or down is a refusal.",
     "edges": [

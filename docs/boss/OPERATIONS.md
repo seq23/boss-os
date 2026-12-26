@@ -1073,6 +1073,17 @@ accepts it. Then the branch takes no push until that land fails, and `land_statu
 `~/Work/tasks/simone-pr-<pr>.md`, refusing `LAND_HEAD_MISMATCH` when the sheet names another head. Everything
 else waits for a reviewer or Sequoia. PRs she opened before 29 Nov 2026 are not in the ledger and land the old way.
 
+**Ship on her words (25 Dec 2026, rule full-agents).** `ship` is the same verb for a change Sequoia asked to have
+live. It is offered only in a run she started (the boss page, Tell Simone or her inbound mail), and the words come
+from that message, never from an argument. It keeps the ledger, branch, head, trailer, protected-path and diff-size
+checks of `land` and still needs a declared Review class. An independent Claude seat must read that her message asks
+for this change (`scripts/ops/simone/ship.mjs`); a money, private-data, store or launch class, or a
+`review-required` label, also needs her explicit yes naming the PR (`ship #41`). The quoted words go in the public PR
+body, so a quote carrying an address or a secret is refused. `ship-run.mjs` then runs detached: it waits for green
+checks, confirms the head has not moved, runs `land <pr> --owner="<her words>"` (which deploys and starts the
+post-land check) and writes `~/Work/tasks/simone-pr-<pr>.md`; `ship_status` reads it. A land that waits on a Mac
+test ends FAIL, never PASS.
+
 ## Noelle, the Growth Director
 
 Noelle runs as Claude Code with her charter, `scripts/ops/noelle/charter.md` (it replaced the persona on 4 Dec 2026), plus each session's playbook. The charter directs

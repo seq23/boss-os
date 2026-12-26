@@ -50,6 +50,17 @@ describe("the Worker checks a public-repo draft against what only it holds", () 
     });
   }
 
+  // `ship` publishes her words and deploys: a run she did not start has none to give (25 Dec 2026).
+  for (const [source, expected] of [["boss_page", { ok: true }], ["simone_daily", { ok: false, code: "SHIP_NEEDS_HER_WORDS" }]] as const) {
+    it(`${expected.ok ? "allows" : "refuses"} ship on a ${source} run, and reads its status either way`, async () => {
+      const lease = await onRun(source);
+      const github = (action: string) => simoneTool(scoped(), { id: lease.id, lease: lease.lease, tool: "github",
+        task: JSON.stringify({ repo: "boss-os", action, pr: 41, head: "a".repeat(40) }) });
+      await expect(github("ship")).resolves.toEqual(expected);
+      await expect(github("ship_status")).resolves.toEqual({ ok: true });
+    });
+  }
+
   it("shows an outsider's mail without its subject in mail_tail, and her own with it", async () => {
     const lease = await onRun("boss_page");
     await env.DB.prepare(`INSERT INTO boss_inbound_mail (id, received_at, to_addr, from_addr, dmarc_pass, authorised, subject, outcome, why, bytes)
