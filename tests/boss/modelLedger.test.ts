@@ -11,7 +11,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anthropic, creditOut } from "../../src/worker/boss/router/anthropic";
-import { claudeApiGate, claudeApiState, putCloudflareUsage, recordClaudeApiSpend, runModelUsageWeekly, workersAiMainRefusal } from "../../src/worker/boss/router/modelLedger";
+import { claudeApiGate, claudeApiState, herKeyEmergency, putCloudflareUsage, recordClaudeApiSpend, runModelUsageWeekly, workersAiMainRefusal } from "../../src/worker/boss/router/modelLedger";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
@@ -500,6 +500,90 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
       expect((await gate()).data).toMatchObject({ allow: false, stop: "MACHINE_DAY_CEILING" });
       expect((await wpGate()).data).toMatchObject({ allow: true, scope: "west-peek" });
       expect((await spend([{ ...base, id: "wp-after-nos1" }], WP_TOKEN)).status).toBe(201);
+    });
+
+    describe("her emergency switch, flipped from West Peek OS (26 Dec 2026)", () => {
+      const KEY = "claude_api_emergency_her_key_until";
+      const DAY = 24 * 3_600_000;
+      const flip = (body: unknown, token = WP_TOKEN, e: Env = withToken) => handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/model-ledger/claude-api/emergency", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+      }), e);
+      const stored = () => env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(KEY).first<string>("value");
+      beforeEach(async () => { await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(KEY).run(); });
+
+      it("on ends exactly 24 hours out by this server's clock, whatever the caller sends, opens her key, and is audited", async () => {
+        const before = Date.now();
+        const res = await flip({ on: true, until: before + 100 * DAY, value: "9999999999999", hours: 400 });
+        expect(res.status).toBe(200);
+        const until = Number(await stored());
+        expect(until).toBeGreaterThanOrEqual(before + DAY);
+        expect(until).toBeLessThanOrEqual(Date.now() + DAY);
+        expect((await res.json<any>()).data.emergency).toMatchObject({ on: true, until, cents: 0 });
+        expect((await wpGate()).data.keys.seq).toMatchObject({ allow: true });
+        const logged = await env.DB.prepare(`SELECT actor, detail FROM audit_log WHERE entity_id = ? ORDER BY ts DESC LIMIT 1`).bind(KEY).first<any>();
+        expect(logged.actor).toBe("west-peek");
+        expect(logged.detail).toContain(String(until));
+      });
+
+      it("a second on never pushes the end out; off closes her key at once and keeps what was spent", async () => {
+        const first = Date.now() + 3_600_000;
+        await setSetting(env.DB, KEY, String(first));
+        await flip({ on: true });
+        expect(Number(await stored())).toBe(first);
+        expect((await spend([{ ...base, id: "wp-em-0000001", key: "seq", outTokens: 60_000 }], WP_TOKEN)).status).toBe(201);
+        const off = await (await flip({ on: false })).json<any>();
+        expect(await stored()).toBe("0");
+        expect(off.data.emergency).toMatchObject({ on: false, until: 0 });
+        expect(off.data.emergency.cents).toBeGreaterThan(0);
+        expect((await wpGate()).data.keys.seq).toMatchObject({ allow: false });
+      });
+
+      it("the gate tells West Peek OS what was spent on her key since it asks, its own rows only; an old or forged since is refused", async () => {
+        const now = Date.now();
+        await recordClaudeApiSpend(env.DB, [
+          { id: "west-peek:em-1", at: now - 1000, source: "west-peek", cents: 7, key: "seq" },
+          { id: "west-peek:em-old", at: now - 2 * DAY, source: "west-peek", cents: 90, key: "seq" },
+          { id: "west-peek:em-own", at: now - 1000, source: "west-peek", cents: 50, key: "westpeek" },
+          { id: "seed:boss-em", at: now - 1000, source: "worker", cents: 40, key: "seq" },
+        ]);
+        const read = async (q: string) => await call(`/claude-api${q}`, { headers: { authorization: `Bearer ${WP_TOKEN}` } });
+        expect((await (await read(`?since=${now - 3_600_000}`)).json<any>()).data.emergency).toMatchObject({ on: false, cents: 7 });
+        expect((await (await read(`?since=${now - 3 * DAY}`)).json<any>()).data.emergency.cents).toBe(97);
+        for (const q of [`?since=${now - 8 * DAY}`, "?since=0", "?since=abc", `?since=${now + DAY}`]) {
+          expect((await read(q)).status, q).toBe(400);
+        }
+        expect((await gate(undefined, TOKEN)).data.emergency).toBeUndefined();
+      });
+
+      it("only West Peek OS: Network OS's token, a session and a bare call are refused and change nothing", async () => {
+        expect((await flip({ on: true }, TOKEN)).status).toBe(403);
+        expect((await flip({ on: true }, "wrong".repeat(10))).status).toBe(401);
+        expect((await call("/claude-api/emergency", { method: "POST", body: JSON.stringify({ on: true }) })).status).toBe(401);
+        const app = new Hono<any>().route("/", modelLedger);
+        app.onError((e, c) => c.json({ error: e.message }, ((e as any).status ?? 500)));
+        const asSession = await app.request("/claude-api/emergency", { method: "POST", body: JSON.stringify({ on: true }) }, withToken as any);
+        expect(asSession.status).toBe(403);
+        expect(await stored()).toBeNull();
+      });
+
+      it("anything but a plain true or false is refused and changes nothing", async () => {
+        for (const body of [{}, { on: "true" }, { on: 1 }, { on: null }, null, "on"]) {
+          expect((await flip(body)).status, JSON.stringify(body)).toBe(400);
+        }
+        expect(await stored()).toBeNull();
+      });
+
+      it("a switch or a spend that cannot be read is unknown, never off or $0, and on is refused", async () => {
+        const broken = (match: RegExp) => ({
+          prepare: (sql: string) => { if (match.test(sql)) throw new Error("D1 down"); return env.DB.prepare(sql); },
+          batch: (s: D1PreparedStatement[]) => env.DB.batch(s),
+        }) as unknown as D1Database;
+        expect(await herKeyEmergency(broken(/FROM settings/), "west-peek", Date.now())).toMatchObject({ on: null, until: null });
+        expect((await herKeyEmergency(broken(/claude_api_ledger/), "west-peek", Date.now())).cents).toBeNull();
+        const res = await flip({ on: true }, WP_TOKEN, { ...withToken, WP_OS_DB: broken(/SELECT value FROM settings/) } as unknown as Env);
+        expect(res.status).toBe(503);
+        expect(await stored()).toBeNull();
+      });
     });
 
     it("an unset or short West Peek token opens nothing", async () => {

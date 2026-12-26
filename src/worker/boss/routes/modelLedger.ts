@@ -2,6 +2,7 @@
  * /api/boss/model-ledger — the Mac's way into the model ledger (router/modelLedger.ts). Behind the session like every
  * /api/boss route: the Mac's ledger client (scripts/ops/lib/model-ledger.mjs) signs in with the vault's passcode.
  *
+ *   POST /claude-api/emergency { on }   West Peek OS only: her emergency switch for its use of her key, on for 24 h or off
  *   GET  /claude-api[?scope=] the pool's answer for a scope (boss-os with a session; network-os for the machine;
  *                             west-peek, asked for by West Peek OS): which key, each key's totals and caps, any stop
  *   POST /claude-api/spend    { rows: SpendRow[] }   any-model, ai-run and talk spend (idempotent by id)
@@ -9,7 +10,8 @@
  *   POST /cloudflare-usage    { account, neuronsByDay }  Workers AI neurons per UTC day, from Cloudflare's analytics
  *
  * THE MACHINE DOOR (West Peek Network OS, a Pages app with no session): `Authorization: Bearer <BOSS_LEDGER_TOKEN>` opens
- * GET /claude-api and POST /claude-api/spend only. Its rows send tokens and a model, never cents: the price comes from
+ * GET /claude-api and POST /claude-api/spend only (the West Peek OS token also opens POST /claude-api/emergency,
+ * which takes on or off and never a time: the server sets the end 24 hours out and never extends a running one). Its rows send tokens and a model, never cents: the price comes from
  * chains.json here, the source is always "network-os" and every id is prefixed "network-os:", so a leaked token can add
  * spend (which only stops the API lane sooner) but can never lower, hide or pre-empt another source's row. A row
  * names its pool key; no key is "westpeek", the key Network OS holds (its Pages secret since 9 Dec 2026), so its
@@ -25,15 +27,23 @@ import { ok, badRequest, AppError } from "../lib/http";
 import { CLAUDE_API_POOL, POOL_SCOPES, claudeApiCents } from "../../../shared/models/chains.mjs";
 import { CLOUDFLARE_ACCOUNTS } from "../../../shared/models/ledger.mjs";
 import {
-  callRowProblem, claudeApiGate, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
+  callRowProblem, claudeApiGate, herKeyEmergency, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
   type CallRow, type SpendRow,
 } from "../router/modelLedger";
+import { audit } from "../lib/audit";
+import { setSetting } from "../lib/settings";
 
 export const modelLedger = new Hono<{ Bindings: Env; Variables: Vars }>();
 const MAX_ROWS = 500;
 
-/** The two paths index.ts lets past the session when a Bearer is sent; the check is the middleware below. */
-export const LEDGER_MACHINE_PATHS: ReadonlySet<string> = new Set(["/api/model-ledger/claude-api", "/api/model-ledger/claude-api/spend"]);
+/** The paths index.ts lets past the session when a Bearer is sent; the check is the middleware below. */
+export const LEDGER_MACHINE_PATHS: ReadonlySet<string> = new Set([
+  "/api/model-ledger/claude-api", "/api/model-ledger/claude-api/spend", "/api/model-ledger/claude-api/emergency",
+]);
+/** The one machine caller that may flip her emergency switch (her ask 26 Dec 2026): West Peek OS, from its developer-only screen. */
+export const EMERGENCY_SCOPE = "west-peek";
+/** How far back a machine may ask for spend on her key: enough for the off email of a switch that just ran out. */
+const EMERGENCY_SINCE_MAX_MS = 7 * 86_400_000;
 export const MACHINE_SOURCE = "network-os";
 /** Network OS's pool scope and key: its ANTHROPIC_API_KEY Pages secret is the West Peek key (9 Dec 2026). */
 export const MACHINE_SCOPE = "network-os";
@@ -169,12 +179,45 @@ modelLedger.get("/claude-api", async (c) => {
     allow: g.keys[id]?.allow ?? false, stop: g.keys[id]?.stop ?? null,
   }]));
   const body = { scope, key: g.key, month: g.month, totalCents: g.totalCents, creditOut: g.creditOut, enforced: g.enforced, warnCents: g.warnCents, stopCents: g.stopCents, capFrom: g.capFrom, allow: g.allow, stop: g.stop, line: g.line, failover: g.failover, unreachable: g.unreachable, keys };
+  if (caller?.scope === EMERGENCY_SCOPE) {
+    const asked = c.req.query("since");
+    const now = Date.now();
+    const since = asked == null ? undefined : Number(asked);
+    if (since !== undefined && !(Number.isInteger(since) && since >= now - EMERGENCY_SINCE_MAX_MS && since <= now)) {
+      throw badRequest("since: a time in epoch ms in the last 7 days");
+    }
+    Object.assign(body, { emergency: await herKeyEmergency(c.env.DB, caller.source, now, since) });
+  }
   if (!caller || !g.allow) return ok(c, body);
   // The machine also meets its own day ceiling; an unread day total is a no, never a yes.
   const day = c.env.DB ? await machineCentsLastDay(c.env.DB, Date.now(), caller.source) : null;
   if (day === null) return ok(c, { ...body, allow: false, stop: "MACHINE_DAY_UNKNOWN", line: `${caller.source} day spend could not be read; Claude calls wait` });
   if (day >= caller.dayCents) return ok(c, { ...body, allow: false, stop: "MACHINE_DAY_CEILING", line: `${caller.source} used its $${caller.dayCents / 100} in the last 24 hours; Claude calls wait` });
   return ok(c, body);
+});
+
+/**
+ * HER EMERGENCY SWITCH, from West Peek OS (her ask 26 Dec 2026). The body says on or off and nothing else: the end is
+ * this server's clock plus chains.json maxHours, a running switch keeps its end (no quiet extension), off writes "0".
+ * A session changes the same setting through PUT /api/boss/settings; Network OS's token is refused.
+ */
+modelLedger.post("/claude-api/emergency", async (c) => {
+  if (!isMachine(c) || machineOf(c).scope !== EMERGENCY_SCOPE) throw new AppError(403, "Only West Peek OS may use this door");
+  const caller = machineOf(c);
+  const b = (await c.req.json().catch(() => null)) as { on?: unknown } | null;
+  if (!b || typeof b.on !== "boolean") throw badRequest('on: true or false');
+  const now = Date.now();
+  const before = await herKeyEmergency(c.env.DB, caller.source, now);
+  if (b.on && before.on === null) throw new AppError(503, "the switch could not be read; nothing changed");
+  if (!(b.on && before.on)) {
+    const value = b.on ? String(now + CLAUDE_API_POOL.emergencyOnly.maxHours * 3_600_000) : "0";
+    await setSetting(c.env.DB, CLAUDE_API_POOL.emergencyOnly.setting, value);
+    await audit(c.env.DB, {
+      actor: caller.source, lane: "ops", entityType: "setting", entityId: CLAUDE_API_POOL.emergencyOnly.setting,
+      action: "updated", detail: { value, via: "west-peek-os emergency switch" },
+    });
+  }
+  return ok(c, { emergency: await herKeyEmergency(c.env.DB, caller.source, now) });
 });
 
 modelLedger.post("/claude-api/spend", async (c) => {

@@ -68,6 +68,32 @@ async function herKeyEmergencyOn(db: D1Database | undefined, now: number): Promi
   } catch { return false; }
 }
 
+/**
+ * THE SWITCH AS WEST PEEK OS SEES IT (26 Dec 2026). `until` is the stored end time, 0 for off; `on` is null when the
+ * setting could not be read (the gate treats that as off, a person is told it is unknown, never "off"). `cents` is
+ * what that source spent on her key from `since`, null when unread, never a made-up 0.
+ */
+export interface HerKeyEmergency { on: boolean | null; until: number | null; since: number; cents: number | null }
+
+export async function herKeyEmergency(db: D1Database | undefined, source: string, now: number, since?: number): Promise<HerKeyEmergency> {
+  let until: number | null = null;
+  let on: boolean | null = null;
+  try {
+    const v = await db!.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CLAUDE_API_POOL.emergencyOnly.setting).first<string>("value");
+    on = emergencyOn(v, now);
+    until = Number.isFinite(Number(v)) ? Number(v) : 0;
+  } catch { /* unread: both stay null */ }
+  const from = since ?? (on && until ? until - CLAUDE_API_POOL.emergencyOnly.maxHours * 3_600_000 : now - 86_400_000);
+  let cents: number | null = null;
+  try {
+    const r = await db!.prepare(`SELECT COALESCE(SUM(cents), 0) AS total FROM claude_api_ledger WHERE source = ? AND key_id = 'seq' AND at >= ?`)
+      .bind(source, from).first<{ total: number }>();
+    const t = Number(r?.total);
+    cents = r && Number.isFinite(t) ? t : null;
+  } catch { /* unread */ }
+  return { on, until, since: from, cents };
+}
+
 export type ClaudeApiGate = PoolDecision & Omit<ClaudeApiState, "key"> & { scope: string; states: Record<string, ClaudeApiState> };
 
 /**
