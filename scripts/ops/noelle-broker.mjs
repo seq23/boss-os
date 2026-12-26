@@ -74,6 +74,10 @@ export const VERBS = Object.freeze({
   "push-branch": { n: [2], via: "github" },
   "open-pr": { n: [4], files: [3], via: "github" },
   "land-after": { n: [5], via: "land" },
+  // Her ship on the owner's words (25 Dec 2026, rule full-agents): ship <repo> <pr> <head sha>, then ship-status <repo>
+  // <pr>. noelle-ship.mjs reads her words from the call she holds and runs the same gate as Simone's ship.
+  ship: { n: [3], via: "ship" },
+  "ship-status": { n: [2], via: "ship" },
   // Rendered public pages (5 Dec 2026): browse <business> <url> [--screenshot] [--scroll N]; read-only, at most BROWSE_MAX a run.
   browse: { n: [2, 3, 4, 5], via: "browse" },
   // Full P&P Studio ownership (8 Dec 2026): pnp-studio <GET|POST|PATCH|DELETE> </api/...> [json-body]; hardcoded to pnpstudio.spryexecutiveos.com.
@@ -167,6 +171,8 @@ const cleanEnv = (env, extra = {}) => ({
   HOME: env.HOME ?? homedir(), USER: env.USER ?? "", PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: env.TMPDIR ?? "/tmp",
   ...(env.NOELLE_HOME ? { NOELLE_HOME: env.NOELLE_HOME } : {}), ...(env.NOELLE_RUNS ? { NOELLE_RUNS: env.NOELLE_RUNS } : {}),
   ...(env.NOELLE_RUN_ID ? { NOELLE_RUN_ID: env.NOELLE_RUN_ID } : {}), ...(env.NOELLE_GUARD_DIR ? { NOELLE_GUARD_DIR: env.NOELLE_GUARD_DIR } : {}),
+  // The call she is answering, when she is answering one: noelle-ship reads the task id there.
+  ...(env.NOELLE_CALL_DIR ? { NOELLE_CALL_DIR: env.NOELLE_CALL_DIR } : {}),
   ...extra,
 });
 
@@ -182,6 +188,7 @@ export function spawnVerb(cmd, args, { cwd, env, timeout = 15 * 60_000 }) {
 
 /** What a noelle or github verb runs, as [cmd, argv, cwd]: node under the vault, argv only. Pure, so the tests read it. */
 export function plan(verb, args, { repo = REPO } = {}) {
+  if (VERBS[verb].via === "ship") return ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-ship.mjs", verb === "ship" ? "ship" : "status", ...args], repo];
   if (VERBS[verb].via === "browse") return ["node", ["scripts/ops/noelle-browse.mjs", ...args], repo];
   if (VERBS[verb].via === "helper") return ["node", ["scripts/ops/lib/helper.mjs", "run", ...args, "Noelle"], repo];
   if (VERBS[verb].via === "web") return ["node", ["scripts/ops/noelle-web.mjs", ...args], repo];

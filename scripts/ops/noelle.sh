@@ -163,7 +163,7 @@ unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 BROKER_SOCK="$HOME/.boss-os/noelle/broker.sock"
 /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \
   NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$NOELLE_RUN_ID" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard" \
-  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
+  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="${CALL:+$HOME/.boss-os/noelle/guard/runs/${WORK##*/}}" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
 BROKER_PID=$!
 # The action log (goal 1.5): her hooks spool each tool call on this Mac; every exit sends what is waiting. A failed send is
 # named in the run log (the rows stay on disk for the next run) and never changes this run's exit code.

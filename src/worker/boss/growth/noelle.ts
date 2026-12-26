@@ -545,6 +545,20 @@ async function callTask(db: D1Database, id: string) {
   return db.prepare(`SELECT id, lane, title, input, attempts, employee_id, status FROM tasks WHERE id = ? AND employee_id = ?`).bind(id, DIRECTOR).first<any>();
 }
 
+/**
+ * The words of the call Noelle is answering, read from her own task row (never from the run): only hers to read while
+ * the call is running on her seat and came by a source only the owner can write. Anything else is null.
+ */
+export async function callWords(db: D1Database, id: unknown) {
+  const row = typeof id === "string" && id
+    ? await db.prepare(`SELECT t.input FROM tasks t WHERE t.id = ? AND t.employee_id = ? AND t.status = 'running' AND ${CALL_SOURCE_SQL}`)
+      .bind(id, DIRECTOR).first<{ input: string }>()
+    : null;
+  let body: unknown = null;
+  try { body = JSON.parse(row?.input ?? "")?.body; } catch { /* unreadable input is no words */ }
+  return { words: typeof body === "string" && body.trim() ? body : null };
+}
+
 /** Her answer: the card's output and, once, the email back signed Noelle. A second reply changes nothing. */
 export async function replyCall(env: Env, body: any, now = Date.now()) {
   const id = typeof body?.task_id === "string" ? body.task_id : "";

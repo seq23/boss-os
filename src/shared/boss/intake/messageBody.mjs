@@ -241,6 +241,22 @@ export function herWords(text) {
   return (m ? t.slice(0, m.index) : t).trim();
 }
 
+/** How the mail intake marks the Boss OS email she answered, when it rides along under her reply. */
+export const BOSS_REPLY_HEADER = "She is replying to this email from Boss OS:";
+/** What the intake appends under her words from her attachments (intake/gotIt.ts filesForTask). */
+const ATTACHED_MARKS = ['Attached file "', "Files that could not be opened"];
+
+/**
+ * WHAT SHE TYPED, out of a task's body, for the one door that ships code on her words: nothing from an attached
+ * file, from the Boss OS email she answered (that one quotes what agents wrote), from a quote or from a forward.
+ * It only ever cuts. Pure.
+ */
+export function typedByHer(body) {
+  const s = String(body ?? "").replace(/\r\n?/g, "\n");
+  const cuts = [BOSS_REPLY_HEADER, ...ATTACHED_MARKS].map((mark) => s.indexOf(mark)).filter((at) => at >= 0);
+  return herWords(cuts.length ? s.slice(0, Math.min(...cuts)) : s);
+}
+
 /**
  * The mail with its quoted block lifted off: the ">" lines and the "On … wrote:" header that introduces them. It
  * decides nothing about whose words the rest are, or what they mean: a forward, an Outlook block or an HTML quote

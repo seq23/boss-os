@@ -38,6 +38,8 @@ export declare function stripSignature(text: string): string;
 export declare const QUOTE_START: RegExp;
 export declare const FORWARD_START: RegExp;
 export declare function herWords(text: string | null | undefined): string;
+export declare const BOSS_REPLY_HEADER: string;
+export declare function typedByHer(body: string | null | undefined): string;
 export declare function outsideQuote(text: string | null | undefined): string;
 export declare function ownWords(text: string | null | undefined): string;
 export declare function taskBodyFrom(source: string | ParsedMail): Promise<TaskBody>;

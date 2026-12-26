@@ -78,7 +78,7 @@ describe("the helper never lands, merges or deploys: only Simone's ship does, af
   it("refuses every ordinary way of landing, merging or deploying", () => {
     for (const line of [
       'land --owner="ship it" 12', "~/bin/land 12", "cd /x && land-after 12 --task y", "LAND_TASK=x land 12", "bash -lc 'land 12'",
-      "echo $(land 12)", "timeout 900 land 12", "node scripts/ops/simone/ship-run.mjs 12 abc /t words", "npm run deploy:production",
+      "echo $(land 12)", "timeout 900 land 12", "node scripts/ops/simone/ship-run.mjs 12 abc /t words", "node scripts/ops/noelle-ship.mjs ship r 12 abc", "npm run deploy:production",
       "node scripts/deploy/production.mjs", "cd scripts/deploy && node production.mjs", "npx wrangler deploy",
       "npm run vault:run -- wrangler deploy", "gh pr merge 12 --squash", "gh -R seq23/boss-os pr merge 12",
       "gh workflow run deploy.yml -R seq23/boss-os", "gh api -X PUT repos/seq23/boss-os/pulls/12/merge",
