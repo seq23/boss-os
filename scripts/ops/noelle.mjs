@@ -431,6 +431,7 @@ export function refusalNote(refused) {
 
 /** Claude's --output-format json result (the last JSON line with `result`), or an unrecognized log. */
 const CLOSING = /^\s*(OUTPUT:|NAMED STOP \[)/;
+const ASK_LINE = /^\s*(✅ nothing needed from you|🔴 NEEDS YOU:)/;
 /**
  * RULE 0 on her own last message, judged by its real output. Her message closes with one `NAMED STOP [CODE]
  * <why>` line per piece she skipped, then `OUTPUT: <n> done - …`. That closing block decides:
@@ -443,10 +444,14 @@ const CLOSING = /^\s*(OUTPUT:|NAMED STOP \[)/;
 export function runVerdict({ text, subtype }) {
   if (subtype === "error_max_turns") return { ok: false, code: "TURN_CAP", line: "NAMED STOP [TURN_CAP] she reached her turn cap before she ended; her handoff carries on next run", reply: "", skipped: [] };
   const lines = String(text ?? "").trimEnd().split("\n");
-  let i = lines.length;
+  // The working rules she is given end every answer with "nothing needed from you" or "NEEDS YOU:", which a
+  // model writes under the closing block; those lines stay in the reply and never hide the block above them.
+  let end = lines.length;
+  while (end > 0 && (ASK_LINE.test(lines[end - 1]) || !lines[end - 1].trim())) end--;
+  let i = end;
   while (i > 0 && (CLOSING.test(lines[i - 1]) || !lines[i - 1].trim())) i--;
-  const block = lines.slice(i).map((l) => l.trim()).filter(Boolean);
-  const reply = lines.slice(0, i).join("\n").trim();
+  const block = lines.slice(i, end).map((l) => l.trim()).filter(Boolean);
+  const reply = [lines.slice(0, i), lines.slice(end)].map((part) => part.join("\n").trim()).filter(Boolean).join("\n\n");
   const stops = block.flatMap((l) => { const m = l.match(/^NAMED STOP \[([A-Z0-9_]+)\]/); return m ? [{ code: m[1], line: l.slice(0, 300) }] : []; });
   const out = block.filter((l) => l.startsWith("OUTPUT:")).pop();
   const n = out?.match(/^OUTPUT:\s*(\d+)\s+done\b/);

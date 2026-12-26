@@ -451,7 +451,12 @@ describe("Rule 0 on her own last line", () => {
     expect(runVerdict({ text: "x\nNAMED STOP [BUFFER_FULL] queue at cap", subtype: "success" })).toMatchObject({ ok: false, code: "BUFFER_FULL", reply: "x" });
     expect(runVerdict({ text: "OUTPUT: 3 done", subtype: "error_max_turns" })).toMatchObject({ ok: false, code: "TURN_CAP" });
   });
-  it.each(["OUTPUT: 1 done - queued: 0", "OUTPUT: 3 done - 0 pieces queued", "OUTPUT: 2 done - 0 posts queued"])("refuses a done counter when the queue is zero: %s", (text) => {
+  it("the ask line the working rules put last never hides the closing block above it", () => {
+    expect(runVerdict({ text: "Answered.\nOUTPUT: 1 done\n\n✅ nothing needed from you", subtype: "success" })).toMatchObject({ ok: true, reply: "Answered.\n\n✅ nothing needed from you" });
+    expect(runVerdict({ text: "Half.\nNAMED STOP [BUFFER_FULL] queue at cap\n🔴 NEEDS YOU: the site key", subtype: "success" })).toMatchObject({ ok: false, code: "BUFFER_FULL", reply: "Half.\n\n🔴 NEEDS YOU: the site key" });
+    expect(runVerdict({ text: "all good\n✅ nothing needed from you", subtype: "success" })).toMatchObject({ ok: false, code: "NO_OUTPUT_LINE" });
+  });
+  it.each(["OUTPUT: 1 done - queued: 0","OUTPUT: 3 done - 0 pieces queued", "OUTPUT: 2 done - 0 posts queued"])("refuses a done counter when the queue is zero: %s", (text) => {
     expect(runVerdict({ text, subtype: "success" })).toMatchObject({ ok: false, code: "NOTHING_DONE" });
   });
   it("reads Claude's JSON result line and identifies an unrecognized plain log", () => {

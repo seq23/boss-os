@@ -33,6 +33,7 @@
     "test:boss": "vitest run --config vitest.boss.config.ts",
     "open-loops:audit": "node scripts/ops/open-loops-audit.mjs",
     "typecheck": "tsc --noEmit",
+    "agent-eval:record": "node scripts/ops/agent-eval/eval.mjs record",
     "check:changed": "node scripts/ops/check-changed.mjs",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "practice": "node scripts/vault/vault.mjs run -- node scripts/ops/practice.mjs",
