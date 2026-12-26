@@ -1,0 +1,23 @@
+/**
+ * Noelle's social post: the same gated publish as Simone's (gatedPublish.ts), recorded under her name. Only
+ * noelle.mjs calls it, outside her sandbox, with the machine token: her session gives the words, never the gate.
+ */
+import type { Env } from "../env";
+import { noelleRunning } from "../lib/noelleRunning";
+import { readJsonObject } from "../router/types";
+import { publishPost, type PublishGate } from "./gatedPublish";
+
+const ALLOWED = ["business", "channel", "text"];
+const refuse = (code: string) => ({ ok: false as const, code });
+
+export async function noellePublishTool(env: Env, request: unknown, now: number) {
+  if (!await noelleRunning(env)) return refuse("NOELLE_NOT_RUNNING");
+  const body = (request && typeof request === "object" ? request : {}) as { run?: unknown; task?: unknown; gate?: unknown };
+  if (typeof body.run !== "string" || !/^noelle-[A-Za-z0-9._-]{1,80}$/.test(body.run)) return refuse("NOELLE_RUN_REQUIRED");
+  const task = body.task && typeof body.task === "object" && !Array.isArray(body.task) ? JSON.stringify(body.task) : "";
+  const args = task && task.length <= 8000 ? readJsonObject(task) : null;
+  if (!args) return refuse("NOELLE_ARGUMENTS_REQUIRED");
+  if (Object.keys(args).some((k) => !ALLOWED.includes(k))) return refuse("NOELLE_ARGUMENTS_UNKNOWN");
+  const gate = body.gate && typeof body.gate === "object" && !Array.isArray(body.gate) ? body.gate as PublishGate : null;
+  return publishPost(env, { args, gate, actor: "noelle" }, now);
+}

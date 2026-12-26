@@ -55,10 +55,10 @@ export async function publishGate(check, { gates = runSendGates, brain = liveBra
   }
 }
 
-/** One email to her from Simone. Returns whether the mail service took it. */
-export async function mailOwner({ subject, text, why, act }, { env = process.env, send = sendAsEmployee } = {}) {
+/** One email to her from the agent who asked. Returns whether the mail service took it. */
+export async function mailOwner({ subject, text, why, act }, { env = process.env, send = sendAsEmployee, who = "Simone" } = {}) {
   try {
-    const res = await send("Simone", { to: ownerTo(env), subject, text, owner: { layout: "note", why, ...(act ? { act } : {}) } });
+    const res = await send(who, { to: ownerTo(env), subject, text, owner: { layout: "note", why, ...(act ? { act } : {}) } });
     return res?.ok === true;
   } catch {
     return false;
@@ -67,18 +67,19 @@ export async function mailOwner({ subject, text, why, act }, { env = process.env
 
 /**
  * The whole exchange after the Worker says GATES_NEEDED: gates, ask again, post once, record it, tell
- * her. `request({gate})` is the same tool call with the Mac's answer.
+ * her. `request({gate})` is the same tool call with the Mac's answer. Simone and Noelle both come
+ * through here (`who`), with ONE ledger keyed by the words, so the two can never post the same post twice.
  */
-export async function publishWithGates(check, { request, env = process.env, ledger = LEDGER, gate = publishGate, post = publishLinkedIn, mail = mailOwner, now = () => new Date(), ...deps } = {}) {
+export async function publishWithGates(check, { request, env = process.env, ledger = LEDGER, gate = publishGate, post = publishLinkedIn, mail = mailOwner, now = () => new Date(), who = "Simone", ...deps } = {}) {
   const answer = await gate(check, { env, ledger, ...deps });
   const result = await request({ gate: answer });
   if (result.code === "FIRST_POST_WAITS" && result.raised) {
     const emailed = await mail({
       subject: `First LinkedIn post for ${result.preview?.business ?? check.business.label}: your yes`,
       why: `The first post for ${check.business.label} on LinkedIn waits for your yes.`,
-      act: "Open Decisions in Boss OS and say yes or no, then ask Simone to post it.",
+      act: `Open Decisions in Boss OS and say yes or no, then ask ${who} to post it.`,
       text: `It passed the post gates. Nothing has posted.\n\n${check.text}`,
-    }, { env });
+    }, { env, who });
     return { ...result, emailed };
   }
   if (result.code !== "POST_NOW") return result;
@@ -124,8 +125,8 @@ export async function publishWithGates(check, { request, env = process.env, ledg
   } catch { /* posted all the same */ }
   const emailed = await mail({
     subject: `Posted on LinkedIn for ${check.business.label}`,
-    why: "Simone posted this after the post gates. Nothing to do unless you want it down.",
+    why: `${who} posted this after the post gates. Nothing to do unless you want it down.`,
     text: `Read it: ${url}\n\nPull it back: open the link, press the three dots on the post, then Delete post.\n\n${check.text}`,
-  }, { env });
+  }, { env, who });
   return { ok: true, business: check.business.label, channel: check.channel, url, recorded, emailed };
 }

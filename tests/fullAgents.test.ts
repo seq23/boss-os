@@ -3,13 +3,34 @@
  * the gate CI runs on it, and the morning email's line per missing capability (nothing when all are had).
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FULL_AGENTS, missingCapabilities, problems } from "../src/shared/boss/fullAgents.mjs";
 import { buildDay, fullAgentsSectionFor } from "../scripts/ops/your-day.mjs";
 
 const NOW = Date.parse("2026-12-07T12:40:00Z"); // Monday 7 Dec 2026, 06:40 Central
 const GATE = "scripts/validate/every-full-agent-has-every-capability.mjs";
+
+// Nothing is missing on the live list now, so the missing-capability paths run on a copy with one power taken back.
+const WITH_A_GAP = structuredClone(FULL_AGENTS) as unknown as { agents: Record<string, Record<string, unknown>> };
+WITH_A_GAP.agents.Noelle!.send_publish = { state: "missing", loop: "f71t6a", due: "2027-01-15", why: "test fixture" };
+
+/** The REAL gate script, run in a throwaway copy of the files it reads, over the list with the gap. */
+function gateOnTheGap(today: string) {
+  const root = mkdtempSync(join(tmpdir(), "full-agent-gap-"));
+  const proofs = Object.values(WITH_A_GAP.agents).flatMap((caps) =>
+    Object.values(caps).flatMap((c) => (c as { proof?: { path: string }[] }).proof?.map((p) => p.path) ?? []));
+  for (const path of [GATE, "src/shared/boss/fullAgents.mjs", "src/shared/boss/business-map.json", ...proofs]) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    cpSync(path, join(root, path));
+  }
+  writeFileSync(join(root, "src/shared/boss/full-agents.json"), JSON.stringify(WITH_A_GAP));
+  const run = spawnSync(process.execPath, [join(root, GATE)], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: today } });
+  rmSync(root, { recursive: true, force: true });
+  return run;
+}
 
 describe("the full-agent list", () => {
   it("names Simone and Noelle, every capability for each, and the gate passes on it today", () => {
@@ -21,10 +42,7 @@ describe("the full-agent list", () => {
     expect(FULL_AGENTS.capabilities.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining([
       "signed_in_browser", "land_deploy", "tail_powers", "two_lanes", "send_publish", "calendar", "live_data_write",
     ]));
-    const missing = missingCapabilities();
-    expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
-      "Noelle.send_publish",
-    ]);
+    expect(missingCapabilities()).toEqual([]);
     // Noelle's signed-in browser is her ruling now (11 Dec 2026: "why does she need to sign in to pintereest").
     expect(FULL_AGENTS.agents.Noelle!.signed_in_browser).toMatchObject({ state: "her_ruling", brain: "spry", date: "2026-12-11" });
     const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-05" } });
@@ -33,13 +51,18 @@ describe("the full-agent list", () => {
   });
 
   it("the real gate goes red the day after a missing capability's due day", () => {
-    // The day after the row's real due day, read from the data, so moving the due day never breaks this test.
-    const first = missingCapabilities()[0]!;
-    const dayAfter = new Date(Date.parse(`${first.due}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-    const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: dayAfter } });
+    expect(gateOnTheGap("2027-01-15").status).toBe(0); // the due day itself still passes
+    const run = gateOnTheGap("2027-01-16");
     expect(run.status).toBe(1);
-    expect(run.stdout).toContain(`${first.agent}.${first.id}: PAST DUE (was due ${first.due}, Open Loops ${first.loop})`);
-    expect(run.stdout).toMatch(/NAMED STOP \[FULL_AGENT_GAP\]/);
+    expect(run.stdout).toContain("Noelle.send_publish: PAST DUE (was due 2027-01-15, Open Loops f71t6a)");
+    expect(run.stdout).toMatch(/NAMED STOP \[FULL_AGENT_GAP\] 1 problem/);
+  });
+
+  it("Noelle's sending and publishing is claimed with the code that does it", () => {
+    for (const path of ["src/worker/boss/agents/noelleSend.ts", "src/worker/boss/agents/noellePublish.ts", "scripts/ops/noelle.mjs"]) {
+      const got = problems(FULL_AGENTS, { today: "2026-12-05", read: (p: string) => (p === path ? "" : readFileSync(p, "utf8")) });
+      expect(got.join("\n")).toContain(`Noelle.send_publish: proof ${path} no longer holds`);
+    }
   });
 
   it("a have whose code is gone fails, so a claimed capability cannot outlive its code", () => {
@@ -57,11 +80,12 @@ describe("the full-agent list", () => {
 
 describe("the morning email", () => {
   it("names every missing capability with its due day, and the email says how many in one Systems line (21 Dec 2026)", () => {
-    const section = fullAgentsSectionFor({ fullAgentsMissing: missingCapabilities() });
-    expect(section?.items).toHaveLength(missingCapabilities().length);
+    const missing = missingCapabilities(WITH_A_GAP);
+    const section = fullAgentsSectionFor({ fullAgentsMissing: missing });
+    expect(section?.items).toHaveLength(1);
     expect(section?.items[0]?.text).toBe("Noelle: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do). Due Friday, January 15.");
-    const e = buildDay({ fullAgentsMissing: missingCapabilities() }, NOW);
-    expect(e.text).toMatch(new RegExp(`Systems[\\s\\S]*${missingCapabilities().length} things? Noelle still cannot do, the first due Friday, January 15\\.`));
+    const e = buildDay({ fullAgentsMissing: missing }, NOW);
+    expect(e.text).toMatch(/Systems[\s\S]*1 thing Noelle still cannot do, the first due Friday, January 15\./);
   });
 
   it("the morning run's read puts the live list on the data", () => {
