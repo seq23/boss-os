@@ -168,7 +168,7 @@ modelLedger.get("/claude-api", async (c) => {
     month: st.month, totalCents: st.totalCents, creditOut: st.creditOut, warnCents: st.warnCents, stopCents: st.stopCents, capFrom: st.capFrom,
     allow: g.keys[id]?.allow ?? false, stop: g.keys[id]?.stop ?? null,
   }]));
-  const body = { scope, key: g.key, month: g.month, totalCents: g.totalCents, creditOut: g.creditOut, enforced: g.enforced, warnCents: g.warnCents, stopCents: g.stopCents, capFrom: g.capFrom, allow: g.allow, stop: g.stop, line: g.line, failover: g.failover, unreachable: g.unreachable, keys };
+  const body = { scope, key: g.key, month: g.month, totalCents: g.totalCents, creditOut: g.creditOut, /* always true: a Mac checkout from before the switch went still reads it */ enforced: true, warnCents: g.warnCents, stopCents: g.stopCents, capFrom: g.capFrom, allow: g.allow, stop: g.stop, line: g.line, failover: g.failover, unreachable: g.unreachable, keys };
   if (!caller || !g.allow) return ok(c, body);
   // The machine also meets its own day ceiling; an unread day total is a no, never a yes.
   const day = c.env.DB ? await machineCentsLastDay(c.env.DB, Date.now(), caller.source) : null;

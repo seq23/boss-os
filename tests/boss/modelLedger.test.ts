@@ -1,8 +1,9 @@
 /**
  * THE MODEL LEDGER, WORKER SIDE (model plan draft 3; her words 4 Dec 2026: "claude api fallback is last resort but
  * cap it"). HOW IT BREAKS, each proven on the real D1 and the real Anthropic adapter:
- *   - at $200 with the switch on, no request leaves; under it, the call goes and its cents are written;
- *   - a path with no ledger, a model with no price, or a ledger that cannot be read: refused, switch or no switch;
+ *   - at $200 no request leaves, with no setting at all; under it, the call goes and its cents are written;
+ *   - at $200 the router's ladder refuses the capped API and the next lane runs; one Notices line, never two;
+ *   - a path with no ledger, a model with no price, or a ledger that cannot be read: refused;
  *   - $150: one Notices line a month, never two; the month is the credit month in Central (from 00:00 on the 27th);
  *   - the Mac's POSTs are treated as lies: negative, huge, future, Worker-sourced or unsigned rows change nothing;
  *   - Workers AI: both accounts counted, the main lane off past $10 or with no reading in 2 days, one Notices line;
@@ -13,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anthropic, creditOut } from "../../src/worker/boss/router/anthropic";
 import { claudeApiGate, claudeApiState, putCloudflareUsage, recordClaudeApiSpend, runModelUsageWeekly, workersAiMainRefusal } from "../../src/worker/boss/router/modelLedger";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
+import { readLadder, setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
 import { modelLedger } from "../../src/worker/boss/routes/modelLedger";
@@ -44,7 +46,6 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the cap on the Worker's Anthropic adapter", () => {
   it("the setting claude_api_cap_dollars moves the stop with no code change: at \"300\", $250 goes and $300 stops", async () => {
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
     await setSetting(env.DB, "claude_api_cap_dollars", "300");
     const fetch = vi.fn(async () => Response.json(answer));
     vi.stubGlobal("fetch", fetch);
@@ -56,8 +57,7 @@ describe("the cap on the Worker's Anthropic adapter", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("at $200 with the switch on, no request leaves; at $199.99 it goes and its cents are written", async () => {
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+  it("at $200, with no setting at all, no request leaves; at $199.99 it goes and its cents are written", async () => {
     const fetch = vi.fn(async () => Response.json(answer));
     vi.stubGlobal("fetch", fetch);
     await seed(19999);
@@ -71,14 +71,84 @@ describe("the cap on the Worker's Anthropic adapter", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("with the switch off the ledger still counts and warns, and the call goes past $200", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer)));
+  it("no setting switches the cap off: at $210 the call is refused, a stale switch row included", async () => {
+    const fetch = vi.fn(async () => Response.json(answer));
+    vi.stubGlobal("fetch", fetch);
     await seed(21000);
-    await expect(anthropic.complete(req, ctx())).resolves.toMatchObject({ text: "yes" });
-    expect((await claudeApiGate(env.DB)).enforced).toBe(false);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CAP\]/);
+    await setSetting(env.DB, "claude_api_cap_enforced", "false");
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CAP\]/);
+    expect(fetch).not.toHaveBeenCalled();
+    await env.DB.prepare(`DELETE FROM settings WHERE key = 'claude_api_cap_enforced'`).run();
   });
 
-  it("no ledger, no price, or a ledger that cannot be read: refused before any request, switch or no switch", async () => {
+  it("the stop writes one Notices line a month, however many calls are refused", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer)));
+    await seed(20000);
+    const { month } = await claudeApiState(env.DB);
+    for (let i = 0; i < 3; i++) await expect(anthropic.complete(req, ctx())).rejects.toThrow(/CLAUDE_API_CAP/);
+    const stops = (await notices()).filter((l) => l.key === `claude-api:stop:${month}`);
+    expect(stops).toHaveLength(1);
+    expect(stops[0]!.text).toMatch(/\$200.* cap and no more calls/);
+    // The morning email takes the day's Notices; a later refusal in the same month never writes the line again.
+    await env.DB.prepare(`DELETE FROM morning_sections WHERE section = 'notices'`).run();
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/CLAUDE_API_CAP/);
+    expect(await notices()).toEqual([]);
+  });
+
+  it("a stop note that cannot be written never changes the refusal, and the next refusal writes it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer)));
+    await seed(20000);
+    const noNotes = new Proxy(env.DB, {
+      get(db, prop) {
+        if (prop === "prepare") return (sql: string) => {
+          if (/INSERT INTO settings/.test(sql)) throw new Error("disk full");
+          return db.prepare(sql);
+        };
+        const value = Reflect.get(db, prop);
+        return typeof value === "function" ? value.bind(db) : value;
+      },
+    });
+    await expect(anthropic.complete(req, ctx(noNotes))).rejects.toThrow(/CLAUDE_API_CAP/);
+    expect((await notices()).filter((l) => l.key.startsWith("claude-api:stop:"))).toHaveLength(0);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/CLAUDE_API_CAP/);
+    expect((await notices()).filter((l) => l.key.startsWith("claude-api:stop:"))).toHaveLength(1);
+  });
+
+  it("through the router's ladder: below the cap the Claude API answers; at the cap it is refused and the next lane runs", async () => {
+    setFirstReadRungs(null); // the real chain, not the suite's stand-in reader (tests/boss/setup.ts)
+    const e = { ...env, ANTHROPIC_API_KEY: "test", OPENROUTER_API_KEY: "test", GEMINI_API_KEY: "test", AI: { run: async () => ({ response: "" }) } } as any;
+    const hosts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
+      const host = new URL(String(url)).host;
+      hosts.push(host);
+      const text = '{"answer":"ok"}';
+      if (host === "api.anthropic.com") return Response.json({ ...answer, id: `msg_${crypto.randomUUID()}`, content: [{ type: "tool_use", name: "say_ok", input: { answer: "ok" } }] });
+      if (host === "openrouter.ai") return Response.json({ choices: [{ message: { content: text } }] });
+      return new Response("{}", { status: 500 });
+    }));
+    const ask = () => readLadder<{ answer: string }>(e, {
+      prompt: "Say ok.", caller: "test:ladder", herMail: true,
+      json: { name: "say_ok", schema: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"], additionalProperties: false } },
+      read: (text) => (text.includes("ok") ? { answer: "ok" } : `not ok: ${String(text).slice(0, 80)}`),
+    });
+
+    await seed(19000);
+    const under = await ask();
+    expect(under.reader, under.tried.join("\n")).toMatch(/^claude_api/);
+    expect(hosts).toEqual(["api.anthropic.com"]);
+
+    await seed(1000);
+    hosts.length = 0;
+    const atCap = await ask();
+    expect(hosts, "no paid request leaves at the cap").not.toContain("api.anthropic.com");
+    expect(atCap.tried.join(" | ")).toMatch(/claude_api[^|]*NAMED STOP \[CLAUDE_API_CAP\]/);
+    expect(atCap.value).toEqual({ answer: "ok" });
+    expect(atCap.reader).not.toMatch(/^claude_api/);
+    expect((await notices()).filter((l) => l.key.startsWith("claude-api:stop:"))).toHaveLength(1);
+  });
+
+  it("no ledger, no price, or a ledger that cannot be read: refused before any request", async () => {
     const fetch = vi.fn(async () => Response.json(answer));
     vi.stubGlobal("fetch", fetch);
     await expect(anthropic.complete(req, { baseUrl: "https://api.anthropic.com/v1", apiKey: "k" })).rejects.toThrow(/CLAUDE_API_LEDGER_UNREAD/);
@@ -147,7 +217,7 @@ describe("POST /api/boss/model-ledger (the Mac's way in)", () => {
     expect((await post("/claude-api/spend", { rows: [once] }, cookie)).status).toBe(201);
     expect(await total()).toBe(8.26);
     const gate = await (await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/model-ledger/claude-api", { headers: { cookie } }), outer)).json<any>();
-    expect(gate.data).toMatchObject({ totalCents: 8.26, stopCents: 20000, warnCents: 15000, enforced: false, allow: true });
+    expect(gate.data).toMatchObject({ totalCents: 8.26, stopCents: 20000, warnCents: 15000, enforced: true, allow: true });
     expect((await post("/calls", { rows: [{ id: "call:unknown-lane", at: Date.now(), lane: "gpt_paid", kind: "3", source: "any-model" }] }, cookie)).status).toBe(400);
     expect((await post("/cloudflare-usage", { account: "third", neuronsByDay: { "2026-12-01": 1 } }, cookie)).status).toBe(400);
     expect((await post("/cloudflare-usage", { account: "main", neuronsByDay: { "2026-12-01": -1 } }, cookie)).status).toBe(400);
@@ -351,7 +421,6 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   });
 
   it("Boss OS at her key's $200 is refused, never moved onto the West Peek key it does not hold, and no request leaves", async () => {
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
     const fetch = vi.fn(async () => Response.json(answer));
     vi.stubGlobal("fetch", fetch);
     await seedKey("seq", 20000);
@@ -365,7 +434,6 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   });
 
   it("West Peek never reaches her key while her emergency switch is off (her ask 26 Dec 2026)", async () => {
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
     await seedKey("westpeek", 10000);
     expect((await wpGate()).data).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP", failover: null });
     await setSetting(env.DB, "claude_api_emergency_her_key_until", String(Date.now() - 1000));
@@ -373,7 +441,6 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   });
 
   it("West Peek uses its own key first; with her emergency switch on, at its $100 it moves to her key as a named, logged failover; both full is refused", async () => {
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
     await setSetting(env.DB, "claude_api_emergency_her_key_until", String(Date.now() + 3_600_000));
     expect(await wpGate()).toMatchObject({ data: { scope: "west-peek", key: "westpeek", allow: true, stop: null, stopCents: 10000, warnCents: 7500 } });
     await seedKey("westpeek", 10000);
@@ -403,7 +470,7 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
     expect(lines[0]!.text).toContain("$100.00");
   });
 
-  it("Anthropic's credit-out answer marks her key out for the month: the next call is refused before any request, switch or no switch", async () => {
+  it("Anthropic's credit-out answer marks her key out for the month: the next call is refused before any request", async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } }), { status: 400 }));
     vi.stubGlobal("fetch", fetch);
     await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CREDIT_OUT\]/);
@@ -422,7 +489,6 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   });
 
   it("Network OS (its Pages secret is the West Peek key) counts on West Peek's $100 cap, never hers, and at it is refused, not moved", async () => {
-    await setSetting(env.DB, "claude_api_cap_enforced", "true");
     const base = { at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10_000, outTokens: 2_000 };
     expect((await spend([{ ...base, id: "nos-nokey-001" }])).status).toBe(201);
     expect(await env.DB.prepare(`SELECT key_id FROM claude_api_ledger WHERE id = 'network-os:nos-nokey-001'`).first("key_id")).toBe("westpeek");

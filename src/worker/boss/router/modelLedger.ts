@@ -8,10 +8,11 @@
  * - Two keys (chains.json `claudeApiPool`, her ask 9 Dec 2026): every row carries its `key_id`; each key has its own
  *   total, cap, credit month and warn line. Nothing here ever adds one key's spend to the other's.
  * - Gate: before any claude_api call, for a scope (boss-os, west-peek). A key whose ledger cannot be read refuses
- *   (CLAUDE_API_LEDGER_UNREAD), switch or no switch; a key Anthropic said is out of credit refuses
- *   (CLAUDE_API_CREDIT_OUT); at its `stopCents` it refuses (CLAUDE_API_CAP) once `claude_api_cap_enforced` is "true".
+ *   (CLAUDE_API_LEDGER_UNREAD); a key Anthropic said is out of credit refuses
+ *   (CLAUDE_API_CREDIT_OUT); at its `stopCents` it refuses (CLAUDE_API_CAP): always, no switch turns that off.
  *   The scope then moves to its next held key (CLAUDE_API_KEY_FAILOVER). Each stop and failover is written to the
  *   ledger as a 0-cent row, once per key, scope and credit month.
+ * - Stop: the first gate that refuses a key at its cap writes ONE Notices line that month.
  * - Warn: the first spend that takes a key's month to its `warnCents` writes ONE Notices line that month.
  * - Workers AI: neurons per account per day (read by Toni's risk watch from Cloudflare's analytics). Past $10 of
  *   overage across both accounts the main account's lane stops and ONE Notices line goes out that day.
@@ -20,8 +21,8 @@
  */
 import { CLAUDE_API_POOL, KIND_IDS, LANE_IDS, POOL_KEY_IDS, poolKey } from "../../../shared/models/chains.mjs";
 import {
-  CAP_SETTING, capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
-  claudeApiWarnLine, cloudflareOverageLine, emergencyOn, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine, workersAiOverageCents,
+  capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
+  claudeApiStopLine, claudeApiWarnLine, cloudflareOverageLine, emergencyOn, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine, workersAiOverageCents,
   type CapDecision, type NoticeLine, type PoolDecision,
 } from "../../../shared/models/ledger.mjs";
 import { appendMorningLines } from "../mail/morningSection.ts";
@@ -35,27 +36,25 @@ const FUTURE_SLACK_MS = 10 * 60_000;
 /** One use is never more than $100: a larger number is a broken caller, refused rather than believed. */
 const MAX_ROW_CENTS = 10_000;
 
-export interface ClaudeApiState { key: string; month: string; totalCents: number | null; creditOut: boolean; enforced: boolean; stopCents: number; warnCents: number; capFrom: "default" | "setting" }
+export interface ClaudeApiState { key: string; month: string; totalCents: number | null; creditOut: boolean; stopCents: number; warnCents: number; capFrom: "default" | "setting" }
 
-/** One key's credit-month total, its credit-out mark and the switch. A failed read is `totalCents: null` (refused). */
+/** One key's credit-month total, its credit-out mark and its cap. A failed read is `totalCents: null` (refused). */
 export async function claudeApiState(db: D1Database | undefined, now = Date.now(), key = "seq"): Promise<ClaudeApiState> {
   const k = poolKey(key);
   const month = ledgerMonth(now, key);
-  if (!db) return { key, month, totalCents: null, creditOut: false, enforced: true, ...capFromSetting(null, key) };
+  if (!db) return { key, month, totalCents: null, creditOut: false, ...capFromSetting(null, key) };
   try {
-    const [sum, sw, cap] = await db.batch([
+    const [sum, cap] = await db.batch([
       db.prepare(`SELECT COALESCE(SUM(cents), 0) AS total, COALESCE(MAX(stop = ?), 0) AS credit_out FROM claude_api_ledger WHERE key_id = ? AND month = ?`)
         .bind(CLAUDE_API_POOL.creditStop, key, month),
-      db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CAP_SETTING),
       db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(k.dollarsSetting),
     ]);
     const row = sum!.results?.[0] as { total?: number; credit_out?: number } | undefined;
     const dollars = (cap!.results?.[0] as { value?: string } | undefined)?.value;
     const total = Number(row?.total);
-    const value = (sw!.results?.[0] as { value?: string } | undefined)?.value;
-    return { key, month, totalCents: Number.isFinite(total) ? total : null, creditOut: Number(row?.credit_out) === 1, enforced: value === "true", ...capFromSetting(dollars, key) };
+    return { key, month, totalCents: Number.isFinite(total) ? total : null, creditOut: Number(row?.credit_out) === 1, ...capFromSetting(dollars, key) };
   } catch {
-    return { key, month, totalCents: null, creditOut: false, enforced: true, ...capFromSetting(null, key) };
+    return { key, month, totalCents: null, creditOut: false, ...capFromSetting(null, key) };
   }
 }
 
@@ -105,6 +104,12 @@ async function logPoolStops(db: D1Database, scope: string, pool: PoolDecision, s
        VALUES (?,?,?,?,?,NULL,NULL,0,0,0,1,?,?,?)`,
     ).bind(r.id, r.month, now, "worker", `pool:${scope}`, now, r.key, r.stop).run()
       .catch((e) => console.error(`model ledger: the ${r.stop} row was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
+    if (r.stop !== CLAUDE_API_POOL.stop) continue;
+    const { totalCents, stopCents } = states[r.key]!;
+    const claim = r.key === "seq" ? `claude_api_stopped:${r.month}` : `claude_api_stopped:${r.key}:${r.month}`;
+    // The note never decides the gate: a note that cannot be written is logged, and the next refusal tries again.
+    await noticeOnce(db, claim, claudeApiStopLine(r.month, totalCents!, stopCents, r.key), now)
+      .catch((e) => console.error(`model ledger: the cap note was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
   }
 }
 
