@@ -246,7 +246,13 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   cloud text reply only if the dispatch could not be made. One call is one lease, so it never runs in two
   places. A reply that needs the Mac ends `MAC_ONLY` and waits for it; a failed or cancelled run releases
   the lease. The run's log is public and carries a state word and a stop code only. The run has no Mac
-  files, Chrome or keychain. Noelle's choice there is a dry run only, and the Worker does not dispatch her.
+  files, Chrome or keychain.
+- Noelle's call has the same two lanes (`agents/noelleFallback.ts`): with her Mac not seen for 10 minutes the
+  Worker claims the oldest waiting call and dispatches the same workflow; with no GitHub run to be had the call
+  waits for her Mac (she has no cloud text rung). Paused or stopped, nothing is claimed or handed out. A failed or
+  cancelled run releases the call, and GitHub is not tried again on it for an hour. That run answers the call with
+  web search only; her scheduled growth session, her memory and her Mac tools stay Mac-only. The GitHub claim
+  cannot see a scheduled session running on a Mac that cannot be reached.
 
 ## Lanes
 - A failed post-land step on an employee's own change is that employee's rework: the runner posts
