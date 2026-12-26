@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { HELPER_MARKER, HELPER_REFUSAL } from "./lib/helper-guard.mjs";
 import { checkLand } from "./noelle-github.mjs";
+import { HER_REPOS } from "./noelle-guard.mjs";
 import { bossMachine } from "./noelle.mjs";
 import { simoneProtectedPath } from "./simone/chief-signoff.mjs";
 import { declaredClass, MAX_CLASS_DIFF, readClass } from "./simone/land.mjs";
@@ -43,13 +44,15 @@ function sheet(tasksDir, repo, pr) {
 }
 
 /** The ship run, detached from the broker so a land outlives this tool call, and without the vault's secrets. */
-function startShip(argv, env = process.env) {
+export function startShip(argv, env = process.env, run = spawn) {
   const { PATH, HOME, USER, TMPDIR } = env;
-  spawn(process.execPath, [fileURLToPath(new URL("./simone/ship-run.mjs", import.meta.url)), ...argv],
+  run(process.execPath, [fileURLToPath(new URL("./simone/ship-run.mjs", import.meta.url)), ...argv],
     { detached: true, stdio: "ignore", env: { PATH, HOME, USER, TMPDIR } }).unref();
 }
 
 export function shipStatus(repo, pr, { tasksDir = defaultTasksDir() } = {}) {
+  // The repo names a file: only one of hers.
+  if (!HER_REPOS.includes(repo) || !Number.isInteger(pr) || pr < 1) return failure("LAND_SHAPE", "give the repository and pull request number");
   const line = sheet(tasksDir, repo, pr);
   return line ? { ok: true, status: line } : failure("LAND_NOT_STARTED");
 }
@@ -57,7 +60,7 @@ export function shipStatus(repo, pr, { tasksDir = defaultTasksDir() } = {}) {
 export async function noelleShip({ repo, pr, head }, { env = process.env, tasksDir = defaultTasksDir(),
   own = checkLand, words = herWords, gh, git, readClassOf = readClass, readAskOf, detach = startShip } = {}) {
   if (env[HELPER_MARKER]) return failure("HELPER_NEVER_SHIPS", HELPER_REFUSAL);
-  if (!/^[1-9][0-9]{0,5}$/.test(String(pr)) || !SHA.test(head ?? "")) return failure("LAND_SHAPE", "give the pull request number and its head sha");
+  if (!HER_REPOS.includes(repo) || !/^[1-9][0-9]{0,5}$/.test(String(pr)) || !SHA.test(head ?? "")) return failure("LAND_SHAPE", "give one of her repositories, the pull request number and its head sha");
   const number = Number(pr);
   // Her broker's opening receipt and GitHub both say this pull request is Noelle's own; it throws otherwise.
   try { own(repo, String(pr), { env }); }

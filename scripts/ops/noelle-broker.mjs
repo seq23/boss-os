@@ -167,7 +167,7 @@ export function shapeProblem(req) {
   return null;
 }
 
-const cleanEnv = (env, extra = {}) => ({
+export const cleanEnv = (env, extra = {}) => ({
   HOME: env.HOME ?? homedir(), USER: env.USER ?? "", PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: env.TMPDIR ?? "/tmp",
   ...(env.NOELLE_HOME ? { NOELLE_HOME: env.NOELLE_HOME } : {}), ...(env.NOELLE_RUNS ? { NOELLE_RUNS: env.NOELLE_RUNS } : {}),
   ...(env.NOELLE_RUN_ID ? { NOELLE_RUN_ID: env.NOELLE_RUN_ID } : {}), ...(env.NOELLE_GUARD_DIR ? { NOELLE_GUARD_DIR: env.NOELLE_GUARD_DIR } : {}),

@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, exist
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs
-import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, RECEIPT_VERBS, PNP_STUDIO_ORIGIN, callPnpStudio } from "../scripts/ops/noelle-broker.mjs";
+import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, RECEIPT_VERBS, PNP_STUDIO_ORIGIN, callPnpStudio, cleanEnv } from "../scripts/ops/noelle-broker.mjs";
 // @ts-expect-error plain .mjs
 import { FILE_ARGS, request, send } from "../scripts/ops/noelle-broker-client.mjs";
 // @ts-expect-error plain .mjs
@@ -330,5 +330,33 @@ describe("pnp-studio broker verb (8 Dec 2026: full P&P Studio ownership)", () =>
     expect(ok.out).not.toContain(VALID_TOKEN);
     expect(ok.out).toContain("[REDACTED]");
     expect(ok.out).toMatch(/OUTPUT 1 pnp-studio POST \/api\/packs \(200\)/);
+  });
+});
+
+describe("ship and ship-status", () => {
+  const sha = "a".repeat(40);
+  it("run noelle-ship.mjs under the vault with exactly her arguments", async () => {
+    const d = deps();
+    await handle({ argv: ["ship", "p-n-p", "41", sha], files: {} }, d);
+    await handle({ argv: ["ship-status", "p-n-p", "41"], files: {} }, d);
+    const node = ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-ship.mjs"];
+    expect(d.calls.map((c) => [c.cmd, c.args])).toEqual([["npm", [...node, "ship", "p-n-p", "41", sha]], ["npm", [...node, "status", "p-n-p", "41"]]]);
+  });
+  it("a wrong argument count runs nothing", async () => {
+    for (const argv of [["ship", "p-n-p", "41"], ["ship", "p-n-p", "41", sha, "ship #41"], ["ship-status", "p-n-p"]]) {
+      const d = deps();
+      expect((await handle({ argv, files: {} }, d)).code, argv.join(" ")).toBe(2);
+      expect(d.calls).toEqual([]);
+    }
+  });
+  it("is refused while she is paused", async () => {
+    const d = deps({ state: "pause" });
+    expect((await handle({ argv: ["ship", "p-n-p", "41", sha], files: {} }, d)).code).not.toBe(0);
+    expect(d.calls).toEqual([]);
+  });
+  it("the call she is answering reaches the child, and no secret does", () => {
+    expect(cleanEnv({ NOELLE_CALL_DIR: "/runs/r1", BOSS_MACHINE_TOKEN: "TEST-SECRET" })).toMatchObject({ NOELLE_CALL_DIR: "/runs/r1" });
+    expect(cleanEnv({ NOELLE_CALL_DIR: "/runs/r1", BOSS_MACHINE_TOKEN: "TEST-SECRET" })).not.toHaveProperty("BOSS_MACHINE_TOKEN");
+    expect(cleanEnv({})).not.toHaveProperty("NOELLE_CALL_DIR");
   });
 });

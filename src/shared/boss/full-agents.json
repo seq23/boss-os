@@ -132,7 +132,12 @@
         { "path": "scripts/ops/lib/noelle-lane.mjs", "shows": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE: \"1\"" },
         { "path": "scripts/ops/noelle-agy-signin.mjs", "shows": "agy inside the walls" }
       ] },
-      "land_deploy": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "her broker can queue a land but has no ship that checks her words; built and dry-run while she is off" },
+      "land_deploy": { "state": "have", "note": "ship is the one way: her words are read by the Worker from the call she holds, then the same gate as Simone's; only Noelle's own pull requests, and the words must name the number", "proof": [
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "ship: { n: [3], via: \"ship\" }" },
+        { "path": "scripts/ops/noelle-ship.mjs", "shows": "shipGate(" },
+        { "path": "src/worker/boss/routes/growth.ts", "shows": "noelle/call/words" },
+        { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool ship <repo> <pr> <head sha>" }
+      ] },
       "tail_powers": { "state": "have", "note": "card verbs on her own growth cards only, through her broker, refused while she is paused or stopped, a daily cap on new runs; no assign, she has one desk", "proof": [
         { "path": "src/worker/boss/agents/noelleCards.ts", "shows": "export const NOELLE_CARD_TOOLS" },
         { "path": "src/worker/boss/routes/growth.ts", "shows": "noelleCardTool(" },

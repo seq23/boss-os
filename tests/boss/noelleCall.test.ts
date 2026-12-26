@@ -264,3 +264,36 @@ describe("H4: only her own address with DMARC passing directs Noelle", () => {
     expect(await claimCall(env, "fixture-mac")).toMatchObject({ task_id: task.id, body: input.body, context: input.untrusted_context });
   });
 });
+
+// Her ship reads her words here (25 Dec 2026, rule full-agents): from the call Noelle holds, never from her run.
+describe("POST /noelle/call/words: her words, only from the call Noelle is running", () => {
+  const words = async (task_id: unknown, auth?: string | null) => {
+    const r = await route("/noelle/call/words", { task_id }, auth);
+    return { status: r.status, words: r.status === 200 ? ((await r.json()) as any).data.words : undefined };
+  };
+  const SAID = "Queue three porch reels for next week.";
+
+  it("a running mail or page call of hers gives its body", async () => {
+    expect((await words(await mailed({ status: "running" }))).words).toBe(SAID);
+    const page = await mailed({ status: "running", input: JSON.stringify({ source: "boss_page", body: "ship #41" }) });
+    expect((await words(page)).words).toBe("ship #41");
+  });
+
+  it("nothing else does: queued, another seat, another source, the cloud's, an unknown id", async () => {
+    const input = (over: Record<string, unknown>) => JSON.stringify({ source: "boss_inbound_mail", body: SAID, ...over });
+    for (const id of [await mailed(), await mailed({ status: "running", employee_id: "emp_chief" }),
+      await mailed({ status: "running", input: input({ source: "agent_note" }) }),
+      await mailed({ status: "running", input: input({ noelle_cloud: 1 }) }),
+      await mailed({ status: "running", input: input({ body: "  " }) }), "tsk_nothing", null]) {
+      expect((await words(id)).words, String(id)).toBeNull();
+    }
+  });
+
+  it("is the machine token's only, and gives nothing while she has stopped operations", async () => {
+    const id = await mailed({ status: "running" });
+    expect((await words(id, null)).status).toBe(401);
+    await setSetting(env.DB, "owner_operating_stop", "stopped");
+    try { expect(await words(id)).toEqual({ status: 200, words: null }); }
+    finally { await setSetting(env.DB, "owner_operating_stop", "running"); }
+  });
+});
