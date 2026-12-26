@@ -75,11 +75,14 @@ describe("Simone's business email", () => {
     expect(out).toMatchObject({ ok: true, queued: true, business: BIZ, outreach_type: "intro", to: TO });
     expect(await queued()).toHaveLength(1);
     const work = await tick();
-    expect(work.own_sends).toMatchObject([{ id: out.receipt, to: TO, subject: WORDS.subject }]);
+    expect(work.own_sends).toMatchObject([{ id: out.receipt, to: TO, subject: WORDS.subject, business: "KeepMyProof" }]);
     const token = (await env.DB.prepare(`SELECT unsub_token, state FROM outreach_prospects WHERE email = ?`).bind(TO)
       .first<{ unsub_token: string; state: string }>())!;
     expect(token.state).toBe("done");
     for (const line of ["AI assistant for KeepMyProof.", "100 Invented Street", token.unsub_token]) expect(work.own_sends[0].text).toContain(line);
+    // The same link goes to the Mac for the List-Unsubscribe header.
+    expect(work.own_sends[0].unsubscribe).toMatch(/^https:\/\//);
+    expect(work.own_sends[0].unsubscribe).toContain(token.unsub_token);
     // The Mac sends and reports back; only then does it read as sent, and it is not handed out again.
     expect(await ownSentBy(out.receipt)).toMatchObject({ status: 200, body: { data: { recorded: true } } });
     expect(await rows(`id = '${out.receipt}' AND state = 'sent'`)).toHaveLength(1);
@@ -102,7 +105,9 @@ describe("Simone's business email", () => {
     const page = await (await api(`/api/auth/tap/${id.tap_token}?do=send`, { method: "POST" })).text();
     expect(page).toContain("<h1>Queued</h1>");
     expect(await queued()).toHaveLength(1);
-    expect((await tick()).own_sends).toMatchObject([{ id: id.id, to: TO }]);
+    const [out_] = (await tick()).own_sends;
+    expect(out_).toMatchObject({ id: id.id, to: TO, business: "KeepMyProof", unsubscribe: expect.stringMatching(/^https:\/\//) });
+    expect(out_.text).toContain(out_.unsubscribe);
     expect(gmail).toHaveLength(0);
   });
 
@@ -113,6 +118,48 @@ describe("Simone's business email", () => {
     await env.DB.prepare(`INSERT INTO outreach_suppression (value, kind, reason, source, created_at) VALUES (?, 'email', 'asked', 'test', 1)`).bind(TO).run();
     expect((await tick()).own_sends).toEqual([]);
     expect(await rows(`id = '${out.receipt}' AND state = 'failed'`)).toHaveLength(1);
+  });
+
+  it("drops a queued email once they use the unsubscribe link in it", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    const out = await send({}, await passed());
+    const { unsub_token } = (await env.DB.prepare(`SELECT unsub_token FROM outreach_prospects WHERE email = ?`).bind(TO)
+      .first<{ unsub_token: string }>())!;
+    expect((await api(`/api/outreach/u/${unsub_token}`, { method: "POST" })).status).toBe(200);
+    expect((await tick()).own_sends).toEqual([]);
+    expect(await rows(`id = '${out.receipt}' AND state = 'failed'`)).toHaveLength(1);
+  });
+
+  it("sends nothing whose words carry a key or a sealed-mail placeholder", async () => {
+    await address();
+    (env as any).INVENTED_API_KEY = "invented-key-value-000111";
+    const keyed = await send({ body: "The code is invented-key-value-000111 for the door." });
+    delete (env as any).INVENTED_API_KEY;
+    expect(keyed).toMatchObject({ ok: false, code: "SECRET_OUTPUT" });
+    expect(await send({ body: "As they wrote: [[mail:abcd1234]]" })).toMatchObject({ ok: false, code: "PLACEHOLDER_NOT_HERE" });
+    expect(await rows(`kind = 'email'`)).toHaveLength(0);
+  });
+
+  it("sends nothing when their unsubscribe link cannot be made", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    await env.DB.prepare(`INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url,
+        mx_verified_at, state, step, unsub_token, created_at, updated_at)
+      VALUES ('opr_blank', ?, ?, 'example.invalid', 'simone', 'simone_send', 'simone:send_outreach', 1, 'done', 0, '', 1, 1)`).bind(BIZ, TO).run();
+    expect(await send({}, await passed())).toMatchObject({ ok: false, code: "NO_UNSUBSCRIBE_LINK" });
+    expect(await queued()).toHaveLength(0);
+    expect(await held()).toHaveLength(0);
+  });
+
+  it("refuses the old send that skipped the gates, and files nothing", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    const out = await simoneTool(env, { id: call.id, lease: call.lease, tool: "send_as_simone",
+      task: JSON.stringify({ to: TO, subject: WORDS.subject, body: WORDS.body }) }) as { ok: boolean; code?: string };
+    expect(out).toMatchObject({ ok: false, code: "SEND_AS_SIMONE_RETIRED" });
+    expect(await rows(`state IN ('shown','outbox')`)).toEqual([]);
+    expect(gmail).toHaveLength(0);
   });
 
   it("files the first of its kind for her tap and sends nothing", async () => {
@@ -217,6 +264,7 @@ describe("Simone's business email", () => {
 
   it("holds LP mail and West Peek mail for a yes, even after a first has gone", async () => {
     await address();
+    await address("west-peek-ventures");
     await env.DB.prepare(`INSERT INTO people (id, lane, full_name, email, created_at, updated_at)
       VALUES ('p1', (SELECT id FROM lanes LIMIT 1), 'Invented Person', ?, 1, 1)`).bind("lp@example.invalid").run();
     await env.DB.prepare(`INSERT INTO lps (id, name, person_id, created_at, updated_at) VALUES ('l1', 'Invented LP', 'p1', 1, 1)`).run();
@@ -226,7 +274,14 @@ describe("Simone's business email", () => {
     const fund = { business: "west-peek-ventures", to: "other@example.invalid" };
     expect(await send(fund, await passed(fund))).toMatchObject({ ok: false, code: "PARTNER_BUSINESS", requires_tap: true });
     expect(await held()).toHaveLength(2);
-    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM outreach_prospects`).first("n")).toBe(0);
+    // Each held draft carries its footer and link already; the only rows filed in outreach hold those links.
+    for (const row of await held()) {
+      const link = JSON.parse(row.spec).unsubscribe_url as string;
+      expect(link).toMatch(/^https:\/\//);
+      expect(JSON.parse(row.result!).draft_text).toContain(link);
+    }
+    const filed = (await env.DB.prepare(`SELECT source, state FROM outreach_prospects`).all()).results;
+    expect(filed).toEqual([{ source: "simone_send", state: "done" }, { source: "simone_send", state: "done" }]);
     expect(gmail).toHaveLength(0);
   });
 

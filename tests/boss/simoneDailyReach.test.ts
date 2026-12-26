@@ -286,7 +286,7 @@ describe("names for her, never for the run", () => {
     await sendName();
     await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.source', 'boss_page') WHERE id = ?`).bind(call.id).run();
     for (const to of ["outsider@example.com", OWNER_GMAIL]) {
-      const out = await use("send_as_simone", { to, subject: "Note", body: `About ${placeholder("mail", MAIL)}` });
+      const out = await use("send_outreach", { business: "keepmyproof", to, subject: "Note", body: `About ${placeholder("mail", MAIL)}` });
       expect(out, to).toMatchObject({ ok: false, code: "PLACEHOLDER_NOT_HERE" });
     }
     expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM boss_commands`).first<{ n: number }>())!.n).toBe(0);

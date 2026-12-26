@@ -136,6 +136,9 @@ export const VOICE_TOOLS: ReadonlySet<string> = new Set([
   "read_brain", "log_ask", "set_reminder", "list_open_asks", "draft_for_her",
 ]);
 
+/** The pre-gate own-address send (#655) is switched off; its code is kept (retire-never-kill). Sends go by send_outreach. */
+const SEND_AS_SIMONE_RETIRED: boolean = true;
+
 const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
   AND attempts = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'
@@ -1143,6 +1146,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     return { ...await sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null }, now) };
   }
   if (request.tool === "send_as_simone") {
+    if (SEND_AS_SIMONE_RETIRED) {
+      return { ok: false, code: "SEND_AS_SIMONE_RETIRED", reason: "send_as_simone skipped the send gates and is retired. Use send_outreach." } as const;
+    }
     const message: SimoneMessage = JSON.parse(active.input);
     if (!await ownerAskedForASend(env, message, request.id)) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
     const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;

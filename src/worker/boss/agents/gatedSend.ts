@@ -134,14 +134,14 @@ export async function sendOutreach(
   const recipientName = typeof args?.recipient_name === "string" ? args.recipient_name.trim().slice(0, 80) : "";
 
   /** File the words as a draft that only her tap sends. */
-  const holdForHer = async (code: string, reason: string, text: string) => {
+  const holdForHer = async (code: string, reason: string, text: string, unsubscribe_url: string) => {
     const id = `cmd_${(await sha256Hex(`send_outreach:${input.taskId}:${to}`)).slice(0, 32)}`;
     const filed = await env.DB.prepare(
       `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
        VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
     ).bind(
       id, input.mailId,
-      JSON.stringify({ from_mailbox: SIMONE_OWN_MAILBOX, to, recipient_name: recipientName, business: entry.key, outreach_type: type, held_for: code, footer: text.slice(body.length).trim() }),
+      JSON.stringify({ from_mailbox: SIMONE_OWN_MAILBOX, to, recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim() }),
       JSON.stringify({ draft_subject: subject, draft_text: text, shown_at: now }),
       now, now,
     ).run();
@@ -149,15 +149,7 @@ export async function sendOutreach(
     return { ok: false as const, code, reason, receipt: id, requires_tap: true };
   };
 
-  // LP and West Peek mail waits for a yes, always, and is never shown to a gate model or filed in outreach.
-  if (PARTNER_BUSINESSES.includes(entry.key)) {
-    return holdForHer("PARTNER_BUSINESS", "West Peek mail needs a partner's yes. It is filed for her tap.", body);
-  }
-  if (await isLpAddress(env.DB, to)) {
-    return holdForHer("LP_RECIPIENT", "LP email always waits for her yes. It is filed for her tap.", body);
-  }
-
-  // The CAN-SPAM footer and the disclosure line, from the outreach engine's own parts.
+  // The CAN-SPAM footer and the disclosure line, from the outreach engine's own parts. Every email carries them, a held one too.
   const outreachKey = [entry.key, entry.key.replace(/-/g, "")].find((k) => businessByKey(k)) ?? entry.key;
   const catalog = businessByKey(outreachKey);
   const own = await env.DB.prepare(`SELECT postal_address FROM outreach_domain_state WHERE business_key = ?`)
@@ -167,6 +159,33 @@ export async function sendOutreach(
   const why = `Sent by Simone, an AI assistant for ${entry.label}.`;
   const lines = catalog ? companyLines(catalog, address) : [`${entry.label}, ${address}`];
   const withFooter = (link: string) => `${body}\n\n${canSpamFooter(why, link, lines)}`;
+
+  /** The recipient's own unsubscribe link, one per address. 'done' keeps the outreach engine from ever sequencing the row. */
+  const theirLink = async (): Promise<string | null> => {
+    await env.DB.prepare(
+      `INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url,
+         mx_verified_at, state, step, unsub_token, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'simone', 'simone_send', 'simone:send_outreach', ?, 'done', 0, ?, ?, ?)
+       ON CONFLICT(business_key, email) DO UPDATE SET unsub_token = unsub_token`,
+    ).bind(newId("opr"), outreachKey, to, to.split("@")[1] ?? "", now, randomToken(), now, now).run();
+    const row = await env.DB.prepare(`SELECT unsub_token FROM outreach_prospects WHERE business_key = ? AND email = ?`)
+      .bind(outreachKey, to).first<{ unsub_token: string }>();
+    return row?.unsub_token ? unsubscribeUrl(row.unsub_token) : null;
+  };
+  const noLink = () => refuse("NO_UNSUBSCRIBE_LINK", "Could not make their unsubscribe link, so nothing was sent.");
+
+  // LP and West Peek mail waits for a yes, always, and its words are never shown to a gate model. The only
+  // row filed in outreach is the one that holds the address's unsubscribe token.
+  const yesFirst = PARTNER_BUSINESSES.includes(entry.key)
+    ? { code: "PARTNER_BUSINESS", reason: "West Peek mail needs a partner's yes. It is filed for her tap." }
+    : await isLpAddress(env.DB, to)
+      ? { code: "LP_RECIPIENT", reason: "LP email always waits for her yes. It is filed for her tap." }
+      : null;
+  if (yesFirst) {
+    const link = await theirLink();
+    if (!link) return noLink();
+    return holdForHer(yesFirst.code, yesFirst.reason, withFooter(link), link);
+  }
 
   const offers = (entry as { offers?: Array<{ buyer?: string }> }).offers ?? [];
   const buyer = offers.find((o) => o.buyer)?.buyer ?? null;
@@ -194,20 +213,12 @@ export async function sendOutreach(
     }
   }
 
-  // The recipient's own unsubscribe link. 'done' keeps the outreach engine from ever sequencing the row.
-  await env.DB.prepare(
-    `INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url,
-       mx_verified_at, state, step, unsub_token, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'simone', 'simone_send', 'simone:send_outreach', ?, 'done', 0, ?, ?, ?)
-     ON CONFLICT(business_key, email) DO UPDATE SET unsub_token = unsub_token`,
-  ).bind(newId("opr"), outreachKey, to, to.split("@")[1] ?? "", now, randomToken(), now, now).run();
-  const token = await env.DB.prepare(`SELECT unsub_token FROM outreach_prospects WHERE business_key = ? AND email = ?`)
-    .bind(outreachKey, to).first<{ unsub_token: string }>();
-  if (!token?.unsub_token) return refuse("NO_UNSUBSCRIBE_LINK", "Could not make their unsubscribe link, so nothing was sent.");
-  const text = withFooter(unsubscribeUrl(token.unsub_token));
+  const link = await theirLink();
+  if (!link) return noLink();
+  const text = withFooter(link);
 
   if (!buyer || !brain) {
-    return holdForHer("NO_BUYER_ON_MAP", `The map names no buyer for ${entry.label}, so the buyer gate cannot run. It is filed for her tap.`, text);
+    return holdForHer("NO_BUYER_ON_MAP", `The map names no buyer for ${entry.label}, so the buyer gate cannot run. It is filed for her tap.`, text, link);
   }
   const firstSent = await env.DB.prepare(
     `SELECT 1 AS done FROM boss_commands WHERE kind = 'email' AND state = 'sent'
@@ -215,7 +226,7 @@ export async function sendOutreach(
   ).bind(entry.key, type).first<{ done: number }>();
   if (!firstSent) {
     const kind = type === "intro" ? "first email" : "follow-up";
-    return holdForHer("FIRST_OF_KIND", `The first ${kind} for ${entry.label} waits for her yes. It passed the gates and is filed for her tap.`, text);
+    return holdForHer("FIRST_OF_KIND", `The first ${kind} for ${entry.label} waits for her yes. It passed the gates and is filed for her tap.`, text, link);
   }
 
   const id = `cmd_${(await sha256Hex(`simone_send:${input.taskId}:${to}`)).slice(0, 32)}`;
@@ -225,7 +236,7 @@ export async function sendOutreach(
      VALUES (?, ?, 'email', 'outbox', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
   ).bind(
     id, input.mailId,
-    JSON.stringify({ own_send: true, from_mailbox: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, outreach_type: type, gated_sha256: hash, task_id: input.taskId, recipient_name: recipientName }),
+    JSON.stringify({ own_send: true, from_mailbox: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, business_label: entry.label, outreach_type: type, gated_sha256: hash, unsubscribe_url: link, task_id: input.taskId, recipient_name: recipientName }),
     JSON.stringify({ draft_subject: subject, draft_text: text }),
     now, now,
   ).first<{ id: string }>();

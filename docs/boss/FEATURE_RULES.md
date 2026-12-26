@@ -1150,7 +1150,7 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 4. **Never sent:** a business that is not live on the map, a suppressed or unsubscribed address, a person the outreach
    engine already has scheduled, past the first email and three follow-ups, or past the daily cap.
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
-   recipient's own unsubscribe link and the line saying an AI assistant sent it. Each send shows on Decided for you.
+   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
 
 ## Simone: was the work really done
 

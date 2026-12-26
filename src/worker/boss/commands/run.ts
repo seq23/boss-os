@@ -556,7 +556,7 @@ export async function macWork(env: Env, now = Date.now()) {
   // Her answer or her cancellation, to go to the business in THEIR thread (In-Reply-To their message).
   const followUps = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'follow_up' ORDER BY updated_at LIMIT 10`);
   // Passed the gates (or her tap) and waiting for the Mac to send. Anyone who said stop since then is dropped.
-  const own_sends: Array<{ id: string; to: string; subject: string; text: string }> = [];
+  const own_sends: Array<{ id: string; to: string; subject: string; text: string; unsubscribe: string | null; business: string | null }> = [];
   for (const r of await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'outbox' ORDER BY created_at LIMIT 10`)) {
     const spec = j(r.spec); const result = j(r.result);
     if (await isSuppressed(env.DB, spec.to)) {
@@ -564,7 +564,7 @@ export async function macWork(env: Env, now = Date.now()) {
       await owe(env, r.id, { subject: "An email did not go", happened: `${spec.to} asked not to be mailed, or the address bounced, so the queued email was not sent.` });
       continue;
     }
-    own_sends.push({ id: r.id, to: spec.to, subject: result.draft_subject, text: result.draft_text });
+    own_sends.push({ id: r.id, to: spec.to, subject: result.draft_subject, text: result.draft_text, unsubscribe: spec.unsubscribe_url ?? null, business: spec.business_label ?? null });
   }
   return {
     own_sends,
