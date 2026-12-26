@@ -48,6 +48,7 @@ import { addRecord } from "./liveDataAdds";
 import { sendOutreach, type GateAnswer } from "./gatedSend";
 import { publishPost, type PublishGate } from "./gatedPublish";
 import { reviewedFreeDrafts } from "../router/experience";
+import { OWNER_ASKED, needsHerWords } from "../../../shared/boss/agents/ownerAuthority.mjs";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
 import { SIMONE_MANAGED_SEATS, SIMONE_TOOL_STEPS, simoneRoutePreference } from "./simoneAuthority";
@@ -250,8 +251,8 @@ async function ownerAskedForASend(env: Env, message: SimoneMessage, taskId: stri
 }
 
 /** `gate` is set by the Mac's tool broker alone, never by the model: it builds the request. */
-export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown; gate?: unknown },
-  now = Date.now()) {
+export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown; gate?: unknown;
+  authority?: unknown }, now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
   const activeRun = SIMONE_LIVE_RUN;
   const lease = [request.id, SIMONE, request.lease] as const;
@@ -267,6 +268,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   }
   const source = (JSON.parse(active.input) as SimoneMessage).source;
   const spoken = source === "voice";
+  // AN EMAIL'S RUN HOLDS OTHER PEOPLE'S WORDS (26 Dec 2026). Anything outward needs the Mac broker's statement that her
+  // own words asked for it; a broker that does not say so (an older checkout included) is refused. The model never
+  // sends this field: it reaches the broker with a tool name and a task only.
+  if (source === "boss_inbound_mail" && needsHerWords(request.tool, request.task) && request.authority !== OWNER_ASKED) {
+    return { ok: false, code: "NOT_IN_HER_WORDS" } as const;
+  }
   if (spoken && !VOICE_TOOLS.has(request.tool)) return { ok: false, code: "VOICE_ASK_CANNOT_DO_THIS" } as const;
   // THE SCHEDULED DAILY PASS (22 Dec 2026): only the tools on its own list, and a tool that returns other people's
   // words only for a runner that says it seals them into facts, so an older Mac checkout gets nothing to read.

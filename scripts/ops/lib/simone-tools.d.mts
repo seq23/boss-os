@@ -22,6 +22,8 @@ export function listenForSimoneTools(
   options?: {
     /** Stands in for the no-tools mail reader of the daily run (tests). */
     askReader?: import("./sealed-mail.mjs").ReaderAsk;
+    /** Stands in for the reader that answers whether her words ask for an outward action (tests). */
+    askOwner?: (prompt: string) => unknown;
     /** Stands in for the send gates and address check run on this Mac (tests). */
     outreachGate?: (check: unknown) => Promise<unknown>;
     /** publish_post: the gates, the post and her email, all on the Mac. */

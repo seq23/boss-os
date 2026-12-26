@@ -8,7 +8,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSimone } from "../../src/worker/boss/agents/simone";
-import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
+import { simoneTool } from "./brokerCall";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { macWork, errandSent, commandFromMail, errandFollowedUp, errandRemindersDue, errandReminded, errandTap, getCommand } from "../../src/worker/boss/commands/run";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
