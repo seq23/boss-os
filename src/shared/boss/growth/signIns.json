@@ -65,6 +65,11 @@
       "platform": "bing webmaster",
       "what": "signed in once in the main Chrome for site search reports",
       "date": "2026-12-26"
+    },
+    {
+      "platform": "cloudflare friends shop",
+      "what": "the shop account, for releases from this Mac",
+      "date": "2026-12-26"
     }
   ]
 }
