@@ -1,9 +1,10 @@
 /**
- * SIMONE'S BUSINESS SEND, THROUGH THE GATES THAT ALREADY EXIST (25 Dec 2026, "i wnat my full agnts to
+ * AN ASSISTANT'S BUSINESS SEND, THROUGH THE GATES THAT ALREADY EXIST (25 Dec 2026, "i wnat my full agnts to
  * be albe to publish and send").
  *
- * One email from Simone's own address for one live business on the business map. Nothing here is a
- * new gate or a new send path:
+ * One email from Simone's or Noelle's own address for one live business on the business map. `sender` is
+ * set by the Worker route that calls this, never by a model's words. Nothing here is a new gate or a new
+ * send path:
  *  - the sender rules are `validateSimoneOwnSend`; a passed email waits as 'outbox' and the Mac job
  *    sends it with the errand mail transport (the Worker has no send as Simone's mailbox);
  *  - the gates are `~/bin/pov-gates.mjs send-gates` (expert, quality, buyer, legal), run on the Mac by
@@ -29,9 +30,13 @@ import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 import { findEntry, reasonOf } from "../../../shared/boss/businessMap.mjs";
 import {
   validateSimoneOwnSend,
-  SIMONE_OWN_MAILBOX,
+  ASSISTANT_SENDERS,
   SIMONE_OWN_SEND_DAILY_CAP,
+  type AssistantKey,
 } from "../../../shared/boss/commands/simoneMail.mjs";
+
+/** The rows these sends leave in outreach: an address either assistant wrote to is not the engine's. */
+const ASSISTANT_SOURCES: string[] = Object.values(ASSISTANT_SENDERS).map((a) => a.source);
 
 /** The first email and at most three follow-ups to one person for one business. */
 export const MAX_EMAILS_PER_RECIPIENT = 4;
@@ -73,11 +78,13 @@ export async function sendOutreach(
     mailId: string | null;
     args: Record<string, unknown> | null;
     gate: GateAnswer | null;
+    sender?: AssistantKey;
   },
   now = Date.now(),
 ) {
   const refuse = (code: string, reason: string) => ({ ok: false as const, code, reason });
   const args = input.args;
+  const who = ASSISTANT_SENDERS[input.sender ?? "simone"];
   const entry = findEntry(String(args?.business ?? ""));
   if (!entry || (entry.kind !== "business" && entry.kind !== "unit")) {
     return refuse("BUSINESS_NOT_ON_MAP", "Name one business from the business map.");
@@ -91,7 +98,7 @@ export async function sendOutreach(
   ).bind(startOfDay(now)).first<{ n: number }>();
   const valid = validateSimoneOwnSend(
     { to: args?.to, subject: args?.subject, body: args?.body },
-    { sentToday: sent?.n ?? 0, dailyCap: SIMONE_OWN_SEND_DAILY_CAP },
+    { sentToday: sent?.n ?? 0, dailyCap: SIMONE_OWN_SEND_DAILY_CAP, sender: who.key },
   );
   if (!valid.ok) return refuse(valid.code, valid.reason);
   const { subject, body } = valid;
@@ -108,7 +115,7 @@ export async function sendOutreach(
   if (known.some((p) => p.state === "suppressed" || p.state === "bounced")) {
     return refuse("RECIPIENT_SUPPRESSED", "They asked not to be mailed, or their address bounced.");
   }
-  if (known.some((p) => p.source !== "simone_send" && p.state !== "replied")) {
+  if (known.some((p) => !ASSISTANT_SOURCES.includes(p.source) && p.state !== "replied")) {
     return refuse("ENGINE_OWNS_RECIPIENT", "Outreach already has this address on its own schedule. A second sender would double up.");
   }
 
@@ -141,7 +148,7 @@ export async function sendOutreach(
        VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
     ).bind(
       id, input.mailId,
-      JSON.stringify({ from_mailbox: SIMONE_OWN_MAILBOX, to, recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim() }),
+      JSON.stringify({ from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim() }),
       JSON.stringify({ draft_subject: subject, draft_text: text, shown_at: now }),
       now, now,
     ).run();
@@ -156,7 +163,7 @@ export async function sendOutreach(
     .bind(outreachKey).first<{ postal_address: string | null }>();
   const { address } = await effectivePostalAddress(env.DB, outreachKey, own?.postal_address);
   if (!address) return refuse("NO_POSTAL_ADDRESS", `No postal address is on file for ${entry.label}, so no business email can go.`);
-  const why = `Sent by Simone, an AI assistant for ${entry.label}.`;
+  const why = `Sent by ${who.name}, an AI assistant for ${entry.label}.`;
   const lines = catalog ? companyLines(catalog, address) : [`${entry.label}, ${address}`];
   const withFooter = (link: string) => `${body}\n\n${canSpamFooter(why, link, lines)}`;
 
@@ -165,9 +172,9 @@ export async function sendOutreach(
     await env.DB.prepare(
       `INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url,
          mx_verified_at, state, step, unsub_token, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'simone', 'simone_send', 'simone:send_outreach', ?, 'done', 0, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'done', 0, ?, ?, ?)
        ON CONFLICT(business_key, email) DO UPDATE SET unsub_token = unsub_token`,
-    ).bind(newId("opr"), outreachKey, to, to.split("@")[1] ?? "", now, randomToken(), now, now).run();
+    ).bind(newId("opr"), outreachKey, to, to.split("@")[1] ?? "", who.key, who.source, `${who.key}:send_outreach`, now, randomToken(), now, now).run();
     const row = await env.DB.prepare(`SELECT unsub_token FROM outreach_prospects WHERE business_key = ? AND email = ?`)
       .bind(outreachKey, to).first<{ unsub_token: string }>();
     return row?.unsub_token ? unsubscribeUrl(row.unsub_token) : null;
@@ -229,8 +236,8 @@ export async function sendOutreach(
     return holdForHer("FIRST_OF_KIND", `The first ${kind} for ${entry.label} waits for her yes. It passed the gates and is filed for her tap.`, text, link);
   }
 
-  const id = `cmd_${(await sha256Hex(`simone_send:${input.taskId}:${to}`)).slice(0, 32)}`;
-  // The Worker's mailboxes cannot send as Simone: the row waits in 'outbox' for the Mac's next mail run.
+  const id = `cmd_${(await sha256Hex(`${who.source}:${input.taskId}:${to}`)).slice(0, 32)}`;
+  // The Worker's mailboxes cannot send as an assistant: the row waits in 'outbox' for the Mac's next mail run.
   const inserted = await env.DB.prepare(
     `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
      VALUES (?, ?, 'email', 'outbox', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
@@ -243,6 +250,6 @@ export async function sendOutreach(
   if (!inserted) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
   return {
     ok: true as const, receipt: id, queued: true as const, from: valid.from, to, business: entry.key, outreach_type: type,
-    note: "Passed the gates. Not sent yet: it goes from the Simone mailbox on the next mail run.",
+    note: `Passed the gates. Not sent yet: it goes from the ${who.name} mailbox on the next mail run.`,
   };
 }

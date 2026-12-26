@@ -13,7 +13,7 @@ import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { recipientLines } from "../../../shared/boss/mail/replyNeed.mjs";
 import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store";
 import { SIMONE } from "../agents/simoneAuthority";
-import { SIMONE_OWN_MAILBOX, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
+import { ASSISTANT_MAILBOXES, ASSISTANT_SENDERS, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
 import { isSuppressed } from "../outreach/suppression";
 import { recordAgentDecision } from "../routes/decisions";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
@@ -179,8 +179,8 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
     await save(env, id, { state: "held" }, now);
     return { sent: false, line: `Held until Danielle's change is live (${gate.what}). It goes on its own the moment it lands, exactly as you saw it.` };
   }
-  // Simone's own address is not a Workspace mailbox: the Mac job sends it on its next mail run.
-  if (spec.from_mailbox === SIMONE_OWN_MAILBOX) {
+  // An assistant's own address is not a Workspace mailbox: the Mac job sends it on its next mail run.
+  if (ASSISTANT_MAILBOXES.includes(spec.from_mailbox)) {
     await save(env, id, { state: "outbox" }, now);
     return { sent: false, line: `Queued, not sent yet: it goes from ${spec.from_mailbox} on the next mail run.` };
   }
@@ -556,7 +556,7 @@ export async function macWork(env: Env, now = Date.now()) {
   // Her answer or her cancellation, to go to the business in THEIR thread (In-Reply-To their message).
   const followUps = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'follow_up' ORDER BY updated_at LIMIT 10`);
   // Passed the gates (or her tap) and waiting for the Mac to send. Anyone who said stop since then is dropped.
-  const own_sends: Array<{ id: string; to: string; subject: string; text: string; unsubscribe: string | null; business: string | null }> = [];
+  const own_sends: Array<{ id: string; to: string; subject: string; text: string; unsubscribe: string | null; business: string | null; sender: string }> = [];
   for (const r of await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'outbox' ORDER BY created_at LIMIT 10`)) {
     const spec = j(r.spec); const result = j(r.result);
     if (await isSuppressed(env.DB, spec.to)) {
@@ -564,7 +564,7 @@ export async function macWork(env: Env, now = Date.now()) {
       await owe(env, r.id, { subject: "An email did not go", happened: `${spec.to} asked not to be mailed, or the address bounced, so the queued email was not sent.` });
       continue;
     }
-    own_sends.push({ id: r.id, to: spec.to, subject: result.draft_subject, text: result.draft_text, unsubscribe: spec.unsubscribe_url ?? null, business: spec.business_label ?? null });
+    own_sends.push({ id: r.id, to: spec.to, subject: result.draft_subject, text: result.draft_text, unsubscribe: spec.unsubscribe_url ?? null, business: spec.business_label ?? null, sender: assistantOf(spec.from_mailbox).key });
   }
   return {
     own_sends,
@@ -573,7 +573,7 @@ export async function macWork(env: Env, now = Date.now()) {
     drafts: await Promise.all(drafts.map(async (r) => ({ id: r.id, spec: j(r.spec), change_note: j(r.result).change_note ?? null, previous: j(r.result).previous ?? null,
       rewrite_reasons: await rewriteReasonsBlock(env.DB, SIMONE, j(r.spec).brand ?? null, true) }))),
     // Simone's own address is not a mailbox the Mac can read, so it is not watched for bounces here.
-    bounce_checks: watch.filter((r) => j(r.spec).from_mailbox !== SIMONE_OWN_MAILBOX).map((r) => ({ id: r.id, mailbox: r.kind === "invite" ? j(r.result).mailbox : j(r.spec).from_mailbox, address: r.kind === "invite" ? j(r.result).guest : j(r.spec).to, since: j(r.result).sent_at ?? r.updated_at })),
+    bounce_checks: watch.filter((r) => !ASSISTANT_MAILBOXES.includes(j(r.spec).from_mailbox)).map((r) => ({ id: r.id, mailbox: r.kind === "invite" ? j(r.result).mailbox : j(r.spec).from_mailbox, address: r.kind === "invite" ? j(r.result).guest : j(r.spec).to, since: j(r.result).sent_at ?? r.updated_at })),
     notices: notices.map((r) => ({ id: r.id, notice: j(r.notice) })),
     codes: codes.map((r) => ({ id: r.id, spec: j(r.spec) })),
     errands: errands.map((r) => ({ id: r.id, spec: j(r.spec), asked_at: r.created_at })),
@@ -609,16 +609,21 @@ export async function commandFailed(env: Env, id: string, why: string, now = Dat
   await owe(env, id, { subject: "Simone hit a wall", happened: line });
 }
 
-/** The Mac sent a queued Simone email. Only an 'outbox' row can be recorded, so a repeat changes nothing. */
+/** Whose address a queued own-address email goes from; a row without a known one is Simone's. */
+const assistantOf = (mailbox: string) =>
+  Object.values(ASSISTANT_SENDERS).find((s) => s.mailbox === mailbox) ?? ASSISTANT_SENDERS.simone;
+
+/** The Mac sent a queued assistant email. Only an 'outbox' row can be recorded, so a repeat changes nothing. */
 export async function ownSent(env: Env, id: string, messageId: string, now = Date.now()): Promise<boolean> {
   const row = await getCommand(env, id);
   if (!row || row.kind !== "email" || row.state !== "outbox") return false;
   const spec = j(row.spec);
   await save(env, id, { state: "sent", result: { ...j(row.result), message_id: messageId, sent_at: now } }, now);
-  // A held draft she tapped is her send, not a call Simone made for her.
-  await audit(env.DB, { actor: spec.held_for ? "owner" : "simone", lane: "ops", entityType: "boss_command", entityId: id, action: "simone_own_address_sent", detail: { from: spec.from_mailbox, message_id: messageId } });
+  // A held draft she tapped is her send, not a call an assistant made for her.
+  const who = assistantOf(spec.from_mailbox);
+  await audit(env.DB, { actor: spec.held_for ? "owner" : who.key, lane: "ops", entityType: "boss_command", entityId: id, action: "simone_own_address_sent", detail: { from: spec.from_mailbox, message_id: messageId } });
   if (!spec.held_for) {
-    await recordAgentDecision(env.DB, simoneSendDecision({ to: spec.to, subject: j(row.result).draft_subject, taskId: spec.task_id ?? id, recipientName: spec.recipient_name || null }));
+    await recordAgentDecision(env.DB, simoneSendDecision({ to: spec.to, subject: j(row.result).draft_subject, taskId: spec.task_id ?? id, recipientName: spec.recipient_name || null, sender: who.key }));
   }
   return true;
 }

@@ -85,7 +85,7 @@ describe("Simone's own mail, sent by the Mac job", () => {
     expect(r.calls[0]!.body.from).toBe("Simone at Evil bossexample.invalidBcc x <simone@sequoiataylor.com>");
     for (const from of ["Simone at X <other@example.invalid>", "Simone at X <a@example.invalid> <simone@sequoiataylor.com>", "Boss <simone@sequoiataylor.com>"]) {
       const payload = { ...errandMail({ to: SEND.to, subject: "s", text: "t" }), from };
-      expect(errandPayloadProblems(payload, { owner: "owner@example.invalid" })).toContain("not from Simone's own address");
+      expect(errandPayloadProblems(payload, { owner: "owner@example.invalid" })).toContain("not from Simone's or Noelle's own address");
     }
   });
 

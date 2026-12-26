@@ -11,6 +11,17 @@
  */
 export const SIMONE_OWN_MAILBOX = "simone@sequoiataylor.com";
 export const SIMONE_OWN_SEND_DAILY_CAP = 5;
+export const NOELLE_OWN_MAILBOX = "noelle@sequoiataylor.com";
+/**
+ * The assistants that send from an address of their own. Both go through one gated path and share one
+ * daily cap. Answers to either go to Simone's address, which is the one watched.
+ */
+export const ASSISTANT_SENDERS = Object.freeze({
+  simone: Object.freeze({ key: "simone", name: "Simone", mailbox: SIMONE_OWN_MAILBOX, source: "simone_send" }),
+  noelle: Object.freeze({ key: "noelle", name: "Noelle", mailbox: NOELLE_OWN_MAILBOX, source: "noelle_send" }),
+});
+/** Addresses the Mac job sends from: a row from one of these waits in 'outbox', never a Worker mailbox. */
+export const ASSISTANT_MAILBOXES = Object.freeze(Object.values(ASSISTANT_SENDERS).map((s) => s.mailbox));
 export const FORBIDDEN_SIMONE_DOMAINS = Object.freeze(["spry.vc"]);
 
 const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -40,8 +51,10 @@ export function claimsSequoiaName(subject, body) {
  * Validate a `send_as_simone` request. Returns `{ ok: true, to, subject, body, from, replyTo }`
  * or `{ ok: false, code, reason }`.
  */
-export function validateSimoneOwnSend(input, { sentToday = 0, dailyCap = SIMONE_OWN_SEND_DAILY_CAP } = {}) {
-  const from = String(input?.from ?? SIMONE_OWN_MAILBOX).trim().toLowerCase();
+export function validateSimoneOwnSend(input, { sentToday = 0, dailyCap = SIMONE_OWN_SEND_DAILY_CAP, sender = "simone" } = {}) {
+  const who = ASSISTANT_SENDERS[sender];
+  if (!who) return { ok: false, code: "UNKNOWN_SENDER", reason: "No assistant by that name sends mail." };
+  const from = String(input?.from ?? who.mailbox).trim().toLowerCase();
   const to = String(input?.to ?? "").trim().toLowerCase();
   const subject = String(input?.subject ?? "").trim();
   const body = String(input?.body ?? "").trim();
@@ -49,8 +62,8 @@ export function validateSimoneOwnSend(input, { sentToday = 0, dailyCap = SIMONE_
   if (isForbiddenDomain(from) || isForbiddenDomain(to) || /\bspry\.vc\b/i.test(`${from} ${subject}`)) {
     return { ok: false, code: "SPRY_VC_FORBIDDEN", reason: "spry.vc is never used by Simone's own-address sender." };
   }
-  if (from !== SIMONE_OWN_MAILBOX) {
-    return { ok: false, code: "SENDER_MUST_BE_SIMONE", reason: `Simone sends only from ${SIMONE_OWN_MAILBOX}, never in Sequoia's name.` };
+  if (from !== who.mailbox) {
+    return { ok: false, code: `SENDER_MUST_BE_${who.key.toUpperCase()}`, reason: `${who.name} sends only from ${who.mailbox}, never in Sequoia's name.` };
   }
   if (!EMAIL_RE.test(to)) {
     return { ok: false, code: "INVALID_RECIPIENT", reason: "A valid recipient email address is required." };
@@ -62,27 +75,28 @@ export function validateSimoneOwnSend(input, { sentToday = 0, dailyCap = SIMONE_
     return { ok: false, code: "INVALID_BODY", reason: "Body is required and must be under 4,000 characters." };
   }
   if (claimsSequoiaName(subject, body)) {
-    return { ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN", reason: "Simone never writes or signs in Sequoia's name; use draft_for_her instead." };
+    return { ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN", reason: `${who.name} never writes or signs in Sequoia's name; use draft_for_her instead.` };
   }
   if (sentToday >= dailyCap) {
-    return { ok: false, code: "SIMONE_DAILY_SEND_CAP", reason: `Daily send cap (${dailyCap}) reached.` };
+    return { ok: false, code: `${who.key.toUpperCase()}_DAILY_SEND_CAP`, reason: `Daily send cap (${dailyCap}, shared by Sequoia's assistants) reached.` };
   }
 
-  return { ok: true, from: SIMONE_OWN_MAILBOX, replyTo: SIMONE_OWN_MAILBOX, to, subject, body };
+  return { ok: true, from: who.mailbox, replyTo: SIMONE_OWN_MAILBOX, to, subject, body };
 }
 
-/** Build the Decided-for-you decision payload for a `send_as_simone` send. */
-export function simoneSendDecision({ to, subject, taskId, recipientName = null }) {
+/** Build the Decided-for-you decision payload for an assistant's own-address send. */
+export function simoneSendDecision({ to, subject, taskId, recipientName = null, sender = "simone" }) {
   const who = recipientName ? `${recipientName} (${to})` : to;
+  const assistant = ASSISTANT_SENDERS[sender] ?? ASSISTANT_SENDERS.simone;
   return {
-    by: "simone",
+    by: assistant.key,
     business: "personal",
     kind: "public",
-    what: `Sent email from Simone's address to ${who}: ${subject}`,
-    why: "Sent as Simone (never in Sequoia's name, no money ask) to complete an authorised task.",
-    undo: "Follow up or clarify from Simone's mailbox; outbound mail cannot be unsent.",
+    what: `Sent email from ${assistant.name}'s address to ${who}: ${subject}`,
+    why: `Sent as ${assistant.name} (never in Sequoia's name, no money ask) to complete an authorised task.`,
+    undo: "Follow up or clarify from Simone's mailbox, where replies go; outbound mail cannot be unsent.",
     source: "worker",
-    source_ref: `simone_send:${taskId}:${to.toLowerCase()}`,
+    source_ref: `${assistant.source}:${taskId}:${to.toLowerCase()}`,
   };
 }
 
@@ -104,9 +118,9 @@ export function validateDraftForHer(input) {
   if (isForbiddenDomain(from) || /\bspry\.vc\b/i.test(from)) {
     return { ok: false, code: "SPRY_VC_FORBIDDEN", reason: "spry.vc drafts require the broker-dealer sick-day path." };
   }
-  // A tap on a draft from Simone's own address would send with no footer and no unsubscribe link.
-  if (from === SIMONE_OWN_MAILBOX) {
-    return { ok: false, code: "OWN_ADDRESS_USES_SEND_OUTREACH", reason: "Mail from Simone's own address goes through send_outreach, which holds it for Sequoia when it must." };
+  // A tap on a draft from an assistant's own address would send with no footer and no unsubscribe link.
+  if (ASSISTANT_MAILBOXES.includes(from)) {
+    return { ok: false, code: "OWN_ADDRESS_USES_SEND_OUTREACH", reason: "Mail from an assistant's own address goes through the gated send, which holds it for Sequoia when it must." };
   }
   if (!EMAIL_RE.test(to)) {
     return { ok: false, code: "INVALID_RECIPIENT", reason: "A valid recipient email address is required." };
