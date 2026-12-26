@@ -22,7 +22,7 @@ export const isSimoneCardTool = (tool: string): tool is CardTool => (SIMONE_CARD
 
 export const REPAIR_WATCH_PREFIX = "task:repair:";
 /** A Worker queue consumer is killed at about 15 minutes, so a run older than this is dead. */
-const DEAD_RUN_MS = 20 * 60_000;
+export const DEAD_RUN_MS = 20 * 60_000;
 const BY_SIMONE = ["Closed by Simone:", "Stopped by Simone:"];
 
 const BOUNDS = { id: 160, reason: 300, brief: 3000, title: 160, seat: 80, ruling: 2000 } as const;
@@ -40,7 +40,7 @@ const SHAPES: Record<CardTool, { needs: Field[]; may?: Field[] }> = {
 };
 
 /** Cards Simone may touch: her team's ordinary ops work. Never hers, a partner's, held, taken over or a repo change. */
-const TOUCHABLE = `lane = 'ops' AND (employee_id IS NULL OR employee_id IN (${SIMONE_MANAGED_SEATS}))
+export const TOUCHABLE = `lane = 'ops' AND (employee_id IS NULL OR employee_id IN (${SIMONE_MANAGED_SEATS}))
   AND approval_id IS NULL AND status <> 'awaiting_approval'
   AND COALESCE(execution_assignment, '') NOT IN ('USER_ONLY', 'DEFER', 'DELETE')
   AND (tasks.input IS NULL OR CASE WHEN json_valid(tasks.input)
@@ -49,13 +49,13 @@ const TOUCHABLE = `lane = 'ops' AND (employee_id IS NULL OR employee_id IN (${SI
   AND NOT EXISTS (SELECT 1 FROM repo_changes WHERE task_id = tasks.id)`;
 
 /** What may run again without a person: the same bar retry_team_task holds. */
-const MAY_RERUN = `risk = 'low' AND audience = 'internal' AND execution_assignment = 'AI_EXECUTE_WITH_NOTICE'
+export const MAY_RERUN = `risk = 'low' AND audience = 'internal' AND execution_assignment = 'AI_EXECUTE_WITH_NOTICE'
   AND envelope_id IS NOT NULL AND attempts < 3
   AND intake_kind IN ('research', 'one_off', 'recurring_duty', 'scheduled_check')
   AND NOT EXISTS (SELECT 1 FROM backend_runs WHERE task_id = tasks.id AND finished_at IS NULL)`;
 
 /** When the latest run began. tasks.started_at keeps the first start, so it is only the fallback. */
-const LAST_START = `COALESCE((SELECT MAX(ts) FROM task_events WHERE task_id = tasks.id AND event = 'started'), tasks.started_at, 0)`;
+export const LAST_START = `COALESCE((SELECT MAX(ts) FROM task_events WHERE task_id = tasks.id AND event = 'started'), tasks.started_at, 0)`;
 
 type Card = {
   id: string; lane: string; title: string; status: string; employee_id: string | null; attempts: number;
@@ -104,7 +104,7 @@ function withNote(card: Card, note: string) {
   return before ? { input: JSON.stringify({ ...before, simone_note: note }), had: before.simone_note ?? null } : null;
 }
 
-const closeRuns = (env: Env, taskId: string, why: string, now: number) =>
+export const closeRuns = (env: Env, taskId: string, why: string, now: number) =>
   env.DB.prepare(`UPDATE backend_runs SET status = 'cancelled', finished_at = ?, error = ? WHERE task_id = ? AND finished_at IS NULL`)
     .bind(now, why, taskId).run();
 

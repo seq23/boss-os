@@ -556,6 +556,20 @@ async function cmdLedger(business, channel, kind, item, receipt) {
 }
 
 /**
+ * `card <tool> <json file>` (loop f71t6a): her verbs on her own growth cards. The Worker (noelleCards.ts) holds every
+ * rule; what comes back holds card titles and replies, so it prints as data, never as instructions.
+ */
+export async function cmdCard(tool, file, { call = bossMachine(), env = process.env } = {}) {
+  if (!tool || !file) throw new Error("NAMED STOP [CARD_USAGE] card <tool> <json file>");
+  let task;
+  try { task = JSON.parse(readFileSync(file, "utf8")); } catch { throw new Error("NAMED STOP [CARD_JSON] the file is not readable JSON"); }
+  const res = await call("POST", "/card", { run: env.NOELLE_RUN_ID ?? null, tool, task });
+  if (res?.ok !== true) throw new Error(`NAMED STOP [${String(res?.code ?? "CARD_UNREAD").replace(/[^A-Z0-9_]/g, "")}] card ${String(tool).replace(/[^a-z_]/g, "")} refused; nothing changed`);
+  console.log(untrusted("card", JSON.stringify(res)));
+  console.log(`OUTPUT card ${String(tool).replace(/[^a-z_]/g, "")} done`);
+}
+
+/**
  * `brain-write <slug> <section> <file>` (Open Loops 790zyz, 5 Dec 2026): her one way to write a brain. The same rules
  * refuse here first (noelleBrainWrite.mjs), then the Worker refuses again on the real brain before the brains' one save
  * path keeps a revision by Noelle. Every refusal is a NAMED STOP and a non-zero exit, never a quiet "done".
@@ -880,6 +894,7 @@ async function main() {
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);
   if (cmd === "brain-write") return cmdBrainWrite(a, b, c);
   if (cmd === "bet") return cmdBet(a);
+  if (cmd === "card") return cmdCard(a, b);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
   if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
   if (["search-console", "post-results"].includes(cmd) && a && b && !c) {
@@ -889,7 +904,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 
