@@ -15,7 +15,6 @@ import { ORG_KINDS } from "../routes/relationships";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
 
-export const LIVE_DATA_TOOL = "add_record";
 
 /** record → the table it lands in, the fields it must have and the fields it may have. */
 export const ADDABLE = Object.freeze({
