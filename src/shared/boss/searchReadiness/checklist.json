@@ -1259,14 +1259,14 @@
    "title": "Links between our own sites may carry nofollow; none is marked sponsored or ugc",
    "title_html": "Links between our own sites may carry nofollow; none is marked sponsored or ugc",
    "burned": true,
-   "why_html": "Since 23 Dec 2026 the links between our own sites are marked nofollow on purpose, so Google does not count them; never strip it. rel=\"sponsored\" and rel=\"ugc\" say a link was paid for or written by a visitor, which these are not.",
+   "why_html": "Since 23 Dec 2026 the links between our own sites are marked nofollow on purpose, so Google does not count them; never strip it. The three publications are the exception since 25 Dec 2026: their links to our own sites are normal links; never add nofollow there. rel=\"sponsored\" and rel=\"ugc\" say a link was paid for or written by a visitor, which these are not.",
    "how_html": "Crawl the linking site: <code>grep -o '&lt;a [^&gt;]*target-domain[^&gt;]*&gt;'</code> and read the rel attribute. A validator on the linking site's build.",
    "added": "2026-10-11",
    "check": {
     "mode": "auto",
     "type": "links_followed",
     "source": "html",
-    "how": "On sampled pages, no link to another of our domains carries rel sponsored or ugc. nofollow on such a link is intended and passes; leave it in place.",
+    "how": "On sampled pages, no link to another of our domains carries rel sponsored or ugc. A link with or without nofollow passes; leave it in place as it is (the three publications use normal links, the other sites nofollow).",
     "applies_to": [
      "authority",
      "role:companion"
