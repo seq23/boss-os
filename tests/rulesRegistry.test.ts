@@ -53,10 +53,22 @@ describe("the rules registry", () => {
     const reg = load();
     const committed = readFileSync("docs/WORKING_RULES.md", "utf8");
     for (const { id } of reg.rules) {
-      const pattern = proofFor(reg, id).checks[0].check.match(/grep -Fc -- "(.+)"$/)?.[1];
-      expect(pattern, id).toBeTruthy();
-      expect(Number(execFileSync("grep", ["-Fc", "--", pattern], { input: committed })), id).toBeGreaterThan(0);
+      const { check } = proofFor(reg, id).checks[0];
+      expect(Number(runCheck(check, committed)), id).toBeGreaterThan(0);
     }
+  });
+
+  // The generated check itself, with the fetch of the public copy swapped for the text given.
+  function runCheck(check: string, published: string): string {
+    const piped = check.replace(/^curl -fsS \S+/, "cat");
+    expect(piped).not.toBe(check);
+    return spawnSync("bash", ["-c", piped], { input: published, encoding: "utf8" }).stdout.trim();
+  }
+
+  it("the generated check counts nothing when the words survive only under another rule", () => {
+    const { check } = proofFor(load(), "no-nags", [phrases[0]]).checks[0];
+    expect(runCheck(check, `- **no-nags**: ${phrases[0]}`)).toBe("1");
+    expect(runCheck(check, `- **no-nags**: reworded\n- **another-rule**: ${phrases[0]}`)).toBe("0");
   });
 
   it("counts a literal phrase from the selected rule and refuses words from another rule", () => {
@@ -87,7 +99,8 @@ describe("the rules registry", () => {
     expect(checks.map(({ expect }: { expect: string }) => expect)).toEqual([">=1", ">=1"]);
     for (const [index, phrase] of phrases.entries()) {
       expect(checks[index].check).toContain(phrase);
-      expect(checks[index].check).not.toContain("**no-nags**");
+      // What is counted is the phrase; the rule's marker only picks the line it is counted on.
+      expect(checks[index].check.split("| grep -Fc -- ")[1]).not.toContain("**no-nags**");
     }
   });
 

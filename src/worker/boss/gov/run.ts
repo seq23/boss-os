@@ -92,6 +92,10 @@ async function claim(db: D1Database, kind: string, day: string, now: number): Pr
 const finish = (db: D1Database, kind: string, day: string, status: string, detail: unknown, now: number) =>
   db.prepare(`UPDATE gov_runs SET status = ?, detail_json = ?, finished_at = ? WHERE kind = ? AND day = ?`).bind(status, JSON.stringify(detail), now, kind, day).run();
 const release = (db: D1Database, kind: string, day: string) => db.prepare(`DELETE FROM gov_runs WHERE kind = ? AND day = ? AND status = 'running'`).bind(kind, day).run();
+/** A kit being written holds a claim on its card (kind `kit`, the card's id), so a second Yes tap never pays for a second writer call. */
+const building = async (db: D1Database, cardId: string, now: number) =>
+  Boolean(await db.prepare(`SELECT 1 FROM gov_runs WHERE kind = 'kit' AND day = ? AND status = 'running' AND claimed_at >= ?`).bind(cardId, now - CLAIM_HOLD_MS).first());
+const BUILDING = () => page("Camille is building your kit", "Give it a few minutes, then open it here.", `<a class="b" href="?do=kit">Open the kit</a>`);
 
 // ─── 1. The daily scan ───────────────────────────────────────────────────────────────────────────
 
@@ -163,7 +167,12 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
   let waiting = false;
   const sent: Lane[] = [];
   const notes: { lane: Lane; cards: number; note: string }[] = [];
-  const health = { feeds, seen: items.length, kept: verdicts.length, dropped: final.dropped.length };
+  // Queueing is not sending: what went out is read from the earlier rows the mail provider accepted.
+  const earlier = await db.prepare(
+    `SELECT substr(key, -10) AS day, COUNT(*) AS queued, COUNT(emailed_at) AS sent FROM gov_outbox WHERE kind = 'digest' AND substr(key, -10) < ? GROUP BY day ORDER BY day DESC LIMIT 1`,
+  ).bind(week).first<{ day: string; queued: number; sent: number }>();
+  const health = { feeds, seen: items.length, kept: verdicts.length, dropped: final.dropped.length, earlier };
+  const held = () => notes.filter((n) => n.note).length;
 
   // Her lane last, so her copy carries the other lanes and the weekly health line (Decision 18).
   for (const lane of [...LANES.filter((l) => l !== "sequoia"), "sequoia" as const]) {
@@ -213,7 +222,7 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
       lane, now, cards, watch, dropped, entities: laneEntities, feeds, asks, stopLink: tap(stopToken, "stop"),
       summarySkipped: skipped ? (waiting ? "free allowance used up" : "free Gemini did not answer") : null,
       otherLanes: lane === "sequoia" ? notes.filter((n) => n.lane !== "sequoia") : undefined,
-      health: lane === "sequoia" ? healthLine({ ...health, sent: sent.length + 1, skippedForAllowance: skipped }) : null, paused: null,
+      health: lane === "sequoia" ? healthLine({ ...health, queued: sent.length + 1, held: held(), skippedForAllowance: skipped }) : null, paused: null,
     }, zoneShift);
     await db.prepare(`INSERT OR IGNORE INTO gov_outbox (id, key, kind, lane, subject, body, stop_token, send_after, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
       .bind(`gvo_${lane}_${week}`, `digest:${lane}:${week}`, "digest", lane, text.subject, JSON.stringify(text.layout), stopToken, now, now).run();
@@ -221,7 +230,7 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
     notes.push({ lane, cards: cards.length, note: "" });
   }
 
-  const hl = healthLine({ ...health, sent: sent.length, skippedForAllowance: skipped });
+  const hl = healthLine({ ...health, queued: sent.length, held: held(), skippedForAllowance: skipped });
   return { week, sent, notes, health: hl, waiting };
 }
 
@@ -460,6 +469,7 @@ export async function govTapGet(c: Context<any>, token: string): Promise<Respons
   if (action === "stop" && card.kind === "amber") return c.html(confirmForm("stop", { title: "Stop the Amber Grant emails?", line: "No more reminders about it.", label: "Stop them" }));
   // A Yes whose kit never got written (a failed read or write) is finished by tapping it again.
   if (card.kind === "bid" && card.status === "yes" && !card.kit_json && (action === "yes" || action === "kit")) {
+    if (await building(db, card.id, Date.now())) return c.html(BUILDING());
     return c.html(confirmForm("yes", { title: "Your kit did not finish", line: "Camille builds it again. Nothing is submitted.", label: "Yes, build my kit" }));
   }
   if (action === "kit") {
@@ -560,18 +570,31 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
   }
   if (action !== "yes") return c.html(DONE());
 
-  const claim = () => db.prepare(`UPDATE gov_cards SET status = 'yes', decided_at = ? WHERE id = ? AND status = 'open'`).bind(now, card.id).run();
+  const sayYes = () => db.prepare(`UPDATE gov_cards SET status = 'yes', decided_at = ? WHERE id = ? AND status = 'open'`).bind(now, card.id).run();
   if (card.kind === "amber") {
     const month = card.week;
     const row = await db.prepare(`SELECT facts_json FROM gov_entities WHERE id = ?`).bind(card.entity_id).first<{ facts_json: string }>();
     const facts = json<Record<string, any>>(row?.facts_json, {});
     facts.amber = { ...(facts.amber ?? {}), eligible: true, confirmedMonth: month };
     await db.prepare(`UPDATE gov_entities SET facts_json = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(facts), now, card.entity_id).run();
-    if (!(await claim()).meta.changes) return govTapGet(c, token);
+    if (!(await sayYes()).meta.changes) return govTapGet(c, token);
     await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_amber_confirmed", detail: { month } });
     return c.html(page("Thank you", "Camille writes this month's answers and emails your kit within the hour."));
   }
-  if (!unfinished && !(await claim()).meta.changes) return govTapGet(c, token);
+  if (!unfinished && !(await sayYes()).meta.changes) return govTapGet(c, token);
+  if (!(await claim(db, "kit", card.id, now))) return c.html(BUILDING());
+  // Released on every way out, a throw included, so a failed build can be tapped again at once.
+  try {
+    return await buildKit(c, card, token, d, now);
+  } finally {
+    await release(db, "kit", card.id);
+  }
+}
+
+async function buildKit(c: Context<any>, card: CardRow, token: string, d: GovDeps, now: number): Promise<Response> {
+  const db = (c.env as Env).DB;
+  // The first tap may have finished between this tap's read of the card and its claim.
+  if (await db.prepare(`SELECT 1 FROM gov_cards WHERE id = ? AND kit_json IS NOT NULL`).bind(card.id).first()) return c.redirect(`/tap/${token}?do=kit`, 303);
   const item = json<Item | null>((await db.prepare(`SELECT data_json FROM gov_items WHERE id = ?`).bind(card.item_id).first<{ data_json: string }>())?.data_json, null);
   const entity = (await loadEntities(db)).find((e) => e.id === card.entity_id);
   if (!item || !entity) return c.html(page("Kit not built", "The notice or the bidder record is gone, so nothing was built."));

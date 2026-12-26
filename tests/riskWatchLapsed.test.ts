@@ -3,11 +3,12 @@
  * Squarespace Domain has expired" sat under "6 new receipts" for ten days). Invented data.
  */
 import { describe, expect, it } from "vitest";
-import { LET_GO, isLetGo, lapsedReadings, noticeReadings, planRisk, settledTitles } from "../scripts/ops/risk-watch.mjs";
+import { BILLING_MAIL, LET_GO, calledOff, isLetGo, lapseCount, lapsedReadings, noticeReadings, planRisk, settledTitles, unreadKeys } from "../scripts/ops/risk-watch.mjs";
+import { classifyToniThread, mailboxReading, scanToniConnector, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
 import { appendToSection } from "../src/shared/boss/mail/morningSections.mjs";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
-const mail = (id: string, over: object) => ({ id, at: NOW - 10 * 86_400_000, date: "2026-12-11", kind: "renewal", from_domain: "registrar.test", vendor: "Registrar", subject: "Action required", detail: "Domain example.com expired on Dec 11, 2026", ...over });
+const mail = (id: string, over: object) => ({ id, at: NOW - 10 * 86_400_000, date: "2026-12-11", kind: "renewal", lapsed: "yes", from_domain: "registrar.test", vendor: "Registrar", subject: "Action required", detail: "Domain example.com expired on Dec 11, 2026", ...over });
 
 const letGoTitles = [...LET_GO].flatMap((d) => [`Renew ${d}?`, `${d} has expired`]);
 
@@ -39,10 +40,108 @@ describe("a lapsed domain", () => {
     expect(got.map((r: any) => r.key)).toEqual(["lapsed:example.com"]);
   });
   it("a renewal that has not lapsed and a plain receipt stay what they were", () => {
-    expect(lapsedReadings([mail("a", { detail: "Domain example.com renews on Jan 9, 2027", subject: "Your renewal" }), mail("b", { kind: "receipt", detail: "Paid $20" }), mail("c", { detail: "Domain example.com expires on Jan 9, 2027", subject: "Coming up" })])).toEqual([]);
+    expect(lapsedReadings([mail("a", { lapsed: "no", detail: "Domain example.com renews on Jan 9, 2027", subject: "Your renewal" }), mail("b", { kind: "receipt", detail: "Paid $20" }), mail("c", { lapsed: "no", detail: "Domain example.com expires on Jan 9, 2027", subject: "Coming up" })])).toEqual([]);
   });
   it("a reading that is ok again settles its own card, and one still alerting does not", () => {
     expect(settledTitles({ "cloudflare-overage": "ok", "renewal:example.com": "ok", "renewal:example.org": "alert" })).toEqual([...letGoTitles, "Cloudflare is heading past your $10 this month", "Renew example.com?"]);
     expect(settledTitles({ "cloudflare-overage": "alert" })).toEqual(letGoTitles);
+  });
+});
+
+/**
+ * WHAT THE WORDS MEAN IS THE MODEL'S ANSWER, NEVER A WORD MATCH (26 Dec 2026). The fake reader below stands for the
+ * model; every mail is invented.
+ */
+const AFTER = "example.com expires 5 Jan; after it has expired a fee applies";
+const headerRow = { id: "m1", from: "Registrar <notices@registrar.test>", subject: "About your domain", at: NOW - 3_600_000, snippet: AFTER };
+const answering = (lapsed: string | undefined, detail = AFTER) => async (input: { source: string; json?: { name: string } }) => {
+  const ids = JSON.parse(input.source).messages.map((m: { id: string }) => m.id);
+  const text = input.json?.name === "toni_triage"
+    ? { messages: ids.map((id: string) => ({ id, worth: true })) }
+    : { notices: ids.map((id: string) => ({ id, kind: "renewal", vendor: "Registrar", detail, ...(lapsed === undefined ? {} : { lapsed }) })) };
+  return { status: "ok", provider: "fake", text: JSON.stringify(text) };
+};
+const scan = (read: unknown, previous: object = {}) => scanToniMailbox({
+  token: async () => "fixture", rule: BILLING_MAIL, now: NOW, previous,
+  list: async () => [["t1", new Set(["m1"])]] as [string, Set<string>][],
+  load: async () => { throw new Error("no thread is opened"); },
+  headers: async () => [headerRow], read: read as never,
+});
+const cards = (notices: unknown[]) => planRisk((noticeReadings(notices as any[], "her mail", "charges:x", NOW) as any[])
+  .filter((r) => r.key.startsWith("lapse")).map((r) => ({ ...r, was: null }))).decide.map((d: any) => d.title);
+
+describe("whether something has expired is read by a model", () => {
+  it("a sentence about what happens after an expiry is never an expiry (her mail, end to end)", async () => {
+    const got = await scan(answering("no"));
+    expect(got.why).toBeNull();
+    expect(cards(got.notices)).toEqual([]);
+    // still the charge notice it was
+    expect((noticeReadings(got.notices as any[], "her mail", "charges:x", NOW) as any[]).map((r) => r.key)).toContain("charge:m1");
+  });
+  it("a real expiry is reported however it is worded, with no word for code to match", async () => {
+    const got = await scan(answering("yes", "example.com is no longer registered to you since 11 Dec"));
+    expect(cards(got.notices)).toEqual(["example.com has expired"]);
+  });
+  it("an unsure, missing or unknown answer is 'could not tell', never expired and never dropped", async () => {
+    for (const lapsed of ["unsure", undefined, "maybe"]) {
+      const got = await scan(answering(lapsed));
+      expect(cards(got.notices), String(lapsed)).toEqual(["Could not tell if example.com has already expired"]);
+      expect((noticeReadings(got.notices as any[], "her mail", "charges:x", NOW) as any[]).filter((r) => r.key.startsWith("charge:"))).toEqual([]);
+    }
+  });
+  it("the model is asked for the answer, in the words and in the shape, by every reader", async () => {
+    const asked: any[] = [];
+    await scan(async (input: any) => { asked.push(input); return answering("no")(input); });
+    const preview = asked.find((i) => i.json.name === "toni_preview_notices");
+    expect(preview.json.schema.properties.notices.items.required).toContain("lapsed");
+    expect(preview.instruction).toContain("set lapsed to");
+    const thread = [{ id: "m1", internalDate: NOW, headers: { from: "a@registrar.test", subject: "s" }, body: AFTER }];
+    let full: any = null;
+    const [row] = await classifyToniThread(thread, ["m1"], BILLING_MAIL, (async (input: any) => {
+      full = input;
+      return { status: "ok", text: JSON.stringify({ notices: [{ id: "m1", kind: "renewal", vendor: "R", detail: AFTER, lapsed: "yes" }] }) };
+    }) as never);
+    expect(full.json.schema.properties.notices.items.required).toContain("lapsed");
+    expect(row!.lapsed).toBe("yes");
+    let prompt = "";
+    const viaConnector = scanToniConnector({ rule: BILLING_MAIL, now: NOW, ask: (p: string) => { prompt = p; return { ok: true, json: [{ id: "m1", kind: "renewal", subject: "s", detail: AFTER, lapsed: "yes" }] }; } });
+    expect(prompt).toContain('"lapsed"');
+    expect(viaConnector.notices[0]!.lapsed).toBe("yes");
+  });
+  it("a rule that does not ask (the lock check) gets no new field", async () => {
+    const thread = [{ id: "m1", internalDate: NOW, headers: { from: "a@registrar.test", subject: "s" }, body: "x" }];
+    let full: any = null;
+    const [row] = await classifyToniThread(thread, ["m1"], { days: 7, kinds: ["locked", "other"], instruction: "Sort." }, (async (input: any) => {
+      full = input;
+      return { status: "ok", text: JSON.stringify({ notices: [{ id: "m1", kind: "locked", vendor: "R", detail: "d" }] }) };
+    }) as never);
+    expect(full.json.schema.properties.notices.items.required).toEqual(["id", "kind", "vendor", "detail"]);
+    expect(row).not.toHaveProperty("lapsed");
+  });
+  it("a renewal saved before the model answered is read again, not decided from its words", async () => {
+    const old = { id: "m1", at: headerRow.at, kind: "renewal", subject: "s", detail: "example.com has expired", date: "2026-12-21" };
+    const got = await scan(answering("no"), { receipts: { m1: old } });
+    expect(got.notices.map((n: any) => n.lapsed)).toEqual(["no"]);
+  });
+  it("no model is 'could not check': no card either way, and an earlier one is held, not cleared", async () => {
+    const old = { id: "m1", at: headerRow.at, kind: "renewal", subject: "s", detail: "example.com has expired", date: "2026-12-21" };
+    const got = await scan(async () => ({ status: "unavailable", provider: "fake", why: "503" }), { receipts: { m1: old } });
+    expect(cards(got.notices)).toEqual([]);
+    const line = mailboxReading("charges:x", { label: "her mail", ...got });
+    expect(line.state).toBe("stop");
+    expect(unreadKeys({ "lapsed:example.com": "alert", "lapse-check:example.org": "alert" }, {}, new Set(["personal"]))).toEqual(["lapsed:example.com", "lapse-check:example.org"]);
+  });
+  it("an earlier 'has expired' card about a domain the model now reads as not expired leaves", () => {
+    const no = mail("a", { lapsed: "no", detail: AFTER });
+    expect(calledOff([no])).toEqual(["example.com has expired", "Could not tell if example.com has already expired"]);
+    expect(settledTitles({}, [no])).toContain("example.com has expired");
+    // a second notice that says it has expired, or could not say, keeps the card
+    expect(calledOff([no, mail("b", {})])).toEqual(["Could not tell if example.com has already expired"]);
+    expect(calledOff([no, mail("c", { lapsed: "unsure" })])).toEqual([]);
+  });
+  it("a yes is never displaced by a newer unsure, and the log says how many were judged", () => {
+    const rows = [mail("a", { date: "2026-12-11" }), mail("b", { date: "2026-12-20", lapsed: "unsure" })];
+    expect(lapsedReadings(rows).map((r: any) => r.key)).toEqual(["lapsed:example.com"]);
+    expect(lapseCount([...rows, mail("c", { kind: "receipt" })])).toBe("LAPSE-CHECK: 2 renewal notice(s) judged by a model: 1 expired, 1 could not tell.");
   });
 });

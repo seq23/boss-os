@@ -483,27 +483,27 @@ export const BILLING_MAIL = {
   // Gmail may use a free lane (her ruling 18 Dec 2026); the brokerage mailbox stays on paid models (17 Dec 2026).
   preview: true,
   kinds: ["receipt", "payment_failed", "renewal", "personal", "other"],
+  // The model also answers, per message, whether something of hers HAS already lapsed (toni-mail.mjs).
+  lapsed: true,
   // Her personal Gmail, while it is read through the connector (no read-only grant yet), is searched with the
   // same query it used before #584; the model then reads what each one is.
   connectorQuery: '(newer_than:2d subject:(receipt OR invoice OR "payment received" OR "your order" OR "you were charged" OR "payment confirmation" OR renewal)) OR (newer_than:14d -from:notifications@github.com subject:(payment OR billing OR declined OR "past due" OR overdue OR "payment failed" OR "unable to charge" OR suspended))',
   // The metadata triage (toni-mail.mjs, 29 Nov 2026): what is worth opening, from sender, date and subject alone.
   triage: "Worth opening: a receipt, an invoice, a payment that failed, was declined or is overdue, an account suspended or limited for non-payment, an upcoming renewal or subscription charge, or a household or personal bill. Not worth opening: newsletters, marketing and promotions, social notifications, job listings, and code or repository notices.",
-  instruction: "Distinguish business receipts or invoices, failed or overdue business payments, upcoming business renewals, household/personal bills, and other mail. For a failed payment name the business that could not take payment (a processor may be sending for it), and quote the payment detail and retry attempt if stated. A security restriction or a CI failure is not a payment failure.",
+  instruction: "Distinguish business receipts or invoices, failed or overdue business payments, upcoming business renewals, household/personal bills, and other mail. For a failed payment name the business that could not take payment (a processor may be sending for it), and quote the payment detail and retry attempt if stated. A security restriction or a CI failure is not a payment failure. A notice that something of hers has expired or lapsed is a renewal too. For every renewal set lapsed to \"yes\" only when the mail says something of hers has already expired or lapsed by now; \"no\" when it is still active, expires later, or only says what happens after or if it expires; \"unsure\" when the words do not settle which. For every other kind set lapsed to \"no\".",
 };
 
 const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gmail" };
 
 /**
  * SOMETHING OF HERS THAT HAS ALREADY LAPSED (21 Dec 2026: "[Action Required] Your Squarespace Domain has expired" was filed
- * under "6 new receipts" and never shown). The model reads each notice's `detail`; a renewal whose detail or subject says
- * it has expired is hers to decide, named once per domain, looked for over the whole 14 days, never a receipt. Pure.
+ * under "6 new receipts" and never shown). Whether it has is the model's `lapsed` answer, never a word match (26 Dec
+ * 2026: "after it has expired a fee applies" was reported as expired). "yes" is hers to decide, named once per domain,
+ * looked for over the whole 14 days, never a receipt. No model means no notice, so the mailbox reads as unread. Pure.
  */
-export const isLapsed = (m) => {
-  if (m?.kind !== "renewal") return false;
-  const said = `${m.subject ?? ""} ${m.detail ?? ""}`;
-  // "has expired" stands whatever else is still to expire (a redemption period); a bare "expired" beside "expires" does not.
-  return /\b(?:has|have) (?:expired|lapsed)\b/i.test(said) || (/\b(?:expired|lapsed)\b/i.test(said) && !/\bexpires\b/i.test(String(m.detail ?? "")));
-};
+export const isLapsed = (m) => m?.kind === "renewal" && m.lapsed === "yes";
+/** A renewal the model could not settle: said to her as "could not tell", never as expired and never as fine. Pure. */
+export const lapseUnsure = (m) => m?.kind === "renewal" && m.lapsed !== "yes" && m.lapsed !== "no";
 /** levels.time-2-read.com is part of time-2-read.com: it has no renewal of its own, and the registry answers 404 for it. */
 export const isSubdomain = (d) => String(d).split(".").length > 2;
 
@@ -512,25 +512,48 @@ export const LET_GO = new Set(JSON.parse(fs.readFileSync(new URL("../../src/shar
 export const isLetGo = (domain) => { const d = String(domain ?? "").toLowerCase(); return [...LET_GO].some((x) => d === x || d.endsWith(`.${x}`)); };
 /** A notice about an address she let go, from any registrar. */
 export const aboutLetGo = (m) => [...LET_GO].some((x) => `${m?.subject ?? ""} ${m?.detail ?? ""}`.toLowerCase().includes(x));
+const lapsedThing = (m) => /\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i.exec(String(m.detail ?? ""))?.[1]?.toLowerCase() ?? null;
+const expiredTitle = (thing) => `${thing} has expired`;
+const unsureTitle = (thing) => `Could not tell if ${thing} has already expired`;
 export function lapsedReadings(notices) {
   const by = new Map();
-  for (const m of (notices ?? []).filter((m) => isLapsed(m) && !aboutLetGo(m))) {
-    const thing = /\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i.exec(String(m.detail ?? ""))?.[1]?.toLowerCase() ?? null;
+  for (const m of (notices ?? []).filter((m) => (isLapsed(m) || lapseUnsure(m)) && !aboutLetGo(m))) {
+    const thing = lapsedThing(m);
     const id = thing ?? String(m.from_domain ?? "unknown").toLowerCase();
     const prev = by.get(id);
-    if (!prev || String(m.date ?? "") >= String(prev.m.date ?? "")) by.set(id, { thing, m });
+    // A "yes" is never displaced by an unsure one; between equals the newest wins.
+    if (!prev || (isLapsed(m) && !isLapsed(prev.m)) || (isLapsed(m) === isLapsed(prev.m) && String(m.date ?? "") >= String(prev.m.date ?? ""))) by.set(id, { thing, m });
   }
   return [...by.entries()].map(([id, { thing, m }]) => ({
-    key: `lapsed:${id}`, state: "alert", thing: thing ?? `Something at ${m.vendor ?? m.from_domain ?? "a company"}`,
+    key: `${isLapsed(m) ? "lapsed" : "lapse-check"}:${id}`, state: "alert", thing: thing ?? `Something at ${m.vendor ?? m.from_domain ?? "a company"}`,
     from: m.vendor ?? m.from_domain ?? "a company", subject: String(m.subject ?? "").slice(0, 120),
     line: `${m.vendor ?? m.from_domain ?? "The company"} says: ${String(m.detail ?? m.subject ?? "").replace(/\.\s*$/, "").slice(0, 160)}.`,
   }));
 }
 
+/**
+ * Earlier cards about a domain that are now over: every notice about it reads "no" (an "expired" card from a
+ * misread leaves), and a "could not tell" card leaves once the model says yes or no. Pure.
+ */
+export function calledOff(notices) {
+  const by = new Map();
+  for (const m of (notices ?? []).filter((m) => m?.kind === "renewal" && lapsedThing(m))) by.set(lapsedThing(m), [...(by.get(lapsedThing(m)) ?? []), m]);
+  return [...by.entries()].flatMap(([thing, list]) => {
+    if (list.every((m) => m.lapsed === "no")) return [expiredTitle(thing), unsureTitle(thing)];
+    return list.some(isLapsed) ? [unsureTitle(thing)] : [];
+  });
+}
+
+/** What this run's model reads said, for the log: how a run is shown to have asked at all. Pure. */
+export function lapseCount(notices) {
+  const renewals = (notices ?? []).filter((m) => m?.kind === "renewal");
+  return `LAPSE-CHECK: ${renewals.length} renewal notice(s) judged by a model: ${renewals.filter(isLapsed).length} expired, ${renewals.filter(lapseUnsure).length} could not tell.`;
+}
+
 /** The saved charge and billing keys an unread mailbox cannot clear. Pure. */
 export function unreadKeys(states = {}, owners = {}, unreadBoxes = new Set()) {
   if (!unreadBoxes.size) return [];
-  return Object.keys(states ?? {}).filter((key) => /^(charge|billing-problem|lapsed):/.test(key)
+  return Object.keys(states ?? {}).filter((key) => /^(charge|billing-problem|lapsed|lapse-check):/.test(key)
     && (owners?.[key] ? unreadBoxes.has(owners[key]) : true));
 }
 
@@ -551,7 +574,7 @@ export function noticeReadings(notices, where, sourceKey, now = Date.now(), last
   // Receipts and renewals are news for 2 days; only a billing problem is looked for 14 days back.
   const since = Math.min(now - 2.5 * DAY, lastCompleteAt);
   const recent = (m) => { const at = m?.at ?? Date.parse(m?.date); return !Number.isFinite(at) || at >= since; };
-  return list.filter((m) => (m?.kind === "receipt" || m?.kind === "renewal") && !isLapsed(m) && recent(m)).map((m) => chargeReading(m, where))
+  return list.filter((m) => (m?.kind === "receipt" || m?.kind === "renewal") && !isLapsed(m) && !lapseUnsure(m) && recent(m)).map((m) => chargeReading(m, where))
     .concat(billingProblemReadings(list))
     .concat(lapsedReadings(list))
     .concat([{ key: sourceKey, state: "ok", line: `${where.charAt(0).toUpperCase()}${where.slice(1)} read: ${list.filter((m) => ["receipt", "payment_failed", "renewal"].includes(m?.kind)).length} business charge or billing notice(s).` }]);
@@ -616,10 +639,11 @@ export function urgentEmail(urgent) {
  * The Decide titles that are answered because their reading is ok again, sent every run: a card carried from an earlier
  * morning leaves once the thing itself is fine (21 Dec 2026: "heading past your $10" sat above "back to normal"). Pure.
  */
-export function settledTitles(states = {}) {
+export function settledTitles(states = {}, notices = []) {
   const ok = (k) => states?.[k] === "ok";
   return [
-    ...[...LET_GO].flatMap((d) => [`Renew ${d}?`, `${d} has expired`]),
+    ...[...LET_GO].flatMap((d) => [`Renew ${d}?`, expiredTitle(d)]),
+    ...calledOff(notices),
     ...(ok("cloudflare-overage") ? ["Cloudflare is heading past your $10 this month"] : []),
     ...(ok("cloudflare-usage") ? ["Cloudflare use is near what the plan includes"] : []),
     ...(ok("github") ? ["GitHub will charge for this month's use"] : []),
@@ -649,12 +673,16 @@ export function planRisk(moved, { github = null } = {}) {
     }
     if (r.state === "ok" || r.state === "cleared") {
       // A billing-problem mail ageing out of the 14-day search is not proof it was paid: say nothing.
-      if (key.startsWith("billing-problem:") || key.startsWith("lapsed:")) continue;
+      if (/^(billing-problem|lapsed|lapse-check):/.test(key)) continue;
       if (r.was === "alert" || r.was === "paused") out.lines.push(`${upperFirst(labelOf(key))} is back to normal.`);
       continue;
     }
+    if (key.startsWith("lapse-check:")) {
+      out.decide.push({ title: unsureTitle(r.thing), body: `${r.line} The short preview does not settle it. Open the email to check.`, buttons: [{ label: "Open the email", url: gmailSearchLink(r.subject) }], priority: 3 });
+      continue;
+    }
     if (key.startsWith("lapsed:")) {
-      out.decide.push({ title: `${r.thing} has expired`, body: `${r.line} Renew it, or let it go. Only you can renew it.`, buttons: [{ label: "Open the email", url: gmailSearchLink(r.subject) }], priority: 3 });
+      out.decide.push({ title: expiredTitle(r.thing), body: `${r.line} Renew it, or let it go. Only you can renew it.`, buttons: [{ label: "Open the email", url: gmailSearchLink(r.subject) }], priority: 3 });
       continue;
     }
     if (key.startsWith("billing-problem:")) {
@@ -774,11 +802,12 @@ async function main() {
     const key = `charges:${box.id}`;
     const rows = noticeReadings(box.notices, box.label, key, now, prev.mail?.[box.id]?.through);
     rows[rows.length - 1] = mailboxReading(key, box, "from sender, subject and a short preview");
-    for (const r of rows) if (/^(charge|billing-problem|lapsed):/.test(r.key)) owners[r.key] = box.id;
+    for (const r of rows) if (/^(charge|billing-problem|lapsed|lapse-check):/.test(r.key)) owners[r.key] = box.id;
     readings.push(...rows);
   }
 
   for (const r of readings) console.log(`  [${r.state}] ${r.line}`);
+  console.log(lapseCount(mail.flatMap((box) => box.notices)));
   const stop = readNothingStop(readings, "RISK_WATCH_READ_NOTHING");
   if (stop) { console.error(stop); process.exit(3); }
 
@@ -806,7 +835,7 @@ async function main() {
   // all-clear skipped the post: her email said the check never reported in while 53 of 58 readings were fine.
   // An empty copy claims nothing (the email renders lines and Decide cards only); it proves the run reported in.
   // An unread mailbox stays the team's chore (the fix job above) and the COULDNT_CHECK note below.
-  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: settledTitles(states) })) { console.error("state not saved so the next run says it again."); process.exit(8); }
+  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: settledTitles(states, heldBoxes.size ? [] : mail.flatMap((box) => box.notices)) })) { console.error("state not saved so the next run says it again."); process.exit(8); }
   if (plan.urgent) {
     const laid = urgentEmail(plan.urgent);
     if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }

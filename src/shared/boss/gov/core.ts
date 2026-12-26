@@ -556,9 +556,10 @@ export const FEED_WORDS: Record<FeedState["source"], string> = {
 };
 
 /** The weekly health line for her copy and the "did I miss anything" check (Decision 18). */
-export function healthLine(h: { feeds: FeedState[]; seen: number; kept: number; dropped: number; sent: number; skippedForAllowance: number }): string {
+/** `queued` and `held` are this run's lanes; `earlier` is what the mail provider really accepted of the digests before it. */
+export function healthLine(h: { feeds: FeedState[]; seen: number; kept: number; dropped: number; queued: number; held: number; earlier: { day: string; queued: number; sent: number } | null; skippedForAllowance: number }): string {
   const read = h.feeds.filter((f) => f.read).length;
-  return `${read} of ${h.feeds.length} sources read; ${h.seen} notices seen, ${h.kept} kept and ${h.dropped} skipped; ${h.sent} digest${h.sent === 1 ? "" : "s"} queued to send; ${h.skippedForAllowance} summar${h.skippedForAllowance === 1 ? "y" : "ies"} left out for the free allowance.`;
+  return `${read} of ${h.feeds.length} sources read; ${h.seen} notices seen, ${h.kept} kept and ${h.dropped} skipped; ${h.queued} digest${h.queued === 1 ? "" : "s"} queued to send${h.held ? `, ${h.held} lane${h.held === 1 ? "" : "s"} held` : ""}; ${h.earlier ? `of the ${h.earlier.day} digests, ${h.earlier.sent} of ${h.earlier.queued} sent; ` : ""}${h.skippedForAllowance} summar${h.skippedForAllowance === 1 ? "y" : "ies"} left out for the free allowance.`;
 }
 
 // ─── When things are due (Central) ─────────────────────────────────────────────────────────────
