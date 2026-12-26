@@ -155,6 +155,37 @@ export function noticeArgs(id, notice, to = OWNER_TO, { layout = null } = {}) {
   };
 }
 
+/** Send what waits in 'outbox' from Simone's own mailbox, each one once, each with its one-click unsubscribe. */
+export async function runOwnSends(sends, api, { fetchImpl = fetch } = {}) {
+  let did = 0;
+  const failures = [];
+  // No list is not an empty list: the Worker did not answer for these, so no count is claimed.
+  if (!Array.isArray(sends)) { console.log("OWN_SENDS not offered by the Worker."); return { did, failures }; }
+  for (const s of sends) {
+    if ((await api.get(`/commands/${s.id}`)).state !== "outbox") continue;
+    // Fail closed: an email with no working way to stop more of them does not go.
+    if (!/^https:\/\//.test(s.unsubscribe ?? "")) {
+      console.error(`NAMED STOP [NO_UNSUBSCRIBE_LINK] ${s.id}: no unsubscribe link came with this email, so it was not sent.`);
+      await api.post(`/commands/${s.id}/failed`, { why: "it had no unsubscribe link, so it was not sent" });
+      failures.push(s.id);
+      continue;
+    }
+    const sent = await postErrandMail(errandMail({ to: s.to, subject: s.subject, text: s.text, unsubscribe: s.unsubscribe, business: s.business }), fetchImpl, { commandId: s.id, idempotencyKey: sendKey("own-send", s.id) });
+    if (sent.duplicate === "busy") { console.log(`NOT SENT TWICE ${s.id}: another copy of this job is sending that email.`); continue; }
+    if (sent.duplicate) {
+      if ((await api.get(`/commands/${s.id}`)).state === "outbox") {
+        console.error(`NAMED STOP [OWN_SEND_UNRECORDED] ${s.id}: Resend already took this email under its key, but nothing recorded it; it is not sent again here.`);
+        failures.push(s.id);
+      } else console.log(`NOT SENT TWICE ${s.id}: another copy of this job already sent that email.`);
+      continue;
+    }
+    if (sent.ok) { await api.post(`/commands/${s.id}/own-sent`, { message_id: sent.id }); did++; }
+    else { await api.post(`/commands/${s.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(s.id); }
+  }
+  console.log(`OWN_SENDS ${sends.length} waiting, ${did} sent.`);
+  return { did, failures };
+}
+
 async function main() {
   leaveCommandCount(null); // unread until this tick has counted; simone.mjs says the job's one OWED line
   await flushSentMail(fetch, undefined, { errandKey: process.env.BOSS_OS_MAIL_KEY });
@@ -210,6 +241,10 @@ async function main() {
     if (sent.ok) { await api.post(`/commands/${e.id}/errand-sent`, { message_id: sent.id, subject: built.subject, text: built.text, request: built.request }); did++; }
     else { await api.post(`/commands/${e.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(e.id); }
   }
+
+  // Email from Simone's own address that passed the gates (or her tap) and is waiting in 'outbox'.
+  const own = await runOwnSends(work.own_sends, api);
+  did += own.did; failures.push(...own.failures);
 
   // Her answer or her cancellation, in THEIR thread (her reply was the approval). Never a card: the
   // Worker refused those words before they were queued, and followUpProblems checks again here.
@@ -276,7 +311,7 @@ async function main() {
   }
 
   // Notices last, so a lookup or draft made this tick goes out this tick.
-  const again = (work.lookups?.length || work.drafts?.length || work.codes?.length || work.errands?.length || work.errand_follow_ups?.length || work.campaigns?.length || did) ? await api.post("/commands/tick") : work;
+  const again = (work.lookups?.length || work.drafts?.length || work.codes?.length || work.errands?.length || work.errand_follow_ups?.length || work.own_sends?.length || work.campaigns?.length || did) ? await api.post("/commands/tick") : work;
   const [simone] = sendersFor("Simone");
   for (const n of again.notices ?? []) {
     if ((await api.get(`/commands/${n.id}`)).result?.owner_handling) continue;

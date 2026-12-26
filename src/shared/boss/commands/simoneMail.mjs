@@ -2,7 +2,8 @@
  * SIMONE'S OWN-ADDRESS SENDING & DRAFTS FOR SEQUOIA'S YES (29 Nov 2026 Chief of Staff plan, PRs 3 & 4).
  *
  * Pure policy + validation shared between the Worker tools (`simoneTools.ts`) and tests:
- *  - `send_as_simone`: writes freely from Simone's own address (simone@sequoiataylor.com) on an
+ *  - `send_as_simone` (RETIRED 26 Dec 2026: it skipped the send gates; the tool refuses, `send_outreach` replaces it):
+ *    writes freely from Simone's own address (simone@sequoiataylor.com) on an
  *    authorised task, capped per day, one message per recipient per task, NEVER in Sequoia's name,
  *    NEVER asking for money, NEVER from or to spry.vc, and ALWAYS logged on Decided for you.
  *  - `draft_for_her`: files a word-for-word draft for Sequoia's tap (Send / Change / Try again in
@@ -102,6 +103,10 @@ export function validateDraftForHer(input) {
 
   if (isForbiddenDomain(from) || /\bspry\.vc\b/i.test(from)) {
     return { ok: false, code: "SPRY_VC_FORBIDDEN", reason: "spry.vc drafts require the broker-dealer sick-day path." };
+  }
+  // A tap on a draft from Simone's own address would send with no footer and no unsubscribe link.
+  if (from === SIMONE_OWN_MAILBOX) {
+    return { ok: false, code: "OWN_ADDRESS_USES_SEND_OUTREACH", reason: "Mail from Simone's own address goes through send_outreach, which holds it for Sequoia when it must." };
   }
   if (!EMAIL_RE.test(to)) {
     return { ok: false, code: "INVALID_RECIPIENT", reason: "A valid recipient email address is required." };

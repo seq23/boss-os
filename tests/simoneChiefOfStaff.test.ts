@@ -108,6 +108,9 @@ describe("Step 4: draft_for_her and daily 'mail that needs you' (inbox tidy stay
     expect(gmail).toMatchObject({ ok: true, channel: "gmail_draft", requiresTap: true, requiresGoogleAllow: true });
 
     expect(validateDraftForHer({ from: "st@spry.vc", to: "alex@example.com", subject: "Hi", body: "Note" })).toMatchObject({ ok: false, code: "SPRY_VC_FORBIDDEN" });
+    // A tap on a draft from Simone's own address would send with no footer and no unsubscribe link.
+    expect(validateDraftForHer({ from: "simone@sequoiataylor.com", to: "alex@example.com", subject: "Hi", body: "Note" }))
+      .toMatchObject({ ok: false, code: "OWN_ADDRESS_USES_SEND_OUTREACH" });
   });
 
   it("handles unreadable inbox as NAMED STOP, empty day as no section, and keeps Step 0 dry-run", () => {

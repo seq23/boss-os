@@ -80,7 +80,7 @@
         { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await simoneTurn(env)" },
         { "path": "src/worker/boss/agents/agentTurn.ts", "shows": "export async function dispatchAgentTurn" }
       ] },
-      "send_publish": { "state": "missing", "loop": "zjhe3z", "due": "2027-01-08", "why": "no send or post tool behind the panel, quality, buyer and legal gates (audit F5)" },
+      "send_publish": { "state": "missing", "loop": "zjhe3z", "due": "2027-01-08", "why": "she can send business email after the gates (send_outreach); she has no publish or post tool yet (audit F5)" },
       "calendar": { "state": "have", "proof": [
         { "path": "scripts/ops/simone.mjs", "shows": "Use calendar_agenda" },
         { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "request.tool === \"block_calendar\"" }

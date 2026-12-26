@@ -36,7 +36,7 @@ export function holdMail(sender: EmployeeSender, payload: ReturnType<typeof empl
 export function plainOrSimplified(payload: any): { payload: any; simplified: string[] | null; held: string[] | null; best?: any };
 export const ERRAND_FROM: string;
 export const ERRAND_REPLY_TO: string;
-export function errandMail(i: { to: string; subject: string; text: string; cc?: string[]; inReplyTo?: string | null }): { from: string; to: string[]; reply_to: string; subject: string; text: string; cc?: string[]; headers?: Record<string, string> };
+export function errandMail(i: { to: string; subject: string; text: string; cc?: string[]; inReplyTo?: string | null; unsubscribe?: string | null; business?: string | null }): { from: string; to: string[]; reply_to: string; subject: string; text: string; html?: string; cc?: string[]; headers?: Record<string, string> };
 export function errandPayloadProblems(p: Record<string, any>, o?: { owner?: string }): string[];
 export function postErrandMail(payload: Record<string, any>, fetchImpl?: typeof fetch, o?: { key?: string; commandId?: string | null; idempotencyKey?: string | null }): Promise<{ ok: true; id: string } | { ok: false; error: string; duplicate?: "sent_elsewhere" | "busy" }>;
 export function resendDuplicate(status: number, body: unknown): "sent_elsewhere" | "busy" | null;

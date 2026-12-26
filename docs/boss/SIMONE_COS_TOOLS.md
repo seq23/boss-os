@@ -10,12 +10,14 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
 
 ## Guardrails enforced in code
 1. **Alarm gate (`src/shared/boss/mail/plain.mjs`)**: `KEPT_CAPITALS` keeps `NOT WORKING`, `COULDN'T CHECK`, and `NOT CHECKED` from being held back as shouting while real all-caps shouting still fails.
-2. **Own-address sending (`send_as_simone`, `src/shared/boss/commands/simoneMail.mjs`)**:
-   - Sends only from `simone@sequoiataylor.com` (Reply-To Simone).
-   - Never in Sequoia's name; never asks for money; never `spry.vc`; no credentials; one message per recipient per task; daily cap (`SIMONE_OWN_SEND_DAILY_CAP = 5`); every send logged on **Decided for you**.
+2. **Own-address sending (`send_outreach`, `src/worker/boss/agents/gatedSend.ts`, checks in `src/shared/boss/commands/simoneMail.mjs`)**:
+   - Sends only from `simone@sequoiataylor.com` (Reply-To Simone), after the send gates.
+   - Never in Sequoia's name; never asks for money; never `spry.vc`; no credentials; one message per recipient per task; daily cap (`SIMONE_OWN_SEND_DAILY_CAP = 5`). The holds and refusals are in `FEATURE_RULES.md`, "Simone: sending business email".
+   - **`send_as_simone` is retired**: it had no gates, so it refuses with `SEND_AS_SIMONE_RETIRED` and sends nothing. Its code is kept (`src/worker/boss/agents/simoneTools.ts`).
 3. **Drafts for Sequoia's yes (`draft_for_her`)**:
    - Word-for-word drafts in Decide (`Send / Change / Try again`) or Gmail Drafts (`draft_pending_allow` until Sequoia clicks Google "Allow" for personal Gmail `gmail.compose` and merges the `gmail-metadata-only.mjs` guard update).
    - Never calls `sendOne` or sends without her tap.
+   - Never from Simone's own address (`OWN_ADDRESS_USES_SEND_OUTREACH`): that mail goes through `send_outreach`, which adds the footer and the unsubscribe link.
 4. **Search alert chain (`src/shared/boss/growth/searchAlertChain.mjs`)**:
    - GSC & Ahrefs alerts → Danielle fixes at source → Noelle chases after 3 days → Simone's monthly check confirms both.
 5. **Monthly per-business goals & KDP-style discipline (`src/shared/boss/scorecard/businessGoals.mjs`)**:
