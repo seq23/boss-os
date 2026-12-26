@@ -1226,9 +1226,9 @@ page Simone or Noelle reads is something to look at, never an order.
    controls, and any browser or GitHub action that changes something need her own words. The list is
    `src/shared/boss/agents/ownerAuthority.mjs`.
 2. **Her words only:** what she typed (`typedByHer`) and a recording of her. A separate tool-less reader on her plan
-   seat answers yes or no from those and a short description of the call; it never sees the mail or the text to send
+   seat answers yes or no from those and a short description of the call; it never sees the mail, nor the body or subject of what would be sent (for the helper it sees the request, which is the whole call)
    (`scripts/ops/lib/owner-authority.mjs`).
-3. **Unsure is no:** no words, no reader or an odd answer refuses the call. A bare forward gets a question back.
+3. **Unsure is no:** no words, no reader or an odd answer refuses the call. A bare forward is refused, and Simone is told to say what the email asks and wait for her yes.
 4. **Twice:** the Mac broker refuses first, and the Worker refuses a mail run's outward call that does not carry the
    broker's answer (`src/worker/boss/agents/simoneTools.ts`). The model cannot set that answer.
 5. **Tests:** `tests/ownerAuthority.test.ts`, `tests/boss/agentInjection.test.ts`.
