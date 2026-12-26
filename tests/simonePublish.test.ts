@@ -111,6 +111,22 @@ describe("posting once, recording it and telling her", () => {
     expect(readFileSync(ledger, "utf8")).toBe("{ not json");
   });
 
+  it("emails as Noelle, and says Noelle posted it, when the post is hers", async () => {
+    const mail = vi.fn(async (_note: any, _deps: any) => true);
+    const run = (replies: Record<string, unknown>[]) => {
+      let i = 0;
+      return publishWithGates(check, { request: async () => replies[i++] as any, ledger, gate: async () => answer, post: async () => ({ urn: URN }), mail, who: "Noelle" });
+    };
+    await run([{ ok: false, code: "FIRST_POST_WAITS", raised: true }]);
+    await run([{ ok: false, code: "POST_NOW" }, { ok: true, code: "POSTED" }]);
+    expect(mail.mock.calls[0]![0].act).toContain("then ask Noelle to post it");
+    expect(mail.mock.calls[1]![0].why).toContain("Noelle posted this");
+    expect(mail.mock.calls.map((c) => c[1].who)).toEqual(["Noelle", "Noelle"]);
+    const send = vi.fn(async (_who: string, _message: any) => ({ ok: true }));
+    await mailOwner({ subject: "s", text: "t", why: "w" }, { env: { VITEST: "1" }, send, who: "Noelle" });
+    expect(send.mock.calls[0]![0]).toBe("Noelle");
+  });
+
   it("says an email left only when the mail service took it", async () => {
     const note = { subject: "s", text: "t", why: "w" };
     vi.stubEnv("BOSS_OS_MAIL_KEY", "invented");
