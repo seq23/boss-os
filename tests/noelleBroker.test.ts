@@ -107,6 +107,20 @@ describe("card verbs (tail_powers)", () => {
   });
 });
 
+describe("her calendar and adding to live data (f71t6a)", () => {
+  it("once a run has read the calendar, every later source is private", async () => {
+    const d = deps(); const lanes: (string | undefined)[] = []; const run = d.run;
+    d.run = async (cmd, args, o: any) => { if (o.sourceLane) lanes.push(o.sourceLane); return run(cmd, args, o); };
+    (d as any).sourceLane = () => ({ lane: "open" });
+    const read = () => handle({ argv: ["read", "summary", "keepmyproof", "TEST", "/x/source.md"], files: { "3": b64("TEST source") } }, d);
+    await read();
+    await handle({ argv: ["data", "calendar_agenda", "/x/a.json"], files: { "1": b64('{"from":"2026-12-28T00:00:00-06:00","to":"2026-12-29T00:00:00-06:00"}') } }, d);
+    await read();
+    expect(d.calls[1]!.args).toContain("calendar_agenda");
+    expect(lanes).toEqual(["open", "private"]);
+  });
+});
+
 describe("files travel as bytes, never as her paths (F9)", () => {
   it("open-pr's body reaches the verb as the broker's own copy in its inbox, and the copy is gone after", async () => {
     const d = deps();

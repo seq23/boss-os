@@ -64,6 +64,7 @@ export const VERBS = Object.freeze({
   bet: { n: [1], files: [0], via: "noelle" },
   // Card verbs on her own growth cards (loop f71t6a): card <tool> <json file>; the rules and caps are the Worker (noelleCards.ts).
   card: { n: [2], files: [1], via: "noelle" },
+  data: { n: [2], files: [1], via: "noelle" },
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },
@@ -248,8 +249,10 @@ export async function handle(raw, deps) {
     }
     const [cmd, argv, cwd] = plan(verb, args, deps);
     // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path
-    // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed).
-    const lane = spec.lane ? (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") }) : null;
+    // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed). After a
+    // calendar read in this run, every later source is private: calendar details never reach a free lane.
+    if (verb === "data" && given[0] === "calendar_agenda") deps.calendarRead = true;
+    const lane = !spec.lane ? null : deps.calendarRead ? { lane: "private" } : (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") });
     return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(spec.via === "helper" ? { timeout: HELPER_VERB_TIMEOUT_MS } : {}), ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });

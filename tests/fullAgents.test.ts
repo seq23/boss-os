@@ -24,8 +24,6 @@ describe("the full-agent list", () => {
     const missing = missingCapabilities();
     expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
       "Noelle.send_publish",
-      "Noelle.calendar",
-      "Noelle.live_data_write",
     ]);
     // Noelle's signed-in browser is her ruling now (11 Dec 2026: "why does she need to sign in to pintereest").
     expect(FULL_AGENTS.agents.Noelle!.signed_in_browser).toMatchObject({ state: "her_ruling", brain: "spry", date: "2026-12-11" });
