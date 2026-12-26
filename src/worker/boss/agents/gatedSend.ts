@@ -183,10 +183,10 @@ export async function sendOutreach(
   if (runGates || verifyAddress) {
     const said = typeof input.gate?.why === "string" ? ` ${input.gate.why.slice(0, 600)}` : "";
     if (input.gate?.sha256 !== hash) return refuse("GATES_NOT_PASSED", "The check was made on different words. Send it again.");
+    if (runGates && input.gate.verdict !== "PASS") return refuse("GATES_NOT_PASSED", `The send gates did not pass it.${said}`);
     if (verifyAddress && input.gate.address_valid !== true) {
       return refuse("ADDRESS_NOT_VERIFIED", `NeverBounce did not say this address is good.${said}`);
     }
-    if (runGates && input.gate.verdict !== "PASS") return refuse("GATES_NOT_PASSED", `The send gates did not pass it.${said}`);
   }
 
   // The recipient's own unsubscribe link. 'done' keeps the outreach engine from ever sequencing the row.

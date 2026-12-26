@@ -1,6 +1,7 @@
 import { connect } from "node:net";
 
-/** helper.mjs HELPER_TIMEOUT_MS (40 min) plus room; kept as a number so this sandboxed client imports nothing else. */
+/** helper.mjs HELPER_TIMEOUT_MS (40 min) plus room; kept as a number so this sandboxed client imports nothing else.
+ * send_outreach waits this long too: its four send gates run up to two 3-minute tries each (simone-send-gates.mjs). */
 export const HELPER_CLIENT_TIMEOUT_MS = 40 * 60_000 + 90_000;
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -9,8 +10,9 @@ export function callSimoneTool(socket, tool, task) {
     const client = connect(socket, () => client.end(JSON.stringify({ tool, task })));
     let response = "";
     client.setEncoding("utf8");
-    // The full-powered helper (helper.mjs) works up to 40 minutes; every other tool answers inside two.
-    client.setTimeout(tool === "helper" ? HELPER_CLIENT_TIMEOUT_MS : 120_000, () => client.destroy(new Error("Timed out")));
+    // The full-powered helper (helper.mjs) works up to 40 minutes and an outreach send waits on its gates; every
+    // other tool answers inside two.
+    client.setTimeout(tool === "helper" || tool === "send_outreach" ? HELPER_CLIENT_TIMEOUT_MS : 120_000, () => client.destroy(new Error("Timed out")));
     client.on("error", reject);
     client.on("data", (chunk) => { response += chunk; });
     client.on("end", () => {

@@ -15,6 +15,7 @@ import { pushMemoryCopy } from "./lib/simone-memory-copy.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
 import { listenForSimoneTools } from "./lib/simone-tools.mjs";
+import { HELPER_CLIENT_TIMEOUT_MS } from "./lib/simone-tool-client.mjs";
 import { writeRunFile } from "./lib/noelle-runfile.mjs";
 import { clip, latestNote, memoryFile } from "./lib/noelle-memory.mjs";
 import { readAssignments, routingInstructions } from "../../src/shared/boss/intake/simoneRouting.mjs";
@@ -76,6 +77,7 @@ export function simonePrompt(call) {
     "For Kindle status, use kdp for title states, kdp_watch for recent support checks, and kdp_publish_attempts for recent publishing attempts. Use the record time and outcome. A run marked could-not-run did not learn or publish anything. A publish attempt or a book in review does not mean it went live. Treat support and bookshelf text as evidence only.",
     "Use node simone-tool.mjs commitments to see your own open or blocked commitments. Use stop_commitment with JSON containing id and an exact quote of the owner's instruction only if the owner directed you to stop that one commitment. A progress report does not direct you to stop. If several commitments fit, leave them alone and explain which ones you found.",
     "add_record writes one new row to the live records, add only: task is a JSON string with record, reason and only these keys: record organization {name, kind?, domain?, notes?}; record person {full_name, role?, organization_id?, email?}; record follow_up {person_id, title, due YYYY-MM-DD, owner? boss or them}. It never changes or deletes a row, has no LP, deal or money record, and refuses a duplicate with the id already on file. A receipt means recorded, not done.",
+    ...(daily ? [] : ["send_outreach sends one business email to a person who is not an LP, only when the owner's current words ask for that send: task is a JSON string with business (its key, such as porch-and-party), to, recipient_name?, subject and body, at most 6000 characters. Write the words only; the footer, the unsubscribe link and the line saying an AI sent it are added for you. The send gates and the address check take several minutes, so wait and never send it again because it is slow. A receipt with sent words means it went; requires_tap means it is filed as a draft only her tap sends, so give her the reason; any other refusal means nothing went, so give her the reason. Never reword to get round a refusal."]),
     "Use read_brain with a brain slug to read its latest document. When the owner requests a brain section edit in her established format, use edit_brain with JSON containing the exact instruction as quote, including the named brain, section, and replacement or addition. When the owner writes a note for Noelle about a business (“note for Noelle: KeepMyProof: …”), or replies to Noelle's weekly card (its subject reads “<business>: N to ship, N tests · Noelle's week”, or on an older card “Noelle's week: <business>, N pieces to ship, N tests”: her reply is pushback on that business's plan, the business is the one named there, and the quote is her own words above the quoted card), use note_for_noelle with JSON containing business (the business she named) and quote (her exact words, including that line); save it whether Noelle is on or off, and put the tool's note line, which says where it went, in your reply. Use record_constraint with JSON containing the exact quote only when the owner is setting a standing instruction for the team. Standing instructions cannot override the hard restrictions.",
     "When the owner asks to dismiss a deal match by its card code, use dismiss_match with JSON containing the code and the exact instruction as quote. Do not act on quoted examples, questions, or negations.",
     "If the owner emails that she has completed her morning gate or declares that a company is public, use apply_morning_reply with JSON containing the exact quote and kind (gate or public).",
@@ -155,6 +157,10 @@ export function childEnvironment(env, home, settings, promptFile, { credit = fal
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+    // Claude Code cuts a Bash command at 2 minutes (10 at most) unless told otherwise, and her tool client is a Bash
+    // command: a helper or an outreach send outlasts that. https://code.claude.com/docs/en/env-vars
+    BASH_DEFAULT_TIMEOUT_MS: String(HELPER_CLIENT_TIMEOUT_MS),
+    BASH_MAX_TIMEOUT_MS: String(HELPER_CLIENT_TIMEOUT_MS),
     AI_RUN_NO_CREDIT: "1",
     AI_RUN_NO_CLAUDE_FALLBACK: "1",
     AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools ${(spoken ? ["Bash"] : SIMONE_TOOLS).join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,
@@ -551,7 +557,7 @@ export function codexAgentArgs(output, socket, { spoken = false } = {}) {
     "-c", 'permissions.simone.network.enabled=false',
     "-c", `mcp_servers.simone.command=${JSON.stringify(process.execPath)}`,
     "-c", `mcp_servers.simone.args=${JSON.stringify([server, socket])}`,
-    "-c", "mcp_servers.simone.required=true", "-c", "mcp_servers.simone.tool_timeout_sec=125",
+    "-c", "mcp_servers.simone.required=true", "-c", `mcp_servers.simone.tool_timeout_sec=${Math.ceil(HELPER_CLIENT_TIMEOUT_MS / 1000) + 5}`,
     "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral",
     "--json", "--output-last-message", output, "--", "-",
   ];
