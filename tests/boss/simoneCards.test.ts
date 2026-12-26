@@ -112,6 +112,27 @@ describe("only a trusted, unsteered run may work a card", () => {
     expect(await use("close_card", close(id))).toEqual({ ok: false, code: "CARD_NOT_AUTHORIZED" });
     expect((await card(id)).status).toBe("failed");
   });
+
+  it("writes nothing when the run is steered to a hold between the gate and the write", async () => {
+    const id = await aCard();
+    let running = "";
+    const DB = {
+      batch: env.DB.batch.bind(env.DB),
+      prepare: (sql: string) => {
+        const real = env.DB.prepare(sql);
+        if (!sql.startsWith("UPDATE tasks SET status = 'cancelled'")) return real; // the write close_card makes
+        return { bind: (...args: unknown[]) => ({ first: async () => {
+          await env.DB.prepare("UPDATE tasks SET input = json_set(input, '$.steer_pending', 1) WHERE id = ?").bind(running).run();
+          return real.bind(...args).first();
+        } }) };
+      },
+    };
+    const { run, use } = await simone({ ...queue().worker, DB } as unknown as typeof env);
+    running = run.id;
+    expect(await use("close_card", close(id))).toEqual({ ok: false, code: "CARD_NOT_ELIGIBLE" });
+    expect((await card(id)).status).toBe("failed");
+    expect(await events(id)).toEqual([]);
+  });
 });
 
 describe("the cards she may touch", () => {
@@ -325,6 +346,17 @@ describe("a repair she files stays on her check until a later run proves it", ()
     await env.DB.prepare("UPDATE tasks SET status = 'done', finished_at = ? WHERE id = ?").bind(first + 97 * HOUR, id).run();
     await checkSimoneRepairs(q.worker, first + 98 * HOUR, overdue);
     expect(await watch(id)).toMatchObject({ status: "closed" });
+  });
+
+  it("does not take a run that finished before the filing as proof", async () => {
+    const id = await aCard();
+    const q = queue();
+    const { use } = await simone(q.worker);
+    await env.DB.prepare("UPDATE tasks SET status = 'done', finished_at = ? WHERE id = ?").bind(Date.now() - HOUR, id).run();
+    expect(await use("file_repair", { id, reason: "It said done and produced nothing." })).toMatchObject({ ok: true });
+    const first = (await watch(id)).first_at;
+    await checkSimoneRepairs(q.worker, first + HOUR, () => false);
+    expect(await watch(id)).toMatchObject({ status: "open" });
   });
 
   it("is checked by her daily job check", async () => {
