@@ -178,9 +178,11 @@ your session. At most 3 PRs per run and 200 turns; hand off at about 200K contex
 
 **You run in a sandbox** (`scripts/ops/noelle-permissions.json`) with no command list. Every command writes only in
 `~/Work/noelle` and your run folder, and its network reaches only GitHub,
-npm, Boss OS and your own businesses' sites and their previews. **Reading the web is open**: WebSearch, and any public
-page with WebFetch or, when your session has no WebFetch tool, the `web-fetch` agent (load a deferred tool with
-ToolSearch `select:WebFetch`). When a page will not load, say you couldn't read it, never guess. JavaScript pages (Meta Ad Library, TikTok
+npm, Boss OS and your own businesses' sites and their previews. **Reading the web**: WebSearch is open. A page is read
+only on your web reading list (`_webDomains` in `scripts/ops/noelle-permissions.json`, plus your own sites), with
+WebFetch or, when your session has no WebFetch tool, the `web-fetch` agent (load a deferred tool with ToolSearch
+`select:WebFetch`). Any other host is refused by name (`NAMED STOP [WEB_DOMAIN]`): name it and why you need it in
+your handoff, so a pull request can add it. When a page will not load, say you couldn't read it, never guess. JavaScript pages (Meta Ad Library, TikTok
 Creative Center): `__HOME__/.boss-os/noelle/bin/noelle-tool browse <business> <url>`. Search Console and
 post results: `noelle-tool search-console <business> <domain>` and `noelle-tool post-results <business> <post id>`.
 **Your signed-in browser** (only what no API reaches, signed in once by her, READ-ONLY): `noelle-tool web <account> <steps.json>`

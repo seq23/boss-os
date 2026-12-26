@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { REPOS } from "./lib/noelle-reads.mjs";
 import { fencePageText } from "./lib/page-fence.mjs";
 import { launchRepaired } from "./lib/playwright-repair.mjs";
+import { webProblem } from "./lib/noelle-weblist.mjs";
 
 export const BROWSE_MAX = 60;
 export const SCROLL_MAX = 20;
@@ -55,9 +56,15 @@ export function parseArgs(args) {
       if (scroll > SCROLL_MAX) return stop("BROWSE_ARGS", `--scroll is at most ${SCROLL_MAX}`);
     } else return stop("BROWSE_ARGS", USAGE);
   }
-  const bad = urlProblem(url);
+  const bad = urlProblem(url) ?? offList(url);
   if (bad) return bad;
   return { business, url: new URL(url).href, screenshot, scroll };
+}
+
+/** Her web reading list, judged as her guard judges WebFetch. null when the host is on it, else { refusal }. */
+function offList(u) {
+  const off = webProblem(u);
+  return off ? stop(off.stop, off.why) : null;
 }
 
 /** A login, sign-in or account-recovery path: a page behind a sign-in is never read. Structure only (the URL's path). */
@@ -173,6 +180,8 @@ export async function browse(args, deps = {}) {
         return route.abort();
       }
       if (top && isLoginUrl(url.href)) { refused ??= stop("BROWSE_LOGIN", "the page sent the browser to a sign-in; nothing behind a sign-in is read").refusal; return route.abort(); }
+      const off = top ? offList(url.href) : null;
+      if (off) { refused ??= off.refusal; return route.abort(); }
       return route.continue();
     });
     let status = 0;
@@ -190,6 +199,9 @@ export async function browse(args, deps = {}) {
     }
     if (refused) return { code: 2, out: refused };
     if (isLoginUrl(page.url())) return { code: 2, out: stop("BROWSE_LOGIN", "the page ended on a sign-in; nothing behind a sign-in is read").refusal };
+    // A server redirect never reaches the route handler, so the address the page ended on is judged again.
+    const ended = offList(page.url());
+    if (ended) return { code: 2, out: ended.refusal };
     if ((await page.locator("input[type=password]:visible").count()) > 0) {
       return { code: 2, out: stop("BROWSE_LOGIN", "the page asks for a password (a sign-in wall); nothing behind a sign-in is read").refusal };
     }

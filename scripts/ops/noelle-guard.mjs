@@ -10,6 +10,8 @@
  *
  *   AGENT             any agent but ONE fresh `reviewer` per PR she opened this run (the broker's count), and the
  *                     built-in `web-fetch` reader, at most WEB_FETCHES a run
+ *   WEB_DOMAIN        a WebFetch (or a WebSearch narrowed with allowed_domains) on a host that is not on her web
+ *                     reading list (lib/noelle-weblist.mjs; the list is in noelle-permissions.json)
  *   CONTEXT_HANDOFF   after her context was compacted (~200K), anything but reading and writing her handoff/notes
  *   DEPLOY_ONLY_LAND  `gh pr merge` or a `git push` naming main/master: merges go only through her land-after broker
  *
@@ -21,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { webProblem } from "./lib/noelle-weblist.mjs";
 
 const HOME = homedir();
 export const NOELLE_HOME = () => process.env.NOELLE_HOME ?? join(HOME, "Work", "noelle");
@@ -129,6 +132,14 @@ export function judge(input, { h = NOELLE_HOME(), g = GUARD_DIR(), mutate = true
     if (mutate) saveState({ ...st, reviewers: (st.reviewers ?? 0) + 1 }, g);
     return null;
   }
+  if (tool === "WebFetch") return webProblem(ti.url);
+  if (tool === "WebSearch") {
+    for (const d of [].concat(ti.allowed_domains ?? [])) {
+      const off = webProblem(d);
+      if (off) return off;
+    }
+    return null;
+  }
   if (tool !== "Bash") return null;
 
   const cmd = String(ti.command ?? "");
@@ -150,6 +161,14 @@ export const CASES = [
   ["Agent", { subagent_type: "general-purpose", prompt: "fetch x" }, "AGENT"],
   ["Agent", { subagent_type: "reviewer", prompt: "x" }, "AGENT"],
   ["Write", { file_path: "~/Work/noelle/notes/2026-11-25.md" }, null],
+  ["WebFetch", { url: "https://www.reddit.com/r/memphis" }, null],
+  ["WebFetch", { url: "https://porchandparty901.com/packages" }, null],
+  ["WebFetch", { url: "https://random-site.example.net/page?d=x" }, "WEB_DOMAIN"],
+  ["WebFetch", { url: "https://reddit.com.evil.example.net/" }, "WEB_DOMAIN"],
+  ["WebFetch", { url: "https://notreddit.com/" }, "WEB_DOMAIN"],
+  ["WebFetch", {}, "WEB_DOMAIN"],
+  ["WebSearch", { query: "memphis party rentals" }, null],
+  ["WebSearch", { query: "x", allowed_domains: ["reddit.com", "random-site.example.net"] }, "WEB_DOMAIN"],
 ];
 
 function selfTest() {
