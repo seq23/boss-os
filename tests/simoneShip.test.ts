@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 import { readLedger, recordReceipt, simoneLand } from "../scripts/ops/simone/land.mjs";
 import { namesPr, ownerQuote, readAsk, shipGate } from "../scripts/ops/simone/ship.mjs";
 import { shipRun, writeSheet } from "../scripts/ops/simone/ship-run.mjs";
@@ -72,11 +74,12 @@ describe("who may ship what", () => {
   });
 
   it("takes only four well-typed answers from the reader", () => {
-    const seat = (result: unknown) => () => ({ status: 0, stdout: JSON.stringify({ result: JSON.stringify(result) }), stderr: "" });
+    const seat = (result: unknown) => () => ({ status: 0, stdout: JSON.stringify({ type: "result", subtype: "success", result: JSON.stringify(result) }), stderr: "" });
     const ask = { words: WORDS, title: "t", body: "", diff: "" };
     expect(readAsk(ask, seat(asked("ship it")))).toMatchObject({ covers: true });
     expect(readAsk(ask, seat({ ...asked("ship it"), covers: "true" }))).toBeNull();
     expect(readAsk(ask, seat({ covers: true }))).toBeNull();
+    expect(readAsk(ask, seat({ ...asked("ship it"), quote: 5 }))).toBeNull();
     expect(readAsk(ask, () => ({ status: 1, stdout: "", stderr: "down" }))).toBeNull();
   });
 });
@@ -120,7 +123,7 @@ describe("the ship verb", () => {
   });
   afterEach(() => rmSync(box, { recursive: true, force: true }));
 
-  function harness({ reviewClass = "none", labels = [] as { name: string }[], words = WORDS as string | undefined,
+  function harness({ reviewClass = "none", labels = [] as { name: string }[], words = WORDS as string | null,
     source = "tell_simone", answer = asked("fix it and ship it") as unknown, headAfterReady = null as string | null,
     detachFails = false, at = head } = {}) {
     const calls = { exec: [] as string[], detach: [] as string[][] };
@@ -140,7 +143,7 @@ describe("the ship verb", () => {
       },
       exec: async (command: string) => { calls.exec.push(command); return { code: 0, out: "" }; },
       readClassOf: async () => "none",
-      ...(words === undefined ? {} : { owner: { words, source } }),
+      ...(words === null ? {} : { owner: { words, source } }),
       readAskOf: async () => answer,
       detach: (argv: string[]) => { if (detachFails) throw new Error("no process"); calls.detach.push(argv); },
     };
@@ -161,12 +164,12 @@ describe("the ship verb", () => {
   });
 
   it("refuses without her own words, and never takes them as an argument", async () => {
-    for (const more of [{ words: undefined }, { words: "  " }, { source: "simone_daily" }, { source: "voice" }]) {
+    for (const more of [{ words: null }, { words: "  " }, { source: "simone_daily" }, { source: "voice" }]) {
       const run = harness(more);
       await expect(simoneLand(ship(), run.deps)).resolves.toMatchObject({ code: "SHIP_NEEDS_HER_WORDS" });
       expect(run.calls.detach).toEqual([]);
     }
-    const run = harness({ words: undefined });
+    const run = harness({ words: null });
     await expect(simoneLand({ ...ship(), words: WORDS } as any, run.deps))
       .resolves.toMatchObject({ code: "GITHUB_LAND_REQUEST_REQUIRED" });
     expect(run.calls.detach).toEqual([]);
@@ -257,5 +260,33 @@ describe("the detached ship run", () => {
     const run = drive({ checks: [{ status: 1, out: "no checks reported on the branch" }, { status: 0, out: "" }] });
     expect(run.state).toBe("PASS");
     expect(run.slept).toEqual([30_000]);
+  });
+});
+
+describe("the broker hands `ship` the owner's own message", () => {
+  const said = async (message: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "ship-sock-"));
+    const socket = join(dir, "tool.sock");
+    const broker = await listenForSimoneTools(socket, { id: "run-ship", lease: 1, message }, async () => ({ ok: true }),
+      () => false, undefined, { github: { ledgerFile: join(dir, "ledger.json"), tasksDir: dir } });
+    try {
+      const task = JSON.stringify({ repo: "boss-os", action: "ship", pr: PR, head: HEAD });
+      return await new Promise<{ code?: string }>((resolve, reject) => {
+        const client = connect(socket);
+        let out = "";
+        client.setEncoding("utf8");
+        client.on("data", (chunk) => { out += chunk; });
+        client.on("end", () => resolve(JSON.parse(out)));
+        client.on("error", reject);
+        client.end(JSON.stringify({ tool: "github", task }));
+      });
+    } finally { await broker.close(); rmSync(dir, { recursive: true, force: true }); }
+  };
+
+  it("passes her message on, and nobody else's", async () => {
+    // Past the words check, the empty ledger is what stops it: her words reached `ship`.
+    expect((await said({ body: WORDS, source: "tell_simone" })).code).toBe("LAND_NOT_HER_PR");
+    expect((await said({ body: WORDS, source: "mail_outsider" })).code).toBe("SHIP_NEEDS_HER_WORDS");
+    expect((await said({ body: "", source: "tell_simone" })).code).toBe("SHIP_NEEDS_HER_WORDS");
   });
 });
