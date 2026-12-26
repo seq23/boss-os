@@ -239,18 +239,6 @@
       "note": "Missing capability tracked in Open Loops zjhe3z"
     },
     {
-      "id": "full-agents:simone:live_data_write",
-      "kind": "owner-request",
-      "item": "Simone: adding to live data through a listed, add-only write tool (destructive SQL stays blocked; LP text stays on private lanes)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2027-01-08",
-      "until": "2027-01-08",
-      "loop": "njfb1b",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops njfb1b"
-    },
-    {
       "id": "full-agents:noelle:land_deploy",
       "kind": "owner-request",
       "item": "Noelle: shipping a PR on her words (land it, deploy it, check it live; money, private data, store and launch still wait for her yes)",

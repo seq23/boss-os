@@ -21,7 +21,7 @@ export const DAILY_OTHER_TOOLS = Object.freeze([
   "block_calendar", "edit_calendar_block", "cancel_calendar_block", "log_ask", "set_reminder", "complete_ask",
   "draft_for_her", "route_search_alert", "noelle_control", "set_noelle_control", "note_for_noelle",
   "pause_failed_duty", "resume_recovered_duty", "change_duty", "model_routing", "retry_team_task",
-  "open_card", "assign_card", "reopen_card", "replan_card", "close_card", "stop_run", "restart_run", "overrule_card", "file_repair",
+  "open_card", "assign_card", "reopen_card", "replan_card", "close_card", "stop_run", "restart_run", "overrule_card", "file_repair", "add_record",
 ]);
 
 export const DAILY_TOOLS = Object.freeze(new Set([...DAILY_OTHER_TOOLS, ...DAILY_FACT_TOOLS]));

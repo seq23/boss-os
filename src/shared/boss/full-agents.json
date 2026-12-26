@@ -85,7 +85,11 @@
         { "path": "scripts/ops/simone.mjs", "shows": "Use calendar_agenda" },
         { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "request.tool === \"block_calendar\"" }
       ] },
-      "live_data_write": { "state": "missing", "loop": "njfb1b", "due": "2027-01-08", "why": "no listed add-only write tool; she writes only through her named tools (audit F4)" }
+      "live_data_write": { "state": "have", "proof": [
+        { "path": "src/worker/boss/agents/liveDataAdds.ts", "shows": "export const ADDABLE" },
+        { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "addRecord(" },
+        { "path": "tests/boss/liveDataAdds.test.ts", "shows": "refuses any other record and any other column" }
+      ] }
     },
     "Noelle": {
       "web_search": { "state": "have", "proof": [
