@@ -45,6 +45,9 @@ export function listenForSimoneTools(
     github?: {
       run?: (command: string, args: string[], input?: string, cwd?: string) => Promise<string>;
       verified?: (repo: string) => void | Promise<void>;
+      /** Where the land ledger and the task sheets live (tests). */
+      ledgerFile?: string;
+      tasksDir?: string;
     };
   },
 ): Promise<{ receipts: string[]; close: () => Promise<void> }>;
