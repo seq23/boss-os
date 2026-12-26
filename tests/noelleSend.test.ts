@@ -1,5 +1,5 @@
 /** Noelle's `send` and `publish` on her Mac: the commands, the broker verbs and the sender the gates are told. All data invented. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { cmdPublish, cmdSend } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs, no types
 import { handle, HELPER_VERB_TIMEOUT_MS } from "../scripts/ops/noelle-broker.mjs";
 import { outreachGate } from "../scripts/ops/lib/simone-send-gates.mjs";
+import { PASS_LINE_RE } from "../src/shared/boss/shipReview/review.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "noelle-send-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -144,5 +145,20 @@ describe("noelle.mjs publish", () => {
     await expect(cmdPublish(file("{nope"), { call: async () => ({ ok: true }), env, publish })).rejects.toThrow("NAMED STOP [PUBLISH_JSON]");
     expect(publish).not.toHaveBeenCalled();
     expect(printed.join("\n")).not.toContain("publish posted");
+  });
+});
+
+// A merge of the send and publish branches once dropped the two send rows from the map and nothing went red.
+describe("the Email Map keeps every send and publish email of the two agents", () => {
+  const { rows } = JSON.parse(readFileSync("src/shared/boss/emailMap/manifest.json", "utf8"));
+  const row = (id: string) => rows.find((r: { id: string }) => r.id === id);
+
+  it.each(["simone-business-email", "noelle-business-email"])("%s is on the map with its ship review PASS", (id) => {
+    expect(row(id), id).toBeDefined();
+    expect(String(row(id).ship_ready?.pass)).toMatch(PASS_LINE_RE);
+  });
+
+  it.each(["simone-publish", "noelle-publish"])("%s is on the map", (id) => {
+    expect(row(id), id).toBeDefined();
   });
 });
