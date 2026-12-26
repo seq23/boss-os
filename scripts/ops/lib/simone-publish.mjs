@@ -12,7 +12,7 @@ import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { BANK, LEDGER, MAP, gatePost, mapRow, playbookFrom, publishLinkedIn } from "../noelle-linkedin.mjs";
 import { liveBrainMd } from "../noelle-weekly.mjs";
-import { employeeMail, ownerTo, postEmployeeMail, sendersFor } from "../notify.mjs";
+import { ownerTo, sendAsEmployee } from "../notify.mjs";
 import { runSendGates } from "./simone-send-gates.mjs";
 
 /** What was posted from this Mac. No file is an empty record; a file that cannot be read throws. */
@@ -56,10 +56,9 @@ export async function publishGate(check, { gates = runSendGates, brain = liveBra
 }
 
 /** One email to her from Simone. Returns whether the mail service took it. */
-export async function mailOwner({ subject, text, why, act }, { env = process.env, send = postEmployeeMail } = {}) {
+export async function mailOwner({ subject, text, why, act }, { env = process.env, send = sendAsEmployee } = {}) {
   try {
-    const [simone] = sendersFor("Simone");
-    const res = await send(simone, employeeMail(simone, { to: ownerTo(env), subject, text, owner: { layout: "note", why, ...(act ? { act } : {}) } }));
+    const res = await send("Simone", { to: ownerTo(env), subject, text, owner: { layout: "note", why, ...(act ? { act } : {}) } });
     return res?.ok === true;
   } catch {
     return false;
