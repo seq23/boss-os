@@ -183,6 +183,16 @@
    ]
   },
   {
+   "id": "start-now",
+   "checkpoint": "ask",
+   "rule": "Once she has said go (a blitz, a plan approved, \"keep going\"), every open item that no live builder holds gets one that same turn, in every repo; a reply never lists \"next\" work nothing is building, and each queued item names what holds it (a builder already on that repo, or her). Being the only builder on a repo is the one reason to queue (her words 26 Dec 2026: \"i dont understand why u continue to fucking not start things? when i tell u this is ablitz\").",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "her-bypass",
    "checkpoint": "merge",
    "rule": "\"ship it / land it / just do it\" is her bypass: land <pr> --owner=\"<her words>\", only on her words.",
