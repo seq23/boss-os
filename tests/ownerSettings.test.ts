@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   OWNER_SETTING_NAMES, SettingStop, addressList, brokerageMailbox, isBrokerageAddress, ownerDoorShut, ownerGmail, ownerSenders, settingProblem, settingsReport, sideInbox, useSettings,
 } from "../src/shared/boss/settings/ownerAddresses.mjs";
+import { readRepo, requiredSecrets } from "../scripts/deploy/production-wiring.mjs";
 import { PLACES, checkSettings, namesFor, namesIn, pushSettings, stopWords } from "../scripts/deploy/owner-settings.mjs";
 import { errandRefusal, freeErrandRecipient } from "../src/shared/boss/commands/parse.mjs";
 import { toBossEnv } from "../src/worker/bossMount";
@@ -174,8 +175,17 @@ describe("the check before a deploy", () => {
     expect(asked()).toContain("secret list");
     expect(asked()).not.toMatch(/migrations|run build/);
     expect(asked()).not.toMatch(SHIPS);
-    // With all four in place the same run goes past the check, on to migrations.
-    const ok = fakeClis([...OWNER_SETTING_NAMES]);
+    // With all four in place but another required secret absent, the wiring check stops it just as early.
+    const required = requiredSecrets(readRepo().mapping);
+    const unwired = fakeClis(required.filter((n) => n !== "BOSS_PASSCODE"));
+    const stopped = unwired.run("scripts/deploy/production.mjs");
+    expect(stopped.status).toBe(1);
+    expect(stopped.stderr).toContain("NAMED STOP [PRODUCTION_UNWIRED]");
+    expect(stopped.stderr).toContain("secret BOSS_PASSCODE is not on the production Worker");
+    expect(unwired.asked()).not.toMatch(/migrations|run build/);
+    expect(unwired.asked()).not.toMatch(SHIPS);
+    // With everything in place the same run goes past both checks, on to migrations.
+    const ok = fakeClis(required);
     ok.run("scripts/deploy/production.mjs");
     expect(ok.asked()).toContain("migrations apply");
   });
