@@ -79,7 +79,7 @@ export const VERBS = Object.freeze({
   // Her signed-in accounts (9 Dec 2026): web <account> <steps file>; noelle-web.mjs, her own profile, every hard stop.
   web: { n: [2], files: [1], via: "web" },
   // The full-powered helper (14 Dec 2026, "go build the full-powered helpers now"): helper <task file>, her own task words
-  // only; lib/helper.mjs runs a guarded seat with a shell, code, gh/land, any page and a Playwright browser. Plain node:
+  // only; lib/helper.mjs runs a guarded seat with a shell, code, gh, any page and a Playwright browser. Plain node:
   // the helper reaches keys only through vault:run itself.
   helper: { n: [1], files: [0], via: "helper" },
 });

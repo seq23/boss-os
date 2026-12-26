@@ -10,6 +10,7 @@ import { mkdirSync, openSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { HELPER_MARKER, HELPER_REFUSAL } from "../lib/helper-guard.mjs";
 
 export const PROJECT = "seq23/boss-os";
 
@@ -44,6 +45,11 @@ export function shipRun({ pr, head, tasksDir, words }, { run, log, sleep = (ms) 
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  // Only Simone's ship starts this, after it reads her yes. Her helper is never ship (25 Dec 2026).
+  if (process.env[HELPER_MARKER]) {
+    console.error(`REFUSED: ${HELPER_REFUSAL}`);
+    process.exit(2);
+  }
   const [number, head, tasksDir, words] = process.argv.slice(2);
   const pr = Number(number);
   const logs = join(tasksDir, "logs");
