@@ -218,9 +218,10 @@ export async function readGsc(env: Env, fetchImpl: typeof fetch, now = Date.now(
       const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
       try {
         const res = await fetchImpl(GSC_SITES, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal });
-        const json = (await res.json().catch(() => ({}))) as { siteEntry?: { siteUrl: string }[] };
+        const json = (await res.json().catch(() => ({}))) as { siteEntry?: { siteUrl: string; permissionLevel?: string }[] };
         if (!res.ok) blockedWhy = `Search Console's site list answered ${res.status}.`;
-        else readable = new Set((json.siteEntry ?? []).map((s) => s.siteUrl));
+        // Listed but unverified cannot be queried, so it is not readable.
+        else readable = new Set((json.siteEntry ?? []).filter((s) => s.permissionLevel !== "siteUnverifiedUser").map((s) => s.siteUrl));
       } catch (err) {
         blockedWhy = `Search Console's site list did not answer: ${(err as Error)?.message ?? String(err)}`;
       } finally { clearTimeout(timer); }
@@ -238,14 +239,16 @@ export async function readGsc(env: Env, fetchImpl: typeof fetch, now = Date.now(
       continue;
     }
     for (const domain of p.domains) {
-      const site = `sc-domain:${domain}`;
+      // A domain may be verified as a URL-prefix property only; the service account reads either.
+      const names: [string, ...string[]] = [`sc-domain:${domain}`, `https://${domain}/`, `https://www.${domain}/`];
+      const site = names.find((s) => readable.has(s)) ?? names[0];
       const evidence = `https://search.google.com/search-console?resource_id=${encodeURIComponent(site)}`;
       if (blockedWhy || !token) {
         out.push({ property_key: p.key, reader: "gsc", target: domain, state: "blocked", summary: blockedWhy ?? "No token.", numbers: {}, evidence_url: evidence, error: blockedWhy ?? "no token" });
         continue;
       }
       if (!readable.has(site)) {
-        const why = `${account} is not a user on this Search Console property (${site}). Add it as a user in Search Console and this reads next week.`;
+        const why = `${account} is not a user on any Search Console property for ${domain}. Add it as a user in Search Console and this reads next week.`;
         out.push({ property_key: p.key, reader: "gsc", target: domain, state: "blocked", summary: why, numbers: {}, evidence_url: evidence, error: "no_gsc_access" });
         continue;
       }

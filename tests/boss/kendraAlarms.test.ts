@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 // Each pass reads every live duty (42) and may admit a repair: give the end-to-end runs room.
 vi.setConfig({ testTimeout: 60_000 });
+
+// The business map's holds are this file's own, so a business going live or paused never turns these red.
+const heldByMap = vi.hoisted(() => new Map<string, { rowId: string; line: string }>());
+vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set() }));
 import { runKendraChecks, raiseAlarm, herAlarms, runsFor, morningEmailCheck, MORNING_ALARM_KEY } from "../../src/worker/boss/alarms/kendra";
 import { isResearchWork } from "../../src/worker/boss/queue/freeRung";
 import { noticeOnce } from "../../src/worker/boss/service/notices";
@@ -54,6 +58,28 @@ describe("A: the P&P outreach replay", () => {
     r = await runKendraChecks(E, t0 + 97 * H);
     expect(r.floors.cleared).toContain("duty_pnp_corporate_outreach");
     expect((await alarm("output:duty_pnp_corporate_outreach")).status).toBe("closed");
+  });
+
+  it("closes the alarm of a job the business map pauses, naming the pause, and judges it again once live", async () => {
+    const duty = "duty_business_loop_kdp";
+    const t0 = (await sinceOf(duty)) + 1000;
+    await ran(duty, "business-loop", "ok", 0, t0);
+    await ran(duty, "business-loop", "ok", 0, t0 + 24 * H);
+    await ran(duty, "business-loop", "ok", 0, t0 + 48 * H);
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.opened).toContain(duty);
+
+    heldByMap.set(duty, { rowId: "business-loop-kdp", line: "SKIPPED [PAUSED_BY_OWNER] business-loop-kdp: Books is paused since 2026-12-05 (business map)." });
+    try {
+      let r = await runKendraChecks(E, t0 + 50 * H);
+      expect(r.floors.cleared).toContain(duty);
+      expect(await alarm(`output:${duty}`)).toMatchObject({ status: "closed" });
+      expect(JSON.stringify(await alarm(`output:${duty}`))).toContain("the job is paused: Books is paused since 2026-12-05 (business map).");
+      r = await runKendraChecks(E, t0 + 51 * H);
+      expect([...r.floors.opened, ...r.floors.kept]).not.toContain(duty);
+    } finally {
+      heldByMap.clear();
+    }
+    expect((await runKendraChecks(E, t0 + 52 * H)).floors.opened).toContain(duty);
   });
 
   it("ignores runs from before the floor existed", async () => {

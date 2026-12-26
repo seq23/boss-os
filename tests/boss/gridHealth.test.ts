@@ -95,10 +95,17 @@ describe("the Search Console reader", () => {
     const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...new Uint8Array(pkcs8)))}\n-----END PRIVATE KEY-----\n`;
     const saved = (env as any).GSC_SERVICE_ACCOUNT_JSON;
     (env as any).GSC_SERVICE_ACCOUNT_JSON = JSON.stringify({ client_email: "gsc-bot@example.iam.gserviceaccount.com", private_key: pem });
+    const others = GRID.filter((p) => p.domains.length === 1 && p.key !== "citation_velocity" && p.key !== "approvalprep");
+    const prefixOnly = others[0]!, unverified = others[1]!;
     try {
       const readings = await readGsc(env as any, fakeFetch((url, init) => {
         if (url === "https://oauth2.googleapis.com/token") return new Response(JSON.stringify({ access_token: "tok" }));
-        if (url.endsWith("/webmasters/v3/sites")) return new Response(JSON.stringify({ siteEntry: [{ siteUrl: "sc-domain:theindustryguides.com", permissionLevel: "siteFullUser" }] }));
+        if (url.endsWith("/webmasters/v3/sites")) return new Response(JSON.stringify({ siteEntry: [
+          { siteUrl: "sc-domain:theindustryguides.com", permissionLevel: "siteFullUser" },
+          // Verified as a URL-prefix property only: readable. Listed but unverified: not.
+          { siteUrl: `https://${prefixOnly.domains[0]}/`, permissionLevel: "siteOwner" },
+          { siteUrl: `https://${unverified.domains[0]}/`, permissionLevel: "siteUnverifiedUser" },
+        ] }));
         if (url.includes("searchAnalytics/query")) {
           expect(init?.method).toBe("POST");
           return new Response(JSON.stringify({ rows: [{ clicks: 24, impressions: 7642, ctr: 0.003, position: 41.2 }] }));
@@ -112,7 +119,10 @@ describe("the Search Console reader", () => {
       const notUser = readings.find((r) => r.property_key === "approvalprep")!;
       expect(notUser.state).toBe("blocked");
       expect(notUser.error).toBe("no_gsc_access");
-      expect(notUser.summary).toMatch(/gsc-bot@example\.iam\.gserviceaccount\.com is not a user on this Search Console property/);
+      expect(notUser.summary).toMatch(/gsc-bot@example\.iam\.gserviceaccount\.com is not a user on any Search Console property/);
+      expect(readings.find((r) => r.property_key === prefixOnly.key)).toMatchObject({ state: "ok", target: prefixOnly.domains[0],
+        evidence_url: `https://search.google.com/search-console?resource_id=${encodeURIComponent(`https://${prefixOnly.domains[0]}/`)}` });
+      expect(readings.find((r) => r.property_key === unverified.key)).toMatchObject({ state: "blocked", error: "no_gsc_access" });
     } finally {
       (env as any).GSC_SERVICE_ACCOUNT_JSON = saved;
     }
