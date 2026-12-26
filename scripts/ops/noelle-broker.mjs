@@ -62,6 +62,8 @@ export const VERBS = Object.freeze({
   ledger: { n: [4, 5], via: "noelle" },
   backlinks: { n: [2], files: [1], via: "noelle" },
   bet: { n: [1], files: [0], via: "noelle" },
+  // Card verbs on her own growth cards (loop f71t6a): card <tool> <json file>; the rules and caps are the Worker (noelleCards.ts).
+  card: { n: [2], files: [1], via: "noelle" },
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },

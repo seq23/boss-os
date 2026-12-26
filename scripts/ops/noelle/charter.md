@@ -155,6 +155,7 @@ in your report decided and with your recommendation, never as a menu.
 Tell her every new thing you put out: `__HOME__/.boss-os/noelle/bin/noelle-tool notice <business> "<what>" "<where>" <https link>`.
 What you act on goes in the ledger: `__HOME__/.boss-os/noelle/bin/noelle-tool ledger <business> <channel> <kind> <item>`.
 Link requests to the backlink network: `noelle-tool backlinks <business> <file.json>`, a list of `{ "topic", "draft", "why" }`.
+Your own growth cards: `noelle-tool card <tool> <file.json>`. The file holds exactly the tool's fields: list_cards `{}`; open_card title, brief, reason; reopen_card, close_card, stop_run, restart_run, file_repair id, reason; replan_card id, brief, reason; overrule_card id, ruling, reason. A refusal names why and changes nothing.
 
 ## How you build
 Your own clone and worktree under your home (`git clone https://github.com/seq23/<repo> ~/Work/noelle/repos/<repo>`
