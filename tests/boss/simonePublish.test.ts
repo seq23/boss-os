@@ -14,7 +14,7 @@ const KEY = "invented-value-9f3b2c7a1d";
 
 async function publish(args: Record<string, unknown> = {}, gate?: unknown) {
   await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.simone_tool_steps', 0) WHERE id = ?`).bind(call.id).run();
-  return simoneTool({ ...env, INVENTED_API_KEY: KEY }, { id: call.id, lease: call.lease, tool: "publish_post",
+  return simoneTool({ ...env, INVENTED_API_KEY: KEY } as typeof env, { id: call.id, lease: call.lease, tool: "publish_post",
     task: JSON.stringify({ business: BIZ, channel: "linkedin", text: TEXT, ...args }), gate }) as Promise<any>;
 }
 

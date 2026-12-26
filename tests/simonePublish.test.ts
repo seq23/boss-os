@@ -71,8 +71,8 @@ describe("posting once, recording it and telling her", () => {
     expect(out).toMatchObject({ ok: true, url: `https://www.linkedin.com/feed/update/${URN}/`, recorded: true, emailed: true });
     expect(rows()).toEqual([expect.objectContaining({ urn: URN })]);
     expect(s.asked[1]).toEqual({ gate: { ...answer, urn: URN } });
-    expect(s.mail.mock.calls[0][0].text).toContain(URN);
-    expect(s.mail.mock.calls[0][0].text).toContain("Delete post");
+    expect(s.mail.mock.calls[0]![0].text).toContain(URN);
+    expect(s.mail.mock.calls[0]![0].text).toContain("Delete post");
     expect(await setup().go()).toMatchObject({ ok: false, code: "ALREADY_POSTED" });
   });
 
@@ -83,7 +83,7 @@ describe("posting once, recording it and telling her", () => {
     expect(no.mail).not.toHaveBeenCalled();
     const held = setup([{ ok: false, code: "FIRST_POST_WAITS", raised: true }]);
     expect(await held.go()).toMatchObject({ code: "FIRST_POST_WAITS", emailed: true });
-    expect(held.mail.mock.calls[0][0].text).toContain(TEXT);
+    expect(held.mail.mock.calls[0]![0].text).toContain(TEXT);
     expect(held.posted).not.toHaveBeenCalled();
     const again = setup([{ ok: false, code: "FIRST_POST_WAITS", raised: false }]);
     await again.go();
