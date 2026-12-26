@@ -61,6 +61,7 @@
       "restart_run": "write",
       "overrule_card": "write",
       "file_repair": "write",
+      "add_record": "write",
       "team_task": "write",
       "calendar_free_busy": "read",
       "calendar_busy": "read",

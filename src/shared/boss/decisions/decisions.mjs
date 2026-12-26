@@ -195,6 +195,9 @@ export function simoneDecision(tool, result, args = null) {
       return { what: `Handled a partner campaign email${result.outcome ? ` (${String(result.outcome).slice(0, 60)})` : ""}`, kind: "public", undo: "Write to the partner yourself, or tell Simone what to say instead" };
     case "create_invite":
       return result.state === "created" ? { what: `Sent a calendar invite${result.line ? `: ${String(result.line).slice(0, 200)}` : ""}`, kind: "public", undo: "Cancel the invite in Google Calendar" } : null;
+    case "add_record":
+      return { what: `Added a new ${result.record === "follow_up" ? "follow-up" : result.record === "person" ? "person" : "organization"} to your records: ${q(result.name)}`,
+        kind: "her-taste", undo: `Mark that ${result.record === "follow_up" ? "follow-up dropped" : "row archived"} (${result.receipt}); nothing is deleted` };
     case "queue_errand":
       return { what: `Queued an errand${result.venue ? ` with ${String(result.venue).slice(0, 80)}` : ""}`, kind: "her-taste", undo: "Tell Simone to cancel the errand" };
     default:

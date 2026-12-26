@@ -44,6 +44,7 @@ import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { needsAttention, operatingReport } from "./simoneOperations";
 import { isSimoneCardTool, simoneCardTool } from "./simoneCards";
+import { LIVE_DATA_TOOL, addRecord } from "./liveDataAdds";
 import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
@@ -1239,10 +1240,14 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     return { ok: true, receipt: id, ask: unconfirmed_voice ? { id, status } : res.ask } as const;
   }
   const cardVerb = isSimoneCardTool(request.tool);
-  if (!cardVerb && request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
+  const addVerb = request.tool === LIVE_DATA_TOOL;
+  if (!cardVerb && !addVerb && request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
   if (!await trustedRun(env, JSON.parse(active.input), request.id, lease)) return { ok: false, code: "CARD_NOT_AUTHORIZED" } as const;
   if (cardVerb) {
     return { ...await simoneCardTool(env, request, { run: `${activeRun} AND json_extract(input, '$.steer_pending') IS NULL`, lease: [...lease] }, now) };
+  }
+  if (addVerb) {
+    return { ...await addRecord(env, request, { run: `${activeRun} AND json_extract(input, '$.steer_pending') IS NULL`, lease: [...lease] }, now) };
   }
   if (typeof request.task !== "string" || !request.task || request.task.length > 160) return { ok: false, code: "TASK_REQUIRED" } as const;
   const failed = await env.DB.prepare(`SELECT attempts, error, finished_at FROM tasks WHERE id = ? AND status = 'failed'`)

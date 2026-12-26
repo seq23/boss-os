@@ -99,6 +99,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `duties/weeklyBriefing.ts`, `duties/deliverWeekly.ts`, `routes/weeklyBriefing.ts`, `pages/Weekly.tsx` → The weekly briefing
 - `simoneVoice`, `lib/voice.ts`, `VoiceKey.tsx`, `scripts/shortcut/` → Simone by voice
 - `simoneDaily.mjs`, `sealed-mail.mjs`, `simone-tools.mjs` → Simone's daily run: reading and acting are separate
+- `agents/liveDataAdds.ts` → Simone: adding to live data
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule
 - `router/`, `src/shared/models/`, `intake/firstRead.ts` → Invitations 5, and rules private-data-routes and

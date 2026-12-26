@@ -1122,6 +1122,20 @@ Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simon
 8. A sender, subject or task title reaches her as a placeholder (`[[mail:id]]`, `[[task:id]]`) that code fills only while delivering to her: her reminder and check-in mail, her task notices, the Updates list and her Tell Simone page. Stored rows and anything the run reads keep the placeholder. The send tool refuses a mail that holds one, whoever it is to. If the mail gate would hold a mail because of a name, or would have to repair it for one, the Mac sends the plain copy ("an email you have open") in the same run: no hold and no repair job come from those words. A name is plain text: web and mail addresses in it are broken up so they are not links, and square brackets are written as round ones. A mail keeps its own subject line free of names (they are added as a line in the body); the sender is given by display name, and as "someone" when there is none, never by address.
 9. Runs she starts herself are unchanged, except that an event or invite named from a mail she forwarded is marked so the daily run does not read its title.
 
+## Simone: adding to live data
+
+Her words, 25 Dec 2026: "do all of this now that is still to build". Simone may add a row to live data
+without asking, through one tool (`add_record`, `src/worker/boss/agents/liveDataAdds.ts`):
+
+1. **The list is the boundary:** an organization, a person or a follow-up, and only the columns that file
+   names. Anything else is refused by name. No LP, deal, money or outreach table is on the list.
+2. **Add only:** the tool runs INSERT and nothing else. A second copy is refused with the id on file.
+3. **A person is always private**, so their details stay off free model routes.
+4. **Only a run she started** (Boss OS, Tell Simone, her daily run, or her own DMARC-pass mail) may add.
+   A voice ask cannot.
+5. **Every row is logged under Simone** and shows on Decided for you, where her Undo opens the job to
+   mark it dropped or archived. Nothing is deleted.
+
 ## Simone: was the work really done
 
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.

@@ -37,8 +37,8 @@ const RELATIONSHIP_KINDS = new Set([
 
 const PRIVACY_CLASSES = new Set(["public", "internal", "private", "restricted"]);
 
-const ORG_KINDS = new Set([
-  "fund", "firm", "company", "nonprofit", "family_office", "agency", "other",
+export const ORG_KINDS = new Set([
+  "fund", "firm", "company", "nonprofit", "family_office", "agency", "vendor", "other",
 ]);
 
 function requiredText(value: unknown, what: string): string {
