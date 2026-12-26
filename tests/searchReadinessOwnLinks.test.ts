@@ -38,4 +38,12 @@ describe("g1: links between our own sites", () => {
     const g1 = JSON.stringify(checklist).match(/"id":"g1".*?"applies_to"/)![0];
     expect(g1).toContain("leave it in place");
   });
+
+  // 25 Dec 2026: the three publications link our own sites with normal links.
+  it("tells the repairer never to add nofollow on the three publications", () => {
+    const prompt = readFileSync("scripts/ops/ahrefs-audit-fix-prompt.md", "utf8");
+    const rule = prompt.split("\n\n").find((p) => p.includes("The three publications link our own sites with normal links"))!;
+    for (const d of ["founderoperatorlibrary.com", "memphisvendorlibrary.com", "professionalresourcelibrary.com"]) expect(rule).toContain(d);
+    expect(rule).toContain("Never add one there");
+  });
 });

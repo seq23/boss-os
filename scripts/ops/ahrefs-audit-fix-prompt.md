@@ -160,7 +160,12 @@ the PR body what returned it. If you cannot find the cause, say so in the findin
 own, in a single-page PR that touches nothing else: open its Gumroad buy link before and after and
 confirm both answer, and never fold it into a bulk or cosmetic change.
 
-**Never strip nofollow from a link between our own sites (23 Dec 2026).** A link from one grid site
+**The three publications link our own sites with normal links (25 Dec 2026).** On founderoperatorlibrary.com,
+memphisvendorlibrary.com and professionalresourcelibrary.com a link to one of our own sites carries no
+nofollow. Never add one there. Their paid and client links keep rel="sponsored nofollow". Those pages carry
+no ownership or independence note, rank nothing and recommend nothing; never add any of these back.
+
+**Never strip nofollow from a link between our own sites (23 Dec 2026), those three aside.** A link from one grid site
 (a domain in `src/shared/boss/searchReadiness/sites.json`) to another grid domain carries
 rel="nofollow" on purpose. No item, brief or audit warning is a reason to remove it, rewrite it to a
 followed link or delete the link: not a g1 row, not an Ahrefs "nofollow outgoing links" finding, not
