@@ -1632,6 +1632,20 @@
       "call": "routeSimoneWhenMacIsDown",
       "schedule": "boss-os-mail-alarm"
     },
+    "noelle-cloud-fallback": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Noelle's waiting call or task while the Mac is offline"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-turn failover receipt"
+      },
+      "call": "routeNoelleWhenMacIsDown",
+      "schedule": "boss-os-mail-alarm"
+    },
     "simone-commands": {
       "owner": "Simone",
       "kind": "reads-meaning",
