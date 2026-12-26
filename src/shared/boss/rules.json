@@ -144,11 +144,6 @@
      "marker": "AFTER_TALK"
     },
     {
-     "by": "code",
-     "where": "~/bin/ask-hook.mjs",
-     "marker": "DISCUSS"
-    },
-    {
      "by": "model"
     }
    ]
@@ -1020,13 +1015,28 @@
   {
    "id": "night-shift",
    "checkpoint": "always",
-   "rule": "Once she approves a plan, it is finished whether she is awake or not. When she writes `#nightbuilder` (or \"night builder\"), work through the night: the live session keeps going, and that turn every open step no live agent holds goes into an approved plan (`night-shift plan`), `night-shift run` is started, and its first step is seen running before she is told it is on. Every plan step lives in the job's task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`; a step that needs her carries `waits: her` with the page or click, so the rest never waits on it. Night mode is 22:00-06:30 in the Mac's own time zone, or 30 minutes with no reply after a turn ending 🔴 NEEDS YOU: the Stop hook (`night-shift hook`, in every Claude config dir via `night-shift install --all`) starts `~/bin/night-shift`, which runs a fresh plan-seat session per independent step, re-reads the sheet after each, and stops when all steps are done or parked, a step fails twice, or at its cap (12 runs, 06:30). It never pays, sends, posts, touches her accounts or deletes live data. By day a turn that ends 🔴 NEEDS YOU with open independent steps is blocked once; the report ~/Work/night-shift/<date>.md and a Night shift section in the morning email come at 06:30. Not covered: cloud sessions, a Mac asleep or off, an account not logged in on this Mac.",
-   "words": "so #nightbuilder is what i will say when i need u to work thru the night (22 Dec 2026); build 1-5 now - launch abuilder just get it all done (22 Dec 2026); WE HAD THIS ENTIRE PLAN PUT TOGETHER YESTERDAY AFTERNOON AND U JUST LET THIS PLAN GO UNFINISHED FOR HOURS. I FELL ASLEEP AND U SHOUOLDH AVE FINISHED THE FUCKING PLAN REGARDLESS (22 Dec 2026); this should work for any claude account im working in or anything (22 Dec 2026)",
+   "rule": "Once she approves a plan, it is finished whether she is awake or not. When she writes `#nightbuilder` (or \"night builder\"), work through the night: the live session keeps going, and that turn every open step no live agent holds goes into an approved plan (`night-shift plan`), `night-shift run` is started, and its first step is seen running before she is told it is on. Every plan step lives in the job's task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`; a step that needs her carries `waits: her` with the page or click, so the rest never waits on it. Night mode is 22:00-06:30 in the Mac's own time zone, or 30 minutes with no reply after a turn ending 🔴 NEEDS YOU: the Stop hook (`night-shift hook`, in every Claude config dir via `night-shift install --all`) starts `~/bin/night-shift`, which runs a fresh plan-seat session per independent step, re-reads the sheet after each, and stops when all steps are done or parked, a step fails twice, or at its cap (12 runs, 06:30). It never pays, sends, posts, touches her accounts or deletes live data. By day too, a turn that ends while a ready step of that session's approved plan (or of a plan no session has claimed) has no live builder is refused once, whatever its last line says. `#blitzmode` in her prompt switches overdrive on for every session (`#blitzmode off` switches it off; it also ends by itself at the next 22:00, never later than 24 hours): the hold then applies day and night, and a session with builders running or steps unheld is told to wake itself every 10 minutes to take over a stuck builder and start one for any step nobody holds. The report ~/Work/night-shift/<date>.md and a Night shift section in the morning email come at 06:30. Not covered: cloud sessions, a Mac asleep or off, an account not logged in on this Mac, and typing #blitzmode in a .claude-westpeek session (`night-shift blitz on` switches it there).",
+   "words": "so #nightbuilder is what i will say when i need u to work thru the night (22 Dec 2026); build 1-5 now - launch abuilder just get it all done (22 Dec 2026); WE HAD THIS ENTIRE PLAN PUT TOGETHER YESTERDAY AFTERNOON AND U JUST LET THIS PLAN GO UNFINISHED FOR HOURS. I FELL ASLEEP AND U SHOUOLDH AVE FINISHED THE FUCKING PLAN REGARDLESS (22 Dec 2026); this should work for any claude account im working in or anything (22 Dec 2026); maybe we just need a mode switch #blitzmode or something where it works overdrive (26 Dec 2026)",
    "enforce": [
     {
      "by": "code",
      "where": "~/bin/night-shift",
      "marker": "NAMED STOP"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/night-shift",
+     "marker": "have no live builder"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/ask-hook.mjs",
+     "marker": "blitzCommand"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/tests/test-night-shift.sh",
+     "marker": "blitz mode is ON"
     },
     {
      "by": "code",
