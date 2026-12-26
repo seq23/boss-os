@@ -72,6 +72,16 @@ function playbookText(context) {
   return `## Today ${context?.today ?? ""}: her playbooks and rulings\n${[...books, ...rulings].join("\n\n")}`.slice(0, 80_000);
 }
 
+/** Her charter, standing rules and reply rules as one persona, with this machine's home filled in. */
+export function noellePersona(home) {
+  return [CHARTER_FILE, STANDING_FILE, REPLIES_FILE].map((file) => readFileSync(file, "utf8")).join("\n\n").replaceAll("__HOME__", home);
+}
+
+/** The whole prompt of one turn on GitHub. The agent eval fingerprints this, so it is built in one place. */
+export function noellePrompt({ rules, persona, call, context }) {
+  return `${personaText({ rules, persona, call })}\n\n${playbookText(context)}${NOELLE_GITHUB_NOTE}`;
+}
+
 /**
  * One dispatched Noelle call: takes the lease the Worker already holds, answers on her Claude seat behind walls (web
  * search only, no files, no Mac), and replies through the same route her Mac uses. Every end without a sent reply puts
@@ -94,9 +104,7 @@ export async function noelleTurn(env, { api, runAsImpl = runAs } = {}) {
   };
   try {
     const context = await api("GET", "/context");
-    const read = (file) => readFileSync(file, "utf8");
-    const persona = [CHARTER_FILE, STANDING_FILE, REPLIES_FILE].map(read).join("\n\n").replaceAll("__HOME__", env.HOME ?? homedir());
-    const prompt = `${personaText({ rules: read(RULES_FILE), persona, call })}\n\n${playbookText(context)}${NOELLE_GITHUB_NOTE}`;
+    const prompt = noellePrompt({ rules: readFileSync(RULES_FILE, "utf8"), persona: noellePersona(env.HOME ?? homedir()), call, context });
     if (containsCredential(prompt, env)) return await release("refused", "SECRET_INPUT", "a credential was found in her input");
     const work = mkdtempSync(join(tmpdir(), "noelle-turn-"));
     const settings = join(mkdtempSync(join(tmpdir(), "noelle-walls-")), "settings.json");
