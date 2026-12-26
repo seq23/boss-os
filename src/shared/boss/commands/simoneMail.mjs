@@ -95,7 +95,7 @@ export function simoneSendDecision({ to, subject, taskId, recipientName = null, 
     // The list takes 300 characters; a longer line is refused and the send would not show at all.
     what: `Sent email from ${assistant.name}'s address to ${who}: ${subject}`.slice(0, 300),
     why: `Sent as ${assistant.name} (never in Sequoia's name, no money ask) to complete an authorised task.`,
-    undo: "Follow up or clarify from Simone's mailbox, where replies go; outbound mail cannot be unsent.",
+    undo: `Follow up or clarify from ${assistant.name}'s mailbox, where replies go; outbound mail cannot be unsent.`,
     source: "agent",
     source_ref: `${assistant.source}:${taskId}:${to.toLowerCase()}`,
   };
