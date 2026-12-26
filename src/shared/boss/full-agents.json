@@ -146,8 +146,15 @@
       ] },
       "two_lanes": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "her GitHub lane only dry-runs while she is off" },
       "send_publish": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no send or post tool behind the gates; built after Simone's" },
-      "calendar": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "invitations reach her as mail only; no calendar tool" },
-      "live_data_write": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no listed add-only write tool; built after Simone's" }
+      "calendar": { "state": "have", "proof": [
+        { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool data calendar_agenda <file.json>" },
+        { "path": "src/worker/boss/agents/noelleData.ts", "shows": "block_calendar" }
+      ] },
+      "live_data_write": { "state": "have", "proof": [
+        { "path": "src/worker/boss/agents/noelleData.ts", "shows": "addRecord(" },
+        { "path": "src/worker/boss/agents/liveDataAdds.ts", "shows": "export const ADDABLE" },
+        { "path": "tests/boss/noelleData.test.ts", "shows": "refused while she is stopped" }
+      ] }
     }
   }
 }

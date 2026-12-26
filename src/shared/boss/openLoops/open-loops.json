@@ -263,30 +263,6 @@
       "note": "Missing capability tracked in Open Loops f71t6a"
     },
     {
-      "id": "full-agents:noelle:calendar",
-      "kind": "owner-request",
-      "item": "Noelle: her calendar (read it, and put events on it)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2027-01-15",
-      "until": "2027-01-15",
-      "loop": "f71t6a",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops f71t6a"
-    },
-    {
-      "id": "full-agents:noelle:live_data_write",
-      "kind": "owner-request",
-      "item": "Noelle: adding to live data through a listed, add-only write tool (destructive SQL stays blocked; LP text stays on private lanes)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2027-01-15",
-      "until": "2027-01-15",
-      "loop": "f71t6a",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops f71t6a"
-    },
-    {
       "id": "full-agents:noelle:signed_in_browser",
       "kind": "owner-request",
       "item": "Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once)",
