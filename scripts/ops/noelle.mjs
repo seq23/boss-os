@@ -568,9 +568,9 @@ export async function cmdData(tool, file, { call = bossMachine(), env = process.
   let task;
   try { task = JSON.parse(readFileSync(file, "utf8")); } catch { throw new Error("NAMED STOP [DATA_JSON] the file is not readable JSON"); }
   if (tool === "calendar_agenda") {
-    const dir = env.NOELLE_GUARD_DIR ?? GUARD_DIR();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, CALENDAR_STAMP), now().toISOString());
+    const guard = env.NOELLE_GUARD_DIR ?? GUARD_DIR();
+    mkdirSync(guard, { recursive: true });
+    writeFileSync(join(guard, CALENDAR_STAMP), now().toISOString());
   }
   const res = await call("POST", "/data", { run: env.NOELLE_RUN_ID ?? null, tool, task });
   const name = String(tool).replace(/[^a-z_]/g, "");
