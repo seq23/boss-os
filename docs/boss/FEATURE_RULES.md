@@ -1133,4 +1133,5 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 5. From the next working day's check (Central dates) a line is on her Today screen, with what, the proof and who has it.
 6. A job she paused, retired or switched off is never nagged about.
 7. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
+8. Simone works the queue with the tail's card verbs (her yes 25 Dec 2026, full agents): open, assign, reopen, re-plan, close, stop or restart a run, overrule, and file a repair. Only in a trusted run (her page, telling her, her daily wake, or her own authenticated email). Each is an additive write logged with Simone as actor; none deletes. Payments, sends and publishing stay behind their own gates: a card verb queues work, it does not lift one. A repair she files is checked in every daily operating report and stays open until a later run proves it; from the next working day it is on her list. Code: `src/worker/boss/agents/simoneCards.ts`.
 

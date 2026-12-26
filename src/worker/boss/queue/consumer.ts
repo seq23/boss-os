@@ -893,7 +893,8 @@ export async function buildPromptParts(env: Env, task: any, input: Record<string
 
   return {
     firmContext: [brain, notices, practices, reasons].filter(Boolean).join("\n\n"),
-    instruction: `${deadline}${await buildInstruction(env, task, input)}${context}`,
+    instruction: `${deadline}${await buildInstruction(env, task, input)}${context}${typeof input.simone_note === "string"
+      ? `\n\nFrom Simone, the chief of staff, who runs this queue (follow it over the original brief where they differ):\n${input.simone_note}` : ""}`,
   };
 }
 
