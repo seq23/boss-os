@@ -67,6 +67,8 @@ export const VERBS = Object.freeze({
   data: { n: [2], files: [1], via: "noelle" },
   // One business email through the gated path (send <json file>; noelleSend.ts holds every rule). slow: the send gates run inside it.
   send: { n: [1], files: [0], via: "noelle", slow: true },
+  // One post through the path Simone's publish_post takes (publish <json file>; noellePublish.ts holds every rule). slow: the post gates run inside it.
+  publish: { n: [1], files: [0], via: "noelle", slow: true },
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },

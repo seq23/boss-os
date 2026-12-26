@@ -47,7 +47,7 @@ async function approvedWords(env: Env, business: string, channel: string): Promi
 
 export async function publishPost(
   env: Env,
-  input: { args: Record<string, unknown> | null; gate: PublishGate | null },
+  input: { args: Record<string, unknown> | null; gate: PublishGate | null; actor?: "simone" | "noelle" },
   now = Date.now(),
 ) {
   const args = input.args;
@@ -122,7 +122,7 @@ export async function publishPost(
           ).bind(newId("ape"), id, now, JSON.stringify({ business: entry.key, channel })),
         ]);
         await audit(env.DB, {
-          actor: "simone", lane: "ops", entityType: "social_post", entityId: hash,
+          actor: input.actor ?? "simone", lane: "ops", entityType: "social_post", entityId: hash,
           action: "held", detail: { business: entry.key, channel, approval_id: id },
         });
       }
@@ -136,7 +136,7 @@ export async function publishPost(
   const urn = str(gate.urn);
   if (!urn) return { ...refuse("POST_NOW", "Cleared to post; not posted yet."), sha256: hash, business: entry.key };
   await audit(env.DB, {
-    actor: "simone", lane: "ops", entityType: "social_post", entityId: hash,
+    actor: input.actor ?? "simone", lane: "ops", entityType: "social_post", entityId: hash,
     action: "posted", detail: { business: entry.key, channel, urn },
   });
   return { ok: true as const, code: "POSTED", business: entry.label, channel, url: `https://www.linkedin.com/feed/update/${urn}/` };

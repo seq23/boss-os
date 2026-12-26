@@ -1,12 +1,13 @@
-/** Noelle's `send` on her Mac: the command, the broker verb and the sender the gates are told. All data invented. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+/** Noelle's `send` and `publish` on her Mac: the commands, the broker verbs and the sender the gates are told. All data invented. */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cmdSend } from "../scripts/ops/noelle.mjs";
+import { cmdPublish, cmdSend } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs, no types
 import { handle, HELPER_VERB_TIMEOUT_MS } from "../scripts/ops/noelle-broker.mjs";
 import { outreachGate } from "../scripts/ops/lib/simone-send-gates.mjs";
+import { PASS_LINE_RE } from "../src/shared/boss/shipReview/review.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "noelle-send-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -89,9 +90,9 @@ describe("the gates are told who sends", () => {
 
 describe("the broker's send verb", () => {
   const b64 = (t: string) => Buffer.from(t).toString("base64");
-  const run = async (state: string) => {
+  const run = async (state: string, verb: string) => {
     const calls: { args: string[]; o: any }[] = [];
-    const r = await handle({ argv: ["send", "/x/task.json"], files: { "0": b64(JSON.stringify(TASK)) } }, {
+    const r = await handle({ argv: [verb, "/x/task.json"], files: { "0": b64(JSON.stringify(TASK)) } }, {
       inbox: dir, repo: "/repo", home: "/home/x", issued: () => ({}), mode: { weekly: false, receipts: true },
       count: () => 0, bump: () => {}, control: async () => ({ state, caps: {} }),
       run: async (_cmd: string, args: string[], o: any) => { calls.push({ args, o }); return { code: 0, out: "OUTPUT ok" }; },
@@ -99,15 +100,65 @@ describe("the broker's send verb", () => {
     return { r, calls };
   };
 
-  it("runs noelle.mjs send on a copy of her file, with the long time the gates need", async () => {
-    const { r, calls } = await run("run");
+  it.each(["send", "publish"])("runs noelle.mjs %s on a copy of her file, with the long time the gates need", async (verb) => {
+    const { r, calls } = await run("run", verb);
     expect(r.code, r.out).toBe(0);
-    expect(calls[0]!.args.slice(-3, -1)).toEqual(["scripts/ops/noelle.mjs", "send"]);
+    expect(calls[0]!.args.slice(-3, -1)).toEqual(["scripts/ops/noelle.mjs", verb]);
     expect(calls[0]!.args.at(-1)!.startsWith(dir)).toBe(true);
     expect(calls[0]!.o.timeout).toBe(HELPER_VERB_TIMEOUT_MS);
   });
 
-  it.each(["paused", "stopped", "unread"])("does not run while she is %s", async (state) => {
-    expect((await run(state)).calls).toEqual([]);
+  it.each(["paused", "stopped", "unread"])("runs neither while she is %s", async (state) => {
+    expect((await run(state, "send")).calls).toEqual([]);
+    expect((await run(state, "publish")).calls).toEqual([]);
+  });
+});
+
+describe("noelle.mjs publish", () => {
+  const POST = { business: "keepmyproof", channel: "linkedin", text: "An invented note." };
+  const passed = { sha256: "abc", verdict: "PASS", first: false };
+  // Stands in for publishWithGates: it asks Boss OS again with the Mac's answer, as the shared one does.
+  const publisher = () => vi.fn(async (_check: unknown, o: any) => o.request({ gate: passed }));
+
+  it("posts through the shared publisher, under her name, with her task and run", async () => {
+    const w = worker({ ok: true, url: "https://example.invalid/p/1" });
+    const publish = publisher();
+    await cmdPublish(file(POST), { call: w.call, env, publish });
+    expect(publish.mock.calls[0]![0]).toEqual(CHECK);
+    expect(publish.mock.calls[0]![1]).toMatchObject({ env, who: "Noelle" });
+    expect(w.calls[0]).toEqual({ method: "POST", path: "/publish", body: { run: "noelle-test-1", task: POST } });
+    expect(w.calls[1].body).toEqual({ run: "noelle-test-1", task: POST, gate: passed });
+    expect(printed.at(-1)).toBe("OUTPUT publish posted");
+  });
+
+  it("says held, not posted, for a first post", async () => {
+    const w = worker({ ok: false, code: "FIRST_POST_WAITS" });
+    await cmdPublish(file(POST), { call: w.call, env, publish: publisher() });
+    expect(printed.at(-1)).toBe("OUTPUT publish not posted: held for her yes");
+  });
+
+  it("stops on a refusal or an unread answer, never saying posted", async () => {
+    const publish = publisher();
+    await expect(cmdPublish(file(POST), { call: async () => ({ ok: false, code: "NOELLE_NOT_RUNNING" }), env, publish }))
+      .rejects.toThrow("NAMED STOP [NOELLE_NOT_RUNNING]");
+    await expect(cmdPublish(file(POST), { call: async () => null, env, publish })).rejects.toThrow("NAMED STOP [PUBLISH_UNREAD]");
+    await expect(cmdPublish(file("{nope"), { call: async () => ({ ok: true }), env, publish })).rejects.toThrow("NAMED STOP [PUBLISH_JSON]");
+    expect(publish).not.toHaveBeenCalled();
+    expect(printed.join("\n")).not.toContain("publish posted");
+  });
+});
+
+// A merge of the send and publish branches once dropped the two send rows from the map and nothing went red.
+describe("the Email Map keeps every send and publish email of the two agents", () => {
+  const { rows } = JSON.parse(readFileSync("src/shared/boss/emailMap/manifest.json", "utf8"));
+  const row = (id: string) => rows.find((r: { id: string }) => r.id === id);
+
+  it.each(["simone-business-email", "noelle-business-email"])("%s is on the map with its ship review PASS", (id) => {
+    expect(row(id), id).toBeDefined();
+    expect(String(row(id).ship_ready?.pass)).toMatch(PASS_LINE_RE);
+  });
+
+  it.each(["simone-publish", "noelle-publish"])("%s is on the map", (id) => {
+    expect(row(id), id).toBeDefined();
   });
 });

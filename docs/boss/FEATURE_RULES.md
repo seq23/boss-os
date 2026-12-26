@@ -1203,7 +1203,19 @@ Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". N
 4. **No copy of each send** goes to her: she is emailed only when she must act (a held draft). A send that went without
    her tap shows on Decided for you, under Noelle.
 
-Publishing is not part of this yet.
+## Noelle: posting to social media
+
+Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". Noelle publishes through the same
+path as Simone, never a second sender (`src/worker/boss/agents/noellePublish.ts`, `noelle-tool publish`):
+
+1. **Bounds:** only a run of hers. Refused while she is paused or stopped, or when that cannot be read. The file holds
+   exactly `business`, `channel` and `text`; a gate answer written in the file is refused.
+2. **The same channels, gates, holds and after-post email** as "Simone: posting to social media" above: LinkedIn only,
+   Reddit refused, every other channel refused with no sender, the first LinkedIn post for each business and every
+   West Peek post waiting for the owner's yes. After the yes, Noelle runs `publish` again with `business` and
+   `channel` and no `text`.
+3. **Never twice:** one ledger for both assistants, keyed by the words.
+4. **Under her name:** the approval, the audit record and the email say Noelle.
 
 ## Simone: was the work really done
 

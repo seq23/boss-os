@@ -816,6 +816,17 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/lib/simone-publish.mjs"] }]
     },
     {
+      "id": "noelle-publish", "business": "personal",
+      "what": "A LinkedIn post by Noelle: the link and how to take it down, or, for a business's first post, the words waiting for your yes",
+      "name": "Noelle's LinkedIn post",
+      "sender": "Noelle", "owner": "Noelle",
+      "from": "Noelle <noelle@sequoiataylor.com>", "to": "You",
+      "when": "Only when a run of hers publishes a post",
+      "runs": "mac", "trigger": "Noelle runs noelle-tool publish",
+      "pause": "Pause or stop Noelle; nothing posts while she is not running",
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/lib/simone-publish.mjs", "scripts/ops/noelle.mjs"] }]
+    },
+    {
       "id": "kdp-surface-report", "business": "industry-guides",
       "what": "Kindle: what this month's Amazon KDP mail means, and anything that needs you",
       "name": "Kindle monthly report",

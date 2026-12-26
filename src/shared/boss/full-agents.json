@@ -153,7 +153,11 @@
         { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await noelleTurn(env)" },
         { "path": "src/worker/boss/agents/noelleFallback.ts", "shows": "export async function routeNoelleWhenMacIsDown" }
       ] },
-      "send_publish": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no send or post tool behind the gates; built after Simone's" },
+      "send_publish": { "state": "have", "proof": [
+        { "path": "src/worker/boss/agents/noelleSend.ts", "shows": "export async function noelleSendTool" },
+        { "path": "src/worker/boss/agents/noellePublish.ts", "shows": "return publishPost(env, { args, gate, actor: \"noelle\" }, now);" },
+        { "path": "scripts/ops/noelle.mjs", "shows": "export async function cmdPublish" }
+      ] },
       "calendar": { "state": "have", "proof": [
         { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool data calendar_agenda <file.json>" },
         { "path": "src/worker/boss/agents/noelleData.ts", "shows": "block_calendar" }

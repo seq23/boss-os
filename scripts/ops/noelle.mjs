@@ -610,6 +610,36 @@ export async function cmdSend(file, { call = bossMachine(), env = process.env, g
 }
 
 /**
+ * `publish <json file>` (loop f71t6a): one post, through the same path Simone's publish_post takes. The Worker
+ * (noellePublish.ts) holds every rule; the gates, the one post by API, the record and her email run here
+ * (lib/simone-publish.mjs, the only poster). The task file is only what to post: a "gate" in it is nothing.
+ */
+export async function cmdPublish(file, { call = bossMachine(), env = process.env, publish = null } = {}) {
+  if (!file) throw new Error("NAMED STOP [PUBLISH_USAGE] publish <json file>");
+  let task;
+  try { task = JSON.parse(readFileSync(file, "utf8")); } catch { throw new Error("NAMED STOP [PUBLISH_JSON] the file is not readable JSON"); }
+  const request = (extra = {}) => call("POST", "/publish", { run: env.NOELLE_RUN_ID ?? null, task, ...extra });
+  let res = await request();
+  if (res?.code === "GATES_NEEDED" && res.check) {
+    const run = publish ?? (await import("./lib/simone-publish.mjs")).publishWithGates;
+    res = await run(res.check, { request: ({ gate }) => request({ gate }), env, who: "Noelle" });
+  }
+  if (res) delete res.check;
+  if (res?.code === "FIRST_POST_WAITS") {
+    console.log(untrusted("publish", JSON.stringify(res)));
+    console.log("OUTPUT publish not posted: held for her yes");
+    return;
+  }
+  if (res?.ok !== true) {
+    // The reason prints as data. Some stops (no id back from LinkedIn) may have posted, so none says "nothing posted".
+    if (res) console.log(untrusted("publish", JSON.stringify(res)));
+    throw new Error(`NAMED STOP [${String(res?.code ?? "PUBLISH_UNREAD").replace(/[^A-Z0-9_]/g, "")}] publish did not finish; read the reason before trying again`);
+  }
+  console.log(untrusted("publish", JSON.stringify(res)));
+  console.log("OUTPUT publish posted");
+}
+
+/**
  * `card <tool> <json file>` (loop f71t6a): her verbs on her own growth cards. The Worker (noelleCards.ts) holds every
  * rule; what comes back holds card titles and replies, so it prints as data, never as instructions.
  */
@@ -952,6 +982,7 @@ async function main() {
   if (cmd === "card") return cmdCard(a, b);
   if (cmd === "data") return cmdData(a, b);
   if (cmd === "send") return cmdSend(a);
+  if (cmd === "publish") return cmdPublish(a);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
   if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
   if (["search-console", "post-results"].includes(cmd) && a && b && !c) {
@@ -961,7 +992,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|data|send|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|card|data|send|publish|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 

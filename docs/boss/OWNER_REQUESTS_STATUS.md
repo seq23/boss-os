@@ -5,8 +5,8 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 (`business-map.json`, `full-agents.json`, `accountsPlan.json`, `accountsSetup.json`).
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
-- **Total tracked items:** 38 (38 from repo registries)
-- **By state:** open: 11 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
+- **Total tracked items:** 37 (37 from repo registries)
+- **By state:** open: 10 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -20,7 +20,6 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `accounts-setup:step-8` | Accounts setup #8 (The coder-girl persona): One apps page listing every app as the persona's bio link, live and search-ready | owner-request | **open** | 2026-12-08 | 2026-12-08 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
 | `accounts-setup:step-9` | Accounts setup #9 (Every kept account): First week queued in each Buffer or engine; verified by Sunday buffer-check | owner-request | **open** | 2026-12-08 | 2026-12-08 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
 | `accounts-setup:step-10` | Accounts setup #10 (The coder-girl persona): Weekly brand-social posting engine rotated across the 5 apps; sample week to her first | owner-request | **open** | 2026-12-09 | 2026-12-09 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
-| `full-agents:noelle:send_publish` | Noelle: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do) | owner-request | **open** | 2027-01-15 | 2027-01-15 | f71t6a | claude | `src/shared/boss/full-agents.json` |
 | `map:unit:lghm` | LGHM YT channel (paused) | approved-decision | **parked** | 2026-11-30 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:business:brokerage` | Spry Ventures (brokerage) (paused until 2027-01-04) | approved-decision | **parked** | 2026-12-04 | 2027-01-04 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:switch:security-redo` | Security redo items (vault clean-out, per-job key limits, token clicks for her) (off) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
