@@ -81,6 +81,7 @@ if [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" win
   case "$CLAIM" in
     CALL\ *) read -r _ SLOT WORK <<< "$CLAIM"; CALL=1; KIND=daily; TRY=1; RESUME=""; LAST_TRY=""; MARK="$WORK/mark.json" ;;
     NONE) ;;
+    BUSY) say "her GitHub run holds a call: nothing starts on the Mac until it is done"; exit 0 ;;
     *) say "the call check failed (the schedule carries on): $CLAIM" ;;
   esac
 fi

@@ -42,8 +42,12 @@ const NEEDS: Record<CardTool, Field[]> = {
   file_repair: ["id", "reason"],
 };
 
-/** Her own desk, never one of the owner's calls to her (those are replied to or released, not worked here). */
-const HERS = `${TOUCHABLE} AND employee_id = '${NOELLE_DESK}'
+/**
+ * Her own desk, never one of the owner's calls to her (those are replied to or released, not worked here).
+ * A function, not a constant: growth/noelle.ts reaches this file back through its imports, so CALL_SOURCES is not yet
+ * set while this module loads.
+ */
+const hers = () => `${TOUCHABLE} AND employee_id = '${NOELLE_DESK}'
   AND COALESCE(CASE WHEN json_valid(tasks.input) THEN json_extract(tasks.input, '$.source') END, '')
     NOT IN (${CALL_SOURCES.map((s) => `'${s}'`).join(", ")})`;
 const BY_NOELLE = ["Closed by Noelle:", "Stopped by Noelle:"];
@@ -68,7 +72,7 @@ async function record(ctx: Ctx, taskId: string, event: string, detail: Record<st
 /** One compare-and-set write: the card as it was read, still hers to touch. */
 async function change(ctx: Ctx, card: Card, set: string, setBinds: unknown[], guard = "1", guardBinds: unknown[] = []) {
   return Boolean(await ctx.env.DB.prepare(`UPDATE tasks SET ${set} WHERE id = ? AND status = ? AND attempts = ?
-      AND error IS ? AND finished_at IS ? AND input IS ? AND ${HERS} AND (${guard}) RETURNING id`)
+      AND error IS ? AND finished_at IS ? AND input IS ? AND ${hers()} AND (${guard}) RETURNING id`)
     .bind(...setBinds, card.id, card.status, card.attempts, card.error, card.finished_at, card.input, ...guardBinds).first());
 }
 
@@ -129,7 +133,7 @@ export async function noelleCardTool(env: Env, request: unknown, now: number) {
   if (verb === "open_card") return openCard(ctx, text.title!, text.brief!);
 
   const card = await env.DB.prepare(`SELECT id, lane, status, attempts, error, finished_at, input, output,
-    ${LAST_START} AS last_start FROM tasks WHERE id = ? AND ${HERS}`).bind(text.id).first<Card>();
+    ${LAST_START} AS last_start FROM tasks WHERE id = ? AND ${hers()}`).bind(text.id).first<Card>();
   if (!card) return refuse("CARD_NOT_FOUND");
   const is = (...statuses: string[]) => statuses.includes(card.status);
   const endedByHer = card.status === "cancelled" && BY_NOELLE.some((p) => card.error?.startsWith(p));
@@ -192,7 +196,7 @@ export async function noelleCardTool(env: Env, request: unknown, now: number) {
 
 async function listCards(env: Env) {
   const { results } = await env.DB.prepare(`SELECT id, status, attempts, substr(title, 1, 160) AS title,
-      substr(COALESCE(error, ''), 1, 200) AS error FROM tasks WHERE ${HERS} ORDER BY created_at DESC LIMIT 30`).all();
+      substr(COALESCE(error, ''), 1, 200) AS error FROM tasks WHERE ${hers()} ORDER BY created_at DESC LIMIT 30`).all();
   return { ok: true, cards: results } as const;
 }
 

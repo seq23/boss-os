@@ -10,7 +10,7 @@ import { loadRoster } from "../growth/run";
 import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
-import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
+import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleMayRun, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
 import { noelleCardTool } from "../agents/noelleCards";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
@@ -85,7 +85,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/call/words", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/card", "/api/growth/noelle/control","/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/call/words", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/claimed", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/card", "/api/growth/noelle/control","/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan"]);
 /** Matches both exact NOELLE_PATHS and parameterized machine routes (PATCH /api/growth/noelle/plan/:id/state). */
 export const isNoellePath = (path: string) =>
   NOELLE_PATHS.has(path) || /^\/api\/growth\/noelle\/plan\/[^/]+\/state$/.test(path);
@@ -240,7 +240,21 @@ growthRoutes.post("/noelle/call/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   if (await operatingStopped(c.env.DB)) return ok(c, { call: null });
   const body = await c.req.json<any>().catch(() => ({}));
-  return ok(c, { call: await claimCall(c.env, String(body?.device_id ?? "mac")) });
+  const call = await claimCall(c.env, String(body?.device_id ?? "mac"));
+  // `busy`: her GitHub run holds a call, so the Mac starts nothing of hers (agents/noelleFallback.ts).
+  return ok(c, call ? { call } : { call: null, busy: await noelleOnGithub(c.env) });
+});
+/** The one call a GitHub run was started for (scripts/ops/agent-turn.mjs): paused or stopped puts it back unread. */
+growthRoutes.post("/noelle/call/claimed", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => ({}));
+  const id = String(body?.id ?? ""), lease = Number(body?.lease), turn = String(body?.turn ?? "");
+  const call = await claimedNoelle(c.env, id, lease, turn);
+  if (call && !(await noelleMayRun(c.env))) {
+    await undoGithubClaim(c.env, id, lease);
+    return ok(c, { call: null });
+  }
+  return ok(c, { call });
 });
 /** Her words on the call Noelle holds, for her broker's `ship` gate. */
 growthRoutes.post("/noelle/call/words", async (c) => {

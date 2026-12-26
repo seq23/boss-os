@@ -36,7 +36,7 @@ describe("the Worker's scheduled() handler", () => {
     }
     expect((hourly.match(/hourly\.waitUntil\(/g) ?? []).length).toBe(lanes.length);
     expect(hourly, "the hourly tick no longer records how its lanes went").toContain("hourly.end(");
-    // The */5 tick: the mail alarm, the cloud clock, Simone's cloud fallback, and the work mover (duty clock
+    // The */5 tick: the mail alarm, the cloud clock, Simone’s and Noelle’s cloud failover, and the work mover (duty clock
     // then drain), and the read back after a stop: one waitUntil each.
     expect(fiveStart).toBeGreaterThan(-1);
     expect(five).toContain("routeSimoneWhenMacIsDown(");
@@ -45,7 +45,8 @@ describe("the Worker's scheduled() handler", () => {
     expect(five).toContain("runBossReaper(");
     expect(hourly).not.toContain("runBossReaper(");
     expect(five).toContain("runBossStopRead(");
-    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(6);
+    expect(five).toContain("routeNoelleWhenMacIsDown(");
+    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(7);
     // The day's briefing guarantee rides the reaper (11 Dec 2026): after the reaper, whether or not the reaper threw.
     const reaper = readFileSync(new URL("../src/worker/boss/backends/reap.ts", import.meta.url), "utf8");
     const entry = /export async function reapSilentRuns\([\s\S]*?\n\}/.exec(reaper)?.[0] ?? "";
@@ -55,7 +56,7 @@ describe("the Worker's scheduled() handler", () => {
   /*
    * The owner's stop switch ("stop everything") on the reworked tick (#586 merged into #582, 27 Nov 2026).
    * Only the "no Got it yet" alarm runs while she has stopped operations, so she still hears that mail
-   * went unanswered, and the read back after a stop only reads; nothing that moves work (cloud clock, Simone's fallback, duty clock, drain) and no
+   * went unanswered, and the read back after a stop only reads; nothing that moves work (cloud clock, the two failovers, duty clock, drain) and no
    * hourly lane starts before the stop is read.
    */
   it("reads the owner's stop before anything that moves work, on both ticks", () => {
@@ -75,7 +76,7 @@ describe("the Worker's scheduled() handler", () => {
     }
     const held = five.slice(fiveStop, close);
     expect(close, "the owner's stop block never closes").toBeGreaterThan(fiveStop);
-    for (const call of ["runBossCloudClock(", "routeSimoneWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
+    for (const call of ["runBossCloudClock(", "routeSimoneWhenMacIsDown(", "routeNoelleWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);
