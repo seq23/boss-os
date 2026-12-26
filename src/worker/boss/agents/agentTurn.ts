@@ -7,9 +7,11 @@ import { appToken } from "../cron/githubApp";
  * call. The workflow can only be started this way (workflow_dispatch), never by a pull request: the repo is public.
  */
 export const AGENT_MAC_SEEN_MS = 10 * 60_000;
+/** A call gets one GitHub run an hour, so a run that keeps failing can never loop on the same call. */
+export const GITHUB_RETRY_MS = 60 * 60_000;
 export const AGENT_TURN_URL = "https://api.github.com/repos/seq23/boss-os/actions/workflows/agent-turn.yml/dispatches";
 
-export type AgentTurn = { agent: "simone"; id: string; lease: number; turn: string };
+export type AgentTurn = { agent: "simone" | "noelle"; id: string; lease: number; turn: string };
 export type Dispatched = "dispatched" | "failed" | "unavailable";
 
 export async function dispatchAgentTurn(env: Env, turn: AgentTurn, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<Dispatched> {
@@ -42,5 +44,32 @@ export async function dispatchAgentTurn(env: Env, turn: AgentTurn, now = Date.no
   return "failed";
 }
 
-/** Whether there is any credential to start a run with: without one the turn goes straight to the text-only cloud rung. */
+/** Whether there is any credential to start a run with: without one no run is started (Simone's turn goes to the text-only cloud rung, Noelle's waits). */
 export const canDispatch = (env: Env) => Boolean(env.GITHUB_SEQ23_PAT || env.BOSS_CLOCK_GITHUB_APP_ID);
+
+/** What one agent's call queue lends the failover: one GitHub turn at a time, claimed before the run is started. */
+export type FailoverLane = {
+  agent: AgentTurn["agent"];
+  busy: () => Promise<boolean>;
+  claim: (turn: string) => Promise<{ id: string; lease: number } | null>;
+  /** Puts the call back as it was when the run never started. */
+  undo: (id: string, lease: number) => Promise<unknown>;
+  /** What happens to a call whose run could not be started, for the log line. */
+  whenFailed: string;
+};
+
+/** The one GitHub failover, for Simone and Noelle alike: claim, start the run, log it on the task, undo a run that never started. Null when GitHub took nothing. */
+export async function startFailoverTurn(env: Env, lane: FailoverLane, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<"github_busy" | "dispatched" | null> {
+  if (await lane.busy()) return "github_busy";
+  const turn = crypto.randomUUID();
+  const call = await lane.claim(turn);
+  if (!call) return null;
+  const started = await dispatchAgentTurn(env, { agent: lane.agent, id: call.id, lease: call.lease, turn }, now, fetchImpl) === "dispatched";
+  const detail = started ? "MAC_AWAY_DISPATCHED_TO_GITHUB" : "NAMED STOP [AGENT_DISPATCH_FAILED]";
+  await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_failover', ?) ON CONFLICT(id) DO NOTHING")
+    .bind(`tev_${call.id}_failover_${call.lease}_${now}`, call.id, now, detail).run();
+  if (started) return "dispatched";
+  console.warn(`${detail} task ${call.id}: ${lane.whenFailed}`);
+  await lane.undo(call.id, call.lease);
+  return null;
+}

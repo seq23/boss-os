@@ -144,7 +144,11 @@
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "card: { n: [2], files: [1], via: \"noelle\" }" },
         { "path": "scripts/ops/noelle/charter.md", "shows": "noelle-tool card <tool> <file.json>" }
       ] },
-      "two_lanes": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "her GitHub lane only dry-runs while she is off" },
+      "two_lanes": { "state": "have", "proof": [
+        { "path": ".github/workflows/agent-turn.yml", "shows": "Give Noelle's call back to her Mac" },
+        { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await noelleTurn(env)" },
+        { "path": "src/worker/boss/agents/noelleFallback.ts", "shows": "export async function routeNoelleWhenMacIsDown" }
+      ] },
       "send_publish": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no send or post tool behind the gates; built after Simone's" },
       "calendar": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "invitations reach her as mail only; no calendar tool" },
       "live_data_write": { "state": "missing", "loop": "f71t6a", "due": "2027-01-15", "why": "no listed add-only write tool; built after Simone's" }

@@ -5,8 +5,8 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 (`business-map.json`, `full-agents.json`, `accountsPlan.json`, `accountsSetup.json`).
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
-- **Total tracked items:** 42 (42 from repo registries)
-- **By state:** open: 15 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
+- **Total tracked items:** 41 (41 from repo registries)
+- **By state:** open: 14 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -24,7 +24,6 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `full-agents:noelle:calendar` | Noelle: her calendar (read it, and put events on it) | owner-request | **open** | 2027-01-15 | 2027-01-15 | f71t6a | claude | `src/shared/boss/full-agents.json` |
 | `full-agents:noelle:live_data_write` | Noelle: adding to live data through a listed, add-only write tool (destructive SQL stays blocked; LP text stays on private lanes) | owner-request | **open** | 2027-01-15 | 2027-01-15 | f71t6a | claude | `src/shared/boss/full-agents.json` |
 | `full-agents:noelle:send_publish` | Noelle: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do) | owner-request | **open** | 2027-01-15 | 2027-01-15 | f71t6a | claude | `src/shared/boss/full-agents.json` |
-| `full-agents:noelle:two_lanes` | Noelle: a second place to run, so work goes on when her Mac is away | owner-request | **open** | 2027-01-15 | 2027-01-15 | f71t6a | claude | `src/shared/boss/full-agents.json` |
 | `map:unit:lghm` | LGHM YT channel (paused) | approved-decision | **parked** | 2026-11-30 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:business:brokerage` | Spry Ventures (brokerage) (paused until 2027-01-04) | approved-decision | **parked** | 2026-12-04 | 2027-01-04 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:switch:security-redo` | Security redo items (vault clean-out, per-job key limits, token clicks for her) (off) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |

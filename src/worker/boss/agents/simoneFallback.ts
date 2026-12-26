@@ -5,24 +5,17 @@ import { readJsonObject } from "../router/types";
 import { SIMONE_ROUTING, readAssignments, routingInstructions, routingRequest, simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
-import { AGENT_MAC_SEEN_MS, canDispatch, dispatchAgentTurn } from "./agentTurn";
+import { AGENT_MAC_SEEN_MS, canDispatch, startFailoverTurn } from "./agentTurn";
 import { SIMONE_RECORD_READS, simoneTool } from "./simoneTools";
 
 /** One GitHub turn at a time. Null when there is nothing for GitHub to take or the run could not be started. */
-async function dispatchSimone(env: Env, now: number, fetchImpl: typeof fetch) {
-  if (await githubTurnRunning(env, now)) return "github_busy";
-  const turn = crypto.randomUUID();
-  const call = await claimSimone(env, now, false, turn);
-  if (!call) return null;
-  const started = await dispatchAgentTurn(env, { agent: "simone", id: call.id, lease: call.lease, turn }, now, fetchImpl) === "dispatched";
-  const detail = started ? "MAC_AWAY_DISPATCHED_TO_GITHUB" : "NAMED STOP [AGENT_DISPATCH_FAILED]";
-  await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_failover', ?) ON CONFLICT(id) DO NOTHING")
-    .bind(`tev_${call.id}_failover_${call.lease}_${now}`, call.id, now, detail).run();
-  if (started) return "dispatched";
-  console.warn(`${detail} task ${call.id}: the text-only rung takes this turn`);
-  await undoDispatchClaim(env, call.id, call.lease);
-  return null;
-}
+const dispatchSimone = (env: Env, now: number, fetchImpl: typeof fetch) => startFailoverTurn(env, {
+  agent: "simone",
+  busy: () => githubTurnRunning(env, now),
+  claim: (turn) => claimSimone(env, now, false, turn),
+  undo: (id, lease) => undoDispatchClaim(env, id, lease),
+  whenFailed: "the text-only rung takes this turn",
+}, now, fetchImpl);
 
 const recordNames = Object.keys(SIMONE_RECORD_READS);
 const planSchema = {

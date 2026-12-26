@@ -1,21 +1,22 @@
 #!/usr/bin/env node
 /**
- * The GitHub lane for one Simone turn (her ask 25 Dec 2026: "simone and noelle should also work on maca nd github
+ * The GitHub lane for one Simone or Noelle turn (her ask 25 Dec 2026: "simone and noelle should also work on maca nd github
  * with failover"). The Worker takes the lease and dispatches `.github/workflows/agent-turn.yml` only while her Mac
  * is not seen; this takes that exact lease (`/claimed`), never claims a second call, and runs the same runner, the
- * same walls and the same tools her Mac runs, on her Claude seat only.
+ * same walls and the same tools her Mac runs, on her Claude seat only. Noelle's GitHub turn is narrower: her own rules,
+ * persona, call and playbooks in the prompt, web search and nothing else, and the same reply or release routes.
  *
  * THE LOG OF A PUBLIC REPOSITORY IS PUBLIC. The workflow throws this process's output away; all that is printed is the
  * one line in AGENT_TURN_RESULT, built from a fixed state word and a fixed stop code, never from a message.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
-import { aiRunBin, runAs } from "./lib/ai-run.mjs";
-import { bossMachine } from "./noelle.mjs";
+import { runAs } from "./lib/ai-run.mjs";
+import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
 import { laneLimits, runAgent, runSimone, simoneLanes } from "./simone.mjs";
 
 export const MAC_ONLY = "MAC_ONLY";
@@ -44,7 +45,7 @@ export function dispatchedApi(api, turn) {
 
 /** The one line the public log may carry: a state word and a stop code, nothing from the turn itself. */
 export function publicLine(state, code) {
-  const word = ["done", "refused", "idle", "retry", "dry-run"].includes(state) ? state : "retry";
+  const word = ["done", "refused", "idle", "retry"].includes(state) ? state : "retry";
   return /^[A-Z0-9_]{1,50}$/.test(code ?? "") ? `${word} ${code}` : word;
 }
 
@@ -55,16 +56,71 @@ export function dispatchedTurn(env) {
   return turn.id && Number.isSafeInteger(lease) && lease > 0 && turn.turn ? turn : null;
 }
 
+const NOELLE_GITHUB_NOTE = `
+
+## This run is on GitHub, not her Mac
+You have web search and nothing else: no noelle-tool, no files, no browser, no mail, and no other agent. Ignore every instruction above that needs one of those; her playbooks and rulings are below, so read nothing from disk. Answer her from what is written here. Nothing is sent, posted or changed in this run. If her call needs the Mac or any of those tools, say what is left and end your reply with a final line ${MAC_ONLY}`;
+
+const RULES_FILE = fileURLToPath(new URL("../../docs/WORKING_RULES.md", import.meta.url));
+
+/** Her playbooks and rulings from the Worker's screened context; a held business is left out. */
+function playbookText(context) {
+  const books = Object.values(context?.playbooks ?? {}).filter((b) => b && !b.held && b.text)
+    .map((b) => `### ${b.label}\n${String(b.text).slice(0, 12_000)}`);
+  const rulings = (context?.businesses ?? []).filter((b) => b && !b.held && b.rulings)
+    .map((b) => `### ${b.label}: her rulings\n${(typeof b.rulings === "string" ? b.rulings : JSON.stringify(b.rulings)).slice(0, 4_000)}`);
+  return `## Today ${context?.today ?? ""}: her playbooks and rulings\n${[...books, ...rulings].join("\n\n")}`.slice(0, 80_000);
+}
+
 /**
- * Noelle is off (business-map.json), so her GitHub lane only proves the runner can start her: claude, the seq-bin
- * launcher and the sandbox are present. It claims nothing and does no work.
+ * One dispatched Noelle call: takes the lease the Worker already holds, answers on her Claude seat behind walls (web
+ * search only, no files, no Mac), and replies through the same route her Mac uses. Every end without a sent reply puts
+ * the call back; the public log gets a fixed code.
  */
-export function dryRun({ home = homedir(), probe = (cmd) => execFileSync(cmd, ["--version"], { stdio: "ignore" }) } = {}) {
-  for (const cmd of ["claude", "bwrap"]) {
-    try { probe(cmd); } catch { return { state: "retry", code: `DRY_RUN_NO_${cmd.toUpperCase()}` }; }
+export async function noelleTurn(env, { api, runAsImpl = runAs } = {}) {
+  const turn = dispatchedTurn(env);
+  if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
+  if (!env.CLAUDE_CODE_OAUTH_TOKEN) return { state: "retry", code: "NO_SEAT_TOKEN" };
+  api ??= bossMachine(fetch, env, "/growth/noelle");
+  const { call } = await api("POST", "/call/claimed", { id: turn.id, lease: turn.lease, turn: turn.turn });
+  if (!call) return { state: "idle", code: "NOELLE_CALL_GONE" };
+  const release = async (state, code, why) => {
+    try {
+      const put = await api("POST", "/call/release", { task_id: call.task_id, stop: `NAMED STOP [${code}] ${why}`, turn: turn.turn });
+      return { state: put?.released ? state : "retry", code };
+    } catch {
+      return { state: "retry", code };
+    }
+  };
+  try {
+    const context = await api("GET", "/context");
+    const read = (file) => readFileSync(file, "utf8");
+    const persona = [CHARTER_FILE, STANDING_FILE, REPLIES_FILE].map(read).join("\n\n").replaceAll("__HOME__", env.HOME ?? homedir());
+    const prompt = `${personaText({ rules: read(RULES_FILE), persona, call })}\n\n${playbookText(context)}${NOELLE_GITHUB_NOTE}`;
+    if (containsCredential(prompt, env)) return await release("refused", "SECRET_INPUT", "a credential was found in her input");
+    const work = mkdtempSync(join(tmpdir(), "noelle-turn-"));
+    const settings = join(mkdtempSync(join(tmpdir(), "noelle-walls-")), "settings.json");
+    writeFileSync(settings, JSON.stringify({ permissions: { allow: ["WebSearch"] } }), { mode: 0o600 });
+    const lockedArgs = `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools WebSearch --max-turns 20`;
+    const run = await runAsImpl("growth.noelle", {
+      prompt, cwd: work, network: true, timeoutMin: 30,
+      env: {
+        HOME: env.HOME ?? homedir(), USER: env.USER ?? "runner", PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: "/tmp",
+        GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+        AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1", AI_RUN_CLAUDE_ARGS: lockedArgs,
+        CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN,
+      },
+    });
+    const text = String(run?.out ?? "").trim();
+    if (run?.code !== 0 || run.timedOut || run.unavailable || !text) return await release("retry", "NOELLE_LANE_FAILED", "her Claude seat gave no answer");
+    if (text.split("\n").some((line) => line.trim() === MAC_ONLY)) return await release("refused", "MAC_ONLY", "her call needs her Mac");
+    if (containsCredential(text, env)) return await release("refused", "SECRET_OUTPUT", "a credential was found in her answer");
+    const sent = await api("POST", "/call/reply", { task_id: call.task_id, text, turn: turn.turn });
+    if (!sent?.replied) return await release("retry", "REPLY_REFUSED", "the reply was not taken");
+    return { state: "done", code: "REPLY_SENT" };
+  } catch {
+    return await release("retry", "GITHUB_TURN_ERROR", "the GitHub run failed before her reply");
   }
-  // Presence only: the run itself is started by simone.mjs runAgent, which locks it.
-  return existsSync(aiRunBin({ HOME: home })) ? { state: "dry-run", code: "LANE_READY" } : { state: "retry", code: "DRY_RUN_NO_AI_RUN" };
 }
 
 async function simoneTurn(env) {
@@ -83,7 +139,7 @@ async function simoneTurn(env) {
 async function main(env = process.env) {
   let result = { state: "retry", code: "AGENT_TURN_UNAVAILABLE" };
   try {
-    if (env.AGENT_NAME === "noelle") result = dryRun();
+    if (env.AGENT_NAME === "noelle") result = await noelleTurn(env);
     else if (env.AGENT_NAME === "simone") result = await simoneTurn(env);
     else result = { state: "retry", code: "AGENT_UNKNOWN" };
   } catch {

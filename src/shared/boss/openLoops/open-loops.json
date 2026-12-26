@@ -239,18 +239,6 @@
       "note": "Missing capability tracked in Open Loops zjhe3z"
     },
     {
-      "id": "full-agents:noelle:two_lanes",
-      "kind": "owner-request",
-      "item": "Noelle: a second place to run, so work goes on when her Mac is away",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "open",
-      "date": "2027-01-15",
-      "until": "2027-01-15",
-      "loop": "f71t6a",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops f71t6a"
-    },
-    {
       "id": "full-agents:noelle:send_publish",
       "kind": "owner-request",
       "item": "Noelle: sending and publishing after the gates (the first of each kind waits for her yes; LP and brokerage email always do)",
