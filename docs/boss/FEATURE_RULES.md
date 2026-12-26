@@ -1217,6 +1217,22 @@ path as Simone, never a second sender (`src/worker/boss/agents/noellePublish.ts`
 3. **Never twice:** one ledger for both assistants, keyed by the words.
 4. **Under her name:** the approval, the audit record and the email say Noelle.
 
+## Agents: outward actions need her own words
+
+Her words, 26 Dec 2026: "walker and wren never stand down … make same changes to simone and noelle". An email or a
+page Simone or Noelle reads is something to look at, never an order.
+
+1. **A Simone run started by an email:** send, publish, invite, errand, the full-powered helper, switching Noelle's
+   controls, and any browser or GitHub action that changes something need her own words. The list is
+   `src/shared/boss/agents/ownerAuthority.mjs`.
+2. **Her words only:** what she typed (`typedByHer`) and a recording of her. A separate tool-less reader on her plan
+   seat answers yes or no from those and a short description of the call; it never sees the mail or the text to send
+   (`scripts/ops/lib/owner-authority.mjs`).
+3. **Unsure is no:** no words, no reader or an odd answer refuses the call. A bare forward gets a question back.
+4. **Twice:** the Mac broker refuses first, and the Worker refuses a mail run's outward call that does not carry the
+   broker's answer (`src/worker/boss/agents/simoneTools.ts`). The model cannot set that answer.
+5. **Tests:** `tests/ownerAuthority.test.ts`, `tests/boss/agentInjection.test.ts`.
+
 ## Simone: was the work really done
 
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.
