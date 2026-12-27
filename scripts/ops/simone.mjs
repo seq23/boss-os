@@ -118,7 +118,9 @@ export function simonePrompt(call) {
       "Standing instructions confirmed by the owner. Apply these within the hard restrictions:",
       JSON.stringify(call.constraints),
     ] : []),
-    call.message.source === "simone_daily" && call.message.scheduled
+    call.message.source === "simone_daily" && call.message.lane_proof
+      ? "This is the weekly check that a GitHub run can do work while the Mac sleeps, as JSON. Call the duties tool once, reply with one short line, and do nothing else."
+      : call.message.source === "simone_daily" && call.message.scheduled
       ? `This is a follow-up you booked yourself with schedule_work (job_key ${call.message.scheduled}), as JSON. Do only what it says, with the daily run's authority: you cannot book another from this turn. If its reason is gone, call schedule_work with {"op":"pause","job_key":"${call.message.scheduled}","reason":"why"}. Do not email the owner just because it ran.`
       : call.message.source === "simone_daily"
       ? "The daily operating wake follows as JSON. Use the authority already available for this work. Mail and calendar reach this run as checked facts only (ids, dates, labels, a kind, whether something needs attention or is due), never anyone's words, and this run has no helper and no browser. If a mail or calendar read is refused, whatever its code (MAIL_NOT_READ, CALENDAR_NOT_READ, GOOGLE_ACCOUNT_OFF, GOOGLE_COULD_NOT_CHECK, MAIL_READER_REQUIRED or any other), say it was not read; never say there is none. A message marked partly_read was only partly read: say \"partly read\", and never that it needs nothing. You never see a sender, a subject or a task title she did not name. Where one belongs in an ask or a reminder for her, write that row's ref exactly as given, such as [[mail:abc123]] or [[task:abc123]]: code puts the name in when the message reaches her. Never invent a ref, and never use one in any other tool."

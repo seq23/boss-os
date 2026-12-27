@@ -49,6 +49,10 @@ export interface SimoneMessage {
   has_mail_material?: boolean;
   /** A follow-up Simone booked (simoneSchedule.ts): its job key. Such a turn can never book another. */
   scheduled?: string;
+  /** The weekly check of the GitHub lane (laneProof.ts): only the dispatch made for it claims it. */
+  lane_proof?: 1;
+  /** That check got no answer: her turn to find out why, which waits across days. */
+  lane_missed?: 1;
   /** A stopped-work turn (stuckWork.ts): the ids it was handed. */
   stuck?: string[];
   from?: string;
@@ -162,7 +166,7 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -181,7 +185,9 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
              AND json_extract(input, '$.tech_pr') IS NULL AND COALESCE(json_extract(input, '$.tech_tries'), 0) < ?
              AND COALESCE(json_extract(input, '$.tech_after'), 0) <= ?))
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') AND created_at <= ?))
-           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR json_extract(input, '$.scheduled') IS NOT NULL OR created_at >= ?)
+           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR json_extract(input, '$.scheduled') IS NOT NULL
+             OR json_extract(input, '$.lane_missed') IS NOT NULL OR created_at >= ?)
+           AND ((? IS NULL AND json_extract(input, '$.lane_proof') IS NULL) OR id = ?)
            AND (json_extract(input, '$.source') IS NOT 'simone_stuck' OR (? = 1 AND created_at >= ?))
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
@@ -189,7 +195,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
-    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now),
+    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
