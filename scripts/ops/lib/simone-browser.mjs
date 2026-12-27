@@ -47,6 +47,8 @@ const TERMS_LABEL = /terms|conditions|agree|accept|consent|policy|policies|waive
 // On an account the agent acts on: a control that publishes to the public, or deletes a live record.
 const POST_NAME = /\b(?:publish|schedule|premiere)\b|\bgo live\b|\bmake (?:it )?public\b|^(?:post|tweet|pin|share|reply|comment|send)$/i;
 const PUBLIC_CHOICE = /^public\b/i;
+// A saved card (Google, Pinterest) lets one press spend with no card field on the page. Stop only, never allow.
+const SPEND_NAME = /\b(?:buy|purchase|pay|subscribe|upgrade|boost|promote|top[- ]?up|place (?:your |the |an? )?order|(?:add|get) (?:[\w,.-]+ ){0,2}credits|start (?:[\w-]+ ){0,3}trial|(?:launch|create) (?:[\w-]+ ){0,2}(?:campaign|ad)s?)\b/i;
 const DELETE_NAME = /\b(?:delete|trash|permanently)\b|\bremove (?:video|channel|account|project|forever)\b/i;
 
 export const STOP_TEXT = Object.freeze({
@@ -181,6 +183,7 @@ export function actionStop({ action, effect, element, page, acting = false, valu
     // Whatever was clicked: the words inside a "Public" radio are not the radio itself.
     if (action === "click" && element.pressable && names.some((n) => PUBLIC_CHOICE.test(n))) return "POST";
     if (action === "click" && element.pressable) {
+      if (names.some((n) => SPEND_NAME.test(n))) return "PAYMENT";
       if (names.some((n) => POST_NAME.test(n))) return "POST";
       if (names.some((n) => DELETE_NAME.test(n))) return "DELETE";
     }
@@ -224,12 +227,15 @@ function readElement(el, { agreement }) {
   const scope = el.form || el.closest("form") || document.body;
   const inputs = [...scope.querySelectorAll("input, select, textarea")];
   const href = tag === "a" ? el.getAttribute("href") || "" : "";
+  // The button or link a click lands in: pressing a word inside it presses it.
+  const host = el.closest("button, a, [role=button], [role=menuitem]");
   return {
     password: isPassword(el),
     code: isCode(el),
     file: tag === "input" && type === "file",
     // The control's own names, one each, so a button labelled "Post" reads as exactly that.
-    names: [el.getAttribute("aria-label"), el.innerText, el.value, el.labels?.[0]?.innerText, el.closest("label")?.innerText]
+    names: [el.getAttribute("aria-label"), el.innerText, el.value, el.labels?.[0]?.innerText, el.closest("label")?.innerText,
+      el.getAttribute("title"), host?.getAttribute("aria-label"), host?.innerText]
       .map((n) => String(n ?? "").trim().replace(/\s+/g, " ").slice(0, 200)).filter(Boolean),
     card: isCard(el),
     checkbox: type === "checkbox" || type === "radio" || role === "checkbox" || role === "radio" || role === "switch",
@@ -397,7 +403,9 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     if (!locator || (await locator.count()) !== 1) return refused("TARGET_NOT_FOUND_ONCE", "Name one element exactly as the page labels it.");
     const element = await locator.evaluate(readElement, { agreement: AGREEMENT });
     // An upload into a button (not the file input itself) presses it, so it meets the click's stops.
-    const code = actionStop({ action: action === "upload" ? "click" : action, effect, element, page: before, acting, value: value ?? "" });
+    // The words it was found by are one of its names too (a label held elsewhere, an icon's alt).
+    const names = [...element.names, String(target.name ?? target.label ?? target.text ?? "").trim()];
+    const code = actionStop({ action: action === "upload" ? "click" : action, effect, element: { ...element, names }, page: before, acting, value: value ?? "" });
     if (code) return stop(code, before.url);
     if (action === "click") await locator.click({ timeout: NAV_TIMEOUT_MS });
     else if (action === "type") await locator.fill(value, { timeout: NAV_TIMEOUT_MS });

@@ -310,6 +310,13 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
     } finally { await b.close(); }
   });
 
+  it("Pinterest's ads manager, where a press buys ads on the saved card, is not hers to open", async () => {
+    const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, launch: accountLaunch(true), lookup: publicDns });
+    try {
+      expect(await b.handle({ action: "open", url: "https://ads.pinterest.com/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+    } finally { await b.close(); }
+  });
+
   it("Noelle opens only her accounts: every other site is refused", async () => {
     const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true), lookup: publicDns });
     try {
@@ -333,6 +340,12 @@ describe("Noelle acts on her own accounts (her words 27 Dec 2026: a full agent)"
     <select aria-label="Visibility" onchange="out.textContent='chose ' + this.value"><option>Private</option><option>Public (everyone)</option></select>
     <button type="button" onclick="location.href='${SITE}/'">Help</button>
     <div onclick="out.textContent='LIVE'"><span>Public</span></div>
+    <button type="button" onclick="out.textContent='SPENT'">Buy credits</button>
+    <button type="button" onclick="out.textContent='SPENT'">Upgrade</button>
+    <button type="button" onclick="out.textContent='SPENT'"><span>100 for $10</span> Top up</button>
+    <span id="more">Get more AI credits</span><button type="button" aria-labelledby="more" onclick="out.textContent='SPENT'">+</button>
+    <button type="button" onclick="out.textContent='made a clip'">Generate</button>
+    <button type="button" onclick="out.textContent='new project'">Create</button>
     <p id="out">nothing</p>`;
   const studio = async () => {
     const context = await browser.newContext();
@@ -390,6 +403,15 @@ describe("Noelle acts on her own accounts (her words 27 Dec 2026: a full agent)"
   it("never pays or accepts terms", () => withStudio(async (b) => {
     expect(await b.handle(click("Save draft", "button", "pay"))).toMatchObject({ stop: "PAYMENT" });
     expect(await b.handle(click("Save draft", "button", "accept_terms"))).toMatchObject({ stop: "TERMS" });
+  }));
+
+  it("never presses a button that spends on a saved card, and still makes a clip", () => withStudio(async (b) => {
+    for (const step of [click("Buy credits"), click("Upgrade"), { action: "click", target: { text: "100 for $10" }, effect: "ordinary" }, click("Get more AI credits")]) {
+      expect(await b.handle(step), JSON.stringify(step)).toMatchObject({ ok: false, stop: "PAYMENT" });
+    }
+    expect(said(await b.handle({ action: "read" }))).toContain("nothing");
+    expect(said(await b.handle(click("Generate")))).toContain("made a clip");
+    expect(said(await b.handle(click("Create")))).toContain("new project");
   }));
 
   it("never types a password", () => withStudio(async (b) => {

@@ -70,8 +70,7 @@
           "hosts": [
             "www.pinterest.com",
             "pinterest.com",
-            "analytics.pinterest.com",
-            "ads.pinterest.com"
+            "analytics.pinterest.com"
           ],
           "signedOut": "/login|/signup",
           "authCookie": {

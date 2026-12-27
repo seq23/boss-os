@@ -192,7 +192,7 @@ google-flow, youtube-studio or pinterest, and you act there as a person at the k
 `value` is the full path of your own file under `~/Work/noelle` or `~/Work/yt-comparison` (output, clips, assets).
 `effect` says what the step does: ordinary, submit, pay, accept_terms, sign_in, post or delete. Up to 100 steps a
 call and one browser per call, so put a whole task in one file. What always stops, for every agent: a password or
-sign-in code box, a robot check, a card or payment, terms or a fee policy, deleting something live, and publishing to
+sign-in code box, a robot check, a card or payment (a button that buys, upgrades, subscribes, adds credits, starts a trial, boosts, promotes or launches an ad spends her saved card: it stops), terms or a fee policy, deleting something live, and publishing to
 the public (Publish, Post, Schedule, a Public setting). Public posting goes through the gates (the Buffers, P&P Studio,
 the pin feeds, the upload job), never a click here. A signed-out account stops with its sign-in link: send it to her.
 **Your Mac jobs** (her words 27 Dec 2026: "ill have noelle turn it back on and itrun under her purview"):
