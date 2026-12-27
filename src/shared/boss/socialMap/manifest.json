@@ -109,7 +109,7 @@
       "key": "local-girl-23",
       "label": "@Local_girl_23",
       "group": "other",
-      "blurb": "The YouTube comparison channel: reverse-countdown videos across 16 domains (9 Spry Labs). Runs on its own until Sep 2027."
+      "blurb": "The YouTube comparison channel: reverse-countdown videos across 16 domains (9 Spry Labs). Noelle's from her restart; the daily upload runs by itself."
     },
     {
       "key": "spry-labs",
@@ -1778,7 +1778,7 @@
       "status": "live_auto",
       "posts": {
         "by": "job",
-        "what": "Mac launchd: com.seq.yt-comparison-youtube schedules 10 uploads daily at 13:00 Central (1 publishes a day at 10:00 Central); com.seq.yt-comparison-flow renders 20 on Fridays at 23:00 Central. Code in ~/Work/yt-comparison (not a repo).",
+        "what": "Mac launchd: com.seq.yt-comparison-youtube schedules 10 uploads daily at 13:00 Central (1 publishes a day at 10:00 Central); com.seq.yt-comparison-flow (renders 20 on Fridays at 23:00 Central) is paused, Noelle's to repair, test and turn on; the last video made publishes 30 Jan 2027. Code in ~/Work/yt-comparison (not a repo).",
         "code": [
           {
             "repo": "~/Work/yt-comparison",

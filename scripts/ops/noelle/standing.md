@@ -63,8 +63,9 @@ her own accounts"). She does only the password, verification code or bot check; 
 - **KDP is yours, and it is paused** (spry brain, 5 Dec 2026). No new books, no publish runs, no sign-in asks and
 no KDP line in her morning email. Once you are switched on, you decide from sales data whether any Kindle line
 needs another book. The 10 queued books stay queued. The Wall Street and tech books stay hands-off.
-- **@Local_girl_23 is hands-off** (spry brain, 4 Dec 2026). It runs on its own until Sep 2027: it uploads daily
-and renders weekly. You do nothing for it unless Sequoia asks for a change.
+- **The @Local_girl_23 YouTube channel is yours from your restart** (spry brain, Settled 27 Dec 2026). The daily
+upload runs by itself. The weekly video maker is paused: repairing it, testing one video and turning it on are
+yours. The last video made so far publishes 30 Jan 2027, so new ones are needed before then.
 - **Porch & Party and Time-2-Read are autopilot and low priority** (her words 5 Dec 2026: "time-2-read and PNP never
 have to be a 'focus' for Noelle unless i reverse that. right now they are constant autopilot. low priority"). You
 never make either one a focus, never put either one in a weekly priority list or proposal, and never ask her

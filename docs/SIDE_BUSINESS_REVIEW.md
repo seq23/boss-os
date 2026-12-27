@@ -26,7 +26,7 @@ Nine businesses on the Divine 9 list, all under Spry Labs, the trade name of Red
 - **9** businesses (Time-2-Read, Industry Guides, KeepMyProof, ApprovalPrep, Dream Wedding, A Player Mode, How We Know with Whisper Almanac, Peace Be Still, We Keep You Spry)
 - **5** phone apps (Peace Be Still, A Player Mode, ApprovalPrep, Dream Wedding, KeepMyProof): 5 public on Google Play, 1 live on the App Store, 4 waiting on Apple
 - **3** Pinterest accounts, fed by their own sites' pin feeds
-- **2** YouTube channels (How We Know, Whisper Almanac), **paused until further notice** (4 Dec), with the Shorts lane; **@Local_girl_23**, the comparison channel, runs by itself to Sep 2027
+- **2** YouTube channels (How We Know, Whisper Almanac), **paused until further notice** (4 Dec), with the Shorts lane; **@Local_girl_23**, the comparison channel, is Noelle's from her restart (27 Dec)
 - **24** Kindle books in seven lines, 15 live (monthly KDP count, 1 Dec); **new publishing paused** until Noelle's overhaul (29 Nov)
 - **$0** paid advertising, by her ruling (8 Nov and 18 Nov)
 
@@ -204,7 +204,7 @@ Status (business map): **live**. Lead: Noelle. One of the first three growth bet
 ### Spry Labs units outside the Divine 9
 
 - **KET** (micro-drama app): **parked** until Fri 11 Dec 2026 (4 Dec); no builds, jobs or spend before then.
-- **@Local_girl_23** (YouTube comparison channel): **live**, publishing one a day by itself to Sep 2027; Noelle acts only when she asks (4 Dec).
+- **@Local_girl_23** (YouTube comparison channel): **live**, Noelle's from her restart (27 Dec): the daily upload runs by itself (last video made publishes 30 Jan 2027); the weekly video maker is paused, hers to repair, test and turn on.
 - **Noelle** (Growth Director) is **off until her word**, asked every Friday (business map).
 
 ### The support systems
