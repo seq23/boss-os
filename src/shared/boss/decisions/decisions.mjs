@@ -207,6 +207,7 @@ export function simoneDecision(tool, result, args = null) {
 
 /** Why Simone did it, from the message her run answers. Pure. */
 export function simoneWhy(message) {
+  if (message?.scheduled) return "A follow-up Simone had booked for herself, and it found this needed doing.";
   if (!message || message.source === "simone_daily") return "Simone's own daily check of everything Boss OS runs found it needed doing.";
   if (message.source === "simone_stuck") return "Boss OS had stopped work to clear, and Simone's stuck-work turn found it needed doing.";
   // Her own words first (the message body), cut short; the subject only when there are none.

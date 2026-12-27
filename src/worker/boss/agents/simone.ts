@@ -47,6 +47,12 @@ export interface SimoneMessage {
   mail_id?: string;
   console?: true;
   has_mail_material?: boolean;
+  /** A follow-up Simone booked (simoneSchedule.ts): its job key. Such a turn can never book another. */
+  scheduled?: string;
+  /** The weekly check of the GitHub lane (laneProof.ts): only the dispatch made for it claims it. */
+  lane_proof?: 1;
+  /** That check got no answer: her turn to find out why, which waits across days. */
+  lane_missed?: 1;
   /** A stopped-work turn (stuckWork.ts): the ids it was handed. */
   stuck?: string[];
   from?: string;
@@ -154,11 +160,13 @@ interface ClaimedTask {
  * Claims the next call. `turn` marks the claim as a GitHub run's (agentTurn.ts); a claim without it clears that mark, so
  * a late GitHub run can no longer pick up a call her Mac has since taken. A call released as MAC_ONLY waits for her Mac.
  * A tech request (simoneTech.ts) is taken only by her Mac's runner that says it runs the narrow repair turn (`tech`):
- * an older checkout and a GitHub run never get one. Her own messages go ahead of it.
+ * an older checkout and a GitHub run never get one.
  * A stuck-work turn (simoneStuck.mjs) is taken only by a runner that says it runs it (`stuck`): an older checkout
- * would hand it the wrong tools. It goes ahead of a tech request and the daily pass, behind her own messages.
+ * would hand it the wrong tools.
+ * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
+ * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -177,15 +185,17 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
              AND json_extract(input, '$.tech_pr') IS NULL AND COALESCE(json_extract(input, '$.tech_tries'), 0) < ?
              AND COALESCE(json_extract(input, '$.tech_after'), 0) <= ?))
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') AND created_at <= ?))
-           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?)
+           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR json_extract(input, '$.scheduled') IS NOT NULL
+             OR json_extract(input, '$.lane_missed') IS NOT NULL OR created_at >= ?)
+           AND ((? IS NULL AND json_extract(input, '$.lane_proof') IS NULL) OR id = ?)
            AND (json_extract(input, '$.source') IS NOT 'simone_stuck' OR (? = 1 AND created_at >= ?))
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
-         ORDER BY json_extract(input, '$.source') = 'simone_daily', json_extract(input, '$.source') = 'tech_request',
-           json_extract(input, '$.source') = 'simone_stuck', attempts, created_at, id LIMIT 1
+         ORDER BY json_extract(input, '$.source') = 'simone_daily', json_extract(input, '$.source') = 'simone_stuck',
+           json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
-    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now),
+    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
@@ -409,14 +419,15 @@ async function tellNothingTwice(env: Env, id: string, lease: number, code: strin
 
 /** The attempts budget spent on a stop: one plain line, so a pass that ended for good is never silent. */
 async function tellAttemptsSpent(env: Env, id: string, lease: number, code: string) {
-  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND error != 'SIMONE_STEP_CAP'`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; scheduled: string | null }>();
   if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
     lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,
       task.source === STUCK_SOURCE ? STUCK_STILL_OPEN
+        : task.scheduled ? "This follow-up is not retried."
         : task.source === "simone_daily" ? "It is not retried today; tomorrow’s daily pass starts fresh." : "It is stopped, not done, and is not retried."],
     ...(ownTurn(task.source) ? { needsHer: false } : {}),
   });

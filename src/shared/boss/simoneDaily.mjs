@@ -18,7 +18,7 @@ export const DAILY_OTHER_TOOLS = Object.freeze([
   "drive", "docs", "sheets", "search_workspace_drive", "read_workspace_drive",
   "github", "research_last30days", "video_notes",
   // Acting within her authority.
-  "block_calendar", "edit_calendar_block", "cancel_calendar_block", "log_ask", "set_reminder", "complete_ask",
+  "block_calendar", "edit_calendar_block", "cancel_calendar_block", "log_ask", "set_reminder", "complete_ask", "schedule_work",
   "draft_for_her", "route_search_alert", "noelle_control", "set_noelle_control", "note_for_noelle",
   "pause_failed_duty", "resume_recovered_duty", "change_duty", "model_routing", "retry_team_task",
   "open_card", "assign_card", "reopen_card", "replan_card", "close_card", "stop_run", "restart_run", "overrule_card", "file_repair", "mark_cleared", "cannot_clear", "add_record",

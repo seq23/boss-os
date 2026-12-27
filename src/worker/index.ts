@@ -14,6 +14,7 @@ import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
+import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
@@ -371,6 +372,10 @@ export default {
       // The owner’s stop ("stop everything") holds everything below; only the two above still run.
       if (!(await operatingStopped(env.WP_OS_DB))) {
         ctx.waitUntil(runBossCloudClock(toBossEnvForCron(env), now.getTime()).then(() => undefined).catch((err) => console.error("boss cloud clock failed", err)));
+        // The follow-ups Simone booked for herself are filed when they come due.
+        ctx.waitUntil(fileDueSimoneSchedule(toBossEnvForCron(env), now.getTime())
+          .then((filed) => { if (filed.length) console.log("Simone follow-ups filed", filed.length); })
+          .catch((err) => console.error("Simone’s follow-ups could not be filed", err)));
         ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
         ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime())
