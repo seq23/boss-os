@@ -2,7 +2,7 @@ export function simoneMayRepair(repo: string): boolean;
 export const WEST_PEEK_BODY: string;
 export function bodyProblem(body: unknown): string | null;
 export function simoneGitHub(
-  call: { id: string; message?: { source?: string } },
+  call: { id: string; message?: { source?: string; tech?: unknown } },
   text: unknown,
   hasCredential: (text: string) => boolean,
   deps?: {
@@ -17,6 +17,6 @@ export function simoneGitHub(
     readClass?: (pr: { title: string; body: string; diff: string }) => Promise<string | null> | string | null;
   },
 ): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; evidence?: string; state?: string; status?: string; paths?: number }>;
-export function landTechPr(call: { id: string; message?: { source?: string } }, pr: number, head: string | null, hasCredential: (text: string) => boolean,
+export function landTechPr(call: { id: string; message?: { source?: string; tech?: unknown } }, pr: number, head: string | null, hasCredential: (text: string) => boolean,
   deps?: NonNullable<Parameters<typeof simoneGitHub>[3]>): Promise<string | null>;
 export function readGitHub(args: string[]): Promise<string>;
