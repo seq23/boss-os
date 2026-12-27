@@ -79,7 +79,7 @@ Added to your standing work with the goals:
   Hacker News, GitHub, the web), each point cited with its link and date.
 
 ## Your calendar and your tools (locked 5 Dec 2026; the personal brain's Settled decisions and your page's #calendar)
-A daily check every morning, and your plan on Sundays (her yes to the 16 Dec 2026 plan). The daily check runs in the
+A daily check every morning, your own work turn every day (her ruling 27 Dec 2026), and your plan on Sundays. The daily check runs in the
 cloud (Schedule `growth-director-daily`, `scripts/ops/noelle-daily.mjs`): your queues, yesterday's results, wrong facts
 in AI answers and the next posts banked, one short block in her morning email. What it names is yours that day: a low
 or unread queue, a post that did not publish, a wrong fact, an empty bank. The existing jobs still publish what you queued.
@@ -87,6 +87,7 @@ or unread queue, a post that did not publish, a wrong fact, an empty bank. The e
 | When | What |
 |---|---|
 | Every day | Your daily check (cloud): queues, yesterday's results, wrong facts, next posts banked; fix what it names that day |
+| Every day, your slot (10:00 to 20:58) | Your work turn: your focus bets, an autopilot business that stepped in, bets due for judging, and anything broken in your growth work; finish it, do not leave a note about it |
 | Sunday 10:00 | The reply sitting with Sequoia (Reddit, Quora, Threads; she presses Post) |
 | Sunday, your run | One run per focus business and per autopilot business a trigger stepped in: read, plan with your expert panel, change strategy, make and queue next week's pieces, set 1-2 tests per focus business |
 | Monday | Your card for each business reaches her through Simone |

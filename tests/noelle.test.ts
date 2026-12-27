@@ -83,19 +83,20 @@ describe("kept: roster, cadence, read grid, season", () => {
 });
 
 describe("kept: slot, did-not-run, escalation, notice", () => {
-  it("the slot varies 10:00-21:59, never on the hour; Thursday's is the weekly one after 14:00", () => {
-    const slots = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"].map(slotFor);
-    for (const s of slots) { expect(s.hour).toBeGreaterThanOrEqual(10); expect(s.hour).toBeLessThanOrEqual(21); expect(s.minute).not.toBe(0); }
-    expect(slots[3]).toMatchObject({ kind: "weekly" });
-    expect(slots[3].hour).toBeGreaterThanOrEqual(14);
+  it("every day has a slot, 10:00-20:58, never on the hour; only Sunday's plans the week", () => {
+    const days = ["2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"]; // Sun to Sat
+    const slots = days.map(slotFor);
+    for (const s of slots) { expect(s.hour).toBeGreaterThanOrEqual(10); expect(s.hour).toBeLessThanOrEqual(20); expect(s.minute).not.toBe(0); expect(s.minute).toBeLessThanOrEqual(58); }
+    expect(slots.map((s) => s.kind)).toEqual(["week", "daily", "daily", "daily", "daily", "daily", "daily"]);
     expect(new Set(slots.map((s) => `${s.hour}:${s.minute}`)).size).toBeGreaterThan(3);
   });
   it("no run row by 22:00 is 'Noelle did not run'; a recorded run is nothing", () => {
     expect(missedRunLine([], "2026-11-22", { status: "live" })?.line).toMatch(/Noelle did not run on 2026-11-22/);
     expect(missedRunLine([{ day: "2026-11-22" }], "2026-11-22", { status: "live" })).toBeNull();
-    // Her run is Sundays only: a Monday or a Saturday with no run missed nothing.
-    expect(missedRunLine([], "2026-11-23", { status: "live" })).toBeNull();
-    expect(missedRunLine([], "2026-11-28", { status: "live" })).toBeNull();
+    // She works every day while on (27 Dec 2026): a Monday or a Saturday with no run is named too; off names nothing.
+    expect(missedRunLine([], "2026-11-23", { status: "live" })?.line).toMatch(/Noelle did not run on 2026-11-23/);
+    expect(missedRunLine([], "2026-11-28", { status: "live" })?.line).toMatch(/Noelle did not run on 2026-11-28/);
+    expect(missedRunLine([], "2026-11-23", { status: "off" })).toMatchObject({ stop: null, off: true });
   });
   it("the same stop three days running is ONE line; two days or a gap is none", () => {
     const r = (day: string, stops: string[]) => ({ day, stops });

@@ -100,9 +100,9 @@ describe("her charter matches her rulings (16 Dec 2026)", () => {
     expect(charter).toMatch(/\*\*terms that bind\s+her\*\*/);
     expect(standing).toMatch(/You open new channels and accounts yourself/);
   });
-  it("a daily check plus her Sunday plan, and her goals", () => {
+  it("a daily check, her own work turn every day, her Sunday plan, and her goals", () => {
     expect(charter).not.toMatch(/No daily run/);
-    expect(charter).toMatch(/A daily check every morning, and your plan on Sundays/);
+    expect(charter).toMatch(/A daily check every morning, your own work turn every day \(her ruling 27 Dec 2026\), and your plan on Sundays/);
     expect(charter).toMatch(/\| Sunday, your run \|/);
     expect(charter).toMatch(/Your goal is to be the catch-all for anything growth/);
     expect(charter).toMatch(/\$500 by 30 Jun 2027, \$2,500 by 30 Sep 2027, \$10,000 by 31 Dec 2027/);

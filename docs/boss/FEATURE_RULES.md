@@ -1211,6 +1211,19 @@ Same words of hers, 25 Dec 2026. Simone may publish one post through `publish_po
 6. **After posting** she gets an email with the link and how to delete the post. A post LinkedIn did not clearly
    answer is never sent again by itself.
 
+## Noelle: when she works
+
+Her words, 27 Dec 2026: "she should be a full agent like simone and walker and wren". This replaces the Sunday-only run
+of 5 Dec 2026.
+
+1. While the owner has her on, she takes her own work turn every day at one slot between 10:00 and 20:58 Central
+   (`src/shared/boss/growth/noelle.mjs` `slotFor`; `tests/noelle.test.ts`).
+2. Sunday's turn starts with the weekly plan.
+3. A day with no recorded run is `NOELLE_DID_NOT_RUN` at 22:05 (`tests/boss/noelleRun.test.ts`).
+4. The monthly review is due from the first of the month until one turn completes it.
+5. While she is off, nothing runs: her switch reads stopped, and a switch that cannot be read is stopped. Turning her
+   on is the owner's call (steps in `OPERATIONS.md`, "Turning Noelle on").
+
 ## Noelle: calendar and adding to live data
 
 Her words, 25 Dec 2026: "do all of this now that is still to build". Noelle has Simone's calendar and

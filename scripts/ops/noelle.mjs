@@ -58,7 +58,6 @@ export const keepDir = (dir) => { const k = join(GUARD_DIR(), "runs", basename(r
 import { runResult, sessionLimit } from "./lib/noelle-session-limit.mjs";
 export { runResult, sessionLimit };
 
-import { WEEK_DAY } from "../../src/shared/boss/growth/weekly.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Her charter (Noelle phase 3, 4 Dec 2026): the one prompt file; the persona it replaced is gone. */
 export const CHARTER_FILE = join(HERE, "noelle", "charter.md");
@@ -205,9 +204,9 @@ export function heldUntil(nowMs, env = process.env) {
 export function tickDecision({ day, now, nowMs, mark, env = process.env }) {
   const held = heldUntil(nowMs, env);
   if (held) return { run: false, held: true, why: held };
-  // Her ruling 5 Dec 2026: one weekly expert run per business on Sundays replaces the daily run (dropped, not flagged off).
-  if (new Date(`${day}T12:00:00Z`).getUTCDay() !== WEEK_DAY) return { run: false, why: "no daily run; her weekly expert run is on Sundays" };
-  const s = { ...slotFor(day), kind: "week" };
+  // Her ruling 27 Dec 2026 ("she should be a full agent like simone and walker and wren") replaces the 5 Dec
+  // Sunday-only run: she works every day, and Sunday's turn plans the week first. Her switch still decides (noelle.sh).
+  const s = slotFor(day);
   const slot = `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
   if (mark?.state === "done") return { run: false, why: `today's ${s.kind} run is done` };
   if (now >= LAST_START) return { run: false, why: `past ${LAST_START} Central; tomorrow's slot runs` };
@@ -288,6 +287,10 @@ export function readsText({ context, reads, calendar, plan = null }) {
 
 }
 
+/** The monthly review rides her first turn of a month, on any weekday, until the Worker records it. */
+export const monthlyDue = (context, businesses) => context.monthlyReviewDone !== context.today.slice(0, 7)
+  ? { day: context.today, businesses } : null;
+
 async function cmdReads(dir) {
   mkdirSync(dir, { recursive: true });
   const { collectReads, REPOS } = await import("./lib/noelle-reads.mjs");
@@ -299,8 +302,7 @@ async function cmdReads(dir) {
   const now = Date.now();
   const mctx = macContext({ now });
   const { reads, calendar } = await collectReads({ context, env: process.env, fetchImpl: fetch, gh: mctx.gh, now, readMetric, metricCtx: mctx, fetchLoopWeeks, d1: (sql) => d1Query(mctx, "creator-studios-sample1-db", sql) });
-  const monthly = slotFor(context.today).kind === "weekly" && context.monthlyReviewDone !== context.today.slice(0, 7)
-    ? { day: context.today, businesses: Object.keys(REPOS) } : null;
+  const monthly = monthlyDue(context, Object.keys(REPOS));
   if (monthly) {
     const wakePath = join(GUARD_DIR(), "wake.json");
     const wake = JSON.parse(readFileSync(wakePath, "utf8"));

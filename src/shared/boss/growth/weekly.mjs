@@ -4,7 +4,7 @@
  * "each week plans need to have more inputs than that b/c we dont have real data yet"; "she needs to reply on
  * competitor data heavily ----piggybacking off of them and blue ocean adjacency").
  *
- * One weekly expert run per business replaces the daily triage and daily sessions:
+ * One weekly expert run per business, on her Sunday turn, before that day's own work (she works every day, 27 Dec 2026):
  *   1. a code-built scorecard: the market read (every source named; one not read says "not read: why"), the rival
  *      watch (3-5 rivals, each read or "not read: why"), our early signals, the bet log, her notes;
  *   2. Noelle's draft plan (model plan kind 1): next week's orders, 1-2 small tests, her strategy changes;

@@ -123,17 +123,15 @@ export const READ_SOURCES = Object.freeze([
   { id: "linked-todos", businesses: "*", what: "the roster's linked to-dos" },
 ]);
 /**
- * A5 + G16d: the daily slot (10:00–20:58 Central, never on the hour, varies by day) and the weekly
- * deeper run (Thursday, after 14:00). Pure: the hour and minute come from a hash of the day.
+ * A5 + G16d: her slot, every day (10:00–20:58 Central, never on the hour, varies by day). WEEK_DAY's turn also plans
+ * the week first (kind "week"). Pure: the hour and minute come from a hash of the day.
  */
 export function slotFor(day) {
   let h = 2166136261;
   for (const ch of String(day)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-  const weekly = weekday === 4;
-  const hour = weekly ? 14 + (h % 7) : 10 + (h % 11); // 10..20 (a 20:xx run ends before 21:59); Thursday 14..20
+  const hour = 10 + (h % 11); // 10..20 (a 20:xx run ends before 21:59)
   const minute = 1 + ((h >>> 8) % 58); // 1..58: never on the hour
-  return { hour, minute, kind: weekly ? "weekly" : "daily" };
+  return { hour, minute, kind: new Date(`${day}T12:00:00Z`).getUTCDay() === WEEK_DAY ? "week" : "daily" };
 }
 
 /** G16a: the morning line when no run row exists for a day by 22:00 Central. */
@@ -158,8 +156,6 @@ export function slotOf(slot) {
 export function missedRunLine(runs, day, entry) {
   if (runs.some((r) => r.day === day && !isCallSlot(r.slot))) return null;
   const status = entry?.status;
-  // Her run is Sundays only (5 Dec 2026): another day with no run missed nothing.
-  if (status === "live" && new Date(`${day}T12:00:00Z`).getUTCDay() !== WEEK_DAY) return null;
   if (status === "live") return { line: `Noelle did not run on ${day}: no run was recorded by 22:00 CT`, stop: "NOELLE_DID_NOT_RUN" };
   if (status === "off" || status === "paused" || status === "parked") {
     return { line: `Noelle is ${status} ${reasonOf(entry)}. No run was expected on ${day}.`, stop: null, off: true };

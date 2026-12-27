@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
-import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, endVerdict, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
+import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, endVerdict, runVerdict, runResult, finish, finishOptions, tickDecision, monthlyDue, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
 // The daily path, switched off 5 Dec 2026 (a flag, kept): its tests run it with the daily mode on.
 // @ts-expect-error plain .mjs script, no types
 import { GUARD_DIR, judge, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
@@ -467,6 +467,14 @@ describe("Rule 0 on her own last line", () => {
 });
 
 describe("monthly review on the existing weekly finish path", () => {
+  it("is due on the month's first turn, any weekday, until the Worker records that month", () => {
+    const businesses = ["peace-be-still", "horse"];
+    // 2026-12-01 is a Tuesday, 2026-12-06 a Sunday.
+    expect(monthlyDue({ today: "2026-12-01", monthlyReviewDone: null }, businesses)).toEqual({ day: "2026-12-01", businesses });
+    expect(monthlyDue({ today: "2026-12-01", monthlyReviewDone: "2026-11" }, businesses)).toEqual({ day: "2026-12-01", businesses });
+    expect(monthlyDue({ today: "2026-12-06", monthlyReviewDone: null }, businesses)).toEqual({ day: "2026-12-06", businesses });
+    expect(monthlyDue({ today: "2026-12-07", monthlyReviewDone: "2026-12" }, businesses)).toBeNull();
+  });
   function reviewRun() {
     const dir = mkdtempSync(join(tmpdir(), "noelle-monthly-"));
     const runId = "noelle-2026-12-03-1405-1";
@@ -596,13 +604,23 @@ describe("H6: a run that did nothing gets one retry today, then a Notices line; 
   });
 });
 
-const DAY = "2026-11-29"; // a Sunday: her only scheduled run
-const s = { ...slotFor(DAY), kind: "week" };
+const DAY = "2026-11-29"; // a Sunday: that day's turn plans the week
+const s = slotFor(DAY);
 const SLOT = `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
 const T0 = Date.parse("2026-11-29T20:00:00Z");
 const OPEN = { NOELLE_START_AT: "2026-11-01T00:00:00-05:00" };
 
-describe("the tick: once on Sunday at the slot, resumes after a stop", () => {
+describe("the tick: once a day at the slot, resumes after a stop", () => {
+  it("runs on every day of the week at that day's slot; Sunday plans the week, the rest are daily turns", () => {
+    const week = ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"].map((day) => {
+      const slot = slotFor(day);
+      const at = `${String(slot.hour).padStart(2, "0")}:${String(slot.minute).padStart(2, "0")}`;
+      expect(tickDecision({ env: OPEN, day, now: "10:00", nowMs: T0, mark: null }), day).toMatchObject({ run: false });
+      return tickDecision({ env: OPEN, day, now: at, nowMs: T0, mark: null });
+    });
+    expect(week.map((t) => t.run)).toEqual(Array(7).fill(true));
+    expect(week.map((t) => t.kind)).toEqual(["week", "daily", "daily", "daily", "daily", "daily", "daily"]);
+  });
   it("waits before the slot, runs at it, never twice, never from 21:00", () => {
     expect(tickDecision({ env: OPEN, day: DAY, now: "10:00", nowMs: T0, mark: null })).toMatchObject({ run: false });
     expect(tickDecision({ env: OPEN, day: DAY, now: SLOT, nowMs: T0, mark: null })).toEqual({ run: true, slot: SLOT, kind: s.kind, resume: false, tries: 1 });
