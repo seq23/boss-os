@@ -17,3 +17,6 @@ export function simoneGitHub(
     readClass?: (pr: { title: string; body: string; diff: string }) => Promise<string | null> | string | null;
   },
 ): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; evidence?: string; state?: string; status?: string; paths?: number }>;
+export function landTechPr(call: { id: string }, pr: number, head: string | null, hasCredential: (text: string) => boolean,
+  deps?: NonNullable<Parameters<typeof simoneGitHub>[3]>): Promise<string | null>;
+export function readGitHub(args: string[]): Promise<string>;

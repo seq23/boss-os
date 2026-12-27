@@ -55,6 +55,8 @@ export function runSimone(options: {
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   lanes?: { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
   hasCredential?: (text: string) => boolean;
+  landTech?: (call: SimoneCall, pr: number, head: string | null) => Promise<string | null>;
+  readSecond?: (ask: any) => Promise<import("./simone/second-read.mjs").SecondOutcome>;
   limits?: { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void } | null;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
 
