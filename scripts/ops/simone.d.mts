@@ -10,7 +10,9 @@ export interface SimoneCall {
 export function codexAgentArgs(output: string, socket: string, options?: { spoken?: boolean }): string[];
 export function voiceWalls(settingsJson: string): string;
 export function runAgent(call: SimoneCall, prompt: string, api: (method: string, path: string, body?: unknown) => Promise<unknown>, lane?: string, model?: string | null,
-  deps?: { runAsImpl?: (who: string, options: { env: Record<string, string>; prompt: string }) => Promise<{ code: number | null; stdout?: string; stderr?: string }> }): Promise<SimoneAttempt>;
+  deps?: { runAsImpl?: (who: string, options: { env: Record<string, string>; prompt: string }) => Promise<{ code: number | null; stdout?: string; stderr?: string }>; checkout?: (call: SimoneCall, dir: string) => Promise<{ head: string; earlier: boolean } | null> }): Promise<SimoneAttempt>;
+export function checkoutPrompt(tech: { repo: string }, copy: { head: string; earlier: boolean }): string;
+export function techNote(log: string | undefined): string | null;
 export function codexWebReceipts(log: string): string[];
 export function completedTools(log: string): string[];
 export function simonePrompt(call: any): string;

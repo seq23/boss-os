@@ -88,6 +88,40 @@ export function bodyProblem(body) {
   return null;
 }
 
+/** The one branch a run of hers may push: from the report's id in a West Peek repository, from the task's id elsewhere. */
+const branchFor = (call) => {
+  const ask = westPeekAsk(call);
+  return ask ? `wren-repair/simone-${String(ask.id).slice(0, 8)}`
+    : "simone/" + createHash("sha256").update(call.id).digest("hex").slice(0, 24);
+};
+
+/*
+ * A REPAIR READS THE WHOLE REPOSITORY (27 Dec 2026). One file a call, with no search and nothing over 120 KB, spent the
+ * run's whole step allowance on looking. The broker puts a shallow copy of the public code in the run's own folder
+ * before the model starts: her earlier try's branch when there is one, else main. No credential goes with it, and the
+ * broker never runs git in that folder afterwards (the model can write there); the patch still goes through `draft`.
+ * Null when it cannot be made: the run then reads through the tool, as before.
+ */
+export async function repairCheckout(call, dir, execute = (args) => mustRun("git", args, { ...childOptions(), timeout: 180_000 }), readRepo = (repo) => run("gh", ["api", `repos/seq23/${repo}`, "--method=GET"])) {
+  const { repo } = call.message.tech;
+  const folder = join(dir, "repo");
+  const git = async (...args) => (await execute(["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args])).stdout.trim();
+  try {
+    if (!simoneMayRepair(repo) || JSON.parse(await readRepo(repo))?.private !== false) return null;
+    const url = `https://github.com/seq23/${repo}.git`;
+    const branch = branchFor(call);
+    const earlier = Boolean(await git("ls-remote", url, `refs/heads/${branch}`));
+    await git("clone", "--quiet", "--depth=1", "--single-branch", "--no-tags", `--branch=${earlier ? branch : "main"}`, url, folder);
+    const head = await git("-C", folder, "rev-parse", "HEAD");
+    if (!SHA.test(head)) throw new Error("no head");
+    return { head, earlier };
+  } catch {
+    rmSync(folder, { recursive: true, force: true });
+    console.error(`[simone] NAMED EVENT [REPAIR_CHECKOUT_FAILED] ${repo}: no copy of the code; the run reads through the tool`);
+    return null;
+  }
+}
+
 async function run(command, args, input, cwd) {
   const process = mustRun(command, args, { ...childOptions(), cwd });
   process.child.stdin.on("error", () => {});
@@ -99,7 +133,7 @@ async function run(command, args, input, cwd) {
 export const readGitHub = (args) => run("gh", args);
 
 function verified(repo) {
-  const options = { guardDir: join(homedir(), ".boss-os", "simone", "guard") };
+  const options = { guardDir: join(homedir(), ".boss-os", "simone", "guard"), directPush: true };
   requireIsolation(repo, options, (cmd, args) => {
     try {
       const out = execFileSync(cmd, args, { ...childOptions(), stdio: ["ignore", "pipe", "pipe"] });
@@ -184,9 +218,12 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
   const bodyRefusal = bodyProblem(body);
   if (bodyRefusal || (body !== undefined && hasCredential(body))) return failure(bodyRefusal ?? "GITHUB_BODY_REFUSED");
 
-  try { await (deps.verified ?? verified)(repo); } catch { return failure("REPO_SETTINGS"); }
-  const branch = ask ? `wren-repair/simone-${String(ask.id).slice(0, 8)}`
-    : "simone/" + createHash("sha256").update(call.id).digest("hex").slice(0, 24);
+  try { await (deps.verified ?? verified)(repo); } catch (error) {
+    // The run hears only the code; the log says which setting, so a refusal is never a guess again.
+    console.error(`[simone] NAMED EVENT [REPO_SETTINGS] ${repo}: ${String(error?.message ?? error).slice(0, 300)}`);
+    return failure("REPO_SETTINGS");
+  }
+  const branch = branchFor(call);
   const draftPr = !ask; // Wren's gate refuses a draft; every other PR of hers opens as one.
   const held = () => pushHold(branch, Object.fromEntries(Object.entries(ledger).filter(([, value]) => value)));
   if (action === "draft" && held()) return failure("LAND_IN_PROGRESS");
