@@ -41,7 +41,7 @@ import { legacyParts } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { researchFullEmail, researchPageIdIn } from "../../src/shared/boss/research/doneEmail.mjs";
 import { researchPageUrl, markdownToHtml } from "../../src/shared/boss/research/page.mjs";
-import { doorFor, needsHer, asksHer } from "../../src/shared/boss/mail/noticeGate.mjs";
+import { doorFor, emailsHer, needsHer, asksHer } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { restHoldActive } from "./rest-guard.mjs";
 
 /** Is this notice kept until tomorrow because she has worked 12+ hours today (the rest guard)? */
