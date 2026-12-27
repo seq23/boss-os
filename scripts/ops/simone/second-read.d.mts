@@ -2,7 +2,7 @@ export type SecondCheck = { n: number; ok: boolean; note?: string };
 export type SecondOutcome = { read?: SecondCheck[]; head_sha?: string; code?: string };
 export type SecondAsk = { repo: string; pr: number; head_sha: string; component?: string; observed?: string; expected?: string };
 export type SecondInput = { instruction: string; source: string; json: { schema: unknown }; maxOutputTokens: number };
-export type SecondReader = (input: SecondInput) => Promise<{ text?: string; why?: string } | null | undefined>;
+export type SecondReader = (input: any) => Promise<any>;
 export const SECOND_MAX_CHARS: number;
 export function secondInput(ask: SecondAsk, diff: string): SecondInput;
 export function readChecks(text: unknown): SecondCheck[] | null;
