@@ -303,7 +303,8 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    only after Simone records with `cannot_clear` what she tried and what only the owner can do
    (`boss_task_notices.tried`, migration 0442; `src/worker/boss/agents/simoneCards.ts`): one email per stop, and a card
    that starts again and stops again is a new stop. `cannot_clear` needs a real attempt on that card first. Only a missing
-   key, a paused sign-in and an empty Drive folder go straight to the owner. The judgement "can only the owner do this"
+   key, a missing private setting (Simone's tools have no network), a paused sign-in and an empty Drive folder go straight
+   to the owner. The judgement "can only the owner do this"
    is Simone's, read in context, never a label or a word list; while she cannot run, the notice stays held and the watch
    over her raises it. Pinned by `tests/boss/simoneFirst.test.ts` and `tests/noticeGate.test.ts`.
    **The stuck-work turn has its own walls** (27 Dec 2026): it is its own source (`simone_stuck`), holds the helper and no
@@ -312,8 +313,12 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    and its job lines carry ids and codes, never a subject somebody else wrote. **Three tries, 3 hours apart**, then she
    hears: a turn that never ran is not a try. Something only the owner can act on goes to her at once. **Every stopped job
    has a named end** (`simone_matters`: cleared, told_owner or cannot_clear); none drops off the list unnamed.
+   Stopped repository work is held the same way (`routes/repoChanges.ts`; the Mac script sends no stop of its own). A
+   person's ask the system refuses to run (shutdown, `FREE_ONLY`, the free job list) is answered in plain words when it is
+   made (`tasks/admit.ts`). Every file that sends mail declares whether it is gated, reaches the owner at once and why,
+   or is not a stop; a new send line turns `tests/ownerNoticeGate.test.ts` red.
 
-**A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
+**A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so. Like every stop it is held for Simone first (rule 12) (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
 
 ## Her personal life: the life review, the rest guard, the hours re-measure
 

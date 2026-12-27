@@ -28,8 +28,9 @@ import { repoChangeById, taskEvent, describePhase, safeList, recordForce, retryR
 import {
   claimablePhase, claimIsLive, canLand, canEnterBuild, canPreview, needsPreview, isForced, RUNNABLE_PHASES, PHASE_MODELS, PHASE_MAX_TURNS,
   CLAIM_LEASE_MS, TASK_KIND, EXECUTOR_SCRIPT, REPO_CHANGE_SEAT, gridRepoNames,
-  MAX_REWORKS, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction,
+  MAX_REWORKS, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction, changeToken,
 } from "../../../shared/boss/repoChange/lane.mjs";
+import { newId } from "../lib/id";
 import { propertyForRepo } from "../../../shared/boss/grid.mjs";
 import { constraintsOnRecord } from "../service/constraints";
 import { businessOfRepo } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -40,6 +41,26 @@ import { rewriteReasonsBlock } from "../rewriteReasons/store";
 export const repoChanges = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+
+/**
+ * A STOP ON HER OWN REQUEST GOES TO SIMONE FIRST (owner, 27 Dec 2026: "it should only reach me if simone cant fixi t").
+ * The runner does not email it: it is held as a notice on the one gate (shared/boss/mail/noticeGate.mjs `doorFor`),
+ * rung to Simone, and reaches her only once Simone records she cannot clear it. An empty Drive folder is hers alone,
+ * so it is sent at once. Nothing is written for a repair (recorded only), for a stop already recorded, or when the
+ * runner says it already told her (`told`: a runner still on the old code).
+ */
+function holdStop(env: Env, row: RepoChangeRow, o: { failure: string; words: any; told: string | null; now: number }) {
+  if (o.told || isRepair(row) || row.phase === "failed") return [];
+  const line = (v: unknown, fallback: string) => (text(v, 600) ?? fallback).replace(/\s+/g, " ");
+  const subject = `Stopped work on ${row.repo ?? "your package"}: ${line(o.words?.reason, "it could not finish")} ${changeToken(row.id)}`;
+  const body = [
+    `What happened: ${line(o.words?.happened, `I stopped work on ${row.repo ?? "the package you sent"} before it finished.`)}`,
+    `What was done: ${line(o.words?.did, "I kept everything done so far.")}`,
+  ].join("\n");
+  return [env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
+    VALUES (?1, ?2, COALESCE((SELECT lane FROM tasks WHERE id = ?2), 'ops'), 'Danielle', ?3, ?4, ?5, ?6, 1)`)
+    .bind(newId("tnt"), row.task_id, o.failure.includes("[DRIVE_EMPTY]") ? "drive_empty" : "stopped", subject, body, o.now)];
+}
 
 function view(row: RepoChangeRow, now = Date.now()) {
   return {
@@ -338,8 +359,7 @@ repoChanges.post("/:id/preview", async (c) => {
 
 /**
  * THE CHECKS, AS `gh pr checks` REPORTED THEM. Green sets `checks_green_at` and moves to `land`;
- * pending records and stays; red is a named stop — the runner has already emailed her, and the id
- * of that email is required so "she was told" is on the row.
+ * pending records and stays; red is a named stop, held for Simone first (`holdStop`).
  */
 repoChanges.post("/:id/checks", async (c) => {
   const b = await c.req.json<any>().catch(() => null);
@@ -384,10 +404,13 @@ repoChanges.post("/:id/checks", async (c) => {
   }
   if (state === "red") {
     const told = text(b?.notified_message_id, 200);
-    if (!told) throw badRequest("A red check needs notified_message_id", "Email her first; the id proves she was told.");
-    await c.env.DB
-      .prepare(`UPDATE repo_changes SET phase = 'failed', checks_state = 'red', checks_detail = ?, failure = ?, done_message_id = ?, updated_at = ? WHERE id = ?`)
-      .bind(detail, `The pull request's checks went red: ${detail ?? "no detail"}`, told, now, row.id).run();
+    const failure = `The pull request's checks went red: ${detail ?? "no detail"}`;
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE repo_changes SET phase = 'failed', checks_state = 'red', checks_detail = ?, failure = ?, done_message_id = ?, updated_at = ? WHERE id = ?`)
+        .bind(detail, failure, told, now, row.id),
+      c.env.DB.prepare(`UPDATE tasks SET status = 'failed', error = ?, finished_at = ? WHERE id = ?`).bind(failure.slice(0, 2000), now, row.task_id),
+      ...holdStop(c.env, row, { failure, words: b?.stop, told, now }),
+    ]);
     await taskEvent(c.env, row.task_id, "repo_change_failed", { repo_change_id: row.id, why: "checks red", detail, notified_message_id: told });
     return ok(c, { id: row.id, phase: "failed" });
   }
@@ -469,7 +492,7 @@ repoChanges.post("/:id/rework", async (c) => {
   return ok(c, { id: row.id, phase: "build", rework_count: count + 1, max_reworks: MAX_REWORKS });
 });
 
-/** A named stop from any runnable phase. She has been emailed; the id proves it. */
+/** A named stop from any runnable phase. */
 repoChanges.post("/:id/failed", async (c) => {
   const b = await c.req.json<any>().catch(() => null);
   const row = await repoChangeById(c.env, c.req.param("id"));
@@ -483,6 +506,7 @@ repoChanges.post("/:id/failed", async (c) => {
     c.env.DB.prepare(`UPDATE repo_changes SET phase = 'failed', failure = ?, done_message_id = COALESCE(?, done_message_id), run_log = COALESCE(?, run_log), claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ? WHERE id = ?`)
       .bind(failure, told, text(b?.run_log, 500), now, row.id),
     c.env.DB.prepare(`UPDATE tasks SET status = 'failed', error = ?, finished_at = ? WHERE id = ?`).bind(failure.slice(0, 2000), now, row.task_id),
+    ...holdStop(c.env, row, { failure, words: b?.stop, told, now }),
   ]);
   await taskEvent(c.env, row.task_id, "repo_change_failed", { repo_change_id: row.id, phase: row.phase, failure, notified_message_id: told });
   await logEvent(c.env.DB, { level: "warn", scope: "duties", event: "repo_change_failed", lane: "ops", entityId: row.id, detail: { phase: row.phase, failure: failure.slice(0, 300), told: Boolean(told) } });

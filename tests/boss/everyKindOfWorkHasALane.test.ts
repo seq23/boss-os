@@ -106,3 +106,38 @@ describe("a task that skipped admission is seated before the router can refuse i
     expect(said).toContain("No router model is cleared");
   });
 });
+
+describe("a rule that refuses the work answers whoever asked, when it is made", () => {
+  let n = 0;
+  const ask = (over: Record<string, unknown>, input: Record<string, unknown> = {}) => admitTask(queueEnv(), {
+    title: `Refusal case ${(n += 1)}`, intake_kind: "decision_support", sensitivity: "private", risk: "high",
+    input: { instruction: "Weigh the two options and recommend one.", ...input }, ...over,
+  } as any);
+
+  it.each([
+    ["shutdown", { cost_mode: "SHUTDOWN_MANUAL" }, {}, "Shutdown"],
+    ["free only", { cost_mode: "FREE_ONLY" }, {}, "free models only"],
+    ["the free job list", {}, { job_key: "t_free_job" }, "free-models-only list"],
+  ])("says no in plain words under %s", async (_rule, over, input, words) => {
+    const r = await ask({ answer_now: true, ...over }, input);
+    expect(r).toMatchObject({ created: false, task_id: null, queued: false });
+    expect(r.reason).toContain(words);
+  });
+
+  it("still makes the task for work nobody is waiting on, for a later date, and for a call parked for Noelle", async () => {
+    const free = { cost_mode: "FREE_ONLY" };
+    expect((await ask(free)).created).toBe(true);
+    expect((await ask({ ...free, answer_now: true, not_before: Date.now() + 86_400_000 })).created).toBe(true);
+    expect((await ask({ ...free, answer_now: true, employee_id: "emp_growth" }, { source: "boss_page" })).created).toBe(true);
+  });
+
+  it("answers her own page the same way", async () => {
+    const { apiJson } = await import("./helpers");
+    const { body } = await apiJson<any>("/api/tasks", { method: "POST", body: {
+      title: "Refusal from her page", intake_kind: "decision_support", sensitivity: "private", risk: "high",
+      cost_mode: "FREE_ONLY", input: { instruction: "Weigh the two options and recommend one." },
+    } as any });
+    expect(body.data ?? body).toMatchObject({ created: false });
+    expect((body.data ?? body).reason).toContain("free models only");
+  });
+});

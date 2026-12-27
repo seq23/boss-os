@@ -62,7 +62,16 @@ export interface AdmitInput {
    * gap the keywords left: never a looser audience, never a lower risk, never over a declared kind.
    */
   brief?: Brief | null;
+  /** A person is waiting for the answer (her page, her mail, her command): work a rule refuses is said no to here. */
+  answer_now?: boolean;
 }
+
+/** The rules that refuse work outright, in the words the person who asked reads. */
+const REFUSED_NOW = {
+  shutdown: "Boss OS is in Shutdown, so no model runs. Change the cost mode in Settings, then send it again",
+  free_only: "Boss OS is set to free models only, and no free model is cleared for this kind of work. Change the cost mode in Settings, then send it again",
+  free_job_list: "this kind of job is on the free-models-only list, and no free model is cleared for it. Take it off that list in Settings, then send it again",
+} as const;
 
 export interface AdmitResult {
   created: boolean;
@@ -496,6 +505,19 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
       seatedAtCreation = clearance.seats;
       input.backend_ladder = clearance.seats;
       input.cloud_fallback = false;
+    }
+    /*
+     * A RULE THAT REFUSES IT ANSWERS WHOEVER ASKED, NOW (27 Dec 2026), never as a "Stopped" email
+     * later. Not: her routing card (the first run raises it, and that card is the answer), a call
+     * parked for Noelle's run on her Mac, a dated item (the setting may differ by then), or work
+     * nobody asked for (the duty watch needs its task to exist).
+     */
+    const parkedCall = employeeId === "emp_growth" && (input.source === "boss_inbound_mail" || input.source === "boss_page") && !input.noelle_cloud;
+    if (b.answer_now && queued && !parkedCall && !(b.not_before && b.not_before > now) &&
+        clearance.lane === "rule" && clearance.rule !== "routing_card") {
+      const reason = REFUSED_NOW[clearance.rule];
+      await audit(env.DB, { actor: "system", lane, entityType: "task", action: "refused", detail: { title: b.title, reason, rule: clearance.rule } });
+      return { created: false, task_id: null, classification, queued: false, cost_mode: costMode, reason, first_read: firstReadVerdict };
     }
   }
 

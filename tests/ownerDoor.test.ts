@@ -220,6 +220,7 @@ const OUTSIDERS_ONLY: Record<string, string> = {
   "scripts/ops/lp8-drip.mjs": "The one-list LP emails from her Workspace mailbox, to the people on her private list; never to her",
   "src/worker/boss/routes/lpTap.ts": "sends a held LP reply draft on her tap, to the LP it answers",
   "src/mail-fanout/index.ts": "forwards an outsider's own email unchanged; composes nothing",
+  "scripts/ops/lib/send-sites.mjs": "the send inventory: names the transports only as patterns to search for and sends nothing",
 };
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*(?:\/\/|\*).*$/gm, "");
 function walk(dir: string): string[] {
@@ -274,6 +275,10 @@ describe("a sender that bypasses the door fails (the census over the code)", () 
       expect(at, p).toBeGreaterThan(-1);
       expect(at, `${p}: the door runs after the send`).toBeLessThan(send);
     }
+  });
+  it("the send inventory is exempt only while it cannot send: it imports nothing and calls nothing over the network", () => {
+    const src = code(files.find((f) => f.path === "scripts/ops/lib/send-sites.mjs")!.text);
+    expect(src).not.toMatch(/^\s*import\s|\bimport\(|\brequire\(|\bfetch\s*\(/m);
   });
   it("negative: a new file that posts to Resend itself is caught", () => {
     const r = bypasses([...files, { path: "scripts/ops/new-sender.mjs", text: 'await fetch("https://api.resend.com/emails", { method: "POST", body });' }]);

@@ -65,7 +65,7 @@ tasks.post("/classify", async (c) => {
 tasks.post("/", async (c) => {
   const b = await c.req.json<any>();
   // A brief is the mail intake's own read, handed over in code; one sent to the API is a claim, so this door reads fresh.
-  const result = await admitTask(c.env, { ...b, brief: undefined });
+  const result = await admitTask(c.env, { ...b, brief: undefined, answer_now: true });
   if (!result.created) {
     return ok(c, { created: false, classification: result.classification, reason: result.reason, first_read: result.first_read }, 200);
   }
