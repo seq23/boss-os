@@ -81,6 +81,9 @@ describe("the diff, whatever the body and the reader claim", () => {
     await expect(judge("scripts/ops/lib/agent-land-judge.mjs", typo("scripts/ops/lib/agent-land-judge.mjs"), "M", "boss-os"))
       .resolves.toMatchObject({ code: "PROTECTED_PATH" });
     await expect(judge(".github/workflows/deploy.yml")).resolves.toMatchObject({ code: "PROTECTED_PATH" });
+    const room = MAX_CLASS_DIFF - patch("about.md", ["+"]).length;
+    await expect(judge("about.md", patch("about.md", [`+${"a".repeat(room)}`]))).resolves.toMatchObject({ ok: true });
+    await expect(judge("about.md", patch("about.md", [`+${"a".repeat(room + 1)}`]))).resolves.toMatchObject({ code: "LAND_NEEDS_REVIEW" });
     await expect(judge("about.md", patch("about.md", [`+${"a ".repeat(MAX_CLASS_DIFF)}`]))).resolves.toMatchObject({ why: "its diff is too large to read whole" });
     await expect(judge("about.md", "")).resolves.toMatchObject({ code: "LAND_CLASS_UNCHECKED" });
     await expect(judgeDiff({ repo: "porch-and-party", files: null, diff: typo("a.md") } as never, says("none") as never))

@@ -8,7 +8,7 @@
  *     which her sandbox can neither read nor write), on its own simone/ branch in seq23/boss-os, never a fork;
  *   - every commit from the merge base carries her trailer, and no path the PR changes (renames counted as delete +
  *     add) is one of her protected paths (persona, limits, permissions, tools, schedule, .github/ and the rest);
- *   - the one judge of an agent's land (lib/agent-land-judge.mjs, Noelle's too) must pass it: the body says
+ *   - the one judge of an agent's land (lib/agent-land-judge.mjs; Noelle's plain lands are to use it too) must pass it: the body says
  *     `Review class: none` with no review-required label, nothing in the diff is one of the things that is never
  *     "none", and an independent model (a fresh, tool-less Claude seat, never her own session) reading the whole diff
  *     also answers "none" and writes the reads land asks for. Any doubt or no answer is a refusal;

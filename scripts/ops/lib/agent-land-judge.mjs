@@ -1,6 +1,6 @@
 /*
  * THE ONE JUDGE OF AN AGENT'S LAND (owner, 27 Dec 2026: "she should be a full agent like simone and walker and
- * wren"). Simone's and Noelle's lands without her words ask here, so the terms and the stops are the same. The class
+ * wren"). Simone's lands without her words ask here; Noelle's are to use the same judge (not yet wired). The class
  * comes from the DIFF, never from the PR body: the body's "Review class: none" is required but proves nothing.
  *
  *   1. the body says `Review class: none` and carries no review-required label (bodyStop);
