@@ -325,6 +325,9 @@ export async function morningEmailCheck(env: Env, now = Date.now()): Promise<Mor
     .prepare(`SELECT 1 AS x FROM boss_sent_mail WHERE layout = 'digest' AND delivery_state = 'sent' AND sent_at >= ? LIMIT 1`)
     .bind(now - (hour + 1) * 3600_000).first<{ x: number }>()) != null;
   if (mailed) {
+    // It went after all: the notice still held for Simone is overtaken, so nothing says later that it did not.
+    await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE task_id = ? AND kind = 'morning_missing' AND sent_at IS NULL`)
+      .bind(now, `morning-${day}`).run();
     await clearAlarm(env, MORNING_ALARM_KEY, "the morning email went", now);
     return "sent";
   }

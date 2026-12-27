@@ -115,6 +115,18 @@ describe("Simone down", () => {
   });
 });
 
+describe("a turn that did not settle it", () => {
+  it("is not filed again the same day, and is the next", async () => {
+    const id = await failedCard();
+    await notice(id);
+    const now = Date.now();
+    await ringSimoneForStuck(env, now);
+    await env.DB.prepare("UPDATE tasks SET status = 'done' WHERE employee_id = 'emp_chief' AND json_extract(input, '$.unit') = 'stuck'").run();
+    expect((await ringSimoneForStuck(env, now + 60_000)).rung).toEqual([]);
+    expect((await ringSimoneForStuck(env, now + DAY + 60_000)).rung).toEqual([id]);
+  });
+});
+
 describe("proof before closing", () => {
   it("will not mark a still-failed card cleared, and settles it once it is done", async () => {
     const id = await failedCard();
@@ -185,5 +197,18 @@ describe("one email per stop, not once ever", () => {
     expect((await heldNotices(env)).map((n) => n.id)).toContain(second);
     expect(await use("cannot_clear", told(id))).toMatchObject({ ok: true });
     expect((await emails()).items.map((i) => i.task_id)).toEqual([id]);
+  });
+});
+
+describe("a held outage is closed by proof, not by hand", () => {
+  it("a duty that has a good run since the notice is no longer held", async () => {
+    const duty = (await row<{ task_title: string }>("SELECT task_title FROM standing_duties WHERE id = 'duty_brokerage_sourcing'"))!;
+    const id = await notice("duty_brokerage_sourcing", "duty_not_running");
+    await failedCard({ title: duty.task_title, status: "done", finished_at: 1 });
+    await ringSimoneForStuck(env, Date.now());
+    expect((await unsent(id))!.sent_at).toBeNull();
+    await failedCard({ title: duty.task_title, status: "done", finished_at: Date.now() + 1_000 });
+    await ringSimoneForStuck(env, Date.now() + 2_000);
+    expect((await unsent(id))!.sent_at).not.toBeNull();
   });
 });

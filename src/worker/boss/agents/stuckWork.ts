@@ -5,7 +5,8 @@
  * Every failed job, under any agent's name, and every notice the gate holds (noticeGate.mjs `doorFor`) is handed to
  * Simone as a work turn on her ordinary work list. Nothing here emails anyone. A held notice leaves only through her
  * two card tools: `cannot_clear` (it is then emailed, once) or `mark_cleared` (settled, never emailed). Until then it
- * stays unsent, so a Simone who cannot run loses nothing: it is rung again, and the heartbeat raises it after two days.
+ * stays unsent, so a Simone who cannot run loses nothing: it is rung again, and the heartbeat raises it after two days (an
+ * outage the same day: heartbeat.ts `outage`).
  */
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
@@ -29,10 +30,20 @@ export async function heldNotices(env: Env): Promise<Held[]> {
   return (results ?? []).filter((n) => doorFor(n) === "simone");
 }
 
+/** A finished or closed card, or a duty that has had a good run since it was said to be down. */
+async function overtaken(env: Env, n: Held): Promise<boolean> {
+  if (n.status === "done" || n.status === "awaiting_approval" || n.status === "cancelled") return true;
+  if (n.kind !== "duty_not_running") return false;
+  return (await env.DB.prepare(`SELECT 1 AS x FROM standing_duties d JOIN tasks t ON t.title = d.task_title
+    WHERE d.id = ? AND t.status IN ('done','awaiting_approval') AND COALESCE(t.finished_at, t.created_at) > ? LIMIT 1`)
+    .bind(n.task_id, n.created_at).first()) != null;
+}
+
 export async function ringSimoneForStuck(env: Env, now: number): Promise<{ rung: string[]; settled: number }> {
   const held = await heldNotices(env);
   // PROOF BEFORE CLOSING: only a card that is now finished, or closed, settles its held notice by itself.
-  const settled = held.filter((n) => n.status === "done" || n.status === "awaiting_approval" || n.status === "cancelled");
+  const settled: Held[] = [];
+  for (const n of held) if (await overtaken(env, n)) settled.push(n);
   for (const n of settled) {
     await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE id = ? AND sent_at IS NULL`).bind(now, n.id).run();
     await logEvent(env.DB, { level: "info", scope: "queue", event: "stuck_notice_settled", lane: "ops", entityId: n.task_id,
