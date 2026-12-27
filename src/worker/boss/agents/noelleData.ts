@@ -21,8 +21,6 @@ import { NOELLE_CONTROL_KEY } from "../../../shared/boss/growth/noelleControl.mj
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 
 export const NOELLE_DATA_TOOLS = ["calendar_agenda", "block_calendar", "add_record"] as const;
-/** Calendar blocks and records together, in any 24 hours. */
-export const NOELLE_DAILY_WRITES = 10;
 const ALLOWED = { calendar_agenda: ["from", "to", "calendar"], block_calendar: ["title", "date", "through", "at", "minutes", "calendar", "reason"] };
 
 const refuse = (code: string) => ({ ok: false as const, code });
@@ -45,12 +43,6 @@ export async function noelleDataTool(env: Env, request: unknown, now: number) {
   const args = task && task.length <= 8000 ? readJsonObject(task) : null;
   if (!args) return refuse("NOELLE_ARGUMENTS_REQUIRED");
   if (tool !== "add_record" && Object.keys(args).some((k) => !ALLOWED[tool].includes(k))) return refuse("NOELLE_ARGUMENTS_UNKNOWN");
-
-  if (tool !== "calendar_agenda") {
-    const used = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE ts > ? AND actor = 'Noelle'
-      AND action IN ('record.added', 'calendar.blocked')`).bind(now - 86_400_000).first<{ n: number }>();
-    if (!used || used.n >= NOELLE_DAILY_WRITES) return refuse("NOELLE_DAILY_LIMIT");
-  }
 
   if (tool === "add_record") {
     const added = await addRecord(env, { task }, { run: MAY_WRITE, from: "(SELECT 1)", lease: [NOELLE_CONTROL_KEY], actor: "Noelle" }, now);

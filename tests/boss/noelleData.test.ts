@@ -5,7 +5,7 @@
  */
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { noelleDataTool, NOELLE_DAILY_WRITES } from "../../src/worker/boss/agents/noelleData";
+import { noelleDataTool } from "../../src/worker/boss/agents/noelleData";
 import { handleRequest } from "../../src/worker/index";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
@@ -89,12 +89,9 @@ describe("who may use her data tools", () => {
   });
 
   it("a pause that lands after the first check still stops the insert", async () => {
+    // The pause arrives after the tool's own check, as the write is being sent.
     const racing = { ...worker, DB: new Proxy(env.DB, { get(target, key) {
-      if (key === "prepare") return (sql: string) => {
-        const statement = target.prepare(sql);
-        if (!sql.includes("FROM audit_log WHERE ts >")) return statement;
-        return { bind: (...values: unknown[]) => ({ first: async () => { await control("paused"); return statement.bind(...values).first(); } }) };
-      };
+      if (key === "batch") return async (statements: D1PreparedStatement[]) => { await control("paused"); return target.batch(statements); };
       const value = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     } }) };
@@ -113,17 +110,14 @@ describe("add only", () => {
     expect(await all(`SELECT by FROM decision WHERE source_ref = ?`, `noelle:record:${added.receipt}`)).toHaveLength(1);
   });
 
-  it("stops at the daily limit", async () => {
-    await env.DB.prepare(`DELETE FROM audit_log WHERE actor = 'Noelle'`).run().catch(() => {});
-    const have = (await row<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_log WHERE actor = 'Noelle' AND action IN ('record.added', 'calendar.blocked')`))!.n;
-    for (let i = have; i < NOELLE_DAILY_WRITES; i++) {
+  it("has no daily number of its own: the eleventh write of a day still lands, as Simone's would", async () => {
+    for (let i = 0; i < 12; i++) {
       await audit(env.DB, { actor: "Noelle", lane: "ops", entityType: "calendar_event", entityId: uid("e"), action: "calendar.blocked", detail: {} });
     }
     const before = await people();
-    expect(await use("add_record", person())).toEqual({ ok: false, code: "NOELLE_DAILY_LIMIT" });
-    expect(await use("block_calendar", block())).toEqual({ ok: false, code: "NOELLE_DAILY_LIMIT" });
-    expect(await people()).toBe(before);
-    expect(calls).toEqual([]);
+    const added = await use("add_record", person());
+    expect(added.ok, JSON.stringify(added)).toBe(true);
+    expect(await people()).toBe(before + 1);
   });
 });
 

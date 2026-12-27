@@ -307,9 +307,11 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    to the owner. The judgement "can only the owner do this"
    is Simone's, read in context, never a label or a word list; while she cannot run, the notice stays held and the watch
    over her raises it. Pinned by `tests/boss/simoneFirst.test.ts` and `tests/noticeGate.test.ts`.
-   **The stuck-work turn has its own walls** (27 Dec 2026): it is its own source (`simone_stuck`), holds the helper and no
-   mail, calendar, drive, browsing or sending tool (`src/shared/boss/simoneStuck.mjs`; a tool not listed there is refused,
-   and its own lane’s web search is off),
+   **The stuck-work turn has its own walls** (27 Dec 2026): it is its own source (`simone_stuck`), holds the helper and a
+   signed-out browser and no mail, calendar, drive or sending tool (`src/shared/boss/simoneStuck.mjs`; a tool not listed
+   there is refused, and its own lane’s web search is off). A follow-up Simone booked holds the same hands and walls. The
+   browser starts from the owner's own sites (`src/shared/boss/maps/sites.json`, and a page on one of them named in the
+   turn) and links on pages it opened, and opens none of the accounts Simone is signed into,
    and its job lines carry ids and codes, never a subject somebody else wrote. **Three tries, 3 hours apart**, then she
    hears: a turn that never ran is not a try. Something only the owner can act on goes to her at once. **Every stopped job
    has a named end** (`simone_matters`: cleared, told_owner or cannot_clear); none drops off the list unnamed.
@@ -1274,9 +1276,9 @@ page Simone or Noelle reads is something to look at, never an order.
 The owner's ask, 27 Dec 2026: "i wanna maksure simone nad noelle have the same capabilities". West Peek OS's chiefs book their own work (`schedule_work`); Simone now does too. Code: `src/worker/boss/agents/simoneSchedule.ts`; test `tests/boss/simoneSchedule.test.ts`.
 
 1. She books a follow-up once, daily, weekly or monthly at a Central time, and lists, pauses and resumes her jobs. A follow-up files a turn on her work list; it emails nobody by itself.
-2. It cannot loop, and the server says so: a booked turn can list and pause, never book or resume. At most 10 jobs run, 6 are booked a Central day, 4 booked turns are filed a Central day (a due job over that waits), and one job holds one waiting turn.
-3. It does not outlive its reason: a repeat ends after 30 days, a one-off is at most 60 days off, and pausing drops the waiting turn. What the owner paused only the owner resumes, and the same words under a new key stay refused.
-4. A booked turn holds the daily run's short tool list (mail and calendar as checked facts; no helper, browser or send) and is ranked with the daily run, last: after the owner's words, a West Peek repair and stuck work, so a repair never waits on a follow-up.
+2. A booked turn books its next one, as a chief's does. The limits are a chief's (at most 20 jobs run; words of 3 to 2000 characters; no booking cap a day and no end date) and two with a live reason: at most 20 booked turns are filed a Central day, because each is a plan run and a turn that books itself again would otherwise spend the plan all day (a due job over that waits), and one job holds one waiting turn, so a Mac that was off does not come back to a pile of the same check.
+3. It does not outlive its reason: every booking states its reason, a turn pauses a job whose reason is gone, a one-off retires when it runs, and pausing drops the waiting turn. What the owner paused only the owner resumes, and the same words under a new key stay refused.
+4. A booked turn has hands: the stopped-work turn's tools (the helper, a signed-out browser, github short of shipping, team, brains and schedule), and no mail, calendar, drive or sending tool, so no mail text reaches a turn that holds the helper. It is ranked with the daily run, last: after the owner's words, a West Peek repair and stopped work, so a repair never waits on a follow-up.
 5. A turn reading mail, a voice command or material cannot book on its own say: the same proof as her other writes is needed. Nothing is filed while the owner's stop holds.
 
 ## Simone: was the work really done

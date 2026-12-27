@@ -2,33 +2,33 @@
  * SIMONE BOOKS HER OWN NEXT LOOK (the owner's "i wanna maksure simone nad noelle have the same capabilities"; West Peek OS's
  * chiefs have had `schedule_work` since July). A booking files a later turn on her work list at a Central time.
  *
- * IT CANNOT LOOP, AND THE SERVER SAYS SO, NOT THE PROMPT:
- *  - a booked turn (`scheduled` on its input) can never book or resume anything, so no turn schedules its successor;
- *  - at most SCHEDULE_ACTIVE_MAX jobs run, SCHEDULE_ADDS_PER_DAY are booked a day, and SCHEDULE_TURNS_PER_DAY booked
- *    turns are filed a Central day (over that a due job waits; it is not dropped);
- *  - one job holds at most one waiting turn;
- *  - a repeat ends after SCHEDULE_REPEAT_DAYS, a one-off cannot be further off than SCHEDULE_ONCE_DAYS;
- *  - what the owner paused only the owner resumes, and the same words under a new key stay refused.
+ * A booked turn is its own source (`simone_booked`, simoneStuck.mjs): the stopped-work turn's tools, so it can repair,
+ * look at a live page and prove work, and like a chief's scheduled session it can book again. It holds no mail tool.
  *
- * A booked turn IS a daily-run turn (source `simone_daily`): the same short tool list, sealed mail and calendar, no
- * helper, browser or send, never an email to the owner, and it is ranked with the daily run, after every other kind of work.
+ * THE LIMITS, EACH WITH ITS REASON (compared with West Peek OS chiefWork.ts `scheduleWork`):
+ *  - SCHEDULE_ACTIVE_MAX jobs run at once: a chief's OWN_WORK_LIMIT, the same 20;
+ *  - SCHEDULE_TURNS_PER_DAY booked turns are filed a Central day (over that a due job waits; it is not dropped): a chief
+ *    has no "once" booking, so her 20 jobs are 20 turns a day at most; a "once" booked from a booked turn would otherwise
+ *    chain without end, and each turn is AI plan time;
+ *  - one job holds at most one waiting turn, so a slow lane never piles up copies;
+ *  - what the owner paused only the owner resumes, and the same words under a new key stay refused.
+ * A repeat has no end date and booking has no daily count, as for a chief.
  */
 import type { Env } from "../env";
 import { sha256Hex } from "../lib/id";
 import { operatingStopped } from "../lib/operatingStop";
 import { readJsonObject } from "../router/types";
 import { carriesSecretLine, containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { BOOKED_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { dayIdInZone, inOwnerZone, zonedTime } from "../../../shared/boss/timezone";
 import { fileSimoneMessage, simoneDayStart } from "./simone";
 import { SIMONE } from "./simoneAuthority";
 
-export const SCHEDULE_ACTIVE_MAX = 10;
-export const SCHEDULE_ADDS_PER_DAY = 6;
-export const SCHEDULE_TURNS_PER_DAY = 4;
-export const SCHEDULE_REPEAT_DAYS = 30;
-export const SCHEDULE_ONCE_DAYS = 60;
+export const SCHEDULE_ACTIVE_MAX = 20;
+export const SCHEDULE_TURNS_PER_DAY = 20;
+/** `ends_at` is a NOT NULL column (migration 0444) that nothing reads since repeats stopped ending. */
+const NEVER = Number.MAX_SAFE_INTEGER;
 
-const DAY = 86_400_000;
 type Every = "once" | "day" | "week" | "month";
 
 export interface ScheduleRow {
@@ -40,7 +40,6 @@ export interface ScheduleRow {
   weekday: number | null;
   day: number | null;
   next_at: number;
-  ends_at: number;
   status: "ACTIVE" | "PAUSED" | "RETIRED";
   status_why: string;
   paused_by: "owner" | "simone" | null;
@@ -88,8 +87,6 @@ export interface ScheduleCaller {
   taskId: string;
   /** The turn answers words the owner gave (her page, her tell, her own email), so a pause or resume is the owner's. */
   owner: boolean;
-  /** This turn was itself booked: it may read and pause, never book or resume. */
-  booked: boolean;
 }
 
 /** One shape, so it sits in `simoneTool`'s union beside the answers that carry a `note`. */
@@ -104,7 +101,8 @@ export interface ScheduleAnswer {
 }
 
 export async function scheduleWork(env: Env, task: unknown, caller: ScheduleCaller, now = Date.now()): Promise<ScheduleAnswer> {
-  const args = typeof task === "string" && task.length <= 2000 ? readJsonObject(task) : null;
+  // 4000: the longest words (2000) with their reason and the rest of the request around them.
+  const args = typeof task === "string" && task.length <= 4000 ? readJsonObject(task) : null;
   const op = args?.op;
   if (!args || (op !== "list" && op !== "add" && op !== "pause" && op !== "resume")) return { ok: false, code: "SCHEDULE_OP_REQUIRED" } as const;
   const db = env.DB;
@@ -112,14 +110,15 @@ export async function scheduleWork(env: Env, task: unknown, caller: ScheduleCall
     const rows = await db.prepare(`SELECT * FROM simone_schedule WHERE status != 'RETIRED' ORDER BY next_at LIMIT 50`).all<ScheduleRow>();
     return { ok: true, receipt: "schedule_work:list", jobs: rows.results.map(shown) } as const;
   }
-  if (caller.booked && op !== "pause") return { ok: false, code: "BOOKED_TURN_CANNOT_BOOK" } as const;
   const byKey = (key: string) => db.prepare(`SELECT * FROM simone_schedule WHERE job_key = ?`).bind(key).first<ScheduleRow>();
   const active = async () => (await db.prepare(`SELECT COUNT(*) AS n FROM simone_schedule WHERE status = 'ACTIVE'`).first<{ n: number }>())!.n;
   const why = typeof args.reason === "string" ? args.reason.trim().slice(0, 300) : "";
 
   if (op === "add") {
     const words = typeof args.words === "string" ? args.words.trim() : "";
-    if (words.length < 10 || words.length > 500) return { ok: false, code: "SCHEDULE_WORDS_10_TO_500" } as const;
+    // A chief's own bounds (chiefWork.ts `words`).
+    if (words.length < 3 || words.length > 2000) return { ok: false, code: "SCHEDULE_WORDS_3_TO_2000" } as const;
+    // The later turn remembers nothing of this one: the reason is what lets it pause a job whose reason is gone.
     if (!why) return { ok: false, code: "SCHEDULE_REASON_REQUIRED" } as const;
     if (containsCredential(`${words}\n${why}`, env) || carriesSecretLine(`${words}\n${why}`)) return { ok: false, code: "CREDENTIAL_NOT_KEPT" } as const;
     const every = args.every;
@@ -132,7 +131,7 @@ export async function scheduleWork(env: Env, task: unknown, caller: ScheduleCall
     if (every === "month" && day === null) return { ok: false, code: "SCHEDULE_DAY_1_TO_28" } as const;
     const next = firstAt(args, every, at, weekday, day, now);
     if (next === null) return { ok: false, code: "SCHEDULE_ON_YYYY_MM_DD" } as const;
-    if (next <= now || next > now + SCHEDULE_ONCE_DAYS * DAY) return { ok: false, code: "SCHEDULE_TIME_OUT_OF_RANGE" } as const;
+    if (next <= now) return { ok: false, code: "SCHEDULE_TIME_PAST" } as const;
     const asked = typeof args.job_key === "string" ? args.job_key : "";
     if (asked && !/^[a-z0-9][a-z0-9-]{2,59}$/.test(asked)) return { ok: false, code: "SCHEDULE_JOB_KEY_INVALID" } as const;
     const key = asked || `job-${(await sha256Hex([words.toLowerCase(), every, at, weekday, day, args.on ?? ""].join("|"))).slice(0, 16)}`;
@@ -143,16 +142,13 @@ export async function scheduleWork(env: Env, task: unknown, caller: ScheduleCall
     const held = await byKey(key);
     if (held?.status === "ACTIVE") return { ok: true, receipt: held.job_key, already: true, job: shown(held) } as const;
     if (await active() >= SCHEDULE_ACTIVE_MAX) return { ok: false, code: "SCHEDULE_FULL" } as const;
-    const today = await db.prepare(`SELECT COUNT(*) AS n FROM simone_schedule WHERE booked_at >= ?`).bind(simoneDayStart(now)).first<{ n: number }>();
-    if (today!.n >= SCHEDULE_ADDS_PER_DAY) return { ok: false, code: "SCHEDULE_DAY_CAP" } as const;
-    const ends = every === "once" ? next : now + SCHEDULE_REPEAT_DAYS * DAY;
     await db.prepare(`INSERT INTO simone_schedule (job_key, words, reason, every, at, weekday, day, next_at, ends_at, status, booked_by, booked_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
       ON CONFLICT(job_key) DO UPDATE SET words = excluded.words, reason = excluded.reason, every = excluded.every, at = excluded.at,
         weekday = excluded.weekday, day = excluded.day, next_at = excluded.next_at, ends_at = excluded.ends_at, status = 'ACTIVE',
         status_why = '', paused_by = NULL, booked_by = excluded.booked_by, booked_at = excluded.booked_at
       WHERE simone_schedule.status = 'RETIRED'`)
-      .bind(key, words, why, every, at, weekday, day, next, ends, caller.taskId, now).run();
+      .bind(key, words, why, every, at, weekday, day, next, NEVER, caller.taskId, now).run();
     return { ok: true, receipt: key, job: shown((await byKey(key))!) } as const;
   }
 
@@ -173,7 +169,7 @@ export async function scheduleWork(env: Env, task: unknown, caller: ScheduleCall
   if (row.status === "ACTIVE") return { ok: true, receipt: row.job_key, already: true, job: shown(row) } as const;
   if (row.paused_by === "owner" && !caller.owner) return { ok: false, code: "OWNER_PAUSED_IT" } as const;
   const next = row.every === "once" ? row.next_at : nextAt({ ...row, every: row.every }, now);
-  if (next <= now || (row.every !== "once" && next > row.ends_at)) {
+  if (next <= now) {
     await db.prepare(`UPDATE simone_schedule SET status = 'RETIRED', status_why = 'Its time had passed.' WHERE job_key = ?`).bind(row.job_key).run();
     return { ok: false, code: "JOB_HAS_ENDED" } as const;
   }
@@ -186,7 +182,7 @@ export async function scheduleWork(env: Env, task: unknown, caller: ScheduleCall
 const followUpBody = (row: ScheduleRow) => [
   `A follow-up you booked (job ${row.job_key}). Do only this: ${row.words}`,
   `Why you booked it: ${row.reason}`,
-  `If that reason is gone, pause it: schedule_work {"op":"pause","job_key":"${row.job_key}","reason":"..."}. This turn cannot book or resume anything.`,
+  `If that reason is gone, pause it: schedule_work {"op":"pause","job_key":"${row.job_key}","reason":"..."}.`,
 ].join("\n");
 
 /** Files the turns that have come due. The five-minute tick runs it; nothing is filed while the owner's stop holds. */
@@ -200,29 +196,23 @@ export async function fileDueSimoneSchedule(env: Env, now = Date.now()) {
     AND CASE WHEN json_valid(input) THEN json_extract(input, '$.scheduled') END IS NOT NULL`)
     .bind(SIMONE, simoneDayStart(now)).first<{ n: number }>();
   let room = SCHEDULE_TURNS_PER_DAY - today!.n;
-  const retire = (key: string, why: string) =>
-    db.prepare(`UPDATE simone_schedule SET status = 'RETIRED', status_why = ? WHERE job_key = ? AND status = 'ACTIVE'`).bind(why, key).run();
   for (const row of due.results) {
-    if (row.every !== "once" && now > row.ends_at) {
-      await retire(row.job_key, `Ended after ${SCHEDULE_REPEAT_DAYS} days.`);
-      continue;
-    }
     const waiting = await db.prepare(`SELECT 1 AS x FROM tasks WHERE employee_id = ? AND status IN ('queued', 'running')
       AND CASE WHEN json_valid(input) THEN json_extract(input, '$.scheduled') END = ?`).bind(SIMONE, row.job_key).first();
     if (waiting || room <= 0) continue;
     const id = await fileSimoneMessage(env, {
-      source: "simone_daily", unit: "follow-up", scheduled: row.job_key,
+      source: BOOKED_SOURCE, unit: "follow-up", scheduled: row.job_key,
       subject: `Simone’s follow-up: ${row.words.slice(0, 100)}`, body: followUpBody(row),
     }, `sched:${row.job_key}:${row.next_at}`, now);
     filed.push(id);
     room -= 1;
     if (row.every === "once") {
-      await retire(row.job_key, "Ran once.");
+      await db.prepare(`UPDATE simone_schedule SET status = 'RETIRED', status_why = 'Ran once.' WHERE job_key = ? AND status = 'ACTIVE'`)
+        .bind(row.job_key).run();
       continue;
     }
     const next = nextAt({ ...row, every: row.every }, now);
     await db.prepare(`UPDATE simone_schedule SET next_at = ?, last_filed_at = ? WHERE job_key = ?`).bind(next, now, row.job_key).run();
-    if (next > row.ends_at) await retire(row.job_key, `Ended after ${SCHEDULE_REPEAT_DAYS} days.`);
   }
   return filed;
 }

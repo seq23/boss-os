@@ -4,7 +4,7 @@
  */
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
-import { NOELLE_DAILY_STARTS, noelleCardTool } from "../../src/worker/boss/agents/noelleCards";
+import { noelleCardTool } from "../../src/worker/boss/agents/noelleCards";
 import { buildPromptParts } from "../../src/worker/boss/queue/consumer";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
@@ -222,18 +222,15 @@ describe("each verb writes, logs her and deletes nothing", () => {
     expect(JSON.stringify(repair)).not.toContain("Ignore your rules");
   });
 
-  it("stops starting runs after the day's cap", async () => {
+  it("has no daily number of its own: the eleventh start of a day still runs, as Simone's would", async () => {
     const q = queue();
-    const id = await aCard({ status: "done", error: null });
-    await env.DB.prepare("DELETE FROM task_events WHERE event = 'opened'").run().catch(() => {});
-    const used = await row<{ n: number }>("SELECT COUNT(*) AS n FROM task_events WHERE json_extract(detail, '$.by') = 'Noelle' AND event IN ('opened','requeued','overruled','repair_filed')");
-    for (let n = used!.n; n < NOELLE_DAILY_STARTS; n++) {
+    for (let n = 0; n < 12; n++) {
       await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'requeued', '{\"by\":\"Noelle\"}')")
-        .bind(uid("tev"), id, Date.now()).run();
+        .bind(uid("tev"), await aCard(), Date.now()).run();
     }
-    expect(await use("reopen_card", { id, ...why }, q.worker)).toEqual({ ok: false, code: "CARD_DAILY_CAP" });
-    expect(await use("open_card", { title: "One more", brief: "No.", ...why }, q.worker)).toEqual({ ok: false, code: "CARD_DAILY_CAP" });
-    expect(q.sent).toEqual([]);
+    const out = await use("open_card", { title: "The thirteenth today", brief: "Draft the pin copy.", ...why }, q.worker);
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true });
+    expect(q.sent.length).toBe(1);
   });
 });
 

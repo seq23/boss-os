@@ -9,7 +9,7 @@ import { runAgent, runLine, runSimone, simonePrompt, type SimoneCall } from "../
 import { repairCheckout, simoneGitHub, WEST_PEEK_BODY } from "../scripts/ops/simone/github.mjs";
 import { requireIsolation } from "../scripts/ops/noelle-github.mjs";
 import { techHeld } from "../src/shared/boss/techDoor.mjs";
-import { STUCK_TOOLS } from "../src/shared/boss/simoneStuck.mjs";
+import { HANDS_TOOLS } from "../src/shared/boss/simoneStuck.mjs";
 
 /**
  * THE TECH DOOR ON HER MAC (26 Dec 2026): a West Peek fault report is another system's words. Its run gets one tool on
@@ -48,7 +48,7 @@ async function run(lanes: Record<string, Lane>, call = report(), finished = true
 it("tells the Worker this runner holds the repair walls, and hands back only the PR number its broker recorded", async () => {
   const { result, sent } = await run({ claude_seat: { pr: 9, log: '{"type":"result","result":"DONE, landed and emailed"}' } });
   expect(result).toMatchObject({ state: "done" });
-  expect(sent).toEqual([["/claim", { tech: true, stuck: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
+  expect(sent).toEqual([["/claim", { tech: true, stuck: true, booked: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
 });
 
 it("sends a run with no pull request to be judged without one, never as a reply", async () => {
@@ -441,7 +441,16 @@ const stuckCall = () => ({ ...report(), message: { source: "simone_stuck", subje
 
 it("tells the stuck-work turn every tool the Worker lets it hold, and no other", () => {
   const prompt = simonePrompt(stuckCall());
-  expect(prompt).toContain(`holds only these: ${[...STUCK_TOOLS].join(", ")}.`);
+  expect(prompt).toContain(`holds only these: ${[...HANDS_TOOLS].join(", ")}.`);
+  expect(prompt).not.toMatch(/\b(gmail|search_workspace_mail|read_workspace_mail|send_as_simone|send_outreach|publish_post|open_card)\b/);
+});
+
+it("tells a booked follow-up it has the same hands, and that it can book the next one", () => {
+  const prompt = simonePrompt({ ...stuckCall(), message: { source: "simone_booked", scheduled: "fixture-sweep", subject: "Follow-up", body: "Look at the fixture page." } } as never);
+  expect(prompt).toContain("This is a follow-up you booked yourself");
+  expect(prompt).toContain(`holds only these: ${[...HANDS_TOOLS].join(", ")}.`);
+  expect(prompt).toContain("and it can book the next one");
+  expect(prompt).not.toMatch(/cannot book|daily run's (tools|authority)/);
   expect(prompt).not.toMatch(/\b(gmail|search_workspace_mail|read_workspace_mail|send_as_simone|send_outreach|publish_post|open_card)\b/);
 });
 
@@ -457,4 +466,10 @@ it("records a stuck-work turn that read and could not change anything, and does 
   expect(result).not.toMatchObject({ code: "NOTHING_DONE" });
   // The job's log names it a stuck-work turn, so a week with none of these lines is seen.
   expect(runLine(result)).toBe("OUTPUT: 1 Simone run recorded (stuck work)");
+});
+
+it("names a booked follow-up in the job's log, so its first real run is seen", async () => {
+  const booked = { ...stuckCall(), message: { source: "simone_booked", scheduled: "fixture-sweep", subject: "Follow-up", body: "Look at the fixture page." } } as never;
+  const { result } = await run({ claude_seat: { log: '{"type":"result","subtype":"success","result":"Looked at it.\\nOUTPUT: 1 done"}', receipts: ["r1"] } }, booked);
+  expect(runLine(result)).toBe("OUTPUT: 1 Simone run recorded (booked follow-up)");
 });

@@ -4,12 +4,14 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
-import { fileDueSimoneSchedule, nextAt, scheduleWork } from "../../src/worker/boss/agents/simoneSchedule";
+import { fileDueSimoneSchedule, nextAt, SCHEDULE_ACTIVE_MAX, SCHEDULE_TURNS_PER_DAY, scheduleWork } from "../../src/worker/boss/agents/simoneSchedule";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { OWNER_ASKED } from "../../src/shared/boss/agents/ownerAuthority.mjs";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { zonedTime } from "../../src/shared/boss/timezone";
-import { all, row } from "./helpers";
+import { sha256Hex } from "../../src/worker/boss/lib/id";
+import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
+import { all, apiJson, row } from "./helpers";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -18,9 +20,8 @@ const worker = () => ({ ...env, TASKS: { send: async () => {} } } as unknown as 
 /** Noon Central on a fixed day, so a day's caps never straddle midnight. */
 const NOON = zonedTime(2027, 2, 1, 12);
 
-const owner = { taskId: "tsk_owner", owner: true, booked: false };
-const own = { taskId: "tsk_daily", owner: false, booked: false };
-const booked = { taskId: "tsk_booked", owner: false, booked: true };
+const owner = { taskId: "tsk_owner", owner: true };
+const own = { taskId: "tsk_daily", owner: false };
 
 const add = (over: Record<string, unknown> = {}, caller = own, now = NOON) => scheduleWork(worker(), JSON.stringify({
   op: "add", words: "Check the fixture sweep really ran", reason: "It failed once.", every: "day", at: "13:00", job_key: "fixture-sweep", ...over,
@@ -33,6 +34,8 @@ const turns = () => all<{ id: string; status: string; input: string }>(
 const job = (key: string) => row<{ status: string; status_why: string; paused_by: string | null; next_at: number; ends_at: number }>(
   "SELECT * FROM simone_schedule WHERE job_key = ?", key);
 const tick = (now: number) => fileDueSimoneSchedule(worker(), now);
+/** Her Mac's claim, saying it can run a booked turn. */
+const claim = (now = Date.now(), tech = false, stuck = false, booked = true) => claimSimone(worker(), now, false, null, tech, stuck, null, booked);
 const finishAll = () => env.DB.prepare("UPDATE tasks SET status = 'done' WHERE employee_id = 'emp_chief' AND status IN ('queued','running')").run();
 
 beforeEach(async () => {
@@ -47,7 +50,7 @@ describe("a follow-up is filed when it is due", () => {
     expect(await tick(NOON + HOUR - 1)).toEqual([]);
     const [id] = await tick(NOON + HOUR);
     const turn = (await turns()).find((t) => t.id === id)!;
-    expect(JSON.parse(turn.input)).toMatchObject({ source: "simone_daily", unit: "follow-up", scheduled: "fixture-sweep" });
+    expect(JSON.parse(turn.input)).toMatchObject({ source: "simone_booked", unit: "follow-up", scheduled: "fixture-sweep" });
     expect(await job("fixture-sweep")).toMatchObject({ next_at: zonedTime(2027, 2, 2, 13) });
   });
 
@@ -55,16 +58,34 @@ describe("a follow-up is filed when it is due", () => {
     await add();
     const [id] = await tick(NOON + HOUR);
     await fileSimoneMessage(worker(), { source: "simone_daily", subject: "Yesterday", body: "Run the day." }, undefined, NOON + HOUR);
-    const call = await claimSimone(worker(), NOON + DAY);
+    const call = await claim(NOON + DAY);
     expect(call?.id).toBe(id);
     expect(call?.message).toMatchObject({ scheduled: "fixture-sweep" });
+  });
+
+  it("is never given to a Mac that does not say it can run it", async () => {
+    await add();
+    const [id] = await tick(NOON + HOUR);
+    expect(await claim(NOON + 2 * HOUR, false, true, false)).toBeNull();
+    expect((await claim(NOON + 2 * HOUR))?.id).toBe(id);
+  });
+
+  it("is handed over by the claim route when the Mac says it runs booked turns, and not before", async () => {
+    await add();
+    expect(await tick(NOON + HOUR)).toHaveLength(1);
+    const token = `olt_${"e".repeat(64)}`;
+    await setSetting(env.DB, TOKEN_KEY, await sha256Hex(token));
+    const byRoute = async (body: Record<string, unknown>) => (await apiJson<any>("/api/simone/claim",
+      { method: "POST", body, headers: { authorization: `Bearer ${token}` } })).body.data.call;
+    expect(await byRoute({ tech: true, stuck: true })).toBeNull();
+    expect(await byRoute({ tech: true, stuck: true, booked: true })).toMatchObject({ message: { source: "simone_booked" } });
   });
 
   it("waits behind stuck work, however old it is", async () => {
     await add();
     await tick(NOON + HOUR);
     await fileSimoneMessage(worker(), { source: "simone_stuck", unit: "stuck", subject: "Stuck", body: "A card stopped." }, undefined, NOON + 2 * HOUR);
-    const first = await claimSimone(worker(), NOON + 2 * HOUR, false, null, false, true);
+    const first = await claim(NOON + 2 * HOUR, false, true);
     expect(first?.message).toMatchObject({ source: "simone_stuck" });
   });
 
@@ -74,7 +95,7 @@ describe("a follow-up is filed when it is due", () => {
     await fileSimoneMessage(worker(), { source: "simone_stuck", unit: "stuck", subject: "Stuck", body: "A card stopped." }, undefined, NOON + 2 * HOUR);
     await fileSimoneMessage(worker(), { source: "tech_request", subject: "Tech repair", body: "A repair request.", agent_mac_only: 1,
       tech: { id: "fixture-repair", kind: "repair", repo: "fixture-repo", component: "sweep", from: "fixture" } } as never, undefined, NOON + 3 * HOUR);
-    const first = await claimSimone(worker(), NOON + 3 * HOUR, false, null, true, true);
+    const first = await claim(NOON + 3 * HOUR, true, true);
     expect(first?.message).toMatchObject({ source: "tech_request" });
   });
 
@@ -94,41 +115,34 @@ describe("a follow-up is filed when it is due", () => {
 });
 
 describe("it cannot loop", () => {
-  it("lets a booked turn list and pause, never book or resume", async () => {
-    await add();
-    expect(await add({ job_key: "another-job", words: "Book my own successor please" }, booked)).toMatchObject({ ok: false, code: "BOOKED_TURN_CANNOT_BOOK" });
-    expect(await scheduleWork(worker(), '{"op":"list"}', booked, NOON)).toMatchObject({ ok: true });
-    expect(await op("pause", "fixture-sweep", booked)).toMatchObject({ ok: true });
-    expect(await op("resume", "fixture-sweep", booked)).toMatchObject({ ok: false, code: "BOOKED_TURN_CANNOT_BOOK" });
+  it("lets a booked turn book the next one, and runs at most twenty jobs", async () => {
+    const one = (i: number) => add({ job_key: `job-number-${i}`, words: `Check fixture number ${i}` });
+    for (let i = 0; i < SCHEDULE_ACTIVE_MAX; i += 1) expect((await one(i)).ok, String(i)).toBe(true);
+    expect(await one(SCHEDULE_ACTIVE_MAX)).toMatchObject({ ok: false, code: "SCHEDULE_FULL" });
+    expect(SCHEDULE_ACTIVE_MAX).toBe(20);
   });
 
-  it("books at most six a day and runs at most ten", async () => {
-    const one = (i: number, now: number) => add({ job_key: `job-number-${i}`, words: `Check fixture number ${i}` }, own, now);
-    for (let i = 0; i < 6; i += 1) expect((await one(i, NOON)).ok).toBe(true);
-    expect(await one(6, NOON)).toMatchObject({ ok: false, code: "SCHEDULE_DAY_CAP" });
-    for (let i = 6; i < 10; i += 1) expect((await one(i, NOON + DAY)).ok).toBe(true);
-    expect(await one(10, NOON + DAY)).toMatchObject({ ok: false, code: "SCHEDULE_FULL" });
-  });
-
-  it("files at most four booked turns a day and keeps the rest for tomorrow", async () => {
-    for (let i = 0; i < 6; i += 1) await add({ job_key: `job-number-${i}`, words: `Check fixture number ${i}` });
-    expect(await tick(NOON + HOUR)).toHaveLength(4);
+  it("files at most twenty booked turns a day, counting jobs that rebook themselves", async () => {
+    for (let i = 0; i < SCHEDULE_ACTIVE_MAX; i += 1) await add({ job_key: `once-number-${i}`, words: `Look at fixture ${i}`, every: "once" });
+    expect(await tick(NOON + HOUR)).toHaveLength(20);
     await finishAll();
-    expect(await tick(NOON + 2 * HOUR)).toEqual([]);
-    // The two that waited, then two of the daily ones: still four.
-    expect(await tick(NOON + DAY + HOUR)).toHaveLength(4);
+    // Each of them ran and booked a successor: the day's cap still holds.
+    for (let i = 0; i < SCHEDULE_ACTIVE_MAX; i += 1) await add({ job_key: `next-number-${i}`, words: `Look again at fixture ${i}`, every: "once", at: "15:00" });
+    expect(await tick(NOON + 3 * HOUR)).toEqual([]);
+    expect(await tick(NOON + DAY)).toHaveLength(20);
+    expect(SCHEDULE_TURNS_PER_DAY).toBe(20);
   });
 });
 
 describe("it does not outlive its reason", () => {
-  it("ends a repeat after thirty days and a one-off after it ran", async () => {
+  it("retires a one-off after it ran and keeps a repeat until it is paused", async () => {
     await add();
     await add({ job_key: "once-only", words: "Look at the fixture once", every: "once" });
     await tick(NOON + HOUR);
     expect(await job("once-only")).toMatchObject({ status: "RETIRED" });
     await finishAll();
-    expect(await tick(NOON + 31 * DAY)).toEqual([]);
-    expect(await job("fixture-sweep")).toMatchObject({ status: "RETIRED" });
+    expect(await tick(NOON + 90 * DAY)).toHaveLength(1);
+    expect(await job("fixture-sweep")).toMatchObject({ status: "ACTIVE" });
   });
 
   it("drops the waiting turn on pause", async () => {
@@ -150,8 +164,12 @@ describe("it does not outlive its reason", () => {
     expect(await op("resume", "fixture-sweep", owner)).toMatchObject({ ok: true });
   });
 
-  it("refuses a time too far off, a missing reason and a credential", async () => {
-    expect(await add({ every: "once", on: "2027-06-01" })).toMatchObject({ ok: false, code: "SCHEDULE_TIME_OUT_OF_RANGE" });
+  it("takes a far date, and refuses a past one, unbounded words, a missing reason and a credential", async () => {
+    expect(await add({ job_key: "next-year", words: "Renewal check for the fixture", every: "once", on: "2028-06-01" })).toMatchObject({ ok: true });
+    expect(await add({ every: "once", on: "2027-01-31" })).toMatchObject({ ok: false, code: "SCHEDULE_TIME_PAST" });
+    expect(await add({ words: "ab" })).toMatchObject({ ok: false, code: "SCHEDULE_WORDS_3_TO_2000" });
+    expect(await add({ words: "x".repeat(2001) })).toMatchObject({ ok: false, code: "SCHEDULE_WORDS_3_TO_2000" });
+    expect(await add({ job_key: "long-words", words: "x".repeat(2000) })).toMatchObject({ ok: true });
     expect(await add({ every: "once", on: "2027-02-30" })).toMatchObject({ ok: false, code: "SCHEDULE_ON_YYYY_MM_DD" });
     expect(await add({ reason: "" })).toMatchObject({ ok: false, code: "SCHEDULE_REASON_REQUIRED" });
     expect(await add({ words: "Check the sweep with\nSECRET FIXTURE_API_KEY=invented-fixture-value" })).toMatchObject({ ok: false, code: "CREDENTIAL_NOT_KEPT" });
@@ -169,7 +187,7 @@ describe("the Central clock", () => {
 describe("the tool is held to the same proof as her other writes", () => {
   async function turn(message: Record<string, unknown>, authority?: string) {
     await fileSimoneMessage(worker(), { subject: "A turn", body: "Read the mail.", ...message } as never);
-    const run = (await claimSimone(worker()))!;
+    const run = (await claim())!;
     if (message.mail_id === "proved") {
       await env.DB.prepare(`INSERT OR REPLACE INTO boss_inbound_mail (id, received_at, to_addr, from_addr, authorised, dmarc_pass, outcome, why, subject, task_id)
         VALUES ('proved', 1, 'a@example.test', 'b@example.test', 1, 1, 'SIMONE_QUEUED', 'test', 'Fixture', ?)`).bind(run.id).run();
@@ -199,8 +217,35 @@ describe("the tool is held to the same proof as her other writes", () => {
     expect(await asked(wanted)).toMatchObject({ ok: true });
   });
 
-  it("does not let a booked turn book", async () => {
-    const use = await turn({ source: "simone_daily", unit: "follow-up", scheduled: "fixture-sweep" });
-    expect(await use(wanted)).toMatchObject({ ok: false, code: "BOOKED_TURN_CANNOT_BOOK" });
+});
+
+// A BOOKED TURN HAS HANDS (owner 27 Dec 2026: "i wanna maksure simone nad noelle have the same capabilities"). Every
+// tool is called through the route her Mac's broker calls, so a tool listed but refused at run time fails here.
+describe("a booked turn's own tools", () => {
+  async function bookedTurn() {
+    await add();
+    const [id] = await tick(NOON + HOUR);
+    const run = (await claim(NOON + 2 * HOUR))!;
+    expect(run.id).toBe(id);
+    return (tool: string, task: unknown) => simoneTool(worker(), {
+      id: run.id, lease: run.lease, tool, task: typeof task === "string" ? task : JSON.stringify(task),
+    }) as Promise<any>;
+  }
+
+  it("has the helper and the browser, and books the next turn itself", async () => {
+    const use = await bookedTurn();
+    expect(await use("helper", { task: "Read the failing step of the fixture." })).toMatchObject({ ok: true });
+    expect(await use("browse", { action: "open", url: "https://porchandparty901.com" })).toMatchObject({ ok: true });
+    expect(await use("schedule_work", { op: "add", words: "Check the fixture again", reason: "Still waiting.", every: "once", at: "18:00", on: "2027-03-01" }))
+      .toMatchObject({ ok: true });
+  });
+
+  it("holds no mail, calendar, drive or sending tool, and may not ship", async () => {
+    const use = await bookedTurn();
+    for (const tool of ["gmail", "search_workspace_mail", "read_workspace_mail", "read_mail_material", "calendar", "create_invite",
+      "drive", "read_workspace_drive", "send_as_simone", "send_outreach", "publish_post", "draft_for_her", "edit_brain", "not_a_tool_yet"]) {
+      expect(await use(tool, {}), tool).toMatchObject({ ok: false, code: "BOOKED_RUN_CANNOT_DO_THIS" });
+    }
+    expect(await use("github", { action: "ship", repo: "boss-os", brief: "Fix it." })).toMatchObject({ ok: false, code: "SHIP_NEEDS_HER_WORDS" });
   });
 });

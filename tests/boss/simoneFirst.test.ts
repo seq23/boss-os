@@ -14,7 +14,7 @@ import { setSetting } from "../../src/worker/boss/lib/settings";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { DAILY_FACT_TOOLS, DAILY_TOOLS } from "../../src/shared/boss/simoneDaily.mjs";
-import { STUCK_AGAIN_MS, STUCK_TOOLS, STUCK_TRIES } from "../../src/shared/boss/simoneStuck.mjs";
+import { HANDS_TOOLS, STUCK_AGAIN_MS, STUCK_TRIES } from "../../src/shared/boss/simoneStuck.mjs";
 import { all, apiJson, row, uid } from "./helpers";
 
 const DAY = 24 * 3_600_000;
@@ -203,19 +203,19 @@ describe("a job stops", () => {
 });
 
 describe("the stuck turn's walls", () => {
-  it("holds no mail, calendar, drive, browsing or sending tool", async () => {
+  it("holds no mail, calendar, drive or sending tool", async () => {
     await notice(await failedCard());
     const use = await herTurn();
     for (const tool of ["gmail", "search_workspace_mail", "read_workspace_mail", "read_mail_material", "calendar", "create_invite",
-      "drive", "read_workspace_drive", "browse", "send_as_simone", "send_outreach", "publish_post", "draft_for_her", "edit_brain",
+      "drive", "read_workspace_drive", "send_as_simone", "send_outreach", "publish_post", "draft_for_her", "edit_brain",
       "open_card", "not_a_tool_yet"]) {
       expect(await use(tool, {}), tool).toMatchObject({ ok: false, code: "STUCK_RUN_CANNOT_DO_THIS" });
     }
   });
 
-  it("adds only the helper to what the daily run may call, and none of the tools that answer with others' words", () => {
-    for (const tool of STUCK_TOOLS) {
-      if (tool === "helper") continue;
+  it("adds only the helper and the browser to what the daily run may call, and none of the tools that answer with others' words", () => {
+    for (const tool of HANDS_TOOLS) {
+      if (tool === "helper" || tool === "browse") continue;
       expect(DAILY_TOOLS.has(tool) && !DAILY_FACT_TOOLS.includes(tool), tool).toBe(true);
     }
   });
