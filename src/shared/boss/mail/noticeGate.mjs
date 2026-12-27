@@ -100,8 +100,12 @@ export function emailsHer(notice) {
   return doorFor(notice) === "email";
 }
 
-/** What only she can do by its very kind: a key, a sign-in, a folder. */
-export const OWNER_ONLY_KINDS = Object.freeze(["missing_secret", "signin_paused", "drive_empty"]);
+/**
+ * What Simone cannot do, by its very kind: a key, a sign-in, a folder, a private setting. A missing setting is put
+ * back from the vault on her Mac by a session she asks (`npm run settings:push`); Simone's tools have no network, and
+ * with an address setting gone her own email is refused, so it goes at once (#815: told within five minutes).
+ */
+export const OWNER_ONLY_KINDS = Object.freeze(["missing_secret", "setting_missing", "signin_paused", "drive_empty"]);
 
 /**
  * SIMONE FIRST (owner, 27 Dec 2026: "if simone is such a full agent she would fix this and step in and this wount

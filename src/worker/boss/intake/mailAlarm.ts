@@ -48,7 +48,7 @@ export async function settingsNotice(env: Env, now = Date.now()): Promise<string
     const body = [
       `What broke: ${STOPPED[name] ?? "part of Boss OS has stopped"}. The private setting ${name} ${problem}.`,
       "What was lost: Nothing. Email that arrives is kept whole, and nothing in it is run.",
-      "What is being done: Claude has to put the setting back from the vault: npm run settings:push in boss-os.",
+      "What is being done: Nothing until you ask. Claude can put it back from the vault on your Mac (npm run settings:push in boss-os); Simone cannot, her tools have no network. You type the value only if the vault has none.",
     ].join("\n");
     await env.DB.prepare(
       `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
