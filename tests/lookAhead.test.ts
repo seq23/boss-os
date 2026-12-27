@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { lookAheadSection, LOOK_AHEAD_TITLE } from "../src/shared/boss/mail/lookAhead.mjs";
 import { isPausedBusiness, mapEntries } from "../src/shared/boss/businessMap.mjs";
+import { HER } from "../src/shared/boss/openLoops/openLoops.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
 /**
@@ -32,8 +33,8 @@ describe("the week ahead: what it says", () => {
       facts: {
         tasks: [{ id: "tsk_1", title: "File the sample form", status: "queued", employee_name: "Kendra", due: "2027-03-18" }],
         loops: [
-          loop({ title: "Sign the sample lease", owner: "you", due_date: "2027-03-17" }),
-          loop({ title: "Choose a sample venue", owner: "you", section: "decide" }),
+          loop({ title: "Sign the sample lease", owner: HER, due_date: "2027-03-17" }),
+          loop({ title: "Choose a sample venue", owner: HER, section: "decide" }),
           loop({ title: "Ship the sample page", due_date: "2027-03-19" }),
           loop({ title: "Old sample job", status: "closed", closed_at: at("2027-03-10T18:00:00Z") }),
           loop({ title: "Fresh sample idea", created_at: at("2027-03-11T18:00:00Z") }),
@@ -65,16 +66,16 @@ describe("the week ahead: what it says", () => {
     const paused = mapEntries().map((e: any) => e.key).find((k: string) => isPausedBusiness(k))!;
     expect(paused).toBeTruthy();
     const blocker = loop({ title: "Sample blocker", business: "personal" });
-    const shownRow = loop({ title: "Sample row shown above", owner: "you", due_date: "2027-03-16" });
+    const shownRow = loop({ title: "Sample row shown above", owner: HER, due_date: "2027-03-16" });
     const s = section({
       facts: { tasks: [], loops: [
-        loop({ title: "Parked sample", section: "parked", owner: "you", due_date: "2027-03-16" }),
-        loop({ title: "Unproven sample", section: "proving", owner: "you", due_date: "2027-03-16" }),
-        loop({ title: "Check sample", is_check: 1, owner: "you", due_date: "2027-03-16" }),
-        loop({ title: "Paused sample", business: paused, owner: "you", due_date: "2027-03-16" }),
-        loop({ title: "Blocked sample", owner: "you", due_date: "2027-03-16", blocked_by: blocker.id }),
+        loop({ title: "Parked sample", section: "parked", owner: HER, due_date: "2027-03-16" }),
+        loop({ title: "Unproven sample", section: "proving", owner: HER, due_date: "2027-03-16" }),
+        loop({ title: "Check sample", is_check: 1, owner: HER, due_date: "2027-03-16" }),
+        loop({ title: "Paused sample", business: paused, owner: HER, due_date: "2027-03-16" }),
+        loop({ title: "Blocked sample", owner: HER, due_date: "2027-03-16", blocked_by: blocker.id }),
         blocker, shownRow,
-        loop({ title: "Titled sample shown above", owner: "you", due_date: "2027-03-16" }),
+        loop({ title: "Titled sample shown above", owner: HER, due_date: "2027-03-16" }),
       ] },
       shown: { loopIds: new Set([shownRow.id]), saidTitle: (t: string) => t === "Titled sample shown above" },
     });
@@ -100,8 +101,8 @@ describe("the week ahead: Central calendar days across the clock change (14 Mar 
     closedAt("Sunday night sample", "2027-03-14T23:30:00-05:00"),
     closedAt("First Monday sample", "2027-03-08T00:30:00-06:00"),
     closedAt("The week before sample", "2027-03-07T23:30:00-06:00"),
-    loop({ title: "Seventh day sample", owner: "you", due_date: "2027-03-21" }),
-    loop({ title: "Eighth day sample", owner: "you", due_date: "2027-03-22" }),
+    loop({ title: "Seventh day sample", owner: HER, due_date: "2027-03-21" }),
+    loop({ title: "Eighth day sample", owner: HER, due_date: "2027-03-22" }),
   ] };
 
   it("takes last week by Central days and the next seven days, today included", () => {
@@ -127,7 +128,7 @@ describe("the week ahead in the morning email", () => {
 
   it("is on Monday's email once, and on no other day", () => {
     const monday = buildDay(base, MONDAY);
-    expect(monday.text.split(LOOK_AHEAD_TITLE.toUpperCase()).length + monday.text.split(LOOK_AHEAD_TITLE).length).toBe(3);
+    expect(monday.text.toLowerCase().split(LOOK_AHEAD_TITLE.toLowerCase()).length - 1).toBe(1);
     expect(monday.text).toContain("Due Thu: File the sample form (Kendra).");
     expect(JSON.stringify(buildDay(base, at("2027-03-16T12:00:00Z")))).not.toContain("File the sample form (Kendra)");
   });
