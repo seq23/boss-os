@@ -1508,6 +1508,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
           title, lane: job.seat.lane, employee_id: job.seat.id, not_before: notBeforeMs,
           // One kind is the email's, not each job's: it fills a job's kind only when the email is one job.
           brief: first?.brief ? { ...first.brief, kind: triaged.length > 1 ? null : first.brief.kind ?? null } : null,
+          answer_now: true,
           input: {
             source: "boss_inbound_mail", mail_id: mailId, from: sender,
             ...(joinRound ? { round: joinRound } : {}),
@@ -1563,6 +1564,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
         employee_id: route.seat.id,
         not_before: notBeforeMs,
         brief: first?.brief ?? null,
+        answer_now: true,
         input: {
           source: "boss_inbound_mail",
           mail_id: mailId,
