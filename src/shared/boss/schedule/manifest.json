@@ -1632,6 +1632,12 @@
       "call": "routeSimoneWhenMacIsDown",
       "schedule": "boss-os-mail-alarm"
     },
+    "simone-follow-ups": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "fileDueSimoneSchedule",
+      "schedule": "boss-os-mail-alarm"
+    },
     "noelle-cloud-fallback": {
       "owner": "Noelle",
       "kind": "reads-meaning",

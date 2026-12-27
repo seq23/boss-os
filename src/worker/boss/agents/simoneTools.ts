@@ -21,6 +21,7 @@ import { headline, MAX_BODY_BYTES } from "../intake/inboundMail";
 import { partiesAnswer } from "../capital/grid";
 import { amendLiveBook, removeFromLiveBook, storeLiveBook } from "../capital/book";
 import { readJsonObject } from "../router/types";
+import { scheduleWork } from "./simoneSchedule";
 import { stopDeliverable } from "../today/deliverables";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
@@ -1210,6 +1211,16 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const alert = classifySearchAlert(args ?? {});
     if (!alert) return { ok: false, code: "NOT_A_SEARCH_ALERT" } as const;
     return { ok: true, route: routeSearchAlert(alert) } as const;
+  }
+  if (request.tool === "schedule_work") {
+    const message: SimoneMessage = JSON.parse(active.input);
+    const listing = typeof request.task === "string" && readJsonObject(request.task)?.op === "list";
+    if (!listing && !await trustedRun(env, message, request.id, lease)) return { ok: false, code: "SCHEDULE_NOT_AUTHORIZED" } as const;
+    return scheduleWork(env, request.task, {
+      taskId: request.id,
+      owner: message.source === "boss_page" || message.source === "tell_simone" || message.source === "boss_inbound_mail",
+      booked: Boolean(message.scheduled),
+    }, now);
   }
   if (request.tool === "log_ask") {
     const args = typeof request.task === "string" && request.task.length <= 4000 ? readJsonObject(request.task) : null;
