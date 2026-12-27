@@ -467,3 +467,9 @@ it("records a stuck-work turn that read and could not change anything, and does 
   // The job's log names it a stuck-work turn, so a week with none of these lines is seen.
   expect(runLine(result)).toBe("OUTPUT: 1 Simone run recorded (stuck work)");
 });
+
+it("names a booked follow-up in the job's log, so its first real run is seen", async () => {
+  const booked = { ...stuckCall(), message: { source: "simone_booked", scheduled: "fixture-sweep", subject: "Follow-up", body: "Look at the fixture page." } } as never;
+  const { result } = await run({ claude_seat: { log: '{"type":"result","subtype":"success","result":"Looked at it.\\nOUTPUT: 1 done"}', receipts: ["r1"] } }, booked);
+  expect(runLine(result)).toBe("OUTPUT: 1 Simone run recorded (booked follow-up)");
+});

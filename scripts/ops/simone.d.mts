@@ -16,7 +16,7 @@ export function techNote(log: string | undefined): string | null;
 export function codexWebReceipts(log: string): string[];
 export function completedTools(log: string): string[];
 export function simonePrompt(call: any): string;
-export function runLine(result: { state?: string; unit?: string; unchanged?: boolean; stuck?: boolean }): string;
+export function runLine(result: { state?: string; unit?: string; unchanged?: boolean; stuck?: boolean; booked?: boolean }): string;
 export function techPrompt(call: any): string;
 export function techWalls(settingsJson: string): string;
 export function splitHandoff(text: string, call: any): { reply: string; assignments: { employee: string; words: string; delivery?: string }[]; dropped: string[] };
