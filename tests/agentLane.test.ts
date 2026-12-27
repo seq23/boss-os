@@ -3,7 +3,7 @@
  * with the turn it was given, what it may print in a public log, and who may start it.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,6 +156,19 @@ describe("who may start the job", () => {
 
   it("is dispatch only, so no fork or pull request can reach her seat", () => {
     expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+  });
+
+  it("puts the model order where ai-run reads it, before the turn runs", () => {
+    const home = mkdtempSync(join(tmpdir(), "agent-turn-home-"));
+    const steps = workflow.jobs.turn.steps;
+    const install = steps.findIndex((step: any) => String(step.run ?? "").includes(".boss-os/runtime"));
+    expect(install).toBeGreaterThan(-1);
+    expect(install).toBeLessThan(steps.findIndex((step: any) => step.name === "Run the turn"));
+    // The step's own last lines, run for real against an empty home.
+    const run = steps[install].run.slice(steps[install].run.indexOf('mkdir -p "$HOME/.boss-os"'));
+    const env = { PATH: process.env.PATH, HOME: home, GITHUB_WORKSPACE: at(".") };
+    expect(spawnSync("bash", ["-euo", "pipefail", "-c", run], { env, encoding: "utf8" })).toMatchObject({ status: 0 });
+    expect(existsSync(join(home, ".boss-os/runtime/src/shared/models/chains.mjs"))).toBe(true);
   });
 
   it("gives each agent's call back when its run fails or is cancelled", () => {

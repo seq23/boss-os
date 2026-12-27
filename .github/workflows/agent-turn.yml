@@ -60,6 +60,11 @@ jobs:
             found="$(command -v "$tool")"
             [ "$found" = "/usr/local/bin/$tool" ] || sudo ln -sf "$found" "/usr/local/bin/$tool"
           done
+          # ai-run reads the one model order from ~/.boss-os/runtime, her Mac's checkout of main. Here main is the
+          # workspace. Without this every turn on GitHub stopped CHAINS_UNREADABLE (27 Dec 2026).
+          mkdir -p "$HOME/.boss-os"
+          ln -s "$GITHUB_WORKSPACE" "$HOME/.boss-os/runtime"
+          node --input-type=module -e 'const { agentsChain } = await import(process.argv[1]); if (!agentsChain().steps.length) process.exit(1)' "$HOME/.boss-os/runtime/src/shared/models/chains.mjs"
       - name: Run the turn
         env:
           AGENT_NAME: ${{ inputs.agent }}
