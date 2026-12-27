@@ -23,11 +23,6 @@ export const NOELLE_CARD_TOOLS = ["list_cards", "open_card", "reopen_card", "rep
   "restart_run", "overrule_card", "file_repair"] as const;
 type CardTool = (typeof NOELLE_CARD_TOOLS)[number];
 
-/** Verbs that can start a model run, and the events they write: at most this many a day. */
-export const NOELLE_DAILY_STARTS = 10;
-const STARTS: readonly CardTool[] = ["open_card", "reopen_card", "restart_run", "overrule_card", "file_repair"];
-const START_EVENTS = "'opened', 'requeued', 'overruled', 'repair_filed'";
-
 const BOUNDS = { id: 160, reason: 300, brief: 3000, title: 160, ruling: 2000 } as const;
 type Field = keyof typeof BOUNDS;
 const NEEDS: Record<CardTool, Field[]> = {
@@ -125,11 +120,6 @@ export async function noelleCardTool(env: Env, request: unknown, now: number) {
   if (verb === "list_cards") return listCards(env);
   const ctx: Ctx = { env, run: body.run, verb, reason: text.reason!, now };
 
-  if (STARTS.includes(verb)) {
-    const used = await env.DB.prepare(`SELECT COUNT(*) AS n FROM task_events WHERE ts > ? AND event IN (${START_EVENTS})
-      AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END = 'Noelle'`).bind(now - 86_400_000).first<{ n: number }>();
-    if (!used || used.n >= NOELLE_DAILY_STARTS) return refuse("CARD_DAILY_CAP");
-  }
   if (verb === "open_card") return openCard(ctx, text.title!, text.brief!);
 
   const card = await env.DB.prepare(`SELECT id, lane, status, attempts, error, finished_at, input, output,
