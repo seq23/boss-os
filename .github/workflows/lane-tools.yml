@@ -32,17 +32,11 @@ jobs:
           npm ci --no-audit --no-fund > /dev/null
           sudo apt-get install -y -qq bubblewrap socat > /dev/null
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
           npm install -g @anthropic-ai/claude-code > /dev/null
           for tool in node claude; do
             found="$(command -v "$tool")"
             [ "$found" = "/usr/local/bin/$tool" ] || sudo ln -sf "$found" "/usr/local/bin/$tool"
           done
-      # TEMPORARY while the runner's shell sandbox is being diagnosed.
-      - name: What holds the shell sandbox on this image
-        run: |
-          grep PRETTY /etc/os-release; uname -r; claude --version
-          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.apparmor_restrict_unprivileged_unconfined || true
-          ls /etc/apparmor.d | grep -i -E "bwrap|userns" || true
-          sudo aa-status 2>/dev/null | grep -i -E "bwrap|userns" || true
       - name: Her turn reaches her tools
         run: node scripts/ops/lane-tools-proof.mjs
