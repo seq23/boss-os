@@ -23,6 +23,7 @@ import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
 import { SECOND_CHECKS, TECH_HOLDS, TECH_NOT_HERS, TECH_SECOND_CANNOT } from "../../src/shared/boss/techDoor.mjs";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
+import { apiJson, insertTask } from "./helpers";
 
 const WP = "w".repeat(16) + "0123456789abcdef0123456789abcdef";
 const NETWORK = "n".repeat(16) + "0123456789abcdef0123456789abcdef";
@@ -443,6 +444,31 @@ describe("the repair run", () => {
     expect(await take(now)).toBeNull();
     expect(await answer(await get(lost.id))).toMatchObject({ state: "CANNOT", why: expect.stringContaining("without finishing") });
     expect(await notices()).toBe(0);
+  });
+
+  it("a repair requeued by hand after its last try really runs again, with its last note; another task keeps its input", async () => {
+    const body = request();
+    await post(body);
+    let now = Date.now();
+    let id = "";
+    for (let i = 0; i < 3; i++) {
+      const call = (await take(now))!;
+      id = call.id;
+      await finishTech(withToken, { id, lease: call.lease, note: "The cause is in export.ts." }, now);
+      now += TECH_WAIT_MS;
+    }
+    expect((await answer(await get(body.id))).state).toBe("CANNOT");
+    expect((await apiJson(`/api/tasks/${id}/requeue`, { method: "POST", body: {} })).status).toBe(200);
+    expect((await answer(await get(body.id))).state).toBe("QUEUED");
+    const again = await take(now);
+    expect(again).toMatchObject({ id, message: { tech_note: "The cause is in export.ts." } });
+    expect(await tries(body.id)).toBe(1);
+
+    const other = JSON.stringify({ source: "something_else", tech_tries: 3 });
+    const plain = await insertTask({ status: "failed" });
+    await env.DB.prepare(`UPDATE tasks SET input = ? WHERE id = ?`).bind(other, plain).run();
+    expect((await apiJson(`/api/tasks/${plain}/requeue`, { method: "POST", body: {} })).status).toBe(200);
+    expect(await env.DB.prepare(`SELECT input FROM tasks WHERE id = ?`).bind(plain).first("input")).toBe(other);
   });
 
   it("the runner's report route takes her machine token only", async () => {
