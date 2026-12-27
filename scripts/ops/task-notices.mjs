@@ -41,7 +41,7 @@ import { legacyParts } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { researchFullEmail, researchPageIdIn } from "../../src/shared/boss/research/doneEmail.mjs";
 import { researchPageUrl, markdownToHtml } from "../../src/shared/boss/research/page.mjs";
-import { emailsHer, needsHer, asksHer } from "../../src/shared/boss/mail/noticeGate.mjs";
+import { doorFor, emailsHer, needsHer, asksHer } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { restHoldActive } from "./rest-guard.mjs";
 
 /** Is this notice kept until tomorrow because she has worked 12+ hours today (the rest guard)? */
@@ -98,6 +98,8 @@ export function plainStopWhy(why) {
 export function stoppedEmail(notice, task = null) {
   const body = String(notice.body ?? "");
   const title = String(task?.title ?? /^"([^"]+)"/.exec(body)?.[1] ?? String(notice.subject).replace(/^Stopped:\s*/i, "")).replace(/\s*\[?tsk_[a-z0-9]+\]?\s*$/i, "");
+  const simone = /^What Simone tried: (.+)$/m.exec(body)?.[1]?.trim();
+  const needed = /^What is needed from you: (.+)$/m.exec(body)?.[1]?.trim();
   const tried = /I tried this (.+?) and could not finish/.exec(body)?.[1] ?? "more than once";
   const why = plainStopWhy(/could not finish:\s*(.+?)\.\s*To clear it by email/s.exec(body)?.[1]?.replace(/\s+/g, " ").slice(0, 240));
   const taskId = /^tsk_[a-z0-9]+$/.test(String(notice.task_id ?? "")) ? String(notice.task_id) : null;
@@ -105,14 +107,15 @@ export function stoppedEmail(notice, task = null) {
   return ownerEmail({
     who: notice.from_name,
     layout: "alarm",
-    why: `"${title}" stopped before it finished, and only you can say whether it runs again`,
+    why: simone ? `"${title}" stopped, and Simone could not clear it` : `"${title}" stopped before it finished, and only you can say whether it runs again`,
     // The words to reply with are quoted, and the choices are the same everywhere (23 Nov 2026 live read:
     // "Reply try again, or drop it" read as broken English, and the Decide card offered a third choice).
     act: 'Reply "try again", "drop it", or what to change',
     subject: `Stopped: ${title}`,
     broke: `"${title}" stopped before it finished${why ? `: ${why.replace(/[.!?]?$/, ".")}` : "."}`,
     lost: "Nothing. Everything was kept as it was.",
-    doing: `Tried it ${tried}, and sent nothing to anyone outside Boss OS.`,
+    doing: simone ? `Simone tried: ${simone.replace(/[.!?]?$/, ".")} Needed from you: ${needed ?? "your call"}`
+      : `Tried it ${tried}, and sent nothing to anyone outside Boss OS.`,
     status: "Waiting for your word.",
     decide: [{ title: "Run it again, change it, or drop it?", body: 'Reply "try again" to run it as it was, "drop it" to close it, or write what to change and it runs again with your words.', buttons: [{ label: "See the job in Boss OS", url: taskId ? `${ORIGIN_URL}/?task=${taskId}` : `${ORIGIN_URL}/` }] }],
     refs: [String(notice.task_id ?? "")].filter((r) => /^tsk_/.test(r)),
@@ -303,16 +306,21 @@ export function neverStarted(task) {
 /** What sendNotice answers for a notice that belongs on the Updates page: never an email. */
 export const ON_PAGE = "on the Updates page: nothing here needs her, so it is not emailed";
 
+/** What sendNotice answers for a stop Simone has not yet tried: not sent and not marked sent. */
+export const WITH_SIMONE = "with Simone: she has not tried it yet, so it is not emailed";
+
 export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = null, page = null } = {}) {
   /*
    * THE ONE GATE (owner, 7 Nov 2026: email only when she must act). `needs_her` is set where the
    * notice was written (src/shared/boss/mail/noticeGate.mjs); 0 never reaches the mail sender.
    */
-  if (!emailsHer(notice)) return ON_PAGE;
+  if (doorFor(notice) === "page") return ON_PAGE;
   // A REPAIR NEVER EMAILS HER (job 1, 7 Nov 2026), even on a row written before needs_her existed (its
   // default is 1): the task read here decides, through the same rule the Worker uses.
   if (repairTask(task) && !needsHer({ kind: notice.kind, repair: true })) return ON_PAGE;
   if (notice.kind === "stopped" && neverStarted(task)) return ON_PAGE;
+  // SIMONE FIRST (owner, 27 Dec 2026): the Worker already holds these back; this is the second lock.
+  if (doorFor(notice) === "simone") return WITH_SIMONE;
   const simoneReply = notice.kind === "simone_result";
   const input = simoneReply && typeof task?.input === "string" ? JSON.parse(task.input) : task?.input;
   if (simoneReply && (input?.agent !== "simone" || !["boss_inbound_mail", "voice"].includes(input.source))) return "The original Simone mail task could not be read";
@@ -439,13 +447,15 @@ async function main() {
     if (ask.plain) notice.plain = ask.plain;
     // A stop that never started is closed as a page row just below (neverStarted); the requeue itself
     // is the reaper's (backends/reap.ts, 5 Dec 2026), where the fact lives.
-    if (!emailsHer(notice) || (repairTask(task) && !needsHer({ kind: notice.kind, repair: true })) || (notice.kind === "stopped" && neverStarted(task))) {
+    if (doorFor(notice) === "page" || (repairTask(task) && !needsHer({ kind: notice.kind, repair: true })) || (notice.kind === "stopped" && neverStarted(task))) {
       // /pending already leaves these out; a row that slips through (or a repair's, written before
       // needs_her existed) is closed as a page row, not sent.
       for (const n of [notice, ...also]) await api(`/${n.id}/sent`, { from: ON_PAGE });
       say(`not emailed "${notice.subject}": ${ON_PAGE}`);
       continue;
     }
+    // Held, never marked: it leaves only once Simone records that she cannot clear it.
+    if (doorFor(notice) === "simone") { say(`not emailed "${notice.subject}": ${WITH_SIMONE}`); continue; }
     // THE REST GUARD (4 Dec 2026): on a day she has worked 12+ hours, an ask waits for the next day's first tick.
     // It stays pending (nothing is marked), so it is sent then, exactly as it would have been.
     if (keptForRest(notice)) { say(`kept until tomorrow morning, she has worked a long day: "${notice.subject}"`); continue; }

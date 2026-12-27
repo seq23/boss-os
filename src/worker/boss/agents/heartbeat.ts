@@ -25,9 +25,10 @@ import { ownerEmail } from "../../../shared/boss/mail/ownerLayout.mjs";
 import { sendDeveloperAlert } from "../mail/alertSend";
 import { SIMONE_LEASE_MS } from "./simone";
 import { sweepTech, techOwed, type TechOwed } from "./simoneTechRun";
+import { heldNotices } from "./stuckWork";
 
 export type AgentKey = "simone" | "noelle";
-export type BeatState = "quiet" | "stuck" | "costly";
+export type BeatState = "quiet" | "stuck" | "costly" | "outage";
 
 export const AGENTS = {
   simone: {
@@ -127,7 +128,9 @@ async function stuck(env: Env, agent: AgentKey, now: number): Promise<string | n
         AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id), t.finished_at, t.started_at, t.created_at) > ?
       ORDER BY t.attempts DESC, t.created_at LIMIT 5`,
   ).bind(AGENTS[agent].employee, AGENTS[agent].stuckQueuedTries, ...WAITS, now - RECENT_MS).all<{ title: string; attempts: number }>();
-  if (!results?.length) return null;
+  // Held notices she has not cleared in two days (stuckWork.ts): held is never the same as vanished.
+  const old = agent === "simone" ? (await heldNotices(env)).filter((n) => n.created_at < now - 2 * DAY_MS).length : 0;
+  if (!results?.length) return old ? `${AGENTS[agent].name} has not cleared ${old} stopped job${old === 1 ? "" : "s"} held for more than two days.` : null;
   const list = results.map((r) => `"${r.title.slice(0, 80)}" (${r.attempts} tries)`).join("; ");
   return `${AGENTS[agent].name} keeps failing on the same work: ${list}.`;
 }
@@ -145,7 +148,25 @@ async function costly(env: Env, agent: AgentKey, now: number): Promise<string | 
   return `${AGENTS[agent].name} spent ${usd(r.today)} in the last 24 hours. Her usual day over the two weeks before is ${usd(norm)}.`;
 }
 
-const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { quiet, stuck, costly };
+/**
+ * AN OUTAGE REACHES THE DEVELOPER THE SAME DAY (27 Dec 2026). A morning email that did not go and a duty that has not
+ * run are held for Simone like any stopped work, but never for two days: after this long still unsettled, the Worker
+ * says so itself, through its own Google sign-in, so a Mac that is off or a mailer that is broken cannot hide it.
+ */
+export const OUTAGE_HOLD_MS = 3 * 3_600_000;
+const OUTAGES = ["morning_missing", "duty_not_running"];
+const lateOutages = async (env: Env, now: number) =>
+  (await heldNotices(env)).filter((n) => OUTAGES.includes(n.kind) && n.created_at <= now - OUTAGE_HOLD_MS);
+
+async function outage(env: Env, agent: AgentKey, now: number): Promise<string | null> {
+  if (agent !== "simone") return null;
+  const late = await lateOutages(env, now);
+  if (!late.length) return null;
+  const list = late.slice(0, 5).map((n) => `"${n.subject.slice(0, 120)}" (since ${centralStamp(n.created_at)} Central)`).join("; ");
+  return `Not yet cleared by ${AGENTS[agent].name}: ${list}.`;
+}
+
+const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { quiet, stuck, costly, outage };
 
 const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> = {
   quiet: {
@@ -157,6 +178,11 @@ const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> 
     subject: "is stuck on the same work",
     act: "Open Boss OS, read the cards named above, and tell Claude to fix what stops them.",
     doing: "Boss OS looks again every hour and closes this once the cards move.",
+  },
+  outage: {
+    subject: "has not cleared an outage",
+    act: "Open Boss OS and read what is named above, or tell Claude to fix it.",
+    doing: "It is still on her list. Boss OS looks again every hour and closes this once it is settled.",
   },
   costly: {
     subject: "is spending far more than usual",
@@ -273,7 +299,11 @@ export async function runHeartbeatChecks(env: Env, now = Date.now(), fetchImpl: 
           }
         }
         await setSetting(env.DB, toldKey(agent, state), JSON.stringify(block));
-        if (block.sent || now - block.at < RESEND_GAP_MS) continue;
+        // An outage is emailed once per notice, whatever the gap: a second one the same day is not the first flapping.
+        const due = state === "outage"
+          ? !block.sent || (await lateOutages(env, now)).some((n) => n.created_at > block.at - OUTAGE_HOLD_MS)
+          : !block.sent && now - block.at >= RESEND_GAP_MS;
+        if (!due) continue;
         try {
           await sendDeveloperAlert(env, alertEmail(agent, state, broke), { where: `agent ${state} alert`, employee: AGENTS[agent].employee }, fetchImpl, now);
           await setSetting(env.DB, toldKey(agent, state), JSON.stringify({ ...block, sent: true, at: now }));

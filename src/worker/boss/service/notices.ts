@@ -16,7 +16,7 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { taskToken, waitDetail, type BossWaitKind, type BossWaitFill } from "../../../shared/boss/service/waits.mjs";
-import { needsHer, startedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
+import { doorFor, needsHer, startedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
 
 export interface NoticeInput {
   task: { id: string; lane: string; title: string };
@@ -55,13 +55,25 @@ export function noticeBody(
   ].join("\n");
 }
 
-/** Write it once. Returns the notice id, or null when an identical one (task, kind, key) already exists. */
+/**
+ * Write it once. Returns the notice id, or null when an identical one (task, kind, key) already exists. A STOP AFTER A
+ * RE-RUN IS A NEW STOP (27 Dec 2026): a kind Simone must clear is written again once the card has started since, or
+ * nothing holds the second stop when she is away.
+ */
 export async function noticeOnce(env: Env, n: NoticeInput): Promise<string | null> {
   const already = await env.DB
-    .prepare(`SELECT id FROM boss_task_notices WHERE task_id = ? AND kind = ? AND COALESCE(secret_name, '') = ? LIMIT 1`)
+    .prepare(`SELECT created_at, needs_her FROM boss_task_notices WHERE task_id = ? AND kind = ? AND COALESCE(secret_name, '') = ?
+      ORDER BY created_at DESC LIMIT 1`)
     .bind(n.task.id, n.kind, n.secretName ?? "")
-    .first<{ id: string }>();
-  if (already) return null;
+    .first<{ created_at: number; needs_her: number }>();
+  if (already) {
+    // A row on the page only (a duty that waits and retries by itself) stays one row however often it waits.
+    if (doorFor({ kind: n.kind, needs_her: already.needs_her, tried: null }) !== "simone") return null;
+    const ranSince = await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?1 AND COALESCE(
+      (SELECT MAX(ts) FROM task_events WHERE task_id = tasks.id AND event = 'started'), tasks.started_at, 0) > ?2`)
+      .bind(n.task.id, already.created_at).first();
+    if (!ranSince) return null;
+  }
   const id = newId("tnt");
   const token = taskToken(n.task.id);
   // A repair Boss OS opened itself never waits on her (noticeGate.mjs needsHer `repair`).

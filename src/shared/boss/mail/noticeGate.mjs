@@ -14,20 +14,20 @@
  * reaches the mail sender. Guard: tests/noticeGate.test.ts.
  */
 
-/** Kinds that always need her: a decision, a reply, a key or a folder only she can give. */
+/** Kinds that may reach her mail. Whether one goes NOW is `doorFor`: a stop goes to Simone first. */
 export const EMAIL_KINDS = Object.freeze(["stopped", "could_not_do", "missing_secret", "drive_empty", "duty_not_running", "morning_missing"]);
 /** Kinds that never need her: told on the Updates page and counted in the morning email. */
 export const PAGE_KINDS = Object.freeze(["open_loop_reminder", "update", "slot_missed"]);
 
 /**
  * Does this notice need her? Pure.
- *   · stopped / could_not_do / missing_secret / drive_empty → yes (she alone can act);
+ *   · stopped / could_not_do / missing_secret / drive_empty → yes (may reach her mail; see `doorFor`);
  *   · "done#<n>" → yes for work she asked for, however she asked (owner, 7 Nov 2026: research she
  *     requested, a prep she asked for, a reply to her email are not noise); work a duty or an alarm
  *     started by itself (`systemStarted`) is told on the page;
  *   · "stop:<CODE>" (paused until a seat is back) → only for work she asked for; reminders, updates → no;
  *   · any notice about a repair Boss OS opened itself → no, unless it needs a key only she holds;
- *   · any kind not named here → yes: an unknown kind fails toward telling her, never toward silence.
+ *   · any kind not named here → yes: an unknown kind is never dropped (it goes to Simone first).
  */
 export function needsHer({ kind, systemStarted = false, repair = false } = {}) {
   const k = String(kind ?? "");
@@ -97,9 +97,29 @@ export function openedBySystem(input, opts = {}) {
  * and were still emailed. Otherwise only an explicit 0 / false keeps it off email. Pure.
  */
 export function emailsHer(notice) {
-  if (PAGE_KINDS.includes(String(notice?.kind ?? ""))) return false;
+  return doorFor(notice) === "email";
+}
+
+/** What only she can do by its very kind: a key, a sign-in, a folder. */
+export const OWNER_ONLY_KINDS = Object.freeze(["missing_secret", "signin_paused", "drive_empty"]);
+
+/**
+ * SIMONE FIRST (owner, 27 Dec 2026: "if simone is such a full agent she would fix this and step in and this wount
+ * never have reached me!!! it should only reach me if simone cant fixi t"). Where a notice goes now:
+ *   · "page"   — the Updates page, never an email;
+ *   · "email"  — her inbox: an answer to what she asked, something only she can do by its kind, or a stop Simone
+ *                has tried and recorded she cannot clear (`tried`, written by her cannot_clear tool);
+ *   · "simone" — everything else, unknown kinds included: held, unsent, and rung to Simone as a work turn
+ *                (agents/stuckWork.ts). "Can only she clear it?" is Simone's judgement, read in context, never
+ *                this label; while she cannot run it stays held and the quiet/stuck watch raises it.
+ * Pure.
+ */
+export function doorFor(notice) {
+  const k = String(notice?.kind ?? "");
   const v = notice?.needs_her;
-  return !(v === 0 || v === false || v === "0");
+  if (PAGE_KINDS.includes(k) || v === 0 || v === false || v === "0") return "page";
+  if (k === "simone_result" || /^done(#|$)/.test(k) || OWNER_ONLY_KINDS.includes(k)) return "email";
+  return String(notice?.tried ?? "").trim() ? "email" : "simone";
 }
 
 /** How many days of updates the page shows and the morning email counts. */

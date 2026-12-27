@@ -31,6 +31,7 @@ import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { watchSimone } from "../agents/supervision";
 import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
+import { ringSimoneForStuck } from "../agents/stuckWork";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, setSetting } from "../lib/settings";
 import { appendMorningLines } from "../mail/morningSection";
@@ -324,6 +325,9 @@ export async function morningEmailCheck(env: Env, now = Date.now()): Promise<Mor
     .prepare(`SELECT 1 AS x FROM boss_sent_mail WHERE layout = 'digest' AND delivery_state = 'sent' AND sent_at >= ? LIMIT 1`)
     .bind(now - (hour + 1) * 3600_000).first<{ x: number }>()) != null;
   if (mailed) {
+    // It went after all: the notice still held for Simone is overtaken, so nothing says later that it did not.
+    await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE task_id = ? AND kind = 'morning_missing' AND sent_at IS NULL`)
+      .bind(now, `morning-${day}`).run();
     await clearAlarm(env, MORNING_ALARM_KEY, "the morning email went", now);
     return "sent";
   }
@@ -555,6 +559,8 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   });
   out.morning = await morningEmailCheck(env, now).catch((e: unknown) => { console.error(`kendra: the morning email check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   // ── Quiet, stuck or costly: Simone and Noelle (her words 26 Dec 2026). ───────────────────────
+  // Simone first (27 Dec 2026): stopped work and held notices become her next turn. A failure here holds them.
+  await ringSimoneForStuck(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for stopped work (${e instanceof Error ? e.message : String(e)})`); });
   out.beats = await runHeartbeatChecks(env, now).catch((e: unknown) => { console.error(`kendra: the heartbeat check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;
 }

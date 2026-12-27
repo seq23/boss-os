@@ -9,7 +9,7 @@ import { gateHoldOf, isGateHold, sendNotice } from "../scripts/ops/task-notices.
 process.env.BOSS_OS_MAIL_KEY = process.env.BOSS_OS_MAIL_KEY ?? "test-key-not-real";
 process.env.BOSS_OS_FALLBACK_MAIL_KEY = process.env.BOSS_OS_FALLBACK_MAIL_KEY ?? "test-fallback-not-real";
 
-const notice = { kind: "stopped", from_name: "Simone", task_id: "tsk_synthetic02", subject: "Stopped: a synthetic job", body: "\"A synthetic job\" stopped. Reply to clear it." };
+const notice = { kind: "stopped", tried: "{}", from_name: "Simone", task_id: "tsk_synthetic02", subject: "Stopped: a synthetic job", body: "\"A synthetic job\" stopped. Reply to clear it." };
 const held = JSON.stringify({ held: true, problems: ["longer than 9000 characters", "Decide is not first"] });
 
 describe("a gate hold is not a failed send", () => {

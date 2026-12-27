@@ -426,6 +426,8 @@ describe("C: the morning email can never go missing silently (13 Nov 2026; both 
     expect(await morningEmailCheck(E, at("10:00"))).toBe("sent");
     expect((await alarm(MORNING_ALARM_KEY)).status).toBe("closed");
     expect(await notices()).toHaveLength(1);
+    // The notice still held for Simone is overtaken: it is never said later that the email did not go.
+    expect(await E.DB.prepare(`SELECT sent_at FROM boss_task_notices WHERE kind = 'morning_missing'`).first()).toEqual({ sent_at: at("10:00") });
   });
   it("a morning that was sent, by its own mark or by a digest in the sent log, raises nothing (negative proof)", async () => {
     await E.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'morning_missing'`).run();

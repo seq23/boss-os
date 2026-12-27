@@ -4,7 +4,7 @@
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { alertEmail, beat, quietSince, runHeartbeatChecks } from "../../src/worker/boss/agents/heartbeat";
+import { OUTAGE_HOLD_MS, alertEmail, beat, quietSince, runHeartbeatChecks } from "../../src/worker/boss/agents/heartbeat";
 import { runKendraChecks } from "../../src/worker/boss/alarms/kendra";
 import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { setOperatingStop } from "../../src/worker/boss/lib/operatingStop";
@@ -298,11 +298,40 @@ describe("every turn writes a beat", () => {
   });
 
   it("has a subject and banner for every state", () => {
-    for (const state of ["quiet", "stuck", "costly"] as const) {
+    for (const state of ["quiet", "stuck", "costly", "outage"] as const) {
       const email = alertEmail("noelle", state, "Noelle is broken.");
       expect(email.subject.startsWith("🔴 STUCK — NEEDS YOU: Noelle ")).toBe(true);
       expect(email.html).toContain("background:#c62828");
     }
+  });
+});
+
+describe("an outage held for Simone reaches the developer the same day", () => {
+  const calm = async (at: number) => { await watched(NOW - DAY); await bothBeat(at); };
+  const held = (id: string, kind: string, subject: string, at: number) => E.DB.prepare(
+    `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her) VALUES (?,?,'ops','Kendra',?,?,'What broke: x',?,1)`,
+  ).bind(id, `m-${id}`, kind, subject, at).run();
+
+  it("says it after three hours, once, and again only for a new one", async () => {
+    await calm(NOW);
+    await held("a", "morning_missing", "Your morning email did not go out today", NOW - OUTAGE_HOLD_MS + 60_000);
+    expect((await check(NOW)).told).toEqual([]);
+    expect((await check(NOW + 60_000)).told).toEqual(["simone:outage"]);
+    expect(mail.sent[0]!.subject).toBe("🔴 STUCK — NEEDS YOU: Simone has not cleared an outage");
+    expect(mail.sent[0]!.plain).toContain("Your morning email did not go out today");
+    await bothBeat(NOW + HOUR);
+    expect((await check(NOW + HOUR)).told).toEqual([]);
+    await held("b", "duty_not_running", "Not running for 2 days: Count the chairs", NOW + HOUR - OUTAGE_HOLD_MS);
+    expect((await check(NOW + HOUR)).told).toEqual(["simone:outage"]);
+    expect(mail.sent[1]!.plain).toContain("Count the chairs");
+  });
+
+  it("says nothing about an ordinary stopped job or a settled outage", async () => {
+    await calm(NOW);
+    await held("c", "stopped", "Stopped: a draft", NOW - 5 * HOUR);
+    await held("d", "morning_missing", "Your morning email did not go out today", NOW - 5 * HOUR);
+    await E.DB.prepare("UPDATE boss_task_notices SET sent_at = ? WHERE id = 'd'").bind(NOW - HOUR).run();
+    expect((await check(NOW)).told).toEqual([]);
   });
 });
 

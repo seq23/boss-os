@@ -5,6 +5,8 @@ export function needsHer(n?: { kind?: string | null; systemStarted?: boolean; re
 export function startedBySystem(input: unknown, opts?: { dutyRun?: boolean }): boolean;
 export function openedBySystem(input: unknown, opts?: { dutyRun?: boolean }): boolean;
 export function emailsHer(notice: { kind?: string | null; needs_her?: number | boolean | string | null } | null | undefined): boolean;
+export const OWNER_ONLY_KINDS: readonly string[];
+export function doorFor(notice: { kind?: string | null; needs_her?: number | boolean | string | null; tried?: string | null } | null | undefined): "page" | "email" | "simone";
 export const UPDATES_DAYS: number;
 export const UPDATES_PATH: string;
 export interface UpdatesSummary { updates: number; reminders: number; unread: number }

@@ -402,7 +402,7 @@ describe("an outsider's words never hold her mail or become a link", () => {
     }
   });
 
-  const notice = (id: string, subject: string) => ({ id, needs_her: 1, kind: "could_not_do", from_name: "Simone", subject: "Waiting: a task",
+  const notice = (id: string, subject: string) => ({ id, needs_her: 1, tried: "{}", kind: "could_not_do", from_name: "Simone", subject: "Waiting: a task",
     merge_key: `Waiting: task:task_${id}`, body: `It could not finish the task “${subject}”.`, plain: { body: "It could not finish a task." } });
 
   it("sends a task notice the gate would hold as the plain copy, and keeps two such notices as two emails", async () => {

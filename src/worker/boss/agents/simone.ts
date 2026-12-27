@@ -46,6 +46,8 @@ export interface SimoneMessage {
   mail_id?: string;
   console?: true;
   has_mail_material?: boolean;
+  /** A stopped-work turn (stuckWork.ts): the ids it was handed. */
+  stuck?: string[];
   from?: string;
   message_id?: string;
   reply_chain?: string[];

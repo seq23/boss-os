@@ -253,9 +253,9 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    notifications on some page inside boss os only"). One gate: every Simone/Kendra notice carries
    `needs_her` (`boss_task_notices`, migration 0353), set where it is written by `needsHer`
    (`src/shared/boss/mail/noticeGate.mjs`) from its kind and who asked — never its words. The drain
-   (`scripts/ops/task-notices.mjs` `sendNotice`) emails only `needs_her = 1`: a stop, a could-not-do,
-   a missing key, an empty Drive folder, or anything about work she asked for (research, a prep, a
-   reply to her email), however she asked. Open-loop reminders, notices about repairs and duties Boss
+   (`scripts/ops/task-notices.mjs` `sendNotice`) never emails `needs_her = 0`; what else it emails is
+   decided by `doorFor` (rule 12). An answer to work she asked for (research, a prep, a reply to her
+   email) goes, however she asked. Open-loop reminders, notices about repairs and duties Boss
    OS started by itself, and the Mac disk line are rows on
    ☰ More → Updates (`/?tab=updates`); the morning email no longer counts them (13 Nov 2026). Pinned by `tests/noticeGate.test.ts`.
 9. **One minimum on every email to her; layouts when they fit, never a gate** (owner, 7 Nov 2026,
@@ -295,6 +295,17 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    section is dropped silently. A morning with no report sends one short line saying why, by 09:30 Central at the latest, and the
    report follows if it is written by the 12:30 Central check. A report that could not be read is never called "no briefing".
    Simone's email keeps its three headlines and link. Pinned by `tests/dailyBriefingMail.test.ts`.
+
+12. **Simone first** (owner, 27 Dec 2026: "if simone is such a full agent she would fix this and step in and this wount
+   never have reached me!!! it should only reach me if simone cant fixi t"; "i thought there was a gate if something
+   could be fixsed without me?"). A stopped, could-not-do, not-run or unknown notice is **held**, not sent, and rung to
+   Simone as a work turn (`src/worker/boss/agents/stuckWork.ts`; a failed card with no notice too). It reaches the owner
+   only after Simone records with `cannot_clear` what she tried and what only the owner can do
+   (`boss_task_notices.tried`, migration 0442; `src/worker/boss/agents/simoneCards.ts`): one email per stop, and a card
+   that starts again and stops again is a new stop. `cannot_clear` needs a real attempt on that card first. Only a missing
+   key, a paused sign-in and an empty Drive folder go straight to the owner. The judgement "can only the owner do this"
+   is Simone's, read in context, never a label or a word list; while she cannot run, the notice stays held and the watch
+   over her raises it. Pinned by `tests/boss/simoneFirst.test.ts` and `tests/noticeGate.test.ts`.
 
 **A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
 
@@ -1280,3 +1291,4 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
 4. Noelle's alert is filed first as a card for Simone, then emailed. Every alert goes to her two developer addresses, subject starting "🔴 STUCK — NEEDS YOU:", with a red banner.
 5. The sender takes no recipient from its caller. A send that fails is tried again; a heartbeat that cannot be read is reported as not checked, never as fine.
 6. The operating stop holds the check. An assistant that is switched off (Noelle today) is never counted quiet. Neither stop counts toward quiet when it ends.
+7. An outage reaches the developer the same day (27 Dec 2026). A morning email that did not go, or a duty that has not run, still unsettled after 3 hours (`OUTAGE_HOLD_MS`) is emailed by the Worker itself, not by the Mac, once per notice. It is settled when the morning email goes or the duty runs well.

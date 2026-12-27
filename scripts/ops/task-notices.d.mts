@@ -11,6 +11,7 @@ export const GATE_HOLD: string;
 export function gateHoldOf(status: number, text: string): string | null;
 export function isGateHold(error: unknown): boolean;
 export const ON_PAGE: string;
+export const WITH_SIMONE: string;
 export const ALARM_KINDS: readonly string[];
 export function alarmNoticeEmail(notice: { kind?: string; from_name?: string; subject?: string; body?: string; task_id?: string }): (LaidOutEmail & { layout?: string }) | null;
 export function morningDayOf(notice: { kind?: string; task_id?: string }): string | null;
