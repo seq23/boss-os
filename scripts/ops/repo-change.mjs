@@ -675,6 +675,19 @@ async function serviceApi(path, body) {
   return { ok: Boolean(res?.ok), status: res?.status ?? 0 };
 }
 
+/**
+ * A build's own copy of the repo, on its branch. A retry finds the branch an earlier try left on this Mac after its
+ * copy was swept, and `-b` refuses a name that exists: 18 repairs died on that on 27 Dec 2026. The order is what is on
+ * GitHub, then unpushed commits left here (kept, the try goes on from them), then a fresh start from main.
+ */
+export function addBuildWorktree(repoPath, wt, branch, run = spawnSync) {
+  const git = (...args) => run("git", args, { cwd: repoPath, encoding: "utf8" });
+  if (git("ls-remote", "--heads", "origin", branch).stdout.trim()) return git("worktree", "add", wt, "-B", branch, `origin/${branch}`);
+  const left = git("rev-list", "--count", `origin/main..refs/heads/${branch}`);
+  if (left.status === 0 && Number(left.stdout) > 0) return git("worktree", "add", wt, branch);
+  return git("worktree", "add", wt, "-B", branch, "origin/main");
+}
+
 /** R24/R25 — a repo with no checkout on this Mac is cloned from GitHub, never a stop for her. */
 export function cloneRepo(githubRepo, name, log, run = spawnSync) {
   if (!githubRepo || !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(githubRepo)) return null;
@@ -894,10 +907,7 @@ async function runPhase(claim) {
     const fetch = spawnSync("git", ["fetch", "origin", "--prune", "-q"], { cwd: repoPath, encoding: "utf8" });
     if (fetch.status !== 0) { await fail(row, "REPO_UNREACHABLE", `git fetch in ${repo} failed: ${(fetch.stderr ?? "").trim().slice(0, 300)}`, log); return; }
     if (!existsSync(wt)) {
-      const remote = spawnSync("git", ["ls-remote", "--heads", "origin", branch], { cwd: repoPath, encoding: "utf8" }).stdout.trim();
-      const add = remote
-        ? spawnSync("git", ["worktree", "add", wt, "-B", branch, `origin/${branch}`], { cwd: repoPath, encoding: "utf8" })
-        : spawnSync("git", ["worktree", "add", wt, "-b", branch, "origin/main"], { cwd: repoPath, encoding: "utf8" });
+      const add = addBuildWorktree(repoPath, wt, branch);
       if (add.status !== 0) { await fail(row, "WORKTREE_NOT_MADE", `git worktree add ${wt} failed: ${(add.stderr ?? "").trim().slice(0, 300)}`, log); return; }
       appendFileSync(log, `=== worktree ${wt} on ${branch}\n`);
     }
