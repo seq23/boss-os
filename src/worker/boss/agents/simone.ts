@@ -32,7 +32,13 @@ const CHIEF = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') E
 
 export interface SimoneMessage {
   /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
-  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice";
+  /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
+  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request";
+  tech?: import("./simoneTech").TechRequest;
+  /** One digest per filed id: the same id with other words is refused. */
+  tech_digest?: string;
+  /** Claimed by her Mac only, never a GitHub turn. */
+  agent_mac_only?: 1;
   subject: string;
   body: string;
   context?: string;
@@ -74,10 +80,12 @@ export async function fileSimoneDaily(env: Env, now = Date.now()) {
 }
 
 /** Midnight of `now`'s Central day: a daily pass filed before it is a day that has passed. */
-const dayStart = (now: number) => {
+export const simoneDayStart = (now: number) => {
   const [y, m, d] = dayIdInZone(now).split("-").map(Number) as [number, number, number];
   return zonedTime(y, m, d);
 };
+/** The task id a keyed message is filed under. */
+export const simoneTaskId = async (key: string) => `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}`;
 
 /** The classification Simone's own work list declares; the first read may only tighten it. */
 export const SIMONE_DECLARED: Classification = {
@@ -88,7 +96,7 @@ export const SIMONE_DECLARED: Classification = {
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now?: number): Promise<string>;
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key: string, now: number, arrival: { objectKey: string | null; brief?: Brief | null }): Promise<string | null>;
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now = Date.now(), arrival?: { objectKey: string | null; brief?: Brief | null }) {
-  const id = key ? `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}` : newId("tsk");
+  const id = key ? await simoneTaskId(key) : newId("tsk");
   const title = message.subject.slice(0, 180) || "Message to Simone";
   /*
    * SIMONE'S WORK LIST IS A DOOR TOO (4 Dec 2026, "The first read reads every door, not mail only"). Her message's kind
@@ -141,6 +149,7 @@ interface ClaimedTask {
 /**
  * Claims the next call. `turn` marks the claim as a GitHub run's (agentTurn.ts); a claim without it clears that mark, so
  * a late GitHub run can no longer pick up a call her Mac has since taken. A call released as MAC_ONLY waits for her Mac.
+ * No turn takes a tech request until its narrower limits exist (simoneTech.ts): it waits, QUEUED.
  */
 export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null) {
   if (await operatingStopped(env.DB)) return null;
@@ -154,6 +163,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
        WHERE id = (
          SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND ${SIMONE_AVAILABLE}
            AND (status = 'queued' OR (status = 'running' AND started_at <= ?)) AND ${OPERATIONS_ENABLED}
+           AND json_extract(input, '$.source') IS NOT 'tech_request'
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') AND created_at <= ?))
            AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
@@ -161,7 +171,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
          ORDER BY json_extract(input, '$.source') = 'simone_daily', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
-    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, dayStart(now),
+    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, simoneDayStart(now),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
   if (!row) return null;
@@ -354,7 +364,8 @@ async function tellNothingTwice(env: Env, id: string, lease: number, code: strin
   const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_zero_runs') >= 2`)
     .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
-  if (!task) return;
+  // A tech request answers the agent that filed it (simoneTech.ts); the owner's one email is for one stuck over a day.
+  if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
     lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
@@ -368,7 +379,7 @@ async function tellAttemptsSpent(env: Env, id: string, lease: number, code: stri
   const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND error != 'SIMONE_STEP_CAP'`)
     .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
-  if (!task) return;
+  if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
     lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,

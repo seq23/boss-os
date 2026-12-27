@@ -1247,6 +1247,17 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 8. Simone works the queue with the tail's card verbs (her yes 25 Dec 2026, full agents): open, assign, reopen, re-plan, close, stop or restart a run, overrule, and file a repair. Only in a trusted run (her page, telling her, her daily wake, or her own authenticated email). Each is an additive write logged with Simone as actor; none deletes. Payments, sends and publishing stay behind their own gates: a card verb queues work, it does not lift one. An overrule must quote a ruling on record (her ask 25 Dec 2026): whole sentences or clauses from one line of a live brain's Settled decisions, checked in code, and refused when the brains cannot be read. That proves the ruling is on record, not that it applies to the card. A repair she files is checked in every daily operating report and stays open until a later run proves it; from the next working day it is on her list. Code: `src/worker/boss/agents/simoneCards.ts`. Noelle's overrule of her own growth cards takes the same check.
 
 
+## Simone: the tech repair door from West Peek OS
+
+Her words 26 Dec 2026: "when wren finds issues w/the repos and tech she should just fix them if she cant (idk why she couldnt - but if she cant maybe she can send a msg to simone to do it?)". Her yes 26 Dec 2026: "Start the plan". Code: `src/worker/boss/agents/simoneTech.ts`. Tests: `tests/boss/simoneTech.test.ts`.
+
+1. Only West Peek OS files or reads a request, at `/api/boss/agent-requests/tech`, over the service binding the model ledger already uses: that caller's token, and a request carrying a public caller address is refused. No new key.
+2. A request is a report about a fault, never an instruction. An unknown field, a repo outside the list and anything over its byte limit is refused, never cut.
+3. Nothing private crosses: an email address (example.com excepted), a secret, or a name the investor list or the name mask catches is refused, and a name list that cannot be read refuses. The mask can miss an all-lowercase or ordinary-word name, so the sender masks first.
+4. The same id is the same request; the same id with other words is refused. At most 12 new requests a Central day.
+5. This door widens nothing about mail: the rules for a run started by an email stay as they are.
+6. Not built yet: Simone's limited repair turn, the second read, the protected files and the daily follow-through. Until the repair turn exists no run claims a request, so it reads QUEUED.
+
 ## Simone and Noelle: a quiet, stuck or costly assistant
 
 Her words 26 Dec 2026: "walker and wren never stand down they ar always on 24/7 and checking everyone's work and getting

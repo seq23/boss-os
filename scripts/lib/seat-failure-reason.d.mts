@@ -14,3 +14,5 @@ export declare function seatFailureReason(facts?: {
   cli_words?: string | null;
   delivery?: { present: boolean; status: string | null } | null;
 }): string;
+/** Does the text carry a value shaped like a key? */
+export declare const hasKeyShape: (text: string) => boolean;
