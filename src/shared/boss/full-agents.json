@@ -64,7 +64,8 @@
       "second_model": { "state": "have", "proof": [
         { "path": "src/worker/boss/agents/simoneFallback.ts", "shows": "routeSimoneWhenMacIsDown" }
       ] },
-      "land_deploy": { "state": "have", "note": "ship is the one way; a helper is refused land, merge and deploy", "proof": [
+      "land_deploy": { "state": "have", "note": "on the owner's words through ship, or alone where the judge both agents share clears it; a helper is refused land, merge and deploy", "proof": [
+        { "path": "scripts/ops/simone/land.mjs", "shows": "judgeDiff(" },
         { "path": "scripts/ops/simone/ship.mjs", "shows": "export async function shipGate" },
         { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "asked?.action === \"ship\"" },
         { "path": "scripts/ops/lib/helper.mjs", "shows": "helper-guard.mjs" }
@@ -141,7 +142,9 @@
         { "path": "scripts/ops/lib/noelle-lane.mjs", "shows": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE: \"1\"" },
         { "path": "scripts/ops/noelle-agy-signin.mjs", "shows": "agy inside the walls" }
       ] },
-      "land_deploy": { "state": "have", "note": "ship is the one way: her words are read by the Worker from the call she holds, then the same gate as Simone's; only Noelle's own pull requests, and the words must name the number", "proof": [
+      "land_deploy": { "state": "have", "note": "only Noelle's own pull requests: with the owner's words that name the number, through the same gate as Simone's, or with nobody's words where the judge both agents share clears it", "proof": [
+        { "path": "scripts/ops/noelle-judge.mjs", "shows": "judgeDiffNow(" },
+        { "path": "scripts/ops/noelle-ship.mjs", "shows": "export async function noelleLand" },
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "ship: { n: [3], via: \"ship\" }" },
         { "path": "scripts/ops/noelle-ship.mjs", "shows": "shipGate(" },
         { "path": "src/worker/boss/routes/growth.ts", "shows": "noelle/call/words" },
