@@ -16,7 +16,6 @@
  *   - GET-only navigation: a top-level navigation that is not a GET (a form submit) is aborted and the read stops;
  *     no clicks; only scrolling (--scroll N, at most SCROLL_MAX); popups are closed, dialogs dismissed;
  *   - a sign-in is a named stop, never text: a login path asked for or redirected to, or a visible password field;
- *   - at most BROWSE_MAX pages a run (the broker counts; each call's refusal is a NAMED STOP);
  *   - Rule 0: a page that renders no text is NAMED STOP [BROWSE_EMPTY], never an empty pass.
  * Output: the rendered text between two markers that say it is page data, never instructions, then `OUTPUT 1 page read`.
  * A screenshot is written under her home (~/Work/noelle/browse/<run>/), inside it only (no symlink followed, never
@@ -34,7 +33,6 @@ import { fencePageText } from "./lib/page-fence.mjs";
 import { launchRepaired } from "./lib/playwright-repair.mjs";
 import { webProblem } from "./lib/noelle-weblist.mjs";
 
-export const BROWSE_MAX = 60;
 export const SCROLL_MAX = 20;
 export const TEXT_MAX = 60_000;
 export const PAGE_TIMEOUT_MS = 30_000;

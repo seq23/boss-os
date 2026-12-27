@@ -35,15 +35,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { sourceLane } from "./lib/noelle-tasks.mjs";
 import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
 import { REPO_BUSINESS } from "./noelle-guard.mjs";
-import { BROWSE_MAX } from "./noelle-browse.mjs";
+import { JOB_ACTIONS, NOELLE_JOBS } from "./lib/noelle-jobs.mjs";
 import { PNP_STUDIO_ORIGIN, PNP_STUDIO_HOST, pnpStudioProblem, callPnpStudio } from "./noelle-pnp-studio.mjs";
 export { PNP_STUDIO_ORIGIN, PNP_STUDIO_HOST, pnpStudioProblem, callPnpStudio };
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+/** The runaway stop on one run's requests. No verb has a cap of its own (27 Dec 2026): Simone, Wren and Walker have none. */
 export const MAX_REQUESTS = 300;
-export const WEB_MAX = 30;
-/** The full-powered helper (lib/helper.mjs): at most this many tasks a run, each up to 40 minutes. */
-export const HELPER_MAX = 3;
+/** A helper task (lib/helper.mjs) runs up to 40 minutes. */
 export const HELPER_VERB_TIMEOUT_MS = 45 * 60_000;
 export const FILE_MAX = 200_000;
 export const LINE_MAX = 2_000_000; // a request with two 200 KB files in base64 fits
@@ -83,7 +82,7 @@ export const VERBS = Object.freeze({
   // <pr>. noelle-ship.mjs reads her words from the call she holds and runs the same gate as Simone's ship.
   ship: { n: [3], via: "ship" },
   "ship-status": { n: [2], via: "ship" },
-  // Rendered public pages (5 Dec 2026): browse <business> <url> [--screenshot] [--scroll N]; read-only, at most BROWSE_MAX a run.
+  // Rendered public pages (5 Dec 2026): browse <business> <url> [--screenshot] [--scroll N]; read-only.
   browse: { n: [2, 3, 4, 5], via: "browse" },
   // Full P&P Studio ownership (8 Dec 2026): pnp-studio <GET|POST|PATCH|DELETE> </api/...> [json-body]; hardcoded to pnpstudio.spryexecutiveos.com.
   "pnp-studio": { n: [2, 3], via: "pnp-studio" },
@@ -93,9 +92,12 @@ export const VERBS = Object.freeze({
   // only; lib/helper.mjs runs a guarded seat with a shell, code, gh, any page and a Playwright browser. Plain node:
   // the helper reaches keys only through vault:run itself.
   helper: { n: [1], files: [0], via: "helper" },
+  // Her own Mac jobs (27 Dec 2026, rule full-agents): job <status|log|on|off|test> <label> ["why"]; lib/noelle-jobs.mjs
+  // holds the exact job names and refuses every other label. Plain node: no key, and never a free launchctl.
+  job: { n: [2, 3], via: "job" },
 });
 
-export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
+export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  job <${JOB_ACTIONS.join("|")}> <${Object.keys(NOELLE_JOBS).join("|")}> ["why"]  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
 
 const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
 
@@ -197,6 +199,7 @@ export function plan(verb, args, { repo = REPO } = {}) {
   if (VERBS[verb].via === "browse") return ["node", ["scripts/ops/noelle-browse.mjs", ...args], repo];
   if (VERBS[verb].via === "helper") return ["node", ["scripts/ops/lib/helper.mjs", "run", ...args, "Noelle"], repo];
   if (VERBS[verb].via === "web") return ["node", ["scripts/ops/noelle-web.mjs", ...args], repo];
+  if (VERBS[verb].via === "job") return ["node", ["scripts/ops/lib/noelle-jobs.mjs", ...args], repo];
   if (VERBS[verb].via === "pnp-studio") return ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-pnp-studio.mjs", ...args], repo];
   const file = VERBS[verb].via === "github" ? "scripts/ops/noelle-github.mjs" : "scripts/ops/noelle.mjs";
   return ["npm", ["run", "--silent", "vault:run", "--", "node", file, verb, ...args], repo];
@@ -220,15 +223,6 @@ export async function handle(raw, deps) {
   const [verb, ...given] = req.argv;
   if (verb === "open-pr" && Number.isInteger(caps?.prsPerRun) && deps.count("open-pr") >= caps.prsPerRun) {
     return { code: 2, out: stopLine("PR_CAP", `Simone set ${caps.prsPerRun} PRs as your most this run; write the rest into your handoff`) };
-  }
-  if (verb === "web" && deps.count("web") >= WEB_MAX) {
-    return { code: 2, out: stopLine("WEB_CAP", `${WEB_MAX} signed-in browser runs is the most in one run; write the rest into your handoff`) };
-  }
-  if (verb === "helper" && deps.count("helper") >= HELPER_MAX) {
-    return { code: 2, out: stopLine("HELPER_CAP", `${HELPER_MAX} helper tasks is the most in one run; write the rest into your handoff`) };
-  }
-  if (verb === "browse" && deps.count("browse") >= BROWSE_MAX) {
-    return { code: 2, out: stopLine("BROWSE_CAP", `${BROWSE_MAX} pages is the most you browse in one run; write the rest into your handoff`) };
   }
   deps.bump(verb);
   const spec = VERBS[verb];

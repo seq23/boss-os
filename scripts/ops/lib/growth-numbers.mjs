@@ -1,6 +1,6 @@
 /**
- * NOELLE'S PINTEREST AND YOUTUBE NUMBERS BY API, NEVER A BROWSER SIGN-IN (task 47; her words 11 Dec 2026: "why does she
- * need to sign in to pintereest"). Read-only, free:
+ * NOELLE'S PINTEREST AND YOUTUBE NUMBERS BY API (task 47): a figure is read from the service, never scraped off a
+ * signed-in page. Her signed-in browser is for doing her own work there, not for counting. Read-only, free:
  *   Pinterest  API v5 (a free Pinterest developer app; OAuth, scopes user_accounts:read pins:read boards:read):
  *              GET /v5/user_account/analytics, last 28 days: impressions, saves, pin clicks, outbound clicks.
  *   YouTube    YouTube Analytics API v2 on the existing Google OAuth client (GOOGLE_OAUTH_CLIENT_ID/SECRET; scope

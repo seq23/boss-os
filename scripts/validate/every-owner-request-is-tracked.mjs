@@ -80,9 +80,8 @@ function selfTest() {
   check(
     "dropping an owner request row from open-loops.json fails",
     (s) => {
-      s.openLoopsFile.rows = s.openLoopsFile.rows.filter(
-        (r) => r.id !== "full-agents:noelle:signed_in_browser",
-      );
+      const added = inventMissing(s);
+      s.openLoopsFile.rows = s.openLoopsFile.rows.filter((r) => r !== added);
     },
     "MISSING_OPEN_LOOP_ROW",
   );

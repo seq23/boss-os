@@ -179,7 +179,7 @@ describe("Simone's control comes first, and fails closed (F6)", () => {
     expect(readControl("not json").state).toBe("stopped");
     expect(readControl('{"state":"open"}').state).toBe("stopped");
     expect(applyControl(null, { state: "paused", redirect: "  focus on P&P  " }, "simone", 5).value).toEqual({ state: "paused", redirect: "focus on P&P", caps: {}, by: "simone", at: 5 });
-    for (const bad of [{ state: "unlimited" }, { caps: { prsPerRun: 4 } }, { caps: { requestsPerRun: 301 } }, { caps: { hosts: 1 } }, { walls: "open" }, { redirect: "x".repeat(4001) }, null, []]) {
+    for (const bad of [{ state: "unlimited" }, { caps: { prsPerRun: 301 } }, { caps: { requestsPerRun: 301 } }, { caps: { hosts: 1 } }, { walls: "open" }, { redirect: "x".repeat(4001) }, null, []]) {
       expect(applyControl(null, bad, "simone").error, JSON.stringify(bad)).toBeTruthy();
     }
   });

@@ -155,7 +155,7 @@ describe("Simone's control over Noelle (29 Nov 2026, the approved plan step 7): 
     const set = await apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body: { state: "paused", redirect: "P&P December first" } });
     expect(set.status).toBe(200);
     expect(await json(await call("/noelle/control"))).toMatchObject({ state: "paused", redirect: "P&P December first", by: "owner" });
-    for (const bad of [{ state: "open" }, { caps: { prsPerRun: 9 } }, { walls: "off" }]) {
+    for (const bad of [{ state: "open" }, { caps: { prsPerRun: 301 } }, { walls: "off" }]) {
       expect((await apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body: bad })).status).toBe(400);
     }
     await setSetting(env.DB, "noelle_control", "not json");

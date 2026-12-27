@@ -1,5 +1,5 @@
 // Noelle ready to launch (task 47, her words 11 Dec 2026: "fold noelle overhual into another last task and then i can
-// just launch her when im ready" and "why does she need to sign in to pintereest"). Invented fixtures only.
+// just launch her when im ready"). Invented fixtures only.
 import { describe, it, expect } from "vitest";
 import { mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -21,8 +21,8 @@
  * a "+" force, "..", "@{", a ".lock" end); a repository whose main does not require a PR while the machine account
  * can write to it (4 Dec 2026: with no write access, her fork's PR is the only way in), that lets Actions approve
  * PRs, or (search-loop) whose release tags are not locked; no machine account yet (NAMED STOP [MACHINE_ACCOUNT]); a body file
- * outside ~/Work/noelle and her run folder; a 4th PR in
- * one run. What it never reports as done (exit 3): gh logged out, the network down, a rejected push, a push whose
+ * outside ~/Work/noelle and her run folder. No count of PRs a run (27 Dec 2026). What it never reports as done (exit 3):
+ * gh logged out, the network down, a rejected push, a push whose
  * sha GitHub does not show, a PR whose URL or state it cannot read back.
  *
  * How the push stays hers: her clone's config and hooks are never run. The branch is fetched (git upload-pack, which
@@ -36,7 +36,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync,
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CLIENT_FOOTERS, HER_REPOS, MAX_PRS, OWN_FOOTERS, noGoHits } from "./noelle-guard.mjs";
+import { CLIENT_FOOTERS, HER_REPOS, OWN_FOOTERS } from "./noelle-guard.mjs";
 
 export const BODY_MAX = 60000;
 export const TITLE_MAX = 256; // GitHub's own limit
@@ -207,11 +207,6 @@ export function pushBranch(repo, branch, opts = {}) {
   if (!/^[0-9a-f]{40}$/.test(sha)) unsure("NOELLE_PUSH_FAILED", `the branch ${b} could not be read back`);
   const mb = git(["merge-base", "refs/noelle/base", sha]);
   if (!mb.ok) refuse("UNRELATED_HISTORY", `${b} does not share history with seq23/${r}`);
-  // Her own repo's no-go paths (NO_GO_PATHS, sites.md): any file the branch adds, changes, deletes or renames there.
-  const changed = git(["diff", "--name-only", "--no-renames", "-z", mb.out.trim(), sha]);
-  if (!changed.ok) unsure("NOELLE_PUSH_FAILED", `the files ${b} changes could not be read (${changed.err}); nothing was pushed`);
-  const hits = noGoHits(r, changed.out.split("\0").filter(Boolean));
-  if (hits.length) refuse("FORBIDDEN_PATH", `${b} touches ${hits.slice(0, 5).join(", ")}${hits.length > 5 ? ` and ${hits.length - 5} more` : ""}, which you never change in seq23/${r} (scripts/ops/noelle/sites.md); nothing was pushed`);
   const push = git(["-c", "credential.helper=", "push", "--quiet", "--no-verify", "--porcelain", fork, `refs/heads/${b}:refs/heads/${b}`], auth);
   if (!push.ok) unsure("NOELLE_PUSH_FAILED", `GitHub refused or did not answer the push of ${b} to ${m.login}/${r} (${push.err}); a branch that moved on GitHub is never forced`);
   const seen = run("git", ["-c", "credential.helper=", "ls-remote", fork, `refs/heads/${b}`], auth);
@@ -250,7 +245,7 @@ export function openPr(repo, branch, title, bodyFile, opts = {}) {
     .filter((line) => !/^[\s>*_-]*(?:ship-ready|launch-ready|owner override)\s*:/i.test(line)).join("\n")
     // A client site's rule reaches every reviewer by code, never by Noelle's own words (sites.md, "Client sites").
     + (Object.hasOwn(CLIENT_FOOTERS, r) ? `\n\n---\n${CLIENT_FOOTERS[r]}\n` : "")
-    // Her own site's no-go paths (sites.md, "We Keep You Spry") reach the reviewer the same way.
+    // Her own site's standing rules (sites.md, "We Keep You Spry") reach the reviewer the same way.
     + (Object.hasOwn(OWN_FOOTERS, r) ? `\n\n---\n${OWN_FOOTERS[r]}\n` : "")
     // The playbook version her broker checked (phase 3 receipts): the PR says which playbook it came from.
     + (/^pb:[a-z0-9-]{1,60}:[0-9a-f]{12}$/.test(String(env.NOELLE_PLAYBOOK ?? "")) ? `\n\nPlaybook: ${env.NOELLE_PLAYBOOK}\n` : "");
@@ -261,7 +256,6 @@ export function openPr(repo, branch, title, bodyFile, opts = {}) {
   try {
     const st = guardState(gdir);
     if (!st) unsure("GUARD_UNREAD", "her run's PR count could not be read; no PR was opened");
-    if ((st.prs ?? 0) >= MAX_PRS) refuse("PR_CAP", `${MAX_PRS} PRs is the most in one run; write the rest into your handoff`);
     const run = runner(opts);
     const m = machine(env);
     ghLoggedIn(run);
