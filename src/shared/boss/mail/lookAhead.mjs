@@ -78,10 +78,12 @@ export function lookAheadSection({ facts, events, calendarFailed = 0, today, sho
   const dueTasks = (tasks ?? [])
     .map((t) => ({ day: String(t.due ?? "").slice(0, 10), task: t }))
     .filter((d) => inWeek(d.day) && OPEN_TASK_STATUSES.includes(d.task.status))
-    .map(({ day, task }) => ({ day, item: { text: say(`Due ${weekdayOf(day)}`, task.title, task.employee_name ? ` (${task.employee_name})` : ""), links: [] } }));
-  const dueRows = once(live.filter((l) => l.owner !== HER && !systemRow(l) && inWeek(l.due_date)))
-    .map((l) => ({ day: l.due_date, item: { text: say(`Due ${weekdayOf(l.due_date)}`, l.title), links: [] } }));
-  const due = capped([...dueTasks, ...dueRows].sort(byDay), CAPS.due).map((d) => d.item);
+    .map(({ day, task }) => ({ day, item: { text: say(`Due ${weekdayOf(day)}`, task.title, task.employee_name ? ` (${task.employee_name})` : ""), links: [{ label: "Open it", url: `${origin}/?task=${encodeURIComponent(task.id)}` }] } }));
+  const dueRows = capped(once(live.filter((l) => l.owner !== HER && !systemRow(l) && inWeek(l.due_date)))
+    .map((l) => ({ day: l.due_date, item: { text: say(`Due ${weekdayOf(l.due_date)}`, l.title), links: [] } }))
+    .sort(byDay), CAPS.due);
+  // Every dated job keeps its line and its link, never cut for room: the Monday list this replaces had both.
+  const due = [...dueTasks, ...dueRows].sort(byDay).map((d) => d.item);
 
   // ── the calendar (today's calls have their own line higher up) ──────────────
   const meetings = capped(

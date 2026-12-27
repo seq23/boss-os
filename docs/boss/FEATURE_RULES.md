@@ -322,12 +322,13 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
 
 **Your week ahead, from Simone** (27 Dec 2026). Monday's morning email, and no other day, carries one section, never a
 second email and never a model: what only the owner can do, what is due in the next seven days (today included), the
-meetings ahead, and what closed or appeared on the list in the last seven days, by Central calendar days. Parked, growth,
+meetings ahead, and what closed or appeared on the list in the last seven days, by Central calendar days. Every dated job
+keeps its "Open it" link and none is cut for room (the Monday list it replaces had both). Parked, growth,
 proving, check and paused-business rows and anything already said higher up are left out. A source that could not be read
 is said in one line; everything read and nothing to say leaves the section out; a section that breaks says so and the
 email still goes (`src/shared/boss/mail/lookAhead.mjs`; pinned by `tests/lookAhead.test.ts`).
 
-**Simone's weekly powers check** (27 Dec 2026). Once a week, on the Updates page and in Simone's operating note, never an
+**Simone's weekly powers check** (27 Dec 2026). Once a week, on the Updates page, never an
 email: when each power of each full agent was last really used, read only from the log of tool calls and job records.
 A power with no log says "no record kept", never "used"; an agent that is off reads "off"; a log that could not be read
 is unknown and is tried again the same week (`src/shared/boss/agents/agentUse.mjs`; pinned by `tests/agentUse.test.ts`

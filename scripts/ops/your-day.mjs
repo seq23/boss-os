@@ -1909,7 +1909,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { weekAhead, calendarFailed, fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, weekAhead, calendarFailed, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {

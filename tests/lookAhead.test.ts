@@ -57,6 +57,18 @@ describe("the week ahead: what it says", () => {
     expect(s!.link).toEqual({ label: "Open your list ›", url: "https://boss.example.test/?tab=loops" });
   });
 
+  it("lists every dated job with its link, and says so when other lines were cut for room", () => {
+    const six = [1, 2, 3, 4, 5, 6];
+    const s = section({ facts: {
+      tasks: six.map((i) => ({ id: `tsk_${i}`, title: `Sample job ${i}`, status: "queued", employee_name: null, due: "2027-03-18" })),
+      loops: six.map((i) => loop({ title: `Sample page ${i}`, due_date: "2027-03-19" })),
+    } });
+    const jobs = s!.items.filter((i: any) => i.text.includes("Sample job"));
+    expect(jobs.map((i: any) => i.links[0].url)).toEqual(six.map((i) => `https://boss.example.test/?task=tsk_${i}`));
+    expect(lines(s).filter((t) => t.includes("Sample page"))).toHaveLength(5);
+    expect(lines(s)).toContain("There is more on your list than fits here.");
+  });
+
   it("is no section at all when everything was read and there is nothing to say", () => {
     expect(section()).toBeNull();
     expect(section({ decideCount: 3 })).toBeNull();
