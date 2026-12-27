@@ -62,6 +62,13 @@ it("launches Claude for a spoken ask with no web search and no way to write her 
   expect(typed.settings.sandbox.filesystem.allowWrite).toContain("~/Work/simone");
 });
 
+it("launches Claude for a stuck-work turn with no web search of its own: it holds the helper", async () => {
+  const stuck = await claudeRun("simone_stuck");
+  expect(stuck.args).toMatch(/--tools Bash --max-turns/);
+  expect(stuck.settings.permissions.allow).toEqual(["Bash"]);
+  expect(stuck.settings.permissions.deny).toContain("WebSearch");
+});
+
 it("turns Codex's web search off for a spoken ask", async () => {
   expect(codexAgentArgs("/o", "/s", { spoken: true })).toContain('web_search="disabled"');
   expect(codexAgentArgs("/o", "/s")).toContain('web_search="cached"');

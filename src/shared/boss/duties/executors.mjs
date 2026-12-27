@@ -206,7 +206,7 @@ export const TASK_EXECUTORS = Object.freeze({
   }),
   simone_agent: Object.freeze({
     who: "Simone’s Mac launcher through POST /simone/claim, a GitHub run (agent-turn.yml) when the Mac is not seen, and the Worker’s mail reader as the last rung",
-    file: "scripts/ops/simone.mjs", marker: 'api("POST", "/claim", { tech: true })',
+    file: "scripts/ops/simone.mjs", marker: 'api("POST", "/claim", { tech: true, stuck: true })',
   }),
   grid_fix: Object.freeze({
     who: "the CI sweep (~/bin/ci-sweep.sh, Wed+Sat 08:00): grid-watch writes each open fix to its inbox, and the sweep's probe works it as a lane until it is gone",
