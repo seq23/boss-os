@@ -56,4 +56,4 @@ export function listenForSimoneTools(
       tasksDir?: string;
     };
   },
-): Promise<{ receipts: string[]; close: () => Promise<void> }>;
+): Promise<{ receipts: string[]; pr?: number | null; head?: string | null; held?: string | null; close: () => Promise<void> }>;

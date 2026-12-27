@@ -4,6 +4,7 @@ import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { simoneGitHub } from "../simone/github.mjs";
+import { techToolAllowed } from "../../../src/shared/boss/techDoor.mjs";
 import { runReadings, sandboxReadRoots } from "../simone/public-draft.mjs";
 import { googleAccess, macContext } from "./scorecard-readers.mjs";
 import { brokerageMailbox, settingProblem } from "../../../src/shared/boss/settings/ownerAddresses.mjs";
@@ -102,6 +103,11 @@ export async function readBrokerageGoogle(path, recheck, ctx = macContext()) {
 export async function listenForSimoneTools(path, call, api, hasCredential, runConnector = spawnSync, options = {}) {
   const receipts = [];
   let mailMaterial;
+  // A West Peek fault report's run: one tool on one repository, refused here before anything on the Mac runs.
+  const tech = call?.message?.source === "tech_request" ? call.message.tech : null;
+  // A tech run's facts, from this broker's own answers: the pull request it opened, that PR's head, and whether a
+  // draft was refused for a file only a person may change.
+  let pr = null, head = null, held = null;
   // Everything this run reads or was handed, so a draft PR to a public repository carries none of it
   // (public-draft.mjs, #619 review F2, 28 Nov 2026): every file her sandbox may read (brains, her notes, owner notes,
   // handoff, task sheets, her rules: all of her prompt that is not code), and the whole call her prompt is built from
@@ -138,6 +144,10 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
       try {
         const { tool, task } = JSON.parse(input);
         if (typeof tool !== "string") throw new Error("Missing tool name");
+        if (tech && !techToolAllowed(tech.repo, tool, task)) {
+          client.end(JSON.stringify({ ok: false, code: "TECH_CANNOT_DO_THIS" }));
+          return;
+        }
         // Set only below, by this broker: the model sends {tool, task} and can never name it.
         let authority;
         const request = (extra = {}) => api("POST", "/tool", {
@@ -185,6 +195,10 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
             owner: { words: call?.message?.body ?? "", source: call?.message?.source },
             ...(options.readDraft ? { readDraft: options.readDraft } : {}),
           });
+          // A read's receipt is the word "github"; a draft's is the PR's own link.
+          const opened = tech && result.ok ? String(result.receipt).match(/\/pull\/(\d+)$/) : null;
+          if (opened) [pr, head, held] = [Number(opened[1]), result.head ?? null, null];
+          if (tech && result.code === "PROTECTED_PATH") held = result.code;
         }
         if (result.ok && tool === "browse") {
           result = await browser.handle(task);
@@ -255,6 +269,9 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   });
   return {
     receipts,
+    get pr() { return pr; },
+    get head() { return head; },
+    get held() { return held; },
     close: async () => {
       await browser.close();
       await new Promise((resolve) => server.close(resolve));

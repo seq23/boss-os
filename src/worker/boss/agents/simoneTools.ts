@@ -42,6 +42,7 @@ import { containsCredential } from "../../../shared/boss/service/secretLines.mjs
 import { addedLines, copyLedger } from "../../../shared/boss/service/copiedText.mjs";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
+import { techToolAllowed } from "../../../shared/boss/techDoor.mjs";
 import { needsAttention, operatingReport } from "./simoneOperations";
 import { isSimoneCardTool, simoneCardTool } from "./simoneCards";
 import { addRecord } from "./liveDataAdds";
@@ -151,6 +152,7 @@ const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
  */
 async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: readonly unknown[]) {
   const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
+    message.source === "tech_request" || // simoneTool has already held it to its own repo
     (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
       WHERE id = ? AND task_id = ? AND authorised = 1 AND dmarc_pass = 1 AND outcome = 'SIMONE_QUEUED'`)
       .bind(message.mail_id, id).first());
@@ -268,6 +270,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   }
   const source = (JSON.parse(active.input) as SimoneMessage).source;
   const spoken = source === "voice";
+  // A WEST PEEK FAULT REPORT (26 Dec 2026) is another system's words: its own repo's read and draft, nothing else.
+  if (source === "tech_request" && !techToolAllowed((JSON.parse(active.input) as { tech: { repo: string } }).tech.repo, request.tool, request.task)) {
+    return { ok: false, code: "TECH_CANNOT_DO_THIS" } as const;
+  }
   // AN EMAIL'S RUN HOLDS OTHER PEOPLE'S WORDS (26 Dec 2026). Anything outward needs the Mac broker's statement that her
   // own words asked for it; a broker that does not say so (an older checkout included) is refused. The model never
   // sends this field: it reaches the broker with a tool name and a task only.

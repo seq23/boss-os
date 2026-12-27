@@ -39,6 +39,9 @@ const KEY_SHAPES = [
 /** A labelled credential ("Bearer …", "api_key=…"): the label stays, the value goes. */
 const LABELLED = /\b(Bearer|token|api[_-]?key|secret|password)(\s*[:=]\s*|\s+)["']?[A-Za-z0-9_./+=-]{12,}/gi;
 
+/** Does the text carry a value shaped like a key? A door that must refuse (not redact) asks this. */
+export const hasKeyShape = (text) => /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text) || KEY_SHAPES.some((re) => String(text).search(re) !== -1);
+
 /** Replace anything key-shaped with [redacted]. */
 export function redactKeys(text) {
   let out = String(text ?? "");

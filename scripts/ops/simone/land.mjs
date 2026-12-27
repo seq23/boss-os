@@ -143,7 +143,7 @@ function startShip(argv) {
  */
 export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = defaultLedgerFile(),
   tasksDir = defaultTasksDir(), readClassOf = readClass, hasCredential = () => false, owner, readAskOf,
-  detach = startShip } = {}) {
+  detach = startShip, heldBy } = {}) {
   const { action, pr, head } = args;
   const starts = action === "land" || action === "ship";
   const ship = action === "ship";
@@ -201,6 +201,12 @@ export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = de
     paths = (await git(["diff", "--no-renames", "--name-only", "-z", base, head])).split("\0").filter(Boolean);
     if (!paths.length) return failure("GITHUB_PATCH_EMPTY");
     if (paths.some((path) => simoneProtectedPath(path, LAND_REPO))) return failure("PROTECTED_PATH");
+    if (heldBy) {
+      const fields = (await git(["diff", "--no-renames", "--name-status", "-z", base, head])).split("\0").filter(Boolean);
+      const files = [];
+      for (let i = 0; i < fields.length; i += 2) files.push({ filename: fields[i + 1], status: fields[i] === "D" ? "removed" : "modified" });
+      if (files.length !== paths.length || heldBy(files).length) return failure("TECH_HELD_FOR_PERSON");
+    }
     diff = await git(["diff", "--no-renames", base, head]);
   } catch { return failure("GITHUB_COULD_NOT_CHECK"); }
   if (diff.length > MAX_CLASS_DIFF) return failure("LAND_NEEDS_REVIEW", { why: "its diff is too large to read whole" });

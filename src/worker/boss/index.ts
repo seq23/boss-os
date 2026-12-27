@@ -62,6 +62,7 @@ import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
 import { simoneVoice, SIMONE_VOICE_PATH } from "./routes/simoneVoice";
 import { agentActions, AGENT_ACTIONS_MACHINE_PATHS } from "./routes/agentActions";
+import { simoneTech, TECH_DOOR_PATH } from "./agents/simoneTech";
 import { service } from "./routes/service";
 import { commentWatch, COMMENT_WATCH_PATH } from "./routes/commentWatch";
 import { gridHealth } from "./routes/gridHealth";
@@ -172,6 +173,8 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
   if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path)) return next();
+  // West Peek OS's tech requests for Simone: the door checks its own caller for every method (agents/simoneTech.ts).
+  if (c.req.path === TECH_DOOR_PATH) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
   if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
   // A product's site posting a partner sale or refund: its own key, checked in the route (outreach/referrals.ts).
@@ -191,6 +194,7 @@ app.route(SIMONE_VOICE_PATH, simoneVoice);
 app.route("/api/agent-actions", agentActions);
 app.route("/api/models", models);
 app.route("/api/model-ledger", modelLedger);
+app.route(TECH_DOOR_PATH, simoneTech);
 app.route("/api/memory", memory);
 app.route("/api/relationships", relationships);
 app.route("/api/knowledge", knowledge);

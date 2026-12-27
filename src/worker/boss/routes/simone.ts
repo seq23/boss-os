@@ -4,6 +4,8 @@ import { readSession } from "../auth";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { claimSimone, claimedSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
+import { finishTech, type SecondItem } from "../agents/simoneTechRun";
+import { SECOND_CHECKS, TECH_HOLDS } from "../../../shared/boss/techDoor.mjs";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { machineTokenOk, sha256 } from "./openLoops";
 import { about, fill, hasPlaceholder, namesFor, withoutNames } from "../agents/mailNames";
@@ -25,7 +27,7 @@ export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
-  "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/reply", "/api/simone/wake",
+  "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/tech-done", "/api/simone/reply", "/api/simone/wake",
   "/api/simone/memory-copy", "/api/simone/names",
 ]);
 
@@ -98,7 +100,26 @@ simone.get("/message/:id", async (c) => {
 simone.post("/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   await beat(c.env.DB, "simone", "claim");
-  return ok(c, { call: await claimSimone(c.env) });
+  const b = await c.req.json<{ tech?: unknown }>().catch(() => null);
+  return ok(c, { call: await claimSimone(c.env, Date.now(), false, null, b?.tech === true) });
+});
+
+/** A tech repair run is over: a PR number or none, and a hold code. The Worker reads GitHub itself before DONE. */
+simone.post("/tech-done", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await beat(c.env.DB, "simone", "tech-done");
+  const b = await c.req.json<{ id?: unknown; lease?: unknown; pr?: unknown; held?: unknown; read?: unknown; head_sha?: unknown }>().catch(() => null);
+  if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) ||
+      (b.pr !== undefined && (!Number.isSafeInteger(b.pr) || (b.pr as number) < 1)) ||
+      (b.held !== undefined && !(typeof b.held === "string" && Object.hasOwn(TECH_HOLDS, b.held))) ||
+      (b.head_sha !== undefined && !(typeof b.head_sha === "string" && /^[0-9a-f]{40}$/.test(b.head_sha))) ||
+      (b.read !== undefined && !(Array.isArray(b.read) && b.read.length === SECOND_CHECKS.length && b.read.every((i) =>
+        !!i && Number.isInteger(i.n) && typeof i.ok === "boolean" && (i.note === undefined || (typeof i.note === "string" && i.note.length <= 200)))))) {
+    throw badRequest("A task and lease are required.");
+  }
+  return ok(c, { finished: await finishTech(c.env, { id: b.id, lease: b.lease as number,
+    ...(b.pr ? { pr: b.pr as number } : {}), ...(b.held ? { held: b.held as string } : {}),
+    ...(b.read ? { read: b.read as SecondItem[] } : {}), ...(b.head_sha ? { head_sha: b.head_sha as string } : {}) }) });
 });
 
 /** A GitHub run reads the one call it was started for. It claims nothing: the Worker claimed before it dispatched. */
