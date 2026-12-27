@@ -306,6 +306,12 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    key, a paused sign-in and an empty Drive folder go straight to the owner. The judgement "can only the owner do this"
    is Simone's, read in context, never a label or a word list; while she cannot run, the notice stays held and the watch
    over her raises it. Pinned by `tests/boss/simoneFirst.test.ts` and `tests/noticeGate.test.ts`.
+   **The stuck-work turn has its own walls** (27 Dec 2026): it is its own source (`simone_stuck`), holds the helper and no
+   mail, calendar, drive, browsing or sending tool (`src/shared/boss/simoneStuck.mjs`; a tool not listed there is refused,
+   and its own lane’s web search is off),
+   and its job lines carry ids and codes, never a subject somebody else wrote. **Three tries, 3 hours apart**, then she
+   hears: a turn that never ran is not a try. Something only the owner can act on goes to her at once. **Every stopped job
+   has a named end** (`simone_matters`: cleared, told_owner or cannot_clear); none drops off the list unnamed.
 
 **A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
 

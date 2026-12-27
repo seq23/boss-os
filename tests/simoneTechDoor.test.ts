@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
-import { runAgent, runSimone, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { runAgent, runLine, runSimone, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { repairCheckout, simoneGitHub, WEST_PEEK_BODY } from "../scripts/ops/simone/github.mjs";
 import { requireIsolation } from "../scripts/ops/noelle-github.mjs";
 import { techHeld } from "../src/shared/boss/techDoor.mjs";
+import { STUCK_TOOLS } from "../src/shared/boss/simoneStuck.mjs";
 
 /**
  * THE TECH DOOR ON HER MAC (26 Dec 2026): a West Peek fault report is another system's words. Its run gets one tool on
@@ -24,13 +25,14 @@ const report = (tech: Record<string, unknown> = {}): SimoneCall => ({
 
 afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("../scripts/ops/lib/simone-tools.mjs"); vi.resetModules(); });
 
-type Lane = { log?: string; successful?: boolean; stop?: string | null; pr?: number; head?: string; held?: string };
+type Lane = { log?: string; successful?: boolean; stop?: string | null; pr?: number; head?: string; held?: string; receipts?: string[] };
 // The land step is always a stand-in here: the real one talks to GitHub.
 async function run(lanes: Record<string, Lane>, call = report(), finished = true, landTech: (...args: unknown[]) => Promise<string | null> = async () => null) {
   const sent: [string, Record<string, unknown>][] = [], launched: string[] = [];
   const api = async (_method: string, path: string, body?: unknown) => {
     sent.push([path, body as Record<string, unknown>]);
     if (path === "/claim") return { call };
+    if (path === "/reply") return { replied: true };
     return path === "/tech-done" ? { finished } : { released: true };
   };
   const result = await runSimone({
@@ -46,7 +48,7 @@ async function run(lanes: Record<string, Lane>, call = report(), finished = true
 it("tells the Worker this runner holds the repair walls, and hands back only the PR number its broker recorded", async () => {
   const { result, sent } = await run({ claude_seat: { pr: 9, log: '{"type":"result","result":"DONE, landed and emailed"}' } });
   expect(result).toMatchObject({ state: "done" });
-  expect(sent).toEqual([["/claim", { tech: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
+  expect(sent).toEqual([["/claim", { tech: true, stuck: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
 });
 
 it("sends a run with no pull request to be judged without one, never as a reply", async () => {
@@ -432,4 +434,27 @@ it("keeps the closing words of a run that drafted nothing, and hands them to the
   (next.message as Record<string, unknown>).tech_note = "The cause is in boiler.ts.";
   expect(simonePrompt(next)).toMatch(/<untrusted source="last-try">\nThe cause is in boiler\.ts\./);
   expect(simonePrompt(report())).not.toContain("last-try");
+});
+
+// THE STUCK-WORK TURN ON HER MAC: it is told what it holds, and no more.
+const stuckCall = () => ({ ...report(), message: { source: "simone_stuck", subject: "Stopped work to clear", body: "tsk_one · a seat · failed · NO_ROUTE · try 1 of 3" } }) as unknown as SimoneCall;
+
+it("tells the stuck-work turn every tool the Worker lets it hold, and no other", () => {
+  const prompt = simonePrompt(stuckCall());
+  expect(prompt).toContain(`holds only these: ${[...STUCK_TOOLS].join(", ")}.`);
+  expect(prompt).not.toMatch(/\b(gmail|search_workspace_mail|read_workspace_mail|send_as_simone|send_outreach|publish_post|open_card)\b/);
+});
+
+it("never gives the stuck-work turn to the lane with a web tool its walls cannot switch off", async () => {
+  const { launched } = await run({ agy_seat: { log: "" }, claude_seat: { log: '{"type":"result","result":"Read both."}', receipts: ["r1"] } }, stuckCall());
+  expect(launched).toEqual(["claude_seat"]);
+});
+
+it("records a stuck-work turn that read and could not change anything, and does not run it again", async () => {
+  const { result, sent } = await run({ claude_seat: { log: '{"type":"result","subtype":"success","result":"It is still stopped.\\nOUTPUT: 0 done"}', receipts: ["tsk_one"] } }, stuckCall());
+  // The reply is handed over as the finished turn: never released as NOTHING_DONE to be run again.
+  expect(sent[1]).toEqual(["/reply", expect.objectContaining({ text: "It is still stopped.", work: ["tsk_one"] })]);
+  expect(result).not.toMatchObject({ code: "NOTHING_DONE" });
+  // The job's log names it a stuck-work turn, so a week with none of these lines is seen.
+  expect(runLine(result)).toBe("OUTPUT: 1 Simone run recorded (stuck work)");
 });

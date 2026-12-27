@@ -25,6 +25,7 @@ import { stopDeliverable } from "../today/deliverables";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
 import { DAILY_FACT_TOOLS, DAILY_HIDDEN_COLUMNS, DAILY_TOOLS } from "../../../shared/boss/simoneDaily.mjs";
+import { STUCK_SOURCE, STUCK_TOOLS } from "../../../shared/boss/simoneStuck.mjs";
 import { GmailSession } from "../outreach/gmail";
 import { brainEditsFromMail, oneBrain } from "../brains/store";
 import { saveNote } from "../growth/playbookNotes";
@@ -147,11 +148,12 @@ const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
   AND ${SIMONE_AVAILABLE} AND ${OPERATIONS_ENABLED}`;
 
 /**
- * A run that may act for her: one she started herself (or her daily wake), still live and not steered to a hold.
+ * A run that may act for her: one she started herself (or her daily wake, or a stuck-work turn), still live and not steered to a hold.
  * A forwarded email counts only when it is hers and passed DMARC. Everything that acts goes through this one door.
  */
 async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: readonly unknown[]) {
   const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
+    message.source === STUCK_SOURCE || // simoneTool has already held it to STUCK_TOOLS
     message.source === "tech_request" || // simoneTool has already held it to its own repo
     (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
       WHERE id = ? AND task_id = ? AND authorised = 1 AND dmarc_pass = 1 AND outcome = 'SIMONE_QUEUED'`)
@@ -285,11 +287,16 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   // words only for a runner that says it seals them into facts, so an older Mac checkout gets nothing to read.
   const daily = source === "simone_daily";
   if (daily && !DAILY_TOOLS.has(request.tool)) return { ok: false, code: "DAILY_RUN_CANNOT_DO_THIS" } as const;
+  // The stuck-work turn (simoneStuck.mjs): no mail, calendar, browsing or sending tool of its own, because it holds the helper.
+  const stuck = source === STUCK_SOURCE;
+  if (stuck && !STUCK_TOOLS.has(request.tool)) return { ok: false, code: "STUCK_RUN_CANNOT_DO_THIS" } as const;
+  // Neither scheduled turn reads a stored title or another system's words out of her records.
+  const sealedRun = daily || stuck;
   if (daily && DAILY_FACT_TOOLS.includes(request.tool) && request.sealed !== true) {
     return { ok: false, code: "MAIL_READER_REQUIRED" } as const;
   }
   // A placeholder anywhere else (a calendar title, a note, a duty) would put her mail's words where a run reads them.
-  if (daily && !PLACEHOLDER_TOOLS.has(request.tool) && request.tool !== "team_task" && hasPlaceholder(request.task)) {
+  if (sealedRun && !PLACEHOLDER_TOOLS.has(request.tool) && request.tool !== "team_task" && hasPlaceholder(request.task)) {
     return { ok: false, code: "PLACEHOLDER_NOT_HERE" } as const;
   }
   switch (request.tool) {
@@ -470,7 +477,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (Object.hasOwn(SIMONE_RECORD_READS, request.tool)) {
     const read = SIMONE_RECORD_READS[request.tool as keyof typeof SIMONE_RECORD_READS];
     const rows = typeof read === "string" ? (await env.DB.prepare(read).all()).results : await read(env.DB);
-    if (daily && request.tool === "team") {
+    if (sealedRun && request.tool === "team") {
       const listed = rows as { id: string }[];
       const facts = await dailyTaskFacts(env.DB, listed.map(({ id }) => id));
       return { ok: true, rows: listed.map((row) => {
@@ -478,7 +485,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         return { ...row, title: fact?.title ?? "Task", ...(fact?.ref ? { ref: fact.ref } : {}) };
       }) } as const;
     }
-    const hidden = daily ? DAILY_HIDDEN_COLUMNS[request.tool] : undefined;
+    const hidden = sealedRun ? DAILY_HIDDEN_COLUMNS[request.tool] : undefined;
     if (hidden) {
       return { ok: true, rows: (rows as Record<string, unknown>[])
         .map((row) => ({ ...row, ...Object.fromEntries(hidden.map((column) => [column, null])) })) } as const;
@@ -505,10 +512,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const { results: events } = await env.DB.prepare(`SELECT ts, event FROM task_events
       WHERE task_id = ? ORDER BY ts DESC, id DESC LIMIT 10`).bind(request.task).all();
     if (containsCredential(JSON.stringify({ task, events }), env)) return { ok: false, code: "SECRET_OUTPUT" } as const;
-    const fact = daily ? (await dailyTaskFacts(env.DB, [request.task])).get(request.task) : undefined;
-    const hide = daily && !fact?.keepsError;
+    const fact = sealedRun ? (await dailyTaskFacts(env.DB, [request.task])).get(request.task) : undefined;
+    const hide = sealedRun && !fact?.keepsError;
     return { ok: true, receipt: request.task, task: {
-      ...task, ...(daily ? { title: fact?.title ?? "Task", ...(fact?.ref ? { ref: fact.ref } : {}) } : {}),
+      ...task, ...(sealedRun ? { title: fact?.title ?? "Task", ...(fact?.ref ? { ref: fact.ref } : {}) } : {}),
       error: hide ? null : task.error?.slice(0, 600) ?? null,
       repo_failure: hide ? null : task.repo_failure?.slice(0, 600) ?? null,
     }, events } as const;
