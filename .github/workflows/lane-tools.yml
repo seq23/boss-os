@@ -1,0 +1,41 @@
+name: lane-tools
+# Can a GitHub turn reach her tools (27 Dec 2026)? Installs what agent-turn.yml installs, on the same image, and runs
+# the real launcher against a stand-in model (scripts/ops/lane-tools-proof.mjs). No secret, no model call, no spend.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/lane-tools.yml"
+      - ".github/workflows/agent-turn.yml"
+      - "scripts/ops/simone*"
+      - "scripts/ops/simone*/**"
+      - "scripts/ops/lib/**"
+      - "scripts/ops/lane-tools-proof.mjs"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lane-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the runner, the sandbox and Claude Code, as her turn does
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund > /dev/null
+          sudo apt-get install -y -qq bubblewrap socat > /dev/null
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g @anthropic-ai/claude-code > /dev/null
+          for tool in node claude; do
+            found="$(command -v "$tool")"
+            [ "$found" = "/usr/local/bin/$tool" ] || sudo ln -sf "$found" "/usr/local/bin/$tool"
+          done
+      - name: Her turn reaches her tools
+        run: node scripts/ops/lane-tools-proof.mjs
