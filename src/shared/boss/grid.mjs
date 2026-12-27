@@ -189,8 +189,9 @@ export const EXCLUDED = [
 ];
 
 /**
- * West Peek's own repos, one by one, for the one door that has to tell them apart: Simone's tech door reads their
- * pull requests and never lands in them (26 Dec 2026). Named here for the reason this file may name them: to refuse.
+ * West Peek's own repos, one by one, for the one door that has to tell them apart: inside a tech-door repair run, and
+ * only for the repository that report names, Simone opens the pull request that Wren lands. She never lands, ships,
+ * merges or deploys in them, on any run (26 Dec 2026; scripts/ops/simone/github.mjs).
  */
 export const WEST_PEEK_REPOS = Object.freeze([
   "west-peek-os", "west-peek-network-os", "join-west-peek-main", "west-peek-pitch-lab", "westpeek-live",

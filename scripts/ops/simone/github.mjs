@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { WEST_PEEK_REPOS } from "../../../src/shared/boss/grid.mjs";
 import { gridRepoNames } from "../../../src/shared/boss/repoChange/lane.mjs";
 import { HER_REPOS } from "../noelle-guard.mjs";
 import { requireIsolation } from "../noelle-github.mjs";
@@ -15,8 +16,30 @@ const mustRun = promisify(execFile);
 const SHA = /^[a-f0-9]{40}$/;
 const SAFE_REPOS = new Set(["boss-os", ...HER_REPOS, ...gridRepoNames()]);
 const failure = (code) => ({ ok: false, code });
-/** The same list the broker refuses by, asked before a repair run starts a model. */
-export const simoneMayChange = (repo) => SAFE_REPOS.has(repo);
+/** Asked before a repair run starts a model: her own repositories, and West Peek's through the one exception below. */
+export const simoneMayRepair = (repo) => SAFE_REPOS.has(repo) || WEST_PEEK_REPOS.includes(repo);
+
+/*
+ * THE ONE EXCEPTION TO THE WEST PEEK WALL (26 Dec 2026): inside a tech-door repair run, and only for the repository
+ * that report names, she writes the fix on Wren's own-repair branch and opens the pull request. Wren lands it through
+ * her own gates: there is no land, ship or merge here, no chief trailer and no receipt, so nothing on this Mac can land
+ * it later either. Read from the claimed call, never from anything the model says.
+ */
+const westPeekAsk = (call) => call.message?.source === "tech_request" && WEST_PEEK_REPOS.includes(call.message.tech?.repo)
+  ? call.message.tech : null;
+const AUTHOR_EMAIL = "simone@users.noreply.github.com";
+/** The broker writes this whole body; the model adds nothing to it. West Peek's checks and Wren's gate read its lines. */
+export const WEST_PEEK_BODY = [
+  "A repair of one fault West Peek's chief of staff reported through Boss OS's tech door. Wren lands it through her own gates.",
+  "",
+  "## Asked for → done",
+  "n/a — a reported technical fault, not a person's request",
+  "",
+  "EXPERT POV: a staff engineer repairing one reported fault; the bar is the smallest change that turns a failing test green.",
+  "CUSTOMER POV: none — an internal repair that no customer sees.",
+  "ENTAILS: the reported fault is fixed; the repository's checks stay green.",
+  "Review class: none — a technical repair of one reported fault",
+].join("\n");
 
 function childOptions() {
   return {
@@ -87,11 +110,19 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
   let args;
   try { args = JSON.parse(text); } catch { return failure("GITHUB_REQUEST_REQUIRED"); }
   const { repo, action, path, base, patch, title, body } = args ?? {};
-  if (!SAFE_REPOS.has(repo)) return failure("GITHUB_REPO_NOT_AUTHORIZED");
+  const ask = westPeekAsk(call);
+  if (ask ? repo !== ask.repo : !SAFE_REPOS.has(repo)) return failure("GITHUB_REPO_NOT_AUTHORIZED");
+  if (ask && !["read", "draft", "resume"].includes(action)) return failure("GITHUB_OPERATION_RESTRICTED");
   const project = "seq23/" + repo;
   const execute = deps.run ?? run;
   const gh = (params) => execute("gh", params);
   const ledger = { ledgerFile: deps.ledgerFile, tasksDir: deps.tasksDir };
+  if (ask) {
+    // Only public code comes into this run: a West Peek repository that is private, or unread, is not opened.
+    try {
+      if (JSON.parse(await gh(["api", `repos/${project}`, "--method=GET"]))?.private !== false) return failure("GITHUB_REPO_NOT_PUBLIC");
+    } catch { return failure("GITHUB_COULD_NOT_CHECK"); }
+  }
   if (["land", "land_status", "ship", "ship_status"].includes(action)) {
     // Her own boss-os fix, landed through land itself (land.mjs). `land` takes only the "none" class; `ship` carries
     // her quoted words, which come from the run she started (deps.owner), never from an argument.
@@ -136,7 +167,9 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
   if (bodyRefusal || (body !== undefined && hasCredential(body))) return failure(bodyRefusal ?? "GITHUB_BODY_REFUSED");
 
   try { await (deps.verified ?? verified)(repo); } catch { return failure("REPO_SETTINGS"); }
-  const branch = "simone/" + createHash("sha256").update(call.id).digest("hex").slice(0, 24);
+  const branch = ask ? `wren-repair/simone-${String(ask.id).slice(0, 8)}`
+    : "simone/" + createHash("sha256").update(call.id).digest("hex").slice(0, 24);
+  const draftPr = !ask; // Wren's gate refuses a draft; every other PR of hers opens as one.
   const held = () => pushHold(branch, Object.fromEntries(Object.entries(ledger).filter(([, value]) => value)));
   if (action === "draft" && held()) return failure("LAND_IN_PROGRESS");
   const scratch = mkdtempSync(join(tmpdir(), "simone-git-"));
@@ -171,11 +204,14 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
       const commits = (await git(["rev-list", `refs/heads/main..${published}`])).split("\n");
       if (!commits.length || commits.length > 20 || commits.some((sha) => !SHA.test(sha))) return failure("GITHUB_REFUSED");
       for (const sha of commits) {
-        if (!hasChiefTrailer(await git(["show", "-s", "--format=%B", sha]))) return failure("SIMONE_TRAILER_REQUIRED");
+        // A West Peek branch carries no chief trailer, so its commits are told apart by the author she writes them as.
+        const hers = ask ? await git(["show", "-s", "--format=%ae", sha]) === AUTHOR_EMAIL
+          : hasChiefTrailer(await git(["show", "-s", "--format=%B", sha]));
+        if (!hers) return failure("SIMONE_TRAILER_REQUIRED");
       }
     }
     let pr = await view();
-    if (pr && (pr.draft !== true || pr.head?.sha !== published)) return failure("GITHUB_PR_UNVERIFIED");
+    if (pr && (pr.draft !== draftPr || pr.head?.sha !== published)) return failure("GITHUB_PR_UNVERIFIED");
     const head = published || main;
     let result = head;
     if (action === "draft") {
@@ -189,8 +225,8 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
       if (paths.some((path) => simoneProtectedPath(path, repo))) return failure("PROTECTED_PATH");
       const privateDraft = await publicProblem(head, patch);
       if (privateDraft) return failure(privateDraft);
-      const message = `${title.trim()}\n\nCo-Authored-By: ${SIMONE_TRAILER}\n`;
-      result = await git(["-c", "user.name=Simone", "-c", "user.email=simone@users.noreply.github.com",
+      const message = ask ? `${title.trim()}\n` : `${title.trim()}\n\nCo-Authored-By: ${SIMONE_TRAILER}\n`;
+      result = await git(["-c", "user.name=Simone", "-c", `user.email=${AUTHOR_EMAIL}`,
         "commit-tree", tree, "-p", head], message);
       if (!SHA.test(result)) return failure("GITHUB_COULD_NOT_CHECK");
       const aggregate = (await git(["diff", "--no-renames", "--name-only", "-z", main, result])).split("\0").filter(Boolean);
@@ -210,20 +246,20 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
       const privateTitle = action === "resume" || body !== undefined ? await publicProblem(result, "") : null;
       if (privateTitle) return failure(privateTitle);
       if (deps.recheck && !await deps.recheck()) return failure("STALE_SIMONE_RUN");
-      await gh(["pr", "create", "--draft", `--repo=${project}`, "--base=main", `--head=${branch}`,
-        `--title=${title.trim()}`, `--body=${body ?? "Prepared by Simone. Review the branch diff and checks before landing."}`]);
+      await gh(["pr", "create", ...(draftPr ? ["--draft"] : []), `--repo=${project}`, "--base=main", `--head=${branch}`,
+        `--title=${title.trim()}`, `--body=${ask ? WEST_PEEK_BODY : body ?? "Prepared by Simone. Review the branch diff and checks before landing."}`]);
       pr = await view();
-    } else if (body !== undefined && pr.body !== body) {
+    } else if (!ask && body !== undefined && pr.body !== body) {
       if (held()) return failure("LAND_IN_PROGRESS");
       const privateBody = action === "resume" ? await publicProblem(result, "") : null;
       if (privateBody) return failure(privateBody);
       await gh(["api", `repos/${project}/pulls/${pr.number}`, "--method=PATCH", "-f", `body=${body}`]);
       pr = await view();
     }
-    if (pr?.head?.sha !== result || pr?.head?.ref !== branch || pr?.base?.ref !== "main" || pr?.draft !== true ||
+    if (pr?.head?.sha !== result || pr?.head?.ref !== branch || pr?.base?.ref !== "main" || pr?.draft !== draftPr ||
         !Number.isSafeInteger(pr?.number) || pr.number < 1) return failure("GITHUB_PR_UNVERIFIED");
     // The receipt ledger (land.mjs): only a PR this broker opened, on this branch, may later be landed by her.
-    recordReceipt({ repo, number: pr.number, branch }, ...(deps.ledgerFile ? [deps.ledgerFile] : []));
+    if (!ask) recordReceipt({ repo, number: pr.number, branch }, ...(deps.ledgerFile ? [deps.ledgerFile] : []));
     const url = `https://github.com/${project}/pull/${pr.number}`;
     return { ok: true, receipt: url, head: result };
   } catch {

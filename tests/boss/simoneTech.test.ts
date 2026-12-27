@@ -164,16 +164,20 @@ const taskOf = async (id: string) => (await env.DB.prepare(`SELECT id, status, i
 const tries = async (id: string) => (JSON.parse((await taskOf(id)).input) as { tech_tries?: number }).tech_tries ?? 0;
 
 /** An invented GitHub: the request's own PR, green, unless a case says otherwise. */
-async function github(taskId: string, over: { status?: number; ref?: string; full?: string; merged?: boolean; state?: string; checks?: [string, string | null][] } = {}) {
+type Over = { status?: number; ref?: string; full?: string; merged?: boolean; state?: string; draft?: boolean;
+  checks?: [string, string | null][]; files?: unknown; filesStatus?: number; movedTo?: string };
+async function github(taskId: string, over: Over = {}) {
+  let reads = 0;
   const pr = {
-    state: over.state ?? "open", merged: over.merged ?? false, base: { ref: "main" },
+    state: over.state ?? "open", merged: over.merged ?? false, draft: over.draft ?? false, base: { ref: "main" },
     head: { ref: over.ref ?? `simone/${(await sha256Hex(taskId)).slice(0, 24)}`, sha: "a".repeat(40), repo: { full_name: over.full ?? "seq23/boss-os" } },
   };
   const runs = over.checks ?? [["completed", "success"]];
   return (async (input: RequestInfo | URL) => {
     if (over.status) return new Response("{}", { status: over.status });
-    return Response.json(String(input).includes("/check-runs")
-      ? { total_count: runs.length, check_runs: runs.map(([status, conclusion]) => ({ status, conclusion })) } : pr);
+    if (String(input).includes("/check-runs")) return Response.json({ total_count: runs.length, check_runs: runs.map(([status, conclusion]) => ({ status, conclusion })) });
+    if (String(input).includes("/files?")) return Response.json(over.files ?? [{ filename: "src/export.ts", status: "modified" }], { status: over.filesStatus ?? 200 });
+    return Response.json(over.movedTo && reads++ ? { ...pr, head: { ...pr.head, sha: over.movedTo } } : pr);
   }) as typeof fetch;
 }
 const withToken: BossEnv = { ...env, GITHUB_SEQ23_PAT: "invented-token" };
@@ -289,12 +293,78 @@ describe("the repair run", () => {
     expect(await answer(await get(body.id))).toMatchObject({ state: "DONE", pr: 5, head_sha: "a".repeat(40) });
   });
 
-  it("a repair in a repository Simone may not change is answered CANNOT at once, with no retry", async () => {
+  /** A West Peek request, claimed, with the pull request its broker would open. */
+  const westPeek = async (over: Over = {}) => {
     const body = request({ repo: "west-peek-os" });
+    await post(body);
+    const now = Date.now();
+    const call = (await take(now))!;
+    const fake = await github(call.id, { full: "seq23/west-peek-os", ref: `wren-repair/simone-${body.id.slice(0, 8)}`, ...over });
+    await finishTech(withToken, { id: call.id, lease: call.lease, pr: 5 }, now, fake);
+    return { body, call, got: await answer(await get(body.id)) };
+  };
+
+  it("a West Peek repair is DONE once its own pull request is open and green: Wren lands it, nobody here does", async () => {
+    const { got } = await westPeek();
+    expect(got).toMatchObject({ state: "DONE", pr: 5, head_sha: "a".repeat(40), why: expect.stringContaining("open for Wren to land") });
+  });
+
+  it("a West Peek repair is not DONE without its own green, ready pull request", async () => {
+    const bad: [string, Over][] = [
+      ["no PR of that number", { status: 404 }],
+      ["the branch her own repositories use", { ref: undefined }],
+      ["another request's branch", { ref: "wren-repair/simone-00000000" }],
+      ["another repository", { full: "seq23/boss-os" }],
+      ["a draft Wren cannot land", { draft: true }],
+      ["a red check", { checks: [["completed", "failure"]] }],
+      ["checks running", { checks: [["in_progress", null]] }],
+      ["no checks at all", { checks: [] }],
+      ["files unreadable", { filesStatus: 502 }],
+      ["files not a list", { files: { message: "Not Found" } }],
+      ["no files listed", { files: [] }],
+      ["the head moved while it was read", { movedTo: "b".repeat(40) }],
+    ];
+    for (const [name, over] of bad) {
+      const { call, got } = await westPeek(over);
+      expect(got, name).toMatchObject({ state: "QUEUED" });
+      await env.DB.prepare(`DELETE FROM tasks WHERE id = ?`).bind(call.id).run();
+    }
+  });
+
+  it("a green pull request that touches a held file answers CANNOT with that PR and why, and is not retried", async () => {
+    const files = [{ filename: "src/export.ts", status: "modified" }, { filename: "scripts/chiefs/run.mjs", status: "modified" }];
+    const { got, call } = await westPeek({ files });
+    expect(got).toMatchObject({ state: "CANNOT", pr: 5, head_sha: "a".repeat(40), why: expect.stringContaining("scripts/chiefs/run.mjs") });
+    expect(await take(Date.now() + TECH_WAIT_MS)).toBeNull();
+    await env.DB.prepare(`DELETE FROM tasks WHERE id = ?`).bind(call.id).run();
+    // Past the first hundred files too, and in her own repositories.
+    const many = Array.from({ length: 100 }, (_, i) => ({ filename: `src/part${i}.ts`, status: "modified" }));
+    const body = request();
+    await post(body);
+    const now = Date.now();
+    const mine = (await take(now))!;
+    const fake = await github(mine.id);
+    await finishTech(withToken, { id: mine.id, lease: mine.lease, pr: 6 }, now, (async (input: RequestInfo | URL) =>
+      String(input).includes("/files?") ? Response.json(String(input).endsWith("page=1") ? many : [{ filename: "wrangler.toml" }]) : fake(input)) as typeof fetch);
+    expect(await answer(await get(body.id))).toMatchObject({ state: "CANNOT", pr: 6, why: expect.stringContaining("wrangler.toml") });
+  });
+
+  it("West Peek's own path reaches this door through the outer Worker entry", async () => {
+    const at = "https://boss.sequoiataylor.com/api/boss/agent-requests/tech";
+    const body = request({ repo: "west-peek-os" });
+    const sent = await handleRequest(new Request(at, { method: "POST", headers: { "content-type": "application/json", ...bearer() }, body: JSON.stringify(body) }), outer);
+    expect(await answer(sent)).toMatchObject({ ok: true, id: body.id, state: "QUEUED" });
+    const read = await handleRequest(new Request(`${at}?id=${body.id}`, { headers: bearer() }), outer);
+    expect(read.headers.get("content-type")).toContain("application/json");
+    expect(await answer(read)).toMatchObject({ ok: true, id: body.id, state: "QUEUED" });
+  });
+
+  it("a repair in a repository Simone may not change is answered CANNOT at once, with no retry", async () => {
+    const body = request({ repo: "seq-bin" });
     await post(body);
     const call = (await take())!;
     expect(await releaseSimone(env, call.id, call.lease, TECH_NOT_HERS)).toBe(true);
-    expect(await answer(await get(body.id))).toMatchObject({ state: "CANNOT", why: expect.stringContaining("may not change west-peek-os") });
+    expect(await answer(await get(body.id))).toMatchObject({ state: "CANNOT", why: expect.stringContaining("may not change seq-bin") });
     expect(await take(Date.now() + TECH_WAIT_MS)).toBeNull();
     expect(await notices()).toBe(0);
   });

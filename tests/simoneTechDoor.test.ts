@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 import { runAgent, runSimone, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { simoneGitHub, WEST_PEEK_BODY } from "../scripts/ops/simone/github.mjs";
+import { techHeld } from "../src/shared/boss/techDoor.mjs";
 
 /**
  * THE TECH DOOR ON HER MAC (26 Dec 2026): a West Peek fault report is another system's words. Its run gets one tool on
@@ -69,8 +71,15 @@ it("releases the request when the Worker did not record the result", async () =>
   expect(sent.at(-1)).toEqual(["/release", { id: "tsk_tech", lease: 1, code: "RESULT_NOT_RECORDED" }]);
 });
 
+it("starts a model for a West Peek repository, and tells it Wren lands the pull request", async () => {
+  const { launched } = await run({ claude_seat: { pr: 4 } }, report({ repo: "west-peek-os" }));
+  expect(launched).toEqual(["claude_seat"]);
+  expect(simonePrompt(report({ repo: "west-peek-os" }))).toContain("Wren lands this repository");
+  expect(simonePrompt(report())).not.toContain("Wren lands");
+});
+
 it("starts no model for a repository Simone may not change", async () => {
-  const { result, launched, sent } = await run({ claude_seat: {} }, report({ repo: "west-peek-os" }));
+  const { result, launched, sent } = await run({ claude_seat: {} }, report({ repo: "seq-bin" }));
   expect(launched).toEqual([]);
   expect(result).toMatchObject({ state: "refused", code: "TECH_REPO_NOT_HERS" });
   expect(sent.slice(1)).toEqual([["/release", { id: "tsk_tech", lease: 1, code: "TECH_REPO_NOT_HERS" }]]);
@@ -186,4 +195,122 @@ it("holds the wall in the broker itself: one tool, its repository, and it record
     rmSync(root, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/* THE ONE EXCEPTION: a West Peek repository named in the report, inside that run only, and only up to an open PR. */
+
+/** A real git remote and an invented gh, for the broker alone. */
+function fixture(repo: string, shown: unknown = { private: false }) {
+  const root = mkdtempSync(join(tmpdir(), "simone-wp-"));
+  const git = (params: string[], cwd = root, input = "") => execFileSync("git", params, { cwd, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const remote = join(root, "remote");
+  git(["init", "--bare", remote]);
+  git(["init", "-b", "main"]);
+  writeFileSync(join(root, "notes.txt"), "one\n");
+  git(["add", "notes.txt"]);
+  git(["-c", "user.name=F", "-c", "user.email=f@example.test", "commit", "-m", "Seed"]);
+  git(["push", remote, "main"]);
+  const created: string[][] = [], ran: string[][] = [];
+  const run = async (cmd: string, params: string[], input?: string, cwd?: string) => {
+    ran.push([cmd, ...params]);
+    if (cmd === "git") return git(params.map((arg) => arg === `https://github.com/seq23/${repo}.git` ? remote : arg), cwd, input);
+    if (params[0] === "api" && params[1] === `repos/seq23/${repo}`) {
+      if (shown instanceof Error) throw shown;
+      return JSON.stringify(shown);
+    }
+    const head = created[0]?.find((a) => a.startsWith("--head="))?.slice(7);
+    if (params[0] === "api" && params[1]?.includes("/pulls?")) {
+      return JSON.stringify(head ? [{ draft: created[0]!.includes("--draft"), number: 9, body: "", base: { ref: "main" },
+        head: { ref: head, sha: git(["--git-dir", remote, "rev-parse", head]) } }] : []);
+    }
+    if (params[0] === "pr" && params[1] === "create") { created.push(params); return ""; }
+    throw new Error("Unexpected command");
+  };
+  const ledgerFile = join(root, "ledger.json");
+  const deps = { run, verified: () => {}, ledgerFile, tasksDir: join(root, "tasks"), readings: { overflow: false, copiesIn: () => [] }, readDraft: () => null };
+  const draft = { repo, action: "draft", title: "Fix the boiler", base: git(["rev-parse", "HEAD"]), body: "Words the model wrote.\nReview class: private-data",
+    patch: "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1,2 @@\n one\n+two\n" };
+  return { root, git, remote, created, ran, deps, ledgerFile, draft };
+}
+const ID = "1234abcd-0000-4000-8000-000000000000";
+const ask = (repo = "west-peek-os") => report({ repo, id: ID });
+const use = (call: SimoneCall, task: Record<string, unknown>, deps: object) => simoneGitHub(call, JSON.stringify(task), () => false, deps);
+
+it("opens a ready pull request for Wren on her branch, with a body the model did not write and nothing to land it with", async () => {
+  const f = fixture("west-peek-os");
+  try {
+    expect(await use(ask(), f.draft, f.deps)).toMatchObject({ ok: true, receipt: "https://github.com/seq23/west-peek-os/pull/9" });
+    expect(f.created).toHaveLength(1);
+    expect(f.created[0]).toContain("--head=wren-repair/simone-1234abcd");
+    expect(f.created[0]).not.toContain("--draft");
+    expect(f.created[0]).toContain(`--body=${WEST_PEEK_BODY}`);
+    expect(WEST_PEEK_BODY.match(/Review class:/g)).toHaveLength(1);
+    expect(f.git(["--git-dir", f.remote, "show", "-s", "--format=%ae|%B", "wren-repair/simone-1234abcd"]))
+      .toBe("simone@users.noreply.github.com|Fix the boiler");
+    expect(existsSync(f.ledgerFile)).toBe(false); // the receipt ledger is what `land` would need later
+    // Her own branch, resumed: the same author is enough, another author's commit is refused.
+    expect(await use(ask(), { repo: "west-peek-os", action: "resume", title: "Fix the boiler" }, f.deps)).toMatchObject({ ok: true });
+    const other = f.git(["-c", "user.name=O", "-c", "user.email=o@example.test", "commit-tree", "main^{tree}", "-p", "wren-repair/simone-1234abcd", "-m", "Someone else"],
+      f.remote);
+    f.git(["--git-dir", f.remote, "update-ref", "refs/heads/wren-repair/simone-1234abcd", other]);
+    expect(await use(ask(), { repo: "west-peek-os", action: "resume", title: "Fix the boiler" }, f.deps)).toMatchObject({ code: "SIMONE_TRAILER_REQUIRED" });
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+it("refuses every other West Peek or Simone repository than the one the report names", async () => {
+  const f = fixture("west-peek-network-os");
+  try {
+    for (const repo of ["west-peek-network-os", "boss-os", "seq-bin"]) {
+      expect(await use(ask(), { ...f.draft, repo }, f.deps), repo).toMatchObject({ code: "GITHUB_REPO_NOT_AUTHORIZED" });
+    }
+    expect(await use(ask("seq-bin"), { ...f.draft, repo: "seq-bin" }, f.deps)).toMatchObject({ code: "GITHUB_REPO_NOT_AUTHORIZED" });
+    expect(f.ran).toEqual([]);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+it("gives a normal run no West Peek power, whatever its call carries", async () => {
+  const f = fixture("west-peek-os");
+  const normal = { id: "tsk_mail", lease: 1, roster: [], message: { body: "Fix West Peek.", source: "tell_simone", tech: { repo: "west-peek-os", id: ID } } } as unknown as SimoneCall;
+  try {
+    for (const action of ["read", "draft", "resume", "land", "ship"]) {
+      expect(await use(normal, { ...f.draft, action }, f.deps), action).toMatchObject({ code: "GITHUB_REPO_NOT_AUTHORIZED" });
+    }
+    expect(f.ran).toEqual([]);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+it("never lands, ships or merges a West Peek repository", async () => {
+  const f = fixture("west-peek-os");
+  const exec = vi.fn();
+  try {
+    for (const action of ["land", "land_status", "ship", "ship_status", "merge", "deploy"]) {
+      expect(await use(ask(), { repo: "west-peek-os", action, pr: 9 }, { ...f.deps, exec, owner: { words: "ship it", source: "tech_request" } }), action)
+        .toMatchObject({ code: "GITHUB_OPERATION_RESTRICTED" });
+    }
+    expect(exec).not.toHaveBeenCalled();
+    expect(f.ran).toEqual([]);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+it.each([["private", { private: true }, "GITHUB_REPO_NOT_PUBLIC"], ["silent about it", {}, "GITHUB_REPO_NOT_PUBLIC"],
+  ["unreadable", new Error("502"), "GITHUB_COULD_NOT_CHECK"]])("opens no West Peek repository that is %s", async (_name, shown, code) => {
+  const f = fixture("west-peek-os", shown);
+  try {
+    expect(await use(ask(), f.draft, f.deps)).toMatchObject({ code });
+    expect(f.ran).toHaveLength(1);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+it("holds a change to limits, checks, private data, money or legal words for a person, under either name", () => {
+  const held = [".github/workflows/ci.yml", ".claude/settings.json", "migrations/0042_more.sql", "src/legal/terms.ts", "scripts/chiefs/run.mjs",
+    "scripts/claimer/claim.mjs", "scripts/vault/run.mjs", "scripts/validate/no-effects.mjs", "wrangler.toml", "package-lock.json", "CLAUDE.md",
+    "docs/CODEOWNERS", "src/shared/boss/rules.json", "chains.json", "src/pricing.ts", "src/shared/boss/ownerAuthority.mjs", "scripts/ops/land.sh",
+    "src/shared/sendGates.ts", "src/gates/outgoing.ts", "src/worker/boss/agents/simoneTech.ts", "scripts/own-repair.mjs"];
+  for (const filename of held) expect(techHeld([{ filename, status: "modified" }]), filename).toEqual([filename]);
+  const plain = ["src/worker/export.ts", "tests/export.test.ts", "docs/runbook-notes.md", "src/client/pages/Landing.tsx", "src/lib/aggregate.ts", "src/lib/priority.ts"];
+  for (const filename of plain) expect(techHeld([{ filename, status: "modified" }]), filename).toEqual([]);
+  expect(techHeld([{ filename: "src/ci.ts", previous_filename: "scripts/chiefs/run.mjs", status: "renamed" }])).toHaveLength(1);
+  expect(techHeld([{ filename: "tests/export.test.ts", status: "removed" }])).toHaveLength(1);
+  expect(techHeld([{ filename: "src/export.ts", previous_filename: "tests/export.test.ts", status: "renamed" }])).toHaveLength(1);
+  expect(techHeld([{ status: "modified" }])).toHaveLength(1);
 });
