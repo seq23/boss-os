@@ -10,6 +10,7 @@ import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { simoneActivitySummary } from "../mail/morningSection";
 import { workerEvidence } from "./workerEvidence";
 import { superviseJobs } from "./supervision";
+import { agentUse, POWERS_TITLE, weekOf } from "../../../shared/boss/agents/agentUse.mjs";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 import { REPLY_LOOKBACK_DAYS } from "../../../shared/boss/mail/arrival.mjs";
 
@@ -105,6 +106,30 @@ export async function operatingReport(db: D1Database, now = Date.now()) {
   return report?.day === dayIdInZone(now) ? report : null;
 }
 
+/**
+ * ONE POWERS CHECK A WEEK (parity gap G9, 27 Dec 2026): null when this week's is already on Updates.
+ * A week whose log could not be read is not used up, so a later day still checks it. Warns only.
+ */
+async function weeklyPowers(db: D1Database, day: string) {
+  const week = `simone-powers-${weekOf(day)}`;
+  const read = <T>(what: string, sql: string) => db.prepare(sql).all<T>().then(({ results }) => results).catch((error: unknown) => {
+    console.error(`simone: powers check could not read ${what} (${error instanceof Error ? error.message : String(error)})`);
+    return null;
+  });
+  if (await db.prepare(`SELECT 1 FROM boss_task_notices WHERE id = ?`).bind(week).first()) return null;
+  const [log, firsts, runs] = await Promise.all([
+    read<{ agent: string; tool: string; last: string }>("the action log",
+      `SELECT agent, tool, MAX(day) AS last FROM agent_actions WHERE phase = 'result' AND outcome = 'ok' GROUP BY agent, tool`),
+    read<{ agent: string; first: string }>("the action log", `SELECT agent, MIN(day) AS first FROM agent_actions GROUP BY agent`),
+    read<{ agent: string; at: number }>("the job records",
+      `SELECT LOWER(e.name) AS agent, MAX(r.finished_at) AS at FROM duty_runs r
+       JOIN standing_duties d ON d.id = r.duty_id JOIN employees e ON e.id = d.employee_id
+       WHERE r.outcome = 'ok' AND r.source <> 'manual' GROUP BY e.name`),
+  ]);
+  const scheduled = runs?.map(({ agent, at }) => ({ agent, last: dayIdInZone(at) })) ?? null;
+  return { key: log && firsts && scheduled ? week : `${week}-unread`, ...agentUse({ today: day, log, firsts, scheduled }) };
+}
+
 export async function storeOperatingReport(env: Env, input: unknown, now = Date.now()) {
   const parsed = reportShape.safeParse(input);
   if (!parsed.success || parsed.data.day !== dayIdInZone(now)) throw badRequest("The operating report needs today's nonempty inventory.");
@@ -118,7 +143,11 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
     return { lines: unread, note: unread, coverage: null, replaces: [] as string[], paused: [] as string[] };
   });
   if (work) report.issues = [...work.lines, ...report.issues.filter((line) => !work.replaces.some((end) => line.endsWith(end))), ...work.paused];
-  value = JSON.stringify(report);
+  const powers = await weeklyPowers(env.DB, report.day).catch((error: unknown) => {
+    console.error(`simone: the powers check did not run (${error instanceof Error ? error.message : String(error)})`);
+    return null;
+  });
+  value = JSON.stringify(powers ? { ...report, powers: powers.rows } : report);
   const actionable = report.issues.filter((line) => line.startsWith("NOT WORKING:") || line.startsWith("COULDN'T CHECK:"));
   // The jobs' list speaks through `note`, so a line she was already told is not sent again (supervision.ts).
   const listed = new Set(work?.lines ?? []);
@@ -139,7 +168,7 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
     .bind(previous?.observedAt ?? now - 86_400_000, now).all<{ line: string }>();
   const activity = await simoneActivitySummary(env.DB, now);
   const note = { section: "operations", at: new Date(now).toISOString(), title: "Simone’s operating check",
-    lines: [...summary, ...moves.results.map(({ line }) => line), activity.line, ...(report.proposal ? [report.proposal] : [])],
+    lines: [...summary, ...moves.results.map(({ line }) => line), activity.line, ...(powers?.lines ?? []), ...(report.proposal ? [report.proposal] : [])],
     // A screen, never an /api link: her email holds the whole morning when it carries one (28 Nov 2026).
     link: { label: "See it on Updates", url: `${BOSS_ORIGIN}/?tab=updates` },
   };
@@ -162,5 +191,9 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
         summary.join("\n").slice(0, 2000), now, actionable.length),
   ]);
   if (!saved?.meta.changes && await operatingStopped(env.DB)) throw new AppError(409, "The owner stopped operations.");
+  // On the Updates page only, never an email (needs_her 0): "i do not want all these emails".
+  if (powers && saved?.meta.changes) await env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
+    VALUES (?, ?, 'ops', 'Simone', 'update', ?, ?, ?, 0) ON CONFLICT(id) DO NOTHING`)
+    .bind(powers.key, powers.key, POWERS_TITLE, powers.lines.join("\n").slice(0, 2000), now).run();
   return { saved: Boolean(saved?.meta.changes), rows: report.rows.length, coverage: work?.coverage ?? null };
 }
