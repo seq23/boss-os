@@ -1051,7 +1051,7 @@
   {
    "id": "stuck-alarm",
    "checkpoint": "always",
-   "rule": "Anything stuck in West Peek OS emails the developer (her two addresses) once per block, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; a refusal that cannot change on a retry blocks on the first try.",
+   "rule": "Anything stuck in West Peek OS climbs Walker, Wren, then Simone, timed from when the ladder takes it. The developer (her two addresses) is emailed once per block only when a model reads that nobody but her can act, or when no model can answer, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; otherwise it stays on her Notifications page and Wren finishes it (her words 27 Dec 2026: \"fix it so i don't get them again they should be taken care of\"). A refusal that cannot change on a retry blocks on the first try.",
    "words": "if something is stuck we should get an email (well me the developer should get an emaiL); it should have a subj line that its glaring and obvious and there should be red (14 Dec 2026)",
    "enforce": [
     {
@@ -1647,8 +1647,8 @@
   {
    "id": "mac-day",
    "checkpoint": "always",
-   "short": "Heavy jobs run on GitHub or the Mac 22:00-06:30 Central; nothing scheduled 07:00-10:00. West Peek OS has no quiet hours.",
-   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-06:30, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\").",
+   "short": "Heavy jobs run on GitHub or the Mac 22:00-06:30 Central; nothing scheduled 07:00-10:00 except Simone, who runs day and night. West Peek OS has no quiet hours.",
+   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-06:30, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\"). Simone's light check runs every ten minutes, the rest included (her words 27 Dec 2026: \"take the rest hours away\").",
    "enforce": [
     {
      "by": "code",

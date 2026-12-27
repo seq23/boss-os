@@ -180,16 +180,11 @@ describe("the voice door", () => {
     expect(await count()).toBe(1);
   });
 
-  it("names the hour she starts again only inside the morning gap of her own schedule", async () => {
-    const at = (h: number, min = 0, day = [2026, 12, 22] as const) => zonedTime(day[0], day[1], day[2], h, undefined, min);
-    expect(gapLine(at(6, 21))).toBe("She starts again at 10.");
-    expect(gapLine(at(9, 59))).toBe("She starts again at 10.");
-    for (const quiet of [at(5, 0), at(6, 19), at(10, 0), at(14, 0), at(23, 30)]) expect(gapLine(quiet)).toBeNull();
-    // Both clock changes keep the Central wall clock.
-    expect(gapLine(Date.parse("2026-03-08T12:00:00Z"))).toBe("She starts again at 10.");
-    expect(gapLine(Date.parse("2026-11-01T13:00:00Z"))).toBe("She starts again at 10.");
+  it("never says she starts later: she runs through the morning too (27 Dec 2026, \"take the rest hours away\")", async () => {
+    const at = (h: number, min = 0) => zonedTime(2026, 12, 28, h, undefined, min);
+    for (const t of [at(5, 0), at(6, 21), at(8, 0), at(9, 59), at(10, 0), at(23, 30)]) expect(gapLine(t)).toBeNull();
     expect(await voiceReceipt(env, ASK, false, at(8, 0))).toBe(
-      "Saved. I heard: call the printer Friday. Her answer will be in Tell Simone and your email. She starts again at 10.");
+      "Saved. I heard: call the printer Friday. Her answer will be in Tell Simone and your email.");
     await env.DB.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('owner_operating_stop', 'stopped', 0)`).run();
     expect(await voiceReceipt(env, ASK, false, at(8, 0))).toMatch(/Boss OS is paused, so she starts when you resume\.$/);
   });
