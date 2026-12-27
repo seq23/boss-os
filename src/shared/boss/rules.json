@@ -1051,7 +1051,7 @@
   {
    "id": "stuck-alarm",
    "checkpoint": "always",
-   "rule": "Anything stuck in West Peek OS emails the developer (her two addresses) once per block, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; a refusal that cannot change on a retry blocks on the first try.",
+   "rule": "Anything stuck in West Peek OS climbs Walker, Wren, then Simone, timed from when the ladder takes it. The developer (her two addresses) is emailed once per block only when a model reads that nobody but her can act, or when no model can answer, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; otherwise it stays on her Notifications page and Wren finishes it (her words 27 Dec 2026: \"fix it so i don't get them again they should be taken care of\"). A refusal that cannot change on a retry blocks on the first try.",
    "words": "if something is stuck we should get an email (well me the developer should get an emaiL); it should have a subj line that its glaring and obvious and there should be red (14 Dec 2026)",
    "enforce": [
     {
