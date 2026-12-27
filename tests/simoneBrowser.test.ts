@@ -1,7 +1,7 @@
 // Simone's browser (her ask 5 Dec 2026: "also give simone a browser"). Every stop is proven on a real page in a real
 // Chromium: the fixture site is served by Playwright's router, so the code under test reads the same DOM a site gives.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium, type Browser } from "playwright";
@@ -310,12 +310,104 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
     } finally { await b.close(); }
   });
 
-  it("Noelle has no signed-in accounts: Pinterest, Reddit and every other site are refused (her numbers come by API, 11 Dec 2026)", async () => {
+  it("Noelle opens only her accounts: every other site is refused", async () => {
     const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true), lookup: publicDns });
     try {
       expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
       expect(await b.handle({ action: "open", url: "https://www.reddit.com/r/test/comments/x/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
-      expect(await b.handle({ action: "open", url: "https://www.pinterest.com/business/hub/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+      expect(await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
     } finally { await b.close(); }
   });
+});
+
+describe("Noelle acts on her own accounts (her words 27 Dec 2026: a full agent)", () => {
+  const STUDIO = `<input aria-label="Title" oninput="out.textContent='typed ' + this.value.length">
+    <input type="file" aria-label="Video file" onchange="out.textContent='took ' + this.files[0].name">
+    <button type="button" onclick="pick.click()">Select files</button><input type="file" id="pick" hidden onchange="out.textContent='chose ' + this.files[0].name">
+    <button type="button" onclick="out.textContent='draft saved'">Save draft</button>
+    <button type="button" onclick="out.textContent='LIVE'">Publish</button>
+    <button type="button" aria-label="Post" onclick="out.textContent='LIVE'">Send it</button>
+    <button type="button" onclick="out.textContent='GONE'">Delete video</button>
+    <label><input type="radio" name="v" onclick="out.textContent='LIVE'">Public Everyone can watch</label>
+    <label><input type="radio" name="v" onclick="out.textContent='kept private'">Private Only you</label>
+    <select aria-label="Visibility" onchange="out.textContent='chose ' + this.value"><option>Private</option><option>Public (everyone)</option></select>
+    <button type="button" onclick="location.href='${SITE}/'">Help</button>
+    <div onclick="out.textContent='LIVE'"><span>Public</span></div>
+    <p id="out">nothing</p>`;
+  const studio = async () => {
+    const context = await browser.newContext();
+    await context.addCookies([{ name: "SID", value: "TEST", domain: ".google.com", path: "/", expires: Math.floor(Date.now() / 1000) + 3600 }]);
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname === "studio.youtube.com") {
+        const body = url.pathname === "/code" ? `<form><input autocomplete="one-time-code" aria-label="Code"><button type="button">Next</button></form>`
+          : url.pathname === "/pw" ? `<form><input type="password" aria-label="Password"></form>` : STUDIO;
+        return route.fulfill({ contentType: "text/html", body: page(body, "Studio") });
+      }
+      return route.fulfill({ contentType: "text/html", body: page("<button type=button>Away</button>", "Elsewhere") });
+    });
+    return { context };
+  };
+  const at = (name: string, role = "button") => ({ role, name });
+  const click = (name: string, role?: string, effect = "ordinary") => ({ action: "click", target: at(name, role), effect });
+  const said = (r: unknown) => (r as { page: string }).page;
+  async function withStudio(run: (b: ReturnType<typeof createSimoneBrowser>, dirs: { mine: string; other: string }) => Promise<void>, path = "/") {
+    const mine = await mkdtemp(join(tmpdir(), "noelle-up-")), other = await mkdtemp(join(tmpdir(), "not-hers-"));
+    await writeFile(join(mine, "clip.mp4"), "TEST");
+    await writeFile(join(other, "secret.txt"), "TEST");
+    await symlink(join(other, "secret.txt"), join(mine, "link.mp4"));
+    const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, launch: studio, lookup: publicDns, uploadRoots: [mine] });
+    try {
+      expect(await b.handle({ action: "open", url: `https://studio.youtube.com${path}` })).toMatchObject({ ok: true });
+      await run(b, { mine, other });
+    } finally { await b.close(); await rm(mine, { recursive: true, force: true }); await rm(other, { recursive: true, force: true }); }
+  }
+
+  it("types, clicks, chooses and types long text", () => withStudio(async (b) => {
+    expect(said(await b.handle({ action: "type", target: { label: "Title" }, value: "x".repeat(900), effect: "ordinary" }))).toContain("typed 900");
+    expect(said(await b.handle(click("Save draft")))).toContain("draft saved");
+    expect(said(await b.handle(click("Private Only you", "radio")))).toContain("kept private");
+    expect(said(await b.handle({ action: "select", target: { label: "Visibility" }, value: "Private", effect: "ordinary" }))).toContain("chose");
+    expect(await b.handle({ action: "type", target: { label: "Title" }, value: "x".repeat(5_001), effect: "ordinary" })).toMatchObject({ code: "VALUE_REQUIRED" });
+  }));
+
+  it("uploads her own work file, into the file box or the button that opens it, and nothing from anywhere else", () => withStudio(async (b, { mine, other }) => {
+    expect(said(await b.handle({ action: "upload", target: { label: "Video file" }, value: join(mine, "clip.mp4"), effect: "ordinary" }))).toContain("took clip.mp4");
+    expect(said(await b.handle({ action: "upload", target: at("Select files"), value: join(mine, "clip.mp4"), effect: "ordinary" }))).toContain("chose clip.mp4");
+    for (const bad of [join(other, "secret.txt"), join(mine, "link.mp4"), join(mine, "..", "nothing"), mine, "clip.mp4"]) {
+      expect(await b.handle({ action: "upload", target: { label: "Video file" }, value: bad, effect: "ordinary" }), bad).toMatchObject({ ok: false, code: "UPLOAD_PATH_NOT_ALLOWED" });
+    }
+  }));
+
+  it("never posts to the public or deletes, whatever effect the model names", () => withStudio(async (b) => {
+    for (const step of [click("Publish"), click("Post"), click("Public Everyone can watch", "radio"), { action: "click", target: { text: "Public" }, effect: "ordinary" }, { action: "select", target: { label: "Visibility" }, value: "Public (everyone)", effect: "ordinary" }, click("Save draft", "button", "post")]) {
+      expect(await b.handle(step), JSON.stringify(step)).toMatchObject({ ok: false, stop: "POST" });
+    }
+    for (const step of [click("Delete video"), click("Save draft", "button", "delete")]) expect(await b.handle(step), JSON.stringify(step)).toMatchObject({ ok: false, stop: "DELETE" });
+    expect(said(await b.handle({ action: "read" }))).toContain("nothing");
+  }));
+
+  it("never pays or accepts terms", () => withStudio(async (b) => {
+    expect(await b.handle(click("Save draft", "button", "pay"))).toMatchObject({ stop: "PAYMENT" });
+    expect(await b.handle(click("Save draft", "button", "accept_terms"))).toMatchObject({ stop: "TERMS" });
+  }));
+
+  it("never types a password", () => withStudio(async (b) => {
+    expect(await b.handle({ action: "type", target: { label: "Password" }, value: "TEST", effect: "ordinary" })).toMatchObject({ stop: "PASSWORD" });
+  }, "/pw"));
+
+  it("never types a sign-in code", () => withStudio(async (b) => {
+    expect(await b.handle({ action: "type", target: { label: "Code" }, value: "123456", effect: "ordinary" })).toMatchObject({ stop: "PASSWORD" });
+    expect(await b.handle(click("Next"))).toMatchObject({ stop: "PASSWORD" });
+  }, "/code"));
+
+  it("a click that leaves her account returns nothing from the other page and acts no more", () => withStudio(async (b) => {
+    const gone = await b.handle(click("Help"));
+    expect(gone).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+    expect(JSON.stringify(gone)).not.toContain("Away");
+    expect(await b.handle(click("Away"))).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+    const read = await b.handle({ action: "read" });
+    expect(read).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+    expect(JSON.stringify(read)).not.toContain("Away");
+  }));
 });

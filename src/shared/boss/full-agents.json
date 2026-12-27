@@ -1,5 +1,5 @@
 {
-  "about": "WHAT A FULL AGENT CAN DO, AND WHERE SIMONE AND NOELLE STAND ON EACH (owner, 5 Dec 2026: \"i asked several timse for these to become full a gents before today … how do i sotp this fucking stupidity form happening\"). A full agent can do what Claude Code itself does for her. Each capability, for each full agent, is exactly one of: have (with files that prove it, each holding the named text), missing (with its Open Loops row and a due day not yet past) or her_ruling (her own words withholding it). scripts/validate/every-full-agent-has-every-capability.mjs fails CI on anything else, and the morning email (scripts/ops/your-day.mjs) lists every missing one with its due day.",
+  "about": "WHAT A FULL AGENT CAN DO, AND WHERE SIMONE AND NOELLE STAND ON EACH (owner, 5 Dec 2026: \"i asked several timse for these to become full a gents before today … how do i sotp this fucking stupidity form happening\"). A full agent can do what Claude Code itself does for her. Each capability, for each full agent, is exactly one of: have (with files that prove it, each holding the named text), missing (with its Open Loops row and a due day not yet past) or her_ruling (her own words withholding it). Every her_ruling and every limit says \"said_as\": \"ruling\": a question of hers is not a ruling. scripts/validate/every-full-agent-has-every-capability.mjs fails CI on anything else, and the morning email (scripts/ops/your-day.mjs) lists every missing one with its due day.",
   "ruling": {
     "brain": "personal",
     "date": "2026-11-25",
@@ -36,7 +36,7 @@
       "signed_in_browser": { "state": "have", "note": "her own profile simone-web, signed in by Sequoia and proven by a real signed-in Calendar read on 25 Dec 2026 (npm run browser -- prove simone google). Signed-in account pages are read-only in the browser (#807): a change there goes through her API tools, and posting is send_publish", "proof": [
         { "path": "src/shared/boss/agentBrowser.json", "shows": "\"profile\": \"simone-web\"" },
         { "path": "scripts/ops/lib/agent-accounts.mjs", "shows": "export async function proveAccount" },
-        { "path": "scripts/ops/lib/simone-browser.mjs", "shows": "judgeAccount(landed" }
+        { "path": "scripts/ops/lib/simone-browser.mjs", "shows": "judgeAccount(account" }
       ] },
       "email": { "state": "have", "proof": [
         { "path": "src/shared/boss/commands/simoneMail.mjs", "shows": "simone@sequoiataylor.com" },
@@ -104,9 +104,14 @@
         { "path": "scripts/ops/noelle-browse.mjs", "shows": "OUTPUT 1 page read" },
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "via: \"browse\"" }
       ] },
-      "signed_in_browser": { "state": "her_ruling", "brain": "spry", "date": "2026-12-11", "words": "why does she need to sign in to pintereest", "note": "no signed-in browser for her numbers: Pinterest by API v5 and YouTube by the YouTube Analytics API (scripts/ops/lib/growth-numbers.mjs; one consent click each, scripts/ops/growth-consent.mjs); posting by API (Buffers, P&P Studio, pin feeds, her alias LinkedIn key: scripts/ops/noelle-linkedin.mjs)",
+      "signed_in_browser": { "state": "have", "note": "she reads, clicks, types, chooses and uploads on her own accounts (Google Flow, YouTube Studio, Pinterest) in her own profile through her broker; the owner signs that profile in once (`npm run browser:signin -- noelle`). Public posting goes by the gated senders, so the browser stops at Publish, Post and Public; passwords, codes, CAPTCHAs, cards, payments, terms boxes and deleting stay stops. Her numbers still come by API (scripts/ops/lib/growth-numbers.mjs)", "proof": [
+          { "path": "scripts/ops/noelle-web.mjs", "shows": "createSimoneBrowser({ agent: \"noelle\", onlyAccounts: true" },
+          { "path": "src/shared/boss/agentBrowser.json", "shows": "\"acts\": true" },
+          { "path": "scripts/ops/noelle-broker.mjs", "shows": "noelle-web.mjs" },
+          { "path": "tests/simoneBrowser.test.ts", "shows": "Noelle acts on her own accounts" }
+        ],
         "limits": [
-          { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29",
+          { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29", "said_as": "ruling",
             "words": "we just pick a day for me to press post on all of them" }
         ] },
       "email": { "state": "have", "proof": [

@@ -227,15 +227,6 @@
       "note": "Tracked and gated by validate:full-agents"
     },
     {
-      "id": "full-agents:noelle:signed_in_browser",
-      "kind": "owner-request",
-      "item": "Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once)",
-      "source": "src/shared/boss/full-agents.json",
-      "state": "applied",
-      "date": "2026-12-11",
-      "note": "Her ruling 11 Dec 2026 (spry brain): no signed-in browser for her numbers; Pinterest and YouTube by API"
-    },
-    {
       "id": "full-agents:limit:noelle:signed_in_browser:0",
       "kind": "approved-decision",
       "item": "Noelle limit: Reddit replies: she presses Post herself",

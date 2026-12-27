@@ -1,5 +1,5 @@
 export type Proof = { path: string; shows: string };
-export type Said = { words: string; brain: string; date: string };
+export type Said = { words: string; brain: string; date: string; said_as?: string };
 export type Entry =
   | { state: "have"; proof: Proof[]; note?: string; limits?: (Said & { what: string })[] }
   | { state: "missing"; loop: string; due: string; why?: string; limits?: (Said & { what: string })[] }

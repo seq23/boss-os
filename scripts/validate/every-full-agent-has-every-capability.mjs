@@ -30,7 +30,7 @@ function selfTest() {
     capabilities: [{ id: "browser", what: "a real browser" }, { id: "posting", what: "posts" }],
     agents: { Simone: {
       browser: { state: "have", proof: [{ path: "a.mjs", shows: "browse" }] },
-      posting: { state: "her_ruling", brain: "spry", date: "2026-11-29", words: "she presses post herself" },
+      posting: { state: "her_ruling", brain: "spry", date: "2026-11-29", words: "she presses post herself", said_as: "ruling" },
     } },
   });
   const opts = { today: "2026-12-10", read, mapAgents: ["Simone"] };
@@ -53,7 +53,13 @@ function selfTest() {
   check("a capability left out fails", (d) => { delete d.agents.Simone.posting; }, true);
   check("a fourth state fails", (d) => { d.agents.Simone.browser = { state: "partial" }; }, true);
   check("her_ruling without her words fails", (d) => { d.agents.Simone.posting.words = ""; }, true);
-  check("a limit without her words fails", (d) => { d.agents.Simone.browser.limits = [{ what: "Reddit", brain: "spry", date: "2026-11-29" }]; }, true);
+  check("a limit without her words fails", (d) => { d.agents.Simone.browser.limits = [{ what: "Reddit", brain: "spry", date: "2026-11-29", said_as: "ruling" }]; }, true);
+  const limit = (said_as) => (d) => { d.agents.Simone.browser.limits = [{ what: "Reddit", brain: "spry", date: "2026-11-29", words: "she presses post herself", said_as }]; };
+  check("a limit she ruled passes", limit("ruling"), false);
+  check("a limit resting on a question fails", limit("question"), true);
+  check("a limit that does not say what the words were fails", limit(undefined), true);
+  check("her_ruling resting on a question fails", (d) => { d.agents.Simone.posting.said_as = "question"; }, true);
+  check("her_ruling that does not say what the words were fails", (d) => { delete d.agents.Simone.posting.said_as; }, true);
   check("an agent not on the business map fails", (d) => { d.agents.Zed = d.agents.Simone; }, true);
   check("a capability the list does not name fails", (d) => { d.agents.Simone.teleport = { state: "have", proof: [{ path: "a.mjs", shows: "browse" }] }; }, true);
   check("zero capabilities fails (Rule 0)", (d) => { d.capabilities = []; d.agents.Simone = {}; }, true);

@@ -43,11 +43,36 @@ describe("the full-agent list", () => {
       "signed_in_browser", "land_deploy", "tail_powers", "two_lanes", "send_publish", "calendar", "live_data_write",
     ]));
     expect(missingCapabilities()).toEqual([]);
-    // Noelle's signed-in browser is her ruling now (11 Dec 2026: "why does she need to sign in to pintereest").
-    expect(FULL_AGENTS.agents.Noelle!.signed_in_browser).toMatchObject({ state: "her_ruling", brain: "spry", date: "2026-12-11" });
+    // Her ask, 27 Dec 2026: Noelle is a full agent, so her signed-in browser is one she has, not one withheld.
+    expect(FULL_AGENTS.agents.Noelle!.signed_in_browser).toMatchObject({ state: "have" });
     const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-05" } });
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(/OUTPUT 32 capabilities checked across 2 full agents; \d+ missing, none past due/);
+  });
+
+  it("nothing narrows Noelle unless it is recorded as a ruling: a question, or words nobody classed, is refused", () => {
+    const readReal = (p: string) => readFileSync(p, "utf8");
+    const check = (change: (noelle: any) => void) => {
+      const data = structuredClone(FULL_AGENTS) as any;
+      change(data.agents.Noelle);
+      return problems(data, { today: "2026-12-27", read: readReal });
+    };
+    const limit = (said_as?: string) => (n: any) => {
+      n.web_search.limits = [{ what: "no searching", brain: "spry", date: "2026-12-20", words: "why does she need to search at all", said_as }];
+    };
+    const withheld = (said_as?: string) => (n: any) => {
+      n.web_search = { state: "her_ruling", brain: "spry", date: "2026-12-20", words: "why does she need to search at all", said_as };
+    };
+    expect(check(() => {})).toEqual([]);
+    for (const made of [limit, withheld]) {
+      expect(check(made("question")).join("\n")).toMatch(/Noelle\.web_search: .*a question is not a ruling/);
+      expect(check(made(undefined)).join("\n")).toContain("Noelle.web_search:");
+      expect(check(made("ruling"))).toEqual([]);
+    }
+    // Every limit on the real list was recorded as a ruling.
+    const limits = Object.values(FULL_AGENTS.agents.Noelle!).flatMap((e: any) => e.limits ?? []);
+    expect(limits.length).toBeGreaterThan(0);
+    expect(limits.every((l: any) => l.said_as === "ruling")).toBe(true);
   });
 
   it("the real gate goes red the day after a missing capability's due day", () => {

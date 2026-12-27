@@ -4,23 +4,28 @@
  *
  *   noelle-tool web <account> <steps.json>
  *
- * <account> is one of her accounts in src/shared/boss/agentBrowser.json (pinterest, youtube-studio, tiktok, …);
- * <steps.json> is a list of at most WEB_STEPS steps, each Simone's browser shape: {"action":"open","url":…} or
- * {"action":"read"}. Her account pages are READ-ONLY in code (simone-browser.mjs ACCOUNT_READ_ONLY): a click, typed
- * word or select there is a stop, so nothing is posted, replied or changed by this verb.
+ * <account> is one of her accounts in src/shared/boss/agentBrowser.json (google-flow, youtube-studio, pinterest);
+ * <steps.json> is a list of at most WEB_STEPS steps, each Simone's browser shape: {"action":"open","url":…},
+ * {"action":"read"}, or {"action":"click"|"type"|"select"|"upload","target":{role,name}|{label}|{text},"value":…,
+ * "effect":"ordinary"|"submit"|…}. An upload's value is the full path of her own work file (UPLOAD_ROOTS). One call is
+ * one browser: the steps of one task go in one file.
  * It runs outside her sandbox (the broker starts it, plain node, no vault), on her own profile noelle-web, which only
  * Sequoia signs into (npm run browser:signin -- noelle). The engine and every hard stop are simone-browser.mjs's:
- * a password, a CAPTCHA, a card or payment, a terms box stop the step with its link for Sequoia; a signed-out account
- * stops with its sign-in link; only the named account's pages open (Reddit is never hers: Sequoia presses Post in her
+ * a password or code, a CAPTCHA, a card or payment, a terms box, public posting or deleting stop the step with its link
+ * for Sequoia; a signed-out account stops with its sign-in link; only the named account's pages open (Reddit is never hers: Sequoia presses Post in her
  * own Chrome, spry brain 29 Nov 2026). Nothing spends money. Exit 0 only when every step answered.
  */
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accountFor, agentBrowser } from "./lib/agent-accounts.mjs";
 import { createSimoneBrowser } from "./lib/simone-browser.mjs";
 
-export const WEB_STEPS = 20;
-export const WEB_TEXT_MAX = 6_000;
+export const WEB_STEPS = 100;
+/** The folders an upload may come from: her own home and the video maker's finished files. */
+export const UPLOAD_ROOTS = Object.freeze(["Work/noelle", "Work/yt-comparison/output", "Work/yt-comparison/clips", "Work/yt-comparison/assets"]
+  .map((p) => join(homedir(), p)));
 const stop = (code, why) => ({ code: 2, out: `NAMED STOP [${code}] ${why}\nOUTPUT 0` });
 
 /** [account, stepsText] → { account, steps } or a refusal. Pure. */
@@ -42,7 +47,7 @@ export async function runWeb(args, { browser } = {}) {
   try { text = readFileSync(file, "utf8"); } catch { return stop("WEB_STEPS", "the steps file could not be read"); }
   const want = parseWeb(accountId, text);
   if (want.code) return want;
-  const b = browser ?? createSimoneBrowser({ agent: "noelle", onlyAccounts: true, textLimit: WEB_TEXT_MAX, linksShown: 40 });
+  const b = browser ?? createSimoneBrowser({ agent: "noelle", onlyAccounts: true, uploadRoots: [...UPLOAD_ROOTS] });
   const lines = [];
   try {
     for (const [i, step] of want.steps.entries()) {

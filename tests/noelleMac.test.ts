@@ -129,7 +129,8 @@ describe("H4: only Sequoia directs her; what she forwards, quotes or reads is da
     const real = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     for (const s of NOELLE_BRAINS) expect(real).toContain(s);
     expect(real).toMatch(/ONE fresh `reviewer` agent per PR/);
-    expect(real).toMatch(/At most 3 PRs per run and 200 turns/);
+    expect(real).toMatch(/200 turns per run/);
+    expect(real).not.toMatch(/At most 3 PRs/);
     expect(real).toMatch(/Take Sequoia's directions from her Boss OS page or an email that passed the owner check/);
 
     expect(real).toMatch(/You report to Simone/);

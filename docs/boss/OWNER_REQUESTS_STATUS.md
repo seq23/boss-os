@@ -5,8 +5,8 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 (`business-map.json`, `full-agents.json`, `accountsPlan.json`, `accountsSetup.json`).
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
-- **Total tracked items:** 37 (37 from repo registries)
-- **By state:** open: 10 · parked: 16 · unproven: 0 · decide: 0 · applied: 11
+- **Total tracked items:** 36 (36 from repo registries)
+- **By state:** open: 10 · parked: 16 · unproven: 0 · decide: 0 · applied: 10
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -46,4 +46,3 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `map:growth-focus:autopilot-only` | Noelle autopilot-only businesses (porch-and-party, time-2-read) | approved-decision | **applied** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:growth-scope:glory-by-us` | Growth scope: Glory By Us: backlinks only | approved-decision | **applied** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:growth-scope:topbarz` | Growth scope: WHA: none | approved-decision | **applied** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
-| `full-agents:noelle:signed_in_browser` | Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once) | owner-request | **applied** | 2026-12-11 | — | — | — | `src/shared/boss/full-agents.json` |
