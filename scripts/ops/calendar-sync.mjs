@@ -137,13 +137,14 @@ export const FEEDS = [
 
 /**
  * Every event on every calendar this Mac can read, with the rich fields (attendees, join link,
- * notes). `{ events, read, unexpanded, log }`. Shared by the diary sync and Simone's meeting prep, so
+ * notes). `{ events, read, failed, unexpanded, log }`. Shared by the diary sync and Simone's meeting prep, so
  * the two never read her calendars differently.
  */
 export async function readAllCalendars({ horizonDays = HORIZON_DAYS, now = Date.now() } = {}) {
   const events = [];
   const log = [];
   let read = 0;
+  let failed = 0;
   let unexpanded = 0;
   const rawCreds = process.env.GSC_SERVICE_ACCOUNT_JSON;
   if (rawCreds) {
@@ -156,6 +157,7 @@ export async function readAllCalendars({ horizonDays = HORIZON_DAYS, now = Date.
         read += 1;
         log.push(`  ✓ calendar ${subject}: ${found.length} event(s) in the next ${horizonDays} days`);
       } catch (err) {
+        failed += 1;
         log.push(`  ✗ calendar ${subject}: ${String(err?.message ?? err).slice(0, 120)}`);
       }
     }
@@ -163,17 +165,18 @@ export async function readAllCalendars({ horizonDays = HORIZON_DAYS, now = Date.
   for (const feed of FEEDS.filter((f) => process.env[f.env])) {
     try {
       const res = await fetch(process.env[feed.env], { headers: { accept: "text/calendar" } });
-      if (!res.ok) { log.push(`  ✗ ${feed.label}: the feed answered ${res.status}.`); continue; }
+      if (!res.ok) { failed += 1; log.push(`  ✗ ${feed.label}: the feed answered ${res.status}.`); continue; }
       const parsed = parseIcs(await res.text(), now, horizonDays);
       events.push(...parsed.events.map((e) => ({ ...e, calendar: feed.label })));
       unexpanded += parsed.unexpanded;
       read += 1;
       log.push(`  ✓ ${feed.label}: ${parsed.events.length} event(s) in the next ${horizonDays} days`);
     } catch {
+      failed += 1;
       log.push(`  ✗ ${feed.label}: could not be reached from this machine.`);
     }
   }
-  return { events, read, unexpanded, log };
+  return { events, read, failed, unexpanded, log };
 }
 
 /** What the diary keeps: never the attendees or the notes. */

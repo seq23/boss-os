@@ -26,7 +26,8 @@
  * link in the email opens that item's screen (/?morning=<day>&item=<id>) and Today shows the same
  * Decide list. The email, Today and the item screen read one record and cannot disagree.
  *
- * On Mondays the same email carries "This week" (deadlines); there is no second Monday email.
+ * On Mondays the same email carries "Your week ahead, from Simone" (src/shared/boss/mail/lookAhead.mjs);
+ * there is no second Monday email.
  *
  * THE SECTIONS ARE FILES. Every other producer writes `~/.boss-os/morning/<section>.json`
  * (src/shared/boss/mail/morning.mjs is the interface); this renders whatever is present and fresh and
@@ -73,6 +74,7 @@ import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
 import { yoursThisWeek } from "../../src/shared/boss/waiting/register.mjs";
 import { dedupeEvents, isAttending, others } from "../../src/shared/boss/meetingPrep/prep.mjs";
+import { lookAheadSection, lookAheadBroke } from "../../src/shared/boss/mail/lookAhead.mjs";
 import { gratitudeFromBrain, coachPressure } from "../../src/shared/boss/mail/morningReply.mjs";
 import { stallBanners } from "../../src/shared/boss/duties/stall.mjs";
 import { CENTRAL, dayOf as dayIn, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
@@ -1459,13 +1461,18 @@ export function buildDay(data, now = Date.now()) {
   const catchCards = (m.catchups?.decide ?? []).map((d) => { const id = idFor("catchup", d.key ?? d.title); const screen = itemUrl(today, id); return { ...d, id, screen, buttons: [...(d.buttons ?? []), more(screen), dropLink(id, d.title)] }; }).filter((d) => !isGone(d.id));
   const catchLines = (m.catchups?.lines ?? []).map((l) => (typeof l === "string" ? l : l));
 
-  // Mondays: this week's deadlines, in the same email.
-  const deadlines = [];
+  // Mondays: the week ahead, in the same email. Whatever goes wrong in it, the email still goes.
+  let weekAhead = null;
   if (monday) {
-    const end = addDays(today, 6);
-    for (const t of data.tasks ?? []) {
-      const due = typeof t.due === "string" ? t.due.slice(0, 10) : null;
-      if (due && due >= today && due <= end && OPEN.has(t.status)) deadlines.push({ text: `${shortDay(due)}: ${t.title}${t.employee_name ? ` (${t.employee_name})` : ""}.`, links: [{ label: "Open it", url: taskUrl(t.id) }] });
+    try {
+      weekAhead = lookAheadSection({
+        facts: data.weekAhead ?? null, events: data.calendar ?? null, calendarFailed: data.calendarFailed ?? 0, today,
+        shown: { loopIds: new Set([...shownDecisionLoopIds, ...olLines.map(loopIdOf).filter(Boolean)]), saidTitle: (t) => olSeenTitles.has(normalizedDecisionTitle(t)) },
+        decideCount: decide.length, her: data.herAddresses ?? [], time: (at) => timeOf(at, data.ownerTz), guestName, origin: ORIGIN,
+      });
+    } catch (e) {
+      console.error(`your-day: the week ahead was not built (${e.message})`);
+      weekAhead = lookAheadBroke();
     }
   }
 
@@ -1575,7 +1582,7 @@ export function buildDay(data, now = Date.now()) {
       // Her own to-dos (owner, 26 Oct 2026): told once, then Mondays or two days before a date. Reply
       // "add to my list: …" or "done: …" to change it.
       ...(yours.length ? [{ title: "Yours this week", note: "Reply \"add to my list: …\" or \"done: …\" to change it.", items: yours.map((i) => `${i.what}${i.due_on ? ` (by ${dayWords(i.due_on, { weekday: false })})` : ""}`), empty: null }] : []),
-      ...(monday && deadlines.length ? [{ title: "This week", items: deadlines, empty: null }] : []),
+      ...(weekAhead ? [weekAhead] : []),
       // Valerie's list only when it holds something. A feed that did not load is the team's fix job
       // (main), never a line here; Valerie still gets her own copy at 7 am.
       ...(val?.length ? [{ title: "Porch & Party: To do for Valerie", note: `From the Porch & Party site at ${timeOf(now, data.ownerTz)}. Valerie gets her own copy at 7 am CT.`, boxed: true, items: val, empty: null }] : []),
@@ -1878,8 +1885,13 @@ export async function read(api, now) {
   // Her calendars themselves (both Workspace calendars and the feeds), for the calendar line: the real
   // title, the real guests and her own answer (18 Nov 2026). Not read = the diary, as before.
   const { readAllCalendars } = await import("./calendar-sync.mjs");
-  const cal = await readAllCalendars({ horizonDays: 2, now }).catch((e) => { console.error(`your-day: her calendars not read (${e.message}); the diary only`); return null; });
+  // Monday reads the whole week for the week ahead; its own facts come from Boss OS, and an unread
+  // one is said in that section.
+  const monday = parts(now).weekday === "Monday";
+  const weekAhead = monday ? await api.get("/morning/week-ahead").catch((e) => { console.error(`your-day: the week ahead was not read (${e.message})`); return null; }) : null;
+  const cal = await readAllCalendars({ horizonDays: monday ? 8 : 2, now }).catch((e) => { console.error(`your-day: her calendars not read (${e.message}); the diary only`); return null; });
   const calendar = cal && cal.read > 0 ? cal.events : null;
+  const calendarFailed = cal?.failed ?? 0;
   // The companies now public, learning from today's briefing first (18 Nov 2026).
   let publicNames = publicList(await api.get("/capital/public").then((d) => d?.companies ?? null).catch((e) => { console.error(`your-day: the public-company list not read (${e.message}); the seed only`); return null; }));
   for (const p of publicFromBriefing(briefingOf(today), publicNames)) {
@@ -1897,7 +1909,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { weekAhead, calendarFailed, fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {
