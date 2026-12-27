@@ -306,7 +306,7 @@ async function cmdReads(dir) {
     const wake = JSON.parse(readFileSync(wakePath, "utf8"));
     writeFileSync(wakePath, JSON.stringify({ ...wake, monthly }));
   }
-  // Her Pinterest and YouTube numbers by API, never a browser sign-in (task 47): "not connected" until Sequoia's one
+  // Her Pinterest and YouTube numbers come by API (task 47): "not connected" until Sequoia's one
   // consent click each, "not read: <why>" on a failure, never 0 (lib/growth-numbers.mjs).
   const { readGrowthNumbers } = await import("./lib/growth-numbers.mjs");
   const numbers = await readGrowthNumbers({ env: process.env, fetchImpl: fetch, today: context.today });

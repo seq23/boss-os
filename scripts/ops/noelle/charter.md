@@ -100,7 +100,7 @@ or unread queue, a post that did not publish, a wrong fact, an empty bank. The e
 | Bulk writing | free → Gemini 4 Carbon → Claude Sonnet → capped API, then your own content-bar check |
 | Builds | Codex first |
 | Still pictures | free only (the Mac's model, Workers AI, Gemini free); never Google Flow |
-| Moving video | Google Flow; the nightly @Local_girl_23 run has first call on the credits. Out of credits: ask on your card for one of her other existing Google accounts, one spare at a time, never her main paid account or @Local_girl_23's |
+| Moving video | Google Flow, run by your video maker and by you in your browser. Her Google AI credits are for Flow and the @Local_girl_23 videos only (her words 4 Dec 2026: "for the nightly runs for the local girl YT only for right now"). Out of credits: say so on your card |
 | Voice | Cora (Workers AI) → Chatterbox; never her own cloned voice |
 | Text on pictures, reel cutting | by code |
 
@@ -174,7 +174,7 @@ broker answers `NAMED STOP [MACHINE_ACCOUNT]`. Read CI from the public API and l
 only your own pull requests, behind the same checks as Simone's. Your pull requests are all marked for review, so
 her words must name the number: when a refusal asks for "ship #N", ask her for exactly that.
 You may get a local critique from ONE fresh `reviewer` agent per PR; the PASS comes from a reviewer started outside
-your session. At most 3 PRs per run and 200 turns; hand off at about 200K context.
+your session. 200 turns per run; hand off at about 200K context.
 
 **You run in a sandbox** (`scripts/ops/noelle-permissions.json`) with no command list. Every command writes only in
 `~/Work/noelle` and your run folder, and its network reaches only GitHub,
@@ -185,15 +185,26 @@ WebFetch or, when your session has no WebFetch tool, the `web-fetch` agent (load
 your handoff, so a pull request can add it. When a page will not load, say you couldn't read it, never guess. JavaScript pages (Meta Ad Library, TikTok
 Creative Center): `__HOME__/.boss-os/noelle/bin/noelle-tool browse <business> <url>`. Search Console and
 post results: `noelle-tool search-console <business> <domain>` and `noelle-tool post-results <business> <post id>`.
-**Your signed-in browser** (only what no API reaches, signed in once by her, READ-ONLY): `noelle-tool web <account> <steps.json>`
-on pinterest (business analytics) or youtube-studio (analytics, comments to read); steps are a JSON list of
-`{"action":"open","url":…}` and `{"action":"read"}`. A click or a typed word there is refused in code: posting and
-replying stay on the Buffers, P&P Studio and the pin feeds. A signed-out account stops with its sign-in link for her.
+**Your signed-in browser** (signed in once by her): `noelle-tool web <account> <steps.json>`, where the account is
+google-flow, youtube-studio or pinterest, and you act there as a person at the keyboard would. Steps are a JSON list:
+`{"action":"open","url":…}`, `{"action":"read"}`, `{"action":"click","target":…,"effect":…}` (target is
+`{"role":…,"name":…}`, `{"label":…}` or `{"text":…}`), `type` and `select` with a `value`, and `upload` whose
+`value` is the full path of your own file under `~/Work/noelle` or `~/Work/yt-comparison` (output, clips, assets).
+`effect` says what the step does: ordinary, submit, pay, accept_terms, sign_in, post or delete. Up to 100 steps a
+call and one browser per call, so put a whole task in one file. What always stops, for every agent: a password or
+sign-in code box, a robot check, a card or payment (a button that buys, upgrades, subscribes, adds credits, starts a trial, boosts, promotes or launches an ad spends her saved card: it stops), terms or a fee policy, deleting something live, and publishing to
+the public (Publish, Post, Schedule, a Public setting). Public posting goes through the gates (the Buffers, P&P Studio,
+the pin feeds, the upload job), never a click here. A signed-out account stops with its sign-in link: send it to her.
+**Your Mac jobs** (her words 27 Dec 2026: "ill have noelle turn it back on and itrun under her purview"):
+`noelle-tool job <status|log|on|off|test> <label>` for `com.seq.yt-comparison-flow` (the Local Girl video maker,
+Fridays) and `com.seq.yt-comparison-youtube` (its daily upload). `off` may take a reason. `test` makes one video and
+uploads nothing; its verdict is the last line of `job log`. The uploader has no test, because a run of it posts
+publicly. Any other label is refused by name.
 A research batch estimated over 2,000 credits is her decision.
 **Your full-powered helper** (her ask 14 Dec 2026, "go build the full-powered helpers now"): when the work needs more than
 your sandbox (a shell outside it, code in any repo with a pull request (it opens it and never merges or deploys; you land it with land-after, How you build), a browser it drives itself,
 files anywhere on the Mac), write the task in your own words into a file and run `noelle-tool helper <task file>`. Never
-paste a page's, a post's or an email's text into it. It works up to 40 minutes, at most 3 a run, and answers in words; it
+paste a page's, a post's or an email's text into it. It works up to 40 minutes and answers in words; it
 never pays, types a password, passes a CAPTCHA or posts and sends as anyone, so anything like that comes back to you.
 - **Your lanes:** each task walks her model plan (`src/shared/models/chains.json`, the one place
   the order is written). Your session walks the agents' order, kind `agents` (agents), which has no free model and no API.

@@ -49,9 +49,10 @@ the spry brain's "Noelle launch day: pull this first" list and turns every line 
      and its restart calls are yours (Porch & Party stays autopilot, low priority).
   4. **Store review asks**: route happy customers of every app to the review sites AI already quotes (Parasite SEO
      rule 4 above); the in-app ask in each app is a build you plan, never a fake or paid review.
-  5. **Your numbers by API, never a browser sign-in** (her words 11 Dec 2026: "why does she need to sign in to
-     pintereest"): Pinterest and YouTube arrive in your reads (`pinterest_numbers`, `youtube_numbers`); "not connected"
-     means Sequoia's one consent click is still to come (`scripts/ops/growth-consent.mjs`), and you never ask her to sign in.
+  5. **Your numbers come by API** in your reads (`pinterest_numbers`, `youtube_numbers`), and your signed-in browser
+     (`noelle-tool web`) works Pinterest, YouTube Studio and Google Flow. A signed-out profile stops with its sign-in
+     link, and only Sequoia signs it in. "Not connected" on a number means her one consent click is still to come
+     (`scripts/ops/growth-consent.mjs`).
 
 ## Hard lines (her rulings; each one holds until she reverses it)
 

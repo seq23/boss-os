@@ -1,5 +1,5 @@
 {
-  "_about": "Each agent's own signed-in Chrome profile and the accounts she signs into ONCE (her ask 9 Dec 2026: \"fix the browser shit show\"). Read by scripts/ops/lib/agent-accounts.mjs. Only what an agent cannot reach by API is here (her ruling 9 Dec 2026: \"this is stupid for noelle - she will have acccess to every account via various buffer and createro studio type apps\"): Noelle posts to Instagram, TikTok, Threads and the Facebook Pages through the Buffers (maps/accounts.json buffer-*, their API tokens), X through the persona's Buffer, P&P through P&P Studio (noelle-tool pnp-studio), Pinterest pins through each site's pin feed workflow; the alias LinkedIn is posted by hand in her Chrome (5 Dec 2026) and Reddit replies are pressed Post by her in her own Chrome (29 Nov 2026), so neither is an agent sign-in. Left: Pinterest business (analytics; no Pinterest API key) and YouTube Studio (analytics and comments; the only YouTube key is the public read key). signedOut is a URL shape; authCookie is the site's own sign-in cookie: both are structure, never a guess at meaning. No password, code or card is ever typed by an agent.",
+  "_about": "Each agent's own signed-in Chrome profile and the accounts she signs into ONCE (her ask 9 Dec 2026: \"fix the browser shit show\"). Read by scripts/ops/lib/agent-accounts.mjs. An account is look-only in code unless it says \"acts\": true (scripts/ops/lib/simone-browser.mjs): Noelle acts on hers (her words 27 Dec 2026: \"she should be a full agent like simone and walker and wren\"); public posting, deleting, passwords, codes, CAPTCHAs, cards, payments and terms boxes stay stops. signedOut is a URL shape; authCookie is the site's own sign-in cookie: both are structure, never a guess at meaning. No password, code or card is ever typed by an agent.",
   "agents": {
     "simone": {
       "profile": "simone-web",
@@ -26,8 +26,60 @@
     },
     "noelle": {
       "profile": "noelle-web",
-      "accounts": [],
-      "_why_none": "No signed-in accounts (her words 11 Dec 2026: \"why does she need to sign in to pintereest\"): her Pinterest and YouTube numbers come by API (scripts/ops/lib/growth-numbers.mjs), her posts by API (Buffers, pin feeds, her alias LinkedIn key)."
+      "accounts": [
+        {
+          "id": "google-flow",
+          "label": "Google Flow (the @Local_girl_23 videos; the Google account that holds the AI Pro plan)",
+          "acts": true,
+          "signIn": "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fflow.google.com%2F",
+          "home": "https://flow.google.com/",
+          "proof": "https://flow.google.com/",
+          "hosts": [
+            "flow.google.com"
+          ],
+          "signedOut": "accounts\\.google\\.com|/ServiceLogin",
+          "authCookie": {
+            "domain": "google.com",
+            "name": "SID"
+          }
+        },
+        {
+          "id": "youtube-studio",
+          "label": "YouTube Studio (@Local_girl_23 and her other channels)",
+          "acts": true,
+          "signIn": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fstudio.youtube.com%2F",
+          "home": "https://studio.youtube.com/",
+          "proof": "https://studio.youtube.com/",
+          "hosts": [
+            "studio.youtube.com",
+            "www.youtube.com"
+          ],
+          "signedOut": "accounts\\.google\\.com|/ServiceLogin",
+          "authCookie": {
+            "domain": "google.com",
+            "name": "SID"
+          }
+        },
+        {
+          "id": "pinterest",
+          "label": "Pinterest business (the pin feeds' analytics and boards)",
+          "acts": true,
+          "signIn": "https://www.pinterest.com/login/",
+          "home": "https://www.pinterest.com/business/hub/",
+          "proof": "https://www.pinterest.com/business/hub/",
+          "hosts": [
+            "www.pinterest.com",
+            "pinterest.com",
+            "analytics.pinterest.com"
+          ],
+          "signedOut": "/login|/signup",
+          "authCookie": {
+            "domain": "pinterest.com",
+            "name": "_auth",
+            "value": "1"
+          }
+        }
+      ]
     }
   }
 }

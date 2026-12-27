@@ -5,11 +5,11 @@
  * scripts/ops/noelle-permissions.json). Paid APIs, money, secrets, other repos and protected files are NOT judged
  * here: her run's OS sandbox takes that access away (no such host, no such file, no such write), and her run holds
  * no GitHub credential: she pushes and opens PRs only through her broker (noelle-tool push-branch / open-pr,
- * scripts/ops/noelle-github.mjs), which refuses other repos, main, force and a 4th PR in one run (PR_CAP) and counts
+ * scripts/ops/noelle-github.mjs), which refuses other repos, main and force, and counts
  * her PRs in this guard's state. This guard holds only what can be judged by name, each a NAMED STOP she reads:
  *
  *   AGENT             any agent but ONE fresh `reviewer` per PR she opened this run (the broker's count), and the
- *                     built-in `web-fetch` reader, at most WEB_FETCHES a run
+ *                     built-in `web-fetch` reader (no count of its own a run, 27 Dec 2026)
  *   WEB_DOMAIN        a WebFetch (or a WebSearch narrowed with allowed_domains) on a host that is not on her web
  *                     reading list (lib/noelle-weblist.mjs; the list is in noelle-permissions.json)
  *   CONTEXT_HANDOFF   after her context was compacted (~200K), anything but reading and writing her handoff/notes
@@ -28,9 +28,6 @@ import { webProblem } from "./lib/noelle-weblist.mjs";
 const HOME = homedir();
 export const NOELLE_HOME = () => process.env.NOELLE_HOME ?? join(HOME, "Work", "noelle");
 export const GUARD_DIR = () => process.env.NOELLE_GUARD_DIR ?? join(HOME, ".boss-os", "noelle", "guard");
-
-/** Web-fetch reads a run (her research; each is one page, GET only). */
-export const WEB_FETCHES = 60;
 
 /** The hard repository limit for the broker and land-after. Remit and approvals live in noelle/sites.md. */
 export const HER_REPOS = Object.freeze([
@@ -62,31 +59,9 @@ export const CLIENT_FOOTERS = Object.freeze({
   "hicks-consulting-canonical": `Client site: Hicks (footer added by Noelle's broker). ${REVIEWER} New main-site pages and changes to main-site copy need Sequoia's own yes (Sequoia, never the Hicks client). ${YES_LIVES} Blog, Resources and Search Loop content and technical fixes need no yes.`,
   "horse-legal-guide-velocity": `Client site: Horse (footer added by Noelle's broker). ${REVIEWER} A new blog post or hand-made new page enters the Horse owners' approval queue (\`data/system/editorial_backlog.json\`) and waits there; it never publishes directly. Search Loop question pages stay hidden: \`related.max_pages_per_new_page\` is 0 and no navigation or existing page links to a new question. Fixes need no yes.`,
 });
-/**
- * Paths of her own repos that Noelle never changes (scripts/ops/noelle/sites.md, "We Keep You Spry"; read from
- * seq23/WKYS on 5 Dec 2026): payments, signing, the portal, the Blueprint writer, intake and the legal pages. The broker
- * refuses to push a branch that touches one (FORBIDDEN_PATH), and appends OWN_FOOTERS so the reviewer checks the rest.
- */
-export const NO_GO_PATHS = Object.freeze({
-  WKYS: Object.freeze({
-    dirs: Object.freeze(["functions/", "server/", "supabase/", "migrations/", "google-apps-script/", "scheduler/"]),
-    files: Object.freeze(["portal.html", "client.html", "assessment-start.html", "assessment-return.html", "terms.html", "privacy.html", "refund-policy.html",
-      "_headers", "_redirects", "_routes.json", "package.json", "package-lock.json"]),
-  }),
-});
-/** The no-go paths `files` (repo-relative) touch in `repo`, compared case-insensitively. */
-export function noGoHits(repo, files) {
-  const rule = Object.hasOwn(NO_GO_PATHS, repo) ? NO_GO_PATHS[repo] : null;
-  if (!rule) return [];
-  return files.filter((f) => {
-    const p = String(f).replace(/^\.?\//, "").toLowerCase();
-    return rule.dirs.some((d) => p.startsWith(d) || p === d.slice(0, -1)) || rule.files.includes(p);
-  });
-}
 export const OWN_FOOTERS = Object.freeze({
-  WKYS: `We Keep You Spry (footer added by Noelle's broker). ${REVIEWER} Noelle's remit here is new search pages, question pages and search fixes only. The broker refused any push touching ${[...NO_GO_PATHS.WKYS.dirs, ...NO_GO_PATHS.WKYS.files].join(", ")}. FAIL this PR if it changes checkout, payment, Stripe, SignWell, agreement or Blueprint-writer code anywhere else, or visibly changes an existing live page (her 4 Dec 2026 ruling). WKYS client data never goes to a free model.`,
+  WKYS: `We Keep You Spry (footer added by Noelle's broker). ${REVIEWER} Her growth work here is search; any other change follows the rules every builder follows. FAIL this PR if it visibly changes an existing live page the owner did not ask for (her 4 Dec 2026 ruling), or changes money or legal terms without her yes. Payment, private-data and legal-page changes carry their review class. WKYS client data never goes to a free model.`,
 });
-export const MAX_PRS = 3;
 
 const MERGE = /\bgh\s+pr\s+merge\b|\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*(?<![\w-])(main|master)(?![\w-])/;
 
@@ -121,10 +96,8 @@ export function judge(input, { h = NOELLE_HOME(), g = GUARD_DIR(), mutate = true
   if (tool === "Agent" || tool === "Task") {
     // Her web reads (29 Nov 2026, the approved plan's step 5): this Claude Code gives a run no WebFetch tool of its
     // own, only the built-in `web-fetch` agent, whose one tool is WebFetch (GET, summarised). Proof 0 found the guard
-    // refusing it, so her "open web reads" read nothing. Allowed up to WEB_FETCHES a run; it can only read.
+    // refusing it, so her "open web reads" read nothing. It can only read.
     if (ti.subagent_type === "web-fetch") {
-      if ((st.fetches ?? 0) >= WEB_FETCHES) return { stop: "AGENT", why: `${WEB_FETCHES} web-fetch reads is the most in one run; note what else you needed in your handoff` };
-      if (mutate) saveState({ ...st, fetches: (st.fetches ?? 0) + 1 }, g);
       return null;
     }
     if (ti.subagent_type !== "reviewer") return { stop: "AGENT", why: `only a fresh "reviewer" agent, one per PR you opened this run (asked for "${ti.subagent_type ?? "general-purpose"}")` };
@@ -181,16 +154,15 @@ function selfTest() {
   const j = (tool, ti) => judge({ tool_name: tool, tool_input: ti, cwd: h }, { h, g });
   for (const [tool, ti, want] of CASES) check(`${tool} ${JSON.stringify(ti).slice(0, 80)}`, j(tool, ti), want);
   check("reviewer with no PR", j("Agent", { subagent_type: "reviewer" }), "AGENT");
-  saveState({ prs: MAX_PRS, reviewers: 0 }, g); // the broker's count after three PRs
-  for (let i = 1; i <= MAX_PRS; i++) check(`reviewer ${i}`, j("Agent", { subagent_type: "reviewer" }), null);
-  check("reviewer 4", j("Agent", { subagent_type: "reviewer" }), "AGENT");
-  for (let i = 1; i <= WEB_FETCHES; i++) if (j("Agent", { subagent_type: "web-fetch", prompt: "read x" })) { bad++; console.log(`FAIL web-fetch ${i} refused`); }
-  check(`web-fetch ${WEB_FETCHES + 1}`, j("Agent", { subagent_type: "web-fetch", prompt: "read x" }), "AGENT");
+  saveState({ prs: 5, reviewers: 0 }, g); // the broker's count after five PRs
+  for (let i = 1; i <= 5; i++) check(`reviewer ${i}`, j("Agent", { subagent_type: "reviewer" }), null);
+  check("reviewer 6", j("Agent", { subagent_type: "reviewer" }), "AGENT");
+  for (let i = 1; i <= 100; i++) if (j("Agent", { subagent_type: "web-fetch", prompt: "read x" })) { bad++; console.log(`FAIL web-fetch ${i} refused`); }
   writeFileSync(join(g, "compacted"), "1");
   check("after compaction: a command", j("Bash", { command: "git status" }), "CONTEXT_HANDOFF");
   check("after compaction: the handoff", j("Write", { file_path: join(h, "HANDOFF.md") }), null);
   check("no tool", judge({}, { h, g }), "GUARD_UNREAD");
-  const n = CASES.length + MAX_PRS + WEB_FETCHES + 6;
+  const n = CASES.length + 5 + 100 + 5;
   if (bad) { console.log(`NAMED STOP [GUARD_SELF_TEST] ${bad} of ${n} checks failed`); process.exit(1); }
   console.log(`OUTPUT: noelle-guard self-test ${n} checks passed`);
 }

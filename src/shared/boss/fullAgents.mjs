@@ -9,6 +9,11 @@
  *   her_ruling  her own `words`, with the `brain` and `date` they are recorded under.
  * Any entry may also carry `limits`: her rulings that narrow it (each words + brain + date), never a fourth state.
  *
+ * ONLY A RULING NARROWS A FULL AGENT (27 Dec 2026). A question of hers was once recorded as her ruling and kept
+ * Noelle out of a signed-in browser for two weeks. So every `her_ruling` and every limit also says
+ * `"said_as": "ruling"`: whoever records it states what the words were. "question", anything else, or nothing is
+ * refused. The words themselves are never read for it.
+ *
  * Pure: the file reader is passed in, so the Worker, the validator and the morning email share one rule.
  */
 import DATA from "./full-agents.json" with { type: "json" };
@@ -22,6 +27,8 @@ const SLUG = /^[a-z0-9-]+$/;
 
 const realDay = (s) => typeof s === "string" && DAY.test(s) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s;
 const said = (r) => r && typeof r.words === "string" && r.words.trim().length >= 8 && SLUG.test(String(r.brain ?? "")) && realDay(r.date);
+/** Words that may narrow what an agent can do: hers, dated, and stated to be a ruling. */
+const ruled = (r) => said(r) && r.said_as === "ruling";
 
 /** Today in Central, YYYY-MM-DD: a due day is "past" only once Central has moved on from it. */
 export function centralToday(now = Date.now()) {
@@ -51,7 +58,7 @@ export function problems(data, { today, read, mapAgents = (MAP.agents ?? []).map
       const at = `${name}.${id}`;
       if (!e) { out.push(`${at}: not accounted for (have, missing or her_ruling)`); continue; }
       if (!STATES.includes(e.state)) { out.push(`${at}: state "${e.state}" is not have, missing or her_ruling`); continue; }
-      for (const l of e.limits ?? []) if (!said(l) || !String(l.what ?? "").trim()) out.push(`${at}: a limit needs what, her words, brain and date`);
+      for (const l of e.limits ?? []) if (!ruled(l) || !String(l.what ?? "").trim()) out.push(`${at}: a limit needs what, her words, brain, date and said_as "ruling" (a question is not a ruling)`);
       if (e.state === "have") {
         const proof = Array.isArray(e.proof) ? e.proof : [];
         if (!proof.length) out.push(`${at}: have, with no file that proves it`);
@@ -65,8 +72,8 @@ export function problems(data, { today, read, mapAgents = (MAP.agents ?? []).map
         if (!LOOP_ID.test(String(e.loop ?? ""))) out.push(`${at}: missing, with no Open Loops row`);
         if (!realDay(e.due)) out.push(`${at}: missing, with no due day`);
         else if (e.due < today) out.push(`${at}: PAST DUE (was due ${e.due}, Open Loops ${e.loop})`);
-      } else if (!said(e)) {
-        out.push(`${at}: her_ruling needs her words, brain and date`);
+      } else if (!ruled(e)) {
+        out.push(`${at}: her_ruling needs her words, brain, date and said_as "ruling" (a question is not a ruling)`);
       }
     }
   }

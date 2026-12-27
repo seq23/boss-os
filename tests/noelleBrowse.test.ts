@@ -4,7 +4,7 @@ import { mkdtempSync, symlinkSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs
-import { browse, hostIsPublic, isLoginUrl, isPrivateAddress, parseArgs, shotDir, tidyText, urlProblem, BROWSE_MAX } from "../scripts/ops/noelle-browse.mjs";
+import { browse, hostIsPublic, isLoginUrl, isPrivateAddress, parseArgs, shotDir, tidyText, urlProblem } from "../scripts/ops/noelle-browse.mjs";
 // @ts-expect-error plain .mjs
 import { VERBS, handle } from "../scripts/ops/noelle-broker.mjs";
 
@@ -94,10 +94,12 @@ describe("Noelle's browser: one read", () => {
 });
 
 describe("the broker carries browse without the vault", () => {
-  it("is a verb run as plain node, and counts pages against BROWSE_MAX", async () => {
+  it("is a verb run as plain node, with no page or signed-in run count of its own", async () => {
     expect(VERBS.browse).toMatchObject({ via: "browse" });
-    const r = await handle({ argv: ["browse", "a-player-mode", "https://x.com/"] } as any, { control: async () => ({ state: "run", caps: {} }), count: (v?: string) => (v === "browse" ? BROWSE_MAX : 0), bump() {} } as any);
-    expect(r.out).toMatch(/BROWSE_CAP/);
+    for (const argv of [["browse", "a-player-mode", "https://x.com/"], ["job", "status", "com.seq.yt-comparison-flow"]]) {
+      const r = await handle({ argv } as any, { control: async () => ({ state: "run", caps: {} }), count: (v?: string) => (v ? 100 : 100), bump() {}, run: async () => ({ code: 0, out: "ran" }) } as any);
+      expect(r.out).toBe("ran");
+    }
   });
 
   it("her charter tells her the tool exists", () => {

@@ -15,11 +15,12 @@ import { FILE_ARGS } from "../scripts/ops/noelle-broker-client.mjs";
 const later = Math.floor(Date.now() / 1000) + 3600;
 
 describe("the accounts each agent signs into", () => {
-  it("Simone has her Google (Calendar, Gmail); Noelle none: her numbers come by API (her words 11 Dec 2026: \"why does she need to sign in to pintereest\")", () => {
+  it("Simone's Google is look-only; Noelle signs into Flow, YouTube Studio and Pinterest and acts on them", () => {
     expect(agentBrowser("simone").accounts.map((a: { id: string }) => a.id)).toEqual(["google"]);
-    expect(agentBrowser("noelle").accounts).toEqual([]);
-    expect(accountFor("noelle", "https://www.pinterest.com/business/hub/")).toBeNull();
-    expect(accountFor("noelle", "https://studio.youtube.com/")).toBeNull();
+    expect(agentBrowser("simone").accounts[0]!.acts).toBeUndefined();
+    expect(agentBrowser("noelle").accounts.map((a: { id: string; acts?: boolean }) => [a.id, a.acts])).toEqual([["google-flow", true], ["youtube-studio", true], ["pinterest", true]]);
+    expect(accountFor("noelle", "https://flow.google.com/project/x")!.id).toBe("google-flow");
+    expect(accountFor("noelle", "https://studio.youtube.com/")!.id).toBe("youtube-studio");
     for (const name of ["simone", "noelle"]) for (const a of agentBrowser(name).accounts) {
       expect(a.signIn, a.id).toMatch(/^https:\/\//);
       expect(a.hosts.length, a.id).toBeGreaterThan(0);
@@ -75,9 +76,10 @@ describe("Noelle's web verb", () => {
     expect(plan("web", ["pinterest", "/inbox/x/steps.json"])).toEqual(["node", ["scripts/ops/noelle-web.mjs", "pinterest", "/inbox/x/steps.json"], expect.any(String)]);
   });
 
-  it("with no signed-in accounts, every account is refused before any page opens (Pinterest included)", () => {
+  it("takes steps for her own account only, up to the whole task in one file", () => {
+    const open = (url: string) => ({ action: "open", url });
     expect(parseWeb("myspace", "[]")).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
-    expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://www.pinterest.com/business/hub/" }]))).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
-    expect(parseWeb("youtube-studio", "[]")).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
+    expect(parseWeb("youtube-studio", JSON.stringify([open("https://www.reddit.com/")]))).toMatchObject({ code: 2, out: expect.stringContaining("WEB_OTHER_ACCOUNT") });
+    expect(parseWeb("youtube-studio", JSON.stringify([open("https://studio.youtube.com/"), ...Array(60).fill({ action: "read" })])).steps).toHaveLength(61);
   });
 });

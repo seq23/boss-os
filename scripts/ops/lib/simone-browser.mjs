@@ -1,5 +1,9 @@
 /**
- * SIMONE'S BROWSER (her ask 5 Dec 2026: "also give simone a browser").
+ * SIMONE'S BROWSER (her ask 5 Dec 2026: "also give simone a browser"), and Noelle's (scripts/ops/noelle-web.mjs).
+ *
+ * An account in agentBrowser.json is look-only unless it says "acts": true (Noelle's do; her words 27 Dec 2026: "she
+ * should be a full agent like simone and walker and wren"). On an acting account the agent clicks, types, chooses and
+ * uploads its own work files; public posting, deleting and every hard stop below still end the step.
  *
  * One headless Chrome per Simone run, on its own profile (`~/.boss-os/browser/simone-web`, through the shared launcher
  * in browser.mjs): never Sequoia's Chrome, never the KDP profile, and nothing ever signs it in. Simone calls it as the
@@ -18,19 +22,21 @@
  * or her home network (localhost, private addresses, .local) are refused at the network layer, downloads are off.
  */
 import { lookup as dnsLookup } from "node:dns/promises";
+import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { openProfile } from "../browser.mjs";
 import { accountFor, agentBrowser, judgeAccount } from "./agent-accounts.mjs";
 import { fencePageText } from "./page-fence.mjs";
 
 export const SIMONE_BROWSER_PROFILE = "simone-web";
-export const ACTIONS = Object.freeze(["open", "read", "click", "type", "select"]);
-export const EFFECTS = Object.freeze(["ordinary", "submit", "pay", "accept_terms", "sign_in"]);
+export const ACTIONS = Object.freeze(["open", "read", "click", "type", "select", "upload"]);
+export const EFFECTS = Object.freeze(["ordinary", "submit", "pay", "accept_terms", "sign_in", "post", "delete"]);
 const NAV_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 6_000;
 const TEXT_LIMIT = 20_000;
 const LINKS_SHOWN = 120;
 const VALUE_LIMIT = 200;
+const ACCOUNT_VALUE_LIMIT = 5_000; // her own work on her own account: a video description, a Flow prompt
 
 const CAPTCHA_SELECTOR = ".g-recaptcha, .h-captcha, .cf-turnstile, #challenge-form, #challenge-running, #cf-challenge-running, #px-captcha, iframe[src*='captcha'], [data-sitekey]";
 const CAPTCHA_FRAME = /(?:google\.com\/recaptcha|recaptcha\.net|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs\.com|funcaptcha\.com|captcha-delivery\.com|perimeterx\.net)/i;
@@ -38,12 +44,20 @@ const PAYMENT_FRAME = /(?:js\.stripe\.com|checkout\.stripe\.com|braintreegateway
 // Safety backstops only: each can stop an action, none can allow one.
 const AGREEMENT = String.raw`\bby (?:clicking|continuing|submitting|booking|reserving|placing|selecting|signing|completing|tapping|confirming|proceeding)\b[^.]{0,160}\b(?:agree|accept|consent)|\bi (?:agree|accept|consent)\b|\bagree to (?:the|our|these)\b`;
 const TERMS_LABEL = /terms|conditions|agree|accept|consent|policy|policies|waiver|cancellation|no-show|deposit|fee/i;
+// On an account the agent acts on: a control that publishes to the public, or deletes a live record.
+const POST_NAME = /\b(?:publish|schedule|premiere)\b|\bgo live\b|\bmake (?:it )?public\b|^(?:post|tweet|pin|share|reply|comment|send)$/i;
+const PUBLIC_CHOICE = /^public\b/i;
+// A saved card (Google, Pinterest) lets one press spend with no card field on the page. Stop only, never allow.
+const SPEND_NAME = /\b(?:buy|purchase|pay|subscribe|upgrade|boost|promote|top[- ]?up|place (?:your |the |an? )?order|(?:add|get) (?:[\w,.-]+ ){0,2}credits|start (?:[\w-]+ ){0,3}trial|(?:launch|create) (?:[\w-]+ ){0,2}(?:campaign|ad)s?)\b/i;
+const DELETE_NAME = /\b(?:delete|trash|permanently)\b|\bremove (?:video|channel|account|project|forever)\b/i;
 
 export const STOP_TEXT = Object.freeze({
   PASSWORD: "This step needs a sign-in, and I never type passwords. Signing in is yours:",
   CAPTCHA: "This page put up a robot check (a CAPTCHA). Those are yours; I never get around them:",
   PAYMENT: "This step asks for a card or a payment. I never enter card details or pay; this one is yours:",
   TERMS: "This step agrees to the site's terms or a fee policy for you. I never accept those on your behalf; it is yours:",
+  POST: "This step posts or publishes to the public. That goes through the gates, never a click in my browser:",
+  DELETE: "This step deletes something that is live. I never delete here; it is yours:",
   ACCOUNT_READ_ONLY: "On your signed-in accounts I only read; sending, sharing, posting, allowing or changing anything there is yours (or goes through a tool that asks your yes). The page:",
   SIGNED_OUT: "This account is signed out in my browser. You sign in once (npm run browser:signin -- <agent> opens the window); its sign-in page:",
 });
@@ -137,19 +151,42 @@ export function searchResultUrls(log) {
   return urls;
 }
 
-/** The stop an action meets, or null. Pure: `page` and `element` are what the browser read just before acting. */
-export function actionStop({ action, effect, element, page }) {
+/** A file the agent may upload: a real file, resolved through any link, inside one of the roots. Else null. */
+export function uploadFile(path, roots) {
+  try {
+    const real = realpathSync(String(path));
+    if (!String(path).startsWith("/") || !statSync(real).isFile()) return null;
+    return roots.some((r) => { try { return real.startsWith(`${realpathSync(r)}/`); } catch { return false; } }) ? real : null;
+  } catch { return null; }
+}
+
+/** The stop an action meets, or null. Pure: `page` and `element` are what the browser read just before acting.
+ * `acting` is true on an account the agent acts on, where public posting and deleting are stops too. */
+export function actionStop({ action, effect, element, page, acting = false, value = "" }) {
   if (page.captcha) return "CAPTCHA";
   if (effect === "pay") return "PAYMENT";
   if (effect === "accept_terms") return "TERMS";
   if (effect === "sign_in") return "PASSWORD";
-  if (element.password) return "PASSWORD";
+  if (effect === "post") return "POST";
+  if (effect === "delete") return "DELETE";
+  if (element.password || element.code) return "PASSWORD";
   if (element.card) return "PAYMENT";
   if (element.checkbox && TERMS_LABEL.test(element.label)) return "TERMS";
   if (action === "click" && element.pressable) {
     if (element.scopePassword) return "PASSWORD";
     if (element.scopeCard || page.paymentFrame) return "PAYMENT";
     if (element.scopeAgreement) return "TERMS";
+  }
+  if (acting) {
+    const names = element.names ?? [];
+    if (action === "select" && PUBLIC_CHOICE.test(value.trim())) return "POST";
+    // Whatever was clicked: the words inside a "Public" radio are not the radio itself.
+    if (action === "click" && element.pressable && names.some((n) => PUBLIC_CHOICE.test(n))) return "POST";
+    if (action === "click" && element.pressable) {
+      if (names.some((n) => SPEND_NAME.test(n))) return "PAYMENT";
+      if (names.some((n) => POST_NAME.test(n))) return "POST";
+      if (names.some((n) => DELETE_NAME.test(n))) return "DELETE";
+    }
   }
   return null;
 }
@@ -183,20 +220,29 @@ function readElement(el, { agreement }) {
   const ident = (node) => `${node.name || ""} ${node.id || ""} ${node.getAttribute("aria-label") || ""} ${node.placeholder || ""}`.toLowerCase();
   const isPassword = (node) => node.type === "password" || auto(node).includes("password");
   const isCard = (node) => /(?:^|\s)cc-/.test(auto(node)) || /card.?num|cc.?num|\bcvv\b|\bcvc\b|security.?code|card.?expir/.test(ident(node));
+  const isCode = (node) => auto(node).includes("one-time-code") || /\botp\b|one.?time.?(?:code|pass)|verification.?code|2fa|two.?factor/.test(ident(node));
   const tag = el.tagName.toLowerCase();
   const type = (el.getAttribute("type") || "").toLowerCase();
   const role = (el.getAttribute("role") || "").toLowerCase();
   const scope = el.form || el.closest("form") || document.body;
   const inputs = [...scope.querySelectorAll("input, select, textarea")];
   const href = tag === "a" ? el.getAttribute("href") || "" : "";
+  // The button or link a click lands in: pressing a word inside it presses it.
+  const host = el.closest("button, a, [role=button], [role=menuitem]");
   return {
     password: isPassword(el),
+    code: isCode(el),
+    file: tag === "input" && type === "file",
+    // The control's own names, one each, so a button labelled "Post" reads as exactly that.
+    names: [el.getAttribute("aria-label"), el.innerText, el.value, el.labels?.[0]?.innerText, el.closest("label")?.innerText,
+      el.getAttribute("title"), host?.getAttribute("aria-label"), host?.innerText]
+      .map((n) => String(n ?? "").trim().replace(/\s+/g, " ").slice(0, 200)).filter(Boolean),
     card: isCard(el),
     checkbox: type === "checkbox" || type === "radio" || role === "checkbox" || role === "radio" || role === "switch",
     label: `${el.labels?.[0]?.innerText || ""} ${el.closest("label")?.innerText || ""} ${el.getAttribute("aria-label") || ""} ${el.innerText || ""}`.trim().slice(0, 300),
     // A plain link to another page submits nothing; every other click may.
     pressable: !(tag === "a" && /^(?:https?:|\/|\.|[a-z0-9])/i.test(href) && !/^javascript:/i.test(href)),
-    scopePassword: inputs.some(isPassword),
+    scopePassword: inputs.some(isPassword) || inputs.some(isCode),
     scopeCard: inputs.some(isCard),
     scopeAgreement: new RegExp(agreement, "i").test(scope.innerText || ""),
   };
@@ -216,9 +262,9 @@ async function signedOutChrome() {
 }
 
 /**
- * Two lanes, never mixed (review of #807): her ACCOUNT pages (agentBrowser.json) open in the agent's signed-in profile
- * and are READ-ONLY there in code, so nothing on a page she is signed into can be sent, shared, posted or allowed by an
- * agent; every other page, links found inside her mail included, opens in a signed-out throwaway Chrome.
+ * Two lanes, never mixed (review of #807): her ACCOUNT pages (agentBrowser.json) open in the agent's signed-in profile,
+ * look-only in code unless the account says "acts"; every other page, links found inside her mail included, opens in a
+ * signed-out throwaway Chrome.
  * `launch` builds the signed-in context, `launchOpen` the signed-out one (tests pass fakes; launch alone serves both).
  */
 /** The page's own words, as plain lines for the fence: title, text, then each link and control by its label. */
@@ -231,7 +277,7 @@ export function pageData(seen, linksShown = LINKS_SHOWN) {
 }
 
 export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false, agent = "simone", onlyAccounts = false,
-  launch, launchOpen, lookup = dnsLookup, textLimit = TEXT_LIMIT, linksShown = LINKS_SHOWN } = {}) {
+  launch, launchOpen, lookup = dnsLookup, textLimit = TEXT_LIMIT, linksShown = LINKS_SHOWN, uploadRoots = [] } = {}) {
   const known = new Set(urlsInText(ownerText));
   const launchers = {
     account: launch ?? (() => openProfile(agentBrowser(agent).profile, { acceptDownloads: false })),
@@ -323,23 +369,31 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     await ensure(account ? "account" : "open");
     const response = await page.goto(clean, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
     const seen = await snapshot(response);
-    const landed = accountFor(agent, clean);
-    if (landed && judgeAccount(landed, { url: seen.url, cookies: await page.context().cookies() }).state === "signed_out") return stop("SIGNED_OUT", landed.signIn);
+    if (account && judgeAccount(account, { url: seen.url, cookies: await page.context().cookies() }).state === "signed_out") return stop("SIGNED_OUT", account.signIn);
+    if (account?.acts && !accountFor(agent, seen.url)) return leftAccounts();
     return answer(seen);
   }
 
+  const leftAccounts = () => refused("BROWSER_NOT_HER_ACCOUNT", "The page left her accounts; nothing is read, clicked or typed there.");
+
   async function act({ action, target, value, effect }) {
+    const acting = lane === "account" && Boolean(accountFor(agent, page?.url())?.acts);
     if (!page) return refused("NO_PAGE_OPEN");
     if (!EFFECTS.includes(effect)) return refused("NAME_THE_EFFECT", `effect is one of ${EFFECTS.join(", ")}`);
     if (!target || typeof target !== "object") return refused("NAME_THE_TARGET", "target is {role, name}, {label} or {text}");
     if (action !== "click") {
-      if (typeof value !== "string" || !value.length || value.length > VALUE_LIMIT) return refused("VALUE_REQUIRED", `a value of 1-${VALUE_LIMIT} characters`);
+      const most = acting ? ACCOUNT_VALUE_LIMIT : VALUE_LIMIT;
+      if (typeof value !== "string" || !value.length || value.length > most) return refused("VALUE_REQUIRED", `a value of 1-${most} characters`);
       if (hasCredential(value)) return refused("SECRET_OUTPUT");
     }
-    if (lane === "account") return stop("ACCOUNT_READ_ONLY", page.url());
+    if (lane === "account" && !acting) {
+      return onlyAccounts && !accountFor(agent, page.url()) ? leftAccounts() : stop("ACCOUNT_READ_ONLY", page.url());
+    }
+    const file = action === "upload" ? uploadFile(value, uploadRoots) : null;
+    if (action === "upload" && !file) return refused("UPLOAD_PATH_NOT_ALLOWED", `A full path to your own work file, under ${uploadRoots.join(" or ") || "no folder here"}.`);
     const before = await snapshot();
     if (before.captcha) return stop("CAPTCHA", before.url);
-    if (onlyAccounts && !accountFor(agent, before.url)) return refused("BROWSER_NOT_HER_ACCOUNT", "The page left her accounts; nothing is clicked or typed there.");
+    if (onlyAccounts && !accountFor(agent, before.url)) return leftAccounts();
     // Exactly as labelled first; a label that also holds its control's value ("Party size 2") is matched loosely.
     const find = (exact) => (target.role ? page.getByRole(String(target.role), { name: String(target.name ?? ""), exact })
       : target.label ? page.getByLabel(String(target.label), { exact })
@@ -348,12 +402,21 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     if (locator && (await locator.count()) === 0) locator = find(false);
     if (!locator || (await locator.count()) !== 1) return refused("TARGET_NOT_FOUND_ONCE", "Name one element exactly as the page labels it.");
     const element = await locator.evaluate(readElement, { agreement: AGREEMENT });
-    const code = actionStop({ action, effect, element, page: before });
+    // An upload into a button (not the file input itself) presses it, so it meets the click's stops.
+    // The words it was found by are one of its names too (a label held elsewhere, an icon's alt).
+    const names = [...element.names, String(target.name ?? target.label ?? target.text ?? "").trim()];
+    const code = actionStop({ action: action === "upload" ? "click" : action, effect, element: { ...element, names }, page: before, acting, value: value ?? "" });
     if (code) return stop(code, before.url);
     if (action === "click") await locator.click({ timeout: NAV_TIMEOUT_MS });
     else if (action === "type") await locator.fill(value, { timeout: NAV_TIMEOUT_MS });
-    else await locator.selectOption({ label: value }, { timeout: NAV_TIMEOUT_MS }).catch(() => locator.selectOption(value, { timeout: NAV_TIMEOUT_MS }));
-    return answer(await snapshot());
+    else if (action === "upload" && element.file) await locator.setInputFiles(file, { timeout: NAV_TIMEOUT_MS });
+    else if (action === "upload") {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: NAV_TIMEOUT_MS }), locator.click({ timeout: NAV_TIMEOUT_MS })]);
+      await chooser.setFiles(file, { timeout: NAV_TIMEOUT_MS });
+    } else await locator.selectOption({ label: value }, { timeout: NAV_TIMEOUT_MS }).catch(() => locator.selectOption(value, { timeout: NAV_TIMEOUT_MS }));
+    const after = await snapshot();
+    if (acting && !accountFor(agent, after.url)) return leftAccounts();
+    return answer(after);
   }
 
   async function run(task) {
@@ -363,7 +426,11 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     if (!ACTIONS.includes(action)) return refused("BROWSE_ACTION_REQUIRED", `action is one of ${ACTIONS.join(", ")}`);
     try {
       if (action === "open") return await open(spec.url);
-      if (action === "read") return page ? answer(await snapshot()) : refused("NO_PAGE_OPEN");
+      if (action === "read") {
+        if (!page) return refused("NO_PAGE_OPEN");
+        const seen = await snapshot();
+        return onlyAccounts && !accountFor(agent, seen.url) ? leftAccounts() : answer(seen);
+      }
       return await act(spec);
     } catch (error) {
       // A page that would not load or answer is unknown, never read.
