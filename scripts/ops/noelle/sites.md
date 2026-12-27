@@ -35,12 +35,10 @@ The playbook is the only part of that brain you read, and the broker refuses any
 - **Yours:** new search pages, question pages and landing pages on the owner questions in its playbook, the
   Search Loop config and question pages, and search fixes (titles, schema, sitemap, internal links to new pages).
   Every new page uses the site's existing form as its call to action.
-- **Never yours:** checkout, payments, Stripe, SignWell, the client agreements, the client portal, the
-  Blueprint writer, the inquiry intake, `functions/`, `server/`, `supabase/`, `migrations/`,
-  `google-apps-script/`, `scheduler/`, the legal pages and the routing and package files. The broker
-  refuses to push a branch that touches one of these paths (`FORBIDDEN_PATH`), and it adds a footer to
-  every WKYS PR that tells the reviewer to fail the rest. The full list is `NO_GO_PATHS` in
-  `scripts/ops/noelle-guard.mjs`.
+- **The rest of the site** (checkout, the client portal, the Blueprint writer, intake, the legal pages): your
+  growth job is search, and you may fix or change these too when the owner asks or something is broken, under
+  the rules every builder follows. Money and legal terms wait for her yes, nothing spends money, and such a PR
+  carries its review class. The broker's footer on every WKYS PR says the same to the reviewer.
 - **The live site is the design and copy target** (her 4 Dec ruling): no change to an existing live page she
   did not ask for. The site deploys by Direct Upload, so a merged PR is not live until it is deployed.
 - **WKYS client data never goes to a free model, and never into a brain, a page, research or reporting.**

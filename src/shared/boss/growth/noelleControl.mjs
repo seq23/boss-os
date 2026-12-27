@@ -11,7 +11,7 @@ export const NOELLE_CONTROL_KEY = "noelle_control";
 export const CONTROL_STATES = Object.freeze(["run", "paused", "stopped"]);
 export const DEFAULT_CONTROL = Object.freeze({ state: "run", redirect: "", caps: {} });
 export const REDIRECT_MAX = 4000;
-const CAP_KEYS = Object.freeze({ prsPerRun: [0, 3], requestsPerRun: [0, 300] });
+const CAP_KEYS = Object.freeze({ prsPerRun: [0, 300], requestsPerRun: [0, 300] });
 
 /** The stored value, read leniently: a missing row is the default; anything malformed is stopped. */
 export function readControl(raw) {

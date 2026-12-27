@@ -14,7 +14,7 @@ import {
 } from "../scripts/ops/lib/helper.mjs";
 import { HELPER_MARKER, hookRefusal, refusal } from "../scripts/ops/lib/helper-guard.mjs";
 // @ts-expect-error plain .mjs
-import { HELPER_MAX, HELPER_VERB_TIMEOUT_MS, VERBS, handle, plan } from "../scripts/ops/noelle-broker.mjs";
+import { HELPER_VERB_TIMEOUT_MS, VERBS, handle, plan } from "../scripts/ops/noelle-broker.mjs";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 import { HELPER_CLIENT_TIMEOUT_MS, callSimoneTool } from "../scripts/ops/lib/simone-tool-client.mjs";
 
@@ -153,17 +153,14 @@ describe("Noelle: noelle-tool helper <task file>", () => {
       run: async (cmd: string, args: string[], o: { timeout?: number }) => { calls.push({ cmd, args, timeout: o.timeout, task: readFileSync(String(args[2]), "utf8") }); return { code: 0, out: "answer" }; },
     };
   }
-  it("runs lib/helper.mjs as plain node with her task file, a 45-minute limit, at most HELPER_MAX a run", async () => {
+  it("runs lib/helper.mjs as plain node with her task file, a 45-minute limit and no count of its own a run", async () => {
     expect(VERBS.helper).toEqual({ n: [1], files: [0], via: "helper" });
     expect(plan("helper", ["/in/f0"], { repo: "/repo" })).toEqual(["node", ["scripts/ops/lib/helper.mjs", "run", "/in/f0", "Noelle"], "/repo"]);
     const d = deps();
     const req = { argv: ["helper", "task.txt"], files: { "0": Buffer.from("fix the sitemap and land it").toString("base64") } };
-    for (let i = 0; i < HELPER_MAX; i++) expect((await handle(req, d as never)).code).toBe(0);
+    for (let i = 0; i < 10; i++) expect((await handle(req, d as never)).code).toBe(0);
     expect(d.calls[0]).toMatchObject({ cmd: "node", timeout: HELPER_VERB_TIMEOUT_MS, task: "fix the sitemap and land it" });
-    const over = await handle(req, d as never);
-    expect(over.code).toBe(2);
-    expect(over.out).toMatch(/HELPER_CAP/);
-    expect(d.calls).toHaveLength(HELPER_MAX);
+    expect(d.calls).toHaveLength(10);
   });
 });
 
