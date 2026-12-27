@@ -100,7 +100,7 @@ simone.get("/message/:id", async (c) => {
 simone.post("/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   await beat(c.env.DB, "simone", "claim");
-  const b = await c.req.json<{ tech?: unknown; stuck?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ tech?: unknown; stuck?: unknown; booked?: unknown }>().catch(() => null);
   return ok(c, { call: await claimSimone(c.env, Date.now(), false, null, b?.tech === true, b?.stuck === true, null, b?.booked === true) });
 });
 

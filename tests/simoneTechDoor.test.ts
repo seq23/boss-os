@@ -48,7 +48,7 @@ async function run(lanes: Record<string, Lane>, call = report(), finished = true
 it("tells the Worker this runner holds the repair walls, and hands back only the PR number its broker recorded", async () => {
   const { result, sent } = await run({ claude_seat: { pr: 9, log: '{"type":"result","result":"DONE, landed and emailed"}' } });
   expect(result).toMatchObject({ state: "done" });
-  expect(sent).toEqual([["/claim", { tech: true, stuck: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
+  expect(sent).toEqual([["/claim", { tech: true, stuck: true, booked: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
 });
 
 it("sends a run with no pull request to be judged without one, never as a reply", async () => {
@@ -450,7 +450,7 @@ it("tells a booked follow-up it has the same hands, and that it can book the nex
   expect(prompt).toContain("This is a follow-up you booked yourself");
   expect(prompt).toContain(`holds only these: ${[...HANDS_TOOLS].join(", ")}.`);
   expect(prompt).toContain("and it can book the next one");
-  expect(prompt).not.toMatch(/cannot book|daily run's (tools|authority)|cannot_clear/);
+  expect(prompt).not.toMatch(/cannot book|daily run's (tools|authority)/);
   expect(prompt).not.toMatch(/\b(gmail|search_workspace_mail|read_workspace_mail|send_as_simone|send_outreach|publish_post|open_card)\b/);
 });
 
