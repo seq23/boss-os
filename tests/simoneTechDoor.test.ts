@@ -184,6 +184,8 @@ it("holds the wall in the broker itself: one tool, its repository, and it record
   try {
     const refused = { ok: false, code: "TECH_CANNOT_DO_THIS" };
     for (const name of ["read_brain", "mail_tail", "helper", "browse", "send_outreach"]) expect(await tool(name, "anything"), name).toEqual(refused);
+    // A task `github` would accept, so only the tool's name can refuse it. None of these starts anything on this Mac.
+    for (const name of ["vault", "email"]) expect(await tool(name, JSON.stringify({ action: "read", repo: "boss-os" })), name).toEqual(refused);
     expect(await draft("keepmyproof"), "another repository").toEqual(refused);
     expect(await draft("boss-os", "ship"), "land it").toEqual(refused);
     expect(asked).toEqual([]);

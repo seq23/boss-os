@@ -11,6 +11,7 @@
  */
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runHeartbeatChecks } from "../../src/worker/boss/agents/heartbeat";
 import { claimSimone, finishSimoneHandoff, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { finishTech, sweepTech, TECH_WAIT_MS } from "../../src/worker/boss/agents/simoneTechRun";
@@ -215,7 +216,8 @@ describe("the repair run", () => {
     // The tool client sends `task` as a JSON string.
     const use = (tool: string, task: unknown) => simoneTool(env, { id: call.id, lease: call.lease, tool, task: JSON.stringify(task), authority: "OWNER_ASKED", sealed: true });
     for (const tool of ["browse", "email", "vault", "calendar", "team_task", "brain_read", "brain_write", "decide"]) {
-      expect(await use(tool, {}), tool).toMatchObject({ ok: false, code: "TECH_CANNOT_DO_THIS" });
+      // A task `github` would accept, so only the tool's name can refuse it.
+      expect(await use(tool, { action: "read", repo: "boss-os" }), tool).toMatchObject({ ok: false, code: "TECH_CANNOT_DO_THIS" });
     }
     for (const task of [{ action: "land", repo: "boss-os" }, { action: "ship", repo: "boss-os" }, { action: "read", repo: "west-peek-os" }, { action: "draft" }, "not an object"]) {
       expect(await use("github", task), JSON.stringify(task)).toMatchObject({ ok: false, code: "TECH_CANNOT_DO_THIS" });
@@ -333,6 +335,27 @@ describe("the repair run", () => {
       expect(got, name).toMatchObject({ state: "QUEUED" });
       await env.DB.prepare(`DELETE FROM tasks WHERE id = ?`).bind(call.id).run();
     }
+  });
+
+  it("a West Peek pull request is not DONE beside a part she was refused: CANNOT, with that PR and why", async () => {
+    const body = request({ repo: "west-peek-os" });
+    await post(body);
+    const now = Date.now();
+    const call = (await take(now))!;
+    const fake = await github(call.id, { full: "seq23/west-peek-os", ref: `wren-repair/simone-${body.id.slice(0, 8)}` });
+    await finishTech(withToken, { id: call.id, lease: call.lease, pr: 5, held: "PROTECTED_PATH" }, now, fake);
+    expect(await answer(await get(body.id))).toMatchObject({ state: "CANNOT", pr: 5, why: expect.stringContaining(TECH_HOLDS.PROTECTED_PATH) });
+  });
+
+  it("the hourly check rechecks a waiting pull request itself, so a merged repair is answered with no Mac run", async () => {
+    const body = request();
+    await post(body);
+    const now = Date.now();
+    const call = (await take(now))!;
+    await finishTech(withToken, { id: call.id, lease: call.lease, pr: 5 }, now, await github(call.id));
+    expect(await answer(await get(body.id))).toMatchObject({ state: "QUEUED", pr: 5 });
+    await runHeartbeatChecks(withToken, now + TECH_WAIT_MS, await github(call.id, { merged: true, state: "closed" }));
+    expect(await answer(await get(body.id))).toMatchObject({ state: "DONE", pr: 5 });
   });
 
   it("a green pull request that touches a held file answers CANNOT with that PR and why, and is not retried", async () => {
