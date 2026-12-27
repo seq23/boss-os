@@ -10,8 +10,9 @@
  *
  *   AGENT             any agent but ONE fresh `reviewer` per PR she opened this run (the broker's count), and the
  *                     built-in `web-fetch` reader (no count of its own a run, 27 Dec 2026)
- *   WEB_DOMAIN        a WebFetch (or a WebSearch narrowed with allowed_domains) on a host that is not on her web
- *                     reading list (lib/noelle-weblist.mjs; the list is in noelle-permissions.json)
+ *   WEB_DOMAIN        a WebFetch on a host that is not on her web reading list (lib/noelle-weblist.mjs; the list
+ *                     is in noelle-permissions.json). WebSearch is not judged: the search runs server-side and
+ *                     `allowed_domains` only narrows its results, so no listed or unlisted domain is contacted
  *   CONTEXT_HANDOFF   after her context was compacted (~200K), anything but reading and writing her handoff/notes
  *   DEPLOY_ONLY_LAND  `gh pr merge` or a `git push` naming main/master: merges go only through her land-after broker
  *
@@ -106,13 +107,6 @@ export function judge(input, { h = NOELLE_HOME(), g = GUARD_DIR(), mutate = true
     return null;
   }
   if (tool === "WebFetch") return webProblem(ti.url);
-  if (tool === "WebSearch") {
-    for (const d of [].concat(ti.allowed_domains ?? [])) {
-      const off = webProblem(d);
-      if (off) return off;
-    }
-    return null;
-  }
   if (tool !== "Bash") return null;
 
   const cmd = String(ti.command ?? "");
@@ -141,7 +135,7 @@ export const CASES = [
   ["WebFetch", { url: "https://notreddit.com/" }, "WEB_DOMAIN"],
   ["WebFetch", {}, "WEB_DOMAIN"],
   ["WebSearch", { query: "memphis party rentals" }, null],
-  ["WebSearch", { query: "x", allowed_domains: ["reddit.com", "random-site.example.net"] }, "WEB_DOMAIN"],
+  ["WebSearch", { query: "x", allowed_domains: ["reddit.com", "random-site.example.net"] }, null],
 ];
 
 function selfTest() {

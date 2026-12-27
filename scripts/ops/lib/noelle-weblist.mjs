@@ -2,8 +2,8 @@
  * WHERE NOELLE READS THE WEB (26 Dec 2026, agent gaps step s1). One allow-list, in her lane settings
  * (scripts/ops/noelle-permissions.json): `_webDomains` (research hosts; each covers its own subdomains) plus her
  * sandbox's `allowedDomains` (her own sites, GitHub, npm, Boss OS; matched exactly as the sandbox matches them).
- * Judged in code by her guard (WebFetch, WebSearch allowed_domains) and by her browser (noelle-browse.mjs, every
- * top navigation). A refusal names the domain. A list that cannot be read refuses every read (fail closed).
+ * Judged in code by her guard (WebFetch) and by her browser (noelle-browse.mjs, every top navigation). A refusal
+ * names the domain. A list that cannot be read refuses every read (fail closed).
  * Her sandbox cannot write the file, and the sandbox list is not widened by any of this.
  */
 import { readFileSync } from "node:fs";
@@ -26,7 +26,7 @@ export function hostAllowed(host, { web, own }) {
 }
 
 /**
- * The verdict on one web address (a full http(s) URL, or a bare domain as WebSearch's allowed_domains writes it):
+ * The verdict on one web address (a full http(s) URL, or a bare domain):
  * null when on her list, else { stop: "WEB_DOMAIN", why }.
  */
 export function webProblem(address, { file = SETTINGS_FILE } = {}) {
