@@ -10,10 +10,12 @@ export interface SimoneCall {
 export function codexAgentArgs(output: string, socket: string, options?: { spoken?: boolean }): string[];
 export function voiceWalls(settingsJson: string): string;
 export function runAgent(call: SimoneCall, prompt: string, api: (method: string, path: string, body?: unknown) => Promise<unknown>, lane?: string, model?: string | null,
-  deps?: { runAsImpl?: (who: string, options: { env: Record<string, string> }) => Promise<{ code: number | null; stdout?: string; stderr?: string }> }): Promise<SimoneAttempt>;
+  deps?: { runAsImpl?: (who: string, options: { env: Record<string, string>; prompt: string }) => Promise<{ code: number | null; stdout?: string; stderr?: string }> }): Promise<SimoneAttempt>;
 export function codexWebReceipts(log: string): string[];
 export function completedTools(log: string): string[];
 export function simonePrompt(call: any): string;
+export function techPrompt(call: any): string;
+export function techWalls(settingsJson: string): string;
 export function splitHandoff(text: string, call: any): { reply: string; assignments: { employee: string; words: string; delivery?: string }[]; dropped: string[] };
 export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster'> & { message: { body: string; thread_jobs?: unknown[] } }): { assignments: { employee: string; words: string }[]; dropped: string[] };
 export function simoneMemory(home: string): Promise<string>;

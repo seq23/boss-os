@@ -15,6 +15,8 @@ const mustRun = promisify(execFile);
 const SHA = /^[a-f0-9]{40}$/;
 const SAFE_REPOS = new Set(["boss-os", ...HER_REPOS, ...gridRepoNames()]);
 const failure = (code) => ({ ok: false, code });
+/** The same list the broker refuses by, asked before a repair run starts a model. */
+export const simoneMayChange = (repo) => SAFE_REPOS.has(repo);
 
 function childOptions() {
   return {

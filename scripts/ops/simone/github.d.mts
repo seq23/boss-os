@@ -1,3 +1,4 @@
+export function simoneMayChange(repo: string): boolean;
 export function bodyProblem(body: unknown): string | null;
 export function simoneGitHub(
   call: { id: string },

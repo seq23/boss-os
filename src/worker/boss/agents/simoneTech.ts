@@ -23,6 +23,7 @@ import { logEvent } from "../lib/log";
 import { sha256Hex } from "../lib/id";
 import { callerOf } from "../routes/modelLedger";
 import { fileSimoneMessage, SIMONE, simoneDayStart, simoneTaskId } from "./simone";
+import { LANE_OUT } from "./simoneTechRun";
 import { maskNames } from "../../../shared/boss/mail/maskNames.mjs";
 import { carriesSecretLine, containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { WEST_PEEK_REPOS } from "../../../shared/boss/grid.mjs";
@@ -34,7 +35,10 @@ export const TECH_DOOR_PATH = "/api/agent-requests/tech";
 export const TECH_DAILY_CAP = 12;
 const BODY_BYTES = 16 * 1024;
 
-/** The listed repos. West Peek's own come from the grid: Simone reads their diffs and may draft there; only Wren lands them. */
+/**
+ * The listed repos. A repair is worked only in a repository Simone's own GitHub broker may change; her Mac answers the
+ * rest (West Peek's and seq-bin) CANNOT at once. Those are listed for a second read.
+ */
 export const TECH_REPOS: ReadonlySet<string> = new Set([
   "boss-os", "seq-bin", "aplayer-mode", "creator-studios", "search-loop", "WPP-llm", ...WEST_PEEK_REPOS, ...gridRepoNames(),
 ]);
@@ -103,17 +107,15 @@ const techRow = (env: Env, taskId: string) => env.DB.prepare(
   `SELECT status, error, input FROM tasks WHERE id = ? AND employee_id = ? AND json_extract(input, '$.source') = 'tech_request'`,
 ).bind(taskId, SIMONE).first<TechRow>();
 
-/** A stop that waits for a model's room to come back, not a failure of the fix. */
-const LANE_OUT = /LIMIT|LANE|NO_MODEL|MAC_ONLY|UNAVAILABLE/;
-
 /** What the caller is told. DONE comes only from an answer the Worker recorded with proof, never from a task status. */
 export function techView(row: TechRow): TechView {
-  const input = JSON.parse(row.input) as { tech: TechRequest; tech_answer?: TechAnswer };
+  const input = JSON.parse(row.input) as { tech: TechRequest; tech_answer?: TechAnswer; tech_pr?: number; tech_wait?: string };
   const id = input.tech.id;
   const a = input.tech_answer;
   if (a) return { id, state: a.state, why: a.why, ...(a.pr ? { pr: a.pr } : {}), ...(a.verdict ? { verdict: a.verdict } : {}), ...(a.head_sha ? { head_sha: a.head_sha } : {}) };
   if (row.status === "running") return { id, state: "RUNNING" };
   if (row.status === "queued") {
+    if (input.tech_pr && input.tech_wait) return { id, state: "QUEUED", pr: input.tech_pr, why: input.tech_wait };
     const why = !row.error ? "Waiting for Simone's next run."
       : LANE_OUT.test(row.error) ? `Waiting: no model lane can take it yet (${row.error}). It stays queued.`
       : `Waiting to retry after a stopped run (${row.error}).`;

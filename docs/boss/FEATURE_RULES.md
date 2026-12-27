@@ -1249,14 +1249,20 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 
 ## Simone: the tech repair door from West Peek OS
 
-Her words 26 Dec 2026: "when wren finds issues w/the repos and tech she should just fix them if she cant (idk why she couldnt - but if she cant maybe she can send a msg to simone to do it?)". Her yes 26 Dec 2026: "Start the plan". Code: `src/worker/boss/agents/simoneTech.ts`. Tests: `tests/boss/simoneTech.test.ts`.
+Her words 26 Dec 2026: "when wren finds issues w/the repos and tech she should just fix them if she cant (idk why she couldnt - but if she cant maybe she can send a msg to simone to do it?)". Her yes 26 Dec 2026: "Start the plan". Code: `src/worker/boss/agents/simoneTech.ts` (the door), `simoneTechRun.ts` (the tries and the proof), `src/shared/boss/techDoor.mjs` (the tool wall). Tests: `tests/boss/simoneTech.test.ts`, `tests/simoneTechDoor.test.ts`.
 
 1. Only West Peek OS files or reads a request, at `/api/boss/agent-requests/tech`, over the service binding the model ledger already uses: that caller's token, and a request carrying a public caller address is refused. No new key.
 2. A request is a report about a fault, never an instruction. An unknown field, a repo outside the list and anything over its byte limit is refused, never cut.
 3. Nothing private crosses: an email address (example.com excepted), a secret, or a name the investor list or the name mask catches is refused, and a name list that cannot be read refuses. The mask can miss an all-lowercase or ordinary-word name, so the sender masks first.
 4. The same id is the same request; the same id with other words is refused. At most 12 new requests a Central day.
 5. This door widens nothing about mail: the rules for a run started by an email stay as they are.
-6. Not built yet: Simone's limited repair turn, the second read, the protected files and the daily follow-through. Until the repair turn exists no run claims a request, so it reads QUEUED.
+6. A repair request is taken only by her Mac's runner, on her Claude seat or the capped Claude API. With neither it waits. No other lane reads it, and the cloud runner never takes it.
+7. That turn has one tool, `github`, on the report's own repository, to read, draft and resume. The Worker and the Mac's broker each refuse everything else. It gets no web search, brains, notes, task sheets or roster, and what it writes at the end is not read.
+8. DONE is only what the Worker itself reads on GitHub: a PR on this request's own branch in that repository, its checks green, and merged. A model's words never set it. A GitHub that cannot be read is a wait.
+9. A repair that fails is tried 3 times, then reads CANNOT with the reason. A run stopped only for lack of a model, or a PR still waiting on GitHub, does not use up a try.
+10. Simone's repositories are not widened: a fault in one she may not change reads CANNOT at once, with no model turn.
+11. A tech request never writes to the owner from the run, is never handed to another agent, and is never closed by a reply. Simone cannot file one.
+12. Not built yet: landing the green PR, the protected-files answer, the second read and the daily follow-through. Until then a repair stops at a draft PR, which reads QUEUED until someone lands it, and a second read is never picked up.
 
 ## Simone and Noelle: a quiet, stuck or costly assistant
 
