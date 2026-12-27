@@ -119,6 +119,8 @@ describe("the reader", () => {
       expect((await read({}, [async () => ({ text })])).out, text.slice(0, 80)).toEqual({ code: "SECOND_ANSWER_UNREADABLE" });
     }
     expect(readChecks("```json\n" + JSON.stringify({ checks: allOk }) + "\n```")).toEqual(allOk);
+    // A reader that says it cannot be sure has answered: that is not "no model".
+    expect((await read({}, [async () => ({ unsure: true })])).out).toEqual({ code: "SECOND_ANSWER_UNREADABLE" });
   });
 
   it("gives neither reader a tool, and walks them in the chain's order", async () => {
