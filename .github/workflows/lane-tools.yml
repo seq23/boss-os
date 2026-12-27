@@ -37,5 +37,12 @@ jobs:
             found="$(command -v "$tool")"
             [ "$found" = "/usr/local/bin/$tool" ] || sudo ln -sf "$found" "/usr/local/bin/$tool"
           done
+      # TEMPORARY while the runner's shell sandbox is being diagnosed.
+      - name: What holds the shell sandbox on this image
+        run: |
+          grep PRETTY /etc/os-release; uname -r; claude --version
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.apparmor_restrict_unprivileged_unconfined || true
+          ls /etc/apparmor.d | grep -i -E "bwrap|userns" || true
+          sudo aa-status 2>/dev/null | grep -i -E "bwrap|userns" || true
       - name: Her turn reaches her tools
         run: node scripts/ops/lane-tools-proof.mjs

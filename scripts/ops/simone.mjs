@@ -241,7 +241,7 @@ export function techWalls(settingsJson) {
 /** A tech run is another system's words: her Claude seat or the capped Claude API, else it waits. */
 const TECH_LANES = ["claude_seat", "claude_api"];
 
-export function childEnvironment(env, home, settings, promptFile, { credit = false, spoken = false } = {}) {
+export function childEnvironment(env, home, settings, promptFile, { credit = false, spoken = false, mcpConfig = null } = {}) {
   const base = {
     HOME: home,
     USER: env.USER ?? "",
@@ -257,7 +257,7 @@ export function childEnvironment(env, home, settings, promptFile, { credit = fal
     BASH_MAX_TIMEOUT_MS: String(HELPER_CLIENT_TIMEOUT_MS),
     AI_RUN_NO_CREDIT: "1",
     AI_RUN_NO_CLAUDE_FALLBACK: "1",
-    AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools ${(spoken ? ["Bash"] : SIMONE_TOOLS).join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,
+    AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config${mcpConfig ? ` --mcp-config ${mcpConfig}` : ""} --tools ${(spoken ? ["Bash"] : SIMONE_TOOLS).join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,
   };
   if (!credit) return base;
   // Her last step (her ruling 14 Dec 2026: "claude agy cdx gemini free cloudflare openrouter claude api"): the same walls
@@ -315,6 +315,48 @@ export function launcherStop({ code, out, err, log, timedOut, unavailable, codex
   if (codexLimit) return "CODEX_LIMIT";
   if (code === 0) return null;
   return namedStop(err) ?? namedStop(out) ?? (code === CODEX_LIMIT_EXIT ? "CODEX_LIMIT" : `RUN_EXIT_${code ?? "UNKNOWN"}`);
+}
+
+/*
+ * HER TOOLS ON A CLAUDE RUN ARE AN MCP SERVER (27 Dec 2026), the one the Codex lane already uses, outside the Bash
+ * sandbox. A Bash client over a Unix socket cannot work on a GitHub runner: "Claude Code ignores this list on Linux and
+ * WSL2" (https://code.claude.com/docs/en/settings, sandbox.network.allowUnixSockets), so every call failed there.
+ * alwaysLoad: the run waits for the server and never defers its tool (https://code.claude.com/docs/en/agent-sdk/mcp).
+ */
+export const claudeMcpConfig = (socket) => ({ mcpServers: { simone: {
+  command: process.execPath, args: [join(HERE, "lib", "simone-tool-server.mjs"), socket],
+  timeout: HELPER_CLIENT_TIMEOUT_MS + 5_000, alwaysLoad: true,
+} } });
+const MCP_TOOL_PROMPT = "On this run her tools are one tool, mcp__simone__run_tool (the run_tool named above): pass `tool` and, when there is an argument, `task`. There is no simone-tool.mjs file.";
+
+const brokerAnswer = (text) => {
+  try { return typeof JSON.parse(text).ok === "boolean"; } catch { return false; }
+};
+
+/*
+ * A TOOL THAT CANNOT BE REACHED IS NAMED BY CODE, never only by the model's words: the server did not start, or every
+ * call to it failed without one answer from her tool broker (a refusal by the broker IS an answer). "pending" alone is
+ * not a failure.
+ */
+export function toolsUnreachable(log) {
+  const calls = new Set();
+  let init = null, answered = 0, lost = 0;
+  for (const line of log.split("\n")) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event?.type === "system" && event.subtype === "init") init = event;
+    for (const block of event?.message?.content ?? []) {
+      if (block.type === "tool_use" && block.name === "mcp__simone__run_tool") calls.add(block.id);
+      if (block.type !== "tool_result" || !calls.delete(block.tool_use_id)) continue;
+      const text = typeof block.content === "string" ? block.content : (block.content ?? []).map((part) => part.text ?? "").join("");
+      if (!block.is_error || brokerAnswer(text)) answered += 1;
+      else lost += 1;
+    }
+  }
+  if (!init) return null;
+  const server = (init.mcp_servers ?? []).find((s) => s.name === "simone");
+  if (!server || ["failed", "needs-auth", "disabled"].includes(server.status)) return "TOOLS_UNREACHABLE";
+  return lost && !answered ? "TOOLS_UNREACHABLE" : null;
 }
 
 const stoppedRun = (stop) => ({ log: "", successful: false, receipts: [], stop });
@@ -492,7 +534,8 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       await api("POST", "/release", { ...lease, code });
       return { state: "retry", code, id: call.id };
     }
-    const verdict = usageLimit(attempt.stop)
+    // Code's own name for unreached tools stands: the model's words cannot overwrite it or record the run as checked.
+    const verdict = usageLimit(attempt.stop) || attempt.stop === "TOOLS_UNREACHABLE"
       ? { ok: false, code: attempt.stop, reply: "" }
       : endVerdict({ log, stop: attempt.stop });
     work = [...completedTools(log), ...receipts].slice(0, 100);
@@ -600,16 +643,19 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
     await writeFile(settings, tech ? techWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
-    await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
+    // A tech run keeps the Bash client: only her Mac takes it, and it sends a patch file through the shell.
+    const mcpConfig = tech ? null : join(runtime, `${id}.mcp.json`);
+    await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT])].join("\n\n"), { mode: 0o600 });
     await writeFile(sessionLog, "", { mode: 0o600 });
-    await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
+    if (tech) await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
+    else await writeFile(mcpConfig, JSON.stringify(claudeMcpConfig(socket)), { mode: 0o600 });
     const result = await runAsImpl("chief.simone", {
       prompt: context,
       cwd: work, out: sessionLog, timeoutMin: 60,
-      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech }),
+      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech, mcpConfig }),
     });
     const log = await readFile(sessionLog, "utf8");
-    const stop = launcherStop({ ...result, log });
+    const stop = launcherStop({ ...result, log }) ?? (tech ? null : toolsUnreachable(log));
     return { log, successful: result.code === 0 && !stop, receipts: [...tools.receipts], stop, ...(tools.pr ? { pr: tools.pr, head: tools.head } : {}), ...(tools.held ? { held: tools.held } : {}) };
   } finally {
     await tools.close();

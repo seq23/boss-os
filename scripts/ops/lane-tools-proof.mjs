@@ -36,8 +36,10 @@ const model = createServer((req, res) => {
       seen.told ||= JSON.stringify(ask.system ?? "").includes(TOOL);
       seen.results = results.map((r) => JSON.stringify(r.content));
       if (!results.length) call = names.includes(TOOL) ? [TOOL, { tool: "duties" }] : ["Bash", { command: "node simone-tool.mjs duties" }];
+      // Then one shell command: her turn writes its notes and works through Bash, inside the same sandbox.
+      if (results.length === 1) call = ["Bash", { command: "echo LANE_SHELL_$((40+2))" }];
     }
-    const block = call ? { type: "tool_use", id: "toolu_1", name: call[0], input: call[1] } : { type: "text", text: "done" };
+    const block = call ? { type: "tool_use", id: `toolu_${results.length + 1}`, name: call[0], input: call[1] } : { type: "text", text: "done" };
     const stop = call ? "tool_use" : "end_turn";
     const message = { id: "msg_1", type: "message", role: "assistant", model: ask.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } };
     if (!ask.stream) return res.end(JSON.stringify({ ...message, content: [block], stop_reason: stop }));
@@ -82,10 +84,11 @@ for (const source of ["simone_daily", "simone_stuck"]) {
   const run = await runAgent(call, "Read the duties.", api, "claude_seat", null, { runAsImpl: claude });
   const answered = seen.results.some((r) => r.includes(ANSWER));
   const receipted = run.receipts.some((r) => JSON.stringify(r).includes("duties"));
-  const told = !seen.offered.includes(TOOL) || seen.told;
-  const ok = answered && receipted && told && !run.stop;
+  const told = seen.offered.includes(TOOL) && seen.told;
+  const shell = seen.results.some((r) => r.includes("LANE_SHELL_42"));
+  const ok = answered && receipted && told && shell && !run.stop;
   if (!ok) failed += 1;
-  console.log(`${ok ? "ok" : "FAILED"} ${source}: answered=${answered} receipted=${receipted} told=${told} stop=${run.stop ?? "none"}`);
+  console.log(`${ok ? "ok" : "FAILED"} ${source}: answered=${answered} receipted=${receipted} told=${told} shell=${shell} stop=${run.stop ?? "none"}`);
   if (!ok) {
     const init = String(run.log ?? "").split("\n").find((line) => line.includes('"subtype":"init"'));
     console.log(`  mcp_servers=${init ? JSON.stringify(JSON.parse(init).mcp_servers) : "no init line"} offered=${seen.offered.join(",")}`);
