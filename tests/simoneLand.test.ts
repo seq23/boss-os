@@ -232,7 +232,7 @@ describe("a tech repair lands only what nobody must see first", () => {
   /** Through the broker itself, as the runner calls it. */
   const landing = async (head: string, over: Parameters<typeof harness>[0] = {}, source = "tech_request") => {
     const { calls, deps } = harness({ head, ...over });
-    const said = await landTechPr({ message: { source, tech: { repo: "boss-os" } } }, PR, head, () => false, {
+    const said = await landTechPr({ id: "tech-call", message: { source, tech: { repo: "boss-os" } } }, PR, head, () => false, {
       ledgerFile, tasksDir, exec: deps.exec, readClass: deps.readClassOf,
       run: async (cmd: string, params: string[], input?: string, cwd?: string) => cmd === "git"
         ? git(params.map((arg) => arg === "https://github.com/seq23/boss-os.git" ? remote : arg), cwd, input)
