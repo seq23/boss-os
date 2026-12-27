@@ -6,10 +6,9 @@
  * the answer is asked for. Anything that cannot be read is a wait or a CANNOT, never a PASS.
  * https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request (the diff media type)
  */
-import { apiCredit, claudeSeat, seatPrompt } from "../lib/any-model.mjs";
+import { PRODUCTION_LANES, claudeSeat, readAnyModel, seatPrompt } from "../lib/any-model.mjs";
 import { READER_FLAGS } from "../lib/sealed-mail.mjs";
 import { SECOND_CHECKS } from "../../../src/shared/boss/techDoor.mjs";
-import { CHAINS } from "../../../src/shared/models/chains.mjs";
 
 /** More than this and she cannot say she read all of it. */
 export const SECOND_MAX_CHARS = 150_000;
@@ -52,14 +51,16 @@ export function readChecks(text) {
   return body.checks.map((c) => ({ n: c.n, ok: c.ok, ...(typeof c.note === "string" && c.note.trim() ? { note: c.note.trim().slice(0, 200) } : {}) }));
 }
 
-/** Her Claude seat, then the capped API. Neither is given a tool. */
-export const secondReaders = [
-  (input) => claudeSeat(seatPrompt(input), { model: CHAINS.models.claude_seat.sonnet, extraArgs: READER_FLAGS, timeoutMs: READ_TIMEOUT_MS }),
-  (input) => apiCredit(input, process.env, fetch, CHAINS.models.claude_api.sonnet),
-];
+/** A review, walked in the chain's own order by the Mac's one walker (claude-api-last), on the two Claude lanes only. */
+const SECOND_KIND = "hard_internal";
+/** Her Claude seat with every tool taken away, then the capped API, which has none. */
+export const secondLanes = {
+  claude_seat: (step, input, ctx) => claudeSeat(seatPrompt(input), { env: ctx.env, mac: ctx.mac, model: step.modelId, extraArgs: READER_FLAGS, timeoutMs: READ_TIMEOUT_MS }),
+  claude_api: PRODUCTION_LANES.claude_api,
+};
 
 /** `{ read, head_sha }`, or `{ code }`: a wait, a failed try, or the reason no verdict can be given. */
-export async function secondRead(ask, { gh, readers = secondReaders }) {
+export async function secondRead(ask, { gh, lanes = secondLanes, walk = {} }) {
   const path = `repos/seq23/${ask.repo}/pulls/${ask.pr}`;
   const unread = { code: "SECOND_GITHUB_UNAVAILABLE" };
   const pull = async () => {
@@ -80,15 +81,15 @@ export async function secondRead(ask, { gh, readers = secondReaders }) {
   if (!diff.trim()) return unread;
   // A file GitHub shows only as "binary" is a file nobody read.
   if (diff.length > SECOND_MAX_CHARS || /^(?:Binary files .* differ|GIT binary patch)$/m.test(diff)) return { code: "SECOND_TOO_LARGE" };
-  const input = secondInput(ask, diff);
-  let text = null;
-  for (const reader of readers) {
-    let answer;
-    try { answer = await reader(input); } catch { continue; }
-    if (answer?.text) { text = answer.text; break; }
+  let answer;
+  try {
+    answer = await readAnyModel({ ...secondInput(ask, diff), kind: SECOND_KIND, onlyLanes: Object.keys(secondLanes) }, process.env, undefined, { lanes, ...walk });
+  } catch {
+    return { code: "SECOND_NO_MODEL" };
   }
-  if (text === null) return { code: "SECOND_NO_MODEL" };
-  const read = readChecks(text);
+  if (answer.status === "uncertain") return { code: "SECOND_ANSWER_UNREADABLE" };
+  if (answer.status !== "ok") return { code: "SECOND_NO_MODEL" };
+  const read = readChecks(answer.text);
   if (!read) return { code: "SECOND_ANSWER_UNREADABLE" };
   try {
     if ((await pull()).head.sha !== ask.head_sha) return { code: "SECOND_HEAD_MOVED" };

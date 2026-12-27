@@ -31,10 +31,14 @@ function github(over: Over = {}) {
   };
   return { gh, calls };
 }
+/** The walker's own books and log, kept off this machine. */
+const walk = { mac: true, log: () => {}, ledger: { gate: async () => ({ allow: true }), call: async () => {}, spend: async () => {} } };
+const LANES = ["claude_seat", "claude_api"];
 const read = async (over: Over = {}, readers: ((input: unknown) => Promise<unknown>)[] = [good]) => {
   const g = github(over);
   const asked: unknown[] = [];
-  const out = await secondRead(ask, { gh: g.gh, readers: readers.map((r) => async (input: unknown) => { asked.push(input); return r(input); }) });
+  const lanes = Object.fromEntries(readers.map((r, i) => [LANES[i], async (_step: unknown, input: unknown) => { asked.push(input); return r(input); }]));
+  const out = await secondRead(ask, { gh: g.gh, lanes, walk });
   return { out, asked, calls: g.calls };
 };
 
@@ -90,12 +94,13 @@ describe("reading the pull request", () => {
 });
 
 describe("the reader", () => {
-  it("no model answering is a wait; the second reader is asked only when the first gives nothing", async () => {
+  it("no model answering is a wait; the API is asked only when her Claude seat gives nothing", async () => {
     const down = async () => ({ why: "no plan room" });
     const crash = async () => { throw new Error("spawn failed"); };
     expect((await read({}, [down, crash])).out).toEqual({ code: "SECOND_NO_MODEL" });
+    expect((await read({}, [down, down])).out).toEqual({ code: "SECOND_NO_MODEL" });
     expect((await read({}, [])).out).toEqual({ code: "SECOND_NO_MODEL" });
-    const next = await read({}, [crash, good]);
+    const next = await read({}, [down, good]);
     expect(next.out).toHaveProperty("read");
     expect(next.asked).toHaveLength(2);
     expect((await read({}, [good, good])).asked).toHaveLength(1);
@@ -116,18 +121,25 @@ describe("the reader", () => {
     expect(readChecks("```json\n" + JSON.stringify({ checks: allOk }) + "\n```")).toEqual(allOk);
   });
 
-  it("gives neither reader a tool", async () => {
-    const seat: { extraArgs?: string[] }[] = [];
+  it("gives neither reader a tool, and walks them in the chain's order", async () => {
+    const seat: { extraArgs?: string[]; model?: string }[] = [];
     vi.resetModules();
     vi.doMock("../scripts/ops/lib/any-model.mjs", async (orig) => ({
       ...(await orig<Record<string, unknown>>()),
-      claudeSeat: (_prompt: string, options: { extraArgs?: string[] }) => { seat.push(options); return { why: "down" }; },
-      apiCredit: async (input: Record<string, unknown>) => { expect(input.tools).toBeUndefined(); return { why: "down" }; },
+      claudeSeat: (_prompt: string, options: { extraArgs?: string[]; model?: string }) => { seat.push(options); return { why: "down" }; },
     }));
     const fresh = await import("../scripts/ops/simone/second-read.mjs");
-    const out = await fresh.secondRead(ask, { gh: github().gh });
+    const { PRODUCTION_LANES } = await import("../scripts/ops/lib/any-model.mjs");
+    expect(Object.keys(fresh.secondLanes)).toEqual(LANES);
+    // The API lane is the walker's own, which sends a system prompt and one message and nothing else.
+    expect(fresh.secondLanes.claude_api).toBe(PRODUCTION_LANES.claude_api);
+    let api = 0;
+    const out = await fresh.secondRead(ask, {
+      gh: github().gh, walk,
+      lanes: { claude_seat: fresh.secondLanes.claude_seat!, claude_api: async () => { api += 1; expect(seat).toHaveLength(1); return { why: "down" }; } },
+    });
     expect(out).toEqual({ code: "SECOND_NO_MODEL" });
-    expect(seat).toHaveLength(1);
+    expect(api).toBe(1);
     const args = seat[0]!.extraArgs!;
     expect(args[args.indexOf("--tools") + 1]).toBe("");
     expect(args).toContain("--strict-mcp-config");
