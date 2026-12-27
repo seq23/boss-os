@@ -12,6 +12,8 @@
  */
 
 export const ARRIVAL_GRACE_MS = 2 * 3_600_000;
+/** How far back the stored office replies are read, so how far back the kept mornings must be read too. */
+export const REPLY_LOOKBACK_DAYS = 30;
 
 const ARRIVED_EVENTS = new Set(["delivered", "opened", "clicked", "complained"]);
 const FAILED_EVENTS = new Set(["bounced", "failed", "suppressed", "canceled", "cancelled"]);
@@ -48,6 +50,17 @@ export function arrivalVerdict(items, what) {
   if (!total) return { state: "unknown", evidence: `Read no ${what}, so nothing is proven.` };
   if (n.pending === total) return { state: "nothing_due", evidence: `${total} ${what} still inside the ${ARRIVAL_GRACE_MS / 3_600_000}-hour delivery window.` };
   return { state: "verified", evidence: `All ${n.arrived} ${what} arrived${n.pending ? `; ${n.pending} still inside the delivery window` : ""}.` };
+}
+
+/**
+ * RECEIVED AGAINST SHOWN, THE SAME DAY (owner, 27 Dec 2026: 5 of 7 replies never reached the morning
+ * email and only an inventory a day later said so). Each reply card is on this morning (`decide` or
+ * `still_yours`), was on an earlier one (`toldBefore`, the composer's memory), or is excused (she
+ * dropped it, a marked TEST). Returns the ones that are none of those. Pure.
+ */
+export function repliesNotCarried(cards, morning, { toldBefore = {}, excused = () => false } = {}) {
+  const on = new Set([...(morning?.decide ?? []), ...(morning?.still_yours ?? [])].map((d) => d?.key));
+  return (cards ?? []).filter((c) => String(c?.key ?? "").startsWith("reply:") && !on.has(c.key) && !toldBefore[c.key] && !excused(c));
 }
 
 /**

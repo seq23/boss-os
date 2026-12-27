@@ -15,8 +15,9 @@ export function briefingInProgress(tasks: unknown[] | null | undefined, now: num
 export const NOT_YET: number;
 export function selfStartedWaiting(data: any): any[];
 export function selfWaitingRepairs(waiting: any[], tasks?: any[]): { title: string; prompt: string }[];
+export function replyLeftOffRepairs(left: unknown[] | null | undefined, tasks?: Array<{ title?: string; status?: string }>): Array<{ title: string; prompt: string }>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function buildDay(data: Record<string, unknown>, now?: number): LaidOutEmail & { dropped: string[]; digest: any; cuts: string[]; bytes: number; memory: { decide: Record<string, string>; done: string[]; still: Record<string, number>; loops: Record<string, number> }; yoursTold: string[]; teamNotes: string[] };
+export function buildDay(data: Record<string, unknown>, now?: number): LaidOutEmail & { dropped: string[]; digest: any; cuts: string[]; bytes: number; memory: { decide: Record<string, string>; done: string[]; still: Record<string, number>; loops: Record<string, number> }; yoursTold: string[]; teamNotes: string[]; repliesLeftOff: { key?: string | null }[] };
 export function briefingFull(briefing: unknown): Array<{ heading: string; lines: unknown[] }>;
 export function briefingSourceUrl(briefing: unknown): (n: number) => string;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

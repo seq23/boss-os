@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { realReplies, replyCards, replyKey, theirWords, replyUrl } from "../src/shared/boss/mail/agentReplies.mjs";
-import { arrivalVerdict, mailboxArrival, replyArrivals, resendArrival, ARRIVAL_GRACE_MS } from "../src/shared/boss/mail/arrival.mjs";
+import { arrivalVerdict, mailboxArrival, repliesNotCarried, replyArrivals, resendArrival, ARRIVAL_GRACE_MS } from "../src/shared/boss/mail/arrival.mjs";
 import { syncAgentReplies } from "../scripts/ops/lib/agent-replies.mjs";
 import { progressLine, senderClient } from "../scripts/ops/pnp-corporate-outreach.mjs";
 import { readMorningSections, writeMorningSection } from "../src/shared/boss/mail/morning.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
-import { buildDay } from "../scripts/ops/your-day.mjs";
+import { buildDay, replyLeftOffRepairs } from "../scripts/ops/your-day.mjs";
 import { personalHasMessage } from "../scripts/ops/lib/toni-mail.mjs";
 
 // Fictional replies in the shape GET /api/outreach/replies returns (seq23/p-n-p functions/_lib/outreach-inbound.mjs).
@@ -59,6 +59,43 @@ describe("every real reply becomes a Decide card with their words and a Reply bu
     expect(mail.text.split("could you quote our lobby").length - 1).toBe(1);
     // A reply with no Message-ID is keyed by its stored id, so two different ones are never merged.
     expect(realReplies([reply({ message_id: null }), reply({ id: "in-9", message_id: null })])).toHaveLength(2);
+  });
+
+  it("two messages from one office are two cards, never folded into one by their title (27 Dec 2026)", () => {
+    const first = reply();
+    const second = reply({ id: "in-7", message_id: "<def@fictionalhotel.example>", at: "2026-11-16T19:02:00Z", text: "One more question: do you also do window displays?" });
+    const mail = day([first, second]);
+    expect(mail.digest.decide.map((d: { key: string }) => d.key)).toEqual(expect.arrayContaining([replyKey("pnp", first), replyKey("pnp", second)]));
+    expect(mail.text).toContain("do you also do window displays?");
+    expect(mail.repliesLeftOff).toEqual([]);
+  });
+
+  it("counts replies received against replies shown, and names one the composer left off the same day", () => {
+    const morning = { agent_replies: { decide: replyCards([reply()]) } };
+    // The content gate drops a line it cannot print: that is a reply received and not shown.
+    const unprintable = { agent_replies: { decide: morning.agent_replies.decide.map((c: object) => ({ ...c, body: "I could not read [the note](x)" })) } };
+    const gated = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: unprintable }, NOW);
+    expect(gated.digest.decide.map((d: { key: string }) => d.key)).not.toContain(replyKey("pnp", reply()));
+    expect(gated.repliesLeftOff.map((c: { key: string }) => c.key)).toEqual([replyKey("pnp", reply())]);
+    // A person she quieted is left off on purpose, never a fault.
+    const quieted = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning, quietPeople: [{ id: "c1", name: "Pat Example" }] }, NOW);
+    expect(quieted.digest.decide.map((d: { key: string }) => d.key)).not.toContain(replyKey("pnp", reply()));
+    expect(quieted.repliesLeftOff).toEqual([]);
+    const [repair] = replyLeftOffRepairs(gated.repliesLeftOff, []);
+    expect(repair.prompt).toMatch(/^1 stored office reply/);
+    expect(repair.prompt).not.toMatch(/Pat|fictionalhotel/i);
+    expect(replyLeftOffRepairs(quieted.repliesLeftOff, [{ title: repair.title, status: "queued" }])).toEqual([]);
+    expect(replyLeftOffRepairs([], [])).toEqual([]);
+  });
+
+  it("a reply shown on an earlier morning, or dropped by the owner, is not left off", () => {
+    const cards = replyCards([reply()]);
+    expect(repliesNotCarried(cards, { decide: [], still_yours: [] })).toHaveLength(1);
+    expect(repliesNotCarried(cards, { still_yours: [{ key: cards[0].key }] })).toEqual([]);
+    expect(repliesNotCarried(cards, { decide: [] }, { toldBefore: { [cards[0].key]: "2026-11-20" } })).toEqual([]);
+    expect(repliesNotCarried(cards, { decide: [] }, { excused: () => true })).toEqual([]);
+    const first = day([reply()]);
+    expect(day([reply()], first.memory, NOW + 5 * 86_400_000).repliesLeftOff).toEqual([]);
   });
 
   it("is a full card once, then a thin 'still yours' line, never a second full card", () => {

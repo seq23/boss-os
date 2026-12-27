@@ -333,6 +333,12 @@ P&P address) and a "Check first" title when Cloudflare could not tie the sender 
 (`src/shared/boss/mail/agentReplies.mjs`). The forward to her Gmail stays as a spare copy only. A
 reply has arrived only when a morning email carrying its card arrived (`replyArrivals`).
 
+**Received against shown (27 Dec 2026).** Each reply is one card: the composer never folds two by their
+shared title. Every morning counts the cards it was handed against the ones it carries, and one left off
+with no deliberate reason (a TEST, a person she quieted, her own drop, already told) is named that day:
+`NAMED STOP [REPLY_NOT_CARRIED]` and one open repair job with counts only (`repliesNotCarried`).
+Arrival reads as many mornings back as the reply feed reaches (`REPLY_LOOKBACK_DAYS`).
+
 The Schedule manifest's `workerJobs` names the accountable Boss OS worker and how to read evidence
 for each in-scope scheduled job. Simone's existing daily check judges the previous Central day.
 Scorecard shows the same rows under Daily worker checks. Missing count sources or run receipts show
