@@ -25,6 +25,7 @@ import { ownerEmail } from "../../../shared/boss/mail/ownerLayout.mjs";
 import { sendDeveloperAlert } from "../mail/alertSend";
 import { SIMONE_LEASE_MS } from "./simone";
 import { sweepTech, techOwed, type TechOwed } from "./simoneTechRun";
+import { heldNotices } from "./stuckWork";
 
 export type AgentKey = "simone" | "noelle";
 export type BeatState = "quiet" | "stuck" | "costly";
@@ -127,7 +128,9 @@ async function stuck(env: Env, agent: AgentKey, now: number): Promise<string | n
         AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id), t.finished_at, t.started_at, t.created_at) > ?
       ORDER BY t.attempts DESC, t.created_at LIMIT 5`,
   ).bind(AGENTS[agent].employee, AGENTS[agent].stuckQueuedTries, ...WAITS, now - RECENT_MS).all<{ title: string; attempts: number }>();
-  if (!results?.length) return null;
+  // Held notices she has not cleared in two days (stuckWork.ts): held is never the same as vanished.
+  const old = agent === "simone" ? (await heldNotices(env)).filter((n) => n.created_at < now - 2 * DAY_MS).length : 0;
+  if (!results?.length) return old ? `${AGENTS[agent].name} has not cleared ${old} stopped job${old === 1 ? "" : "s"} held for more than two days.` : null;
   const list = results.map((r) => `"${r.title.slice(0, 80)}" (${r.attempts} tries)`).join("; ");
   return `${AGENTS[agent].name} keeps failing on the same work: ${list}.`;
 }

@@ -11,6 +11,8 @@ import { readJsonObject } from "../router/types";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
+import { heldNotices } from "./stuckWork";
+import { logEvent } from "../lib/log";
 import { SIMONE } from "./simone";
 import { handOffCard } from "../routes/tasks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
@@ -18,7 +20,7 @@ import { allBrains } from "../brains/store";
 import { sectionBody } from "../../../shared/boss/brains/brain.mjs";
 
 export const SIMONE_CARD_TOOLS = ["open_card", "assign_card", "reopen_card", "replan_card", "close_card",
-  "stop_run", "restart_run", "overrule_card", "file_repair"] as const;
+  "stop_run", "restart_run", "overrule_card", "file_repair", "mark_cleared", "cannot_clear"] as const;
 type CardTool = (typeof SIMONE_CARD_TOOLS)[number];
 export const isSimoneCardTool = (tool: string): tool is CardTool => (SIMONE_CARD_TOOLS as readonly string[]).includes(tool);
 
@@ -27,7 +29,7 @@ export const REPAIR_WATCH_PREFIX = "task:repair:";
 export const DEAD_RUN_MS = 20 * 60_000;
 const BY_SIMONE = ["Closed by Simone:", "Stopped by Simone:"];
 
-const BOUNDS = { id: 160, reason: 300, brief: 3000, title: 160, seat: 80, ruling: 2000 } as const;
+const BOUNDS = { id: 160, reason: 300, brief: 3000, title: 160, seat: 80, ruling: 2000, needs: 20 } as const;
 type Field = keyof typeof BOUNDS;
 const SHAPES: Record<CardTool, { needs: Field[]; may?: Field[] }> = {
   open_card: { needs: ["title", "seat", "brief", "reason"] },
@@ -39,7 +41,12 @@ const SHAPES: Record<CardTool, { needs: Field[]; may?: Field[] }> = {
   restart_run: { needs: ["id", "reason"] },
   overrule_card: { needs: ["id", "ruling", "reason"], may: ["seat"] },
   file_repair: { needs: ["id", "reason"] },
+  mark_cleared: { needs: ["id", "reason"] },
+  cannot_clear: { needs: ["id", "needs", "brief", "reason"] },
 };
+
+/** The only things that may be put to her. `cannot_fix` is Simone's own dead end, and needs a try on record. */
+const NEEDS = ["money", "sign_in", "legal", "her_decision", "cannot_fix"];
 
 /** Cards Simone may touch: her team's ordinary ops work. Never hers, a partner's, held, taken over or a repo change. */
 export const TOUCHABLE = `lane = 'ops' AND (employee_id IS NULL OR employee_id IN (${SIMONE_MANAGED_SEATS}))
@@ -55,6 +62,10 @@ export const MAY_RERUN = `risk = 'low' AND audience = 'internal' AND execution_a
   AND envelope_id IS NOT NULL AND attempts < 3
   AND intake_kind IN ('research', 'one_off', 'recurring_duty', 'scheduled_check')
   AND NOT EXISTS (SELECT 1 FROM backend_runs WHERE task_id = tasks.id AND finished_at IS NULL)`;
+
+/** Simone's own bar: MAY_RERUN, or a failed internal draft, which sends nothing however risky its subject. */
+export const SIMONE_MAY_RERUN = `((${MAY_RERUN}) OR (status = 'failed' AND audience = 'internal' AND execution_assignment = 'AI_DRAFT'
+  AND attempts < 3 AND NOT EXISTS (SELECT 1 FROM backend_runs WHERE task_id = tasks.id AND finished_at IS NULL)))`;
 
 /** When the latest run began. tasks.started_at keeps the first start, so it is only the fallback. */
 export const LAST_START = `COALESCE((SELECT MAX(ts) FROM task_events WHERE task_id = tasks.id AND event = 'started'), tasks.started_at, 0)`;
@@ -185,6 +196,8 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
   const ctx: Ctx = { env, runId: request.id, run: live.run, lease: live.lease, verb, reason: text.reason!, now };
 
   if (verb === "open_card") return openCard(ctx, text.title!, text.seat!, text.brief!);
+  if (verb === "mark_cleared") return markCleared(ctx, text.id!);
+  if (verb === "cannot_clear") return cannotClear(ctx, text.id!, text.needs!, text.brief!, text.reason!);
 
   const card = await env.DB.prepare(`SELECT id, lane, title, status, employee_id, attempts, error, finished_at, input, output,
     ${LAST_START} AS last_start FROM tasks WHERE id = ?`).bind(text.id).first<Card>();
@@ -232,14 +245,14 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
     }
     case "reopen_card": {
       if (!(is("failed", "done") || endedByHer)) return refuse("CARD_NOT_ELIGIBLE");
-      if (!await change(ctx, card, card.employee_id, "status = 'queued', error = NULL, finished_at = NULL", [], MAY_RERUN))
+      if (!await change(ctx, card, card.employee_id, "status = 'queued', error = NULL, finished_at = NULL", [], SIMONE_MAY_RERUN))
         return refuse("CARD_NOT_ELIGIBLE");
       return sendAgain(ctx, card, "requeued");
     }
     case "restart_run": {
       if (!(is("running") || (card.status === "cancelled" && card.error?.startsWith("Stopped by Simone:")))) return refuse("CARD_NOT_ELIGIBLE");
       if (!await change(ctx, card, card.employee_id, "status = 'queued', error = NULL, finished_at = NULL", [],
-        `${MAY_RERUN} AND (status <> 'running' OR ${LAST_START} <= ?)`, [now - DEAD_RUN_MS]))
+        `${SIMONE_MAY_RERUN} AND (status <> 'running' OR ${LAST_START} <= ?)`, [now - DEAD_RUN_MS]))
         return refuse(card.status === "running" && card.last_start > now - DEAD_RUN_MS ? "CARD_STILL_RUNNING" : "CARD_NOT_ELIGIBLE");
       return sendAgain(ctx, card, "requeued");
     }
@@ -251,7 +264,7 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
       const noted = withNote(card, `The last result was overruled. Ruling: ${text.ruling}`);
       const desk = seat?.id ?? card.employee_id;
       if (!noted || !await change(ctx, card, desk, "status = 'queued', error = NULL, finished_at = NULL, input = ?",
-        [noted.input], MAY_RERUN)) return refuse("CARD_NOT_ELIGIBLE");
+        [noted.input], SIMONE_MAY_RERUN)) return refuse("CARD_NOT_ELIGIBLE");
       return sendAgain(ctx, card, "overruled", desk);
     }
   }
@@ -266,11 +279,72 @@ async function openCard(ctx: Ctx, title: string, seatId: string, brief: string) 
   const had = await env.DB.prepare(`SELECT id, status FROM tasks WHERE CASE WHEN json_valid(input) THEN json_extract(input, '$.simone_op') END = ?`)
     .bind(op).first<{ id: string; status: string }>();
   if (had) return { ok: true, receipt: had.id, status: had.status } as const;
+  // A FAILED CARD IS FIXED, NOT COPIED (her words 27 Dec 2026): a stopped-work turn opens none, and no card
+  // is opened over a failed one of the same name from the last week.
+  const turn = await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.unit') END = 'stuck'`)
+    .bind(ctx.runId).first();
+  const twin = await env.DB.prepare(`SELECT id FROM tasks WHERE status = 'failed' AND title = ? AND finished_at > ?`)
+    .bind(title, ctx.now - 7 * 86_400_000).first<{ id: string }>();
+  if (turn || twin) return { ok: false, code: "USE_REOPEN_CARD", reason: twin?.id ?? null } as const;
   const admitted = await admitTask(env, { title, lane: "ops", employee_id: seat.id,
     input: { source: "simone", simone_run: ctx.runId, simone_op: op, prompt: brief } });
   if (!admitted.created || !admitted.task_id) return { ok: false, code: "CARD_NOT_ADMITTED", reason: admitted.reason ?? null } as const;
   await record(ctx, admitted.task_id, "opened", { to: seat.id });
   return { ok: true, receipt: admitted.task_id, status: admitted.queued ? "queued" : "awaiting_approval" } as const;
+}
+
+/** Settled, so its held notices never leave. A card still failed is not settled, whatever is said of it. */
+async function markCleared(ctx: Ctx, id: string) {
+  const { env } = ctx;
+  const card = await env.DB.prepare(`SELECT status FROM tasks WHERE id = ?`).bind(id).first<{ status: string }>();
+  if (card && (card.status === "failed" || card.status === "queued" || card.status === "running")) return refuse("CARD_NOT_SETTLED_YET");
+  const held = (await heldNotices(env)).filter((n) => n.task_id === id);
+  if (!held.length) return refuse("NOTHING_HELD");
+  for (const n of held) {
+    await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE id = ? AND sent_at IS NULL`).bind(ctx.now, n.id).run();
+  }
+  await logEvent(env.DB, { level: "info", scope: "queue", event: "stuck_cleared", lane: "ops", entityId: id,
+    detail: { by: "Simone", run: ctx.runId, reason: ctx.reason } });
+  return { ok: true, receipt: id } as const;
+}
+
+/**
+ * THE ONE EMAIL (her words 27 Dec 2026: "it should only reach me if simone cant fixi t"). Writes what Simone tried and
+ * what is needed onto the job's held notice, which lets it through the gate; once per job, ever.
+ */
+async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
+  const { env } = ctx;
+  if (!NEEDS.includes(needs)) return refuse("CARD_NEEDS_UNKNOWN");
+  const told = await env.DB.prepare(`SELECT 1 AS x FROM boss_task_notices WHERE task_id = ? AND tried IS NOT NULL`).bind(id).first();
+  if (told) return refuse("ALREADY_TOLD");
+  const card = await env.DB.prepare(`SELECT title, lane, status FROM tasks WHERE id = ?`).bind(id)
+    .first<{ title: string; lane: string; status: string }>();
+  const held = (await heldNotices(env)).filter((n) => n.task_id === id);
+  if (!held.length && card?.status !== "failed") return refuse("CARD_NOT_STUCK");
+  if (card && needs === "cannot_fix") {
+    const attempt = await env.DB.prepare(`SELECT 1 AS x FROM task_events WHERE task_id = ?
+      AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END = 'Simone'`).bind(id).first();
+    if (!attempt) return refuse("TRY_IT_FIRST");
+  }
+  const line = (s: string) => s.replace(/\s+/g, " ").trim();
+  const said = `\n\nWhat Simone tried: ${line(tried)}\nWhat is needed from you: ${line(need)}`;
+  const record_ = JSON.stringify({ needs, need: line(need), tried: line(tried), run: ctx.runId, at: ctx.now });
+  const newest = held[held.length - 1];
+  if (newest) {
+    await env.DB.prepare(`UPDATE boss_task_notices SET body = body || ?, tried = ? WHERE id = ? AND sent_at IS NULL`)
+      .bind(said, record_, newest.id).run();
+    // One email for the job: its earlier held notices are settled into this one.
+    for (const n of held.slice(0, -1)) {
+      await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE id = ? AND sent_at IS NULL`).bind(ctx.now, n.id).run();
+    }
+  } else {
+    await env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her, tried)
+      VALUES (?,?,?,'Simone','stopped',?,?,?,1,?)`)
+      .bind(newId("tnt"), id, card!.lane, `Stopped: ${card!.title.slice(0, 160)}`, `"${card!.title}" stopped.${said}`, ctx.now, record_).run();
+  }
+  await logEvent(env.DB, { level: "warn", scope: "queue", event: "stuck_put_to_her", lane: card?.lane ?? "ops", entityId: id,
+    detail: { by: "Simone", run: ctx.runId, needs } });
+  return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed." } as const;
 }
 
 async function fileRepair(ctx: Ctx, card: Card) {

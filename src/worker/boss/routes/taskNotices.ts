@@ -25,7 +25,7 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound } from "../lib/http";
 import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
-import { UPDATES_DAYS, updateRow, updatesSummary, updatesLine } from "../../../shared/boss/mail/noticeGate.mjs";
+import { UPDATES_DAYS, doorFor, updateRow, updatesSummary, updatesLine } from "../../../shared/boss/mail/noticeGate.mjs";
 import { notesLine } from "../../../shared/boss/mail/ownerLayout.mjs";
 import { about, fill, hasPlaceholder, namesFor, withoutNames } from "../agents/mailNames";
 
@@ -77,10 +77,13 @@ taskNotices.get("/pending", async (c) => {
     .prepare(
       `SELECT * FROM boss_task_notices
         WHERE sent_at IS NULL AND attempts < ? AND holds < ? AND needs_her = 1
-        ORDER BY created_at LIMIT 20`,
+        ORDER BY created_at LIMIT 500`,
     )
     .bind(MAX_SEND_ATTEMPTS, MAX_HOLDS)
-    .all<NoticeRow>();
+    .all<NoticeRow & { tried?: string | null }>();
+  // SIMONE FIRST: the one place these emails leave. A stop she has not tried and written off stays here, unsent.
+  const waiting = (rows.results ?? []).filter((r) => doorFor(r) === "simone").length;
+  const offered = (rows.results ?? []).filter((r) => doorFor(r) !== "simone").slice(0, 20);
   const stuck = await c.env.DB
     .prepare(
       `SELECT COALESCE(SUM(attempts >= ?1 OR holds >= ?2), 0) AS n,
@@ -92,7 +95,8 @@ taskNotices.get("/pending", async (c) => {
     .first<{ n: number; held_out: number; held: number }>();
   return ok(c, {
     // Names go in here, on the way to her; the stored row keeps the placeholder.
-    items: await named(c.env.DB, rows.results ?? []),
+    items: await named(c.env.DB, offered),
+    held_for_simone: waiting,
     // Named rather than hidden: a notice nobody will retry is a thing she was not told.
     gave_up: stuck?.n ?? 0,
     // Of those, how many stopped on the hold ceiling; and how many are held now but still offered.

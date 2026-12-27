@@ -216,8 +216,8 @@ describe("the notices door her Mac drains", () => {
     const id = uid("tnt");
     await env.DB
       .prepare(
-        `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, attempts)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, attempts, tried)
+         VALUES (?,?,?,?,?,?,?,?,?,'{}')`,
       )
       .bind(
         id, (over.task_id as string) ?? uid("tsk"), "ops", "Simone", "could_not_do",

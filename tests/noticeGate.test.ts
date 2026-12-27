@@ -7,7 +7,7 @@
  * reaches the mail sender; a notice that needs her still does. Synthetic data.
  */
 import { describe, expect, it } from "vitest";
-import { sendNotice, ON_PAGE, alarmNoticeEmail } from "../scripts/ops/task-notices.mjs";
+import { sendNotice, ON_PAGE, WITH_SIMONE, alarmNoticeEmail } from "../scripts/ops/task-notices.mjs";
 import { needsHer, startedBySystem } from "../src/shared/boss/mail/noticeGate.mjs";
 import { reminderEmail } from "../src/shared/boss/openLoops/openLoops.mjs";
 
@@ -55,14 +55,16 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     const laid = alarmNoticeEmail(notice);
     expect(laid).not.toBeNull();
     const { bodies, fetchImpl } = counting();
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBeNull();
+    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBe(WITH_SIMONE);
+    expect(bodies).toEqual([]);
+    expect(await sendNotice({ ...notice, tried: "{}" }, { fetchImpl, to: "o@example.com" })).toBeNull();
     const sent = bodies.join("\n");
     for (const part of ["Synthetic office outreach produced nothing", "Let the repair run", "Sent again in two working days"]) expect(sent).toContain(part);
   });
 
   it("a notice that needs her still calls the mail sender (negative proof)", async () => {
     for (const n of [
-      { kind: "stopped", needs_her: needsHer({ kind: "stopped" }) ? 1 : 0 },
+      { kind: "stopped", needs_her: needsHer({ kind: "stopped" }) ? 1 : 0, tried: "{}" },
       // Work she asked for, however she asked (research, a prep, a reply): its answer is emailed.
       { kind: "done#0", needs_her: needsHer({ kind: "done#0" }) ? 1 : 0 },
       { kind: "missing_secret", needs_her: 1 },
@@ -75,10 +77,11 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     }
   });
 
-  it("an old row with no field fails toward email, never toward silence", async () => {
+  it("an old row with no field goes to Simone, never to silence and never straight to her", async () => {
     const { calls, fetchImpl } = counting();
-    await sendNotice({ kind: "could_not_do", from_name: "Simone", task_id: "tsk_synthetic05", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "o@example.com" });
-    expect(calls.length).toBeGreaterThan(0);
+    const out = await sendNotice({ kind: "could_not_do", from_name: "Simone", task_id: "tsk_synthetic05", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "o@example.com" });
+    expect(out).toBe(WITH_SIMONE);
+    expect(calls).toEqual([]);
   });
 });
 
@@ -91,7 +94,7 @@ describe("a repair's stop never reaches her inbox, even on a row from before nee
     process.env.BOSS_OS_SENT_MAIL_DIR = mkdtempSync(join(tmpdir(), "notice-gate-sent-"));
     const posts: string[] = [];
     const fetchImpl = (async (url: string) => { posts.push(String(url)); return new Response(JSON.stringify({ id: "x" }), { status: 200 }); }) as any;
-    const notice = { kind: "stopped", from_name: "Danielle", task_id: "tsk_m5repair01", subject: "Stopped: Fix a held email", body: '"Fix a held email" — I tried this three times and could not finish: it stopped. To clear it by email, reply.', needs_her: 1 };
+    const notice = { kind: "stopped", from_name: "Danielle", task_id: "tsk_m5repair01", subject: "Stopped: Fix a held email", body: '"Fix a held email" — I tried this three times and could not finish: it stopped. To clear it by email, reply.', needs_her: 1, tried: "{}" };
     const repair = { id: "tsk_m5repair01", title: "Fix a held email", input: JSON.stringify({ origin: "repair", repair_kind: "held_mail" }) };
     expect(await sendNotice(notice, { fetchImpl, to: "o@example.com", task: repair })).toBe(ON_PAGE);
     expect(posts).toEqual([]);
@@ -110,7 +113,7 @@ describe("a job of hers that never started is the team's, not her email (7 Nov 2
     process.env.BOSS_OS_MAIL_KEY = process.env.BOSS_OS_MAIL_KEY ?? "test-key-not-real";
     const posts: string[] = [];
     const fetchImpl = (async (url: string) => { posts.push(String(url)); return new Response(JSON.stringify({ id: "x" }), { status: 200 }); }) as any;
-    const notice = { kind: "stopped", from_name: "Kendra", task_id: "tsk_m5never01", subject: "Stopped: Tools worth knowing about", body: '"Tools worth knowing about" — I tried this three times and could not finish: it did not run. To clear it by email, reply.', needs_her: 1 };
+    const notice = { kind: "stopped", from_name: "Kendra", task_id: "tsk_m5never01", subject: "Stopped: Tools worth knowing about", body: '"Tools worth knowing about" — I tried this three times and could not finish: it did not run. To clear it by email, reply.', needs_her: 1, tried: "{}" };
     const idle = { id: "tsk_m5never01", title: "Tools worth knowing about", input: "{}", error: "No device claimed this run in the 25 hours since it was parked. The claimer on her Mac (com.seq.boss-agent) is not picking work up; the work did not happen." };
     expect(neverStarted(idle)).toBe(true);
     expect(await sendNotice(notice, { fetchImpl, to: "o@example.com", task: idle })).toBe(ON_PAGE);
@@ -132,7 +135,7 @@ describe("a row's kind decides at read time, not a stale needs_her (13 Nov 2026)
     }
     // Negative proof: the same mark on a kind that asks her still emails.
     const { calls, fetchImpl } = counting();
-    expect(await sendNotice({ kind: "could_not_do", needs_her: 1, from_name: "Simone", task_id: "tsk_synthetic06", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "o@example.com" })).toBeNull();
+    expect(await sendNotice({ kind: "could_not_do", needs_her: 1, tried: "{}", from_name: "Simone", task_id: "tsk_synthetic06", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "o@example.com" })).toBeNull();
     expect(calls.some((u) => u.includes("resend"))).toBe(true);
   });
 });
@@ -167,9 +170,11 @@ describe("Kendra's two alarms go as an alarm with nothing for her to do (13 Nov 
     expect(alarmNoticeEmail({ ...duty, kind: "could_not_do" })).toBeNull();
     expect(alarmNoticeEmail({ ...duty, body: "Synthetic." })).toBeNull();
   });
-  it("it is sent (the drain emails it), once through the mail sender", async () => {
+  it("goes to Simone first, and is emailed once through the mail sender after she could not clear it", async () => {
     const { calls, fetchImpl } = counting();
-    expect(await sendNotice(duty, { fetchImpl, to: "o@example.com" })).toBeNull();
+    expect(await sendNotice(duty, { fetchImpl, to: "o@example.com" })).toBe(WITH_SIMONE);
+    expect(calls).toEqual([]);
+    expect(await sendNotice({ ...duty, tried: "{}" }, { fetchImpl, to: "o@example.com" })).toBeNull();
     expect(calls.filter((u) => u === "https://api.resend.com/emails")).toHaveLength(1);
   });
 });

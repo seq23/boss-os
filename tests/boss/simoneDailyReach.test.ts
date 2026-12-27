@@ -322,8 +322,8 @@ describe("names for her, never for the run", () => {
     const task = placeholder("task", "task_hers");
     await env.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at)
       VALUES ('task_hers', 'ops', 'emp_chief', 'Renew the boat slip', '{}', 'failed', 1)`).run();
-    await env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, attempts, holds)
-      VALUES ('n1', 'task_hers', 'ops', 'Simone', 'could_not_do', ?, ?, ?, 0, 0)`).bind(`Waiting: ${ref}`, `Still open: ${task}.`, Date.now()).run();
+    await env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, attempts, holds, tried)
+      VALUES ('n1', 'task_hers', 'ops', 'Simone', 'could_not_do', ?, ?, ?, 0, 0, '{}')`).bind(`Waiting: ${ref}`, `Still open: ${task}.`, Date.now()).run();
     for (const path of ["/api/task-notices/pending", "/api/task-notices/updates"]) {
       // The Updates page lists what does not need her.
       if (path.endsWith("updates")) await env.DB.prepare(`UPDATE boss_task_notices SET needs_her = 0`).run();
