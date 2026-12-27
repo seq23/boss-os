@@ -199,7 +199,7 @@ describe("an empty or broken morning still reads plainly", () => {
     expect(empty.text).toContain("Briefing late: no run is on its way right now, so it may not arrive today. The team is fixing it.");
     // Owner, 13 Nov 2026: no "nothing here" lines. Valerie's block shows only when her list holds something.
     expect(empty.text).not.toMatch(/Valerie|No new deals|did not load|No deadlines/);
-    const quiet = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { deals: { section: "deals", at: stamp, rows: [] }, monique_found: { section: "monique_found", at: stamp, lines: [], grid: [] }, open_loops: { section: "open_loops", at: stamp, title: "Your open loops: 3, none overdue", lines: [] } }, prospects: { replies: [], sent: [], next: [], totals: {}, stops: [] } } as any, Date.parse("2026-10-26T12:00:00Z"));
+    const quiet = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, weekAhead: { tasks: [], loops: [] }, calendar: [], morning: { deals: { section: "deals", at: stamp, rows: [] }, monique_found: { section: "monique_found", at: stamp, lines: [], grid: [] }, open_loops: { section: "open_loops", at: stamp, title: "Your open loops: 3, none overdue", lines: [] } }, prospects: { replies: [], sent: [], next: [], totals: {}, stops: [] } } as any, Date.parse("2026-10-26T12:00:00Z"));
     expect(quiet.text).not.toMatch(/Valerie|New deals|Monique found|Prospect emails|Done for you|open loops|This week|Codex/i);
     // The seat-order footer is gone, whatever the setting says.
     const seat = buildDay({ ...DATA, settings: [{ key: "seat_order_openai_first", value: "on", updated_at: NOW }] } as any, NOW);
@@ -213,9 +213,11 @@ describe("an empty or broken morning still reads plainly", () => {
   });
   it("Mondays carry this week's deadlines in the same email — there is no second Monday email", () => {
     const monday = Date.parse("2026-10-26T12:15:00Z");
-    const m = buildDay({ ...DATA, briefing: { ...DATA.briefing, for_day: "2026-10-26" } }, monday);
+    const m = buildDay({ ...DATA, briefing: { ...DATA.briefing, for_day: "2026-10-26" }, calendar: [], weekAhead: { tasks: [{ id: "tsk_b1b2c3d4", title: "Research referral fees", status: "running", employee_name: "Camille", due: "2026-10-27" }], loops: [] } }, monday);
     expect(m.problems).toEqual([]);
-    expect(m.text).toContain("This week\n- Tue: Research referral fees (Camille).");
+    expect(m.text).toContain("Your week ahead, from Simone");
+    expect(m.text).toContain("- Due Tue: Research referral fees (Camille).");
+    expect(m.html).toContain("?task=tsk_b1b2c3d4");
   });
 });
 

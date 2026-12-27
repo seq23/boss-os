@@ -183,7 +183,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    → Your open loops (her own overdue rows, five at most) → Decided for you (the count since the last
    email and the newest five; on an empty day one line, "Nothing decided for you yesterday", her ask of
    28 Nov 2026 and the one exception to the rule below) → 📈 Growth, from Noelle (her report, and on
-   Mondays Sunday's "This week's schedule" and results against floors; left out when empty) → Catch up with → Porch & Party: To do for
+   Mondays Sunday's "This week's schedule" and results against floors; left out when empty) → Your week ahead, from Simone (Mondays only, below) → Catch up with → Porch & Party: To do for
    Valerie (only when her list holds something) → sign-off. **Paused with the brokerage (her ruling 4 Dec 2026):**
    New deals, Monique found and the 8Raise line are not shown, expected or caught up (their `business` in
    `MORNING_SECTION_SPECS` is paused on the business map, below; their 12 duties paused through the duty switch, `POST /api/duties/:id/pause`). **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
@@ -321,6 +321,20 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    or is not a stop; a new send line turns `tests/ownerNoticeGate.test.ts` red.
 
 **A job that produced nothing has its own email** (her words 24 Dec 2026: "at least send me an email with recs to fix"). The daily jobs check writes one the same day for a producing job at zero with nothing saying why, and for a pause nobody chose: the problem in the subject, then what broke, what was lost, what is being done and one recommendation. Again after two working days if it is still so. Like every stop it is held for Simone first (rule 12) (`src/worker/boss/agents/supervision.ts` `tellHer`; pinned by `tests/boss/supervision.test.ts`).
+
+**Your week ahead, from Simone** (27 Dec 2026). Monday's morning email, and no other day, carries one section, never a
+second email and never a model: what only the owner can do, what is due in the next seven days (today included), the
+meetings ahead, and what closed or appeared on the list in the last seven days, by Central calendar days. Every dated job
+keeps its "Open it" link and none is cut for room (the Monday list it replaces had both). Parked, growth,
+proving, check and paused-business rows and anything already said higher up are left out. A source that could not be read
+is said in one line; everything read and nothing to say leaves the section out; a section that breaks says so and the
+email still goes (`src/shared/boss/mail/lookAhead.mjs`; pinned by `tests/lookAhead.test.ts`).
+
+**Simone's weekly powers check** (27 Dec 2026). Once a week, on the Updates page, never an
+email: when each power of each full agent was last really used, read only from the log of tool calls and job records.
+A power with no log says "no record kept", never "used"; an agent that is off reads "off"; a log that could not be read
+is unknown and is tried again the same week (`src/shared/boss/agents/agentUse.mjs`; pinned by `tests/agentUse.test.ts`
+and `tests/boss/agentUse.test.ts`).
 
 ## Her personal life: the life review, the rest guard, the hours re-measure
 
