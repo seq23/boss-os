@@ -1224,6 +1224,22 @@ of 5 Dec 2026.
 5. While she is off, nothing runs: her switch reads stopped, and a switch that cannot be read is stopped. Turning her
    on is the owner's call (steps in `OPERATIONS.md`, "Turning Noelle on").
 
+## Noelle: landing her own pull request
+
+Her words, 27 Dec 2026: "she should be a full agent like simone and walker and wren". Noelle lands a pull request
+she opened without the owner's words on the same terms as Simone.
+
+1. One judge for both (`scripts/ops/lib/agent-land-judge.mjs`): the body says `Review class: none`, there is no
+   `review-required` label, no protected path, nothing code never counts as `none`, and an independent read of the whole
+   diff answers `none`. The body's own claim never decides. A diff that cannot be read is a refusal
+   (`tests/agentLandJudge.test.ts`, `tests/noelleJudge.test.ts`).
+2. A new or changed claim a visitor reads about results, health, money, legal terms, privacy or a comparison with a
+   named company is never `none`.
+3. Hers alone also refuses: Noelle off or her switch unread, a client's site, a paused, parked or unknown business, the
+   engine every site shares, and a site whose own settings file holds page publishing.
+4. Only her own open pull request into main, at the head that was judged.
+5. A pull request she may not land alone is labelled `review-required`; a reviewer or the owner's words land it.
+
 ## Noelle: calendar and adding to live data
 
 Her words, 25 Dec 2026: "do all of this now that is still to build". Noelle has Simone's calendar and

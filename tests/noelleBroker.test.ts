@@ -186,18 +186,17 @@ describe("Simone's control comes first, and fails closed (F6)", () => {
 });
 
 describe("land-after", () => {
-  it("checks the broker's own receipt first, then runs ~/bin/land-after with the same three values", async () => {
+  const LAND = ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-ship.mjs", "land", "peace-be-still", "12", "noelle-pbs"];
+  const ask = ["land-after", "12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"];
+  it("runs only the judge verb, which starts ~/bin/land-after itself", async () => {
     const d = deps();
-    await handle({ argv: ["land-after", "12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"], files: {} }, d);
-    expect(d.calls.map((c) => [c.cmd, c.args])).toEqual([
-      ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "check-land", "peace-be-still", "12"]],
-      ["/home/x/bin/land-after", ["12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"]],
-    ]);
+    await handle({ argv: ask, files: {} }, d);
+    expect(d.calls.map((c) => [c.cmd, c.args])).toEqual([["npm", LAND]]);
   });
-  it("a failed receipt check never reaches land-after", async () => {
-    const d = deps({ state: "run" }, { code: 2, out: "NAMED STOP [PR_NOT_OWNED]" });
-    const r = await handle({ argv: ["land-after", "12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"], files: {} }, d);
-    expect(r.out).toMatch(/PR_NOT_OWNED/);
+  it("a refusal is what she reads, and nothing else runs", async () => {
+    const d = deps({ state: "run" }, { code: 2, out: "NAMED STOP [LAND_NOT_HER_PR]" });
+    const r = await handle({ argv: ask, files: {} }, d);
+    expect(r.out).toMatch(/LAND_NOT_HER_PR/);
     expect(d.calls).toHaveLength(1);
   });
 });

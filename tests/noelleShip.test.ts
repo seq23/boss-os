@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { herWords, NOELLE, noelleShip, shipStatus, startShip } from "../scripts/ops/noelle-ship.mjs";
+import { herWords, NOELLE, noelleLand, noelleShip, shipStatus, startShip } from "../scripts/ops/noelle-ship.mjs";
+import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { readAsk, shipGate, SIMONE } from "../scripts/ops/simone/ship.mjs";
 import { shipRun, writeSheet } from "../scripts/ops/simone/ship-run.mjs";
 import { BOSS_REPLY_HEADER } from "../src/shared/boss/intake/messageBody.mjs";
@@ -221,6 +222,157 @@ describe("status and the detached run", () => {
     expect(sheet()).toMatch(new RegExp(`^STATUS: PASS seq23/${REPO}#${PR} `));
     for (const origin of [{ status: 0, out: "git@github.com:seq23/boss-os.git\n" }, { status: 1, out: `https://github.com/seq23/${REPO}.git` }]) {
       expect(drive(origin)).toEqual({ state: "FAIL", landed: [] });
+    }
+  });
+});
+
+// She lands her own pull request with nobody's words (27 Dec 2026): the judge decides, then land's own gates.
+describe("noelle land", () => {
+  const READS = "expert: a pin fix (independent model read)";
+  const map = (noelle = "live") => ({
+    ...BUSINESS_MAP,
+    agents: BUSINESS_MAP.agents.map((agent: { name: string }) => (agent.name === "Noelle" ? { ...agent, status: noelle } : agent)),
+    businesses: BUSINESS_MAP.businesses.map((business: { key: string }) => (business.key === "porch-and-party" ? { ...business, status: "live" } : business)),
+  });
+  let guardDir: string;
+  beforeEach(() => { guardDir = mkdtempSync(join(tmpdir(), "noelle-guard-test-")); });
+  afterEach(() => rmSync(guardDir, { recursive: true, force: true }));
+  const receipt = () => join(guardDir, "judged", REPO, String(PR));
+  const stale = () => { mkdirSync(join(guardDir, "judged", REPO), { recursive: true }); writeFileSync(receipt(), "an earlier yes"); };
+
+  type Land = {
+    env?: Record<string, string>; repo?: string; pr?: unknown; task?: string; noelle?: string; own?: () => void;
+    pull?: Record<string, unknown> | null; after?: string | null; judged?: Record<string, unknown> | null;
+    started?: { status: number | null; out: string } | null; editFails?: boolean;
+  };
+  async function land(c: Land = {}) {
+    const ghCalls: string[][] = [];
+    const judged: unknown[] = [];
+    const landed: { args: string[]; receipt: string; mode: number }[] = [];
+    const owned: unknown[] = [];
+    let reads = 0;
+    const pull = c.pull === null ? null
+      : { state: "open", base: { ref: "main" }, head: { sha: HEAD }, labels: [], title: "Fix the pin", body: "Review class: none — a pin fix", ...c.pull };
+    const result = await noelleLand({ repo: c.repo ?? REPO, pr: c.pr ?? PR, task: c.task ?? "noelle-pin" } as never, {
+      env: c.env ?? {}, guardDir, map: map(c.noelle),
+      own: (...args: unknown[]) => { owned.push(args.slice(0, 2)); c.own?.(); },
+      gh: (args: string[]) => {
+        ghCalls.push(args);
+        if (args[0] === "pr") { if (c.editFails) throw new Error("no label"); return ""; }
+        if (!pull) throw new Error("GitHub is down");
+        reads += 1;
+        if (reads > 1 && c.after !== undefined) { if (c.after === null) throw new Error("GitHub is down"); return JSON.stringify({ ...pull, head: { sha: c.after } }); }
+        return JSON.stringify(pull);
+      },
+      judge: (input: unknown) => {
+        judged.push(input);
+        if (c.judged === null) throw new Error("the judge broke");
+        return c.judged ?? { ok: true, reads: READS };
+      },
+      landAfter: (args: string[]) => {
+        landed.push({ args, receipt: readFileSync(receipt(), "utf8"), mode: statSync(receipt()).mode & 0o777 });
+        if (c.started === null) throw new Error("spawn failed");
+        return c.started ?? { status: 0, out: "landing detached" };
+      },
+    } as never) as { ok: boolean; code?: string; state?: string };
+    return { result, ghCalls, judged, landed, owned };
+  }
+
+  it("writes the judged receipt for that head and hands land-after the reads, on her own open pull request", async () => {
+    const before = Math.floor(Date.now() / 1000);
+    const run = await land();
+    expect(run.result).toMatchObject({ ok: true, state: "landing", head: HEAD, receipt: `https://github.com/seq23/${REPO}/pull/${PR}` });
+    expect(run.owned).toEqual([[REPO, String(PR)]]);
+    expect(run.judged).toEqual([{ repo: REPO, number: PR, head: HEAD, title: "Fix the pin", body: "Review class: none — a pin fix", labels: [] }]);
+    expect(run.landed).toHaveLength(1);
+    expect(run.landed[0]!.args).toEqual([String(PR), "--task", "noelle-pin", "--repo", `seq23/${REPO}`, "--reads", READS]);
+    const written = JSON.parse(run.landed[0]!.receipt);
+    expect(written).toMatchObject({ repo: `seq23/${REPO}`, pr: PR, head: HEAD });
+    expect(written.at).toBeGreaterThanOrEqual(before);
+    expect(written.at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+    expect(run.landed[0]!.mode).toBe(0o600);
+    expect(existsSync(receipt())).toBe(true);
+  });
+
+  const stops: [string, string, Land][] = [
+    ["a helper run asks", "HELPER_NEVER_SHIPS", { env: { BOSS_HELPER_RUN: "1" } }],
+    ["the repository is not hers", "LAND_SHAPE", { repo: "west-peek-os" }],
+    ["the number is not one", "LAND_SHAPE", { pr: "41; true" }],
+    ["the task name is not hers", "LAND_SHAPE", { task: "boss-job" }],
+    ["she is off", "NOELLE_OFF", { noelle: "off" }],
+    ["she did not open it", "LAND_NOT_HER_PR", { own: () => { throw new Error("not hers"); } }],
+    ["GitHub cannot be read", "GITHUB_COULD_NOT_CHECK", { pull: null }],
+    ["it is closed", "GITHUB_COULD_NOT_CHECK", { pull: { state: "closed" } }],
+    ["it is not into main", "GITHUB_COULD_NOT_CHECK", { pull: { base: { ref: "dev" } } }],
+    ["its labels are unread", "GITHUB_COULD_NOT_CHECK", { pull: { labels: null } }],
+    ["the judge cannot answer", "LAND_CLASS_UNCHECKED", { judged: null }],
+    ["the judge asks for a review", "LAND_NEEDS_REVIEW", { judged: { ok: false, code: "LAND_NEEDS_REVIEW", why: "money" } }],
+    ["publishing is held", "NOELLE_PUBLISHING_HELD", { judged: { ok: false, code: "NOELLE_PUBLISHING_HELD", why: "held" } }],
+    ["the head moves while it is judged", "GITHUB_HEAD_CHANGED", { after: OTHER }],
+    ["the head cannot be read again", "GITHUB_HEAD_CHANGED", { after: null }],
+  ];
+  it.each(stops)("lands nothing when %s (%s), and no earlier receipt survives", async (_, code, c) => {
+    stale();
+    const run = await land(c);
+    expect(run.result).toMatchObject({ ok: false, code });
+    expect(run.landed).toEqual([]);
+    // A call that is not even shaped like hers touches no file.
+    if (!["HELPER_NEVER_SHIPS", "LAND_SHAPE"].includes(code)) expect(existsSync(receipt())).toBe(false);
+  });
+
+  it("asks neither GitHub nor the judge while she is off", async () => {
+    const run = await land({ noelle: "off" });
+    expect([run.owned, run.ghCalls, run.judged]).toEqual([[], [], []]);
+  });
+
+  it.each(["LAND_NEEDS_REVIEW", "PROTECTED_PATH"])("labels the pull request for review on %s", async (code) => {
+    const run = await land({ judged: { ok: false, code, why: "x" } });
+    expect(run.ghCalls).toContainEqual(["pr", "edit", String(PR), `--repo=seq23/${REPO}`, "--add-label=review-required"]);
+  });
+
+  it("refuses the same way when the label cannot be added", async () => {
+    expect((await land({ judged: { ok: false, code: "PROTECTED_PATH", why: "x" }, editFails: true })).result).toMatchObject({ ok: false, code: "PROTECTED_PATH" });
+  });
+
+  it.each([
+    ["the judge could not check", { judged: { ok: false, code: "LAND_CLASS_UNCHECKED", why: "x" } }],
+    ["the label is already there", { pull: { labels: [{ name: "review-required" }] }, judged: { ok: false, code: "LAND_NEEDS_REVIEW", why: "x" } }],
+  ] as [string, Land][])("adds no label when %s", async (_, c) => {
+    expect((await land(c)).ghCalls.filter((args) => args[0] === "pr")).toEqual([]);
+  });
+
+  it.each([
+    ["land asks for a review", { status: 4, out: "NEEDS_REVIEW" }, "LAND_NEEDS_REVIEW"],
+    ["land-after refuses", { status: 1, out: "NAMED STOP" }, "LAND_REFUSED"],
+    ["land-after never answers", { status: null, out: "" }, "LAND_REFUSED"],
+    ["land-after cannot be started", null, "LAND_REFUSED"],
+  ] as [string, { status: number | null; out: string } | null, string][])("takes the receipt back when %s", async (_, started, code) => {
+    const run = await land({ started });
+    expect(run.result).toMatchObject({ ok: false, code });
+    expect(run.landed).toHaveLength(1);
+    expect(existsSync(receipt())).toBe(false);
+  });
+
+  it("starts the real ~/bin/land-after from her home with none of the vault's secrets", async () => {
+    const home = mkdtempSync(join(tmpdir(), "noelle-home-test-"));
+    const before = process.env.HOME;
+    try {
+      mkdirSync(join(home, "bin"));
+      writeFileSync(join(home, "bin", "land-after"), "#!/bin/sh\nenv > \"$HOME/env.txt\"\nprintf '%s\\n' \"$@\" > \"$HOME/args.txt\"\npwd > \"$HOME/cwd.txt\"\n");
+      chmodSync(join(home, "bin", "land-after"), 0o755);
+      process.env.HOME = home;
+      const result = await noelleLand({ repo: REPO, pr: PR, task: "noelle-pin" } as never, {
+        env: { PATH: "/usr/bin:/bin", HOME: home, USER: "u", TMPDIR: "/tmp", GH_TOKEN: "TEST-SECRET" }, guardDir, map: map(),
+        own: () => {}, gh: () => JSON.stringify({ state: "open", base: { ref: "main" }, head: { sha: HEAD }, labels: [] }),
+        judge: () => ({ ok: true, reads: READS }),
+      } as never);
+      expect(result).toMatchObject({ ok: true });
+      expect(readFileSync(join(home, "args.txt"), "utf8").split("\n").slice(0, 7)).toEqual([String(PR), "--task", "noelle-pin", "--repo", `seq23/${REPO}`, "--reads", READS]);
+      expect(readFileSync(join(home, "env.txt"), "utf8")).not.toContain("TEST-SECRET");
+      expect(readFileSync(join(home, "cwd.txt"), "utf8").trim().endsWith(home.split("/").pop()!)).toBe(true);
+    } finally {
+      process.env.HOME = before;
+      rmSync(home, { recursive: true, force: true });
     }
   });
 });
