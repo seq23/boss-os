@@ -186,6 +186,7 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
           "-c", "credential.helper=!gh auth git-credential", ...params], input, scratch),
         ...(deps.ledgerFile ? { ledgerFile: deps.ledgerFile } : {}), ...(deps.tasksDir ? { tasksDir: deps.tasksDir } : {}),
         ...(deps.readClass ? { readClassOf: deps.readClass } : {}),
+        ...(deps.readVerdict ? { verdictOf: deps.readVerdict } : {}),
         ...(deps.owner ? { owner: deps.owner } : {}), ...(deps.readAsk ? { readAskOf: deps.readAsk } : {}),
         ...(deps.detach ? { detach: deps.detach } : {}),
       });

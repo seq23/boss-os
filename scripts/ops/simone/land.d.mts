@@ -25,6 +25,7 @@ export function simoneLand(
     ledgerFile?: string;
     tasksDir?: string;
     readClassOf?: (pr: { title: string; body: string; diff: string }) => Promise<string | null> | string | null;
+    verdictOf?: (pr: { title: string; body: string; diff: string }) => Promise<{ class: string; reads: string | null } | null> | { class: string; reads: string | null } | null;
     hasCredential?: (text: string) => boolean;
     owner?: { words?: string; source?: string };
     readAskOf?: (ask: { words: string; title: string; body: string; diff: string }) => unknown;

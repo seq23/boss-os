@@ -17,7 +17,7 @@ import { checkLand } from "./noelle-github.mjs";
 import { HER_REPOS } from "./noelle-guard.mjs";
 import { bossMachine } from "./noelle.mjs";
 import { simoneProtectedPath } from "./simone/chief-signoff.mjs";
-import { declaredClass, MAX_CLASS_DIFF, readClass } from "./simone/land.mjs";
+import { declaredClass, MAX_CLASS_DIFF, readClass } from "./lib/agent-land-judge.mjs";
 import { runOf, writeSheet } from "./simone/ship-run.mjs";
 import { shipGate } from "./simone/ship.mjs";
 

@@ -1067,9 +1067,12 @@ the same public-draft check as the patch). Every verified PR receipt is written 
 one of her own boss-os PRs through `land-after <pr> --task simone-pr-<pr> --repo seq23/boss-os`, never `--owner`,
 only when every one of these holds: the PR is in the ledger on its own branch in seq23/boss-os; its head is the head
 she named; every commit carries her trailer; no changed path (renames read as delete and add) is a protected path;
-its body says `Review class: none` and it has no `review-required` label; an independent Claude seat reading the
-whole diff answers `none` (a class, a diff over 80,000 characters or no answer is a refusal); and `land --check`
-accepts it. Then the branch takes no push until that land fails, and `land_status` reads the result from
+its body says `Review class: none` and it has no `review-required` label; nothing in the diff is one of the things
+code never counts as `none` (checkout or prices, sign-in, environment, `.github`, a form's server path, tracking,
+redirects, dependencies, a new page, a removed file, a new outside address); an independent Claude seat reading the
+whole diff answers `none` and writes the three reads `land` asks for (a class, a diff over 80,000 characters, no
+answer or thin reads is a refusal); and `land --check` accepts it. The one judge for this is
+`scripts/ops/lib/agent-land-judge.mjs`; Noelle's lands do not use it yet. Then the branch takes no push until that land fails, and `land_status` reads the result from
 `~/Work/tasks/simone-pr-<pr>.md`, refusing `LAND_HEAD_MISMATCH` when the sheet names another head. Everything
 else waits for a reviewer or Sequoia. PRs she opened before 29 Nov 2026 are not in the ledger and land the old way.
 

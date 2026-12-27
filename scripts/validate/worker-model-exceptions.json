@@ -137,8 +137,8 @@
       "call askClaudeJson"
     ]
   },
-  "scripts/ops/simone/land.mjs": {
-    "reason": "Simone lands her own fixes: the independent review-class reader runs on a locked, tool-less Claude seat beside her broker, like the public-draft reader (boss-os #619, #635). No answer is a refusal.",
+  "scripts/ops/lib/agent-land-judge.mjs": {
+    "reason": "Simone and Noelle land their own fixes: the one independent review-class reader runs on a locked, tool-less Claude seat beside their brokers, like the public-draft reader (boss-os #619, #635). No answer is a refusal.",
     "edges": [
       "call askClaudeJson"
     ]
