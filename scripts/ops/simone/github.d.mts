@@ -15,6 +15,7 @@ export function simoneGitHub(
     ledgerFile?: string;
     tasksDir?: string;
     readClass?: (pr: { title: string; body: string; diff: string }) => Promise<string | null> | string | null;
+    readVerdict?: (pr: { title: string; body: string; diff: string }) => Promise<{ class: string; reads: string | null } | null> | { class: string; reads: string | null } | null;
   },
 ): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; evidence?: string; state?: string; status?: string; paths?: number }>;
 export function landTechPr(call: { id: string; message?: { source?: string; tech?: unknown } }, pr: number, head: string | null, hasCredential: (text: string) => boolean,

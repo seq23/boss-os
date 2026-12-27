@@ -10,6 +10,7 @@ import { bodyProblem, landTechPr } from "../scripts/ops/simone/github.mjs";
 const TRAILER = "Co-Authored-By: Simone <simone@sequoiataylor.com>";
 const BRANCH = "simone/0123456789abcdef01234567";
 const PR = 41;
+const READS = "expert: a fixture line changes and nothing else moves | buyer: nobody using the system notices any change | lawyer: n/a - internal test fixture only";
 const GOOD_BODY = "Fix the fixture.\n\nReview class: none — an internal fix to a test fixture only\n";
 
 let box: string;
@@ -72,6 +73,10 @@ function harness({ head, pull = {}, check = 0, after = 0, judged = "none" as str
       return { code: command === "land" ? check : after, out: command === "land" ? "land --check: missing Outcome" : "started pid 1" };
     },
     readClassOf: async () => (typeof judged === "function" ? judged() : judged),
+    verdictOf: async () => {
+      const answer = typeof judged === "function" ? judged() : judged;
+      return answer === null ? null : { class: answer, reads: READS };
+    },
   };
   return { calls, deps };
 }
@@ -84,7 +89,7 @@ describe("Simone's land verb", () => {
     const { calls, deps } = harness({ head });
     const result = await simoneLand({ repo: "boss-os", action: "land", pr: PR, head }, deps);
     expect(result).toMatchObject({ ok: true, state: "landing", head, receipt: `https://github.com/seq23/boss-os/pull/${PR}` });
-    expect(calls.exec).toEqual([["land", "--check", String(PR)], ["land-after", String(PR), "--task", sheetSlug(PR), "--repo", "seq23/boss-os"]]);
+    expect(calls.exec).toEqual([["land", "--check", String(PR)], ["land-after", String(PR), "--task", sheetSlug(PR), "--repo", "seq23/boss-os", "--reads", READS]]);
     expect(calls.exec.flat().some((arg) => /owner/i.test(arg))).toBe(false);
     expect(calls.ready).toBe(1);
     expect(readLedger(ledgerFile)[`boss-os#${PR}`].landing.head).toBe(head);
@@ -136,6 +141,16 @@ describe("Simone's land verb", () => {
     const lied = harness({ head, judged: "money" });
     await expect(simoneLand(ask, lied.deps)).resolves.toMatchObject({ code: "LAND_NEEDS_REVIEW" });
     expect(lied.calls.exec).toEqual([]);
+  });
+
+  it("stops a diff that is never class none, though the body and the reader both say none", async () => {
+    const head = commit("src/shared/copy.ts", "export const note = \"the price is $49\";\n", `Fix a typo\n\n${TRAILER}\n`);
+    publish();
+    recordReceipt({ repo: "boss-os", number: PR, branch: BRANCH }, ledgerFile);
+    const { calls, deps } = harness({ head });
+    await expect(simoneLand({ repo: "boss-os", action: "land", pr: PR, head }, deps))
+      .resolves.toMatchObject({ code: "LAND_NEEDS_REVIEW", why: "a changed line touches money, a price or checkout" });
+    expect(calls.exec).toEqual([]);
   });
 
   it("is refused, never landed, when the class reader or GitHub is down", async () => {
@@ -233,7 +248,7 @@ describe("a tech repair lands only what nobody must see first", () => {
   const landing = async (head: string, over: Parameters<typeof harness>[0] = {}, source = "tech_request") => {
     const { calls, deps } = harness({ head, ...over });
     const said = await landTechPr({ id: "tech-call", message: { source, tech: { repo: "boss-os" } } }, PR, head, () => false, {
-      ledgerFile, tasksDir, exec: deps.exec, readClass: deps.readClassOf,
+      ledgerFile, tasksDir, exec: deps.exec, readClass: deps.readClassOf, readVerdict: deps.verdictOf,
       run: async (cmd: string, params: string[], input?: string, cwd?: string) => cmd === "git"
         ? git(params.map((arg) => arg === "https://github.com/seq23/boss-os.git" ? remote : arg), cwd, input)
         : deps.gh(params),
