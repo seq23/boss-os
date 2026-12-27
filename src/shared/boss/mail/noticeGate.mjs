@@ -170,9 +170,11 @@ export function updateRow(row) {
   const title = String(row?.subject ?? "").replace(/\s*(?:\[?tsk_[a-z0-9]+\]?|\[[a-z]+_[a-z0-9_-]+\])\s*$/i, "").trim();
   const first = String(row?.body ?? "").split("\n").map((l) => l.trim()).find((l) => l && !/^Reply to this email/.test(l)) ?? "";
   const line = first.replace(/^What is waiting:\s*/, "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  // The weekly powers check is all of its lines and no other screen shows them, so none is cut.
+  const whole = String(row?.id ?? "").startsWith("simone-powers-") ? String(row?.body ?? "").replace(/\s+/g, " ").trim() : "";
   return {
     id: String(row?.id ?? ""), kind: String(row?.kind ?? ""), from: String(row?.from_name ?? ""),
-    title, line: line.length > 140 ? `${line.slice(0, 139).trimEnd()}…` : line,
+    title, line: whole || (line.length > 140 ? `${line.slice(0, 139).trimEnd()}…` : line),
     at: Number(row?.created_at ?? 0), read_at: row?.read_at == null ? null : Number(row.read_at), link: updateLink(row),
   };
 }

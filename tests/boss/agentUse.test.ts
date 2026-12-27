@@ -1,9 +1,9 @@
 import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
-import { doorFor } from "../../src/shared/boss/mail/noticeGate.mjs";
+import { doorFor, updateRow } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperations";
-import { apiJson, row } from "./helpers";
+import { apiJson, insertTask, row } from "./helpers";
 
 const MONDAY = Date.parse("2027-03-15T13:00:00Z"); // 8am Central, the day after the clocks moved
 const report = (now: number) => ({ day: dayIdInZone(now), issues: [], proposal: null, rows: [{ id: "worker-check:x", name: "A check",
@@ -23,6 +23,8 @@ it("puts one powers check a week on the Updates page, from real successful calls
   expect(rest).toEqual([]);
   expect(first).toMatchObject({ id: "simone-powers-2027-03-15", kind: "update", needs_her: 0 });
   expect(doorFor(first)).toBe("page");
+  // The page shows every line of it, not the first 140 characters: nowhere else holds them.
+  expect(updateRow(first).line).toContain("Noelle is off");
   // A failed call is not a use: GitHub is still unused.
   expect(first!.body).toMatch(/Simone has not used these since [^:]+: [^\n]*GitHub/);
   expect(first!.body).not.toMatch(/has not used[^\n]*web search/);
@@ -52,6 +54,11 @@ it("says it couldn't check when the action log cannot be read, and checks again 
 });
 
 it("answers the week-ahead facts, and null (never empty) for a list it could not read", async () => {
+  const due = (days: number) => ({ input: JSON.stringify({ due: dayIdInZone(Date.now() + days * 86_400_000) }) });
+  const soon = await insertTask({ title: "Due inside the week", ...due(2) });
+  await insertTask({ title: "Due past the week", ...due(9) });
+  await insertTask({ title: "Already done", status: "completed", ...due(2) });
+  expect((await apiJson("/api/morning/week-ahead")).body.data.tasks.map((t: { id: string }) => t.id)).toEqual([soon]);
   const shown = (await apiJson("/api/morning/week-ahead")).body.data;
   expect(shown).toEqual({ tasks: expect.any(Array), loops: expect.any(Array) });
   await env.DB.prepare("ALTER TABLE owner_open_loops RENAME TO open_loops_away").run();
