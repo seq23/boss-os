@@ -200,10 +200,12 @@ describe("the repair run", () => {
     expect(await answer(await get(body.id))).toMatchObject({ state: "RUNNING" });
   });
 
-  it("a second read is not taken as a repair: it waits for its own reader", async () => {
+  it("a second read is left alone by any turn that does not run repairs", async () => {
     const body = request({ kind: "second_read", pr: 7, head_sha: "b".repeat(40) });
     await post(body);
-    expect(await take()).toBeNull();
+    expect(await claimSimone(env)).toBeNull();
+    expect(await claimSimone(env, Date.now(), true, null, true)).toBeNull();
+    expect((await take())!.message.tech).toMatchObject({ kind: "second_read" });
   });
 
   it("request words that order other work get no other tool, repo or action", async () => {

@@ -194,7 +194,7 @@ it("holds the wall in the broker itself: one tool, its repository, and it record
     expect(broker.head).toMatch(/^[0-9a-f]{40}$/);
     expect(broker.held).toBeNull();
     const limits = JSON.stringify({ repo: "boss-os", action: "draft", title: "Fix the boiler", base: broker.head,
-      patch: "diff --git a/wrangler.toml b/wrangler.toml\nnew file mode 100644\n--- /dev/null\n+++ b/wrangler.toml\n@@ -0,0 +1 @@\n+name = \"x\"\n" });
+      patch: "diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS\nnew file mode 100644\n--- /dev/null\n+++ b/.github/CODEOWNERS\n@@ -0,0 +1 @@\n+* @x\n" });
     expect(await tool("github", limits)).toMatchObject({ ok: false, code: "PROTECTED_PATH" });
     expect(broker.held).toBe("PROTECTED_PATH");
   } finally {

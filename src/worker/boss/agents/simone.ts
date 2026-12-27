@@ -168,7 +168,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
        WHERE id = (
          SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND ${SIMONE_AVAILABLE}
            AND (status = 'queued' OR (status = 'running' AND started_at <= ?)) AND ${OPERATIONS_ENABLED}
-           AND (json_extract(input, '$.source') IS NOT 'tech_request' OR (? = 1 AND json_extract(input, '$.tech.kind') = 'repair'
+           AND (json_extract(input, '$.source') IS NOT 'tech_request' OR (? = 1 AND json_extract(input, '$.tech.kind') IN ('repair', 'second_read')
              AND json_extract(input, '$.tech_pr') IS NULL AND COALESCE(json_extract(input, '$.tech_tries'), 0) < ?
              AND COALESCE(json_extract(input, '$.tech_after'), 0) <= ?))
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') AND created_at <= ?))
