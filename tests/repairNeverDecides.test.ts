@@ -56,8 +56,8 @@ describe("the runner never stops a repair for a post-land step, and never emails
     const repairAt = fail.indexOf("if (isRepair(row)) {");
     expect(repairAt).toBeGreaterThan(0);
     const branch = fail.slice(repairAt, fail.indexOf("return;", repairAt));
-    expect(branch).not.toMatch(/email\(|stoppedMail/);
-    expect(repairAt).toBeLessThan(fail.indexOf("stoppedMail("));
+    expect(branch).not.toMatch(/email\(|stoppedMail|stop:|, stop /);
+    expect(fail.indexOf("const stop = {")).toBeGreaterThan(repairAt);
   });
   it("the plan check reads namesPostLandStep and lets a repair through", () => {
     expect(RUNNER).toMatch(/let namesStep = namesPostLandStep\(/);

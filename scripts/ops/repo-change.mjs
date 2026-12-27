@@ -779,15 +779,14 @@ async function fail(row, tag, why, log) {
     say(`NAMED STOP [${tag}] ${why} (a repair: recorded, not emailed)`);
     return;
   }
-  // R7/R8 (docs/SERVICE_RULES.md): the three parts and the clearing step stay — now as What happened /
-  // What we did / Status, and the clearing step is a tap on the change's page (or the reply, as before).
-  const laid = stoppedMail({
-    id: row.id, repo: row.repo, reason: stopWords(tag),
+  // HER OWN REQUEST (27 Dec 2026): no email from here. The Worker holds the stop for Simone first; these are the
+  // words the email carries if she cannot clear it (`stoppedMail`, laid out by task-notices.mjs).
+  const stop = {
+    reason: stopWords(tag),
     happened: `I stopped work on ${row.repo ?? "the package you sent"} because ${stopWords(tag)}: ${String(why ?? "").slice(0, 300)}`,
     did: `I kept everything done so far${row.pr_url ? `, including the open pull request (${row.pr_url})` : ""}, so trying again picks up where it stopped.${log ? " The full run log is on your Mac." : ""}`,
-  });
-  const id = await email(laid.subject, laid.text, [], laid);
-  const reported = await api(`/${row.id}/failed`, { failure: `NAMED STOP [${tag}] ${why}`, notified_message_id: id, run_log: log });
+  };
+  const reported = await api(`/${row.id}/failed`, { failure: `NAMED STOP [${tag}] ${why}`, run_log: log, stop });
   if (!reported.ok) say(`NAMED STOP [FAILURE_NOT_RECORDED] ${reported.status} ${reported.error ?? ""}`);
   say(`NAMED STOP [${tag}] ${why}`);
 }
@@ -1428,25 +1427,23 @@ async function watchChecks(row, log, waitMinutes) {
         say(`red-checks rework not recorded (${r.status} ${r.error ?? ""}); ${isRepair(row) ? "recording the stop" : "stopping to the owner instead"}.`);
       }
       if (isRepair(row)) { await fail(row, "CHECKS_RED", `the checks on ${row.pr_url} went red after ${Number(row.rework_count ?? 0)} rework(s): ${String(verdict.detail ?? "").slice(0, 300)}`, log); return; }
-      const laid = stoppedMail({
-        id: row.id, repo: row.repo, reason: stopWords("CHECKS_RED"),
+      const stop = {
+        reason: stopWords("CHECKS_RED"),
         happened: `The checks on the ${row.repo} change went red, so I did not make it live.`,
         did: `I left the change open for a fix (${row.pr_url}) and kept a record of ${failedChecksWords(verdict.detail)}.`,
-      });
-      const id = await email(laid.subject, laid.text, [], laid);
-      const r = await api(`/${row.id}/checks`, { state: "red", detail: verdict.detail, notified_message_id: id ?? undefined });
+      };
+      const r = await api(`/${row.id}/checks`, { state: "red", detail: verdict.detail, stop });
       if (!r.ok) say(`NAMED STOP [RED_NOT_RECORDED] ${r.status} ${r.error ?? ""}`);
       return;
     }
     if (verdict.state === "none") {
       if (isRepair(row)) { await fail(row, "NO_CHECKS", `no checks ran on ${row.pr_url}: ${verdict.detail}`, log); return; }
-      const laid = stoppedMail({
-        id: row.id, repo: row.repo, reason: stopWords("NO_CHECKS"),
+      const stop = {
+        reason: stopWords("NO_CHECKS"),
         happened: `No checks ran on the ${row.repo} change, so there was nothing green to make it live on.`,
         did: `I held it before going live and left the pull request open (${row.pr_url}). Trying again with "add checks to the repo" fixes it.`,
-      });
-      const id = await email(laid.subject, laid.text, [], laid);
-      await api(`/${row.id}/failed`, { failure: `NAMED STOP [NO_CHECKS] ${verdict.detail}`, notified_message_id: id ?? undefined, run_log: log });
+      };
+      await api(`/${row.id}/failed`, { failure: `NAMED STOP [NO_CHECKS] ${verdict.detail}`, run_log: log, stop });
       return;
     }
     await api(`/${row.id}/checks`, { state: "pending", detail: verdict.detail });

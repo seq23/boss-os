@@ -405,7 +405,7 @@ async function danielle(env: Env, input: { title: string; body: string; mailId: 
   try {
     const seat = await env.DB.prepare(`SELECT lane FROM employees WHERE id = 'emp_repo'`).first<{ lane: string }>();
     const admitted = await admitTask(env, {
-      title: input.title.slice(0, 160), lane: seat?.lane ?? "ops", employee_id: "emp_repo",
+      title: input.title.slice(0, 160), lane: seat?.lane ?? "ops", employee_id: "emp_repo", answer_now: true,
       input: { source: "boss_inbound_mail", mail_id: input.mailId, from: input.sender, routing: "Simone handed it to Danielle's repo lane.", build_ask: true, body: input.body },
     } as never);
     if (!admitted.created || !admitted.task_id) return { taskId: null, changeId: null, why: admitted.reason ?? "intake refused it" };
