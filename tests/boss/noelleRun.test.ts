@@ -226,6 +226,13 @@ describe("the run's end: one row per run, a stopped run names its stop, nothing 
     expect((await noelleContext(env, NOW + 10 * DAY_MS)).monthlyReviewDone).toBeNull();
   });
 
+  it("a monthly review finished on a daily turn counts, so it is not due again the next day", async () => {
+    expect((await noelleContext(env, NOW)).monthlyReviewDone).toBeNull();
+    expect((await done({ kind: "daily", line: "OUTPUT monthly review 2026-11: 1 bets reviewed. OUTPUT: 1 done" })).status).toBe(201);
+    expect(await rows(`SELECT kind FROM noelle_runs`)).toEqual([{ kind: "daily" }]);
+    expect((await noelleContext(env, NOW + DAY_MS)).monthlyReviewDone).toBe("2026-11");
+  });
+
   it("a bad id or a stopped run with no stop code is a 400 and records nothing", async () => {
     expect((await done({ id: "not-hers" })).status).toBe(400);
     expect((await done({ id: undefined })).status).toBe(400);
@@ -281,9 +288,9 @@ describe("the run's end: one row per run, a stopped run names its stop, nothing 
 });
 
 describe("outages end in named stops, never a quiet green", () => {
-  it("G16a: no Sunday run by 22:05 → NOELLE_DID_NOT_RUN and a line in the morning email; a run row → quiet; a weekday missed nothing", async () => {
-    // Her run is Sundays only (5 Dec 2026): Monday with no run is a plain OUTPUT, never a stop.
-    expect((await noelleWatch(env as any, NOW, NOTHING, LIVE)).line).toBe("OUTPUT 0 runs today");
+  it("G16a: no run on any day by 22:05 → NOELLE_DID_NOT_RUN and a line in the morning email; a run row → quiet", async () => {
+    // She works every day while on (27 Dec 2026): a Monday with no run is a stop too.
+    await expect(noelleWatch(env as any, NOW, NOTHING, LIVE)).rejects.toThrow(/NAMED STOP \[NOELLE_DID_NOT_RUN\]/);
     const SUN = NOW - DAY_MS; // Sun 22 Nov 2026
     await expect(noelleWatch(env as any, SUN, NOTHING, LIVE)).rejects.toThrow(/NAMED STOP \[NOELLE_DID_NOT_RUN\]/);
     const body = JSON.parse((await rows(`SELECT body FROM morning_sections WHERE section = 'growth'`))[0].body);

@@ -55,12 +55,10 @@ describe("her web reading list: the hook on her real tools", () => {
     expect(hook("WebFetch", { url: "https://rival.example.com/pricing" }).status).toBe(0);
   });
 
-  it("WebSearch is open, but a search pointed at an unlisted domain is refused", () => {
+  it("WebSearch is open, narrowed or not: narrowing its results never contacts the named domain", () => {
     expect(hook("WebSearch", { query: "planners" }).status).toBe(0);
-    expect(hook("WebSearch", { query: "planners", allowed_domains: ["example.com"] }).status).toBe(0);
-    const no = hook("WebSearch", { query: "planners", allowed_domains: ["example.com", "unlisted.example.net"] });
-    expect(no.status).toBe(2);
-    expect(no.stderr).toMatch(/WEB_DOMAIN\] unlisted\.example\.net/);
+    expect(hook("WebSearch", { query: "planners", allowed_domains: ["example.com", "unlisted.example.net"] }).status).toBe(0);
+    expect(hook("WebFetch", { url: "https://unlisted.example.net/pricing" }).status).toBe(2);
   });
 });
 

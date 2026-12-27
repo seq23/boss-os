@@ -413,11 +413,14 @@ describe("runWeek end to end (fake models and network)", () => {
 });
 
 describe("the switch (flags, never deletions)", () => {
-  it("daily sessions and receipts are off; Sunday is the week", () => {
+  // Her ruling 27 Dec 2026 (a full agent like Simone, Wren and Walker) replaces the 5 Dec Sunday-only run:
+  // every day has one turn and Sunday's plans the week. Receipts stay off.
+  it("receipts are off; every day has one turn and Sunday's is the week", () => {
     expect(NOELLE_MODE).toEqual({ weekly: true, receipts: false });
-    expect(tickDecision({ day: "2026-12-07", now: "20:50", nowMs: Date.parse("2026-12-08T02:50:00Z"), mark: null, env: { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any })).toMatchObject({ run: false });
-    const sun = tickDecision({ day: "2026-12-06", now: "20:59", nowMs: Date.parse("2026-12-07T02:59:00Z"), mark: null, env: { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any });
-    expect(sun.run === false ? sun.why : sun.kind).not.toMatch(/daily sessions are off/);
+    const env = { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any;
+    expect(tickDecision({ day: "2026-12-07", now: "20:59", nowMs: Date.parse("2026-12-08T02:59:00Z"), mark: null, env })).toMatchObject({ run: true, kind: "daily" });
+    expect(tickDecision({ day: "2026-12-06", now: "20:59", nowMs: Date.parse("2026-12-07T02:59:00Z"), mark: null, env })).toMatchObject({ run: true, kind: "week" });
+    expect(tickDecision({ day: "2026-12-07", now: "20:59", nowMs: Date.parse("2026-12-08T02:59:00Z"), mark: { state: "done" }, env })).toMatchObject({ run: false });
     expect(checkReceipt({ argv: ["notice", "test-app", "w"] } as any, null)).toEqual({ argv: ["notice", "test-app", "w"], version: null });
   });
 });

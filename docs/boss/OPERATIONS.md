@@ -1218,6 +1218,28 @@ installed on this Mac). Pinned by `tests/noelleWeekly.test.ts`.
   `~/.boss-os/noelle/market/<business>-<date>.json`, appends one dated line per source to `~/Library/Logs/boss-noelle-market/noelle-market.log`, and exits 2 (`NAMED STOP [MARKET_READ_EMPTY]`) when no rival
   part or no market source read.
 
+### Turning Noelle on
+
+Only on the owner's word. She stays off until every step below is done; the steps are in the order that keeps her
+held while the Mac is being set up.
+
+1. **Mac, job back** (her switch still says stopped, so a tick only prints `HELD`):
+   `~/bin/pause-job --resume com.seq.boss-noelle`, then `bash scripts/ops/install-agent-launchd.sh` from the main
+   checkout. `launchctl print gui/$(id -u)/com.seq.boss-noelle` shows it loaded, ticking every 30 minutes.
+2. **The switch:** the owner sets Noelle to run on Noelle's page in Boss OS. `noelle-tool job status
+   com.seq.boss-noelle` shows the job, and `npm run vault:run -- node scripts/ops/noelle.mjs control` prints
+   `CONTROL run`.
+3. **One TEST run** (10:00 to 22:59 Central): from the owner's address, email boss@ with the subject
+   `TEST Noelle: queue status, change nothing`. Within 30 minutes there is a reply. Proof: the reply, her run row on
+   Noelle's page, and an `OUTPUT` line in `~/Library/Logs/noelle`.
+4. **The map:** one PR sets Noelle `live` in `src/shared/boss/business-map.json` and removes `paused` from the
+   `growth-director` row of the schedule. The cloud daily check, the heartbeat and the 22:05 missed-run line read it.
+5. **The daily turn:** the next day her own turn starts at its slot (10:00 to 20:58) with no call, and 22:05 reports no
+   `NOELLE_DID_NOT_RUN`. Until that is seen she is on, not yet proven daily.
+
+To switch her off again: the switch on Noelle's page (stops the next tick), then `~/bin/pause-job
+com.seq.boss-noelle manual "<why>"`.
+
 ## Backlink requests (22 Nov 2026)
 
 Her words, 22 Nov 2026: "i thought the backlink network was going to defer to the growth director"; "we are suppposed
