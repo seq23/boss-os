@@ -10,15 +10,17 @@
  *   - a run that ends badly answers CANNOT to the caller and writes the owner nothing.
  */
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimSimone, finishSimoneHandoff, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { finishTech, sweepTech, TECH_WAIT_MS } from "../../src/worker/boss/agents/simoneTechRun";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
-import { fileTechRequest, TECH_DAILY_CAP, TECH_DOOR_PATH } from "../../src/worker/boss/agents/simoneTech";
+import { setSetting } from "../../src/worker/boss/lib/settings";
+import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
+import { answerFor, fileTechRequest, TECH_DAILY_CAP, TECH_DOOR_PATH } from "../../src/worker/boss/agents/simoneTech";
 import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
-import { TECH_NOT_HERS } from "../../src/shared/boss/techDoor.mjs";
+import { SECOND_CHECKS, TECH_HOLDS, TECH_NOT_HERS, TECH_SECOND_CANNOT } from "../../src/shared/boss/techDoor.mjs";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 
 const WP = "w".repeat(16) + "0123456789abcdef0123456789abcdef";
@@ -405,5 +407,167 @@ describe("the repair run", () => {
       method: "POST", headers: { "content-type": "application/json", ...bearer() }, body: JSON.stringify({ id: "tsk_x", lease: 1 }),
     }), outer);
     expect(res.status).toBe(401);
+  });
+});
+
+describe("what only a person can finish", () => {
+  const owed = async (id: string) => (JSON.parse((await taskOf(id)).input) as { tech_hold?: number }).tech_hold ?? 0;
+  const ran = async (end: { pr?: number; held?: string }, over: Over = {}, repo = "boss-os") => {
+    const body = request({ repo });
+    await post(body);
+    const now = Date.now();
+    const call = (await take(now))!;
+    await finishTech(withToken, { id: call.id, lease: call.lease, ...end }, now, await github(call.id, repo === "boss-os" ? over : { full: `seq23/${repo}`, ref: `wren-repair/simone-${body.id.slice(0, 8)}`, ...over }));
+    return { body, got: await answer(await get(body.id)), hold: await owed(body.id), again: await take(now + TECH_WAIT_MS) };
+  };
+
+  it("a broker that refused a held file and opened nothing answers CANNOT at once, says why, and is owed an email", async () => {
+    const { got, hold, again } = await ran({ held: "PROTECTED_PATH" });
+    expect(got).toMatchObject({ state: "CANNOT", why: expect.stringContaining(TECH_HOLDS.PROTECTED_PATH) });
+    expect(got.why).toContain("No pull request was opened");
+    expect(hold).toBe(1);
+    expect(again).toBeNull();
+  });
+
+  it("a green pull request her own broker would not land answers CANNOT with that PR", async () => {
+    const { got, hold, again } = await ran({ pr: 7, held: "LAND_NEEDS_REVIEW" });
+    expect(got).toMatchObject({ state: "CANNOT", pr: 7, why: expect.stringContaining(TECH_HOLDS.LAND_NEEDS_REVIEW) });
+    expect(hold).toBe(1);
+    expect(again).toBeNull();
+  });
+
+  it("a held report never makes a red pull request look finished: it is tried again", async () => {
+    const { got, hold } = await ran({ pr: 7, held: "LAND_NEEDS_REVIEW" }, { checks: [["completed", "failure"]] });
+    expect(got).toMatchObject({ state: "QUEUED" });
+    expect(hold).toBe(0);
+  });
+
+  it("the report route refuses a hold code nobody here wrote, and the task stays claimed", async () => {
+    const body = request();
+    await post(body);
+    const call = (await take())!;
+    const token = `olt_${"e".repeat(64)}`;
+    await setSetting(env.DB, TOKEN_KEY, await sha256Hex(token));
+    for (const held of ["MERGE_IT", "toString", 1]) {
+      const res = await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/simone/tech-done", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ id: call.id, lease: call.lease, held }),
+      }), outer);
+      expect(res.status, String(held)).toBe(400);
+    }
+    expect(await answer(await get(body.id))).toMatchObject({ state: "RUNNING" });
+  });
+});
+
+describe("the second read", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const HEAD = "b".repeat(40);
+  const allOk = () => SECOND_CHECKS.map((_, i) => ({ n: i + 1, ok: true }) as { n: number; ok: boolean; note?: string });
+  const at = (sha: string) => (async () => Response.json({ head: { sha } })) as unknown as typeof fetch;
+  const started = async () => {
+    const body = request({ kind: "second_read", pr: 7, head_sha: HEAD });
+    await post(body);
+    const now = Date.now();
+    return { body, call: (await take(now))!, now };
+  };
+  const rowOf = async (id: string) => (await env.DB.prepare(`SELECT status, error, input FROM tasks WHERE json_extract(input, '$.tech.id') = ?`)
+    .bind(id).first<{ status: string; error: string | null; input: string }>())!;
+  const seen = async (id: string, fetchImpl: typeof fetch) => answerFor(withToken, await rowOf(id), fetchImpl);
+
+  it("is claimed by the Mac runner, and every check ok at the asked commit reads PASS bound to that commit", async () => {
+    const { body, call, now } = await started();
+    expect(call.message.tech).toMatchObject({ kind: "second_read", pr: 7, head_sha: HEAD });
+    expect(await finishTech(withToken, { id: call.id, lease: call.lease, read: allOk(), head_sha: HEAD }, now)).toBe(true);
+    expect(await seen(body.id, at(HEAD))).toMatchObject({ state: "DONE", verdict: "PASS", pr: 7, head_sha: HEAD });
+  });
+
+  it("one check not ok reads FAIL and names the check; a note carrying an address never crosses back", async () => {
+    for (const [note, crosses] of [["The new log line in the export step prints the whole record.", true], ["The log line prints someone@gmail.com.", false]] as const) {
+      const { body, call, now } = await started();
+      const items = allOk();
+      items[2] = { n: 3, ok: false, note };
+      await finishTech(withToken, { id: call.id, lease: call.lease, read: items, head_sha: HEAD }, now);
+      const got = await seen(body.id, at(HEAD));
+      expect(got).toMatchObject({ state: "DONE", verdict: "FAIL" });
+      expect(got.why).toContain(SECOND_CHECKS[2]!.replace(/\.$/, ""));
+      expect(got.why!.includes(note), note).toBe(crosses);
+      expect(got.why).not.toContain("gmail.com");
+    }
+  });
+
+  it("an incomplete checklist, a check answered twice or another commit gives no verdict, and three of them read CANNOT", async () => {
+    const { body, call, now } = await started();
+    const twice = allOk();
+    twice[5] = { n: 1, ok: true };
+    const bad = [{ read: allOk().slice(0, 5), head_sha: HEAD }, { read: twice, head_sha: HEAD }, { read: allOk(), head_sha: "c".repeat(40) }];
+    let live = call, clock = now;
+    for (const [i, result] of bad.entries()) {
+      expect(await finishTech(withToken, { id: live.id, lease: live.lease, ...result }, clock), `try ${i}`).toBe(true);
+      const got = await seen(body.id, at(HEAD));
+      expect(got.verdict, `try ${i}`).toBeUndefined();
+      expect(got.state).toBe(i < 2 ? "QUEUED" : "CANNOT");
+      clock += TECH_WAIT_MS;
+      if (i < 2) live = (await take(clock))!;
+    }
+  });
+
+  it("a commit added since the read voids the verdict, and a head that cannot be read shows none", async () => {
+    const { body, call, now } = await started();
+    await finishTech(withToken, { id: call.id, lease: call.lease, read: allOk(), head_sha: HEAD }, now);
+    const moved = await seen(body.id, at("c".repeat(40)));
+    expect(moved).toMatchObject({ state: "CANNOT", why: expect.stringContaining("new commit") });
+    expect(moved.verdict).toBeUndefined();
+    const unread: [string, typeof fetch][] = [
+      ["GitHub 500", (async () => new Response("{}", { status: 500 })) as unknown as typeof fetch],
+      ["no head", (async () => Response.json({})) as unknown as typeof fetch],
+      ["network down", (async () => { throw new Error("offline"); }) as unknown as typeof fetch],
+    ];
+    for (const [name, fetchImpl] of unread) {
+      const got = await seen(body.id, fetchImpl);
+      expect(got, name).toMatchObject({ state: "QUEUED" });
+      expect(got.verdict, name).toBeUndefined();
+    }
+  });
+
+  it("the door itself checks the head each time: a read by id and a replayed filing both see the new commit", async () => {
+    const { body, call, now } = await started();
+    await finishTech(withToken, { id: call.id, lease: call.lease, read: allOk(), head_sha: HEAD }, now);
+    vi.stubGlobal("fetch", at(HEAD));
+    expect(await answer(await get(body.id))).toMatchObject({ state: "DONE", verdict: "PASS" });
+    vi.stubGlobal("fetch", at("c".repeat(40)));
+    for (const res of [await get(body.id), await post(body)]) {
+      const got = await answer(res);
+      expect(got).toMatchObject({ state: "CANNOT" });
+      expect(got.verdict).toBeUndefined();
+    }
+  });
+
+  it("a read that cannot be given ends CANNOT with its reason and owes no email; a GitHub or model outage waits", async () => {
+    for (const [code, why] of Object.entries(TECH_SECOND_CANNOT)) {
+      const { body, call, now } = await started();
+      expect(await releaseSimone(env, call.id, call.lease, code, {}, now)).toBe(true);
+      expect(await answer(await get(body.id)), code).toMatchObject({ state: "CANNOT", why });
+      expect((JSON.parse((await rowOf(body.id)).input) as { tech_hold?: number }).tech_hold, code).toBeUndefined();
+    }
+    for (const code of ["SECOND_GITHUB_UNAVAILABLE", "SECOND_NO_MODEL"]) {
+      await env.DB.prepare(`DELETE FROM tasks WHERE json_extract(input, '$.source') = 'tech_request'`).run();
+      const { body, call, now } = await started();
+      expect(await releaseSimone(env, call.id, call.lease, code, {}, now)).toBe(true);
+      expect(await answer(await get(body.id)), code).toMatchObject({ state: "QUEUED" });
+      expect(await tries(body.id), code).toBe(0);
+    }
+  });
+
+  it("the report route refuses a half checklist or an item with no yes or no, and the task stays claimed", async () => {
+    const { body, call } = await started();
+    const token = `olt_${"e".repeat(64)}`;
+    await setSetting(env.DB, TOKEN_KEY, await sha256Hex(token));
+    const unsure = [...allOk().slice(0, 5), { n: 6 }];
+    for (const bad of [{ read: allOk().slice(0, 5), head_sha: HEAD }, { read: unsure, head_sha: HEAD }, { read: allOk(), head_sha: "abc" }]) {
+      const res = await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/simone/tech-done", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ id: call.id, lease: call.lease, ...bad }),
+      }), outer);
+      expect(res.status, JSON.stringify(bad).slice(0, 60)).toBe(400);
+    }
+    expect(await answer(await get(body.id))).toMatchObject({ state: "RUNNING" });
   });
 });

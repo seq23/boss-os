@@ -11,6 +11,7 @@ import { setOperatingStop } from "../../src/worker/boss/lib/operatingStop";
 import { getSetting, setSetting } from "../../src/worker/boss/lib/settings";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { all, apiJson, insertTask } from "./helpers";
+import { TECH_HOLDS } from "../../src/shared/boss/techDoor.mjs";
 
 const map = vi.hoisted(() => ({ noelle: "live" }));
 vi.mock("../../src/shared/boss/businessMap.mjs", async (load) => {
@@ -302,5 +303,76 @@ describe("every turn writes a beat", () => {
       expect(email.subject.startsWith("🔴 STUCK — NEEDS YOU: Noelle ")).toBe(true);
       expect(email.html).toContain("background:#c62828");
     }
+  });
+});
+
+describe("a repair only a person can finish: one email, ever", () => {
+  const filed = async (tech: Record<string, unknown>, at: number) => {
+    const id = await insertTask({ employee_id: "emp_chief", status: "queued", input: JSON.stringify({ source: "tech_request", tech: { repo: "boss-os" }, ...tech }) });
+    await E.DB.prepare("UPDATE tasks SET created_at = ? WHERE id = ?").bind(at, id).run();
+    return id;
+  };
+  const repairs = () => mail.sent.filter((m) => m.subject.includes("A repair in"));
+  beforeEach(async () => {
+    await E.DB.prepare("DELETE FROM settings WHERE key LIKE 'tech_mail:%'").run();
+    await E.DB.prepare("DELETE FROM tasks WHERE json_extract(input, '$.source') = 'tech_request'").run();
+    await watched(NOW - DAY);
+    await bothBeat(NOW);
+  });
+
+  it("a held request is emailed once, with its reason and pull request, and never again", async () => {
+    const id = await filed({ tech_hold: 1, tech_answer: { state: "CANNOT", why: TECH_HOLDS.PROTECTED_PATH, pr: 12 } }, NOW - MIN);
+    const first = await check(NOW);
+    expect(first.told).toContain(`tech:${id}`);
+    expect(repairs()).toHaveLength(1);
+    expect(repairs()[0]!.subject).toBe("\u{1F534} STUCK — NEEDS YOU: A repair in boss-os needs a person");
+    expect(repairs()[0]!.plain).toContain(TECH_HOLDS.PROTECTED_PATH);
+    expect(repairs()[0]!.plain).toContain("https://github.com/seq23/boss-os/pull/12");
+    await check(NOW + HOUR);
+    await check(NOW + DAY);
+    expect(repairs()).toHaveLength(1);
+  });
+
+  it("a second read with no answer for a day is named as one, with its pull request", async () => {
+    await filed({ tech: { repo: "boss-os", kind: "second_read", pr: 7, head_sha: "b".repeat(40) } }, NOW - DAY - MIN);
+    await check(NOW);
+    const reads = mail.sent.filter((m) => m.subject.includes("A second read in"));
+    expect(reads.map((m) => m.subject)).toEqual(["\u{1F534} STUCK — NEEDS YOU: A second read in boss-os has had no answer for a day"]);
+    expect(reads[0]!.plain).toContain("https://github.com/seq23/boss-os/pull/7");
+  });
+
+  it("a request with no answer is emailed when it is a day old, not before; an answered one never", async () => {
+    await filed({}, NOW - DAY + MIN);
+    await filed({ tech_answer: { state: "DONE" } }, NOW - 3 * DAY);
+    await check(NOW);
+    expect(repairs()).toHaveLength(0);
+    await bothBeat(NOW + 2 * MIN);
+    await check(NOW + 2 * MIN);
+    expect(repairs().map((m) => m.subject)).toEqual(["\u{1F534} STUCK — NEEDS YOU: A repair in boss-os has had no answer for a day"]);
+  });
+
+  it("an email that did not go is not counted as told, and is sent by the next check", async () => {
+    const id = await filed({ tech_hold: 1, tech_answer: { state: "CANNOT", why: "Held." } }, NOW - MIN);
+    mail.state.down = true;
+    const failed = await check(NOW);
+    expect(failed.notSent).toContain(`tech:${id}`);
+    expect(failed.told).not.toContain(`tech:${id}`);
+    mail.state.down = false;
+    expect((await check(NOW + HOUR)).told).toContain(`tech:${id}`);
+    expect(repairs()).toHaveLength(1);
+  });
+
+  it("a check that cannot read the list says not checked, never that nothing is owed", async () => {
+    await filed({ tech_hold: 1 }, NOW - MIN);
+    const DB = new Proxy(E.DB, {
+      get(target, key) {
+        if (key === "prepare") return (sql: string) => { if (sql.includes("tech_mail:")) throw new Error("D1 is down"); return target.prepare(sql); };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const out = await runHeartbeatChecks({ ...E, DB, GSC_SERVICE_ACCOUNT_JSON: KEY }, NOW, mail.fetch);
+    expect(out.notChecked).toContain("tech:stuck");
+    expect(repairs()).toHaveLength(0);
   });
 });

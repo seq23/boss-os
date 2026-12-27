@@ -5,6 +5,12 @@
  *
  * WHO LANDS IT: a West Peek repository's PR is Wren's to land, so DONE is that PR open and green. In any other
  * repository DONE needs it merged. A PR that touches a held file (techHeld) is CANNOT with that PR, for a person.
+ * `tech_hold` marks a request only a person can finish: the heartbeat tells the developer once (and also once for a
+ * request still unanswered after a day).
+ *
+ * A SECOND READ (kind second_read) opens no PR: the runner sends one answer per checklist item and the commit it read,
+ * and the verdict is decided here. The answer is re-checked against the PR's head each time it is asked for
+ * (answerFor in simoneTech.ts), so a new commit voids it.
  *
  * A TRY is reserved when a run takes the request (a run that dies still counts). It is given back when nothing failed:
  * no model lane, or a PR still waiting on GitHub. A waiting PR is rechecked here with no model turn.
@@ -12,13 +18,12 @@
 import type { Env } from "../env";
 import { sha256Hex } from "../lib/id";
 import { WEST_PEEK_REPOS } from "../../../shared/boss/grid.mjs";
-import { TECH_NOT_HERS, techHeld } from "../../../shared/boss/techDoor.mjs";
-import type { TechAnswer, TechRequest } from "./simoneTech";
+import { SECOND_CHECKS, TECH_HOLDS, TECH_NOT_HERS, TECH_SECOND_CANNOT, techHeld } from "../../../shared/boss/techDoor.mjs";
+import { LANE_OUT, privateText, type TechAnswer, type TechRequest } from "./simoneTech";
 
 export const TECH_TRIES = 3;
 export const TECH_WAIT_MS = 30 * 60_000;
-/** A stop that waits for a model's room to come back, not a failure of the fix. Machine codes only. */
-export const LANE_OUT = /LIMIT|LANE|NO_MODEL|MAC_ONLY|UNAVAILABLE/;
+export const TECH_STUCK_MS = 24 * 3_600_000;
 
 interface Stored { tech: TechRequest; tech_tries?: number; tech_pr?: number; tech_wait?: string; tech_after?: number; tech_answer?: TechAnswer }
 interface Row { id: string; input: string; attempts: number; status: string }
@@ -113,22 +118,52 @@ export async function judgeTechPr(env: Env, taskId: string, ask: Pick<TechReques
 /** A proven PR ends the request: DONE, or CANNOT with the PR when a person has to land it. */
 const settle = (env: Env, row: Row, input: Stored, pr: number, v: Verdict, now: number) => {
   const { tech_pr: _pr, tech_wait: _wait, tech_after: _after, ...rest } = input;
-  const tech_answer: TechAnswer = { state: v.kind === "done" ? "DONE" : "CANNOT", why: v.why, pr, head_sha: v.head!, at: now };
-  return put(env, row, "done", { ...rest, tech_answer }, v.kind === "done" ? null : "TECH_HELD_FOR_PERSON", now);
+  const tech_answer: TechAnswer = { state: v.kind === "done" ? "DONE" : "CANNOT", why: v.why, pr, ...(v.head ? { head_sha: v.head } : {}), at: now };
+  if (v.kind === "done") return put(env, row, "done", { ...rest, tech_answer }, null, now);
+  return put(env, row, "done", { ...rest, tech_answer, tech_hold: 1 }, "TECH_HELD_FOR_PERSON", now);
 };
 
 const running = (env: Env, id: string, lease: number) =>
   env.DB.prepare(`${COLUMNS} WHERE id = ? AND COALESCE(attempts, 0) = ? AND status = 'running' AND ${TECH}`).bind(id, lease).first<Row>();
 
-/** The runner says its run is over and names the PR its broker opened, or none. */
-export async function finishTech(env: Env, result: { id: string; lease: number; pr?: number }, now = Date.now(), fetchImpl: typeof fetch = fetch) {
+export interface SecondItem { n: number; ok: boolean; note?: string }
+
+/** The reader's answers become the verdict here. Its notes go back only if they carry nothing private. */
+async function finishSecond(env: Env, row: Row, input: Stored, result: { read?: SecondItem[]; head_sha?: string }, now: number) {
+  const { read: items, head_sha } = result;
+  const complete = items?.length === SECOND_CHECKS.length && SECOND_CHECKS.every((_, i) => items.some((c) => c.n === i + 1));
+  if (!items || !complete || head_sha !== input.tech.head_sha) {
+    return failed(env, row, input, "The read did not answer the whole checklist for the commit asked about", "SECOND_READ_INCOMPLETE", now);
+  }
+  const found = items.filter((c) => !c.ok).sort((a, b) => a.n - b.n);
+  const labels = found.map((c) => SECOND_CHECKS[c.n - 1]!.replace(/\.$/, "")).join("; ");
+  const notes = found.map((c) => c.note).filter(Boolean).join(" ").slice(0, 600);
+  const shown = notes && !(await privateText(env, notes)) ? ` ${notes}` : "";
+  const why = found.length ? `The change: ${labels}.${shown}` : "Nothing on the private-data checklist was found at this commit.";
+  const tech_answer: TechAnswer = { state: "DONE", why, pr: input.tech.pr!, verdict: found.length ? "FAIL" : "PASS", head_sha, at: now };
+  return put(env, row, "done", { ...input, tech_answer }, null, now);
+}
+
+/** The runner says its run is over: the PR its broker opened or none, and why a person is needed, if one is. */
+export async function finishTech(env: Env, result: { id: string; lease: number; pr?: number; held?: string; read?: SecondItem[]; head_sha?: string }, now = Date.now(), fetchImpl: typeof fetch = fetch) {
   const row = await running(env, result.id, result.lease);
   if (!row) return false;
   const input = read(row);
-  if (result.pr === undefined) return failed(env, row, input, "The run ended with no pull request", "TECH_NO_PR", now);
+  if (input.tech.kind === "second_read") return finishSecond(env, row, input, result, now);
+  const reason = result.held ? TECH_HOLDS[result.held] : undefined;
+  if (result.pr === undefined) {
+    if (!reason) return failed(env, row, input, "The run ended with no pull request", "TECH_NO_PR", now);
+    const tech_answer: TechAnswer = { state: "CANNOT", why: `${reason} No pull request was opened.`, at: now };
+    return put(env, row, "done", { ...input, tech_answer, tech_hold: 1 }, "TECH_HELD_FOR_PERSON", now);
+  }
   const v = await judgeTechPr(env, row.id, input.tech, result.pr, fetchImpl);
-  if (v.kind === "done" || v.kind === "cannot") return settle(env, row, input, result.pr, v, now);
   const held = { ...input, tech_pr: result.pr };
+  // A West Peek PR is "done" while still open, so a refusal beside it (a part she could not write) means it is not.
+  if (reason && v.kind !== "failed" && (v.kind !== "done" || WEST_PEEK_REPOS.includes(input.tech.repo))) {
+    const why = `PR #${result.pr} in ${input.tech.repo} needs a person. ${reason}`;
+    return settle(env, row, input, result.pr, { kind: "cannot", why, ...(v.head ? { head: v.head } : {}) }, now);
+  }
+  if (v.kind === "done" || v.kind === "cannot") return settle(env, row, input, result.pr, v, now);
   if (v.kind === "failed") return failed(env, row, held, v.why, "TECH_PR_NOT_PROVEN", now);
   return put(env, row, "queued", { ...held, tech_wait: v.why, tech_after: now + TECH_WAIT_MS, tech_tries: Math.max(0, (input.tech_tries ?? 0) - 1) }, null, now);
 }
@@ -140,10 +175,41 @@ export async function releaseTech(env: Env, id: string, lease: number, code: str
   const input = read(row);
   if (code === TECH_NOT_HERS) {
     const tech_answer: TechAnswer = { state: "CANNOT", why: `Simone may not change ${input.tech.repo}, so she cannot repair it.`, at: now };
+    return put(env, row, "done", { ...input, tech_answer, tech_hold: 1 }, code, now);
+  }
+  if (input.tech.kind === "second_read" && Object.hasOwn(TECH_SECOND_CANNOT, code)) {
+    const tech_answer: TechAnswer = { state: "CANNOT", why: TECH_SECOND_CANNOT[code]!, pr: input.tech.pr!, head_sha: input.tech.head_sha!, at: now };
     return put(env, row, "done", { ...input, tech_answer }, code, now);
   }
   if (!LANE_OUT.test(code)) return failed(env, row, input, `The run stopped (${code})`, code, now);
   return put(env, row, "queued", { ...input, tech_after: now + TECH_WAIT_MS, tech_tries: Math.max(0, (input.tech_tries ?? 0) - 1) }, code, now);
+}
+
+/** A repair the developer has not been told about, and is owed one email on. */
+export interface TechOwed { id: string; repo: string; held: boolean; why: string; pr?: number; second?: boolean }
+
+/**
+ * Held for a person, or still unanswered a day after it arrived (any status: a row that stopped some other way is
+ * exactly the one nobody would notice). The `tech_mail:<task>` setting is written only after a send, so each request
+ * is mailed once and a failed send is tried again. It lives outside the row, which a run may be writing.
+ */
+export async function techOwed(env: Env, now: number): Promise<TechOwed[]> {
+  const rows = await env.DB.prepare(
+    `SELECT id, input, error FROM tasks
+      WHERE ${TECH} AND (json_extract(input, '$.tech_hold') = 1
+         OR (json_extract(input, '$.tech_answer') IS NULL AND created_at <= ?))
+        AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'tech_mail:' || tasks.id)
+      ORDER BY created_at LIMIT 5`,
+  ).bind(now - TECH_STUCK_MS).all<{ id: string; input: string; error: string | null }>();
+  return rows.results.map((row) => {
+    const input = JSON.parse(row.input) as Stored & { tech_hold?: number };
+    const held = input.tech_hold === 1;
+    const why = held ? input.tech_answer?.why ?? "It needs a person."
+      : input.tech_wait ?? (row.error ? `The last run stopped with ${row.error}.` : "No run has finished it.");
+    const pr = input.tech_answer?.pr ?? input.tech_pr;
+    const second = input.tech.kind === "second_read";
+    return { id: row.id, repo: input.tech.repo, held, why, ...(second ? { pr: input.tech.pr!, second } : pr ? { pr } : {}) };
+  });
 }
 
 /** Before a claim: end runs that died on their last try, and recheck waiting PRs (three a pass). */

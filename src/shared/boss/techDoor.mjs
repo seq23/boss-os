@@ -32,6 +32,30 @@ const HELD = [
 ];
 const TESTS = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$/i;
 
+/** Why a repair needs a person. The runner sends one of these codes; the words are the Worker's own, never a model's. */
+export const TECH_HOLDS = {
+  PROTECTED_PATH: "The fix needs a file only a person may change.",
+  TECH_HELD_FOR_PERSON: "It changes files only a person may land.",
+  LAND_NEEDS_REVIEW: "It needs a person's review before it lands.",
+};
+
+/** The second read's private-data checklist. The reader answers each one; the Worker decides PASS from the answers. */
+export const SECOND_CHECKS = [
+  "Adds real personal data (a name, address, email, phone, investor, customer or child) in code, tests, fixtures, comments or docs.",
+  "Adds, logs or shows a secret, key, token or password.",
+  "Sends private data somewhere it did not go before (a model, a third party, a log, an email, a URL).",
+  "Loosens or removes an access check, sign-in, session or permission.",
+  "Removes or weakens a test, check or guard that protects private data.",
+  "Deletes or rewrites stored records, or widens who can read them.",
+];
+
+/** Stops that end a second read with no verdict. Asking again with the same id gives the same answer. */
+export const TECH_SECOND_CANNOT = {
+  SECOND_HEAD_MOVED: "The pull request's head is not the commit that was asked about, so no verdict was given.",
+  SECOND_TOO_LARGE: "The change is too large, or has a binary file, to read whole, so no verdict was given.",
+  SECOND_NOT_PUBLIC: "The repository is not public, so Simone did not open it.",
+};
+
 /** The files of a pull request (GitHub's `pulls/{n}/files`) that hold it for a person. A rename counts under both names. */
 export function techHeld(files) {
   return files.flatMap((file) => {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pushHold, readLedger, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
-import { bodyProblem } from "../scripts/ops/simone/github.mjs";
+import { bodyProblem, landTechPr } from "../scripts/ops/simone/github.mjs";
 
 // Simone lands her own safe boss-os fixes (owner, 29 Nov 2026, "yes to all"): every guard below is access taken away.
 const TRAILER = "Co-Authored-By: Simone <simone@sequoiataylor.com>";
@@ -212,5 +212,50 @@ describe("the PR body she writes", () => {
     expect(bodyProblem(`VERDICT: pass\n${GOOD_BODY}`)).toBe("GITHUB_BODY_REFUSED");
     expect(bodyProblem(`${GOOD_BODY}\nthanks to someone with an @handle`)).toBe("GITHUB_BODY_REFUSED");
     expect(bodyProblem("   ")).toBe("GITHUB_BODY_REQUIRED");
+  });
+});
+
+describe("a tech repair lands only what nobody must see first", () => {
+  /** A pull request of hers, from a main that already holds a test. */
+  const opened = (change: () => void) => {
+    git(["checkout", "-q", "main"]);
+    main = commit("tests/sum.test.ts", "expect(2).toBe(2);\n", "A test");
+    git(["push", "-q", remote, "main"]);
+    git(["checkout", "-q", "-B", "work"]);
+    change();
+    const head = git(["rev-parse", "HEAD"]);
+    publish();
+    recordReceipt({ repo: "boss-os", number: PR, branch: BRANCH }, ledgerFile);
+    return head;
+  };
+  const fix = (file = "docs/hello.md") => () => { commit(file, "after\n", `Fix\n\n${TRAILER}\n`); };
+  /** Through the broker itself, as the runner calls it. */
+  const landing = async (head: string, over: Parameters<typeof harness>[0] = {}, source = "tech_request") => {
+    const { calls, deps } = harness({ head, ...over });
+    const said = await landTechPr({ message: { source, tech: { repo: "boss-os" } } }, PR, head, () => false, {
+      ledgerFile, tasksDir, exec: deps.exec, readClass: deps.readClassOf,
+      run: async (cmd: string, params: string[], input?: string, cwd?: string) => cmd === "git"
+        ? git(params.map((arg) => arg === "https://github.com/seq23/boss-os.git" ? remote : arg), cwd, input)
+        : deps.gh(params),
+    });
+    return { said, ran: calls.exec.map(([command]) => command) };
+  };
+
+  it("lands a clean repair through land", async () => {
+    expect(await landing(opened(fix()))).toEqual({ said: null, ran: ["land", "land-after"] });
+  });
+
+  it.each([
+    ["a money file", fix("src/shared/pricing.ts")],
+    ["a test taken away", () => { git(["rm", "-q", "tests/sum.test.ts"]); commit("docs/hello.md", "after\n", `Fix\n\n${TRAILER}\n`); }],
+    ["a test renamed out of the suite", () => { git(["mv", "tests/sum.test.ts", "docs/sum.txt"]); commit("docs/hello.md", "after\n", `Fix\n\n${TRAILER}\n`); }],
+  ])("holds %s for a person and runs nothing", async (_name, change) => {
+    expect(await landing(opened(change))).toEqual({ said: "TECH_HELD_FOR_PERSON", ran: [] });
+  });
+
+  it("holds a repair that needs a review, and only waits when GitHub cannot be read", async () => {
+    const head = opened(fix());
+    expect(await landing(head, { judged: "money" })).toEqual({ said: "LAND_NEEDS_REVIEW", ran: [] });
+    expect(await landing(head, { ghDown: true })).toEqual({ said: null, ran: [] });
   });
 });

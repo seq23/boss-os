@@ -23,7 +23,6 @@ import { logEvent } from "../lib/log";
 import { sha256Hex } from "../lib/id";
 import { callerOf } from "../routes/modelLedger";
 import { fileSimoneMessage, SIMONE, simoneDayStart, simoneTaskId } from "./simone";
-import { LANE_OUT } from "./simoneTechRun";
 import { maskNames } from "../../../shared/boss/mail/maskNames.mjs";
 import { carriesSecretLine, containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { WEST_PEEK_REPOS } from "../../../shared/boss/grid.mjs";
@@ -77,6 +76,8 @@ export interface TechView {
   head_sha?: string;
 }
 
+/** A stop that waits for a model's room to come back, not a failure of the fix. Machine codes only. */
+export const LANE_OUT = /LIMIT|LANE|NO_MODEL|MAC_ONLY|UNAVAILABLE/;
 /** Names that are agents or tools, not people: taken out before the name check reads the text. */
 const NOT_PEOPLE = /\b(?:Wren|Walker|Simone|Noelle|Porter|Kendra|Claude|Codex|Gemini|Cloudflare|Wrangler)(?:['’]s)?\b/g;
 const ADDRESS = /[\p{L}\p{N}._%+'-]+@(?!example\.(?:com|org|net)(?![\p{L}\p{N}-]|\.\p{L}))[\p{L}\p{N}.-]+\.\p{L}{2,}/iu;
@@ -126,6 +127,35 @@ export function techView(row: TechRow): TechView {
 
 const refuse = (status: number, why: string) => new AppError(status, why);
 
+/**
+ * The answer as it leaves the door. A second read's verdict is for one commit: the PR's head is read again each time,
+ * a new commit voids it, and a head that cannot be read gives no verdict.
+ */
+export async function answerFor(env: Env, row: TechRow, fetchImpl: typeof fetch = fetch): Promise<TechView> {
+  const view = techView(row);
+  if (!view.verdict) return view;
+  const { repo } = (JSON.parse(row.input) as { tech: TechRequest }).tech;
+  let head: string | undefined;
+  try {
+    const res = await fetchImpl(`https://api.github.com/repos/seq23/${repo}/pulls/${view.pr}`, {
+      headers: {
+        authorization: `Bearer ${env.GITHUB_SEQ23_PAT}`, accept: "application/vnd.github+json",
+        "user-agent": "boss-os", "x-github-api-version": "2022-11-28",
+      },
+    });
+    if (res.ok) head = (await res.json() as { head?: { sha?: string } }).head?.sha;
+  } catch {
+    // Unread: said below.
+  }
+  if (!head) {
+    return { id: view.id, state: "QUEUED", pr: view.pr, why: "GitHub could not be read, so the verdict cannot be checked against the pull request's head. Ask again." };
+  }
+  if (head !== view.head_sha) {
+    return { id: view.id, state: "CANNOT", pr: view.pr, head_sha: view.head_sha, why: "The pull request has a new commit since the read, so the verdict is void. Ask again with the new head and a new id." };
+  }
+  return view;
+}
+
 export async function fileTechRequest(env: Env, raw: unknown, now = Date.now()): Promise<TechView> {
   const parsed = TechBody.safeParse(raw);
   if (!parsed.success) {
@@ -141,7 +171,7 @@ export async function fileTechRequest(env: Env, raw: unknown, now = Date.now()):
     if ((JSON.parse(row.input) as { tech_digest?: string }).tech_digest !== digest) {
       throw refuse(409, "Refused: this id was already used for a different request.");
     }
-    return techView(row);
+    return answerFor(env, row);
   };
   const before = await techRow(env, taskId);
   if (before) return same(before);
@@ -203,5 +233,5 @@ simoneTech.get("/", async (c) => {
   if (!id.success) throw refuse(400, "Refused: ?id= must be the request's uuid.");
   const row = await techRow(c.env, await simoneTaskId(`tech:${id.data}`));
   if (!row) throw refuse(404, "No request has that id.");
-  return c.json({ ok: true, ...techView(row) });
+  return c.json({ ok: true, ...(await answerFor(c.env, row)) });
 });

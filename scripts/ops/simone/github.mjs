@@ -5,12 +5,13 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { WEST_PEEK_REPOS } from "../../../src/shared/boss/grid.mjs";
+import { TECH_HOLDS, techHeld } from "../../../src/shared/boss/techDoor.mjs";
 import { gridRepoNames } from "../../../src/shared/boss/repoChange/lane.mjs";
 import { HER_REPOS } from "../noelle-guard.mjs";
 import { requireIsolation } from "../noelle-github.mjs";
 import { SIMONE_TRAILER, hasChiefTrailer, simoneProtectedPath } from "./chief-signoff.mjs";
 import { publicDraftProblem, repoKnownRuns } from "./public-draft.mjs";
-import { pushHold, recordReceipt, simoneLand } from "./land.mjs";
+import { LAND_REPO, pushHold, recordReceipt, simoneLand } from "./land.mjs";
 
 const mustRun = promisify(execFile);
 const SHA = /^[a-f0-9]{40}$/;
@@ -94,6 +95,9 @@ async function run(command, args, input, cwd) {
   return (await process).stdout.trim();
 }
 
+/** A read of GitHub for code (the second read), with the same clean environment the broker's own calls get. */
+export const readGitHub = (args) => run("gh", args);
+
 function verified(repo) {
   const options = { guardDir: join(homedir(), ".boss-os", "simone", "guard") };
   requireIsolation(repo, options, (cmd, args) => {
@@ -104,6 +108,17 @@ function verified(repo) {
       return { ok: false };
     }
   });
+}
+
+/**
+ * A tech run's own boss-os PR, handed to the land verb by the runner (never by the model, whose tool stops at draft).
+ * Null when it is landing or merely has to wait; a hold code when only a person can finish it.
+ */
+export async function landTechPr(call, pr, head, hasCredential, deps = {}) {
+  const result = await simoneGitHub(call, JSON.stringify({ repo: LAND_REPO, action: "land", pr, head }), hasCredential, deps);
+  if (result.ok) return null;
+  console.error(`[simone] NAMED EVENT [TECH_LAND_REFUSED] PR #${pr}: ${result.code}`);
+  return Object.hasOwn(TECH_HOLDS, result.code) ? result.code : null;
 }
 
 export async function simoneGitHub(call, text, hasCredential, deps = {}) {
@@ -129,7 +144,10 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
     const scratch = mkdtempSync(join(tmpdir(), "simone-land-"));
     try {
       return await simoneLand(args, {
-        gh, exec: deps.exec ?? runLand, hasCredential, repoUrl: `https://github.com/${project}.git`,
+        gh, exec: deps.exec ?? runLand, hasCredential,
+        // A tech repair is also held to the stricter list the Worker judges by (tests removed, migrations, money...).
+        ...(call.message?.source === "tech_request" ? { heldBy: techHeld } : {}),
+        repoUrl: `https://github.com/${project}.git`,
         git: (params, input) => execute("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
           "-c", "credential.helper=!gh auth git-credential", ...params], input, scratch),
         ...(deps.ledgerFile ? { ledgerFile: deps.ledgerFile } : {}), ...(deps.tasksDir ? { tasksDir: deps.tasksDir } : {}),

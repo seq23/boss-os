@@ -23,8 +23,9 @@ const report = (tech: Record<string, unknown> = {}): SimoneCall => ({
 
 afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("../scripts/ops/lib/simone-tools.mjs"); vi.resetModules(); });
 
-type Lane = { log?: string; successful?: boolean; stop?: string | null; pr?: number };
-async function run(lanes: Record<string, Lane>, call = report(), finished = true) {
+type Lane = { log?: string; successful?: boolean; stop?: string | null; pr?: number; head?: string; held?: string };
+// The land step is always a stand-in here: the real one talks to GitHub.
+async function run(lanes: Record<string, Lane>, call = report(), finished = true, landTech: (...args: unknown[]) => Promise<string | null> = async () => null) {
   const sent: [string, Record<string, unknown>][] = [], launched: string[] = [];
   const api = async (_method: string, path: string, body?: unknown) => {
     sent.push([path, body as Record<string, unknown>]);
@@ -32,7 +33,7 @@ async function run(lanes: Record<string, Lane>, call = report(), finished = true
     return path === "/tech-done" ? { finished } : { released: true };
   };
   const result = await runSimone({
-    api,
+    api, landTech,
     lanes: Object.entries(lanes).map(([lane, out]) => ({
       lane,
       run: async () => { launched.push(lane); return { log: "", successful: true, receipts: [], stop: null, ...out }; },
@@ -190,6 +191,12 @@ it("holds the wall in the broker itself: one tool, its repository, and it record
     expect(broker.pr).toBeNull();
     expect(await draft("boss-os")).toMatchObject({ ok: true });
     expect(broker.pr).toBe(9);
+    expect(broker.head).toMatch(/^[0-9a-f]{40}$/);
+    expect(broker.held).toBeNull();
+    const limits = JSON.stringify({ repo: "boss-os", action: "draft", title: "Fix the boiler", base: broker.head,
+      patch: "diff --git a/wrangler.toml b/wrangler.toml\nnew file mode 100644\n--- /dev/null\n+++ b/wrangler.toml\n@@ -0,0 +1 @@\n+name = \"x\"\n" });
+    expect(await tool("github", limits)).toMatchObject({ ok: false, code: "PROTECTED_PATH" });
+    expect(broker.held).toBe("PROTECTED_PATH");
   } finally {
     await broker.close();
     rmSync(root, { recursive: true, force: true });
@@ -313,4 +320,39 @@ it("holds a change to limits, checks, private data, money or legal words for a p
   expect(techHeld([{ filename: "tests/export.test.ts", status: "removed" }])).toHaveLength(1);
   expect(techHeld([{ filename: "src/export.ts", previous_filename: "tests/export.test.ts", status: "renamed" }])).toHaveLength(1);
   expect(techHeld([{ status: "modified" }])).toHaveLength(1);
+});
+
+/* WHAT THE RUNNER DOES WITH THE PULL REQUEST (step 3): her own repository lands by code, never by the model. */
+
+it("asks to land her own repository's pull request at the head the broker saw, and reports a clean land as a number", async () => {
+  const asked: unknown[][] = [];
+  const head = "c".repeat(40);
+  const { sent } = await run({ claude_seat: { pr: 9, head } }, report(), true, async (_call, pr, at) => { asked.push([pr, at]); return null; });
+  expect(asked).toEqual([[9, head]]);
+  expect(sent.slice(1)).toEqual([["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
+});
+
+it("hands the Worker the code when the pull request may not be landed", async () => {
+  const { sent } = await run({ claude_seat: { pr: 9, head: "c".repeat(40) } }, report(), true, async () => "LAND_NEEDS_REVIEW");
+  expect(sent.slice(1)).toEqual([["/tech-done", { id: "tsk_tech", lease: 1, pr: 9, held: "LAND_NEEDS_REVIEW" }]]);
+});
+
+it("never asks to land a West Peek pull request, or one the broker already holds", async () => {
+  const asked: unknown[] = [];
+  const land = async () => { asked.push(1); return null; };
+  await run({ claude_seat: { pr: 9, head: "c".repeat(40) } }, report({ repo: "west-peek-os" }), true, land);
+  const { sent } = await run({ claude_seat: { pr: 9, head: "c".repeat(40), held: "PROTECTED_PATH" } }, report(), true, land);
+  expect(asked).toEqual([]);
+  expect(sent.slice(1)).toEqual([["/tech-done", { id: "tsk_tech", lease: 1, pr: 9, held: "PROTECTED_PATH" }]]);
+});
+
+it("reports a refused file even when the run then hit its limit, so it is not tried again and again", async () => {
+  const { sent } = await run({ claude_seat: { successful: false, stop: "CLAUDE_LIMIT", held: "PROTECTED_PATH" } });
+  expect(sent.slice(1)).toEqual([["/tech-done", { id: "tsk_tech", lease: 1, held: "PROTECTED_PATH" }]]);
+});
+
+it("tells the run to write the two body lines land reads, for her own repository only", () => {
+  expect(simonePrompt(report())).toContain("Review class: none");
+  expect(simonePrompt(report())).toContain("Forms: none");
+  expect(simonePrompt(report({ repo: "west-peek-os" }))).not.toContain("Review class: none");
 });

@@ -7,6 +7,9 @@
  * One email per block (agent + state), "🔴 STUCK — NEEDS YOU:" with a red banner, to the developer. Noelle's
  * goes to Simone first, as a card. A check that cannot read says "not checked": it never pages and never
  * clears.
+ *
+ * THE TECH DOOR'S ONE EMAIL (26 Dec 2026): the same tick tells the developer once about a repair only a person can
+ * finish, or one still unanswered after a day, so this stays the one door an alert email leaves by.
  */
 import type { Env } from "../env";
 import { getSetting, setSetting } from "../lib/settings";
@@ -20,6 +23,8 @@ import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { centralStamp } from "../../../shared/boss/words";
 import { ownerEmail } from "../../../shared/boss/mail/ownerLayout.mjs";
 import { sendDeveloperAlert } from "../mail/alertSend";
+import { SIMONE_LEASE_MS } from "./simone";
+import { sweepTech, techOwed, type TechOwed } from "./simoneTechRun";
 
 export type AgentKey = "simone" | "noelle";
 export type BeatState = "quiet" | "stuck" | "costly";
@@ -180,6 +185,51 @@ export function alertEmail(agent: AgentKey, state: BeatState, broke: string) {
   };
 }
 
+export function techEmail({ repo, held, why: reason, pr, second }: TechOwed) {
+  const what = second ? "A second read" : "A repair";
+  const head = held ? `${what} in ${repo} needs a person` : `${what} in ${repo} has had no answer for a day`;
+  const link = pr ? ` https://github.com/seq23/${repo}/pull/${pr}` : "";
+  const laid = ownerEmail({
+    who: "Kendra", layout: "alarm", subject: head,
+    why: "West Peek's own agents reported this fault and could not fix it themselves.",
+    act: held ? "Open it and finish it yourself, or tell Simone to drop it." : "Look at why it has not moved.",
+    broke: `${reason}${link}`,
+    doing: held ? "Nothing more happens to it until you do." : "Simone keeps the request open. You get this email once.",
+    status: "It is waiting on you, the developer.",
+  });
+  return {
+    subject: `🔴 STUCK — NEEDS YOU: ${head}`,
+    text: `STUCK. ${head}.\n\n${laid.text}`,
+    html: laid.html.replace(/<body([^>]*)>/, `<body$1>${BANNER}`),
+    minimum: laid.minimum,
+  };
+}
+
+async function tellTech(env: Env, out: HeartbeatResult, now: number, fetchImpl: typeof fetch) {
+  // A waiting PR is judged here too, so a Mac that is away does not turn a merged repair into a stuck one.
+  await sweepTech(env, now, SIMONE_LEASE_MS, fetchImpl).catch((e) => console.error(`heartbeat: tech repairs were not rechecked (${why(e)})`));
+  let owed: TechOwed[];
+  try {
+    owed = await techOwed(env, now);
+  } catch (e) {
+    out.notChecked.push("tech:stuck");
+    await logEvent(env.DB, { level: "error", scope: "alarms", event: "tech_stuck_not_checked", lane: "ops", entityId: "simone", detail: { message: why(e) } }).catch(() => {});
+    return;
+  }
+  for (const repair of owed) {
+    const id = `tech:${repair.id}`;
+    out.found.push(id);
+    try {
+      await sendDeveloperAlert(env, techEmail(repair), { where: "tech door alert", employee: AGENTS.simone.employee }, fetchImpl, now);
+      await setSetting(env.DB, `tech_mail:${repair.id}`, String(now));
+      out.told.push(id);
+    } catch (e) {
+      out.notSent.push(id);
+      await logEvent(env.DB, { level: "error", scope: "alarms", event: "tech_alert_not_sent", lane: "ops", entityId: repair.id, detail: { message: why(e) } }).catch(() => {});
+    }
+  }
+}
+
 interface Told { open: boolean; sent: boolean; card: boolean; at: number }
 
 export interface HeartbeatResult {
@@ -239,5 +289,6 @@ export async function runHeartbeatChecks(env: Env, now = Date.now(), fetchImpl: 
       }
     }
   }
+  await tellTech(env, out, now, fetchImpl);
   return out;
 }
