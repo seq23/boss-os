@@ -95,7 +95,7 @@ describe("every live business Noelle leads is in every list she reads", () => {
     for (const key of Object.keys(COVERED_ELSEWHERE)) expect(live.map((e) => e.key), key).toContain(key);
     for (const k of ["hicks", "horse", "wpp-llm"]) expect(Object.keys(REPOS)).toContain(k);
     expect(NOELLE_BRAINS).toContain("spry");
-    expect(read("scripts/ops/noelle/standing.md")).toMatch(/@Local_girl_23 is hands-off/);
+    expect(read("scripts/ops/noelle/standing.md")).toMatch(/@Local_girl_23 YouTube channel is yours from your restart/);
   });
 });
 
