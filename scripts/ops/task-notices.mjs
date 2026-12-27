@@ -43,6 +43,8 @@ import { researchFullEmail, researchPageIdIn } from "../../src/shared/boss/resea
 import { researchPageUrl, markdownToHtml } from "../../src/shared/boss/research/page.mjs";
 import { doorFor, emailsHer, needsHer, asksHer } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { restHoldActive } from "./rest-guard.mjs";
+import { stoppedMail } from "./repo-change.mjs";
+import { tokenIn } from "../../src/shared/boss/repoChange/lane.mjs";
 
 /** Is this notice kept until tomorrow because she has worked 12+ hours today (the rest guard)? */
 export const keptForRest = (notice, { active = restHoldActive } = {}) => active() && asksHer(notice);
@@ -119,6 +121,23 @@ export function stoppedEmail(notice, task = null) {
     status: "Waiting for your word.",
     decide: [{ title: "Run it again, change it, or drop it?", body: 'Reply "try again" to run it as it was, "drop it" to close it, or write what to change and it runs again with your words.', buttons: [{ label: "See the job in Boss OS", url: taskId ? `${ORIGIN_URL}/?task=${taskId}` : `${ORIGIN_URL}/` }] }],
     refs: [String(notice.task_id ?? "")].filter((r) => /^tsk_/.test(r)),
+  });
+}
+
+/**
+ * A STOPPED REPO CHANGE (the Worker holds it, routes/repoChanges.ts `holdStop`): the change's own layout, with its
+ * button and its token for a reply, and what Simone tried when she could not clear it. Pure.
+ */
+export function changeStopEmail(notice) {
+  const id = tokenIn(notice.subject);
+  const said = /^Stopped work on (.+?): (.+?) \[rc_[a-z0-9]+\]$/i.exec(String(notice.subject ?? ""));
+  if (!id || !said) return null;
+  const line = (name) => new RegExp(`^${name}: (.+)$`, "m").exec(String(notice.body ?? ""))?.[1]?.trim() ?? "";
+  const simone = line("What Simone tried");
+  const tried = simone ? `Simone tried: ${simone.replace(/[.!?]?$/, ".")} Needed from you: ${line("What is needed from you") || "your call"}` : "";
+  return stoppedMail({
+    id, repo: said[1] === "your package" ? null : said[1], reason: said[2],
+    happened: line("What happened"), did: [line("What was done"), tried].filter(Boolean).join(" "),
   });
 }
 
@@ -332,7 +351,7 @@ export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = nu
   const senders = sendersFor(notice.from_name);
   if (senders.length === 0) return "no Resend key in the environment (BOSS_OS_MAIL_KEY / BOSS_OS_FALLBACK_MAIL_KEY)";
   const fields = (n, about) => {
-    const prelaid = n.kind === "stopped" ? stoppedEmail(n, about) : (alarmNoticeEmail(n) ?? researchDoneEmail(n, page, senders[0]?.name));
+    const prelaid = changeStopEmail(n) ?? (n.kind === "stopped" ? stoppedEmail(n, about) : (alarmNoticeEmail(n) ?? researchDoneEmail(n, page, senders[0]?.name)));
     return { to: mailReply ? input.from : to, subject: mailReply ? `Re: ${n.subject.replace(/^Re:\s*/i, "")}` : n.subject, text: n.body, thread, prelaid, owner: prelaid ? null : noticeOwner(n) };
   };
   let last = "";

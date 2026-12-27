@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { BOSS_INTAKE_MAILBOX, SIMONE_MAILBOX, seatTag } from "../../src/shared/boss/intake/mail.mjs";
+import { doorFor } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { activeRoster, handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/simone";
 import type { Env } from "../../src/worker/boss/env";
@@ -103,6 +104,10 @@ describe("a missing address setting is told, never silent", () => {
     const rows = await told();
     expect(rows.map((r) => r.task_id)).toEqual(["setting-BOSS_EXTRA_OWNER_SENDERS-2026-12-20", "setting-BROKERAGE_MAILBOX-2026-12-20"]);
     for (const r of rows) { expect(r.needs_her).toBe(1); expect(r.body).not.toContain("@"); }
+    // Who can put it back, and it goes to her at once: Simone has no network to push a setting.
+    expect(rows[0]!.body).toContain("npm run settings:push");
+    expect(rows[0]!.body).toContain("Simone cannot");
+    expect(doorFor({ kind: "setting_missing", needs_her: rows[0]!.needs_her })).toBe("email");
     await runMailAlarm(env as Env, NOW + 86_400_000);
     expect(await told()).toHaveLength(4);
   });

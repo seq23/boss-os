@@ -12,7 +12,7 @@ import { SIMONE_RECORD_READS, simoneTool } from "./simoneTools";
 const dispatchSimone = (env: Env, now: number, fetchImpl: typeof fetch) => startFailoverTurn(env, {
   agent: "simone",
   busy: () => githubTurnRunning(env, now),
-  claim: (turn) => claimSimone(env, now, false, turn),
+  claim: (turn) => claimSimone(env, now, false, turn, false, true),
   undo: (id, lease) => undoDispatchClaim(env, id, lease),
   whenFailed: "the text-only rung takes this turn",
 }, now, fetchImpl);

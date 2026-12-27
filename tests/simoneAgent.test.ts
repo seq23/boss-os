@@ -52,7 +52,7 @@ it("answers a venue request with the completed research when a verified booking 
     return { log: jsonl(look, results, result(`${answer}\nOUTPUT: 1 done`)), successful: true };
   } })).toMatchObject({ state: "done" });
   expect(f.calls).toEqual([
-    { path: "/claim", body: { tech: true } },
+    { path: "/claim", body: { tech: true, stuck: true } },
     { path: "/reply", body: { id: call.id, lease: call.lease, text: answer, work: ["WebSearch"] } },
   ]);
 });
@@ -99,7 +99,7 @@ it("records a free research handoff when the same request also asks Simone to pa
   });
   expect(await runSimone({ api: f.api, run })).toEqual({ state: "done", id: call.id });
   expect(f.calls).toEqual([
-    { path: "/claim", body: { tech: true } },
+    { path: "/claim", body: { tech: true, stuck: true } },
     { path: "/reply", body: { id: call.id, lease: call.lease, text, work: [], assignments } },
   ]);
 });

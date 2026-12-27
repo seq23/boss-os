@@ -327,6 +327,8 @@ const SNAPSHOT_TABLES = [
   "reply_drafts",
   // 0401 — Simone's follow-through ledger: open asks and dated one-off reminders for the owner.
   "simone_asks",
+  // 0443 — the stopped jobs Simone is working, and how each ended.
+  "simone_matters",
   // 0402 — Noelle's weekly plan items: owner stop/resume states and redirect notes (8-week retention).
   "noelle_plan_items",
   // 0202 — the register of owned work. THE MOST IMPORTANT ADDITION TO THIS LIST IN A WHILE: these

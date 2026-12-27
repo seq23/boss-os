@@ -422,11 +422,26 @@ describe("Danielle's stopped emails", () => {
     const old = employeeMail({ name: "Danielle", from: "Danielle <danielle@example.com>" } as any, { to: "owner@example.com", subject: "Stopped work on example-site: the checks failed [rc_m5jh89zfkeyv3tmc]", text: "Sequoia,\n\nThis is Danielle. I stopped work on rc_m5jh89zfkeyv3tmc (example-site) and here is the named reason:\n\nNAMED STOP [CHECKS_RED] the unit tests failed on main.\n\nPull request: https://github.com/example/example-site/pull/12\n\n— Danielle, Technical Program Manager" });
     expect(plainProblems(old).join(" ")).toMatch(/problem email without "What we did"/);
   });
-  it("repo-change.mjs sends every stop through stoppedMail, never free text", () => {
+  it("repo-change.mjs sends no stop itself; the drain lays a held stop with stoppedMail, never free text", () => {
     const src = readFileSync(join(ROOT, "scripts/ops/repo-change.mjs"), "utf8");
-    expect(src.match(/stoppedMail\(\{/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
-    expect(src).not.toMatch(/email\(`Stopped work on/);
+    expect(src.match(/stoppedMail\(\{/g), "only its definition").toHaveLength(1);
+    expect(src).not.toMatch(/email\(`Stopped work on|email\(stopp|email\(mail\.subject, mail\.text, mail\)/);
     expect(src).not.toMatch(/"This is Danielle\. I stopped work on/);
+  });
+  it("a held stop goes out in three parts, with what Simone tried once she could not clear it", async () => {
+    // @ts-expect-error — plain ESM with no declaration file
+    const { changeStopEmail } = await import("../scripts/ops/task-notices.mjs");
+    const held = { subject: "Stopped work on example-site: the checks failed [rc_m5jh89zfkeyv3tmc]", body: "What happened: The checks failed on the example-site change.\nWhat was done: I left the pull request open." };
+    const laid = changeStopEmail(held);
+    expect(laid.problems, laid.text).toEqual([]);
+    expect(laid.subject).toMatch(/^Stopped work on example-site: the checks failed/);
+    expect(laid.refs).toEqual(["rc_m5jh89zfkeyv3tmc"]);
+    expect(laid.text).toContain("The checks failed on the example-site change.");
+    expect(laid.text).not.toContain("Simone tried");
+    const after = changeStopEmail({ ...held, body: `${held.body}\nWhat Simone tried: I read the failing test and ran it again\nWhat is needed from you: say whether to drop the old test` });
+    expect(after.problems, after.text).toEqual([]);
+    expect(after.text).toContain("Simone tried: I read the failing test and ran it again. Needed from you: say whether to drop the old test");
+    expect(changeStopEmail({ subject: "Stopped work on something else", body: "x" })).toBeNull();
   });
 });
 

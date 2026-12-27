@@ -11,7 +11,8 @@ import { readJsonObject } from "../router/types";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
-import { heldNotices } from "./stuckWork";
+import { heldNotices, LAST_START, putToHer, toldBefore, triesSoFar } from "./stuckWork";
+import { STUCK_TRIES } from "../../../shared/boss/simoneStuck.mjs";
 import { logEvent } from "../lib/log";
 import { SIMONE } from "./simone";
 import { handOffCard } from "../routes/tasks";
@@ -67,8 +68,7 @@ export const MAY_RERUN = `risk = 'low' AND audience = 'internal' AND execution_a
 export const SIMONE_MAY_RERUN = `((${MAY_RERUN}) OR (status = 'failed' AND audience = 'internal' AND execution_assignment = 'AI_DRAFT'
   AND attempts < 3 AND NOT EXISTS (SELECT 1 FROM backend_runs WHERE task_id = tasks.id AND finished_at IS NULL)))`;
 
-/** When the latest run began. tasks.started_at keeps the first start, so it is only the fallback. */
-export const LAST_START = `COALESCE((SELECT MAX(ts) FROM task_events WHERE task_id = tasks.id AND event = 'started'), tasks.started_at, 0)`;
+export { LAST_START };
 
 type Card = {
   id: string; lane: string; title: string; status: string; employee_id: string | null; attempts: number;
@@ -279,13 +279,11 @@ async function openCard(ctx: Ctx, title: string, seatId: string, brief: string) 
   const had = await env.DB.prepare(`SELECT id, status FROM tasks WHERE CASE WHEN json_valid(input) THEN json_extract(input, '$.simone_op') END = ?`)
     .bind(op).first<{ id: string; status: string }>();
   if (had) return { ok: true, receipt: had.id, status: had.status } as const;
-  // A FAILED CARD IS FIXED, NOT COPIED (her words 27 Dec 2026): a stopped-work turn opens none, and no card
-  // is opened over a failed one of the same name from the last week.
-  const turn = await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.unit') END = 'stuck'`)
-    .bind(ctx.runId).first();
+  // A FAILED CARD IS FIXED, NOT COPIED (her words 27 Dec 2026): no card is opened over a failed one of the same
+  // name from the last week. A stopped-work turn holds no open_card at all (simoneStuck.mjs).
   const twin = await env.DB.prepare(`SELECT id FROM tasks WHERE status = 'failed' AND title = ? AND finished_at > ?`)
     .bind(title, ctx.now - 7 * 86_400_000).first<{ id: string }>();
-  if (turn || twin) return { ok: false, code: "USE_REOPEN_CARD", reason: twin?.id ?? null } as const;
+  if (twin) return { ok: false, code: "USE_REOPEN_CARD", reason: twin.id } as const;
   const admitted = await admitTask(env, { title, lane: "ops", employee_id: seat.id,
     input: { source: "simone", simone_run: ctx.runId, simone_op: op, prompt: brief } });
   if (!admitted.created || !admitted.task_id) return { ok: false, code: "CARD_NOT_ADMITTED", reason: admitted.reason ?? null } as const;
@@ -317,45 +315,25 @@ async function markCleared(ctx: Ctx, id: string) {
 async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
   const { env } = ctx;
   if (!NEEDS.includes(needs)) return refuse("CARD_NEEDS_UNKNOWN");
-  const told = await env.DB.prepare(`SELECT sent_at, CASE WHEN json_valid(tried) THEN json_extract(tried, '$.at') END AS at
-    FROM boss_task_notices WHERE task_id = ? AND tried IS NOT NULL ORDER BY at DESC LIMIT 1`)
-    .bind(id).first<{ sent_at: number | null; at: number }>();
   const card = await env.DB.prepare(`SELECT title, lane, status FROM tasks WHERE id = ?`).bind(id)
     .first<{ title: string; lane: string; status: string }>();
   const held = (await heldNotices(env)).filter((n) => n.task_id === id);
-  if (told) {
-    if (told.sent_at == null) return refuse("ALREADY_TOLD");
-    const again = card
-      ? await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?1 AND ${LAST_START} > ?2 AND EXISTS (
-          SELECT 1 FROM task_events WHERE task_id = tasks.id AND ts > ?2 AND (event IN ('requeued_by_reply','reply_while_held')
-          OR (event = 'requeued' AND COALESCE(CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END, '')
-            NOT IN ('Simone','reaper'))))`).bind(id, told.at).first()
-      : held.some((n) => n.created_at > told.at);
-    if (!again) return refuse("ALREADY_TOLD");
-  }
+  const told = await toldBefore(env, id, !!card, held);
+  if (told?.blocked) return refuse("ALREADY_TOLD");
   if (!held.length && card?.status !== "failed") return refuse("CARD_NOT_STUCK");
-  if (card && needs === "cannot_fix") {
-    // Tried THIS stop: an attempt on the one she already heard about does not count for the next.
-    const attempt = await env.DB.prepare(`SELECT 1 AS x FROM task_events WHERE task_id = ? AND ts > ?
-      AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END = 'Simone'`).bind(id, told?.at ?? 0).first();
-    if (!attempt) return refuse("TRY_IT_FIRST");
+  if (needs === "cannot_fix") {
+    if (card) {
+      // Tried THIS stop: an attempt on the one she already heard about does not count for the next.
+      const attempt = await env.DB.prepare(`SELECT 1 AS x FROM task_events WHERE task_id = ? AND ts > ?
+        AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END = 'Simone'`).bind(id, told?.at ?? 0).first();
+      if (!attempt) return refuse("TRY_IT_FIRST");
+    }
+    // She hears only after the last try. What only she can do is not held back.
+    const tries = await triesSoFar(env, id, ctx.runId);
+    if (tries != null && tries < STUCK_TRIES) return refuse("TRIES_LEFT");
   }
   const line = (s: string) => s.replace(/\s+/g, " ").trim();
-  const said = `\n\nWhat Simone tried: ${line(tried)}\nWhat is needed from you: ${line(need)}`;
-  const record_ = JSON.stringify({ needs, need: line(need), tried: line(tried), run: ctx.runId, at: ctx.now });
-  const newest = held[held.length - 1];
-  if (newest) {
-    await env.DB.prepare(`UPDATE boss_task_notices SET body = body || ?, tried = ? WHERE id = ? AND sent_at IS NULL`)
-      .bind(said, record_, newest.id).run();
-    // One email for the job: its earlier held notices are settled into this one.
-    for (const n of held.slice(0, -1)) {
-      await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE id = ? AND sent_at IS NULL`).bind(ctx.now, n.id).run();
-    }
-  } else {
-    await env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her, tried)
-      VALUES (?,?,?,'Simone','stopped',?,?,?,1,?)`)
-      .bind(newId("tnt"), id, card!.lane, `Stopped: ${card!.title.slice(0, 160)}`, `"${card!.title}" stopped.${said}`, ctx.now, record_).run();
-  }
+  await putToHer(env, { id, card, held, needs, need: line(need), tried: line(tried), run: ctx.runId, her: true, now: ctx.now });
   await logEvent(env.DB, { level: "warn", scope: "queue", event: "stuck_put_to_her", lane: card?.lane ?? "ops", entityId: id,
     detail: { by: "Simone", run: ctx.runId, needs } });
   return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed." } as const;

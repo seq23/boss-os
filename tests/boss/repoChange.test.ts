@@ -17,6 +17,7 @@ import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
 import { repoNamedIn, canEnterBuild, canLand, claimablePhase, parseRepoChange, tokenIn, changeToken, readReply, needsPreview, isForced, APPROVED_DEFAULTS_TEXT, systemRepoChange } from "../../src/shared/boss/repoChange/lane.mjs";
 import { CHAINS } from "../../src/shared/models/chains.mjs";
+import { doorFor } from "../../src/shared/boss/mail/noticeGate.mjs";
 
 const FOLDER = "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv";
 
@@ -341,20 +342,47 @@ describe("the phases, and the two facts every landing rests on", () => {
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, taskId)).status).toBe("done");
   });
 
-  it("a red check is a named stop, and only after she was told", async () => {
+  it("a red check is a named stop, held for Simone and emailed to nobody", async () => {
     const { id } = await open();
     await claim(id);
     await apiJson(`/api/repo-changes/${id}/plan`, { method: "POST", body: { device_id: DEVICE, plan_text: "# Plan", decided: [], asks: [], publish_ready: true, ask_message_id: "re_test_5" } });
     await handleBossInboundMail(mail({ subject: `Re: ${changeToken(id)}`, body: "Go." }), env as never);
     await claim(id);
     await apiJson(`/api/repo-changes/${id}/build`, { method: "POST", body: { device_id: DEVICE, pr_url: "https://github.com/seq23/hicks-consulting-canonical/pull/100", pr_number: 100 } });
-    const untold = await apiJson(`/api/repo-changes/${id}/checks`, { method: "POST", body: { state: "red", detail: "validate: fail" } });
-    expect(untold.status).toBe(400);
-    const told = await apiJson(`/api/repo-changes/${id}/checks`, { method: "POST", body: { state: "red", detail: "validate: fail", notified_message_id: "re_red_5" } });
-    expect(told.status).toBe(200);
-    const rc = await row<any>(`SELECT phase, failure FROM repo_changes WHERE id = ?`, id);
+    const stop = { reason: "the checks failed", happened: "The checks failed on the change.", did: "I left the pull request open." };
+    const red = await apiJson(`/api/repo-changes/${id}/checks`, { method: "POST", body: { state: "red", detail: "validate: fail", stop } });
+    expect(red.status).toBe(200);
+    const rc = await row<any>(`SELECT phase, failure, task_id FROM repo_changes WHERE id = ?`, id);
     expect(rc.phase).toBe("failed");
     expect(rc.failure).toMatch(/red/);
+    // One held notice, unsent, that the stuck watch hands to Simone (needs_her 1, no "tried" words yet).
+    const held = await row<any>(`SELECT COUNT(*) AS n, MIN(kind) AS kind, MIN(needs_her) AS needs_her, MIN(subject) AS subject, MIN(body) AS body, MIN(sent_at) AS sent_at FROM boss_task_notices WHERE task_id = ? AND from_name = 'Danielle' AND kind = 'stopped'`, rc.task_id);
+    expect(held.n).toBe(1);
+    expect(held.needs_her).toBe(1);
+    expect(held.sent_at).toBeNull();
+    expect(held.subject).toBe(`Stopped work on hicks-consulting-canonical: the checks failed ${changeToken(id)}`);
+    expect(doorFor(held)).toBe("simone");
+    // The same stop reported again adds no second notice.
+    await apiJson(`/api/repo-changes/${id}/failed`, { method: "POST", body: { failure: "NAMED STOP [CHECKS_RED] again", stop } });
+    expect((await row<any>(`SELECT COUNT(*) AS n FROM boss_task_notices WHERE task_id = ? AND kind = 'stopped'`, rc.task_id)).n).toBe(1);
+  });
+
+  it("a runner that already told her, and a repair, hold no second notice; an empty Drive folder goes at once", async () => {
+    const count = async (taskId: string) => (await row<any>(`SELECT COUNT(*) AS n FROM boss_task_notices WHERE task_id = ? AND from_name = 'Danielle' AND kind IN ('stopped','drive_empty')`, taskId)).n;
+    const { id, taskId } = await open();
+    await claim(id);
+    await apiJson(`/api/repo-changes/${id}/failed`, { method: "POST", body: { failure: "NAMED STOP [X] y", notified_message_id: "re_old_runner" } });
+    expect(await count(taskId)).toBe(0);
+
+    await env.DB.prepare(`UPDATE repo_changes SET origin = 'repair', phase = 'plan' WHERE id = ?`).bind(id).run();
+    await apiJson(`/api/repo-changes/${id}/failed`, { method: "POST", body: { failure: "NAMED STOP [X] y" } });
+    expect(await count(taskId)).toBe(0);
+
+    await env.DB.prepare(`UPDATE repo_changes SET origin = 'owner', phase = 'plan' WHERE id = ?`).bind(id).run();
+    await apiJson(`/api/repo-changes/${id}/failed`, { method: "POST", body: { failure: "NAMED STOP [DRIVE_EMPTY] nothing in the folder" } });
+    expect(await count(taskId)).toBe(1);
+    const held = await row<any>(`SELECT kind, needs_her, body FROM boss_task_notices WHERE task_id = ? AND kind = 'drive_empty'`, taskId);
+    expect(doorFor(held)).toBe("email");
   });
 
   it("a report from a device that holds no claim is refused", async () => {
