@@ -404,7 +404,8 @@ repoChanges.post("/:id/checks", async (c) => {
   }
   if (state === "red") {
     const told = text(b?.notified_message_id, 200);
-    const failure = `The pull request's checks went red: ${detail ?? "no detail"}`;
+    // Coded like every other stop from code, so an agent's restart can tell it from one a model worded.
+    const failure = `NAMED STOP [CHECKS_RED] The pull request's checks went red: ${detail ?? "no detail"}`;
     await c.env.DB.batch([
       c.env.DB.prepare(`UPDATE repo_changes SET phase = 'failed', checks_state = 'red', checks_detail = ?, failure = ?, done_message_id = ?, updated_at = ? WHERE id = ?`)
         .bind(detail, failure, told, now, row.id),
@@ -527,8 +528,9 @@ repoChanges.post("/:id/retry", async (c) => {
   if (!row) throw notFound("No repo change with that id");
   if (row.phase !== "failed") throw conflict(`${row.id} is ${describePhase(row)}; only a failed change can be retried`);
   // `follow_up`: what to change, typed on the change's own page (the written reply, without the email).
-  const { phase } = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: "owner session" });
-  return ok(c, { id: row.id, phase, previous_failure: row.failure });
+  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: "owner session" });
+  if (!retried) throw conflict(`${row.id} changed while you were looking at it; open it again`);
+  return ok(c, { id: row.id, phase: retried.phase, previous_failure: row.failure });
 });
 
 /**

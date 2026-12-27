@@ -17,6 +17,7 @@ import { DEAD_RUN_MS, LAST_START, MAY_RERUN, REPAIR_WATCH_PREFIX, TOUCHABLE, clo
 import { CALL_SOURCES } from "../growth/noelle";
 import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { restartRepoCard } from "../repoChange/agentRestart";
 
 export const NOELLE_DESK = "emp_growth";
 export const NOELLE_CARD_TOOLS = ["list_cards", "open_card", "reopen_card", "replan_card", "close_card", "stop_run",
@@ -121,6 +122,15 @@ export async function noelleCardTool(env: Env, request: unknown, now: number) {
   const ctx: Ctx = { env, run: body.run, verb, reason: text.reason!, now };
 
   if (verb === "open_card") return openCard(ctx, text.title!, text.brief!);
+
+  // A stopped repo change is restarted by the same door Simone uses, whoever's desk it sits on.
+  if (verb === "reopen_card") {
+    const restarted = await restartRepoCard(env, text.id!, { by: "Noelle", reason: ctx.reason, now });
+    if (restarted) {
+      if (restarted.ok) await record(ctx, text.id!, "requeued", { repo_resumed_at: restarted.phase });
+      return restarted;
+    }
+  }
 
   const card = await env.DB.prepare(`SELECT id, lane, status, attempts, error, finished_at, input, output,
     ${LAST_START} AS last_start FROM tasks WHERE id = ? AND ${hers()}`).bind(text.id).first<Card>();
