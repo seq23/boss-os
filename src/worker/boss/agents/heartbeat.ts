@@ -32,7 +32,8 @@ export type BeatState = "quiet" | "stuck" | "costly";
 export const AGENTS = {
   simone: {
     name: "Simone", employee: "emp_chief",
-    // Her Mac job: every 10 minutes 06:00-06:20 and 10:00-23:50 Central (install-simone-commands.sh).
+    // Her Mac job: every 10 minutes 00:00-06:20 and 10:00-23:50 Central (install-simone-commands.sh).
+    // The silence alarm counts the day hours only: a Mac asleep at 3 AM is found at 06:00, never by a night email.
     windows: [[360, 390], [600, 1440]],
     // A run can take an hour and the next tick waits for it.
     quietMinutes: 90,
