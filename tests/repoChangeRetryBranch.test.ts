@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// @ts-expect-error — plain .mjs script, no types
 import { addBuildWorktree } from "../scripts/ops/repo-change.mjs";
 
 const made: string[] = [];
