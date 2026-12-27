@@ -6,6 +6,8 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { claimSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
+import { answerBlockFromMail } from "../../src/worker/boss/service/blockReply";
+import { noticeOnce } from "../../src/worker/boss/service/notices";
 import { heldNotices, ringSimoneForStuck } from "../../src/worker/boss/agents/stuckWork";
 import { all, apiJson, row, uid } from "./helpers";
 
@@ -25,7 +27,7 @@ async function failedCard(over: Record<string, unknown> = {}) {
   const cols = Object.keys(card);
   await env.DB.prepare(`INSERT INTO tasks (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`)
     .bind(...cols.map((c) => card[c])).run();
-  return id;
+  return card.id as string;
 }
 
 async function notice(taskId: string, kind = "stopped") {
@@ -141,5 +143,47 @@ describe("she can act on what she is handed", () => {
       .toMatchObject({ ok: false, code: "USE_REOPEN_CARD" });
     expect(await use("reopen_card", { id, reason: "The model list is fixed." })).toMatchObject({ ok: true });
     expect(await row("SELECT status FROM tasks WHERE id = ?", id)).toMatchObject({ status: "queued" });
+  });
+});
+
+describe("one email per stop, not once ever", () => {
+  const stop = (id: string) => noticeOnce(worker(), { task: { id, lane: "ops", title: "A fixture card" }, fromName: "Kendra",
+    kind: "stopped", subject: "Stopped: a fixture card", lines: ["It stopped."] });
+  /** The card starts after whatever was written last, and fails again. */
+  async function ranAndFailed(id: string) {
+    await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event) VALUES (?, ?, ?, 'started')")
+      .bind(uid("tev"), id, Date.now() + 5_000).run();
+    await env.DB.prepare("UPDATE tasks SET status = 'failed', finished_at = ? WHERE id = ?").bind(Date.now(), id).run();
+  }
+  const delivered = () => env.DB.prepare("UPDATE boss_task_notices SET sent_at = ? WHERE tried IS NOT NULL AND sent_at IS NULL").bind(Date.now()).run();
+
+  it("does not email the same stop twice, even after Simone runs the card again herself", async () => {
+    const id = await failedCard({ id: "tsk_fixturesamestop" });
+    expect(await stop(id)).not.toBeNull();
+    expect(await stop(id)).toBeNull();
+    const use = await herTurn();
+    expect(await use("cannot_clear", told(id))).toMatchObject({ ok: true });
+    await delivered();
+    expect(await use("cannot_clear", told(id))).toMatchObject({ ok: false, code: "ALREADY_TOLD" });
+    expect(await use("reopen_card", { id, reason: "Try once more." })).toMatchObject({ ok: true });
+    await ranAndFailed(id);
+    expect(await use("cannot_clear", told(id))).toMatchObject({ ok: false, code: "ALREADY_TOLD" });
+  });
+
+  it("holds the next stop and allows a second email once she answered and it ran again", async () => {
+    const id = await failedCard({ id: "tsk_fixtureanswered" });
+    await stop(id);
+    const use = await herTurn();
+    await use("cannot_clear", told(id));
+    await delivered();
+    await answerBlockFromMail(worker(), { subject: `Re: Stopped [${id}]`, text: "try again", mailId: "fixture-mail", now: Date.now() + 1_000 });
+    expect(await use("cannot_clear", told(id))).toMatchObject({ ok: false, code: "ALREADY_TOLD" });
+    await ranAndFailed(id);
+    const second = await stop(id);
+    expect(second).not.toBeNull();
+    expect((await emails()).items).toEqual([]);
+    expect((await heldNotices(env)).map((n) => n.id)).toContain(second);
+    expect(await use("cannot_clear", told(id))).toMatchObject({ ok: true });
+    expect((await emails()).items.map((i) => i.task_id)).toEqual([id]);
   });
 });

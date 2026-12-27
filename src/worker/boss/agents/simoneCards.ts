@@ -310,20 +310,34 @@ async function markCleared(ctx: Ctx, id: string) {
 
 /**
  * THE ONE EMAIL (her words 27 Dec 2026: "it should only reach me if simone cant fixi t"). Writes what Simone tried and
- * what is needed onto the job's held notice, which lets it through the gate; once per job, ever.
+ * what is needed onto the job's held notice, which lets it through the gate; once per STOP. A second email needs the
+ * first delivered, answered by her (a reply or a re-run of her own), and the card run again since. A matter with no
+ * card has no reply to read: it needs a new notice written after the one she was sent.
  */
 async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
   const { env } = ctx;
   if (!NEEDS.includes(needs)) return refuse("CARD_NEEDS_UNKNOWN");
-  const told = await env.DB.prepare(`SELECT 1 AS x FROM boss_task_notices WHERE task_id = ? AND tried IS NOT NULL`).bind(id).first();
-  if (told) return refuse("ALREADY_TOLD");
+  const told = await env.DB.prepare(`SELECT sent_at, CASE WHEN json_valid(tried) THEN json_extract(tried, '$.at') END AS at
+    FROM boss_task_notices WHERE task_id = ? AND tried IS NOT NULL ORDER BY at DESC LIMIT 1`)
+    .bind(id).first<{ sent_at: number | null; at: number }>();
   const card = await env.DB.prepare(`SELECT title, lane, status FROM tasks WHERE id = ?`).bind(id)
     .first<{ title: string; lane: string; status: string }>();
   const held = (await heldNotices(env)).filter((n) => n.task_id === id);
+  if (told) {
+    if (told.sent_at == null) return refuse("ALREADY_TOLD");
+    const again = card
+      ? await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?1 AND ${LAST_START} > ?2 AND EXISTS (
+          SELECT 1 FROM task_events WHERE task_id = tasks.id AND ts > ?2 AND (event IN ('requeued_by_reply','reply_while_held')
+          OR (event = 'requeued' AND COALESCE(CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END, '')
+            NOT IN ('Simone','reaper'))))`).bind(id, told.at).first()
+      : held.some((n) => n.created_at > told.at);
+    if (!again) return refuse("ALREADY_TOLD");
+  }
   if (!held.length && card?.status !== "failed") return refuse("CARD_NOT_STUCK");
   if (card && needs === "cannot_fix") {
-    const attempt = await env.DB.prepare(`SELECT 1 AS x FROM task_events WHERE task_id = ?
-      AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END = 'Simone'`).bind(id).first();
+    // Tried THIS stop: an attempt on the one she already heard about does not count for the next.
+    const attempt = await env.DB.prepare(`SELECT 1 AS x FROM task_events WHERE task_id = ? AND ts > ?
+      AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.by') END = 'Simone'`).bind(id, told?.at ?? 0).first();
     if (!attempt) return refuse("TRY_IT_FIRST");
   }
   const line = (s: string) => s.replace(/\s+/g, " ").trim();
