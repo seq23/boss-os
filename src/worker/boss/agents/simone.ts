@@ -19,7 +19,7 @@ import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/o
 import { releaseTech, sweepTech, TECH_TRIES } from "./simoneTechRun";
 import { voiceHeardLine, unheardLines } from "../intake/voiceNotes";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
-import { STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
+import { BOOKED_SOURCE, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
@@ -35,7 +35,7 @@ const CHIEF = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') E
 export interface SimoneMessage {
   /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
   /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
-  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck";
+  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked";
   tech?: import("./simoneTech").TechRequest;
   /** One digest per filed id: the same id with other words is refused. */
   tech_digest?: string;
@@ -47,7 +47,7 @@ export interface SimoneMessage {
   mail_id?: string;
   console?: true;
   has_mail_material?: boolean;
-  /** A follow-up Simone booked (simoneSchedule.ts): its job key. Such a turn can never book another. */
+  /** A follow-up Simone booked (simoneSchedule.ts): its job key. */
   scheduled?: string;
   /** The weekly check of the GitHub lane (laneProof.ts): only the dispatch made for it claims it. */
   lane_proof?: 1;
@@ -166,7 +166,7 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -189,14 +189,15 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
              OR json_extract(input, '$.lane_missed') IS NOT NULL OR created_at >= ?)
            AND ((? IS NULL AND json_extract(input, '$.lane_proof') IS NULL) OR id = ?)
            AND (json_extract(input, '$.source') IS NOT 'simone_stuck' OR (? = 1 AND created_at >= ?))
+           AND (json_extract(input, '$.source') IS NOT 'simone_booked' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
-         ORDER BY json_extract(input, '$.source') = 'simone_daily', json_extract(input, '$.source') = 'simone_stuck',
+         ORDER BY json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
            json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
-    Number(stuck), simoneDayStart(now),
+    Number(stuck), simoneDayStart(now), Number(booked),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
   if (!row) return null;
@@ -361,7 +362,7 @@ export interface SimoneRelease {
  * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
  * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
  */
-const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
@@ -399,7 +400,7 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 
 
 /** The turns she files for herself: their stop goes to Updates, never her inbox. */
-const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE;
+const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE;
 const STUCK_STILL_OPEN = "The stopped jobs it held stay open: they are handed to her again, and come to you only after the last try.";
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
@@ -427,7 +428,7 @@ async function tellAttemptsSpent(env: Env, id: string, lease: number, code: stri
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
     lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,
       task.source === STUCK_SOURCE ? STUCK_STILL_OPEN
-        : task.scheduled ? "This follow-up is not retried."
+        : task.scheduled ? "This turn is not tried again; a repeating follow-up still runs at its next time."
         : task.source === "simone_daily" ? "It is not retried today; tomorrow’s daily pass starts fresh." : "It is stopped, not done, and is not retried."],
     ...(ownTurn(task.source) ? { needsHer: false } : {}),
   });
@@ -496,7 +497,7 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   ).bind(request.id, SIMONE, request.lease).first<Pick<ClaimedTask, "input">>();
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
-  if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === "tech_request") return null;
+  if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === BOOKED_SOURCE || message.source === "tech_request") return null;
   // A colleague's task is filed as a typed ask, which its tools trust: a spoken ask never becomes one (22 Dec 2026).
   if (message.source === "voice") {
     return { handoffs: [], refused: [VOICE_NO_HANDOFF], unavailable: 0, reply: { text: request.text, work: request.work } };

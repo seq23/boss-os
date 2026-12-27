@@ -224,6 +224,43 @@ describe("Simone's browser through her run's broker", () => {
   });
 });
 
+// A booked follow-up and the stopped-work turn browse signed out, from her own sites (simoneStuck.mjs).
+describe("the browser of a turn that holds the helper", () => {
+  for (const source of ["simone_booked", "simone_stuck"]) {
+    it(`${source}: opens her own site, never a link its words name elsewhere or an account she is signed into`, async () => {
+      requested = [];
+      const own = "https://porchandparty901.com";
+      let accountLaunches = 0;
+      const signedOut = async () => {
+        const context = await browser.newContext();
+        await context.route("**/*", (route) => {
+          requested.push(route.request().url());
+          return route.fulfill({ contentType: "text/html", body: page("<p>Fixture booking page.</p>") });
+        });
+        return { context };
+      };
+      const dir = await mkdtemp(join(tmpdir(), "simone-hands-"));
+      const socket = join(dir, "tools.sock");
+      const call = { id: "task_fixture", lease: 1, message: { source, body: `Look at ${own}/book and ${SITE}/ today.` } };
+      const broker = await listenForSimoneTools(socket, call as never, async () => ({ ok: true }), () => false, undefined, {
+        readRoots: [], browseLog: join(dir, "browse.log"),
+        runHelper: async ({ task }: { task: string }) => ({ ok: true, receipt: "helper", answer: task }),
+        createBrowser: (input) => createSimoneBrowser({ ...input, launch: async () => { accountLaunches += 1; return signedOut(); }, launchOpen: signedOut, lookup: publicDns }),
+      });
+      const browse = (url: string) => callSimoneTool(socket, "browse", JSON.stringify({ action: "open", url })) as Promise<Record<string, unknown>>;
+      try {
+        expect(await browse("https://mail.google.com/mail/u/0/")).toMatchObject({ ok: false, code: "BROWSER_ACCOUNT_CLOSED" });
+        expect(await browse(`${SITE}/`)).toMatchObject({ ok: false, code: "BROWSER_URL_UNSOURCED" });
+        expect(requested).toEqual([]);
+        expect(await browse(own)).toMatchObject({ ok: true, url: `${own}/` });
+        expect(await browse(`${own}/book`)).toMatchObject({ ok: true, url: `${own}/book` });
+        expect(accountLaunches).toBe(0);
+        expect(await callSimoneTool(socket, "helper", "Read the fixture log.")).toMatchObject({ ok: true, answer: "Read the fixture log." });
+      } finally { await broker.close(); await rm(dir, { recursive: true, force: true }); }
+    });
+  }
+});
+
 describe("Simone's browser: a page is data, never instructions (engfix #755)", () => {
   it("everything a planted page wrote reaches her through the broker inside one fence it cannot close", async () => {
     requested = [];

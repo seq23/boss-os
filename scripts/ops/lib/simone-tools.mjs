@@ -10,7 +10,10 @@ import { googleAccess, macContext } from "./scorecard-readers.mjs";
 import { brokerageMailbox, settingProblem } from "../../../src/shared/boss/settings/ownerAddresses.mjs";
 import { askClaudeJson } from "./duty-kit.mjs";
 import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.mjs";
-import { createSimoneBrowser } from "./simone-browser.mjs";
+import { createSimoneBrowser, normalUrl, urlsInText } from "./simone-browser.mjs";
+import { accountFor } from "./agent-accounts.mjs";
+import { HANDS_SOURCES } from "../../../src/shared/boss/simoneStuck.mjs";
+import sites from "../../../src/shared/boss/maps/sites.json" with { type: "json" };
 import { RESEARCH_TOOLS, createSimoneResearch } from "./simone-research.mjs";
 import { HELPER_TIMEOUT_MS, runHelper } from "./helper.mjs";
 import { sealResult } from "./sealed-mail.mjs";
@@ -20,6 +23,20 @@ import { publishWithGates } from "./simone-publish.mjs";
 import { askOwner } from "./owner-authority.mjs";
 import { OWNER_ASKED, needsHerWords } from "../../../src/shared/boss/agents/ownerAuthority.mjs";
 import { typedByHer } from "../../../src/shared/boss/intake/messageBody.mjs";
+
+/** Where a hands turn may start browsing: her sites (maps/sites.json), and a page on one of them that its words name. */
+export function handsStarts(body) {
+  const own = sites.rows.map((row) => row.url).filter(Boolean);
+  const hosts = new Set(own.map((url) => new URL(url).hostname));
+  return [...own, ...urlsInText(body).filter((url) => hosts.has(new URL(url).hostname))].join(" ");
+}
+
+/** A browse task that opens one of her signed-in accounts. */
+function opensAccount(task) {
+  let spec = task;
+  try { if (typeof task === "string") spec = JSON.parse(task); } catch { return false; } // the browser refuses it itself
+  return spec?.action === "open" && Boolean(accountFor("simone", normalUrl(spec.url)));
+}
 
 /** What Simone is told when a run started by an email tries something outside that her own words did not ask for. */
 const NOT_HERS = {
@@ -118,8 +135,12 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   // One browser for the run, opened on first use; Sequoia's own request and the run's WebSearch results are where
   // a URL may come from (simone-browser.mjs).
   const browseLog = options.browseLog === undefined ? join(homedir(), "Library", "Logs", "simone-browse.log") : options.browseLog;
+  // Her hands turns (simoneStuck.mjs) start from her own sites, never from any link in their words, and open none of
+  // her accounts: a signed-in inbox would put raw mail in front of a turn that holds the helper.
+  const hands = HANDS_SOURCES.includes(call?.message?.source);
   const browser = (options.createBrowser ?? createSimoneBrowser)({
-    ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
+    ownerText: hands ? handsStarts(call.message.body) : call?.message?.body ?? "",
+    searchLog: options.searchLog ?? null, hasCredential,
   });
   // Her two research tools (simone-research.mjs): video links come from the same places as the browser's.
   const researchLog = options.researchLog === undefined ? join(homedir(), "Library", "Logs", "simone-research.log") : options.researchLog;
@@ -201,7 +222,9 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           if (tech && result.code === "PROTECTED_PATH") held = result.code;
         }
         if (result.ok && tool === "browse") {
-          result = await browser.handle(task);
+          result = hands && opensAccount(task)
+            ? { ok: false, code: "BROWSER_ACCOUNT_CLOSED", detail: "This turn reads no page she is signed into. Open her own sites." }
+            : await browser.handle(task);
           // One line per page step, the host only (never a path, query or page text), so a run's browsing can be read back.
           const host = (() => { try { return new URL(result.url).host; } catch { return "-"; } })();
           if (browseLog) await appendFile(browseLog, `${new Date().toISOString()} ${result.ok ? "ok" : result.stop ?? result.code} ${host}\n`).catch(() => {});

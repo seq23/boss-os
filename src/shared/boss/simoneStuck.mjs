@@ -1,21 +1,25 @@
 /**
- * THE STUCK-WORK RUN (27 Dec 2026). Its own source, so it has the helper without giving the daily run one. It holds no
- * mail, calendar, drive, browsing or sending tool: the Worker refuses any name not listed here, so a tool added later is
- * refused until it is named. The Mac runner also switches its own lane’s web search off (simone.mjs, `walled`); only
- * the helper reaches the web. Its job lines carry ids and codes, never words somebody else wrote.
+ * HER HANDS TURNS: the stopped-work turn (27 Dec 2026), and a follow-up Simone booked herself (simoneSchedule.ts).
+ * Their own sources, so they have the helper and the browser without giving the daily run either. Neither holds a mail,
+ * calendar, drive or sending tool: the Worker refuses any name not listed here, so a tool added later is refused until it
+ * is named. The Mac runner switches its own lane’s web search off (simone.mjs, `walled`), and the browser on these turns
+ * is signed out of her accounts (simone-tools.mjs), so no mail page reaches a turn that has a helper or a browser. Their
+ * input is ids, codes and her own words, never words somebody else wrote.
  */
 export const STUCK_SOURCE = "simone_stuck";
+export const BOOKED_SOURCE = "simone_booked";
+export const HANDS_SOURCES = Object.freeze([STUCK_SOURCE, BOOKED_SOURCE]);
 
 /** Tries before the owner hears, and the wait between two of them. */
 export const STUCK_TRIES = 3;
 export const STUCK_AGAIN_MS = 3 * 60 * 60_000;
 
-export const STUCK_TOOLS = Object.freeze(new Set([
+export const HANDS_TOOLS = Object.freeze(new Set([
   // Records.
   "team", "team_task", "duties", "operations", "scorecard", "read_brain", "google_accounts", "model_routing",
   "kdp", "kdp_publish_attempts",
   // Her hands.
-  "github", "helper",
+  "github", "helper", "browse",
   // Her own next look (simoneSchedule.ts).
   "schedule_work",
   // Acting on stopped work.

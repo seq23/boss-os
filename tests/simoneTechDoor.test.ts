@@ -9,7 +9,7 @@ import { runAgent, runLine, runSimone, simonePrompt, type SimoneCall } from "../
 import { repairCheckout, simoneGitHub, WEST_PEEK_BODY } from "../scripts/ops/simone/github.mjs";
 import { requireIsolation } from "../scripts/ops/noelle-github.mjs";
 import { techHeld } from "../src/shared/boss/techDoor.mjs";
-import { STUCK_TOOLS } from "../src/shared/boss/simoneStuck.mjs";
+import { HANDS_TOOLS } from "../src/shared/boss/simoneStuck.mjs";
 
 /**
  * THE TECH DOOR ON HER MAC (26 Dec 2026): a West Peek fault report is another system's words. Its run gets one tool on
@@ -441,7 +441,16 @@ const stuckCall = () => ({ ...report(), message: { source: "simone_stuck", subje
 
 it("tells the stuck-work turn every tool the Worker lets it hold, and no other", () => {
   const prompt = simonePrompt(stuckCall());
-  expect(prompt).toContain(`holds only these: ${[...STUCK_TOOLS].join(", ")}.`);
+  expect(prompt).toContain(`holds only these: ${[...HANDS_TOOLS].join(", ")}.`);
+  expect(prompt).not.toMatch(/\b(gmail|search_workspace_mail|read_workspace_mail|send_as_simone|send_outreach|publish_post|open_card)\b/);
+});
+
+it("tells a booked follow-up it has the same hands, and that it can book the next one", () => {
+  const prompt = simonePrompt({ ...stuckCall(), message: { source: "simone_booked", scheduled: "fixture-sweep", subject: "Follow-up", body: "Look at the fixture page." } } as never);
+  expect(prompt).toContain("This is a follow-up you booked yourself");
+  expect(prompt).toContain(`holds only these: ${[...HANDS_TOOLS].join(", ")}.`);
+  expect(prompt).toContain("and it can book the next one");
+  expect(prompt).not.toMatch(/cannot book|daily run's (tools|authority)|cannot_clear/);
   expect(prompt).not.toMatch(/\b(gmail|search_workspace_mail|read_workspace_mail|send_as_simone|send_outreach|publish_post|open_card)\b/);
 });
 

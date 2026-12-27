@@ -101,7 +101,7 @@ simone.post("/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   await beat(c.env.DB, "simone", "claim");
   const b = await c.req.json<{ tech?: unknown; stuck?: unknown }>().catch(() => null);
-  return ok(c, { call: await claimSimone(c.env, Date.now(), false, null, b?.tech === true, b?.stuck === true) });
+  return ok(c, { call: await claimSimone(c.env, Date.now(), false, null, b?.tech === true, b?.stuck === true, null, b?.booked === true) });
 });
 
 /** A tech repair run is over: a PR number or none, and a hold code. The Worker reads GitHub itself before DONE. */
