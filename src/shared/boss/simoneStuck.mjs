@@ -16,6 +16,8 @@ export const STUCK_TOOLS = Object.freeze(new Set([
   "kdp", "kdp_publish_attempts",
   // Her hands.
   "github", "helper",
+  // Her own next look (simoneSchedule.ts).
+  "schedule_work",
   // Acting on stopped work.
   "pause_failed_duty", "resume_recovered_duty", "retry_team_task", "assign_card", "reopen_card", "replan_card", "close_card",
   "stop_run", "restart_run", "file_repair", "mark_cleared", "cannot_clear",

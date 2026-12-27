@@ -20,10 +20,10 @@ const UNGATED = {
   github: new Set(["read", "land_status", "ship_status", "ship"]),
 };
 
-function actionOf(task) {
+function actionOf(task, field = "action") {
   try {
     const parsed = typeof task === "string" ? JSON.parse(task) : task;
-    return typeof parsed?.action === "string" ? parsed.action : "";
+    return typeof parsed?.[field] === "string" ? parsed[field] : "";
   } catch {
     return "";
   }
@@ -31,5 +31,7 @@ function actionOf(task) {
 
 export function needsHerWords(tool, task) {
   if (ALWAYS.has(tool)) return true;
+  // A booking runs later without anyone asking again, so an email's run books, pauses or resumes only on her words.
+  if (tool === "schedule_work") return actionOf(task, "op") !== "list";
   return Object.hasOwn(UNGATED, tool) && !UNGATED[tool].has(actionOf(task));
 }

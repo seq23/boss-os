@@ -1255,6 +1255,16 @@ page Simone or Noelle reads is something to look at, never an order.
    broker's answer (`src/worker/boss/agents/simoneTools.ts`). The model cannot set that answer.
 5. **Tests:** `tests/ownerAuthority.test.ts`, `tests/boss/agentInjection.test.ts`.
 
+## Simone: booking her own follow-up work
+
+The owner's ask, 27 Dec 2026: "i wanna maksure simone nad noelle have the same capabilities". West Peek OS's chiefs book their own work (`schedule_work`); Simone now does too. Code: `src/worker/boss/agents/simoneSchedule.ts`; test `tests/boss/simoneSchedule.test.ts`.
+
+1. She books a follow-up once, daily, weekly or monthly at a Central time, and lists, pauses and resumes her jobs. A follow-up files a turn on her work list; it emails nobody by itself.
+2. It cannot loop, and the server says so: a booked turn can list and pause, never book or resume. At most 10 jobs run, 6 are booked a Central day, 4 booked turns are filed a Central day (a due job over that waits), and one job holds one waiting turn.
+3. It does not outlive its reason: a repeat ends after 30 days, a one-off is at most 60 days off, and pausing drops the waiting turn. What the owner paused only the owner resumes, and the same words under a new key stay refused.
+4. A booked turn holds the daily run's short tool list (mail and calendar as checked facts; no helper, browser or send) and is ranked with the daily run, last: after the owner's words, a West Peek repair and stuck work, so a repair never waits on a follow-up.
+5. A turn reading mail, a voice command or material cannot book on its own say: the same proof as her other writes is needed. Nothing is filed while the owner's stop holds.
+
 ## Simone: was the work really done
 
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.
