@@ -12,7 +12,7 @@ import { logEvent } from "../lib/log";
 import { writeEvidence } from "../lib/evidence";
 import { getSetting } from "../lib/settings";
 import { loadEnvelope } from "../intake/envelope";
-import { routeCompletion, BudgetExceeded, RoutingBlocked, ProviderFailure, type RouteRequest } from "../router";
+import { routeCompletion, clearanceFor, BudgetExceeded, RoutingBlocked, ProviderFailure, type RouteRequest } from "../router";
 import { freeMemory, emptyAnswer, reviewedFreeDrafts } from "../router/experience";
 import { SIMONE_MANAGED_SEATS, simoneRoutePreference } from "../agents/simoneAuthority";
 import { OPERATIONS_ENABLED } from "../lib/operatingStop";
@@ -305,8 +305,20 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
      */
     if (baseLadder.includes(OPENAI_SEAT)) ladder = [...ladder, OPENAI_SEAT];
   }
+  const jobKey = typeof input.job_key === "string" ? input.job_key : typeof input.draft_kind === "string" ? input.draft_kind : null;
+  // A task made without the admission door, or before it asked: the same question, before the router can refuse it.
+  const uncleared = async () => (await clearanceFor(env.DB, {
+    risk: task.risk ?? "low", sensitivity: task.sensitivity ?? "private", intakeKind: task.intake_kind ?? null, costMode, jobKey,
+    cloudForRestrictedAllowed: Boolean(envelope?.cloud_for_restricted_allowed),
+  })).lane === "seat";
+  const rerouted = !chromeOnly && !researchWork && ladder.length === 0 && input.cloud_fallback !== false && await uncleared();
+  if (rerouted) {
+    ladder = orderSeatsByRoutes([CLAUDE_SEAT, OPENAI_SEAT], order.routes);
+    await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'ladder_step',?)`)
+      .bind(newId("tev"), task.id, Date.now(), JSON.stringify({ why: "No router model is cleared for this work, so her own seats take it", next: ladder[0] })).run();
+  }
   // A duty can require a local runner. A Chrome job requires its browser-enabled seat.
-  const seatsOnly = input.cloud_fallback === false;
+  const seatsOnly = input.cloud_fallback === false || rerouted;
   const publicFreeRung = !seatsOnly && (researchWork || input.delivers === undefined) &&
     afterCodexLimit({ jobClass }) === "free_rung";
   // Owner, 6 Nov 2026: "A Codex usage limit hands the work to Claude … it never waits for the reset."
@@ -341,7 +353,7 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
     if (seats.length > 0) {
       await asResearchPage(env, task, input);
       ladder = seats;
-    } else if (free.capped) {
+    } else if (free.capped || await uncleared()) {
       await namedStop(env, { id: task.id, lane: task.lane, title: String(task.title ?? task.id) }, {
         code: free.capped?.code ?? "NO_SEAT_AVAILABLE", tell: false, resumeAt: researchResume,
         why: `NAMED STOP [${free.capped?.code ?? "NO_SEAT_AVAILABLE"}] ${free.why.slice(0, 300)}; no seat can take it (Codex spent or her Mac not seen); it tries again at ${new Date(researchResume).toISOString()}`,
@@ -354,7 +366,6 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
     }
   }
   const routeId = employee?.route_id ?? (task.lane === "trading" ? "rt_trading_default" : "rt_ops_default");
-  const jobKey = typeof input.job_key === "string" ? input.job_key : typeof input.draft_kind === "string" ? input.draft_kind : null;
   const routingRequest = {
     routeId, lane: task.lane, taskId: task.id, employeeId: employee?.id ?? null, intakeKind: task.intake_kind ?? null,
     jobKey, risk: task.risk ?? "low", sensitivity: task.sensitivity ?? "private",

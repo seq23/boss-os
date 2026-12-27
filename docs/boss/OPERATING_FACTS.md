@@ -5,6 +5,11 @@ they live in the repo, not only in someone's memory. Non-confidential. `STATUS.m
 `docs/boss/OPERATIONS.md` stay the authority for what runs; this page is the short list of traps.
 
 ## Routing and API
+- Work no router model is cleared for (risk above every model's ceiling) goes to her Claude seat, then
+  Codex: `clearanceFor` in `src/worker/boss/router/index.ts` is asked when the task is made
+  (`tasks/admit.ts`) and again before it runs (`queue/consumer.ts`). No model's ceiling is raised. Four
+  rules give no seat: shutdown, the routing card for restricted content, a FREE_ONLY task, and a job on
+  the free list. `tests/boss/everyKindOfWorkHasALane.test.ts` walks every combination.
 - Boss OS is mounted at **`/api/boss/*`** (`isBossRoute()` in `src/worker/bossMount.ts` strips the
   prefix). A probe at `/api/*` reaches the inherited West Peek chassis and answers
   `{"error":"unauthenticated"}`, a shape Boss OS never produces (its errors are `{ok:false,error,hint}`).
