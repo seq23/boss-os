@@ -123,7 +123,7 @@ export function forkAuthEnv(token) {
  * classic protection), GitHub Actions may not approve PRs, search-loop's v* tags are locked, and the machine
  * account's fork exists and really is a fork of seq23/<repo> (made here on first use). Anything unread is a refusal.
  */
-export function requireIsolation(repo, opts, run, m = machine(opts.env ?? process.env)) {
+export function requireIsolation(repo, opts, run, m = opts.directPush ? null : machine(opts.env ?? process.env)) {
   const stop = (why) => refuse("REPO_SETTINGS", `seq23/${repo}: ${why}`);
   const api = (path, more = {}) => {
     const result = run("gh", ["api", path], more);
@@ -132,7 +132,7 @@ export function requireIsolation(repo, opts, run, m = machine(opts.env ?? proces
   };
   const rules = api(`repos/seq23/${repo}/rules/branches/main`);
   if (!Array.isArray(rules)) stop("could not read main's rules");
-  const asMachine = { env: { GH_TOKEN: m.token } };
+  const asMachine = { env: { GH_TOKEN: m?.token } };
   if (!rules.some((rule) => rule.type === "pull_request")) {
     // FORK-ONLY (4 Dec 2026): GitHub refuses the Actions app as a ruleset bypass on a personal-account repo (422),
     // so a pull-request rule on main stops every bot that publishes there (creator-studios' receipts job, GH013,
@@ -152,6 +152,9 @@ export function requireIsolation(repo, opts, run, m = machine(opts.env ?? proces
     const sets = api(`repos/seq23/${repo}/rulesets?includes_parents=true`);
     if (!Array.isArray(sets) || !sets.some((r) => r.target === "tag" && r.enforcement === "active")) stop("its v* release tags must be locked by an active tag ruleset (every grid site runs @v1)");
   }
+  // Simone's broker pushes its own branch straight to seq23/<repo> and never uses a fork. Asking her for one refused
+  // five finished repairs on 27 Dec 2026. Every wall above still holds for her.
+  if (opts.directPush) return;
   let fork = api(`repos/${m.login}/${repo}`, asMachine);
   if (!fork) {
     const made = run("gh", ["api", "--method", "POST", `repos/seq23/${repo}/forks`, "-F", "default_branch_only=true"], asMachine);

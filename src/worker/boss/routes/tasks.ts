@@ -88,7 +88,11 @@ tasks.post("/:id/requeue", async (c) => {
 
   const now = Date.now();
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?`).bind(id),
+    // A repair request keeps its own tries and answer: they start again, or the next sweep fails it untried.
+    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL,
+        input = CASE WHEN json_valid(input) AND json_extract(input, '$.source') = 'tech_request'
+          THEN json_remove(input, '$.tech_tries', '$.tech_after', '$.tech_answer', '$.tech_hold') ELSE input END
+      WHERE id = ?`).bind(id),
     c.env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',NULL)`)
       .bind(newId("tev"), id, now),
   ]);

@@ -1,7 +1,8 @@
 /**
  * THE TECH DOOR'S RUN SIDE (26 Dec 2026): what a repair turn may touch, how a try is counted, and who says DONE.
  * DONE comes from what the Worker reads on GitHub itself; a model's words never set it, and the runner's report carries
- * a PR number and nothing else. The file carries the `simone` prefix so the draft walls cover it.
+ * a PR number, plus the run's closing words when it opened none. Those words only tell the next try where the last one
+ * stopped, and West Peek after the last try; they are dropped if they carry anything private and never set a state. The file carries the `simone` prefix so the draft walls cover it.
  *
  * WHO LANDS IT: a West Peek repository's PR is Wren's to land, so DONE is that PR open and green. In any other
  * repository DONE needs it merged. A PR that touches a held file (techHeld) is CANNOT with that PR, for a person.
@@ -25,7 +26,7 @@ export const TECH_TRIES = 3;
 export const TECH_WAIT_MS = 30 * 60_000;
 export const TECH_STUCK_MS = 24 * 3_600_000;
 
-interface Stored { tech: TechRequest; tech_tries?: number; tech_pr?: number; tech_wait?: string; tech_after?: number; tech_answer?: TechAnswer }
+interface Stored { tech: TechRequest; tech_tries?: number; tech_pr?: number; tech_wait?: string; tech_after?: number; tech_note?: string; tech_answer?: TechAnswer }
 interface Row { id: string; input: string; attempts: number; status: string }
 type Verdict = { kind: "done" | "wait" | "failed" | "cannot"; why: string; head?: string };
 
@@ -47,7 +48,7 @@ async function put(env: Env, row: Row, status: "queued" | "done" | "failed", inp
 function failed(env: Env, row: Row, input: Stored, why: string, code: string, now: number) {
   const { tech_pr: pr, tech_wait: _wait, ...rest } = input;
   if ((rest.tech_tries ?? 0) < TECH_TRIES) return put(env, row, "queued", { ...rest, tech_after: now + TECH_WAIT_MS }, code, now);
-  const tech_answer: TechAnswer = { state: "CANNOT", why: `${why} (${TECH_TRIES} tries).`, ...(pr ? { pr } : {}), at: now };
+  const tech_answer: TechAnswer = { state: "CANNOT", why: `${why} (${TECH_TRIES} tries).${rest.tech_note ? ` Simone's last note: ${rest.tech_note}` : ""}`, ...(pr ? { pr } : {}), at: now };
   return put(env, row, "failed", { ...rest, tech_answer }, code, now);
 }
 
@@ -145,14 +146,18 @@ async function finishSecond(env: Env, row: Row, input: Stored, result: { read?: 
 }
 
 /** The runner says its run is over: the PR its broker opened or none, and why a person is needed, if one is. */
-export async function finishTech(env: Env, result: { id: string; lease: number; pr?: number; held?: string; read?: SecondItem[]; head_sha?: string }, now = Date.now(), fetchImpl: typeof fetch = fetch) {
+export async function finishTech(env: Env, result: { id: string; lease: number; pr?: number; held?: string; note?: string; read?: SecondItem[]; head_sha?: string }, now = Date.now(), fetchImpl: typeof fetch = fetch) {
   const row = await running(env, result.id, result.lease);
   if (!row) return false;
   const input = read(row);
   if (input.tech.kind === "second_read") return finishSecond(env, row, input, result, now);
   const reason = result.held ? TECH_HOLDS[result.held] : undefined;
   if (result.pr === undefined) {
-    if (!reason) return failed(env, row, input, "The run ended with no pull request", "TECH_NO_PR", now);
+    if (!reason) {
+      const { tech_note: _old, ...rest } = input;
+      const note = result.note && !(await privateText(env, result.note)) ? result.note : undefined;
+      return failed(env, row, note ? { ...rest, tech_note: note } : rest, "The run ended with no pull request", "TECH_NO_PR", now);
+    }
     const tech_answer: TechAnswer = { state: "CANNOT", why: `${reason} No pull request was opened.`, at: now };
     return put(env, row, "done", { ...input, tech_answer, tech_hold: 1 }, "TECH_HELD_FOR_PERSON", now);
   }

@@ -227,9 +227,9 @@ async function simoneCall(env: Env, row: ClaimedTask, now: number, cloud: boolea
   if (message.source === "voice") await readVoiceAsk(env, row.id, message, now);
   // A tech turn carries the request and nothing of hers: no roster, constraints, corrections or brains.
   if (message.source === "tech_request") {
-    const { source, subject, body, tech } = message as SimoneMessage & { tech?: unknown };
+    const { source, subject, body, tech, tech_note } = message as SimoneMessage & { tech?: unknown; tech_note?: string };
     return {
-      id: row.id, lease: row.attempts, message: { source, subject, body, tech } as SimoneMessage, roster: [], constraints: [],
+      id: row.id, lease: row.attempts, message: { source, subject, body, tech, ...(tech_note ? { tech_note } : {}) } as SimoneMessage, roster: [], constraints: [],
       rewriteReasons: "", brains: "", brainsPublic: "", receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: undefined,
     };
   }

@@ -20,3 +20,5 @@ export function simoneGitHub(
 export function landTechPr(call: { id: string; message?: { source?: string; tech?: unknown } }, pr: number, head: string | null, hasCredential: (text: string) => boolean,
   deps?: NonNullable<Parameters<typeof simoneGitHub>[3]>): Promise<string | null>;
 export function readGitHub(args: string[]): Promise<string>;
+export function repairCheckout(call: { id: string; message?: { source?: string; tech?: unknown } }, dir: string,
+  execute?: (args: string[]) => Promise<{ stdout: string }>, readRepo?: (repo: string) => Promise<string>): Promise<{ head: string; earlier: boolean } | null>;
