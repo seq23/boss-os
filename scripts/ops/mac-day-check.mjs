@@ -44,6 +44,9 @@ export const FAMILIES = /^(com\.seq\.|com\.howweknow\.|ventures\.westpeek\.os\.l
 export const LEFT_AS_IS = new Set(["com.seq.resume-paused"]);
 // The Mac's day is the one table in src/shared/boss/schedule/clock.mjs (MAC_WINDOWS), never restated here.
 const REST = MAC_REST;
+// Runs through the rest whenever the Mac is on (her words 27 Dec 2026: "take the rest hours away"); the same name is on
+// seq-bin mac-window's ROUND_THE_CLOCK list, which is what lets it run then.
+export const ROUND_THE_CLOCK = Object.freeze(["com.seq.boss-simone-commands"]);
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /** One plist's calendar slots in Central: [{ mins, dow?, dom? }] (the Schedule's own reader; an hourly slot is 24). Pure. */
@@ -94,7 +97,7 @@ export function macDayProblems(jobs, manifest, { shift = 0, from = new Date("202
     }
     for (const s of slots) {
       const at = `${label} ${s.dow != null ? `wd${s.dow} ` : ""}${s.dom != null ? `day${s.dom} ` : ""}${hhmm(s.mins)}`;
-      if (s.mins >= REST[0] && s.mins < REST[1]) problems.push(`${at}: inside 07:00-09:59, when the Mac is off`);
+      if (s.mins >= REST[0] && s.mins < REST[1] && !ROUND_THE_CLOCK.includes(label)) problems.push(`${at}: inside 07:00-09:59, when the Mac is off`);
       if ((c === "HEAVY" || c === "LIGHT") && !macLooksAt(c, s.mins)) problems.push(`${at}: a ${c} job outside ${macWindowWords(c).replace(" to ", "-")}`);
       if (c === "MORNING" && s.mins < REST[0]) {
         const w = worst.get(label);

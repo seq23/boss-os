@@ -1647,8 +1647,8 @@
   {
    "id": "mac-day",
    "checkpoint": "always",
-   "short": "Heavy jobs run on GitHub or the Mac 22:00-06:30 Central; nothing scheduled 07:00-10:00. West Peek OS has no quiet hours.",
-   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-06:30, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\").",
+   "short": "Heavy jobs run on GitHub or the Mac 22:00-06:30 Central; nothing scheduled 07:00-10:00 except Simone, who runs day and night. West Peek OS has no quiet hours.",
+   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-06:30, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\"). Simone's light check runs every ten minutes, the rest included (her words 27 Dec 2026: \"take the rest hours away\").",
    "enforce": [
     {
      "by": "code",

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Simone's hands on her Mac (scripts/ops/simone-commands.mjs): every 10 minutes, 00:00–06:20 and 10:00–23:50 Central.
+# Simone's hands on her Mac (scripts/ops/simone-commands.mjs): every 10 minutes, day and night.
 # Lookups through her own Drive and Gmail, drafts in her voice, bounce checks, and the plain notices
 # the Worker laid out. Never sends to a third party: every email to a person waits for her Send.
 # Called by install-agent-launchd.sh; safe to run on its own.
@@ -12,11 +12,11 @@ LOGS="$HOME/Library/Logs/simone-commands"
 mkdir -p "$LOGS"
 
 INTERVALS=""
-# Day and night (her ruling 26 Dec 2026: the full agents "never stand down they ar always on 24/7"), around the
-# Mac's own rest (her ruling 21 Nov 2026): it is off 07:00-10:00, and no lookup starts in the forty minutes before.
-for H in 0 1 2 3 4 5 6 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do
+# Day and night, the Mac's old 07:00-10:00 rest included (her words 26 Dec 2026: the full agents "never stand down they
+# ar always on 24/7"; 27 Dec 2026: "take the rest hours away"). mac-window's all-hours list names this job. With the
+# Mac off, GitHub takes her turns (agent-turn.yml).
+for H in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do
   for M in 0 10 20 30 40 50; do
-    [ "$H" = 6 ] && [ "$M" -gt 20 ] && continue
     INTERVALS="$INTERVALS    <dict><key>Hour</key><integer>$H</integer><key>Minute</key><integer>$M</integer></dict>
 "
   done
@@ -44,4 +44,4 @@ node "$REPO/scripts/ops/plist-central.mjs" "$PLIST" || { echo "NAMED STOP [PLIST
 plutil -lint "$PLIST" >/dev/null
 "${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" "$PLIST" || exit 1   # the one reload (seq-bin): pauses kept, old schedule on failure
 launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || { echo "NOT INSTALLED: $LABEL"; exit 1; }
-echo "Installed $LABEL — every 10 minutes 00:00–06:20 and 10:00–23:50 Central (simone-commands.mjs)."
+echo "Installed $LABEL — every 10 minutes, day and night (simone-commands.mjs)."
