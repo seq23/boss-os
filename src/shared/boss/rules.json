@@ -272,12 +272,15 @@
   {
    "id": "brief-customer-pov",
    "checkpoint": "brief",
-   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (the brief gate warns on a missing line or generic words; it never stops the launch). An audit or hostile review of a live site, or of anything a customer receives (a config, kit, setup or deliverable), walks that customer's whole journey, step by step from arrival to what they receive and use, and reports where they hesitate, get stuck, wait or leave; an audit of only the parts is not an audit (her words 19 Dec 2026: \"claude agent should be using POV of a customer journey\"; 26 Dec 2026: \"i feel like your fucking audit should have surfaced this\").",
+   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (the brief gate warns on a missing line or generic words; it never stops the launch). An audit or hostile review of a live site, or of anything a customer receives (a config, kit, setup or deliverable), walks that customer's whole journey, step by step from arrival to what they receive and use, and reports where they hesitate, get stuck, wait or leave; an audit of only the parts is not an audit. An audit of a product that uses AI also reads every instruction, cap and ban the AI is given (prompt text and code that trims AI output) and lists each with its live reason; a limit with no live reason is a finding (her words 19 Dec 2026: \"claude agent should be using POV of a customer journey\"; 26 Dec 2026: \"i feel like your fucking audit should have surfaced this\", \"we need to dig in and make sure we peel back the layers and the root of this is solved\").",
    "enforce": [
     {
      "by": "code",
      "where": "~/bin/pov-gates.mjs",
      "marker": "export const customerPovProblem"
+    },
+    {
+     "by": "model"
     }
    ]
   },
