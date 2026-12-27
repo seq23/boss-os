@@ -188,6 +188,14 @@ export const EXCLUDED = [
   { match: "agency-event-os", why: "Out of scope." },
 ];
 
+/**
+ * West Peek's own repos, one by one, for the one door that has to tell them apart: Simone's tech door reads their
+ * pull requests and never lands in them (26 Dec 2026). Named here for the reason this file may name them: to refuse.
+ */
+export const WEST_PEEK_REPOS = Object.freeze([
+  "west-peek-os", "west-peek-network-os", "join-west-peek-main", "west-peek-pitch-lab", "westpeek-live",
+]);
+
 /** Her GitHub account. Every grid repo lives there. */
 export const GRID_OWNER = "seq23";
 

@@ -40,6 +40,7 @@ export interface GridExclusion {
 export declare const GRID: readonly GridProperty[];
 export declare const EXCLUDED: readonly GridExclusion[];
 export declare const GRID_OWNER: string;
+export declare const WEST_PEEK_REPOS: readonly string[];
 export declare const GRID_KEYS: readonly string[];
 
 export declare function gridRepos(): string[];

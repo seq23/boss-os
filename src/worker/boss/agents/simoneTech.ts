@@ -25,6 +25,7 @@ import { callerOf } from "../routes/modelLedger";
 import { fileSimoneMessage, SIMONE, simoneDayStart, simoneTaskId } from "./simone";
 import { maskNames } from "../../../shared/boss/mail/maskNames.mjs";
 import { carriesSecretLine, containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { WEST_PEEK_REPOS } from "../../../shared/boss/grid.mjs";
 import { gridRepoNames } from "../../../shared/boss/repoChange/lane.mjs";
 import { hasKeyShape } from "../../../../scripts/lib/seat-failure-reason.mjs";
 
@@ -33,8 +34,7 @@ export const TECH_DOOR_PATH = "/api/agent-requests/tech";
 export const TECH_DAILY_CAP = 12;
 const BODY_BYTES = 16 * 1024;
 
-/** West Peek's own repos: Simone reads their diffs (second_read) and may draft there; only Wren lands them. */
-export const WEST_PEEK_REPOS = ["west-peek-os", "west-peek-network-os", "join-west-peek-main", "west-peek-pitch-lab", "westpeek-live"];
+/** The listed repos. West Peek's own come from the grid: Simone reads their diffs and may draft there; only Wren lands them. */
 export const TECH_REPOS: ReadonlySet<string> = new Set([
   "boss-os", "seq-bin", "aplayer-mode", "creator-studios", "search-loop", "WPP-llm", ...WEST_PEEK_REPOS, ...gridRepoNames(),
 ]);
