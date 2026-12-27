@@ -10,6 +10,8 @@ import { isLane } from "../../../shared/boss/lanes";
 import { classify, KIND_TO_DEPARTMENT, type Classification } from "../intake/classify";
 import { classifyAtDoor, tightenByRead, type DoorRead } from "../intake/taskRead";
 import { prepareEnvelope } from "../intake/envelope";
+import { clearanceFor } from "../router";
+import { isResearchWork } from "../queue/freeRung";
 import { startedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
 
 /**
@@ -477,6 +479,26 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
                  assignment === "AI_EXECUTE_WITH_NOTICE";
   const status = queued ? "queued" : "awaiting_approval";
 
+  /*
+   * NOTHING CAN RUN IT IS ANSWERED NOW, NOT AT FIRST RUN (27 Dec 2026): work no router model is
+   * cleared for is given her seats as it is made. Work with its own runner keeps it.
+   */
+  let seatedAtCreation: string[] | null = null;
+  if (input.backend_ladder === undefined && input.backend_id === undefined && input.chrome_job !== true &&
+      !change && !firmScan && !researchAsk && input.outreach_rewrite === undefined && input.agent !== "simone" &&
+      !isResearchWork({ intake_kind: classification.intakeKind }, input)) {
+    const clearance = await clearanceFor(env.DB, {
+      risk: classification.risk, sensitivity: classification.sensitivity, intakeKind: classification.intakeKind, costMode,
+      jobKey: typeof input.job_key === "string" ? input.job_key : typeof input.draft_kind === "string" ? input.draft_kind : null,
+      cloudForRestrictedAllowed: false,
+    });
+    if (clearance.lane === "seat") {
+      seatedAtCreation = clearance.seats;
+      input.backend_ladder = clearance.seats;
+      input.cloud_fallback = false;
+    }
+  }
+
   const { envelope, insert: insertEnvelope } = await prepareEnvelope(env.DB, { taskId: id, lane, employeeId, classification, costMode });
   const writes = [
     env.DB.prepare(
@@ -558,6 +580,10 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
   }
 
   writes.push(insertEnvelope, env.DB.prepare(`UPDATE tasks SET envelope_id = ? WHERE id = ?`).bind(envelope.id, id));
+  if (seatedAtCreation) {
+    writes.push(env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'seated_at_creation',?)`)
+      .bind(newId("tev"), id, now, JSON.stringify({ why: "No router model is cleared for this work, so her own seats take it", ladder: seatedAtCreation })));
+  }
   if (!queued) {
     // USER_ONLY, HUMAN_CONTRACTOR, and DEFER surface as a decision, not a run.
     const aprId = newId("apr");

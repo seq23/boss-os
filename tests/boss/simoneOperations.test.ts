@@ -123,7 +123,13 @@ it("hands the arrival check yesterday's agent mail and the reply cards each kept
   const payload = JSON.stringify({ decide: [{ key: "reply:pnp:<r1@example.test>" }, { key: "lp:1" }], still_yours: [{ key: "reply:pnp:<r0@example.test>" }] });
   await env.DB.prepare("INSERT INTO morning_digests (day, payload, sent_at, created_at, updated_at) VALUES (?,?,?,?,?)")
     .bind(dayIdInZone(yesterday + 3_600_000), payload, yesterday + 3_600_000 + 30_000, yesterday + 3_500_000, yesterday + 3_600_000).run();
+  // A reply shown three weeks ago is still on a kept morning the check reads (27 Dec 2026: only ten were).
+  for (let back = 2; back <= 25; back++) {
+    await env.DB.prepare("INSERT INTO morning_digests (day, payload, sent_at, created_at, updated_at) VALUES (?,?,?,?,?)")
+      .bind(dayIdInZone(today - back * 86_400_000 + 3_600_000), JSON.stringify({ decide: [{ key: `reply:pnp:<old${back}@example.test>` }] }), null, today - back * 86_400_000, today - back * 86_400_000).run();
+  }
   const got = await arrivalInputs(env.DB, now);
+  expect(got.mornings.flatMap((m: { keys: string[] }) => m.keys)).toContain("reply:pnp:<old25@example.test>");
   // Only what was recorded as sent yesterday: never a refused send, never today's.
   expect((got.sent as { message_id: string }[]).map((r) => r.message_id)).toEqual(["<y1@example.test>"]);
   const kept = got.mornings.find((m: { day: string }) => m.day === dayIdInZone(yesterday + 3_600_000))!;

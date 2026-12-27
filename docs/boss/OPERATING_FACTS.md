@@ -5,6 +5,11 @@ they live in the repo, not only in someone's memory. Non-confidential. `STATUS.m
 `docs/boss/OPERATIONS.md` stay the authority for what runs; this page is the short list of traps.
 
 ## Routing and API
+- Work no router model is cleared for (risk above every model's ceiling) goes to her Claude seat, then
+  Codex: `clearanceFor` in `src/worker/boss/router/index.ts` is asked when the task is made
+  (`tasks/admit.ts`) and again before it runs (`queue/consumer.ts`). No model's ceiling is raised. Four
+  rules give no seat: shutdown, the routing card for restricted content, a FREE_ONLY task, and a job on
+  the free list. `tests/boss/everyKindOfWorkHasALane.test.ts` walks every combination.
 - Boss OS is mounted at **`/api/boss/*`** (`isBossRoute()` in `src/worker/bossMount.ts` strips the
   prefix). A probe at `/api/*` reaches the inherited West Peek chassis and answers
   `{"error":"unauthenticated"}`, a shape Boss OS never produces (its errors are `{ok:false,error,hint}`).
@@ -327,6 +332,12 @@ section: one Decide card per real reply with their words, a Reply button (Gmail 
 P&P address) and a "Check first" title when Cloudflare could not tie the sender to the company
 (`src/shared/boss/mail/agentReplies.mjs`). The forward to her Gmail stays as a spare copy only. A
 reply has arrived only when a morning email carrying its card arrived (`replyArrivals`).
+
+**Received against shown (27 Dec 2026).** Each reply is one card: the composer never folds two by their
+shared title. Every morning counts the cards it was handed against the ones it carries, and one left off
+with no deliberate reason (a TEST, a person she quieted, her own drop, already told) is named that day:
+`NAMED STOP [REPLY_NOT_CARRIED]` and one open repair job with counts only (`repliesNotCarried`).
+Arrival reads as many mornings back as the reply feed reaches (`REPLY_LOOKBACK_DAYS`).
 
 The Schedule manifest's `workerJobs` names the accountable Boss OS worker and how to read evidence
 for each in-scope scheduled job. Simone's existing daily check judges the previous Central day.

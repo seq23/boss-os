@@ -49,6 +49,7 @@ export { BRIEFING_CAP } from "../../src/shared/boss/briefing/morning.mjs";
 import { startedBySystem } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { repliesNotCarried } from "../../src/shared/boss/mail/arrival.mjs";
 import { doneForYou, failedDoneLine, jobFamily, jobName, splitRepeats, fixJobsToOpen, answeredUnderneath, withinShowings } from "../../src/shared/boss/mail/morningMemory.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -1187,7 +1188,9 @@ export function buildDay(data, now = Date.now()) {
   for (let i = 0; i < decideRaw.length; i++) {
     const d = decideRaw[i];
     const k = canonicalDecisionKey(d.key);
-    const t = normalizedDecisionTitle(d.title);
+    // A reply card is one message, so only its key repeats it: every message from one office carries the
+    // same title, and folding by title dropped the second one unread (27 Dec 2026).
+    const t = String(d.key ?? "").startsWith("reply:") ? "" : normalizedDecisionTitle(d.title);
     const lid = loopIdOf(d);
     if ((k && cardKeys.has(k)) || (lid && cardLoopIds.has(lid)) || (t && cardTitles.has(t))) {
       decideRaw.splice(i--, 1);
@@ -1612,7 +1615,13 @@ export function buildDay(data, now = Date.now()) {
   };
   // What this email told her, so tomorrow's says it once more at most as a thin line (morningMemory.mjs).
   const memory = { gratitude: [...(data.told?.gratitude ?? []).filter((h) => h.day >= addDays(today, -60) && h.day !== today), ...(grat ? [{ day: today, sentence: grat.sentence, theme: grat.theme }] : [])], decide: repeats.memory, done: [...new Set([...(data.told?.done ?? []), ...doneOnce.keys])].slice(-500), still: stillSeen.memory, loops: olSeen.memory };
-  return { ...laid, dropped, digest, cuts, bytes: bytes(laid), memory, yoursTold: yours.map((i) => i.id), teamNotes: notReported ? [notReported] : [] };
+  // Received is what the producer handed over, before any filter here; shown is what the email carries.
+  // Only a deliberate rule excuses the difference: a TEST, a quieted person, her own drop.
+  const repliesLeftOff = repliesNotCarried(data.morning?.agent_replies?.decide, digest, {
+    toldBefore: data.told?.decide ?? {},
+    excused: (d) => isTest(d) || isQuiet(d) || isGone(itemId("decide", d.key), d.fresh_at),
+  });
+  return { ...laid, dropped, digest, cuts, repliesLeftOff, bytes: bytes(laid), memory, yoursTold: yours.map((i) => i.id), teamNotes: notReported ? [notReported] : [] };
 }
 
 /**
@@ -1916,6 +1925,16 @@ export function notReportedRepairs(missing, tasks = []) {
   })).filter((r) => !open.has(r.title));
 }
 
+/**
+ * ONE REPAIR FOR REPLIES LEFT OFF THE MORNING (27 Dec 2026), none while one is open. Counts only: the
+ * prompt names no office and carries nobody's words. Pure.
+ */
+export function replyLeftOffRepairs(left, tasks = []) {
+  const title = "Office replies were left off the morning email";
+  if (!left?.length || (tasks ?? []).some((t) => OPEN.has(t.status) && t.title === title)) return [];
+  return [{ title, prompt: `${left.length} stored office reply card(s) (the agent_replies morning section) were neither on today's morning email, on an earlier one, nor dropped by the owner. Find which filter or fold in scripts/ops/your-day.mjs buildDay left them off, fix it at source with a test, and make sure the next morning carries them.` }];
+}
+
 /** ONE repair per self-started job held for a word nobody asked her for, none while one for it is open. Pure. */
 export function selfWaitingRepairs(waiting, tasks = []) {
   const open = new Set((tasks ?? []).filter((t) => OPEN.has(t.status)).map((t) => t.title));
@@ -2008,6 +2027,10 @@ async function main() {
 
   for (const r of notReportedRepairs(data.notReported, data.tasks)) await fixJob(api, r.title, r.prompt);
   for (const r of selfWaitingRepairs(selfStartedWaiting(data), data.tasks)) await fixJob(api, r.title, r.prompt);
+  for (const r of replyLeftOffRepairs(email.repliesLeftOff, data.tasks)) {
+    console.error(`NAMED STOP [REPLY_NOT_CARRIED] ${email.repliesLeftOff.length} reply card(s) are not on this morning`);
+    await fixJob(api, r.title, r.prompt);
+  }
   // The team's own note (a section that did not report in) is a row on ☰ More → Updates, once a day.
   for (const line of email.teamNotes ?? []) {
     await api.post("/task-notices/update", { key: `morning-not-reported-${day}`, from_name: "Simone", subject: "Not in this morning's email", body: line })

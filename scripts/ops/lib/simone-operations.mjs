@@ -8,7 +8,7 @@ import { findStrays, floorDate, isMonday } from "../../../src/shared/boss/scorec
 import { installedPlists, installerJobs, repoCronFiles, scheduleRepoDir, workflowEntry, wranglerCrons } from "./schedule.mjs";
 import { citedIn, isScanned, uncovered } from "./email-map.mjs";
 import { macContext, readMetric } from "./scorecard-readers.mjs";
-import { arrivalVerdict, mailboxArrival, replyArrivals, resendArrival } from "../../../src/shared/boss/mail/arrival.mjs";
+import { arrivalVerdict, mailboxArrival, replyArrivals, resendArrival, REPLY_LOOKBACK_DAYS } from "../../../src/shared/boss/mail/arrival.mjs";
 import { realReplies, replyKey } from "../../../src/shared/boss/mail/agentReplies.mjs";
 import { PERSONAL_GRANT_REJECTED, personalGrant, personalHasMessage } from "./toni-mail.mjs";
 import { resendRecord } from "../notify.mjs";
@@ -460,7 +460,7 @@ export async function runOperationsCheck(api, { env = process.env, fetchImpl = f
   // morning emails that carried them.
   const receipts = (async () => {
     let feed = null;
-    try { feed = await senderClient(localConfig(env), boundedFetch).replies(dayOf(Date.now(), undefined, -30)); } catch { feed = null; }
+    try { feed = await senderClient(localConfig(env), boundedFetch).replies(dayOf(Date.now(), undefined, -REPLY_LOOKBACK_DAYS)); } catch { feed = null; }
     return readArrivals({ arrivals: input.arrivals, feed, now: Date.now(),
       mailbox: await personalSearch(env, boundedFetch),
       resend: (row) => resendEvent(row, env, boundedFetch) });

@@ -13,8 +13,9 @@
 import { dayOf } from "../../../src/shared/boss/schedule/clock.mjs";
 import { writeMorningSection, morningDir } from "../../../src/shared/boss/mail/morning.mjs";
 import { replyCards } from "../../../src/shared/boss/mail/agentReplies.mjs";
+import { REPLY_LOOKBACK_DAYS } from "../../../src/shared/boss/mail/arrival.mjs";
 
-export const REPLY_LOOKBACK_DAYS = 30;
+export { REPLY_LOOKBACK_DAYS };
 
 /** Read, build and write. `client.replies(since)` is the outreach API; `write` the section writer. */
 export async function syncAgentReplies({ client, now = Date.now(), write = writeMorningSection, dir = process.env.BOSS_OS_MORNING_DIR ?? morningDir() }) {

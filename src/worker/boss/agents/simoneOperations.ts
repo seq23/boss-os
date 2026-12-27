@@ -11,6 +11,7 @@ import { simoneActivitySummary } from "../mail/morningSection";
 import { workerEvidence } from "./workerEvidence";
 import { superviseJobs } from "./supervision";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
+import { REPLY_LOOKBACK_DAYS } from "../../../shared/boss/mail/arrival.mjs";
 
 export const SIMONE_OPERATIONS_SETTING = "simone_operations";
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -68,7 +69,7 @@ export async function operatingInputs(db: D1Database, now = Date.now(), includeW
 /**
  * WHAT THE ARRIVAL CHECK READS (owner, 28 Nov 2026: "sent" and "forwarded" count only when the receiving
  * end shows it arrived; rules in src/shared/boss/mail/arrival.mjs). Every agent email recorded as
- * sent on the previous Central day (ids and addresses only, never a body), and the last ten kept
+ * sent on the previous Central day (ids and addresses only, never a body), and the kept
  * mornings with the card keys each carried and the send that carried it. The Mac asks the receiving
  * end about each one (scripts/ops/lib/simone-operations.mjs `readArrivals`).
  */
@@ -78,7 +79,8 @@ export async function arrivalInputs(db: D1Database, now = Date.now()) {
   const [sent, mornings] = await db.batch([
     db.prepare(`SELECT id, message_id, from_addr, layout, sent_at FROM boss_sent_mail
       WHERE delivery_state = 'sent' AND sent_at >= ? AND sent_at < ? ORDER BY sent_at LIMIT 400`).bind(start, end),
-    db.prepare(`SELECT day, payload, sent_at, created_at FROM morning_digests ORDER BY day DESC LIMIT 10`),
+    // Every morning the reply feed can reach back to: ten read a reply shown three weeks ago as never shown.
+    db.prepare(`SELECT day, payload, sent_at, created_at FROM morning_digests ORDER BY day DESC LIMIT ?`).bind(REPLY_LOOKBACK_DAYS + 5),
   ]);
   const keysOf = (payload: string) => {
     try {

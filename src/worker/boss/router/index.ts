@@ -4,6 +4,7 @@ import { logEvent } from "../lib/log";
 import { getBool, getSetting } from "../lib/settings";
 import { AppError } from "../lib/http";
 import { costPolicy, DEFAULT_MODEL_ACCESS } from "../../../shared/boss/governance";
+import { CLAUDE_SEAT, OPENAI_SEAT } from "../duties/seatOrder";
 import { orderCandidates, vendorFamily } from "../../../shared/boss/router/candidateOrder.mjs";
 import { planLaneOf, planPosition } from "../../../shared/boss/router/planOrder.mjs";
 import { normalizeKind } from "../../../shared/models/chains.mjs";
@@ -292,6 +293,45 @@ async function loadContinuityModels(db: D1Database, exclude: string[]): Promise<
     .all<ModelRow>();
   const skip = new Set(exclude);
   return (res.results ?? []).filter((m) => !skip.has(m.id) && WIRING_BY_PROVIDER.has(m.provider_id));
+}
+
+/**
+ * WORK NO MODEL IS CLEARED FOR GOES TO HER OWN SEATS (27 Dec 2026).
+ *
+ * Every model on file is cleared to medium risk at most, so high-risk work reached the router, was
+ * refused at "capability" and reached the owner as "try again or drop it". A seat has no risk ceiling.
+ * Both doors ask this one question: `tasks/admit.ts` when the task is made and
+ * `queue/consumer.ts` before it runs. No cap is raised: a model is judged by the same
+ * `evaluateModel` the router uses, and where a rule (not a gap) refuses, the rule is named.
+ */
+export type NoSeatRule = "shutdown" | "routing_card" | "free_only" | "free_job_list";
+export type Clearance = { lane: "router" } | { lane: "seat"; seats: string[] } | { lane: "rule"; rule: NoSeatRule };
+
+export async function clearanceFor(db: D1Database, work: {
+  risk: string | null; sensitivity: string | null; intakeKind: string | null; costMode: string;
+  jobKey: string | null; cloudForRestrictedAllowed: boolean;
+}): Promise<Clearance> {
+  const policy = costPolicy(work.costMode);
+  if (!policy.autonomousSpendAllowed) return { lane: "rule", rule: "shutdown" };
+  const ctx = {
+    policy,
+    risk: (work.risk ?? "low") as "low" | "medium" | "high",
+    sensitivity: (work.sensitivity ?? "private") as "public" | "internal" | "private" | "restricted",
+    intakeKind: work.intakeKind,
+    requireBenchmarkHighRisk: await getBool(db, "require_benchmark_high_risk", true),
+    cloudForRestrictedAllowed: work.cloudForRestrictedAllowed,
+    jobPolicy: await loadJobPolicy(db, work.jobKey),
+    isBilled: (m: ModelRow) => {
+      const b = WIRING_BY_PROVIDER.get(m.provider_id)?.backendId;
+      return b ? routeIsBilled(b, m.slug) : true;
+    },
+  };
+  if ((await loadContinuityModels(db, [])).some((m) => evaluateModel(m, ctx).eligible)) return { lane: "router" };
+  // Restricted content asks for her routing card first; the card's approval brings it back here.
+  if (ctx.sensitivity === "restricted" && !work.cloudForRestrictedAllowed) return { lane: "rule", rule: "routing_card" };
+  if (work.costMode === "FREE_ONLY") return { lane: "rule", rule: "free_only" };
+  if (ctx.jobPolicy && !ctx.jobPolicy.paid_allowed) return { lane: "rule", rule: "free_job_list" };
+  return { lane: "seat", seats: [CLAUDE_SEAT, OPENAI_SEAT] };
 }
 
 async function recordDecision(
