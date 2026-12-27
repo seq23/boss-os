@@ -329,6 +329,8 @@ const SNAPSHOT_TABLES = [
   "simone_asks",
   // 0443 — the stopped jobs Simone is working, and how each ended.
   "simone_matters",
+  // 0444 — the follow-ups Simone booked: what runs when, and what the owner paused.
+  "simone_schedule",
   // 0402 — Noelle's weekly plan items: owner stop/resume states and redirect notes (8-week retention).
   "noelle_plan_items",
   // 0202 — the register of owned work. THE MOST IMPORTANT ADDITION TO THIS LIST IN A WHILE: these

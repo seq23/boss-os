@@ -102,6 +102,7 @@
       "route_search_alert": "control",
       "log_ask": "write",
       "set_reminder": "write",
+      "schedule_work": "write",
       "list_open_asks": "read",
       "complete_ask": "write",
       "morning": "read",

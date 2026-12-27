@@ -29,6 +29,8 @@ import { ok, badRequest, notFound } from "../lib/http";
 import { dismissedSet, pruneDismissed } from "../capital/dismiss";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { MORNING_SECTIONS, morningSectionProblems } from "../../../shared/boss/mail/morningSections.mjs";
+import { OPEN_TASK_STATUSES } from "../../../shared/boss/mail/lookAhead.mjs";
+import { CENTRAL, dayOf } from "../../../shared/boss/schedule/clock.mjs";
 
 export const morning = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -185,6 +187,28 @@ morning.post("/:day/sent", async (c) => {
   const digest = await c.env.DB.prepare(`SELECT payload FROM morning_digests WHERE day = ?`).bind(day).first<{ payload: string }>();
   if (digest) await recordPersonReminders(c.env, day, JSON.parse(digest.payload));
   return ok(c, { day, sent: true });
+});
+
+/**
+ * What Monday's week ahead reads (src/shared/boss/mail/lookAhead.mjs): jobs due in the next seven
+ * Central days and the Open Loops rows that are open or closed lately. Each source is read on its
+ * own, and one that fails comes back null, which the email says, never an empty list.
+ */
+morning.get("/week-ahead", async (c) => {
+  const now = Date.now();
+  const read = (what: string, q: D1PreparedStatement) => q.all().then((r) => r.results).catch((e: unknown) => {
+    console.error(`morning: the week ahead did not read ${what} (${e instanceof Error ? e.message : String(e)})`);
+    return null;
+  });
+  const [tasks, loops] = await Promise.all([
+    read("the jobs", c.env.DB.prepare(`SELECT * FROM (SELECT t.id, t.title, t.status, e.name AS employee_name,
+        CASE WHEN json_valid(t.input) THEN substr(json_extract(t.input, '$.due'), 1, 10) END AS due
+        FROM tasks t LEFT JOIN employees e ON e.id = t.employee_id WHERE t.status IN (${OPEN_TASK_STATUSES.map(() => "?").join(",")}))
+      WHERE due BETWEEN ? AND ? ORDER BY due, id LIMIT 50`).bind(...OPEN_TASK_STATUSES, dayOf(now), dayOf(now, CENTRAL, 6))),
+    read("Open Loops", c.env.DB.prepare(`SELECT id, title, business, owner, section, status, due_date, next_date, blocked_by, is_check, source_key, created_at, closed_at
+      FROM owner_open_loops WHERE status = 'open' OR closed_at >= ?`).bind(now - 9 * 86_400_000)),
+  ]);
+  return ok(c, { tasks, loops });
 });
 
 morning.get("/latest", async (c) => {
