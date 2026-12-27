@@ -12,7 +12,7 @@ const EVERY_REPO_GUARD = /^(?:\.github\/|(?:docs\/)?CODEOWNERS$)/;
 const PROTECTED_PATHS = [
   EVERY_REPO_GUARD,
   /^scripts\/(?:validate\/(?:gmail-metadata-only|no-direct-provider-calls|no-unauthorized-effects)\.mjs|vault\/)/,
-  /^scripts\/ops\/(?:simone\/|simone(?:-permissions\.json|\.mjs)$|lib\/simone-|noelle-github\.mjs$|duty-(?:run\.sh|brief\.mjs)$)/,
+  /^scripts\/ops\/(?:simone\/|simone(?:-permissions\.json|\.mjs)$|lib\/simone-|noelle-(?:github|judge|ship)\.mjs$|duty-(?:run\.sh|brief\.mjs)$)/,
   // NOELLE'S WALLS (29 Nov 2026, the approved plan's step 7; hostile review F6): Simone may pause, redirect, cap or stop
   // Noelle, never widen what holds her. Her sandbox settings, launcher, guard, broker and the validator that pins them.
   /^scripts\/(?:ops\/(?:noelle-(?:permissions\.json|guard\.mjs|broker(?:-client)?\.mjs)|noelle\.sh|lib\/noelle-sandbox\.sh|lib\/noelle-(?:lane|session-limit)\.mjs|lib\/noelle-lane\/(?:claude|agy|codex)\.mjs)|validate\/claude-runs-locked\.mjs)$/,

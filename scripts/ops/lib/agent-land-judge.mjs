@@ -1,6 +1,6 @@
 /*
  * THE ONE JUDGE OF AN AGENT'S LAND (owner, 27 Dec 2026: "she should be a full agent like simone and walker and
- * wren"). Simone's lands without her words ask here; Noelle's are to use the same judge (not yet wired). The class
+ * wren"). Simone's lands without her words ask here, and so do Noelle's (noelle-judge.mjs). The class
  * comes from the DIFF, never from the PR body: the body's "Review class: none" is required but proves nothing.
  *
  *   1. the body says `Review class: none` and carries no review-required label (bodyStop);
@@ -14,6 +14,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
+import { simoneProtectedPath } from "../simone/chief-signoff.mjs";
 import { askClaudeJson } from "./duty-kit.mjs";
 
 /** The longest diff the class reader is shown whole; a longer one is not judged "none" on a part. */
@@ -123,6 +124,9 @@ const CLASS_READER = [
   "store (App Store, Google Play or KDP submissions or listings);",
   "launch (a first public launch: a new public page, site, app, account, channel, profile or listing);",
   "outreach (a new email or sender, or new words, going to real customers, LPs or prospects).",
+  "A new or changed claim a visitor can read about results, health, money, legal terms, privacy, or a comparison",
+  "with a named company or product is never none, however small the edit: answer outreach, or money or private-data",
+  "when that fits better.",
   "Anything else (an internal fix, a typo, a test, a doc, a scheduled job's repair, a refactor) is none.",
   "When you are not sure, or cannot see enough of the change to tell, answer the class you suspect.",
   "Then write what you read in this diff, one sentence each, at least six words, about THIS change:",
@@ -162,23 +166,40 @@ export function readClass(input, run) {
   return readVerdict(input, run)?.class ?? null;
 }
 
-/**
- * The diff's half of the judgement. `files` and `diff` as neverNone takes them. {ok: true, reads} or a refusal.
- * The structural stops run first, so no model answer can clear them.
- */
-export async function judgeDiff({ repo, title = "", body = "", files, diff }, { verdictOf = readVerdict } = {}) {
-  const { simoneProtectedPath } = await import("../simone/chief-signoff.mjs");
+/** What the paths and the diff's structure refuse, before any model is asked: no model answer can clear these. */
+function beforeReading({ repo, files, diff }) {
   if (!files?.length || !String(diff ?? "").trim()) return failure("LAND_CLASS_UNCHECKED", "its diff could not be read");
   if (files.some(({ path }) => simoneProtectedPath(path, repo))) return failure("PROTECTED_PATH", "it changes a protected path");
   if (diff.length > MAX_CLASS_DIFF) return failure("LAND_NEEDS_REVIEW", "its diff is too large to read whole");
   const never = neverNone(files, diff);
-  if (never) return failure("LAND_NEEDS_REVIEW", never);
-  let verdict;
-  try { verdict = await verdictOf({ title, body: body ?? "", diff }); } catch { verdict = null; }
+  return never ? failure("LAND_NEEDS_REVIEW", never) : null;
+}
+
+function afterReading(verdict) {
   if (!verdict?.class) return failure("LAND_CLASS_UNCHECKED", "the class reader did not answer");
   if (verdict.class !== "none") return failure("LAND_NEEDS_REVIEW", `the class reader judged it ${verdict.class}`);
   if (!verdict.reads) return failure("LAND_CLASS_UNCHECKED", "the class reader gave no reads");
   return { ok: true, reads: verdict.reads };
+}
+
+/**
+ * The diff's half of the judgement. `files` and `diff` as neverNone takes them. {ok: true, reads} or a refusal.
+ * judgeDiffNow takes a reader that answers at once (readVerdict does); judgeDiff also waits for one that does not.
+ */
+export function judgeDiffNow({ repo, title = "", body = "", files, diff }, { verdictOf = readVerdict } = {}) {
+  const stopped = beforeReading({ repo, files, diff });
+  if (stopped) return stopped;
+  let verdict;
+  try { verdict = verdictOf({ title, body: body ?? "", diff }); } catch { verdict = null; }
+  return afterReading(verdict);
+}
+
+export async function judgeDiff({ repo, title = "", body = "", files, diff }, { verdictOf = readVerdict } = {}) {
+  const stopped = beforeReading({ repo, files, diff });
+  if (stopped) return stopped;
+  let verdict;
+  try { verdict = await verdictOf({ title, body: body ?? "", diff }); } catch { verdict = null; }
+  return afterReading(verdict);
 }
 
 /** git's `--name-status -z` output as neverNone's file list; null when it does not parse. */

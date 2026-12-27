@@ -9,7 +9,8 @@
  * GITHUB_NOELLE_MACHINE_PAT, both in the vault; that account holds no rights on seq23) and the PR is opened from
  * the fork. GitHub gives a fork's PR runs no secrets and a read-only token whatever its workflow asks, so no repo
  * secret has to move and a workflow she writes cannot push to main or approve itself. The Mac's own gh login only
- * labels her PR and lets its fork runs start (a first-time contributor's runs wait for approval).
+ * lets its fork runs start (a first-time contributor's runs wait for approval) and labels her PR review-required
+ * when she may not land it alone (noelle-judge.mjs).
  *
  *   push-branch <repo> <branch>                  her branch noelle/<...> to <machine>/<repo>, never forced
  *   open-pr <repo> <branch> <title> <bodyfile>   a PR into seq23/<repo> main from <machine>:<branch>, never a draft
@@ -37,6 +38,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CLIENT_FOOTERS, HER_REPOS, OWN_FOOTERS } from "./noelle-guard.mjs";
+import { judgeInClone } from "./noelle-judge.mjs";
 
 export const BODY_MAX = 60000;
 export const TITLE_MAX = 256; // GitHub's own limit
@@ -269,17 +271,26 @@ export function openPr(repo, branch, title, bodyFile, opts = {}) {
     if (!/^[1-9]\d*$/.test(number)) unsure("NOELLE_PR_FAILED", `the PR from ${b} was not opened (${made.err || "no URL came back"})`);
     // Count an acknowledged creation even when the read-back fails. A retry cannot open a fourth PR.
     writeFileSync(join(gdir, "run.json"), JSON.stringify({ ...st, prs: (st.prs ?? 0) + 1 }));
-    // The owner's login labels it for review (the machine account cannot label seq23's PRs) and lets its fork runs
-    // start: they run with no secrets and a read-only token, so approving them hands her nothing.
-    run("gh", ["pr", "edit", url, "--add-label=review-required"]);
+    const read = () => {
+      const view = run("gh", ["pr", "view", url, "--json", "isDraft,headRefName,headRefOid,baseRefName,state,labels,isCrossRepository,headRepositoryOwner"]);
+      try { return view.ok ? JSON.parse(view.out) : null; } catch { return null; }
+    };
+    const hers = (p) => Boolean(p) && p.isDraft === false && p.headRefName === b && p.baseRefName === "main" && p.isCrossRepository === true
+      && p.headRepositoryOwner?.login?.toLowerCase() === m.login.toLowerCase() && p.state === "OPEN";
+    const unproven = (what) => unsure("NOELLE_PR_UNPROVEN", `${url} could not be confirmed open from ${m.login}'s fork, targeting main${what}`);
+    let pr = read();
+    if (!hers(pr)) unproven("");
+    // The label asks for a review, so only a head she may not land alone gets it (27 Dec 2026). No answer labels it.
+    let cleared = false;
+    try { cleared = (opts.judge ?? judgeInClone)({ repo: r, number, head: pr.headRefOid, title: t, body }).ok === true; }
+    catch { cleared = false; }
+    // The owner's login labels it (the machine account cannot label seq23's PRs) and lets its fork runs start: they
+    // run with no secrets and a read-only token, so approving them hands her nothing.
+    if (!cleared) run("gh", ["pr", "edit", url, "--add-label=review-required"]);
     approveForkRuns(r, number, run);
-    const view = run("gh", ["pr", "view", url, "--json", "isDraft,headRefName,baseRefName,state,labels,isCrossRepository,headRepositoryOwner"]);
-    let pr = null;
-    try { pr = JSON.parse(view.out); } catch { pr = null; }
-    if (!view.ok || !pr || pr.isDraft !== false || pr.headRefName !== b || pr.baseRefName !== "main" || pr.isCrossRepository !== true
-      || pr.headRepositoryOwner?.login?.toLowerCase() !== m.login.toLowerCase()
-      || pr.state !== "OPEN" || !pr.labels?.some((label) => label.name === "review-required")) {
-      unsure("NOELLE_PR_UNPROVEN", `${url} could not be confirmed open from ${m.login}'s fork, targeting main, and labeled review-required`);
+    if (!cleared) {
+      pr = read();
+      if (!hers(pr) || !pr.labels?.some((label) => label.name === "review-required")) unproven(", and labeled review-required");
     }
     const owned = join(gdir, "opened", r);
     mkdirSync(owned, { recursive: true });
