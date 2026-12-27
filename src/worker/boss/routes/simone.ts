@@ -108,9 +108,10 @@ simone.post("/claim", async (c) => {
 simone.post("/tech-done", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   await beat(c.env.DB, "simone", "tech-done");
-  const b = await c.req.json<{ id?: unknown; lease?: unknown; pr?: unknown; held?: unknown; read?: unknown; head_sha?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ id?: unknown; lease?: unknown; pr?: unknown; held?: unknown; note?: unknown; read?: unknown; head_sha?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) ||
       (b.pr !== undefined && (!Number.isSafeInteger(b.pr) || (b.pr as number) < 1)) ||
+      (b.note !== undefined && !(typeof b.note === "string" && b.note.length <= 900)) ||
       (b.held !== undefined && !(typeof b.held === "string" && Object.hasOwn(TECH_HOLDS, b.held))) ||
       (b.head_sha !== undefined && !(typeof b.head_sha === "string" && /^[0-9a-f]{40}$/.test(b.head_sha))) ||
       (b.read !== undefined && !(Array.isArray(b.read) && b.read.length === SECOND_CHECKS.length && b.read.every((i) =>
@@ -118,7 +119,7 @@ simone.post("/tech-done", async (c) => {
     throw badRequest("A task and lease are required.");
   }
   return ok(c, { finished: await finishTech(c.env, { id: b.id, lease: b.lease as number,
-    ...(b.pr ? { pr: b.pr as number } : {}), ...(b.held ? { held: b.held as string } : {}),
+    ...(b.pr ? { pr: b.pr as number } : {}), ...(b.held ? { held: b.held as string } : {}), ...(b.note ? { note: b.note as string } : {}),
     ...(b.read ? { read: b.read as SecondItem[] } : {}), ...(b.head_sha ? { head_sha: b.head_sha as string } : {}) }) });
 });
 

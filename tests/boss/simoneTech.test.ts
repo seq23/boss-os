@@ -266,6 +266,24 @@ describe("the repair run", () => {
     expect(await notices()).toBe(0);
   });
 
+  it("hands a try's closing words to the next one and to West Peek at the end, and drops them when they name someone", async () => {
+    const body = request();
+    await post(body);
+    let now = Date.now();
+    const notes = ["The cause is in export.ts.", "Mail jane.doe@somewhere.test about it.", "The schema check runs twice."];
+    const handed: unknown[] = [];
+    for (const note of notes) {
+      const call = (await take(now))!;
+      handed.push((call.message as unknown as Record<string, unknown>).tech_note);
+      await finishTech(withToken, { id: call.id, lease: call.lease, note }, now);
+      now += TECH_WAIT_MS;
+    }
+    expect(handed).toEqual([undefined, notes[0], undefined]);
+    const end = await answer(await get(body.id));
+    expect(end).toMatchObject({ state: "CANNOT", why: expect.stringContaining("The schema check runs twice.") });
+    expect(end.why).not.toContain("jane.doe");
+  });
+
   it("GitHub down, no token or unfinished checks: it waits with its try given back and is rechecked without a model run", async () => {
     const waits: [string, BossEnv, Parameters<typeof github>[1]][] = [
       ["GitHub down", withToken, { status: 502 }],

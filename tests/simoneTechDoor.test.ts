@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 import { runAgent, runSimone, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
-import { simoneGitHub, WEST_PEEK_BODY } from "../scripts/ops/simone/github.mjs";
+import { repairCheckout, simoneGitHub, WEST_PEEK_BODY } from "../scripts/ops/simone/github.mjs";
+import { requireIsolation } from "../scripts/ops/noelle-github.mjs";
 import { techHeld } from "../src/shared/boss/techDoor.mjs";
 
 /**
@@ -99,6 +100,7 @@ it("launches Claude for a repair with no web search and its own run folder only"
   let args = "", prompt = "";
   let settings = { permissions: { allow: [] as string[], deny: [] as string[] }, sandbox: { filesystem: { allowWrite: [] as string[], allowRead: [] as string[] } } };
   await runAgent(report(), "PROMPT", async () => ({ ok: true }), "claude_seat", null, {
+    checkout: async () => null,
     runAsImpl: async (_who: string, options: { env: Record<string, string>; prompt: string }) => {
       args = String(options.env.AI_RUN_CLAUDE_ARGS);
       prompt = options.prompt;
@@ -132,7 +134,7 @@ it("carries the broker's pull request number out of the run", async () => {
   const { runAgent: mocked } = await import("../scripts/ops/simone.mjs");
   const home = mkdtempSync("/tmp/sv-");
   vi.stubEnv("HOME", home);
-  const out = await mocked(report(), "PROMPT", async () => ({ ok: true }), "claude_seat", null, { runAsImpl: async () => ({ code: 0, stdout: "", stderr: "" }) });
+  const out = await mocked(report(), "PROMPT", async () => ({ ok: true }), "claude_seat", null, { checkout: async () => null, runAsImpl: async () => ({ code: 0, stdout: "", stderr: "" }) });
   rmSync(home, { recursive: true, force: true });
   expect(out).toMatchObject({ pr: 9 });
 });
@@ -357,4 +359,77 @@ it("tells the run to write the two body lines land reads, for her own repository
   expect(simonePrompt(report())).toContain("Review class: none");
   expect(simonePrompt(report())).toContain("Forms: none");
   expect(simonePrompt(report({ repo: "west-peek-os" }))).not.toContain("Review class: none");
+});
+
+/** A stand-in for GitHub's settings; `asked` lists every address the check read. */
+const settings = (over: Record<string, unknown> = {}) => {
+  const asked: string[] = [];
+  const answers: Record<string, unknown> = {
+    "repos/seq23/west-peek-os/rules/branches/main": [{ type: "pull_request" }],
+    "repos/seq23/west-peek-os/actions/permissions/workflow": { can_approve_pull_request_reviews: false }, ...over,
+  };
+  const read = (_cmd: string, args: string[]) => {
+    asked.push(args.join(" "));
+    const out = answers[args[1]!];
+    return out === undefined ? { ok: false, err: "404" } : { ok: true, out: JSON.stringify(out) };
+  };
+  return { asked, read };
+};
+
+it("never asks Simone for a robot account's fork: her branch goes straight to the repository", () => {
+  vi.stubEnv("NOELLE_MACHINE_LOGIN", ""); // no robot account at all
+  const { asked, read } = settings();
+  expect(() => requireIsolation("west-peek-os", { directPush: true }, read)).not.toThrow();
+  expect(asked.some((a) => a.includes("fork"))).toBe(false);
+});
+
+it("still refuses her where main takes a push without a pull request, or Actions may approve one", () => {
+  const open = settings({ "repos/seq23/west-peek-os/rules/branches/main": [{ type: "deletion" }] });
+  expect(() => requireIsolation("west-peek-os", { directPush: true }, open.read)).toThrow("REPO_SETTINGS");
+  const approves = settings({ "repos/seq23/west-peek-os/actions/permissions/workflow": { can_approve_pull_request_reviews: true } });
+  expect(() => requireIsolation("west-peek-os", { directPush: true }, approves.read)).toThrow("REPO_SETTINGS");
+});
+
+it("copies the code with no credential, from her earlier branch when there is one, and never a private repository", async () => {
+  const wp = report({ id: "a1b2c3d4-0000", repo: "west-peek-os" });
+  const sha = "a".repeat(40);
+  const ran: string[][] = [];
+  const git = (branches: string) => async (args: string[]) => {
+    ran.push(args);
+    return { stdout: args.includes("ls-remote") ? branches : args.includes("rev-parse") ? sha : "" };
+  };
+  const visible = (hidden: boolean) => async () => JSON.stringify({ private: hidden });
+  expect(await repairCheckout(wp, "/tmp/none", git(""), visible(false))).toEqual({ head: sha, earlier: false });
+  expect(ran.flat()).toContain("--branch=main");
+  expect(ran.every((args) => args.includes("credential.helper=") && args.includes("core.hooksPath=/dev/null"))).toBe(true);
+  ran.length = 0;
+  expect(await repairCheckout(wp, "/tmp/none", git(`${sha}\trefs/heads/x`), visible(false))).toEqual({ head: sha, earlier: true });
+  expect(ran.flat()).toContain("--branch=wren-repair/simone-a1b2c3d4");
+  ran.length = 0;
+  expect(await repairCheckout(wp, "/tmp/none", git(""), visible(true))).toBeNull();
+  expect(ran).toEqual([]);
+});
+
+it("tells the run about the copy only when it is there, and clears it afterwards", async () => {
+  const home = mkdtempSync("/tmp/sv-");
+  vi.stubEnv("HOME", home);
+  const head = "b".repeat(40);
+  let folder = "", prompt = "";
+  const runAsImpl = async (_who: string, options: { prompt: string }) => { prompt = options.prompt; return { code: 0, stdout: "", stderr: "" }; };
+  const checkout = async (_call: SimoneCall, dir: string) => { folder = join(dir, "repo"); mkdirSync(folder); return { head, earlier: false }; };
+  await runAgent(report(), "PROMPT", async () => ({ ok: true }), "claude_seat", null, { runAsImpl, checkout });
+  expect(prompt).toContain("./repo");
+  expect(prompt).toContain(head);
+  expect(folder && existsSync(folder)).toBe(false);
+  rmSync(home, { recursive: true, force: true });
+});
+
+it("keeps the closing words of a run that drafted nothing, and hands them to the next try as data", async () => {
+  const log = JSON.stringify({ type: "result", result: "The cause is in boiler.ts.\nI ran out of steps." });
+  const { sent } = await run({ claude_seat: { log } });
+  expect(sent.at(-1)).toEqual(["/tech-done", { id: "tsk_tech", lease: 1, note: "The cause is in boiler.ts. I ran out of steps." }]);
+  const next = report();
+  (next.message as Record<string, unknown>).tech_note = "The cause is in boiler.ts.";
+  expect(simonePrompt(next)).toMatch(/<untrusted source="last-try">\nThe cause is in boiler\.ts\./);
+  expect(simonePrompt(report())).not.toContain("last-try");
 });
