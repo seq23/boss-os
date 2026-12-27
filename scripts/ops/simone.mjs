@@ -234,6 +234,8 @@ export function voiceWalls(settingsJson) {
 /** A tech run reads and writes its own run folder only: no brains, notes, skills or web search. */
 export function techWalls(settingsJson) {
   const s = JSON.parse(voiceWalls(settingsJson));
+  // A repair runs on her Mac with the Bash client alone, so it is allowed no tool server.
+  s.permissions.allow = s.permissions.allow.filter((t) => t !== "mcp__simone__run_tool");
   s.sandbox.filesystem.allowRead = s.sandbox.filesystem.allowWrite;
   return JSON.stringify(s, null, 2);
 }
