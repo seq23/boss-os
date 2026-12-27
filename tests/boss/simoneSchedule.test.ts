@@ -9,7 +9,9 @@ import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { OWNER_ASKED } from "../../src/shared/boss/agents/ownerAuthority.mjs";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { zonedTime } from "../../src/shared/boss/timezone";
-import { all, row } from "./helpers";
+import { sha256Hex } from "../../src/worker/boss/lib/id";
+import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
+import { all, apiJson, row } from "./helpers";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -68,6 +70,17 @@ describe("a follow-up is filed when it is due", () => {
     expect((await claim(NOON + 2 * HOUR))?.id).toBe(id);
   });
 
+  it("is handed over by the claim route when the Mac says it runs booked turns, and not before", async () => {
+    await add();
+    expect(await tick(NOON + HOUR)).toHaveLength(1);
+    const token = `olt_${"e".repeat(64)}`;
+    await setSetting(env.DB, TOKEN_KEY, await sha256Hex(token));
+    const byRoute = async (body: Record<string, unknown>) => (await apiJson<any>("/api/simone/claim",
+      { method: "POST", body, headers: { authorization: `Bearer ${token}` } })).body.data.call;
+    expect(await byRoute({ tech: true, stuck: true })).toBeNull();
+    expect(await byRoute({ tech: true, stuck: true, booked: true })).toMatchObject({ message: { source: "simone_booked" } });
+  });
+
   it("waits behind stuck work, however old it is", async () => {
     await add();
     await tick(NOON + HOUR);
@@ -111,12 +124,13 @@ describe("it cannot loop", () => {
 
   it("files at most twenty booked turns a day, counting jobs that rebook themselves", async () => {
     for (let i = 0; i < SCHEDULE_ACTIVE_MAX; i += 1) await add({ job_key: `once-number-${i}`, words: `Look at fixture ${i}`, every: "once" });
-    expect(await tick(NOON + HOUR)).toHaveLength(SCHEDULE_TURNS_PER_DAY);
+    expect(await tick(NOON + HOUR)).toHaveLength(20);
     await finishAll();
     // Each of them ran and booked a successor: the day's cap still holds.
     for (let i = 0; i < SCHEDULE_ACTIVE_MAX; i += 1) await add({ job_key: `next-number-${i}`, words: `Look again at fixture ${i}`, every: "once", at: "15:00" });
     expect(await tick(NOON + 3 * HOUR)).toEqual([]);
-    expect(await tick(NOON + DAY)).toHaveLength(SCHEDULE_TURNS_PER_DAY);
+    expect(await tick(NOON + DAY)).toHaveLength(20);
+    expect(SCHEDULE_TURNS_PER_DAY).toBe(20);
   });
 });
 
