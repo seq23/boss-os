@@ -78,9 +78,9 @@ export function lookAheadSection({ facts, events, calendarFailed = 0, today, sho
   const dueTasks = (tasks ?? [])
     .map((t) => ({ day: String(t.due ?? "").slice(0, 10), task: t }))
     .filter((d) => inWeek(d.day) && OPEN_TASK_STATUSES.includes(d.task.status))
-    .map(({ day, task }) => ({ day, item: { text: say(`Due ${weekdayOf(day)}`, task.title, task.employee_name ? ` (${task.employee_name})` : ""), links: [{ label: "Open it", url: `${origin}/?task=${encodeURIComponent(task.id)}` }] } }));
+    .map(({ day, task }) => ({ day, item: { text: say(`Due ${weekdayOf(day)}`, task.title, task.employee_name ? ` (${task.employee_name})` : ""), links: [] } }));
   const dueRows = once(live.filter((l) => l.owner !== HER && !systemRow(l) && inWeek(l.due_date)))
-    .map((l) => ({ day: l.due_date, item: { text: say(`Due ${weekdayOf(l.due_date)}`, l.title), links: loopLink(l) } }));
+    .map((l) => ({ day: l.due_date, item: { text: say(`Due ${weekdayOf(l.due_date)}`, l.title), links: [] } }));
   const due = capped([...dueTasks, ...dueRows].sort(byDay), CAPS.due).map((d) => d.item);
 
   // ── the calendar (today's calls have their own line higher up) ──────────────
@@ -95,7 +95,7 @@ export function lookAheadSection({ facts, events, calendarFailed = 0, today, sho
   });
 
   // ── what changed: last week's seven days, so two Mondays never tell one row twice ──
-  const change = (lead, list, max) => capped(once(list), max).map((l) => ({ text: say(lead, l.title), links: loopLink(l) }));
+  const change = (lead, list, max) => capped(once(list), max).map((l) => ({ text: say(lead, l.title), links: [] }));
   const closed = change("Closed last week", rows.filter((l) => l.status === "closed" && !systemRow(l) && lastWeek(l.closed_at)).sort((a, b) => b.closed_at - a.closed_at), CAPS.closed);
   const added = change("New last week", rows.filter((l) => l.status === "open" && (l.section === "not_finished" || l.section === "decide") && !l.is_check && !systemRow(l) && lastWeek(l.created_at)).sort((a, b) => b.created_at - a.created_at), CAPS.added);
 
