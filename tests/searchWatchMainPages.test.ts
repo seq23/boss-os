@@ -139,11 +139,19 @@ describe("one finding a site", () => {
 
   it("does not reopen or re-card a finding closed by hand, but opens a new one for a new page", async () => {
     const a = await run(null, MON, hands(missing));
+    const uncarded = structuredClone(a.memory);
     const same = hands(missing);
     same.file.mockImplementation(async (body: any) => { same.filed.push(body); return { done: true, why: "closed" }; });
     const b = await run(a.memory, NEXT_MON, same);
     expect(same.filed).toHaveLength(1);
     expect(same.cards).toEqual([]);
+
+    // Told while the watch could not card the site: closed by hand still means no card.
+    uncarded.sites[OWN]!.carded = [];
+    const later = hands(missing);
+    later.file.mockImplementation(async () => ({ done: true, why: "closed" }));
+    await run(uncarded, NEXT_MON, later);
+    expect(later.cards).toEqual([]);
 
     const more = hands({ ...missing, [faq(OWN)]: DECLINED });
     more.file.mockImplementation(async (body: any) => { more.filed.push(body); return { done: true, why: body.opened === MON ? "closed" : "opened" }; });
