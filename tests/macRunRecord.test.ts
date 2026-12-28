@@ -65,6 +65,10 @@ describe("a record that was not sent says so and never passes", () => {
     await expect(send({}, { fetcher: refused as typeof fetch, env: {} })).rejects.toThrow("refused the passcode (401)");
     const half = async (url: unknown) => new Response("down", { status: String(url).endsWith("unlock") ? 200 : 503 });
     await expect(send({}, { fetcher: half as typeof fetch, env: {} })).rejects.toThrow("answered 503");
+    for (const reply of [JSON.stringify({ ok: true, data: { recorded: false } }), "<html>not Boss</html>"]) {
+      const dropped = async () => new Response(reply, { status: 200 });
+      await expect(send({}, { fetcher: dropped as typeof fetch, env: {} })).rejects.toThrow("did not say it kept the record");
+    }
   });
 
   it("a kept record says so in the job's log, after Boss OS got the run", async () => {
@@ -72,7 +76,7 @@ describe("a record that was not sent says so and never passes", () => {
     const server = createServer((req, res) => {
       let body = "";
       req.on("data", (c) => { body += c; });
-      req.on("end", () => { got.push({ url: req.url!, body }); res.writeHead(200, { "set-cookie": "s=1" }); res.end("{}"); });
+      req.on("end", () => { got.push({ url: req.url!, body }); res.writeHead(200, { "set-cookie": "s=1" }); res.end(JSON.stringify({ ok: true, data: { recorded: true } })); });
     });
     await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -106,7 +110,7 @@ describe("a record that was not sent says so and never passes", () => {
     expect(JSON.parse(r.stdout.replace(/^DRY /, ""))).toMatchObject({ label: "com.seq.tz-watch", exit_code: 0, owed_count: 1, output_count: 1 });
   });
 
-  it("sends the run of a duty job whose script writes no duty run, and no other duty job's", () => {
+  it("sends the run of a duty job whose script writes no duty run, and says why it sends no other duty job's", () => {
     const p = log("g.log", "OWED 1 Marketplace listing checks\nOUTPUT 1 Marketplace listing checks confirmed\n");
     const dry = (label: string) => sender(["--label", label, "--exit", "0", "--log", p, "--from", "0"], { MAC_RUN_DRY: "1", BOSS_PASSCODE: "" });
     const marketplace = dry("com.seq.boss-fb-renew");
@@ -114,11 +118,13 @@ describe("a record that was not sent says so and never passes", () => {
     expect(JSON.parse(marketplace.stdout.replace(/^DRY /, ""))).toMatchObject({ label: "com.seq.boss-fb-renew", owed_count: 1, output_count: 1 });
     const reportsItself = dry("com.seq.boss-cohesion");
     expect(reportsItself.status).toBe(0);
-    expect(reportsItself.stdout).toBe("");
+    expect(reportsItself.stdout.trim()).toBe(`RUN_RECORD_NOT_SENT com.seq.boss-cohesion: ${macRow("com.seq.boss-cohesion")!.id} reports on its duty's run.`);
   });
 
   it("sends nothing for a label no row lists, and refuses a call with no start", () => {
-    expect(sender(["--label", "com.invented.job", "--exit", "0", "--log", "x", "--from", "0"]).status).toBe(0);
+    const none = sender(["--label", "com.invented.job", "--exit", "0", "--log", "x", "--from", "0"]);
+    expect(none.status).toBe(0);
+    expect(none.stdout).toContain("RUN_RECORD_NOT_SENT com.invented.job: no Mac job");
     expect(sender(["--label", "com.seq.tz-watch", "--exit", "0", "--log", "x"]).status).toBe(2);
   });
 });
