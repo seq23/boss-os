@@ -9,7 +9,8 @@
  *   · git worktrees under ~/GitHub older than 24 h, with no uncommitted tracked change, whose HEAD is
  *     on a remote branch (`git worktree remove`). A worktree anything touched in the last 24 h is
  *     never touched; one with unpushed commits is LISTED, never removed.
- *   · `npm cache clean --force`, `pip3 cache purge`, `brew cleanup -s`.
+ *   · `npm cache clean --force`, `pip3 cache purge`, `brew cleanup -s`, only under PACKAGE_CACHE_GB free (28 Dec 2026:
+ *     it ran every day, so every install downloaded everything again).
  *   · `npx` installs in ~/.npm/_npx over 3 days old that no running process uses (14 Dec 2026: `npm cache
  *     clean` never touches them, and they had grown to 5 GB). npx downloads one again when it is asked for.
  *   · reinstallable packages (PACKAGE_DIR names only) a finished Boss OS job left in ~/.boss-os/repo-change/rc_*
@@ -17,7 +18,9 @@
  *     process names it. The job's logs, plans, proofs and screenshots stay.
  *   · how-we-know renders/*.mp4 older than 14 days, ONLY for an episode the repo's own publish record
  *     (research/published.json) lists; the .json sidecars stay.
- *   · old ms-playwright browser versions, keeping the newest of each.
+ *   · ms-playwright browser versions no project here uses, keeping the newest of each. "Uses" is read from the
+ *     browsers.json of every installed playwright-core (28 Dec 2026: newest-only deleted versions Boss OS and West Peek
+ *     OS still needed, nearly every day, and they were downloaded again). No list read = none removed.
  *   · how-we-know render WORKING folders (3 Nov 2026): every `*.work` dir in renders/ and
  *     renders/food/<ep>/, and every 12-hex script-sha dir in renders/food/<ep>/ (loop/food_lane.py's
  *     work dir), ONLY when its newest file is over 48 h old, the episode's renders/<ep>-final.mp4
@@ -57,6 +60,8 @@ const DAY = 86_400_000;
 export const NEVER = ["Documents", "Pictures", "Movies", "Desktop"].map((d) => path.join(HOME, d));
 export const LOW_GB = 20;
 export const TRASH_GB = 2;
+/** Package caches save downloads, so they are emptied only when space is short (the disk-sweep guard's number). */
+export const PACKAGE_CACHE_GB = 15;
 const WORK_AGE = 2 * DAY;
 const NPX_AGE = 3 * DAY;
 const PACKAGE_DIR = /^(?:(?:[a-z]+-)*node_modules|node-dependencies|npm-cache)$/;
@@ -124,7 +129,8 @@ export function spaceNotice(freeGb, trashGb) {
 }
 
 /** Old Playwright browsers (pure): every version but the newest of each family. */
-export function pickPlaywright(dirs) {
+export function pickPlaywright(dirs, needed) {
+  if (!needed || needed.size === 0) return []; // not read is never "unused"
   const fam = new Map();
   for (const d of dirs) {
     const m = /^(.*)-(\d+)$/.exec(d);
@@ -133,7 +139,34 @@ export function pickPlaywright(dirs) {
     list.push({ d, v: Number(m[2]) });
     fam.set(m[1], list);
   }
-  return [...fam.values()].flatMap((l) => l.sort((a, b) => b.v - a.v).slice(1).map((x) => x.d));
+  return [...fam.values()].flatMap((l) => l.sort((a, b) => b.v - a.v).slice(1).map((x) => x.d)).filter((d) => !needed.has(d));
+}
+
+/** The browser folders one playwright-core's browsers.json asks for (pure), per-platform revisions included. */
+export function browserFolders(manifest) {
+  return (manifest?.browsers ?? []).flatMap((b) =>
+    [b.revision, ...Object.values(b.revisionOverrides ?? {})].map((rev) => `${b.name.replace(/-/g, "_")}-${rev}`));
+}
+
+/**
+ * Every browser folder an installed Playwright still needs: the checkouts under ~/GitHub plus the installs Playwright
+ * itself recorded in .links (each file holds one playwright-core path). An install that is gone needs nothing; one
+ * that is there but cannot be read makes the whole answer null, and then nothing is removed.
+ */
+export function neededBrowsers(githubDir, cacheDir) {
+  const cores = new Set();
+  try {
+    for (const d of fs.readdirSync(githubDir)) cores.add(path.join(githubDir, d, "node_modules", "playwright-core"));
+    const links = path.join(cacheDir, ".links");
+    if (fs.existsSync(links)) for (const f of fs.readdirSync(links)) cores.add(fs.readFileSync(path.join(links, f), "utf8").trim());
+    const needed = new Set();
+    for (const core of cores) {
+      const file = path.join(core, "browsers.json");
+      if (!fs.existsSync(file)) continue;
+      for (const folder of browserFolders(JSON.parse(fs.readFileSync(file, "utf8")))) needed.add(folder);
+    }
+    return needed;
+  } catch { return null; }
 }
 
 /**
@@ -532,7 +565,9 @@ export async function main(argv = process.argv) {
   }
 
   const pw = path.join(HOME, "Library", "Caches", "ms-playwright");
-  if (fs.existsSync(pw)) for (const d of pickPlaywright(fs.readdirSync(pw))) {
+  const needed = neededBrowsers(path.join(HOME, "GitHub"), pw);
+  if (!needed?.size) log.push("Playwright: which versions are in use could not be read; none removed");
+  if (fs.existsSync(pw)) for (const d of pickPlaywright(fs.readdirSync(pw), needed)) {
     const p = path.join(pw, d); const bytes = sizeOf(p);
     if (!DRY) fs.rmSync(p, { recursive: true, force: true });
     freed += bytes; log.push(`${DRY ? "would remove" : "removed"} Playwright ${d} (${(bytes / 1e9).toFixed(2)} GB)`);
@@ -574,7 +609,9 @@ export async function main(argv = process.argv) {
     freed += bytes; log.push(`${DRY ? "would remove" : "removed"} job packages ${d.job}/${d.name} (${(bytes / 1e9).toFixed(2)} GB)`);
   }
 
-  if (!DRY) {
+  const spaceNow = freeGb();
+  if (spaceNow >= PACKAGE_CACHE_GB) log.push(`package caches kept: ${spaceNow.toFixed(1)} GB free, emptied only under ${PACKAGE_CACHE_GB}`);
+  else if (!DRY) {
     log.push(`npm cache: ${sh("npm", ["cache", "clean", "--force"])}`);
     log.push(`pip cache: ${sh("pip3", ["cache", "purge"])}`);
     log.push(`brew cleanup: ${sh("/opt/homebrew/bin/brew", ["cleanup", "-s"])}`);

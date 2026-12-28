@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { macRow, macWork } from "../../src/shared/boss/supervision/macRun.mjs";
+import { macRow, macWork, reportsAsMacRun } from "../../src/shared/boss/supervision/macRun.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const SELF = fileURLToPath(import.meta.url);
@@ -80,9 +80,7 @@ async function main(argv) {
     console.log(`RUN_RECORD_NOT_SENT ${a.label}: no Mac job in the Schedule has this label.`);
     return 0;
   }
-  // A duty's job reports on its duty's run, unless its row says "run_record": "mac": its script writes none, so
-  // this send is the duty's run (the same test as the Worker's recordMacRun).
-  if (row.trigger?.duty && row.run_record !== "mac") {
+  if (!reportsAsMacRun(row)) {
     console.log(`RUN_RECORD_NOT_SENT ${a.label}: ${row.id} reports on its duty's run.`);
     return 0;
   }

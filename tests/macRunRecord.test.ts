@@ -4,7 +4,6 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import MANIFEST from "../src/shared/boss/schedule/manifest.json";
 import { macRow, macWork } from "../src/shared/boss/supervision/macRun.mjs";
 import { args, readRun, reportBody, send } from "../scripts/ops/mac-run-record.mjs";
 
@@ -111,17 +110,15 @@ describe("a record that was not sent says so and never passes", () => {
     expect(JSON.parse(r.stdout.replace(/^DRY /, ""))).toMatchObject({ label: "com.seq.tz-watch", exit_code: 0, owed_count: 1, output_count: 1 });
   });
 
-  it("sends the duty's run for a job whose row says its own script writes none", () => {
-    const r = sender(["--label", "com.seq.boss-fb-renew", "--exit", "0", "--log", log("g.log", "OWED 3 items\nOUTPUT 3 items\n"), "--from", "0"], { MAC_RUN_DRY: "1", BOSS_PASSCODE: "" });
-    expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout.replace(/^DRY /, ""))).toMatchObject({ label: "com.seq.boss-fb-renew", owed_count: 3 });
-  });
-
-  it("says in one line why it sends nothing", () => {
-    const duty = MANIFEST.rows.find((j) => j.system === "mac" && j.trigger?.duty && j.run_record !== "mac" && j.trigger.launchd?.length)!;
-    const r = sender(["--label", duty.trigger.launchd![0]!, "--exit", "0", "--log", "x", "--from", "0"], { MAC_RUN_DRY: "1" });
-    expect(r.status).toBe(0);
-    expect(r.stdout.trim()).toBe(`RUN_RECORD_NOT_SENT ${duty.trigger.launchd![0]}: ${duty.id} reports on its duty's run.`);
+  it("sends the run of a duty job whose script writes no duty run, and says why it sends no other duty job's", () => {
+    const p = log("g.log", "OWED 1 Marketplace listing checks\nOUTPUT 1 Marketplace listing checks confirmed\n");
+    const dry = (label: string) => sender(["--label", label, "--exit", "0", "--log", p, "--from", "0"], { MAC_RUN_DRY: "1", BOSS_PASSCODE: "" });
+    const marketplace = dry("com.seq.boss-fb-renew");
+    expect(marketplace.status).toBe(0);
+    expect(JSON.parse(marketplace.stdout.replace(/^DRY /, ""))).toMatchObject({ label: "com.seq.boss-fb-renew", owed_count: 1, output_count: 1 });
+    const reportsItself = dry("com.seq.boss-cohesion");
+    expect(reportsItself.status).toBe(0);
+    expect(reportsItself.stdout.trim()).toBe(`RUN_RECORD_NOT_SENT com.seq.boss-cohesion: ${macRow("com.seq.boss-cohesion")!.id} reports on its duty's run.`);
   });
 
   it("sends nothing for a label no row lists, and refuses a call with no start", () => {

@@ -249,13 +249,14 @@ const readManifest = () => { try { return JSON.parse(readFileSync(SCHEDULE, "utf
  * verdict line a run (`OUTPUT <n> …`, or `NAMED STOP […]`); the last `runs` of them all being OUTPUT
  * lines under the floor is listed. A NAMED STOP breaks the streak: that run failed, and its exit code
  * lists it on its own day. A log that cannot be read, holds no verdict or has stopped moving is listed
- * too: unknown is never an all clear.
+ * too: unknown is never an all clear. A row with `quietMinutes` (and no floor) is listed when its log has
+ * been still for longer than that.
  */
 export function lowOutput(manifest, { logs = logsFor, held = new Map(), map = BUSINESS_MAP, macRed = new Set(), now = Date.now() } = {}) {
   const out = [];
   for (const r of manifest?.rows ?? []) {
     const o = r?.output;
-    if (o?.judged !== "log" || !(Number(o.floor) > 0) || isPausedRow(r, map)) continue;
+    if (o?.judged !== "log" || !(Number(o.floor) > 0 || Number(o.quietMinutes) > 0) || isPausedRow(r, map)) continue;
     const runs = Math.max(1, Number(o.runs) || 2);
     for (const label of r.trigger?.launchd ?? []) {
       if (held.has(label) || macRed.has(label)) continue;
@@ -263,7 +264,10 @@ export function lowOutput(manifest, { logs = logsFor, held = new Map(), map = BU
       const verdicts = log?.tail.match(/^(OUTPUT \d+|NAMED STOP \[).*$/gm) ?? [];
       const last = verdicts.slice(-runs);
       const quiet = log ? Math.floor((now - log.mtime) / 86_400_000) : 0;
+      // A job that writes every few minutes says how long it may be still (`quietMinutes`).
+      const still = log && o.quietMinutes ? Math.floor((now - log.mtime) / 60_000) : 0;
       const said = !log ? `its log could not be read, so whether it made anything is unknown`
+        : still > o.quietMinutes ? `its log has not moved in ${still} minutes, so it is not running`
         : quiet > runs ? `its log has not moved in ${quiet} days`
           : !verdicts.length ? `its log holds no run's result, so whether it made anything is unknown`
             : last.length === runs && last.every((l) => l.startsWith("OUTPUT ") && Number(l.split(" ")[1]) < Number(o.floor))

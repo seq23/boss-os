@@ -312,8 +312,8 @@
   {
    "id": "brief-scope-review-class",
    "checkpoint": "brief",
-   "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach) for my hand review.",
-   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach (the brief gate refuses without REVIEW CLASS and only warns without SCOPE); the class tells the coordinator's hand review what to check until 1 Jan 2027, and from 2 Jan 2027 the reviewer agent too (hand-review; her words 17 Dec 2026: \"i want reviewer agents back after jan 1\").",
+   "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach): it says who reviews and what they check.",
+   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach (the brief gate refuses without REVIEW CLASS and only warns without SCOPE); the class says who reviews and what they check (hand-review).",
    "enforce": [
     {
      "by": "code",
@@ -359,8 +359,8 @@
   {
    "id": "builder-agent-only",
    "checkpoint": "brief",
-   "short": "Build and fix agents are builder, chores helper; no reviewer agents until 1 Jan 2027, back from 2 Jan 2027 (her words 17 Dec 2026); agent types without the 200K cap are refused.",
-   "rule": "Build and fix agents are builder; chores are helper; until 1 Jan 2027 no reviewer agents are launched (hand-review), and from 2 Jan 2027 reviewer agents run again (her words 17 Dec 2026: \"i want reviewer agents back after jan 1\"). Agent types without the 200K cap are refused.",
+   "short": "Build and fix agents are builder; chores and reviews are helper (or reviewer), read-only for a review; agent types without the 200K cap are refused.",
+   "rule": "Build and fix agents are builder; chores are helper; a review runs on a helper or reviewer agent, read-only, never the one that built the work (hand-review says what gets one). Agent types without the 200K cap are refused.",
    "enforce": [
     {
      "by": "code",
@@ -369,7 +369,8 @@
     }
    ],
    "history": [
-    "17 Dec 2026: dated, on her words. brief-gate on seq-bin main still refuses reviewer agents with no end date; its REVIEWERS_FROM date (2 Jan 2027) is on seq-bin's rules-fixes-2026-12-17 branch, not landed yet."
+    "17 Dec 2026: dated, on her words. brief-gate on seq-bin main still refuses reviewer agents with no end date; its REVIEWERS_FROM date (2 Jan 2027) is on seq-bin's rules-fixes-2026-12-17 branch, not landed yet.",
+    "28 Dec 2026: the wait until 2 Jan 2027 ended early on the owner's words: \"ok then we bring back a helper agent to review\"."
    ]
   },
   {
@@ -1018,9 +1019,14 @@
   {
    "id": "night-shift",
    "checkpoint": "always",
-   "rule": "Once she approves a plan, it is finished whether she is awake or not. When she writes `#nightbuilder` (or \"night builder\"), work through the night: the live session keeps going, and that turn every open step no live agent holds goes into an approved plan (`night-shift plan`), `night-shift run` is started, and its first step is seen running before she is told it is on. Every plan step lives in the job's task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`; a step that needs her carries `waits: her` with the page or click, so the rest never waits on it. Night mode is 22:00-06:30 in the Mac's own time zone, or 30 minutes with no reply after a turn ending 🔴 NEEDS YOU: the Stop hook (`night-shift hook`, in every Claude config dir via `night-shift install --all`) starts `~/bin/night-shift`, which runs a fresh plan-seat session per independent step, re-reads the sheet after each, and stops when all steps are done or parked, a step fails twice, or at its cap (12 runs, 06:30). It never pays, sends, posts, touches her accounts or deletes live data. By day too, a turn that ends while a ready step of that session's approved plan (or of a plan no session has claimed) has no live builder is refused once, whatever its last line says. `#blitzmode` in her prompt switches overdrive on for every session (`#blitzmode off` switches it off; it also ends by itself at the next 22:00, never later than 24 hours): the hold then applies day and night, and a session with builders running or steps unheld is told to wake itself every 10 minutes to take over a stuck builder and start one for any step nobody holds. The report ~/Work/night-shift/<date>.md and a Night shift section in the morning email come at 06:30. Not covered: cloud sessions, a Mac asleep or off, an account not logged in on this Mac, and typing #blitzmode in a .claude-westpeek session (`night-shift blitz on` switches it there).",
-   "words": "so #nightbuilder is what i will say when i need u to work thru the night (22 Dec 2026); build 1-5 now - launch abuilder just get it all done (22 Dec 2026); WE HAD THIS ENTIRE PLAN PUT TOGETHER YESTERDAY AFTERNOON AND U JUST LET THIS PLAN GO UNFINISHED FOR HOURS. I FELL ASLEEP AND U SHOUOLDH AVE FINISHED THE FUCKING PLAN REGARDLESS (22 Dec 2026); this should work for any claude account im working in or anything (22 Dec 2026); maybe we just need a mode switch #blitzmode or something where it works overdrive (26 Dec 2026)",
+   "rule": "Once she approves a plan, it is finished whether she is awake or not. When she writes `#nightbuilder` (or \"night builder\"), work through the night: the live session keeps going, and that turn every open step no live agent holds goes into an approved plan (`night-shift plan`), `night-shift run` is started, and its first step is seen running before she is told it is on. Every plan step lives in the job's task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`; a step that needs her carries `waits: her` with the page or click, so the rest never waits on it. Night mode is 22:00-06:30 in the Mac's own time zone, or 30 minutes with no reply after a turn ending 🔴 NEEDS YOU: the Stop hook (`night-shift hook`, in every Claude config dir via `night-shift install --all`) starts `~/bin/night-shift`, which runs a fresh plan-seat session per independent step, re-reads the sheet after each, and stops when all steps are done or parked, a step fails twice, or at its cap (12 runs, 06:30). It never pays, sends, posts, touches her accounts or deletes live data. In night builder mode (22:00-06:30, or from her #nightbuilder typed after 17:00) at most 5 builders work at once on the Mac, every session counted: brief-gate refuses the sixth, which is queued and started when one finishes (her words 28 Dec 2026). By day too, a turn that ends while a ready step of that session's approved plan (or of a plan no session has claimed) has no live builder is refused once, whatever its last line says. `#blitzmode` in her prompt switches overdrive on for every session (`#blitzmode off` switches it off; it also ends by itself at the next 22:00, never later than 24 hours): the hold then applies day and night, and a session with builders running or steps unheld is told to wake itself every 10 minutes to take over a stuck builder and start one for any step nobody holds. The report ~/Work/night-shift/<date>.md and a Night shift section in the morning email come at 06:30. Not covered: cloud sessions, a Mac asleep or off, an account not logged in on this Mac, and typing #blitzmode in a .claude-westpeek session (`night-shift blitz on` switches it there).",
+   "words": "so #nightbuilder is what i will say when i need u to work thru the night (22 Dec 2026); build 1-5 now - launch abuilder just get it all done (22 Dec 2026); WE HAD THIS ENTIRE PLAN PUT TOGETHER YESTERDAY AFTERNOON AND U JUST LET THIS PLAN GO UNFINISHED FOR HOURS. I FELL ASLEEP AND U SHOUOLDH AVE FINISHED THE FUCKING PLAN REGARDLESS (22 Dec 2026); this should work for any claude account im working in or anything (22 Dec 2026); maybe we just need a mode switch #blitzmode or something where it works overdrive (26 Dec 2026); we need to come up with a rule for #nightbuildermode that we do no more than 5 builders at a time so this doesnt happen again (28 Dec 2026)",
    "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "NIGHT_CAP"
+    },
     {
      "by": "code",
      "where": "~/bin/night-shift",
@@ -1753,9 +1759,9 @@
   {
    "id": "hand-review",
    "checkpoint": "merge",
-   "short": "Until 1 Jan 2027 no reviewer agents: I hand-read every PR diff and land it (land <pr> --owner=…), sensitive classes and protected paths included.",
-   "rule": "Until 1 Jan 2027 no separate reviewer agents run; from 2 Jan 2027 a fresh reviewer agent reads each PR again, with the coordinator's hand review kept for heavy days (her words 12 Dec 2026: \"lets go back to a separate review after jan 1\"). Until then the coordinator reads every PR's diff by hand and lands it with land <pr> --owner=\"<her words>\", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.",
-   "words": "all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026); i want reviewer agents back after jan 1 (17 Dec 2026)",
+   "short": "A fresh helper reviews anything touching money, private data, deleting, a store, a launch or outside email, and anything I wrote myself; I read small low-risk fixes; I land everything, and a must-fix stops it. The review runs while the tests run; a helper also checks the live result.",
+   "rule": "Who reviews (28 Dec 2026): a fresh helper or reviewer agent, read-only and never the builder, reads every PR whose review class is money, private-data, delete, store, launch or outreach, and anything the coordinator wrote itself. The coordinator hand-reads the small, low-risk rest. The review starts at the first push and runs beside CI, so it adds little or no wait. The coordinator lands everything with land <pr> --owner=\"<owner's words>\"; a must-fix from the review stops the landing until it is fixed. After it lands, a helper checks the real live result. Keep changes small: they test, review and merge faster. Past six builders the work waits on tests and the coordinator, so adding more does not help.",
+   "words": "YES make this split perma (28 Dec 2026); ok then we bring back a helper agent to review (28 Dec 2026); we can also have a helper check it live (28 Dec 2026). Before that: all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026); i want reviewer agents back after jan 1 (17 Dec 2026)",
    "enforce": [
     {
      "by": "model"
