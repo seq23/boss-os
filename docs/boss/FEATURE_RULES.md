@@ -604,8 +604,26 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   or more days is said to be waiting. The job's public log carries counts, never these views. No AI call, nothing paid,
   nothing on any site is changed.
 
+- **A main page Google does not list is found the same week** (28 Dec 2026, asked: "did we happen to find that our main
+  pages are not being listed ?"). Inside the same daily run, once a week a site, Google is asked about each selling
+  site's main pages: the home page and up to 14 pages the live home page links to (`searchWatch/mainPages.mjs`, read by
+  `scripts/ops/lib/main-pages.mjs`; memory in `pages.json`). Selling sites are the `divine_9` and search-engine rows of
+  `sites.json`, minus dropped ones. Files, sign-in, buying steps, legal pages, noindex pages and pages that are gone or
+  moved off the site are not main pages. **Listed only on Google's PASS.** A page that could not be read or asked about
+  is "not checked": never listed, never missing, and a finding never closes over one. A page is reported once it has
+  been live 21 days (its own publish date or the sitemap's, or Google's last crawl; with none, the day it was first
+  seen, which is kept). **One open finding a site** (Systems alarm `output:search-pages:`): each week's run rewrites it
+  with the pages missing and the pages back, it closes itself when all are listed, and one closed by hand stays closed
+  for those pages. Danielle's repair card is opened once a page, on her own sites and Porch & Party (a client row in
+  `sites.json`, one of her businesses on the map); Noelle chases once she is on, Simone while she is off. A site the
+  watch never acts on is reported with no card. A friend's site is only named in the morning line. **The morning email
+  says one line, only when a site gets worse or recovers.** Many sites losing listed pages on one day, or none listed
+  anywhere, is Google or the data: nothing is opened or closed (for up to a week). Nothing is ever removed, hidden,
+  rewritten or marked noindex. No new schedule, no email of its own, no AI call.
+
 Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
-`searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `searchWatchEdits`, `tests/boss/searchWatchFalls.test.ts`.
+`searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `searchWatchEdits`, `searchWatchMainPages`,
+`tests/boss/searchWatchFalls.test.ts`, `tests/boss/searchWatchPages.test.ts`.
 
 ## Brains: one document per business, read first
 

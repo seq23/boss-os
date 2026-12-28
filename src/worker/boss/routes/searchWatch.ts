@@ -5,6 +5,8 @@
  *   POST /publishing  { domain, action: hold | ease | release | undo, date }
  *   POST /falls       { action: raise | clear, domain, opened, from, to, technical?, cause?, source? } — one alarm a fall
  *                     source "slip" is the weekly audit's slow fall (searchReadiness/slip-alarm.mjs)
+ *   POST /pages       { action: raise | clear, domain, opened, missing: [url], back?: [url] } — one finding a site
+ *                     for main pages Google does not list (searchWatch/mainPages.mjs)
  *
  * The repo comes from the site registry, never from the caller. The only file written is that site's own search
  * settings file (search-loop.config.json unless pageMakers.json names another), and only when it names the site. Nothing else can be changed, and no
@@ -17,6 +19,7 @@ import { ACTIONS, applyHold, CONFIG } from "../../../shared/boss/searchWatch/hol
 import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
 import { FALL_PREFIX, GROWTH_OWNER, HOLDER, TECHNICAL_OWNER, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
+import { ALL_LISTED, PAGES_PREFIX, pagesText, sellingSites, sitePage, workFor } from "../../../shared/boss/searchWatch/mainPages.mjs";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { MAKERS, makerKey, settingsOf, watchExtras, watchHolder } from "../../../shared/boss/switches/pages.mjs";
 import { letsGo } from "../../../shared/boss/searchWatch/effects.mjs";
@@ -144,6 +147,57 @@ searchWatch.post("/falls", async (c) => {
     return ok(c, await fallAlarm(c.env, b));
   } catch (err) {
     if (err instanceof Error && err.message === "bad") throw badRequest("action (raise|clear), domain, opened (YYYY-MM-DD), from and to are required");
+    throw err;
+  }
+});
+
+export interface PagesBody { action?: unknown; domain?: unknown; opened?: unknown; missing?: unknown; back?: unknown }
+
+/** Addresses of this site's own pages, or a refusal: nothing a caller sends becomes words about another site. */
+function ownPages(list: unknown, domain: string): string[] {
+  if (!Array.isArray(list) || list.length > 100) throw new Error("bad");
+  return list.map((u) => {
+    const page = typeof u === "string" ? sitePage(u, domain) : null;
+    if (!page) throw new Error("bad");
+    return page;
+  });
+}
+
+/**
+ * One open finding a site for main pages Google does not list (28 Dec 2026). The site must be one that sells;
+ * who owns it and what the finding says are decided here. Each week's run rewrites the open row; one closed by
+ * hand stays closed; it closes itself when the run says every page is listed.
+ */
+export async function pagesAlarm(env: Env, b: PagesBody, now = Date.now(), noelleOff = Boolean(offDesk("Noelle"))): Promise<FallResult> {
+  if (typeof b.domain !== "string" || !validDay(b.opened) || (b.action !== "raise" && b.action !== "clear")) throw new Error("bad");
+  const domain = b.domain;
+  const work = workFor(domain);
+  if (!sellingSites().includes(domain) || !work.file) return { done: false, why: "not a site named here" };
+  const key = `${PAGES_PREFIX}${domain}:${b.opened as string}`;
+  if (b.action === "clear") {
+    const cleared = await clearAlarm(env, key, ALL_LISTED, now);
+    return { done: true, why: cleared ? "closed" : "nothing open" };
+  }
+  const missing = ownPages(b.missing, domain);
+  const back = ownPages(b.back ?? [], domain);
+  if (!missing.length) throw new Error("bad");
+  const row = await env.DB.prepare(`SELECT status FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ status: string }>();
+  if (row && row.status !== "open") return { done: true, why: "closed" };
+  const owner = fallOwner({ technical: work.card, noelleOff });
+  const text = pagesText({ domain, missing, back, card: work.card, noelleOff });
+  // repair:false: the job's repair card is the work, as for a technical fall.
+  const r = await raiseAlarm(env, { key, kind: "output_floor", text, subject_id: domain, owner: owner.seat, first_at: Date.parse(`${b.opened as string}T12:00:00Z`), repair: false }, now);
+  await env.DB.prepare(`UPDATE system_alarms SET owner = ? WHERE alarm_key = ? AND status = 'open'`).bind(owner.seat, key).run();
+  return { done: true, why: r.action, owner: owner.name };
+}
+
+searchWatch.post("/pages", async (c) => {
+  const b = (await c.req.json().catch(() => null)) as PagesBody | null;
+  if (!b) throw badRequest("action, domain and opened are required");
+  try {
+    return ok(c, await pagesAlarm(c.env, b));
+  } catch (err) {
+    if (err instanceof Error && err.message === "bad") throw badRequest("action (raise|clear), domain, opened (YYYY-MM-DD) and this site's missing page addresses are required");
     throw err;
   }
 });
