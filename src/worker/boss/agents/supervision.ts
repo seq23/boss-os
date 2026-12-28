@@ -10,7 +10,7 @@ import {
   causeLines, causeOf, goodRunSince, maxQuietMs, namesOf, outcomeOf, OWED_PREFIX, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
   type Item, type Outcome, type WorkRun,
 } from "../../../shared/boss/supervision/owed.mjs";
-import { clearAlarm, raiseAlarm } from "../alarms/kendra";
+import { clearAlarm, raiseAlarm, refileFolded } from "../alarms/kendra";
 import type { Env } from "../env";
 import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
@@ -316,11 +316,19 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     const { closed, merged, held } = await sweepRepairs(env, items, now);
     const withdrawn = closed.filter((c) => c.withdrawn).length;
     const open = held.length ? ` Kept open, a folded fault has no later proof: ${[...new Set(held.flatMap((h) => h.open))].join("; ")}.` : "";
+    const lost = [...new Set(closed.flatMap((c) => c.folded))];
+    const let_go = lost.length ? ` A withdrawn repair also held, not fixed: ${lost.join("; ")}.` : "";
     if (closed.length + merged.length + held.length) {
-      tidied = [`REPAIR QUEUE: ${closed.length - withdrawn} closed with proof; ${withdrawn} withdrawn, not fixed; ${merged.length} repeats merged.${open}`];
+      tidied = [`REPAIR QUEUE: ${closed.length - withdrawn} closed with proof; ${withdrawn} withdrawn, not fixed; ${merged.length} repeats merged.${open}${let_go}`];
     }
   } catch (error) {
     tidied = [`REPAIR QUEUE: could not be checked today (${error instanceof Error ? error.message : String(error)}); nothing was closed.`];
+  }
+  try {
+    const again = await refileFolded(env, now);
+    if (again.length) tidied.push(`REPAIR QUEUE: filed again, still open after the repair that took it in: ${again.join("; ")}.`);
+  } catch (error) {
+    tidied.push(`REPAIR QUEUE: folded faults could not be checked today (${error instanceof Error ? error.message : String(error)}); none was filed again.`);
   }
   await tellHer(env, items, duties, now);
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);

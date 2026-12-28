@@ -23,6 +23,7 @@ import type { Env } from "../env";
 import { cleanText } from "../../../shared/boss/mail/plain.mjs";
 import { newId } from "../lib/id";
 import { admitTask } from "../tasks/admit";
+import { REPEAT_EVENT } from "../repoChange/repairQueue";
 import { logEvent } from "../lib/log";
 import {
   KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
@@ -98,8 +99,33 @@ export async function raiseAlarm(env: Env, a: RaiseInput, now = Date.now()): Pro
   return { action: row ? "reopened" : "opened", id };
 }
 
-/** One repair task for an open alarm, its id kept on the row. A refusal is logged; the row keeps no task id. */
-async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promise<void> {
+/** A day for the next run to close the alarm once the repair that took it in has finished. */
+export const REFILE_AFTER_MS = 86_400_000;
+
+/**
+ * A fault folded into another's repair is not in that builder's prompt, and its alarm keeps that repair's task id, so
+ * nothing would ask again. File it again once that repair has finished and the alarm is still open a day on, or at once
+ * when the repair was withdrawn by hand (never the fault that repair itself was filed for: that was the withdrawal).
+ */
+export async function refileFolded(env: Env, now = Date.now()): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT a.id, a.alarm_key, a.kind, a.text, a.subject_id, a.first_at
+      FROM system_alarms a JOIN tasks t ON t.id = a.task_id LEFT JOIN repo_changes rc ON rc.task_id = t.id
+     WHERE a.status = 'open' AND a.hers = 0
+       AND EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.event = ?1 AND json_extract(e.detail, '$.alarm_key') = a.alarm_key)
+       AND CASE WHEN t.status = 'cancelled' THEN json_extract(t.input, '$.alarm_key') IS NOT a.alarm_key
+                ELSE rc.phase = 'done' AND rc.done_at <= ?2 END
+     ORDER BY a.first_at, a.id`)
+    .bind(REPEAT_EVENT, now - REFILE_AFTER_MS)
+    .all<{ id: string; alarm_key: string; kind: string; text: string; subject_id: string | null; first_at: number }>();
+  const filed: string[] = [];
+  for (const a of results) {
+    if (await admitRepair(env, { id: a.id, key: a.alarm_key, kind: a.kind, text: a.text, subject_id: a.subject_id, at: a.first_at })) filed.push(a.text.slice(0, 140));
+  }
+  return filed;
+}
+
+/** One repair task for an open alarm, its id kept on the row. A refusal is logged; the row keeps the id it had. */
+async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promise<boolean> {
   const { id, text } = a;
   /*
    * THE REPAIR GOES TO DANIELLE'S REPAIR LANE, NEVER A MODEL'S PROSE (7 Nov 2026). Until now the
@@ -129,6 +155,7 @@ async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promi
   // A repeat of a queued repair hands back that repair's task: the alarm follows it.
   if (r?.task_id) await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE id = ?`).bind(r.task_id, id).run();
   else console.error(`kendra: the repair for alarm ${a.key} was not admitted (${r?.reason ?? "no reason"})`);
+  return Boolean(r?.task_id);
 }
 
 /** Danielle's desk: every repair Boss OS opens itself runs there (lane.mjs REPAIR_KINDS). */

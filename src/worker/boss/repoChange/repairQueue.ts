@@ -174,7 +174,7 @@ async function workedSince(db: D1Database, job: Item, since: number) {
   return job.duty ? laterRunProves(db, { status: null, finished_at: null, duty_id: job.duty }, since) : job.state === "done" && (job.ranAt ?? 0) > since;
 }
 
-export type Fault = { fixed: true; proof: string; withdrawn?: boolean; folds?: number } | { fixed: false; why: string; open?: string[] };
+export type Fault = { fixed: true; proof: string; withdrawn?: boolean; folds?: number; folded?: string[] } | { fixed: false; why: string; open?: string[] };
 export interface FaultRead { items: Map<string, Item>; now: number; fetchImpl?: Fetch; look?: Lookup; token?: Promise<string | null> }
 const keep = (why: string): Fault => ({ fixed: false, why });
 const fixed = (proof: string): Fault => ({ fixed: true, proof });
@@ -187,7 +187,11 @@ export async function faultFixed(env: Env, row: RepoChangeRow, read: FaultRead, 
     const look = (read.look ??= lookup(env.DB));
     const task = await look.task(row.task_id);
     if (!task) return keep("its task could not be read");
-    if (task.status === "cancelled") return { fixed: true, withdrawn: true, proof: `Its task was withdrawn: ${task.error ?? "cancelled"}` };
+    if (task.status === "cancelled") {
+      const folded = [...new Set((await foldsOf(env.DB, row.task_id)).map((f) => f.title))];
+      return { fixed: true, withdrawn: true, folded,
+        proof: `Its task was withdrawn: ${task.error ?? "cancelled"}${folded.length ? `. It also held, not fixed: ${folded.join("; ")}` : ""}` };
+    }
     return await everyFault(env, row, task, read, look, depth);
   } catch (error) {
     return keep(`could not check: ${error instanceof Error ? error.message : String(error)}`);
@@ -413,7 +417,7 @@ export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: 
 }
 
 export interface Sweep {
-  closed: { id: string; proof: string; withdrawn: boolean }[]; merged: { id: string; into: string }[];
+  closed: { id: string; proof: string; withdrawn: boolean; folded: string[] }[]; merged: { id: string; into: string }[];
   /** Kept open for a folded fault, listed when that set is new. */
   held: { id: string; open: string[] }[];
 }
@@ -443,7 +447,7 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
       continue;
     }
     if (await closeRepair(env, r, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done", folds: fault.folds })) {
-      out.closed.push({ id: r.id, proof: fault.proof, withdrawn: Boolean(fault.withdrawn) });
+      out.closed.push({ id: r.id, proof: fault.proof, withdrawn: Boolean(fault.withdrawn), folded: fault.folded ?? [] });
       gone.add(r.id);
     }
   }
