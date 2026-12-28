@@ -359,8 +359,8 @@
   {
    "id": "builder-agent-only",
    "checkpoint": "brief",
-   "short": "Build and fix agents are builder, chores helper; no reviewer agents until 1 Jan 2027, back from 2 Jan 2027 (her words 17 Dec 2026); agent types without the 200K cap are refused.",
-   "rule": "Build and fix agents are builder; chores are helper; until 1 Jan 2027 no reviewer agents are launched (hand-review), and from 2 Jan 2027 reviewer agents run again (her words 17 Dec 2026: \"i want reviewer agents back after jan 1\"). Agent types without the 200K cap are refused.",
+   "short": "Build and fix agents are builder; chores and reviews are helper (or reviewer), read-only for a review; agent types without the 200K cap are refused.",
+   "rule": "Build and fix agents are builder; chores are helper; a review runs on a helper or reviewer agent, read-only, never the one that built the work (hand-review says what gets one). Agent types without the 200K cap are refused.",
    "enforce": [
     {
      "by": "code",
@@ -369,7 +369,8 @@
     }
    ],
    "history": [
-    "17 Dec 2026: dated, on her words. brief-gate on seq-bin main still refuses reviewer agents with no end date; its REVIEWERS_FROM date (2 Jan 2027) is on seq-bin's rules-fixes-2026-12-17 branch, not landed yet."
+    "17 Dec 2026: dated, on her words. brief-gate on seq-bin main still refuses reviewer agents with no end date; its REVIEWERS_FROM date (2 Jan 2027) is on seq-bin's rules-fixes-2026-12-17 branch, not landed yet.",
+    "28 Dec 2026: the wait until 2 Jan 2027 ended early on the owner's words: \"ok then we bring back a helper agent to review\"."
    ]
   },
   {
@@ -1758,9 +1759,9 @@
   {
    "id": "hand-review",
    "checkpoint": "merge",
-   "short": "Until 1 Jan 2027 no reviewer agents: I hand-read every PR diff and land it (land <pr> --owner=…), sensitive classes and protected paths included.",
-   "rule": "Until 1 Jan 2027 no separate reviewer agents run; from 2 Jan 2027 a fresh reviewer agent reads each PR again, with the coordinator's hand review kept for heavy days (her words 12 Dec 2026: \"lets go back to a separate review after jan 1\"). Until then the coordinator reads every PR's diff by hand and lands it with land <pr> --owner=\"<her words>\", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.",
-   "words": "all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026); i want reviewer agents back after jan 1 (17 Dec 2026)",
+   "short": "A fresh helper reviews anything touching money, private data, deleting, a store, a launch or outside email, and anything I wrote myself; I read small low-risk fixes; I land everything, and a must-fix stops it. The review runs while the tests run; a helper also checks the live result.",
+   "rule": "Who reviews (28 Dec 2026): a fresh helper or reviewer agent, read-only and never the builder, reads every PR whose review class is money, private-data, delete, store, launch or outreach, every protected path (.github/, noelle/), and anything the coordinator wrote itself. The coordinator hand-reads the small, low-risk rest. The review starts at the first push and runs beside CI, so it adds little or no wait. The coordinator lands everything with land <pr> --owner=\"<owner's words>\"; a must-fix from the review stops the landing until it is fixed. After it lands, a helper checks the real live result. Keep changes small: they test, review and merge faster. Past six builders the work waits on tests and the coordinator, so adding more does not help.",
+   "words": "YES make this split perma (28 Dec 2026); ok then we bring back a helper agent to review (28 Dec 2026); we can also have a helper check it live (28 Dec 2026). Before that: all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026); i want reviewer agents back after jan 1 (17 Dec 2026)",
    "enforce": [
     {
      "by": "model"
