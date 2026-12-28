@@ -176,8 +176,9 @@
     ]
   },
   "scripts/sync-agent/runner.mjs": {
-    "reason": "Shared agent seat executor for Simone (#582) and Noelle (#581). Seats that stay (code edit): the agent-claim code duties run through it and keep their runtime for the edit.",
+    "reason": "Shared agent seat executor for Simone (#582) and Noelle (#581). Seats that stay (code edit): the agent-claim code duties run through it and keep their runtime for the edit. The second call is the card draft (a card with no repository, her \"yes fix everything and finish everythign\"): its own locked run on the Claude seat only, no tools, which readWorkerSource cannot make because the card text is private.",
     "edges": [
+      "call defaultExecutor",
       "call defaultExecutor"
     ]
   },

@@ -259,6 +259,15 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   web search only; her scheduled growth session, her memory and her Mac tools stay Mac-only. The GitHub claim
   cannot see a scheduled session running on a Mac that cannot be reached.
 
+- **A card with no code repository is drafted locked** (28 Dec 2026, `src/shared/boss/cardRun.mjs`). A card
+  is one Boss OS filed itself (Simone's, Noelle's, her mail, her page, the heartbeat). It is drafted only on the
+  Claude plan seat and only by a runner that says it can lock it. The run has no owner settings, tools, shell,
+  network, connectors, skills or memory, starts in an empty folder under `~/.boss-os/cards` that is removed
+  afterwards, and answers with the draft, which is its whole deliverable: no draft, not done. Codex and
+  Antigravity cannot be locked, so they never take one. A card that needs files, tools, the web or a
+  repository is not one of these, and a `POST /api/boss/backends/dispatch` without a repository is still
+  refused by the runner.
+
 ## Lanes
 - A failed post-land step on an employee's own change is that employee's rework: the runner posts
   `/:id/rework` (fresh branch `work/rc-<id>-fix<n>`), bounded by `MAX_REWORKS = 2` in `lane.mjs`; only

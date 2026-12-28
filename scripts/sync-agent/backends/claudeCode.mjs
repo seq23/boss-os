@@ -35,6 +35,8 @@ import { detectUsageLimit } from "../../lib/seat-usage-limit.mjs";
 import { seatFailureReason } from "../../lib/seat-failure-reason.mjs";
 import { childEnv } from "../runner.mjs";
 import { planToken } from "../../ops/lib/seat-env.mjs";
+import { lockedArgs } from "../../ops/lib/claude-lock.mjs";
+import { isCardRun } from "../../../src/shared/boss/cardRun.mjs";
 
 /**
  * THE CHILD'S ENVIRONMENT: the allowlist, plus her seq.taylor plan token when the vault carries it (her words
@@ -74,6 +76,8 @@ export const DENIED_TOOLS = [
  * front of every process on the machine. stdin has none of those properties.
  */
 export function buildArgs(envelope, { model } = {}) {
+  // A card with no repository is drafted locked (shared/boss/cardRun.mjs): no tools, no owner settings, skills or memory.
+  if (isCardRun(envelope)) return ["--print", "--output-format", "json", ...lockedArgs("text-only"), "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--safe-mode", "--no-session-persistence", ...(model ?? envelope.model ? ["--model", String(model ?? envelope.model)] : [])];
   const args = [
     "--print",
     "--output-format", "json",
@@ -326,6 +330,7 @@ export async function claudeCodeExecutor({ envelope, prompt, cwd }, { spawnImpl,
     seat_exhausted: seatExhausted,
     // The CLI's own account of what it did — a claim, kept as a claim. executeRun() supplies the
     // file list and the check results from what it observed.
+    is_error: parsed.is_error,
     summary: parsed.summary || (stderr ? `No summary. stderr tail: ${stderr}` : "No summary was produced."),
     delivers,
     delivery,
