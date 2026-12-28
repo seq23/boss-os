@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../ops/lib/schedule.mjs";
 import { isPausedRow } from "../../src/shared/boss/businessMap.mjs";
+import { reportsAsMacRun } from "../../src/shared/boss/supervision/macRun.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "src/shared/boss/schedule/manifest.json"), "utf8"));
@@ -244,7 +245,7 @@ function owedRows(m, sql, readScript, repo = REPO) {
   // A Mac job with no duty sends its own run record (mac-run-record.mjs): what each of its launchd jobs prints.
   const commands = launchdCommands(repo.installers ?? []);
   const launched = (row) => {
-    const byMac = row.system === "mac" && (!row.trigger?.duty || row.run_record === "mac");
+    const byMac = row.system === "mac" && reportsAsMacRun(row);
     const labels = byMac ? [].concat(row.trigger?.launchd ?? []) : [];
     return labels.length > 0 && labels.every((label) => {
       // No installer here writes it: its script is another repo's, or its plist and script are seq-bin's.
