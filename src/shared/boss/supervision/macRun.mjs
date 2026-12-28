@@ -8,6 +8,10 @@ import { OWED_UNREAD, workLines } from "./owed.mjs";
 export const macRow = (label, rows = schedule.rows) =>
   rows.find((r) => r.system === "mac" && (r.trigger?.launchd ?? []).includes(label)) ?? null;
 
+/** Does the Mac run record count for this row? A job with a duty reports on its duty's run, unless its row says
+ * `"run_record": "mac"`: its script writes no duty run, so this record is that run. */
+export const reportsAsMacRun = (row) => !row.trigger?.duty || row.run_record === "mac";
+
 /**
  * What one run owed and did, from the lines it added to its log. `text` null = the log could not be read.
  * One `OWED` line is read; several are unread, never a guess; none says nothing (owed_count null).

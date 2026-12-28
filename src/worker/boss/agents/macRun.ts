@@ -4,7 +4,7 @@
  * is not a sound count is stored as unknown, never as 0.
  */
 import { stampDutyRun, type StampedDuty } from "../duties/stamp";
-import { macRow } from "../../../shared/boss/supervision/macRun.mjs";
+import { macRow, reportsAsMacRun } from "../../../shared/boss/supervision/macRun.mjs";
 import { OWED_UNREAD } from "../../../shared/boss/supervision/owed.mjs";
 import { writeDutyRun, writeRun } from "./runRecord";
 
@@ -20,10 +20,8 @@ export async function recordMacRun(db: D1Database, body: unknown, now = Date.now
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const row = macRow(typeof b.label === "string" ? b.label : "");
   if (!row) return "no Mac job in the Schedule has that launchd label";
-  // A job with a duty reports on the duty's run, and a second record would be two for one run. A row marked
-  // "run_record": "mac" says its script writes no duty run itself, so this report IS the duty's run (25 Dec 2026:
-  // the marketplace job's count was sent here and dropped).
-  if (row.trigger?.duty && row.run_record !== "mac") return { recorded: false, job: row.id };
+  // A second record for a job that reports on its duty's run would be two for one run.
+  if (!reportsAsMacRun(row)) return { recorded: false, job: row.id };
   const exit = count(b.exit_code);
   if (exit === null) return "the run's exit code is missing";
   const owed = count(b.owed_count, OWED_UNREAD);

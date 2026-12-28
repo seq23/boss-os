@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { macRow, macWork } from "../../src/shared/boss/supervision/macRun.mjs";
+import { macRow, macWork, reportsAsMacRun } from "../../src/shared/boss/supervision/macRun.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const SELF = fileURLToPath(import.meta.url);
@@ -72,7 +72,7 @@ async function main(argv) {
     return 2;
   }
   const row = macRow(a.label);
-  if (!row || row.trigger?.duty) return 0; // not a Boss OS job, or one that reports on its duty's run
+  if (!row || !reportsAsMacRun(row)) return 0; // not a Boss OS job, or one that reports on its duty's run
   if (process.env.MAC_RUN_DRY) { // show what would be sent; no key read, nothing sent
     console.log(`DRY ${JSON.stringify(reportBody(a))}`);
     return 0;
