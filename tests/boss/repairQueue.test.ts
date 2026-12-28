@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { all, apiJson, insertTask, row, uid } from "./helpers";
 import { closeRepair, faultFixed, foldRepeat, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
 import { jobItems, superviseJobs } from "../../src/worker/boss/agents/supervision";
-import { raiseAlarm } from "../../src/worker/boss/alarms/kendra";
+import { raiseAlarm, REFILE_AFTER_MS, refileFolded } from "../../src/worker/boss/alarms/kendra";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
 
 const SUNDAY = Date.parse("2026-12-13T18:00:00Z");
@@ -556,5 +556,84 @@ describe("an alarm's proof is newer than its last sighting", () => {
     expect(await closedIds()).toEqual([]);
     await dutyRun(duty, LATER + 7_200_000);
     expect(await closedIds()).toEqual([r.id]);
+  });
+});
+
+describe("a folded fault is not lost with the repair that took it in", () => {
+  const linked = async (key: string) => (await row<{ task_id: string }>("SELECT task_id FROM system_alarms WHERE alarm_key = ?", key))!.task_id;
+  const finish = async (id: string) => closeRepair(env as any, (await row<any>("SELECT * FROM repo_changes WHERE id = ?", id))!, Date.now(), { reason: "its PR landed", task: "done" });
+  const refiled = () => refileFolded(env as any, Date.now());
+  /** A repair filed for one alarm, holding a second fault folded into it. */
+  async function holding() {
+    const own = `own:${uid("k")}`;
+    const late = `late:${uid("k")}`;
+    const r = await repair({ input: { repair_kind: "kendra_alarm", alarm_key: own } });
+    await alarm(own, { status: "open", taskId: r.task });
+    await alarm(late, { status: "open", taskId: r.task });
+    for (const key of [own, late]) {
+      expect(await foldRepeat(env as any, r.task, { title: `Fault ${key}`, input: { alarm_key: key } }, Date.now())).toBe(true);
+    }
+    return { ...r, own, late };
+  }
+
+  it("is filed again a day after that repair finished, while its alarm is still open", async () => {
+    const [duty] = await dutyIds();
+    const queued = await repair({ input: about(await plainTask({ duty })) });
+    const key = `output:${duty}`;
+    await raiseAlarm(env as any, { key, kind: "output_floor", text: "The job made nothing." }, MONDAY);
+    expect(await linked(key)).toBe(queued.task);
+    await finish(queued.id);
+    at(MONDAY + REFILE_AFTER_MS - 1);
+    await superviseJobs(env as any, [], Date.now());
+    expect(await linked(key)).toBe(queued.task);
+    at(MONDAY + REFILE_AFTER_MS);
+    const said = await superviseJobs(env as any, [], Date.now());
+    const next = await linked(key);
+    expect(next).not.toBe(queued.task);
+    expect(await row("SELECT phase, origin FROM repo_changes WHERE task_id = ?", next)).toMatchObject({ origin: "repair" });
+    expect(said.note.join(" ")).toContain("filed again, still open after the repair that took it in: The job made nothing.");
+    expect(await refiled()).toEqual([]);
+  });
+
+  it("is filed again at once when that repair is withdrawn, and the withdrawal names what it held", async () => {
+    const r = await holding();
+    await env.DB.prepare("UPDATE tasks SET status = 'cancelled' WHERE id = ?").bind(r.task).run();
+    const said = await superviseJobs(env as any, [], MONDAY);
+    expect(said.note.join(" ")).toContain("A withdrawn repair also held, not fixed: ");
+    expect(said.note.join(" ")).toContain(`Fault ${r.late}`);
+    expect((await row<any>("SELECT superseded_reason FROM repo_changes WHERE id = ?", r.id))!.superseded_reason).toContain(`Fault ${r.late}`);
+    expect(await linked(r.late)).not.toBe(r.task);
+    // Withdrawing a repair answers the fault it was filed for; that one is not put back.
+    expect(await linked(r.own)).toBe(r.task);
+  });
+
+  it("is left alone while the repair can still be built or retried, and once the alarm is closed or hers", async () => {
+    const r = await holding();
+    at(MONDAY + 3 * REFILE_AFTER_MS);
+    expect(await refiled()).toEqual([]);
+    await env.DB.prepare("UPDATE repo_changes SET phase = 'failed', done_at = ? WHERE id = ?").bind(MONDAY, r.id).run();
+    expect(await refiled()).toEqual([]);
+    await env.DB.prepare("UPDATE repo_changes SET phase = 'done' WHERE id = ?").bind(r.id).run();
+    await env.DB.prepare("UPDATE system_alarms SET status = 'closed' WHERE alarm_key = ?").bind(r.late).run();
+    await env.DB.prepare("UPDATE system_alarms SET hers = 1 WHERE alarm_key = ?").bind(r.own).run();
+    expect(await refiled()).toEqual([]);
+    expect([await linked(r.own), await linked(r.late)]).toEqual([r.task, r.task]);
+  });
+
+  it("says it could not look, and files nothing, when the read fails", async () => {
+    const r = await holding();
+    await env.DB.prepare("UPDATE tasks SET status = 'cancelled' WHERE id = ?").bind(r.task).run();
+    const real = env.DB.prepare.bind(env.DB);
+    const spy = vi.spyOn(env.DB, "prepare").mockImplementation((sql: string) => {
+      if (sql.includes("FROM system_alarms a JOIN tasks t")) throw new Error("database is down");
+      return real(sql);
+    });
+    try {
+      const said = await superviseJobs(env as any, [], MONDAY);
+      expect(said.note.join(" ")).toContain("folded faults could not be checked today (database is down); none was filed again.");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await linked(r.late)).toBe(r.task);
   });
 });
