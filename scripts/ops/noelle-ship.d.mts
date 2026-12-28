@@ -21,3 +21,16 @@ export declare function noelleShip(
     detach?: (...args: any[]) => unknown;
   },
 ): Promise<ShipAnswer>;
+export declare function noelleLand(
+  input: { repo: string; pr: number | string; task: string },
+  deps?: {
+    env?: Env;
+    own?: (...args: any[]) => unknown;
+    gh?: (args: string[]) => unknown;
+    map?: any;
+    verdictOf?: (...args: any[]) => unknown;
+    judge?: (pr: any, opts: any) => unknown;
+    landAfter?: (args: string[], env: Env) => unknown;
+    guardDir?: string;
+  },
+): Promise<{ ok: boolean; code?: string; why?: string; receipt?: string; head?: string; state?: string; out?: string }>;

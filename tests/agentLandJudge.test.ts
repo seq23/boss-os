@@ -109,6 +109,31 @@ describe("the reader", () => {
     expect(readsLine({ ...READS, expert: "ok fine | buyer: customer-read:abc" })).toContain("expert: ok fine buyer: abc (independent model read) | buyer: ");
   });
 
+  it("is told that a new claim a visitor can read is never none, and its answer is kept", async () => {
+    // A live page gains a results claim and a comparison: no price, no new address, so only a reader of the words can stop it.
+    const diff = patch("coaching/index.html", [
+      "-<p>Weekly sessions with a plan you keep.</p>",
+      "+<p>Clients double their savings in 90 days, unlike Acme Coaching.</p>",
+    ]);
+    expect(neverNone([{ path: "coaching/index.html", status: "M" }], diff)).toBeNull();
+
+    let asked = "";
+    const reader = (answer: string) => ((_cmd: string, args: string[], options: { input?: string } = {}) => {
+      asked = `${args.join(" ")}\n${options.input ?? ""}`;
+      return { status: 0, stdout: JSON.stringify({ type: "result", subtype: "success", result: JSON.stringify({ class: answer, reads: READS }) }), stderr: "" };
+    }) as never;
+    const judged = await judgeDiff(
+      { repo: "porch-and-party", title: "Tidy copy", body: "Review class: none - a copy tidy", files: [{ path: "coaching/index.html", status: "M" }], diff },
+      { verdictOf: (input: never) => readVerdict(input, reader("outreach")) } as never,
+    );
+
+    expect(asked).toContain("A new or changed claim a visitor can read about results, health, money, legal terms, privacy, or a comparison");
+    expect(asked).toContain("is never none");
+    expect(asked).toContain("Clients double their savings in 90 days, unlike Acme Coaching.");
+    expect(judged).toMatchObject({ ok: false });
+    expect(JSON.stringify(judged)).toContain("judged it outreach");
+  });
+
   it("parses git's name-status list, and refuses one it cannot", () => {
     expect(changedFiles("M\0a.md\0D\0b.md\0")).toEqual([{ status: "M", path: "a.md" }, { status: "D", path: "b.md" }]);
     expect(changedFiles("R100\0a.md\0b.md\0")).toBeNull();

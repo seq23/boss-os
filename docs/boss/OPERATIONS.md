@@ -1072,7 +1072,7 @@ code never counts as `none` (checkout or prices, sign-in, environment, `.github`
 redirects, dependencies, a new page, a removed file, a new outside address); an independent Claude seat reading the
 whole diff answers `none` and writes the three reads `land` asks for (a class, a diff over 80,000 characters, no
 answer or thin reads is a refusal); and `land --check` accepts it. The one judge for this is
-`scripts/ops/lib/agent-land-judge.mjs`; Noelle's lands do not use it yet. Then the branch takes no push until that land fails, and `land_status` reads the result from
+`scripts/ops/lib/agent-land-judge.mjs`, and Noelle's lands use it too (below). Then the branch takes no push until that land fails, and `land_status` reads the result from
 `~/Work/tasks/simone-pr-<pr>.md`, refusing `LAND_HEAD_MISMATCH` when the sheet names another head. Everything
 else waits for a reviewer or Sequoia. PRs she opened before 29 Nov 2026 are not in the ledger and land the old way.
 
@@ -1147,8 +1147,16 @@ GitHub Actions cannot approve PRs, search-loop's release tags are locked, and th
 seq23 repo. Without the machine account every push or PR is `NAMED STOP [MACHINE_ACCOUNT]`. Reviewers judge her
 PRs from CI and the diff, never by running her branch on the Mac.
 
-The broker accepts `noelle/<name>` branches in the allowlisted repositories and labels each PR
-`review-required`. Noelle can edit workflows under `.github/` once a repository passes the
+The broker accepts `noelle/<name>` branches in the allowlisted repositories and labels a PR
+`review-required` only when the judge would not let Noelle land it (`scripts/ops/noelle-judge.mjs`; no answer labels
+it). Her `land-after` is `scripts/ops/noelle-ship.mjs land`, outside her sandbox and refused while she is paused or
+stopped: her own open PR into main; her switch live and the repository neither a client's, a paused, parked or unknown
+business's nor the shared engine; no change to the site's `search-loop*.config.json`, and, only when the head adds a
+file that is not a code test, no held or unreadable page publishing in that file on main; then the
+same judge as Simone's, and the head read again. Only then it writes a receipt
+`~/.boss-os/noelle/guard/judged/<repo>/<pr>` (repository, PR, full head sha, time), in a folder her sandbox cannot
+write, and runs `~/bin/land-after`, which waits for CI and runs `land`. `land` treats every `noelle/` head as protected
+unless that receipt names the same repository, PR and head and is under a day old. Noelle can edit workflows under `.github/` once a repository passes the
 broker checks. On the two client sites (`hicks-consulting-canonical`, `horse-legal-guide-velocity`)
 the broker appends a fixed footer, `CLIENT_FOOTERS` in `scripts/ops/noelle-guard.mjs`, whatever her
 body says. It tells the reviewer to apply the site rules. Hicks main-site pages and copy need

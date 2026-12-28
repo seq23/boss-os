@@ -54,7 +54,7 @@ if (a[0] === "pr" && a[1] === "view") {
   if (a.includes("-q")) { console.log("a".repeat(40)); process.exit(0); }
   const created = fs.readFileSync(path.join(dir, "calls.jsonl"), "utf8").split("\\n").filter(Boolean).map(JSON.parse).find((c) => c.argv[1] === "create");
   const h = created ? created.argv.find((x) => x.startsWith("--head=")).slice(7).split(":").pop() : (fs.existsSync(path.join(dir, "head")) ? fs.readFileSync(path.join(dir, "head"), "utf8") : "noelle/test-1124");
-  console.log(JSON.stringify({ isDraft: has("draft"), headRefName: h, baseRefName: "main", state: "OPEN", isCrossRepository: !has("same-repo"),
+  console.log(JSON.stringify({ isDraft: has("draft"), headRefName: h, headRefOid: "a".repeat(40), baseRefName: "main", state: "OPEN", isCrossRepository: !has("same-repo"),
     headRepositoryOwner: { login: has("same-repo") ? "seq23" : "noelle-bot" }, labels: has("labelled") ? [{ name: "review-required" }] : [] }));
   process.exit(0);
 }
@@ -91,7 +91,8 @@ function world(repo = "search-loop") {
   G(clone, "add", "-A"); G(clone, "commit", "--quiet", "-m", "TEST page");
   const env = { PATH: `${ghDir}:${SYS_PATH}`, HOME: home, TMPDIR: root, NOELLE_HOME: nhome, NOELLE_RUNS: runs, NOELLE_CALLER_CWD: nhome, NOELLE_GUARD_DIR: guard,
     NOELLE_MACHINE_LOGIN: "noelle-bot", GITHUB_NOELLE_MACHINE_PAT: "test-machine-token" };
-  const opts = { base: `file://${hub}`, mirrors: join(root, "push"), env, guardDir: guard };
+  // The judge is noelle-judge.mjs's own (its test); here it answers "a review is needed" unless a case says otherwise.
+  const opts = { base: `file://${hub}`, mirrors: join(root, "push"), env, guardDir: guard, judge: (): { ok: boolean } => ({ ok: false }) };
   const calls = () => readFileSync(join(ghDir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   const remote = (b: string) => { try { return G(root, "--git-dir", bare, "rev-parse", "--verify", `refs/heads/${b}`); } catch { return ""; } };
   const upstreamHas = (b: string) => { try { G(root, "--git-dir", upstream, "rev-parse", "--verify", `refs/heads/${b}`); return true; } catch { return false; } };
@@ -350,6 +351,22 @@ describe("open-pr", () => {
     expect(r.code).toBe(3);
     expect(r.out).toMatch(/NOELLE_PR_UNPROVEN/);
     expect(existsSync(join(w.guard, "opened/search-loop/77"))).toBe(false);
+  });
+  it("a head the judge clears is opened without the review-required label", () => {
+    const w = world();
+    const asked: unknown[] = [];
+    const judge = (pr: unknown) => { asked.push(pr); return { ok: true }; };
+    const r = run(["open-pr", "search-loop", "noelle/test-1124", "TEST", body(w, "TEST body\n")], { ...w.opts, judge });
+    expect(r.code).toBe(0);
+    expect(asked).toEqual([{ repo: "search-loop", number: "77", head: "a".repeat(40), title: "TEST", body: "TEST body\n" }]);
+    expect(w.calls().filter((c) => c.argv[1] === "edit")).toEqual([]);
+    expect(readFileSync(join(w.guard, "opened/search-loop/77"), "utf8")).toBe("noelle/test-1124");
+  });
+  it("a judge that cannot answer labels the PR for review", () => {
+    const w = world();
+    const judge = () => { throw new Error("no reader"); };
+    expect(run(["open-pr", "search-loop", "noelle/test-1124", "TEST", body(w, "TEST")], { ...w.opts, judge }).code).toBe(0);
+    expect(w.calls().find((c) => c.argv[1] === "edit")!.argv).toContain("--add-label=review-required");
   });
   it("lets the fork PR's waiting runs start (a first-time contributor's runs wait for approval)", () => {
     const w = world();

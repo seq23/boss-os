@@ -239,11 +239,9 @@ export async function handle(raw, deps) {
   }
   try {
     if (spec.via === "land") {
-      // The broker's own receipt check first (check-land: a PR this broker opened, still open, still hers), then
-      // ~/bin/land-after with the same three values, from her home and an empty environment.
-      const check = await deps.run("npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "check-land", given[4].slice("seq23/".length), given[0]], { cwd: deps.repo ?? REPO, fileRoots: null });
-      if (check.code !== 0) return check;
-      return await deps.run(join(deps.home ?? homedir(), "bin", "land-after"), [given[0], "--task", given[2], "--repo", given[4]], { cwd: deps.home ?? homedir() });
+      // Outside her sandbox: her own open PR, a head the judge clears, the judged receipt, then ~/bin/land-after
+      // (noelle-ship.mjs land). Under the vault for the machine account's token.
+      return await deps.run("npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-ship.mjs", "land", given[4].slice("seq23/".length), given[0], given[2]], { cwd: deps.repo ?? REPO, fileRoots: null });
     }
     const [cmd, argv, cwd] = plan(verb, args, deps);
     // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path

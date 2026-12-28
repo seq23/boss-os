@@ -3,18 +3,24 @@
  * are read by the Worker from the call Noelle holds, never from an argument or anything her run writes. The same
  * gate, protected paths, class reader and detached run. Her broker starts this under the vault.
  *
+ * `land` is the other door (27 Dec 2026: "she should be a full agent like simone and walker and wren"): no
+ * words of hers, so only a head noelle-judge.mjs clears. It alone writes the receipt that tells `land` this
+ * noelle/ head was judged (guard/judged/<repo>/<pr>, outside her sandbox, which cannot write there).
+ *
  *   node noelle-ship.mjs ship <repo> <pr> <head sha>
  *   node noelle-ship.mjs status <repo> <pr>
+ *   node noelle-ship.mjs land <repo> <pr> <task>
  */
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { HELPER_MARKER, HELPER_REFUSAL } from "./lib/helper-guard.mjs";
 import { checkLand } from "./noelle-github.mjs";
 import { HER_REPOS } from "./noelle-guard.mjs";
+import { judgeInClone, noelleStop } from "./noelle-judge.mjs";
 import { bossMachine } from "./noelle.mjs";
 import { simoneProtectedPath } from "./simone/chief-signoff.mjs";
 import { declaredClass, MAX_CLASS_DIFF, readClass } from "./lib/agent-land-judge.mjs";
@@ -121,11 +127,69 @@ export async function noelleShip({ repo, pr, head }, { env = process.env, tasksD
   return { ok: true, receipt: `https://github.com/${project}/pull/${number}`, head, state: "landing", paths: paths.length };
 }
 
+/** ~/bin/land-after from her home, without the vault's secrets: it waits for CI and runs `land`. */
+function startLandAfter(args, env) {
+  const { PATH, HOME, USER, TMPDIR } = env;
+  const done = spawnSync(join(homedir(), "bin", "land-after"), args, { cwd: homedir(), env: { PATH, HOME, USER, TMPDIR }, encoding: "utf8", timeout: 2 * 60_000 });
+  return { status: done.status, out: `${done.stdout ?? ""}${done.stderr ?? ""}`.trim() };
+}
+
+/** Land her own pull request with nobody's words: only a head the judge clears, on land's own gates. */
+export async function noelleLand({ repo, pr, task }, { env = process.env, own = checkLand, gh, map, verdictOf, judge = judgeInClone,
+  landAfter = startLandAfter, guardDir } = {}) {
+  if (env[HELPER_MARKER]) return failure("HELPER_NEVER_SHIPS", HELPER_REFUSAL);
+  if (!HER_REPOS.includes(repo) || !/^[1-9][0-9]{0,5}$/.test(String(pr)) || !/^noelle-[a-z0-9-]{1,60}$/.test(task ?? "")) {
+    return failure("LAND_SHAPE", "give one of her repositories, the pull request number and a noelle-<job> task name");
+  }
+  const number = Number(pr);
+  const project = runOf(number, repo).project;
+  const receipt = join(guardDir ?? env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard"), "judged", repo, String(number));
+  // An earlier yes never outlives a new question.
+  rmSync(receipt, { force: true });
+  const stopped = noelleStop(repo, map);
+  if (stopped) return stopped;
+  try { own(repo, String(pr), { env }); }
+  catch (error) { return failure("LAND_NOT_HER_PR", String(error?.message ?? error).slice(0, 300)); }
+  gh ??= (args) => execFileSync("gh", args, { encoding: "utf8", timeout: 5 * 60_000, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  const read = async () => JSON.parse(await gh(["api", `repos/${project}/pulls/${number}`, "--method=GET"]));
+  let pull;
+  try { pull = await read(); } catch { return failure("GITHUB_COULD_NOT_CHECK", "the pull request could not be read"); }
+  if (pull?.state !== "open" || pull.base?.ref !== "main" || !Array.isArray(pull.labels)) return failure("GITHUB_COULD_NOT_CHECK", "not an open pull request into main");
+  const head = pull.head?.sha;
+  let judged;
+  try {
+    judged = await judge({ repo, number, head, title: pull.title ?? "", body: pull.body ?? "", labels: pull.labels },
+      { ...(map ? { map } : {}), ...(verdictOf ? { verdictOf } : {}) });
+  } catch { judged = failure("LAND_CLASS_UNCHECKED", "the judge could not answer"); }
+  if (!judged?.ok) {
+    // What she may not land alone asks for a review, on the pull request itself.
+    if (["LAND_NEEDS_REVIEW", "PROTECTED_PATH"].includes(judged?.code) && !pull.labels.some((label) => label?.name === "review-required")) {
+      try { await gh(["pr", "edit", String(number), `--repo=${project}`, "--add-label=review-required"]); } catch { /* the refusal below stands */ }
+    }
+    return failure(judged?.code ?? "LAND_CLASS_UNCHECKED", judged?.why);
+  }
+  let after;
+  try { after = (await read())?.head?.sha; } catch { after = null; }
+  if (after !== head) return failure("GITHUB_HEAD_CHANGED", "its head moved while it was judged");
+  let started;
+  try {
+    mkdirSync(dirname(receipt), { recursive: true, mode: 0o700 });
+    writeFileSync(receipt, JSON.stringify({ repo: project, pr: number, head, at: Math.floor(Date.now() / 1000) }), { flag: "wx", mode: 0o600 });
+    started = await landAfter([String(number), "--task", task, "--repo", project, "--reads", judged.reads], env);
+  } catch { started = null; }
+  if (started?.status !== 0) {
+    rmSync(receipt, { force: true });
+    return failure(started?.status === 4 ? "LAND_NEEDS_REVIEW" : "LAND_REFUSED", started?.out?.slice(0, 300) || "land-after could not be started");
+  }
+  return { ok: true, receipt: `https://github.com/${project}/pull/${number}`, head, state: "landing", out: started.out };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [verb, repo, pr, head] = process.argv.slice(2);
-  const done = verb === "ship" ? await noelleShip({ repo, pr, head })
+  const [verb, repo, pr, last] = process.argv.slice(2);
+  const done = verb === "ship" ? await noelleShip({ repo, pr, head: last })
     : verb === "status" ? shipStatus(repo, Number(pr))
-      : failure("USAGE", "noelle-ship ship <repo> <pr> <head sha> | status <repo> <pr>");
+      : verb === "land" ? await noelleLand({ repo, pr, task: last })
+        : failure("USAGE", "noelle-ship ship <repo> <pr> <head sha> | status <repo> <pr> | land <repo> <pr> <task>");
   console.log(done.ok ? JSON.stringify(done) : `NAMED STOP [${done.code}] ${done.why ?? "nothing shipped"}`);
   if (!done.ok) console.log("OUTPUT 0");
   process.exit(done.ok ? 0 : 2);

@@ -68,6 +68,13 @@ it("passes a Simone PR on an independent reviewer's PASS comment at the head, an
     .toBeNull();
 });
 
+it("protects the files that decide what Noelle may land alone", () => {
+  for (const path of ["scripts/ops/noelle-judge.mjs", "scripts/ops/noelle-ship.mjs", "scripts/ops/noelle-github.mjs"]) {
+    expect(protectedChiefPath(path), path).toBe(true);
+    expect(chiefSignoff({ ...pr, paths: [path] }), path).toBe("PROTECTED_PATH");
+  }
+});
+
 it("says what each refusal needs", () => {
   for (const code of ["INCOMPLETE_PR_METADATA", "SIMONE_TRAILER_REQUIRED", "PROTECTED_PATH",
     "INDEPENDENT_REVIEW_REQUIRED", "SIMONE_APPROVAL_RECORD_REQUIRED"]) {
