@@ -34,7 +34,8 @@ const inputOf = (raw: string | null | undefined): Input => {
   try { const v = JSON.parse(raw ?? "{}"); return v && typeof v === "object" ? v as Input : {}; } catch { return {}; }
 };
 const idsIn = (subject: string | null) => (subject ?? "").split(",").filter(Boolean);
-const titleSubject = (title: string) => `title:${jobFamily(title).slice(0, 60).trim()}`;
+/** The last resort, where nothing names the thing: the whole title, and only within one kind of repair. */
+const titleSubject = (title: string, input: Input) => `title:${input.repair_kind ?? ""}:${input.repair_source ?? ""}:${jobFamily(title)}`;
 const DUTY_OF_JOB = new Map((schedule as unknown as { rows: { id: string; trigger?: { duty?: string } }[] }).rows
   .flatMap((r) => (r.trigger?.duty ? [[r.id, r.trigger.duty] as const] : [])));
 
@@ -247,13 +248,13 @@ async function subjectOf(look: Lookup, it: { title: string; input: Input }, dept
   }
   if (str(input.loop_id)) return `loop:${input.loop_id}`;
   if (input.repair_kind === "invitations_mailbox_unread") return "invitations_mailbox_unread";
-  return titleSubject(it.title);
+  return titleSubject(it.title, input);
 }
 
 async function subjectOfFailing(look: Lookup, t: Task, depth: number): Promise<string> {
   if ((await look.change(t.id))?.origin === "repair") return subjectOf(look, t, depth);
   const duty = str(t.input.duty_id);
-  return duty ? `duty:${duty}` : titleSubject(t.title);
+  return duty ? `duty:${duty}` : titleSubject(t.title, t.input);
 }
 
 /** The task of an open repair of the same thing, so a repeat is never filed. */

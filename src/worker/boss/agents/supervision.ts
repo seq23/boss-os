@@ -17,7 +17,9 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import { newId } from "../lib/id";
 import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
 import { checkSimoneRepairs } from "./simoneCards";
-import { sweepRepairs } from "../repoChange/repairQueue";
+import { closeRepair, sweepRepairs } from "../repoChange/repairQueue";
+import type { RepoChangeRow } from "../repoChange/answer";
+import { claimIsLive } from "../../../shared/boss/repoChange/lane.mjs";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
@@ -181,6 +183,11 @@ async function cancelRepair(env: Env, key: string, now: number): Promise<void> {
   if (gone.meta.changes) {
     await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'cancelled',?)`)
       .bind(newId("tev"), task.task_id, now, JSON.stringify({ reason: "supervision line closed", alarm_key: key })).run();
+    // Its queue row goes with it, so the sweep does not report the same closing to her a second time.
+    const change = await env.DB.prepare(`SELECT * FROM repo_changes WHERE task_id = ?`).bind(task.task_id).first<RepoChangeRow>();
+    if (change && !claimIsLive(change, now)) {
+      await closeRepair(env, change, now, { reason: "Its line on Simone's list closed before the repair started.", task: "cancelled" });
+    }
   }
 }
 
@@ -261,11 +268,14 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   const taken = new Set(others.map((a) => a.subject_id));
   const lines: { text: string; hers: boolean; told: boolean }[] = [];
   const fixed: string[] = [];
-  for (const key of new Set([...causes.keys(), ...before.keys()])) {
+  // A job that was on a line and may not leave it stays: going quiet is not being fixed.
+  const heldOn = (key: string) => idsOn(before.get(key)?.subject_id).filter((id) => !PROBLEM.has(byId.get(id)!.state) && !leaves(byId.get(id)!, known.get(id)!.first));
+  const lasts = (key: string) => Number(Boolean(causes.get(key)?.jobs.length || heldOn(key).length));
+  // Closed lines first: their unstarted repair is cancelled before a current line asks for one, or it is handed the old one.
+  for (const key of [...new Set([...causes.keys(), ...before.keys()])].sort((a, b) => lasts(a) - lasts(b))) {
     const now_ = causes.get(key);
     const was = before.get(key);
-    // A job that was on this line and may not leave it stays: going quiet is not being fixed.
-    const held = idsOn(was?.subject_id).filter((id) => !PROBLEM.has(byId.get(id)!.state) && !leaves(byId.get(id)!, known.get(id)!.first));
+    const held = heldOn(key);
     const members = [...new Set([...(now_?.jobs ?? []), ...held])];
     if (!members.length) {
       const left = idsOn(was?.subject_id).map((id) => byId.get(id)!);

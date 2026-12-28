@@ -110,7 +110,7 @@ repoChanges.get("/claimable", async (c) => {
     .prepare(`SELECT * FROM repo_changes WHERE phase IN ('plan','build','preview','previewing','landing','land')
       ${liveRepairsOnly ? `AND origin = 'repair' AND repair_kind = 'red_check' AND task_id IN
         (SELECT id FROM tasks WHERE json_extract(input, '$.repair_source') = 'live_outcome')` : ""}
-      ORDER BY created_at`)
+      ORDER BY created_at, rowid`)
     .all<RepoChangeRow>();
   const now = Date.now();
   const claimable: unknown[] = [];

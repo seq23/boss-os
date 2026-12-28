@@ -5,7 +5,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { all, apiJson, insertTask, row, uid } from "./helpers";
-import { closeRepair, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
+import { closeRepair, faultFixed, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
 import { superviseJobs } from "../../src/worker/boss/agents/supervision";
 import { raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
@@ -73,8 +73,8 @@ async function alarm(key: string, o: { status?: string; subject?: string; first?
 
 const dutyIds = async () => (await all<{ id: string }>("SELECT id FROM standing_duties ORDER BY id LIMIT 2")).map((d) => d.id);
 const dutyRun = (duty: string, when: number, output = 1, outcome = "ok") => env.DB.prepare(
-  "INSERT INTO duty_runs (id, duty_id, local_job, finished_at, outcome, output_count) VALUES (?,?,'fixture.mjs',?,?,?)")
-  .bind(uid("run"), duty, when, outcome, output).run();
+  "INSERT INTO duty_runs (id, duty_id, local_job, finished_at, outcome, output_count, created_at) VALUES (?,?,'fixture.mjs',?,?,?,?)")
+  .bind(uid("run"), duty, when, outcome, output, when).run();
 
 describe("nothing is claimed only to be released", () => {
   it("a Sunday offers no repair build, so claimed and released stay at zero; her own work is still offered", async () => {
@@ -174,12 +174,15 @@ describe("a repair closes only on a record that its fault is gone", () => {
     expect(await closedIds()).toEqual([r.id]);
   });
 
-  it("a repair about a repair follows it: open keeps both, finished closes the one about it", async () => {
+  it("a repair about a repair follows it: unfixed while that one is open, closed when it is finished", async () => {
     const first = await repair({ title: "Fix the reader", input: about(await plainTask()), phase: "landing", prUrl: "https://example.test/1" });
     const second = await repair({ title: "Find why it failed", input: about(first.task) });
-    expect(await closedIds()).toEqual([]);
+    // Asked of the check itself: a sweep here would merge the two (one fault, one repair), which is tested below.
+    const why = async () => faultFixed(env as any, (await row<any>("SELECT * FROM repo_changes WHERE id = ?", second.id))!, { items: new Map(), now: MONDAY });
+    expect(await why()).toEqual({ fixed: false, why: "the repair it was about is still open" });
     await env.DB.prepare("UPDATE repo_changes SET phase = 'done' WHERE id = ?").bind(first.id).run();
-    expect(await closedIds()).toEqual([]); // closed, but its task never finished
+    expect(await why()).toEqual({ fixed: false, why: "the repair it was about was closed without finishing" });
+    expect(await closedIds()).toEqual([]);
     await env.DB.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").bind(first.task).run();
     expect(await closedIds()).toEqual([second.id]);
   });
@@ -304,6 +307,15 @@ describe("one fault, one repair", () => {
     expect(await changes()).toBe(1);
     expect((await file("Live outcome repair", { ...about(source), repair_kind: "red_check", repair_source: "live_outcome" })).created).toBe(true);
     expect((await file("Find why another failed", about(await plainTask()))).created).toBe(true);
+    expect(await changes()).toBe(3);
+  });
+
+  it("a shared title is not one fault: another kind of repair, or a longer title, is filed", async () => {
+    const long = "Fix the reader that stopped on the fixture mailbox for the first site";
+    await repair({ title: long, input: { repair_kind: "self_repair" } });
+    expect(await file(long, { repair_kind: "self_repair" })).toMatchObject({ created: false });
+    expect((await file(long, { repair_kind: "red_check" })).created).toBe(true);
+    expect((await file(`${long} and the second`, { repair_kind: "self_repair" })).created).toBe(true);
     expect(await changes()).toBe(3);
   });
 
