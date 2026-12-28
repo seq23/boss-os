@@ -72,6 +72,7 @@ const SEQ_BIN = process.env.SEQ_BIN_DIR || join(homedir(), "bin");
 export const OTHER_REPOS = {
   "com.seq.pnp-fb-groups": { repo: "p-n-p", plist: "scripts/fb-groups/com.seq.pnp-fb-groups.plist", script: "scripts/fb-groups/run.sh" },
   "xyz.topbarz.backup-songs": { repo: "topbarz-voting", plist: "scripts/launchd/xyz.topbarz.backup-songs.plist", script: "scripts/backup-songs.mjs" },
+  "com.seq.pbs-made-for-you": { repo: "peace-be-still", plist: "audio/launchd/com.seq.pbs-made-for-you.plist", script: "audio/made_for_you.py" },
 };
 const REPOS_DIR = process.env.OTHER_REPOS_DIR || join(homedir(), "GitHub");
 
