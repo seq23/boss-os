@@ -99,6 +99,11 @@ export interface ExecutorResult {
   search_refused?: boolean;
 }
 
+export interface CardFolder {
+  fresh: (dir: string) => Promise<void>;
+  remove: (dir: string) => Promise<void>;
+}
+
 export interface RunDeps {
   execute?: (input: ExecutorInput) => Promise<ExecutorResult>;
   runCommand?: (cmd: string, opts: { cwd: string; forbidden?: string[]; timeoutMs?: number }) => Promise<{ exit_code: number; tail?: string }>;
@@ -109,6 +114,8 @@ export interface RunDeps {
   clearStaleDelivers?: (cwd: string) => Promise<boolean>;
   /** Reads a JSON material (MARKETS.json) from the workspace, or null. Observed evidence, not the run's claim. */
   readMaterialJson?: (cwd: string, name: string) => Promise<Record<string, unknown> | null>;
+  /** The one-run folder of a card with no repository (shared/boss/cardRun.mjs). */
+  cardFolder?: CardFolder;
   now?: () => number;
   backend?: { allowed_kinds?: string[]; capabilities?: string[]; credential_ref?: string };
 }
@@ -141,6 +148,7 @@ export const REFUSAL: Record<string, string>;
 /** The only web tools an envelope may ask for. Anything else is an escalation, not a typo. */
 export const ALLOWED_WEB_TOOLS: string[];
 export const CHROME_SEAT: "bk_claude_code";
+export const defaultCardFolder: CardFolder;
 export function fenceUntrusted(text: unknown, opts?: { sentinel?: string }): { sentinel: string; fenced: string };
 export function buildPrompt(envelope: Envelope, opts?: { sentinel?: string }): { sentinel: string; prompt: string };
 export function scanCommand(command: unknown, forbidden?: string[]): string[];

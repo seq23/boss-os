@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { defaultCardFolder, executeRun, REQUIRED_FORBIDDEN } from "../scripts/sync-agent/runner.mjs";
 import { claudeCodeExecutor } from "../scripts/sync-agent/backends/claudeCode.mjs";
-import { settingsFile } from "../scripts/ops/lib/claude-lock.mjs";
+const SETTINGS = join(import.meta.dirname, "../scripts/ops/text-only-permissions.json");
 import { cardDir } from "../src/shared/boss/cardRun.mjs";
 
 const DIR = cardDir("task_test1");
@@ -88,10 +88,10 @@ describe("a card run on the Claude seat is locked", () => {
     expect(fake.calls[0]!.bin).toBe("claude");
     expect(fake.calls[0]!.args).toEqual([
       "--print", "--output-format", "json",
-      "--permission-mode", "dontAsk", "--setting-sources=", "--settings", settingsFile("text-only"),
+      "--permission-mode", "dontAsk", "--setting-sources=", "--settings", SETTINGS,
       "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--safe-mode", "--no-session-persistence",
     ]);
-    const allowed = JSON.parse(await readFile(settingsFile("text-only"), "utf8")).permissions.allow;
+    const allowed = JSON.parse(await readFile(SETTINGS, "utf8")).permissions.allow;
     expect(allowed).toEqual([]);
   });
 
