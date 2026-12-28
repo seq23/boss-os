@@ -236,8 +236,15 @@ describe("a repair closes only on a record that its fault is gone", () => {
     const hers = await repair({ origin: "owner", input: await proof() });
     const withPr = await repair({ input: await proof(), prUrl: "https://example.test/2" });
     const claimed = await repair({ input: await proof(), claimedAt: MONDAY - 60_000 });
+    // A number with no link yet is still a PR somebody opened.
+    const numbered = await repair({ input: await proof() });
+    await env.DB.prepare("UPDATE repo_changes SET pr_number = 3 WHERE id = ?").bind(numbered.id).run();
     expect(await closedIds()).toEqual([]);
-    for (const r of [hers, withPr, claimed]) expect(await change(r.id)).toMatchObject({ phase: "build" });
+    for (const r of [hers, withPr, claimed, numbered]) expect(await change(r.id)).toMatchObject({ phase: "build" });
+    // Asked of the check itself: build-start and follow-a-repair call it on rows the sweep never filtered.
+    const started = (await row<any>("SELECT * FROM repo_changes WHERE id = ?", numbered.id))!;
+    expect(await faultFixed(env as any, started, { items: new Map(), now: MONDAY }))
+      .toEqual({ fixed: false, why: "work has already started on it" });
   });
 
   it("leaves a repair somebody claimed after it was read", async () => {
