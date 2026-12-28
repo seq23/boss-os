@@ -210,17 +210,17 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   `node scripts/ops/job-counts.mjs`, and `tests/jobCounts.test.ts` fails when this page drifts from it).** The plan said "about 30"; the stays-on-mac work said 41.
   Counted from `src/shared/boss/schedule/manifest.json`:
   - 98 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
-  - 40 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one, and
-    the held duties of 18 Dec 2026 are others), so **58 Mac jobs run**.
-  - 32 of the 58 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
+  - 39 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one, and
+    the held duties of 18 Dec 2026 are others), so **59 Mac jobs run**.
+  - 32 of the 59 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
     15 Dec 2026), plus `life-review` and `legal-watch`, which left that list on 16 Dec but keep their Mac plist
     as the backup to the cloud run. (It was 41 before the 18 Dec holds paused some listed rows.)
-  - The other 26 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
+  - The other 27 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
     sync, slot catch-up, seat claimer); a few are business jobs never put to her for a move. Under the 16 Dec
     ruling they keep running on the Mac: `agent`, `agent-poll`, `brains-pull`, `runtime-sync`,
     `slot-catchup`, `seat-claimer`, `local-jobs`, `red-jobs`, `mac-cleanup`, `credentials`, `skill-check`,
     `claude-scout`, `cohesion`, `repo-change`, `hunt-ondemand`, `meet-listener`, `sr-resume`,
-    `search-readiness-repair`, `succession-book`, `lp-daily`, `pnp-marketplace`, `pbs-fill-pace`, `switch-report`, `yt-comparison-youtube`, `topbarz-backup-songs` and `wkys-directory-refresh`.
+    `search-readiness-repair`, `succession-book`, `lp-daily`, `pnp-marketplace`, `pbs-fill-pace`, `pbs-made-for-you`, `switch-report`, `yt-comparison-youtube`, `topbarz-backup-songs` and `wkys-directory-refresh`.
   - "About 30" matches no count in the repo today: it is not the running jobs (63), the ruled-to-stay jobs (41)
     or the list file (39). Use the numbers above.
   - Already moved: `launchd/retired.txt` retires 7 Mac labels covering 11 Schedule ids (all to the private
