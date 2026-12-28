@@ -302,7 +302,7 @@ describe("a repair closes only on a record that its fault is gone", () => {
 
   it("is run by Simone's daily supervision and said in its note", async () => {
     const r = await repair({ taskStatus: "cancelled" });
-    const done = await repair({ taskStatus: "done", title: "Another fixture" });
+    const done = await repair({ input: about(await plainTask({ status: "done", finished: LATER })) });
     const said = await superviseJobs(env as any, [], MONDAY);
     expect(await change(r.id)).toMatchObject({ phase: "done" });
     expect(await change(done.id)).toMatchObject({ phase: "done" });
