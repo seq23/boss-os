@@ -12,7 +12,8 @@ import { backendKindFor } from "../../src/worker/boss/backends/taskKind";
 import { clearanceFor, type Clearance } from "../../src/worker/boss/router";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
-import { all, insertTask, row } from "./helpers";
+import { validateEnvelope } from "../../scripts/sync-agent/runner.mjs";
+import { all, apiJson, insertTask, row } from "./helpers";
 
 let before: { id: string; max_risk: string }[] = [];
 /** The live shape: no model on file is cleared above medium. */
@@ -92,6 +93,40 @@ describe("it is answered when the task is made, not at first run", () => {
     expect(JSON.parse(low!.input).backend_ladder).toBeUndefined();
     const own = await made({ risk: "high", input: { instruction: "x", backend_id: "bk_codex" } });
     expect(JSON.parse(own!.input).backend_ladder).toBeUndefined();
+  });
+});
+
+describe("Simone's internal drafts on the Mac", () => {
+  it("claims a draft in its own workspace and records a runner refusal on the card", async () => {
+    const made = await admitTask(queueEnv(), {
+      title: "List the replies that are still missing", employee_id: "emp_continuity", intake_kind: "drafting",
+      audience: "internal", sensitivity: "private", risk: "high",
+      input: { source: "simone", simone_op: "test-open", prompt: "Read the test records and list what is missing." },
+    });
+    expect(made.queued).toBe(true);
+    const taskId = made.task_id!;
+    await handleTask(queueEnv(), { taskId, lane: "ops" });
+    const run = await row<{ id: string; backend_id: string }>("SELECT id, backend_id FROM backend_runs WHERE task_id = ? AND status = 'running'", taskId);
+    const device_id = "dev_internal_draft";
+    const claim = await apiJson("/api/backends/claim", {
+      method: "POST", body: { device_id, backend_id: run!.backend_id },
+    });
+    const packet = claim.body.data.run;
+    const workspace = `/Users/sequoiataylor/.boss-os/cards/card-${taskId}`;
+    expect(packet).toMatchObject({ task_id: taskId, repo_path: workspace, allowed_paths: [workspace] });
+    expect(packet.web_tools).toBeUndefined();
+    expect(validateEnvelope(packet)).toMatchObject({ ok: true });
+
+    const report = await apiJson("/api/backends/report", {
+      method: "POST", body: { device_id, evidence: {
+        run_id: run!.id, status: "refused", refusal_reason: "no_allowed_paths", error: null,
+        files_touched: [], commands: [], checks_run: { run: 0, passed: 0, failed: 0, detail: [] },
+        remaining_risks: [], violations: [],
+      } },
+    });
+    expect(report.status).toBe(200);
+    const card = await apiJson(`/api/tasks/${taskId}`);
+    expect(card.body.data.task).toMatchObject({ status: "cancelled", error: "no_allowed_paths" });
   });
 });
 

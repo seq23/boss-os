@@ -392,6 +392,16 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
     // A completed draft enters the approval flow. A spent Codex seat sends eligible work to the free rung.
     if (draft || codexToFreeRung) break;
     const requested = typeof input.requested === "object" && input.requested ? { ...(input.requested as Record<string, unknown>) } : {};
+    // Simone's internal drafts have no repository. Give a Mac run only the card's own scratch space.
+    if ((backendId === CLAUDE_SEAT || backendId === OPENAI_SEAT) &&
+        input.source === "simone" && typeof input.simone_op === "string" &&
+        task.lane === "ops" && task.intake_kind === "drafting" &&
+        task.execution_assignment === "AI_DRAFT" && task.audience === "internal" &&
+        !("repo_path" in requested) && !("allowed_paths" in requested)) {
+      const workspace = `/Users/sequoiataylor/.boss-os/cards/card-${encodeURIComponent(task.id)}`;
+      requested.repo_path = workspace;
+      requested.allowed_paths = [workspace];
+    }
     /*
      * EACH SEAT GETS ITS OWN MODEL. A single `requested.model` carried a Claude model id to whichever
      * seat claimed — a Codex run handed `claude-sonnet-4-5` cannot start. `model_by_backend` names
