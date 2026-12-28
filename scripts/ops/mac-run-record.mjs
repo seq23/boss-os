@@ -63,6 +63,9 @@ export async function send(body, { fetcher = fetch, env = process.env } = {}) {
     method: "POST", signal: limit(), headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`Boss OS answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  // A 2xx can still say the record was not kept, and an unreadable reply proves nothing.
+  const said = await res.json().catch(() => null);
+  if (said?.data?.recorded !== true) throw new Error(`Boss OS did not say it kept the record (${res.status})`);
 }
 
 async function main(argv) {
@@ -72,7 +75,15 @@ async function main(argv) {
     return 2;
   }
   const row = macRow(a.label);
-  if (!row || !reportsAsMacRun(row)) return 0; // not a Boss OS job, or one that reports on its duty's run
+  // Every decline prints one line: the job's log is where a person looks for why Boss OS has no record of it.
+  if (!row) {
+    console.log(`RUN_RECORD_NOT_SENT ${a.label}: no Mac job in the Schedule has this label.`);
+    return 0;
+  }
+  if (!reportsAsMacRun(row)) {
+    console.log(`RUN_RECORD_NOT_SENT ${a.label}: ${row.id} reports on its duty's run.`);
+    return 0;
+  }
   if (process.env.MAC_RUN_DRY) { // show what would be sent; no key read, nothing sent
     console.log(`DRY ${JSON.stringify(reportBody(a))}`);
     return 0;
