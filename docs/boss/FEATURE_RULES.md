@@ -1235,8 +1235,10 @@ she opened without the owner's words on the same terms as Simone.
    (`tests/agentLandJudge.test.ts`, `tests/noelleJudge.test.ts`).
 2. A new or changed claim a visitor reads about results, health, money, legal terms, privacy or a comparison with a
    named company is never `none`.
-3. Hers alone also refuses: Noelle off or her switch unread, a client's site, a paused, parked or unknown business, the
-   engine every site shares, and a site whose own settings file holds page publishing.
+3. Hers alone also refuses: Noelle off or her switch unread, a client's site, a paused, parked or unknown business, and
+   the engine every site shares. A site whose own settings file holds page publishing (or cannot be read) also refuses
+   a change that adds a file; an edit to what is already there, such as a typo, still lands, and a new code test is not
+   an added page or data. A change to the settings file itself is never hers to land alone.
 4. Only her own open pull request into main, at the head that was judged.
 5. A pull request she may not land alone is labelled `review-required`; a reviewer or the owner's words land it.
 

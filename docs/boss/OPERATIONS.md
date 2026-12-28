@@ -1151,7 +1151,8 @@ The broker accepts `noelle/<name>` branches in the allowlisted repositories and 
 `review-required` only when the judge would not let Noelle land it (`scripts/ops/noelle-judge.mjs`; no answer labels
 it). Her `land-after` is `scripts/ops/noelle-ship.mjs land`, outside her sandbox and refused while she is paused or
 stopped: her own open PR into main; her switch live and the repository neither a client's, a paused, parked or unknown
-business's nor the shared engine; no held page publishing in that site's `search-loop*.config.json` on main; then the
+business's nor the shared engine; no change to the site's `search-loop*.config.json`, and, only when the head adds a
+file that is not a code test, no held or unreadable page publishing in that file on main; then the
 same judge as Simone's, and the head read again. Only then it writes a receipt
 `~/.boss-os/noelle/guard/judged/<repo>/<pr>` (repository, PR, full head sha, time), in a folder her sandbox cannot
 write, and runs `~/bin/land-after`, which waits for CI and runs `land`. `land` treats every `noelle/` head as protected

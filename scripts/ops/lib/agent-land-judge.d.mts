@@ -14,3 +14,4 @@ export function judgeDiff(
   deps?: { verdictOf?: (pr: { title: string; body: unknown; diff: string }) => Promise<Verdict | null> | Verdict | null },
 ): Promise<{ ok: true; reads: string } | Refusal>;
 export function changedFiles(nameStatus: unknown): ChangedFile[] | null;
+export function isCodeTest(path: string): boolean;

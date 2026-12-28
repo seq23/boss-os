@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUSINESS_MAP, statusOf } from "../../src/shared/boss/businessMap.mjs";
 import { readSettings } from "../../src/shared/boss/switches/pages.mjs";
-import { bodyStop, changedFiles, judgeDiffNow, readVerdict } from "./lib/agent-land-judge.mjs";
+import { bodyStop, changedFiles, isCodeTest, judgeDiffNow, readVerdict } from "./lib/agent-land-judge.mjs";
 import { CLIENT_FOOTERS, HER_REPOS, REPO_BUSINESS } from "./noelle-guard.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -35,7 +35,7 @@ export function noelleStop(repo, map = BUSINESS_MAP) {
   return null;
 }
 
-/** Main's own settings files: null when no site's publishing is held. `git` runs in the clone. */
+/** Main's own settings files: null when no site's publishing is held. Asked only for a head that adds a file. */
 function holdStop(git) {
   for (const file of git(["ls-tree", "--name-only", "refs/heads/main"]).split("\n").filter((name) => SETTINGS_FILE.test(name))) {
     const sites = readSettings(git(["show", `refs/heads/main:${file}`]));
@@ -62,9 +62,10 @@ export function judgeHead({ repo, number, head, title = "", body = "", labels = 
     if (!SHA.test(base)) return failure("GITHUB_COULD_NOT_CHECK", "no merge base");
     const commits = git(["rev-list", `${base}..${head}`]).split("\n").filter(Boolean);
     if (!commits.length || commits.length > 20) return failure("LAND_NEEDS_REVIEW", "it holds no commit, or more than 20");
-    const held = holdStop(git);
-    if (held) return held;
     files = changedFiles(git(["diff", "--no-renames", "--name-status", "-z", base, head]));
+    // A publishing hold stops what ADDS to a site. An edit to what is there, a typo on a held site, still lands.
+    const held = files?.some(({ status, path }) => status === "A" && !isCodeTest(path)) ? holdStop(git) : null;
+    if (held) return held;
     diff = git(["diff", "--no-renames", base, head]);
   } catch { return failure("GITHUB_COULD_NOT_CHECK", "the diff could not be fetched"); }
   if (files?.some(({ path }) => SETTINGS_FILE.test(path))) return failure("LAND_NEEDS_REVIEW", "it changes a site's publishing settings");

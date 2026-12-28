@@ -202,6 +202,9 @@ export async function judgeDiff({ repo, title = "", body = "", files, diff }, { 
   return afterReading(verdict);
 }
 
+/** A code test, which adds nothing a visitor can reach. */
+export const isCodeTest = (path) => TEST_FILE.test(path);
+
 /** git's `--name-status -z` output as neverNone's file list; null when it does not parse. */
 export function changedFiles(nameStatus) {
   const fields = String(nameStatus).split("\0").filter(Boolean);

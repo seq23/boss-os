@@ -26,6 +26,8 @@ const patch = (path: string, lines: string[]) =>
   [`diff --git a/${path} b/${path}`, "index 1111111..2222222 100644", `--- a/${path}`, `+++ b/${path}`, "@@ -1 +1 @@", ...lines].join("\n");
 const TYPO = patch("about.html", ["-<p>Welcom to the party</p>", "+<p>Welcome to the party</p>"]);
 const ON = JSON.stringify({ site: "party.invented", mode: "slow" });
+/** A head that adds a data file: what a publishing hold stops. */
+const ADDS: [string, string][] = [["M", "about.html"], ["A", "data/towns.json"]];
 
 type Case = {
   body?: string; labels?: { name: string }[]; head?: string; fetched?: string; base?: string; commits?: string;
@@ -95,10 +97,10 @@ describe("noelle judge", () => {
     ["it holds 21 commits", { commits: Array(21).fill(HEAD).join("\n") }, "LAND_NEEDS_REVIEW"],
     ["the fetch fails", { fails: "fetch" }, "GITHUB_COULD_NOT_CHECK"],
     ["the diff cannot be listed", { fails: "diff" }, "GITHUB_COULD_NOT_CHECK"],
-    ["a site's publishing is off", { settings: { "search-loop.config.json": JSON.stringify({ site: "party.invented", mode: "off" }) } }, "NOELLE_PUBLISHING_HELD"],
-    ["a second site's file holds publishing", { settings: { "search-loop.config.json": ON, "search-loop.other.config.json": JSON.stringify({ site: "other.invented", frozen: "on hold" }) } }, "NOELLE_PUBLISHING_HELD"],
-    ["a search watch holds the site", { settings: { "search-loop.config.json": JSON.stringify({ site: "party.invented", mode: "off", search_watch_hold: true }) } }, "NOELLE_PUBLISHING_HELD"],
-    ["a settings file cannot be read", { settings: { "search-loop.config.json": "{ broken" } }, "NOELLE_HOLD_UNREAD"],
+    ["it adds a file and a site's publishing is off", { settings: { "search-loop.config.json": JSON.stringify({ site: "party.invented", mode: "off" }) }, files: ADDS }, "NOELLE_PUBLISHING_HELD"],
+    ["it adds a file and a second site's file holds publishing", { settings: { "search-loop.config.json": ON, "search-loop.other.config.json": JSON.stringify({ site: "other.invented", frozen: "on hold" }) }, files: ADDS }, "NOELLE_PUBLISHING_HELD"],
+    ["it adds a file and a search watch holds the site", { settings: { "search-loop.config.json": JSON.stringify({ site: "party.invented", mode: "off", search_watch_hold: true }) }, files: ADDS }, "NOELLE_PUBLISHING_HELD"],
+    ["it adds a file and a settings file cannot be read", { settings: { "search-loop.config.json": "{ broken" }, files: ADDS }, "NOELLE_HOLD_UNREAD"],
     ["it changes a site's publishing settings", { files: [["M", "search-loop.config.json"]] }, "LAND_NEEDS_REVIEW"],
     ["it changes a workflow", { files: [["M", ".github/workflows/deploy.yml"]] }, "PROTECTED_PATH"],
     ["a workflow is renamed away, seen as removed and added", { files: [["D", ".github/workflows/deploy.yml"], ["A", "notes.txt"]] }, "PROTECTED_PATH"],
@@ -108,6 +110,14 @@ describe("noelle judge", () => {
     const run = judge(c);
     expect(run.result).toMatchObject({ ok: false, code });
     expect(run.asked).toEqual([]);
+  });
+
+  it("lets a typo, or a new code test, land on a site whose publishing is held or unreadable", () => {
+    for (const settings of [JSON.stringify({ site: "party.invented", mode: "off" }), "{ broken"]) {
+      const settingsFiles = { "search-loop.config.json": settings };
+      expect(judge({ settings: settingsFiles }).result).toMatchObject({ ok: true });
+      expect(judge({ settings: settingsFiles, files: [["M", "about.html"], ["A", "tests/about.test.ts"]] }).result).toMatchObject({ ok: true });
+    }
   });
 
   it("does not believe a body that says none over a checkout change", () => {
