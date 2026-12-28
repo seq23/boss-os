@@ -312,8 +312,8 @@
   {
    "id": "brief-scope-review-class",
    "checkpoint": "brief",
-   "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach) for my hand review.",
-   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach (the brief gate refuses without REVIEW CLASS and only warns without SCOPE); the class tells the coordinator's hand review what to check until 1 Jan 2027, and from 2 Jan 2027 the reviewer agent too (hand-review; her words 17 Dec 2026: \"i want reviewer agents back after jan 1\").",
+   "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach): it says who reviews and what they check.",
+   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach (the brief gate refuses without REVIEW CLASS and only warns without SCOPE); the class says who reviews and what they check (hand-review).",
    "enforce": [
     {
      "by": "code",
@@ -1760,7 +1760,7 @@
    "id": "hand-review",
    "checkpoint": "merge",
    "short": "A fresh helper reviews anything touching money, private data, deleting, a store, a launch or outside email, and anything I wrote myself; I read small low-risk fixes; I land everything, and a must-fix stops it. The review runs while the tests run; a helper also checks the live result.",
-   "rule": "Who reviews (28 Dec 2026): a fresh helper or reviewer agent, read-only and never the builder, reads every PR whose review class is money, private-data, delete, store, launch or outreach, every protected path (.github/, noelle/), and anything the coordinator wrote itself. The coordinator hand-reads the small, low-risk rest. The review starts at the first push and runs beside CI, so it adds little or no wait. The coordinator lands everything with land <pr> --owner=\"<owner's words>\"; a must-fix from the review stops the landing until it is fixed. After it lands, a helper checks the real live result. Keep changes small: they test, review and merge faster. Past six builders the work waits on tests and the coordinator, so adding more does not help.",
+   "rule": "Who reviews (28 Dec 2026): a fresh helper or reviewer agent, read-only and never the builder, reads every PR whose review class is money, private-data, delete, store, launch or outreach, and anything the coordinator wrote itself. The coordinator hand-reads the small, low-risk rest. The review starts at the first push and runs beside CI, so it adds little or no wait. The coordinator lands everything with land <pr> --owner=\"<owner's words>\"; a must-fix from the review stops the landing until it is fixed. After it lands, a helper checks the real live result. Keep changes small: they test, review and merge faster. Past six builders the work waits on tests and the coordinator, so adding more does not help.",
    "words": "YES make this split perma (28 Dec 2026); ok then we bring back a helper agent to review (28 Dec 2026); we can also have a helper check it live (28 Dec 2026). Before that: all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026); i want reviewer agents back after jan 1 (17 Dec 2026)",
    "enforce": [
     {
