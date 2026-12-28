@@ -1232,7 +1232,7 @@ backends.post("/report", async (c) => {
       if (status === "succeeded") {
         // A duty's run from before the `duty_id` stamp is known by the duty that points at it.
         const dutyRun = Boolean(await c.env.DB.prepare(`SELECT 1 FROM standing_duties WHERE last_task_id = ? LIMIT 1`).bind(task.id).first().catch(() => null));
-        const decision = runNeedsHerDecision(task.input, ev, violations, { dutyRun });
+        const decision = runNeedsHerDecision(task.input, ev, violations, { dutyRun, cardRun: isCardRun(requested) });
 
         if (decision.stop) {
           // Boss OS's own work that cannot be accepted ends by name: a failed task the team repairs, never a card.

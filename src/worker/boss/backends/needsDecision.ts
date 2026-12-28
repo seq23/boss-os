@@ -84,7 +84,7 @@ export function runNeedsHerDecision(
   taskInput: string | null,
   evidence: Record<string, unknown> | null | undefined,
   violations: unknown[],
-  opts: { dutyRun?: boolean } = {},
+  opts: { dutyRun?: boolean; cardRun?: boolean } = {},
 ): DecisionVerdict {
   let input: Record<string, unknown> = {};
   try { input = taskInput ? (JSON.parse(taskInput) as Record<string, unknown>) : {}; } catch { input = {}; }
@@ -168,6 +168,11 @@ export function runNeedsHerDecision(
   const notTaken = delivers === "research_page" ? actionNotTaken(evidence?.delivers) : null;
   if (notTaken) {
     return { needed: true, reason: `The page says the change you asked for was not made: ${notTaken}`, delivers };
+  }
+
+  // A card run was routed here by Boss OS, locked: nobody dispatched it by hand and it could not act.
+  if (delivers === null && opts.cardRun === true) {
+    return { needed: true, reason: "This card has no repository, so it was only drafted: nothing was sent or changed", delivers: null };
   }
 
   if (delivers === null) {

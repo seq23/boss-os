@@ -77,6 +77,9 @@ describe("what a card run must return", () => {
     expect(out.status).toBe(200);
     const card = await apiJson(`/api/approvals/${out.body.data.approval_id}`);
     expect(card.body.data.origin).toMatchObject({ type: "backend_run", run: { summary } });
+    // It says what happened: nobody dispatched this by hand, and it could not act.
+    expect(card.body.data.approval.summary).toContain("only drafted: nothing was sent or changed");
+    expect(card.body.data.approval.summary).not.toContain("by hand");
   });
 });
 
