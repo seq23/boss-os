@@ -173,10 +173,12 @@ repoChanges.post("/:id/claim", async (c) => {
     : await rewriteReasonsBlock(c.env.DB, REPO_CHANGE_SEAT, businessOfRepo(row.repo), roleFor(`repo_change.${phase}`) === BRAIN);
   const claimed = await c.env.DB
     .prepare(`UPDATE repo_changes SET claimed_at = ?, claimed_by = ?, claimed_phase = ?, updated_at = ?
-      WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}`)
+      WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}
+        AND NOT (origin = 'repair' AND pr_url IS NULL AND pr_number IS NULL
+          AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = repo_changes.task_id AND t.status = 'cancelled'))`)
     .bind(now, device, phase, now, row.id, now - CLAIM_LEASE_MS)
     .run();
-  if (!claimed.meta.changes) throw conflict(`${row.id} was claimed by another run a moment ago`, "Try the next tick.");
+  if (!claimed.meta.changes) throw conflict(`${row.id} was claimed by another run or withdrawn a moment ago`, "Try the next tick.");
   await taskEvent(c.env, row.task_id, "repo_change_claimed", { repo_change_id: row.id, phase, device_id: device });
   const task = await c.env.DB.prepare(`SELECT id, title, input FROM tasks WHERE id = ?`).bind(row.task_id).first<any>();
   return ok(c, {

@@ -287,6 +287,13 @@ describe("a repair closes only on a record that its fault is gone", () => {
     expect((await task(r.task))?.status).toBe("awaiting_approval");
   });
 
+  it("a claim that lands after its task was withdrawn is refused", async () => {
+    const r = await repair({ taskStatus: "cancelled" });
+    const claim = await apiJson(`/api/repo-changes/${r.id}/claim`, { method: "POST", body: { device_id: "mac-test" } });
+    expect(claim.status).toBe(409);
+    expect(await row("SELECT claimed_at FROM repo_changes WHERE id = ?", r.id)).toEqual({ claimed_at: null });
+  });
+
   it("closes and merges at most twenty a run", async () => {
     for (let i = 0; i < 23; i++) await repair({ taskStatus: "cancelled" });
     expect((await sweep()).closed).toHaveLength(20);
