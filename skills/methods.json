@@ -1,7 +1,7 @@
 {
   "library": "seq23/seq-bin",
   "path": "methods",
-  "ref": "fae1cc01856499829ab71c89b6c25ccc416d505b",
+  "ref": "44afcd58f6ccd4a467df8d2267de3c68aef90e3a",
   "use": [
     "shared-methods",
     "agent-brief",
@@ -22,11 +22,11 @@
       "SKILL.md": "853ce684e003b0ad6d59b31b64af1c708834e631546d714ed6f271b797f2420a"
     },
     "agent-brief": {
-      "SKILL.md": "2fe55933aacbf7959bed96c5771f3f0b19a7bc26a78860fe65dab1c703381503",
-      "panel.md": "32bc7140d547ee8a125b41974d23fe9583a0b1badc9b49036059278645e38b50"
+      "SKILL.md": "c61c3b0002739619cfc07c1b5e597251367779e67a13de8153a739e20021fe73",
+      "panel.md": "43aac673678a139c02b4ef713750392ab4f7efd4477a3f44a52c3f3c41f35780"
     },
     "expert-pov": {
-      "SKILL.md": "0a9d0fa8763ae7b1e55bf51ddec3c1284581d492a80ab64e996ece0c26bad396",
+      "SKILL.md": "185234edc58062cc825d2d77a5db5f5c0a584a83a2ac6daa87a4e7dbf64f9ec3",
       "cards/ai-prompts.md": "55b721dcc07096c8829a5131f36be71bf4a877add789b9221a7ac84d8d824a36",
       "cards/backend.md": "eb71e3177f0acbea9975d84624775ea7dbfb80eae473756e0caff73845d5b024",
       "cards/copy-outreach.md": "7525edbf229424056fc885d60d330dc8de8b754a7f28827c53f890022776a531",
@@ -44,7 +44,7 @@
       "cards/web-seo.md": "6b253319649fa7a5161dbbcb3f0fc757ac79d8a86d3e2f2c2e705f26198a1667"
     },
     "fix-and-report": {
-      "SKILL.md": "13099c371dc3b0feb5e3412dac77711201b5e106c01707f3902934889a90523b"
+      "SKILL.md": "27f0de37fa67e0b65c9784fc739e058095875a9dc835fd2caa5de23833fdeeb1"
     },
     "new-job": {
       "SKILL.md": "1d80b0a7e8bc99faa34a8cbf956265efe6119b53e8b11080106868bc076eaf43"
@@ -62,13 +62,13 @@
       "SKILL.md": "7545ae75ab2ee380de65a9691a4d8fa72d7b03057e73d44effb349db02753d60"
     },
     "ship-ready": {
-      "SKILL.md": "6d3efb03fb05c0527ed753a74568ce9f463b8671a6f47a873723bcdf6064beb3",
+      "SKILL.md": "13cadafe8ae1e00f994f999d122affc7d4a79c55df3a3291cee4b272bca1e4f6",
       "absorbed-notes.md": "4e223ada01b5395efcc563ed1d76db41735991fba5c1cb05ab98b3607920a552",
       "app-review.md": "b78d7d31cb8f7761c07b09fd29b0e84d6ee0318b856939311f8cd7a35e3897d0",
       "design-references/tokens-and-wording.md": "c70ac8509f05310c20e5d762405b3188e00b2b3a03a523cec7ba195340351983",
       "design.md": "d5c2a81a1171a781524fe95dc9c06835a53a9c57ec193faf5425b0e9f39e11aa",
       "engineering.md": "2678292ab03eb46b5978b3c6ecf609abb04e181214e0c04642db153d5794d235",
-      "launch.md": "1d8cced742f4cdf2a2eb2863bb630442ea6d7ac994a642600598e3d76bd87c1f",
+      "launch.md": "8c6bc8f1bf7ed32d25787fffac6fce5b52f1a259187fdd0e3df3345a5d37db38",
       "operator-console.md": "09bd2efdae4840c75e648801104d76d547f73a288ac18b7601625d0c8d821312",
       "owner-email.md": "db920ff2aa920e4a27173fe71c50a093e00ab45e7ad3707094ceaf0ef35682e5",
       "search.md": "a75d6d787d1290c49833664d29edf69c246433655c9991423abf5ca852f79f28",
@@ -83,13 +83,13 @@
       "SKILL.md": "6fb8eda5c73ee4e5157d9ff29f66261eb7f0338d361031055230757f4c88f182"
     },
     "launch-anything": {
-      "SKILL.md": "d6c7012e1ac646397230b4da966ba96691cc51bcced6b36efb9fea3a5008ed6b"
+      "SKILL.md": "95e3342da2373812dfdfce0e364abbd987c78c7e33ef9884588de6a411fd923e"
     }
   },
   "template": {
     "from": "pr-body-template.md",
     "to": ".github/pull_request_template.md",
-    "ref": "fae1cc01856499829ab71c89b6c25ccc416d505b",
-    "sha256": "ff3fcfc99a3075296d4e9cfcc747b8692dbe493d8fb4bada195cee42c8a448aa"
+    "ref": "44afcd58f6ccd4a467df8d2267de3c68aef90e3a",
+    "sha256": "e020f2392d03e9e942272ef674bf70a0e3d45582a64497ed73a8180ee9688c31"
   }
 }
