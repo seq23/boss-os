@@ -82,10 +82,16 @@ describe("what a card run must return", () => {
 
 describe("what counts as a card", () => {
   const task = { intake_kind: "drafting" };
+  const card = { source: "simone", prompt: "TEST" };
 
-  it("is words in, words out", () => {
-    expect(isCardWork(task, { prompt: "TEST" })).toBe(true);
+  it.each(["simone", "noelle", "boss_inbound_mail", "boss_page", "heartbeat"])("is words in, words out, from %s", (source) => {
+    expect(isCardWork(task, { source, prompt: "TEST" })).toBe(true);
   });
+
+  it.each<[string, Record<string, unknown>]>([["no source", {}], ["another source", { source: "trading_lane" }]])(
+    "is not a queued task with %s, which keeps its own seats", (_name, over) => {
+      expect(isCardWork(task, { prompt: "TEST", ...over })).toBe(false);
+    });
 
   it.each<[string, Record<string, unknown>]>([
     ["names a repository", { requested: { repo_path: "/Users/owner/GitHub/example" } }],
@@ -101,11 +107,12 @@ describe("what counts as a card", () => {
     ["edits a brain", { brain_edit: { slug: "example" } }],
     ["is a research page", { research_page: { slug: "example" } }],
     ["is a repair", { origin: "repair" }],
+    ["asks for a build", { build_ask: true }],
   ])("is not work that %s", (_name, input) => {
-    expect(isCardWork(task, input)).toBe(false);
+    expect(isCardWork(task, { ...card, ...input })).toBe(false);
   });
 
   it("is not repository work", () => {
-    expect(isCardWork({ intake_kind: "repo_work" }, {})).toBe(false);
+    expect(isCardWork({ intake_kind: "repository" }, card)).toBe(false);
   });
 });

@@ -95,12 +95,18 @@ async function measuredDraft(env: Env, req: RouteRequest, employeeId: string, em
  * A CARD WITH NO CODE REPOSITORY: words in, words out (28 Dec 2026). It reaches a Mac seat only as a
  * locked draft (`shared/boss/cardRun.mjs`), so anything that needs a repository, a file, a tool or the
  * web is not one: those keep their own route, or are refused by the runner as before.
+ *
+ * A card is one Boss OS itself filed: Simone's, Noelle's, her mail, her page, the heartbeat. A queued
+ * task from anywhere else keeps the seat order and the Codex rulings it already has.
  */
+const CARD_SOURCES = ["simone", "noelle", "boss_inbound_mail", "boss_page", "heartbeat"];
+
 export function isCardWork(task: { intake_kind?: string | null }, input: Record<string, any>): boolean {
   const requested: Record<string, unknown> = input.requested && typeof input.requested === "object" ? input.requested : {};
+  if (!CARD_SOURCES.includes(input.source)) return false;
   if ("repo_path" in requested || "allowed_paths" in requested) return false;
   if (["delivers", "web_tools", "browser", "materials", "verification", "briefing_steps"].some((k) => input[k] !== undefined || requested[k] !== undefined)) return false;
-  if (input.repo_change || input.chrome_job === true || input.brain_edit || input.research_page || input.origin === "repair") return false;
+  if (input.repo_change || input.chrome_job === true || input.brain_edit || input.research_page || input.build_ask || input.origin === "repair") return false;
   return backendKindFor(task.intake_kind ?? null) !== "repo_work";
 }
 
