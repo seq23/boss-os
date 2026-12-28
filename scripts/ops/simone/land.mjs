@@ -28,6 +28,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { makeRow } from "../../../src/shared/boss/agents/actionCheck.mjs";
+import { appendRow } from "../lib/agent-actions.mjs";
 import { spawn } from "node:child_process";
 import { bodyStop, changedFiles, declaredClass, judgeDiff, MAX_CLASS_DIFF, readClass, readVerdict } from "../lib/agent-land-judge.mjs";
 import { OWNER_SOURCES, shipGate } from "./ship.mjs";
@@ -100,12 +102,26 @@ function startShip(argv) {
 }
 
 /**
+ * A LAND THAT REALLY LANDED, as one action-log row for the weekly powers check: written when its task sheet reads as
+ * landed, never when a land is only asked for or started. The same land read twice is one row (call id). A spool that
+ * cannot be written is said on stderr and changes nothing about the answer.
+ */
+export function recordLanded(pr, head, env = process.env, now = Date.now()) {
+  try {
+    appendRow("simone", makeRow({ agent: "simone", run_id: `land-${pr}`, call_id: `land-${pr}-${head.slice(0, 12)}`, phase: "result",
+      tool: "land_deploy", kind: "write", decision: "allowed", outcome: "ok" }, now), env);
+  } catch (error) {
+    console.error(`simone: the land of #${pr} was not written to the action log (${String(error?.message ?? error).slice(0, 120)})`);
+  }
+}
+
+/**
  * `args` is her request ({repo, action: "land" | "land_status" | "ship" | "ship_status", pr, head}). `git` runs git in the broker's scratch
  * clone, `gh` runs gh, `exec(command, argv, cwd)` runs land/land-after and resolves {code, out}. Never throws.
  */
 export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = defaultLedgerFile(),
   tasksDir = defaultTasksDir(), readClassOf = readClass, verdictOf = readVerdict, hasCredential = () => false, owner, readAskOf,
-  detach = startShip, heldBy } = {}) {
+  detach = startShip, heldBy, record } = {}) {
   const { action, pr, head } = args;
   const starts = action === "land" || action === "ship";
   const ship = action === "ship";
@@ -129,6 +145,7 @@ export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = de
     if (/^STATUS:\s*(PASS|DONE|LANDED-UNCHECKED)\b/.test(line) && (!named || !mine.landing.head.startsWith(named))) {
       return failure("LAND_HEAD_MISMATCH", { status: brief(line), head: mine.landing.head });
     }
+    if (/^STATUS:\s*(PASS|DONE|LANDED-UNCHECKED)\b/.test(line)) record?.(pr, mine.landing.head);
     return { ok: true, receipt: url, status: brief(line), head: mine.landing.head };
   }
 

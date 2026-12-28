@@ -7,7 +7,7 @@
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import { isPausedBusiness, isPausedRow, pausedBy, statusOf } from "../../../shared/boss/businessMap.mjs";
 import {
-  causeLines, causeOf, maxQuietMs, namesOf, outcomeOf, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
+  causeLines, causeOf, goodRunSince, maxQuietMs, namesOf, outcomeOf, OWED_PREFIX, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
   type Item, type Outcome, type WorkRun,
 } from "../../../shared/boss/supervision/owed.mjs";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
@@ -17,6 +17,9 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import { newId } from "../lib/id";
 import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
 import { checkSimoneRepairs } from "./simoneCards";
+import { closeRepair, REPEAT_EVENT, sweepRepairs } from "../repoChange/repairQueue";
+import type { RepoChangeRow } from "../repoChange/answer";
+import { CLAIM_LEASE_MS } from "../../../shared/boss/repoChange/lane.mjs";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
@@ -36,7 +39,7 @@ export interface SlotRun {
   reports?: number;
 }
 
-export const OWED_PREFIX = "output:owed:";
+export { OWED_PREFIX };
 export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 
 // A run started by hand (source "manual") proves nothing about the schedule, so none of the reads below count one.
@@ -147,8 +150,9 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number, sl
     if (counted && RANK[counted.state] > RANK[outcome.state]) outcome = counted;
     const other = row.trigger?.repo && row.trigger.repo !== "boss-os";
     const okAt = check?.state === "verified" || check?.ran ? now : run?.outcome === "ok" ? run.at : null;
+    const ranAt = run?.outcome === "ok" && Number(run.done) > 0 ? run.at : null;
     return { id: row.id, name: row.name, duty: row.trigger?.duty, group: other ? "repos" as const : "jobs" as const,
-      reports: reports || counted_.has(row.id), okAt, ...outcome };
+      reports: reports || counted_.has(row.id), okAt, ranAt, ...outcome };
   });
 }
 
@@ -167,17 +171,34 @@ export interface Supervision { lines: string[]; note: string[]; coverage: string
  */
 const leaves = (j: Item, listed: number) => j.state === "done" || j.state === "nothing_owed" || j.state === "off"
   || (j.state === "waiting" && j.code !== "PLAN_ROOM")
-  || (j.state === "unproven" && !j.reports && (j.okAt ?? 0) > listed);
+  || (j.state === "unproven" && goodRunSince(j, listed));
 
-/** The line is closed: the repair it queued and nobody started is no longer work, so it is not left beside a new one. */
+/**
+ * The line is closed: the repair IT queued and nobody started is no longer work, so it is not left beside a new one.
+ * A line can be linked to a repair another job or fault opened, and its own repair can hold a second fault folded into
+ * it (one fault, one repair); closing proves nothing about those, so they stay until a record shows the fault gone.
+ */
 async function cancelRepair(env: Env, key: string, now: number): Promise<void> {
   const task = await env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
   if (!task?.task_id) return;
-  const gone = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?, error = ? WHERE id = ? AND status = 'queued'`)
-    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id).run();
+  const change = await env.DB.prepare(`SELECT * FROM repo_changes WHERE task_id = ?`).bind(task.task_id).first<RepoChangeRow>();
+  // One write decides: work that has started (a claim landing now included), a repair another line is linked to and a
+  // repair holding a folded fault are never cancelled.
+  const gone = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?1, error = ?2 WHERE id = ?3 AND status = 'queued'
+      AND json_extract(input, '$.alarm_key') = ?4
+      AND NOT EXISTS (SELECT 1 FROM system_alarms WHERE task_id = ?3 AND status = 'open' AND alarm_key <> ?4)
+      AND NOT EXISTS (SELECT 1 FROM repo_changes WHERE task_id = ?3
+        AND (claimed_at > ?5 OR pr_url IS NOT NULL OR pr_number IS NOT NULL))
+      AND NOT EXISTS (SELECT 1 FROM task_events WHERE task_id = ?3 AND event = ?6)`)
+    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id, key,
+      now - CLAIM_LEASE_MS, REPEAT_EVENT).run();
   if (gone.meta.changes) {
     await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'cancelled',?)`)
       .bind(newId("tev"), task.task_id, now, JSON.stringify({ reason: "supervision line closed", alarm_key: key })).run();
+    // Its queue row goes with it, so the sweep does not report the same closing to her a second time.
+    if (change) {
+      await closeRepair(env, change, now, { reason: "Its line on Simone's list closed before the repair started.", task: "cancelled" });
+    }
   }
 }
 
@@ -222,9 +243,19 @@ async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number):
 }
 
 /** Work the list: open or keep one alarm per cause, escalate after a working day, close only what may leave. */
+const readRuns = async (env: Env) => ({
+  duties: (await env.DB.prepare(DUTIES).all<DutyRow>()).results,
+  slots: (await env.DB.prepare(SLOTS).all<SlotRun>()).results,
+});
+
+/** Every job's state from run records alone, with no Worker count check: for asking whether one fault is gone. */
+export async function jobItems(env: Env, now = Date.now()): Promise<Item[]> {
+  const { duties, slots } = await readRuns(env);
+  return judgeJobs(duties, [], now, slots);
+}
+
 export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now()): Promise<Supervision> {
-  const { results: duties } = await env.DB.prepare(DUTIES).all<DutyRow>();
-  const { results: slots } = await env.DB.prepare(SLOTS).all<SlotRun>();
+  const { duties, slots } = await readRuns(env);
   const items = judgeJobs(duties, checks, now, slots);
   const byId = new Map(items.map((i) => [i.id, i]));
   const { results: open } = await env.DB.prepare(
@@ -248,11 +279,14 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   const taken = new Set(others.map((a) => a.subject_id));
   const lines: { text: string; hers: boolean; told: boolean }[] = [];
   const fixed: string[] = [];
-  for (const key of new Set([...causes.keys(), ...before.keys()])) {
+  // A job that was on a line and may not leave it stays: going quiet is not being fixed.
+  const heldOn = (key: string) => idsOn(before.get(key)?.subject_id).filter((id) => !PROBLEM.has(byId.get(id)!.state) && !leaves(byId.get(id)!, known.get(id)!.first));
+  const lasts = (key: string) => Number(Boolean(causes.get(key)?.jobs.length || heldOn(key).length));
+  // Closed lines first: their unstarted repair is cancelled before a current line asks for one, or it is handed the old one.
+  for (const key of [...new Set([...causes.keys(), ...before.keys()])].sort((a, b) => lasts(a) - lasts(b))) {
     const now_ = causes.get(key);
     const was = before.get(key);
-    // A job that was on this line and may not leave it stays: going quiet is not being fixed.
-    const held = idsOn(was?.subject_id).filter((id) => !PROBLEM.has(byId.get(id)!.state) && !leaves(byId.get(id)!, known.get(id)!.first));
+    const held = heldOn(key);
     const members = [...new Set([...(now_?.jobs ?? []), ...held])];
     if (!members.length) {
       const left = idsOn(was?.subject_id).map((id) => byId.get(id)!);
@@ -276,6 +310,18 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     lines.push({ text, hers, told: Boolean(was?.hers) || members.every((id) => known.get(id)?.told) });
   }
   lines.push(...await checkSimoneRepairs(env, now, pastOneWorkingDay));
+  // After the lines and their alarms are settled: close repairs whose fault is gone and make repeats one.
+  let tidied: string[] = [];
+  try {
+    const { closed, merged, held } = await sweepRepairs(env, items, now);
+    const withdrawn = closed.filter((c) => c.withdrawn).length;
+    const open = held.length ? ` Kept open, a folded fault has no later proof: ${[...new Set(held.flatMap((h) => h.open))].join("; ")}.` : "";
+    if (closed.length + merged.length + held.length) {
+      tidied = [`REPAIR QUEUE: ${closed.length - withdrawn} closed with proof; ${withdrawn} withdrawn, not fixed; ${merged.length} repeats merged.${open}`];
+    }
+  } catch (error) {
+    tidied = [`REPAIR QUEUE: could not be checked today (${error instanceof Error ? error.message : String(error)}); nothing was closed.`];
+  }
   await tellHer(env, items, duties, now);
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
   const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);
@@ -294,7 +340,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     replaces,
     paused: pausedLines(items),
     lines: lines.sort((a, b) => Number(b.hers) - Number(a.hers)).map((l) => l.text),
-    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed],
+    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed, ...tidied],
     coverage: `Work owed and done: ${reporting} of ${live.length} jobs report it; ${unproven} are unproven and ${notFine} are not working.`,
   };
 }

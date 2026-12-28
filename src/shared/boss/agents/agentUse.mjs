@@ -20,7 +20,14 @@ export const POWER_TOOLS = Object.freeze({
   send_publish: ["send_outreach", "publish_post"],
   calendar: ["calendar", "calendar_free_busy", "calendar_busy", "calendar_agenda", "block_calendar", "edit_calendar_block", "cancel_calendar_block", "create_invite"],
   live_data_write: ["add_record"],
+  // Booking its own later work counts beside the job records.
+  schedule: ["schedule_work"],
+  // Written on the Mac when a land it started reads as landed (scripts/ops/simone/land.mjs), never on a start or a yes.
+  land_deploy: ["land_deploy"],
 });
+
+/** Powers whose log row only some agents write: the others say "no record kept", never "unused". */
+const RECORDED_ONLY_FOR = Object.freeze({ land_deploy: ["simone"] });
 
 const NAMES = {
   web_search: "web search", browser: "browser", signed_in_browser: "signed-in browser", email: "email", github: "GitHub", shell: "shell",
@@ -61,16 +68,23 @@ export function agentUse({ today, log, firsts, scheduled, registry = REGISTRY, m
       rows.push(row);
       if (off) continue;
       if (states[id]?.state !== "have") { row.state = "not_held"; continue; }
+      const tools = !RECORDED_ONLY_FOR[id] || RECORDED_ONLY_FOR[id].includes(key) ? POWER_TOOLS[id] : undefined;
+      const logged = () => log?.filter((r) => r.agent === key && tools.includes(r.tool)).map((r) => r.last).sort().at(-1) ?? null;
       let last;
       if (id === "schedule") {
-        if (!scheduled) { row.state = "unread"; unread.push(`when ${agent}'s jobs last ran, because the job records could not be read`); continue; }
-        last = scheduled.find((r) => r.agent === key)?.last ?? null;
+        const job = scheduled?.find((r) => r.agent === key)?.last ?? null;
+        last = [job, logged()].filter(Boolean).sort().at(-1) ?? null;
+        // Two records can show this one. With either unread, only a use that was seen counts; nothing reads as unused.
+        if ((!scheduled || !log) && !(last && last >= since)) {
+          row.state = "unread";
+          if (!scheduled) unread.push(`when ${agent}'s jobs last ran, because the job records could not be read`);
+          continue;
+        }
       } else {
-        const tools = POWER_TOOLS[id];
         if (!tools) { row.state = "no_record"; unrecorded.add(row.name); continue; }
         // No log rows at all for a live agent is no evidence either way, so nothing is called unused.
         if (!log || !first) { row.state = "unread"; continue; }
-        last = log.filter((r) => r.agent === key && tools.includes(r.tool)).map((r) => r.last).sort().at(-1) ?? null;
+        last = logged();
       }
       row.lastDay = last;
       row.state = last && last >= since ? "used" : "unused";

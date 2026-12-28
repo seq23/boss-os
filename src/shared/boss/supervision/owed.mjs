@@ -135,6 +135,16 @@ export function outcomeOf({ off, run, reports, quiet, since, now, floor = 0, met
 const OWN = new Set(["NO_RUN", "FAILED", "WORK_LEFT", "WAIT_OVERDUE", "PAUSED_UNCHOSEN", "ZERO_OUTPUT"]);
 export const PROBLEM = new Set(["stopped", "unread"]);
 
+/** The alarm key prefix of a line on Simone's list; the line's jobs are the alarm's subject_id. */
+export const OWED_PREFIX = "output:owed:";
+
+/**
+ * Has this job had a good run since `since`? Work done, or nothing owed, on a run after it; a job that has never
+ * reported work owed counts on the good run alone. A job that is off, waiting, stopped or unread does not.
+ */
+export const goodRunSince = (item, since) => (item.state === "done" || item.state === "nothing_owed" || (item.state === "unproven" && !item.reports))
+  && (item.okAt ?? 0) > since;
+
 /** The one cause a job's problem is filed under, so one broken thing is one line and one owner. */
 export function causeOf(item) {
   if (!PROBLEM.has(item.state)) return null;

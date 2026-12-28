@@ -126,7 +126,8 @@ async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promi
         `publishing that cannot be undone.`,
     },
   } as any).catch((err: unknown) => ({ created: false, reason: err instanceof Error ? err.message : String(err) }) as any);
-  if (r?.created && r.task_id) await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE id = ?`).bind(r.task_id, id).run();
+  // A repeat of a queued repair hands back that repair's task: the alarm follows it.
+  if (r?.task_id) await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE id = ?`).bind(r.task_id, id).run();
   else console.error(`kendra: the repair for alarm ${a.key} was not admitted (${r?.reason ?? "no reason"})`);
 }
 

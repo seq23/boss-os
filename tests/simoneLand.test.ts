@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pushHold, readLedger, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
+import { pushHold, readLedger, recordLanded, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
+import { rowProblem } from "../src/shared/boss/agents/actionCheck.mjs";
 import { bodyProblem, landTechPr } from "../scripts/ops/simone/github.mjs";
 
 // Simone lands her own safe boss-os fixes (owner, 29 Nov 2026, "yes to all"): every guard below is access taken away.
@@ -210,10 +211,29 @@ describe("Simone's land verb", () => {
     await simoneLand({ repo: "boss-os", action: "land", pr: PR, head }, harness({ head }).deps);
     await expect(simoneLand(status, harness({ head }).deps)).resolves.toMatchObject({ ok: true, state: "starting" });
     const sheet = join(tasksDir, `${sheetSlug(PR)}.md`);
+    const landed: unknown[][] = [];
+    const read = () => simoneLand(status, { ...harness({ head }).deps, record: (...row: unknown[]) => { landed.push(row); } });
     writeFileSync(sheet, `STATUS: PASS seq23/boss-os#${PR} ${main.slice(0, 7)} 2026-11-29\n`);
-    await expect(simoneLand(status, harness({ head }).deps)).resolves.toMatchObject({ code: "LAND_HEAD_MISMATCH" });
+    await expect(read()).resolves.toMatchObject({ code: "LAND_HEAD_MISMATCH" });
+    writeFileSync(sheet, `STATUS: landing seq23/boss-os#${PR} ${head.slice(0, 7)} 2026-11-29\n`);
+    await expect(read()).resolves.toMatchObject({ ok: true });
+    writeFileSync(sheet, `STATUS: FAIL seq23/boss-os#${PR} ${head.slice(0, 7)} 2026-11-29\n`);
+    await expect(read()).resolves.toMatchObject({ ok: true });
+    // Nothing above landed, so nothing was recorded as a use of shipping code.
+    expect(landed).toEqual([]);
     writeFileSync(sheet, `STATUS: PASS seq23/boss-os#${PR} ${head.slice(0, 7)} 2026-11-29\n`);
-    await expect(simoneLand(status, harness({ head }).deps)).resolves.toMatchObject({ ok: true, status: expect.stringContaining("PASS") });
+    await expect(read()).resolves.toMatchObject({ ok: true, status: expect.stringContaining("PASS") });
+    expect(landed).toEqual([[PR, head]]);
+  });
+
+  it("writes a landed PR to the action log once, in the shape the Worker takes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "landed-log-"));
+    const now = Date.parse("2026-12-20T12:00:00Z");
+    recordLanded(PR, "a".repeat(40), { BOSS_AGENT_ACTIONS_DIR: dir }, now);
+    const rows = readFileSync(join(dir, "simone", "pending.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ agent: "simone", tool: "land_deploy", phase: "result", outcome: "ok", call_id: `land-${PR}-${"a".repeat(12)}` });
+    expect(rowProblem({ ...rows[0], source: "mac" }, now)).toBeNull();
   });
 });
 

@@ -67,7 +67,8 @@ tasks.post("/", async (c) => {
   // A brief is the mail intake's own read, handed over in code; one sent to the API is a claim, so this door reads fresh.
   const result = await admitTask(c.env, { ...b, brief: undefined, answer_now: true });
   if (!result.created) {
-    return ok(c, { created: false, classification: result.classification, reason: result.reason, first_read: result.first_read }, 200);
+    // task_id is set only when the same repair is already queued: the caller links to that one.
+    return ok(c, { created: false, task_id: result.task_id, classification: result.classification, reason: result.reason, first_read: result.first_read }, 200);
   }
   const row = await c.env.DB.prepare(`SELECT * FROM tasks WHERE id = ?`).bind(result.task_id).first();
   return ok(c, {

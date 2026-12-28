@@ -1004,11 +1004,14 @@ async function runPhase(claim) {
   if (repairBuild) {
     const slot = await api(`/${row.id}/build-start`, { device_id: DEVICE, claimed_at: row.claimed_at }).catch(() => null);
     if (slot?.status !== 201 || typeof slot.data?.day !== "string") {
-      const wait = slot?.status === 409
-        ? `NAMED STOP [REPAIR_CADENCE_WAIT] ${slot.error ?? "Repair build slot unavailable."}`
-        : "NAMED STOP [REPAIR_QUOTA_UNAVAILABLE] No repair build slot could be confirmed.";
+      const said = slot?.status === 409 ? String(slot.error ?? "Repair build slot unavailable.") : "";
+      const wait = slot?.status !== 409
+        ? "NAMED STOP [REPAIR_QUOTA_UNAVAILABLE] No repair build slot could be confirmed."
+        : said.startsWith("NAMED STOP [") ? said : `NAMED STOP [REPAIR_CADENCE_WAIT] ${said}`;
       appendFileSync(log, `${wait}\n`);
       say(wait);
+      // Boss OS closed the repair with its proof: there is no claim left to give back.
+      if (wait.startsWith("NAMED STOP [REPAIR_ALREADY_FIXED]")) return;
       await release(row, wait, log);
       return;
     }
@@ -1464,7 +1467,17 @@ async function watchChecks(row, log, waitMinutes) {
 
 // ─── main ─────────────────────────────────────────────────────────────────────
 
-async function tick(queuePath, overnight) {
+/** The queue path, naming the finished builds this Mac has not reported: they take no repair build slot. */
+export function withUnreported(queuePath, root = WORK_ROOT) {
+  let names = [];
+  try { names = readdirSync(root); } catch { return queuePath; }
+  const ids = names.filter((id) => /^rc_[a-z0-9]+$/i.test(id)
+    && existsSync(join(root, id, "build.json")) && !existsSync(join(root, id, "build.json.reported")));
+  return ids.length ? `${queuePath}${queuePath.includes("?") ? "&" : "?"}unreported=${ids.join(",")}` : queuePath;
+}
+
+async function tick(basePath, overnight) {
+  const queuePath = withUnreported(basePath);
   const list = await api(queuePath);
   if (!list.ok) stop(6, "QUEUE_UNREADABLE", `${list.status} reading ${queuePath}`);
   if (overnight && list.data.scope !== "live-outcome-repairs") {

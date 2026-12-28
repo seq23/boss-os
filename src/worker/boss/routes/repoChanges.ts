@@ -37,6 +37,8 @@ import { businessOfRepo } from "../../../shared/boss/repoChange/corrections.mjs"
 import { BRAIN, roleFor } from "../../../shared/boss/aiRoles.mjs";
 import { CENTRAL, dayOf, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { rewriteReasonsBlock } from "../rewriteReasons/store";
+import { jobItems } from "../agents/supervision";
+import { closeRepair, faultFixed, itemsByName, orderRepairs, repairSlots, REPAIR_BUILDS_A_DAY, REPAIR_RESERVED_EVENT } from "../repoChange/repairQueue";
 
 export const repoChanges = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -108,14 +110,27 @@ repoChanges.get("/claimable", async (c) => {
     .prepare(`SELECT * FROM repo_changes WHERE phase IN ('plan','build','preview','previewing','landing','land')
       ${liveRepairsOnly ? `AND origin = 'repair' AND repair_kind = 'red_check' AND task_id IN
         (SELECT id FROM tasks WHERE json_extract(input, '$.repair_source') = 'live_outcome')` : ""}
-      ORDER BY created_at`)
+      ORDER BY created_at, rowid`)
     .all<RepoChangeRow>();
   const now = Date.now();
   const claimable: unknown[] = [];
   const waiting: unknown[] = [];
-  for (const r of rows.results ?? []) {
+  // A repair that may not build now is not offered, so nothing is claimed only to be released. A finished build
+  // still to be reported (`unreported`, the runner's own) takes no slot. build-start stays the last guard.
+  const unreported = new Set((c.req.query("unreported") ?? "").split(",").filter(Boolean));
+  const slots = await repairSlots(c.env.DB, now);
+  let left = slots.left;
+  for (const r of await orderRepairs(c.env.DB, rows.results ?? [])) {
     const live = claimIsLive(r, now);
     const phase = live ? null : claimablePhase(r);
+    if (phase === "build" && isRepair(r) && !unreported.has(r.id)) {
+      if (left <= 0) {
+        waiting.push({ id: r.id, repo: r.repo, phase: r.phase, pr_number: r.pr_number, pr_url: r.pr_url,
+          why: slots.why ?? `Today's remaining repair build slots go to the ones ahead of it (${slots.day}, Central).` });
+        continue;
+      }
+      left -= 1;
+    }
     if (phase) claimable.push({ id: r.id, task_id: r.task_id, repo: r.repo, phase, pr_number: r.pr_number, pr_url: r.pr_url });
     else waiting.push({ id: r.id, repo: r.repo, phase: r.phase, pr_number: r.pr_number, pr_url: r.pr_url, why: live ? `claimed by ${r.claimed_by} ${Math.round((now - Number(r.claimed_at)) / 60000)} min ago` : r.phase === "landing" ? "checks not yet recorded green" : r.phase === "previewing" ? "waiting for her second approved after the preview" : r.phase === "build" ? canEnterBuild(r).why : r.phase === "preview" ? canPreview(r).why : r.phase === "land" ? canLand(r).why : describePhase(r) });
   }
@@ -158,10 +173,12 @@ repoChanges.post("/:id/claim", async (c) => {
     : await rewriteReasonsBlock(c.env.DB, REPO_CHANGE_SEAT, businessOfRepo(row.repo), roleFor(`repo_change.${phase}`) === BRAIN);
   const claimed = await c.env.DB
     .prepare(`UPDATE repo_changes SET claimed_at = ?, claimed_by = ?, claimed_phase = ?, updated_at = ?
-      WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}`)
+      WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}
+        AND NOT (origin = 'repair' AND pr_url IS NULL AND pr_number IS NULL
+          AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = repo_changes.task_id AND t.status = 'cancelled'))`)
     .bind(now, device, phase, now, row.id, now - CLAIM_LEASE_MS)
     .run();
-  if (!claimed.meta.changes) throw conflict(`${row.id} was claimed by another run a moment ago`, "Try the next tick.");
+  if (!claimed.meta.changes) throw conflict(`${row.id} was claimed by another run or withdrawn a moment ago`, "Try the next tick.");
   await taskEvent(c.env, row.task_id, "repo_change_claimed", { repo_change_id: row.id, phase, device_id: device });
   const task = await c.env.DB.prepare(`SELECT id, title, input FROM tasks WHERE id = ?`).bind(row.task_id).first<any>();
   return ok(c, {
@@ -189,15 +206,22 @@ repoChanges.post("/:id/build-start", async (c) => {
   const day = dayOf(now);
   if (dow !== 1 && dow !== 4) throw conflict(`Auto-opened repair builds run Monday and Thursday Central only (today is ${day}).`);
 
+  // No slot for a fault that is already gone. Unread records keep it queued and it builds.
+  const items = await jobItems(c.env, now).catch(() => []);
+  const fault = await faultFixed(c.env, row, { items: itemsByName(items), now });
+  if (fault.fixed && await closeRepair(c.env, row, now, { reason: fault.proof, folds: fault.folds, task: fault.withdrawn ? "cancelled" : "done" })) {
+    throw conflict(`NAMED STOP [REPAIR_ALREADY_FIXED] ${fault.proof}`);
+  }
+
   // Use the existing task history. The cap check and write must be one statement across all claims.
-  const event = "repo_change_repair_build_reserved";
+  const event = REPAIR_RESERVED_EVENT;
   const reservation = await c.env.DB.prepare(`
     INSERT INTO task_events (id, task_id, ts, event, detail)
     SELECT ?1, task_id, ?2, ?3, ?4 FROM repo_changes
     WHERE id = ?5 AND origin = 'repair' AND phase = 'build'
       AND claimed_at = ?6 AND claimed_by = ?7 AND claimed_phase = 'build'
       AND ${OPERATIONS_ENABLED}
-      AND (SELECT COUNT(*) FROM task_events WHERE event = ?3 AND ts >= ?8 AND ts < ?9) < 3
+      AND (SELECT COUNT(*) FROM task_events WHERE event = ?3 AND ts >= ?8 AND ts < ?9) < ${REPAIR_BUILDS_A_DAY}
     ON CONFLICT(id) DO NOTHING
   `).bind(
     `repair-build:${row.id}:${row.claimed_at}`, now, event, JSON.stringify({ repo_change_id: row.id, day }),
