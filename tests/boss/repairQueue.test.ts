@@ -6,7 +6,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { all, apiJson, insertTask, row, uid } from "./helpers";
 import { closeRepair, faultFixed, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
-import { superviseJobs } from "../../src/worker/boss/agents/supervision";
+import { jobItems, superviseJobs } from "../../src/worker/boss/agents/supervision";
 import { raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
 
@@ -204,16 +204,39 @@ describe("a repair closes only on a record that its fault is gone", () => {
 
   it("an owed-work alarm needs a good run of every job it names; an unread or missing job keeps it", async () => {
     const item = (id: string, state: string) => ({ id, name: id, group: "jobs", state, okAt: LATER, reports: true, proof: "3 done, 0 owed" });
-    const items = [item("alpha", "done"), item("beta", "nothing_owed"), item("gamma", "unread"), { ...item("delta", "done"), okAt: FILED - 5000 }];
+    const items = [item("alpha", "done"), item("beta", "nothing_owed"), item("gamma", "unread"), { ...item("delta", "done"), okAt: FILED - 5000 }, item("zeta", "done")];
     const owed = async (suffix: string, subject: string) => {
       await alarm(`output:owed:jobs:${suffix}`, { subject });
       return repair({ title: `Owed ${suffix}`, input: { repair_kind: "kendra_alarm", alarm_key: `output:owed:jobs:${suffix}` } });
     };
-    const good = await owed("good", "alpha,beta");
-    const rest = [await owed("unread", "gamma"), await owed("missing", "epsilon"), await owed("half", "alpha,gamma"), await owed("old", "delta")];
+    const good = await owed("good", "alpha,zeta");
+    // "Nothing owed" is not work done: it keeps the repair.
+    const rest = [await owed("unread", "gamma"), await owed("missing", "epsilon"), await owed("half", "alpha,gamma"), await owed("old", "delta"),
+      await owed("nothing", "alpha,beta")];
     expect(await closedIds(items)).toEqual([good.id]);
     expect((await change(good.id))?.superseded_reason).toContain("3 done, 0 owed");
     for (const r of rest) expect(await change(r.id)).toMatchObject({ phase: "build" });
+  });
+
+  it("a duty's own alarm is proven by its work, found by the duty's id; an empty run proves nothing", async () => {
+    // The Schedule row's id is not the duty's id, and the alarm names the duty.
+    const known = (await all<{ id: string }>("SELECT id FROM standing_duties")).map((d) => d.id);
+    const listed = (await jobItems(env as any, MONDAY)).find((i) => i.duty && i.duty !== i.id && i.state !== "off" && !i.reports && known.includes(i.duty))!;
+    await alarm(`output:${listed.duty}`);
+    const r = await repair({ input: { repair_kind: "kendra_alarm", alarm_key: `output:${listed.duty}` } });
+    const closed = async () => closedIds(await jobItems(env as any, MONDAY));
+    await dutyRun(listed.duty!, MONDAY - 3_600_000, 0);
+    expect(await closed()).toEqual([]);
+    await dutyRun(listed.duty!, MONDAY - 60_000);
+    expect(await closed()).toEqual([r.id]);
+  });
+
+  it("a PR with more comments than are read is unread, not passed", async () => {
+    const r = await repair({ input: { repair_kind: "red_check", repair_source: "live_outcome", prompt: "Check https://github.com/seq23/boss-os/pull/9 failed." } });
+    const page = Array.from({ length: 100 }, () => ({ user: { login: "seq23" }, body: "Outcome check (live): PASS — 3 rows",
+      created_at: new Date(LATER).toISOString(), html_url: "https://github.com/seq23/boss-os/pull/9#issuecomment-1" }));
+    expect(await closedIds([], async () => Response.json(page))).toEqual([]);
+    expect(await change(r.id)).toMatchObject({ phase: "build" });
   });
 
   it("a live-check repair needs a newer passing check; a fail, an old pass or a silent GitHub keeps it", async () => {
@@ -245,6 +268,9 @@ describe("a repair closes only on a record that its fault is gone", () => {
     const started = (await row<any>("SELECT * FROM repo_changes WHERE id = ?", numbered.id))!;
     expect(await faultFixed(env as any, started, { items: new Map(), now: MONDAY }))
       .toEqual({ fixed: false, why: "work has already started on it" });
+    // And the closing write refuses it too, whoever asked.
+    expect(await closeRepair(env as any, started, MONDAY, { reason: "x", task: "done" })).toBe(false);
+    expect(await change(numbered.id)).toMatchObject({ phase: "build" });
   });
 
   it("leaves a repair somebody claimed after it was read", async () => {
@@ -306,6 +332,17 @@ describe("one fault, one repair", () => {
   });
   const changes = async () => (await row<{ n: number }>("SELECT COUNT(*) n FROM repo_changes"))!.n;
 
+  it("one generic title over different jobs is two repairs; the same request again is one", async () => {
+    const title = "Finish the job from her email";
+    const mail = (report: string) => ({ repair_kind: "self_repair", prompt: `seq23/boss-os — finish it (report ${report} on her Mac).` });
+    const first = await file(title, mail("report-1.txt"));
+    const second = await file(title, mail("report-2.txt"));
+    expect([first.created, second.created]).toEqual([true, true]);
+    expect(await file(title, mail("report-2.txt"))).toMatchObject({ created: false, task_id: second.task_id });
+    expect((await sweep()).merged).toEqual([]);
+    expect(await changes()).toBe(2);
+  });
+
   it("does not file a repeat and hands back the queued one; a live check and a new fault are filed", async () => {
     const source = await plainTask();
     const queued = await repair({ input: about(source) });
@@ -344,6 +381,15 @@ describe("one fault, one repair", () => {
 });
 
 describe("what is still failing goes first", () => {
+  it("a repair no record shows failing ages to the front instead of waiting behind every new failure", async () => {
+    const stale = await repair({ title: "Old and unrecorded", created: MONDAY - 30 * 86_400_000 });
+    await alarm("output:duty_new", { status: "open", first: MONDAY - 3 * 86_400_000 });
+    const fresh = await repair({ input: { alarm_key: "output:duty_new" }, created: MONDAY - 2 * 86_400_000 });
+    const young = await repair({ title: "New and unrecorded", created: MONDAY - 4 * 86_400_000 });
+    const rows = await all<any>("SELECT * FROM repo_changes ORDER BY created_at");
+    expect((await orderRepairs(env.DB, rows)).map((r: any) => r.id)).toEqual([stale.id, fresh.id, young.id]);
+  });
+
   it("orders the repairs by how long they have failed and leaves her rows where they were", async () => {
     const quiet = await repair({ title: "Quiet", created: FILED });
     const hers = await repair({ title: "Hers", origin: "owner", phase: "plan", created: FILED + 1 });

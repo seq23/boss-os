@@ -19,6 +19,8 @@ import { taskEvent, type RepoChangeRow } from "./answer";
 
 /** The owner's cadence: Monday and Thursday Central, three builds a day. Raising it takes her yes. */
 export const REPAIR_BUILDS_A_DAY = 3;
+/** A repair no record shows failing now ranks as failing from this long after it was filed, so none is passed over for good. */
+export const UNKNOWN_RANKS_AFTER_MS = 14 * 86_400_000;
 /** At most this many repairs are closed or merged in one daily run. */
 export const REPAIR_SWEEP_CAP = 20;
 export const REPAIR_RESERVED_EVENT = "repo_change_repair_build_reserved";
@@ -34,8 +36,9 @@ const inputOf = (raw: string | null | undefined): Input => {
   try { const v = JSON.parse(raw ?? "{}"); return v && typeof v === "object" ? v as Input : {}; } catch { return {}; }
 };
 const idsIn = (subject: string | null) => (subject ?? "").split(",").filter(Boolean);
-/** The last resort, where nothing names the thing: the whole title, and only within one kind of repair. */
-const titleSubject = (title: string, input: Input) => `title:${input.repair_kind ?? ""}:${input.repair_source ?? ""}:${jobFamily(title)}`;
+/** The last resort, where nothing names the thing: the same kind, title and request. A generic title covers different jobs, and their prompts say which. */
+const titleSubject = (title: string, input: Input) =>
+  `title:${JSON.stringify([input.repair_kind, input.repair_source, jobFamily(title), str(input.prompt)?.trim()])}`;
 const DUTY_OF_JOB = new Map((schedule as unknown as { rows: { id: string; trigger?: { duty?: string } }[] }).rows
   .flatMap((r) => (r.trigger?.duty ? [[r.id, r.trigger.duty] as const] : [])));
 
@@ -129,6 +132,15 @@ export async function laterRunProves(db: D1Database, job: { status: string | nul
     AND finished_at > ? LIMIT 1`).bind(job.duty_id, since).first());
 }
 
+/** The jobs by the id an alarm names: the Schedule row's (`output:owed:`) or the duty's (`output:duty_…`). */
+export const itemsByName = (items: Item[]) => new Map(items.flatMap((i): [string, Item][] => [[i.id, i], [i.duty ?? i.id, i]]));
+
+/** A repair's proof is work done since: never "nothing owed", and never a run that made nothing. */
+async function workedSince(db: D1Database, job: Item, since: number) {
+  if (!goodRunSince(job, since)) return false;
+  return job.duty ? laterRunProves(db, { status: null, finished_at: null, duty_id: job.duty }, since) : job.state === "done";
+}
+
 export type Fault = { fixed: true; proof: string; withdrawn?: boolean } | { fixed: false; why: string };
 export interface FaultRead { items: Map<string, Item>; now: number; fetchImpl?: Fetch; look?: Lookup; token?: Promise<string | null> }
 const keep = (why: string): Fault => ({ fixed: false, why });
@@ -170,10 +182,15 @@ async function alarmFault(env: Env, row: RepoChangeRow, key: string, read: Fault
   }
   const ids = key.startsWith(OWED_PREFIX) ? idsIn(alarm.subject_id) : key.startsWith("output:duty_") ? [key.slice("output:".length)] : [];
   if (!ids.length) return keep("no record can show this one fixed");
-  const jobs = ids.map((id) => read.items.get(id));
-  const waiting = ids.filter((_, i) => !jobs[i] || !goodRunSince(jobs[i]!, since));
-  if (waiting.length) return keep(`no good run since from ${waiting.map((id) => read.items.get(id)?.name ?? id).join(", ")}`);
-  return fixed(`Ran well since the repair was filed: ${jobs.map((j) => `${j!.name} (${j!.proof})`).join("; ")}`);
+  const jobs: Item[] = [];
+  const waiting: string[] = [];
+  for (const id of ids) {
+    const job = read.items.get(id);
+    if (job && await workedSince(env.DB, job, since)) jobs.push(job);
+    else waiting.push(job?.name ?? id);
+  }
+  if (waiting.length) return keep(`no run since that did work from ${waiting.join(", ")}`);
+  return fixed(`Did work since the repair was filed: ${jobs.map((j) => `${j.name} (${j.proof})`).join("; ")}`);
 }
 
 /** "Find why X failed": X must have succeeded since, or, when X was itself a repair, that one's fault must be gone. */
@@ -196,12 +213,9 @@ async function failedTaskFault(env: Env, row: RepoChangeRow, failing: string, re
     const it = await faultFixed(env, next, read, depth + 1);
     return it.fixed && !it.withdrawn ? it : keep("the repair it was about is still open");
   }
-  const duty = str(t.input.duty_id);
-  if (await laterRunProves(env.DB, { status: t.status, finished_at: t.finished_at, duty_id: duty }, row.created_at)) {
+  if (await laterRunProves(env.DB, { status: t.status, finished_at: t.finished_at, duty_id: str(t.input.duty_id) }, row.created_at)) {
     return fixed(`The task it was about has succeeded since: ${t.title}.`);
   }
-  const job = duty ? read.items.get(duty) : undefined;
-  if (job && goodRunSince(job, row.created_at)) return fixed(`Ran well since the repair was filed: ${job.name} (${job.proof})`);
   return keep("the task it was about has not succeeded since");
 }
 
@@ -212,7 +226,7 @@ async function liveFault(env: Env, row: RepoChangeRow, pr: string, read: FaultRe
   let comments = await prComments(pr, token ?? env.GITHUB_SEQ23_PAT, fetchImpl);
   // The app is installed on boss-os only: a refused read of another repo is tried once more with the PAT.
   if (!comments && token && env.GITHUB_SEQ23_PAT) comments = await prComments(pr, env.GITHUB_SEQ23_PAT, fetchImpl);
-  if (!comments) return keep(`could not check: GitHub did not answer for ${pr}`);
+  if (!comments) return keep(`could not check: GitHub did not give every comment of ${pr}`);
   const v = proofVerdict(comments, pr);
   if (v?.verdict === "PASS" && v.at > row.created_at) return fixed(`The live check of ${pr} passed ${dayOf(v.at)}: ${v.seen} — ${v.url}`);
   return keep(v ? `the live check of ${pr} last said ${v.verdict}` : `no passing live check of ${pr} yet`);
@@ -290,8 +304,8 @@ export async function orderRepairs<T extends RepoChangeRow>(db: D1Database, rows
     const failing = failingTaskId(input);
     return open.get(str(input.alarm_key) ?? "") ?? (livePr(input) ? r.created_at : null) ?? (failing ? failed.get(failing) ?? null : null);
   };
-  const sorted = repairs.map((row) => ({ row, since: failingSince(row) }))
-    .sort((a, b) => Number(a.since === null) - Number(b.since === null) || (a.since ?? a.row.created_at) - (b.since ?? b.row.created_at))
+  const sorted = repairs.map((row) => ({ row, since: failingSince(row) ?? row.created_at + UNKNOWN_RANKS_AFTER_MS }))
+    .sort((a, b) => a.since - b.since)
     .map((x) => x.row);
   let next = 0;
   return rows.map((r) => (r.origin === "repair" ? sorted[next++]! : r));
@@ -303,7 +317,7 @@ export async function orderRepairs<T extends RepoChangeRow>(db: D1Database, rows
 export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: { reason: string; task: "done" | "cancelled" }): Promise<boolean> {
   const closed = await env.DB.prepare(`UPDATE repo_changes SET phase = 'done', done_at = ?1, superseded_at = ?1, superseded_reason = ?2,
       claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?1
-    WHERE id = ?3 AND origin = 'repair' AND phase IN ('plan','build') AND pr_url IS NULL AND COALESCE(claimed_at, 0) = ?4`)
+    WHERE id = ?3 AND origin = 'repair' AND phase IN ('plan','build') AND pr_url IS NULL AND pr_number IS NULL AND COALESCE(claimed_at, 0) = ?4`)
     .bind(now, o.reason, row.id, row.claimed_at ?? 0).run();
   if (!closed.meta.changes) return false;
   await env.DB.prepare(`UPDATE tasks SET status = ?, finished_at = ?, error = ? WHERE id = ? AND status NOT IN ('done','cancelled')`)
@@ -320,7 +334,7 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
   const rows = await openRepairs(env.DB);
   const look = lookup(env.DB);
   await look.prime(rows.map((r) => inputOf(r.task_input)));
-  const read: FaultRead = { items: new Map(items.map((i) => [i.id, i])), now, fetchImpl, look };
+  const read: FaultRead = { items: itemsByName(items), now, fetchImpl, look };
   const free = (r: OpenRepair) => ["plan", "build"].includes(r.phase) && !r.pr_url && !r.pr_number && !claimIsLive(r, now);
   const out: Sweep = { closed: [], merged: [] };
   const room = () => out.closed.length + out.merged.length < REPAIR_SWEEP_CAP;

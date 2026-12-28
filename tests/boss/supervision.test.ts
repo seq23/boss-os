@@ -10,7 +10,7 @@ import { judgeJobs, superviseJobs, watchSimone, type SlotRun } from "../../src/w
 import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperations";
 import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
-import { apiJson, row } from "./helpers";
+import { apiJson, insertTask, row, uid } from "./helpers";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 
@@ -247,6 +247,39 @@ describe("the outcome rule", () => {
     expect(await row("SELECT status FROM tasks WHERE id = ?", task)).toEqual({ status: "cancelled" });
     // Still not proven: it is back in the count, not called done.
     expect(again.items.find((i) => i.id === duty.row)).toMatchObject({ state: "unproven" });
+  });
+
+  const linked = async (now: number) => {
+    const other = uid("tsk");
+    await insertTask({ id: other, status: "queued", input: JSON.stringify({ origin: "repair", alarm_key: "task:repair:tsk_other" }) });
+    await env.DB.prepare("UPDATE system_alarms SET task_id = ? WHERE status = 'open' AND alarm_key LIKE 'output:owed:%'").bind(other).run();
+    return other;
+  };
+  const own = async (mark: string, value: number) => {
+    const task = (await open())[0]!.task_id!;
+    await env.DB.prepare(`INSERT OR IGNORE INTO repo_changes (id, task_id, instruction, origin, phase, created_at, updated_at)
+      VALUES (?,?,'fixture','repair','build',?,?)`).bind(uid("rc"), task, value, value).run();
+    await env.DB.prepare(`UPDATE repo_changes SET ${mark} = ? WHERE task_id = ?`).bind(value, task).run();
+    return task;
+  };
+
+  it.each([
+    ["another fault's repair it was only linked to", (now: number) => linked(now)],
+    ["its own repair that already has a PR", () => own("pr_number", 7)],
+    ["its own repair that is being built now", (now: number) => own("claimed_at", now - 60_000)],
+  ])("a line that closes as owing nothing leaves %s queued", async (_name, setUp) => {
+    const duty = await aDuty();
+    const monday = Date.UTC(2027, 0, 4, 14);
+    const hour = 3_600_000;
+    await ran(duty.id, "OWED 49 repairs");
+    await lastRunAt(monday);
+    await superviseJobs(env, [], monday);
+    const kept = await setUp(monday + 2 * hour);
+    await ran(duty.id, "OUTPUT 0 repairs\nOWED 0 repairs");
+    await lastRunAt(monday + 2 * hour);
+    await superviseJobs(env, [], monday + 2 * hour);
+    expect(await open()).toEqual([]);
+    expect(await row("SELECT status FROM tasks WHERE id = ?", kept)).toEqual({ status: "queued" });
   });
 
   it("a good run from before a job was listed does not release it", async () => {

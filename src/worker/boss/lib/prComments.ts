@@ -1,6 +1,6 @@
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** Every comment on one PR ("owner/repo#n"), or null when GitHub did not answer: a caller then leaves things as they are. */
+/** Every comment on one PR ("owner/repo#n"), or null when GitHub did not give them all: a caller then leaves things as they are. */
 export async function prComments(pr: string, token: string | undefined, fetchImpl: Fetch): Promise<unknown[] | null> {
   const [repo, n] = pr.split("#");
   const out: unknown[] = [];
@@ -17,5 +17,6 @@ export async function prComments(pr: string, token: string | undefined, fetchImp
     out.push(...got);
     if (got.length < 100) return out;
   }
-  return out;
+  // Comments come oldest first, so a PR past the last page may hold a newer verdict: unread, never "all of them".
+  return null;
 }

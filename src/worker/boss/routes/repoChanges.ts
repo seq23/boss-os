@@ -38,7 +38,7 @@ import { BRAIN, roleFor } from "../../../shared/boss/aiRoles.mjs";
 import { CENTRAL, dayOf, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { rewriteReasonsBlock } from "../rewriteReasons/store";
 import { jobItems } from "../agents/supervision";
-import { closeRepair, faultFixed, orderRepairs, repairSlots, REPAIR_BUILDS_A_DAY, REPAIR_RESERVED_EVENT } from "../repoChange/repairQueue";
+import { closeRepair, faultFixed, itemsByName, orderRepairs, repairSlots, REPAIR_BUILDS_A_DAY, REPAIR_RESERVED_EVENT } from "../repoChange/repairQueue";
 
 export const repoChanges = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -206,7 +206,7 @@ repoChanges.post("/:id/build-start", async (c) => {
 
   // No slot for a fault that is already gone. Unread records keep it queued and it builds.
   const items = await jobItems(c.env, now).catch(() => []);
-  const fault = await faultFixed(c.env, row, { items: new Map(items.map((i) => [i.id, i])), now });
+  const fault = await faultFixed(c.env, row, { items: itemsByName(items), now });
   if (fault.fixed && await closeRepair(c.env, row, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done" })) {
     throw conflict(`NAMED STOP [REPAIR_ALREADY_FIXED] ${fault.proof}`);
   }
