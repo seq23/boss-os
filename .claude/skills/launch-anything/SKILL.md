@@ -2,7 +2,7 @@
 name: launch-anything
 description: The one playbook for starting anything new, in the order the work happens, with every step of a new site's launch and its proof. Use before the first file, page, prompt or job of a new site or app (including one for a client or a rush), a new agent or employee, a new program or idea inside an existing repo, or a new repo. One shared core, then a short branch for the kind of launch.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/launch-anything at fae1cc018564). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Launch anything
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/launch-anything at 44afcd58f6cc). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Launch anything
 
 Rules: follow the repo's `AGENTS.md` and the OS's own rules file; this skill is only the order of work. Enforcement lives
 in code: the five lines are checked on every PR by seq-bin's `five-lines.yml` (`pov-gates.mjs pr-lines`), and each
@@ -67,8 +67,8 @@ here for the order; do not write a second list. Do the steps top to bottom. A st
 WHY: a card-design library went live with designs that were not links, so nobody could start a card from one, and nothing
 walked the page the way a customer does. The fix is a written must-have list that a browser walks on every change.
 
-RUSH MODE (the owner says rush, or the deadline is days): no expert panel and no reviewer agents; the coordinator
-hand-reviews each change and ships daily. Rush changes who reviews, never which steps run, and a floor never relaxes:
+RUSH MODE (the owner says rush, or the deadline is days): no expert panel, and the coordinator ships daily. Who
+reviews does not change (a fresh helper for risky work and anything the coordinator wrote), nor which steps run, and a floor never relaxes:
 steps 7, 9, 10, 11, 15 and 16. Anything left out that
 sits on a must journey blocks the launch; the rest goes on `phase2.md`, which holds the test for what may wait.
 
