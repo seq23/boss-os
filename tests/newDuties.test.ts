@@ -11,7 +11,8 @@ import { describe, expect, it } from "vitest";
 import { INSTALLED_LOCAL_JOBS } from "../src/shared/boss/duties/lane.mjs";
 import { askClaudeJson, movedReadings, PERSONAL_GMAIL, readClaudeStream, readNothingStop, stateMap } from "../scripts/ops/lib/duty-kit.mjs";
 import { existsSync, readFileSync as readAbs } from "node:fs";
-import { hasDkim, openrouterReading, rdapExpiry, rdapUrl, renewalReading, senderPauseReason } from "../scripts/ops/risk-watch.mjs";
+import { hasDkim, LET_GO, openrouterReading, rdapExpiry, rdapUrl, renewalDomains, renewalReading, senderPauseReason } from "../scripts/ops/risk-watch.mjs";
+import { GRID } from "../src/shared/boss/grid.mjs";
 import { LOCK_MAIL, lockReading } from "../scripts/ops/outside-locks.mjs";
 import { scanToniMailbox, scanToniConnector, reconcileToniReadings, personalToken, personalGrantPresent, nameToniHeld } from "../scripts/ops/lib/toni-mail.mjs";
 import { BILLING_MAIL, unreadKeys } from "../scripts/ops/risk-watch.mjs";
@@ -86,6 +87,15 @@ describe("Toni's judgements", () => {
     expect(renewalReading("x.com", exp, now)).toMatchObject({ state: "alert" });
     expect(renewalReading("x.com", Date.parse("2027-06-01T00:00:00Z"), now).state).toBe("ok");
     expect(renewalReading("x.com", null, now).state).toBe("stop");
+  });
+  it("a renewal is asked about the registered name, once, never a subdomain", () => {
+    expect(renewalDomains(["levels.example.com", "example.com"])).toEqual(["example.com"]);
+    expect(renewalDomains(["mail.example.org"])).toEqual(["example.org"]);
+    const old = [...LET_GO][0]!;
+    expect(renewalDomains([old, `www.${old}`, "example.com"])).toEqual(["example.com"]);
+    const grid = renewalDomains(GRID.flatMap((p) => p.domains ?? []));
+    expect(grid).toContain("time-2-read.com");
+    expect(grid.filter((d) => d.split(".").length !== 2)).toEqual([]);
   });
   it("a sender over complaint, bounce or unsubscribe thresholds is paused", () => {
     expect(senderPauseReason({ health_14d: { sent: 50, bounced: 0, complaints: 1 } })).toMatch(/complaint/);

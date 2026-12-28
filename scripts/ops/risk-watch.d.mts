@@ -47,6 +47,6 @@ export function lapseUnsure(m: any): boolean;
 export function calledOff(notices: any[], cards?: LapseCards): string[];
 export function lapseCount(notices: any[]): string;
 export const LET_GO: Set<string>;
-export function isSubdomain(d: string): boolean;
 export function isLetGo(domain: unknown): boolean;
 export function aboutLetGo(m: any): boolean;
+export function renewalDomains(domains: string[]): string[];
