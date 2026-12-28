@@ -59,8 +59,8 @@ test.describe("Team → Duties", () => {
     const camille = page.getByRole("region", { name: "Camille's duties" });
     await expect(camille).toContainText(/Daily at 4:00 AM Central/); // migration 0373, the Mac's day (06:00 before)
     await expect(camille).toContainText(/An AI teammate \(Sonnet\)/);
-    // A next run is a future date or a missed one with its date, never "next —" (ship review, 28 Nov 2026).
-    await expect(camille.locator(".row-val").first()).toHaveText(/^(next|missed since) (Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d (AM|PM) Central/);
+    // A next run is a future date, or one due or missed with its date (due since = under a day late), never "next —" (ship review, 28 Nov 2026).
+    await expect(camille.locator(".row-val").first()).toHaveText(/^(next|due since|missed since) (Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d (AM|PM) Central/);
     await expect(page.locator("main.page")).not.toContainText("next —");
     await expect(camille.getByTestId("duty-row").first()).toContainText(/Last ran [^·]+|Hasn’t run yet/);
     // A local job says it runs on her Mac (the Email Map's words) and names its script in the details.
