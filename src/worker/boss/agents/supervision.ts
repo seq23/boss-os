@@ -7,7 +7,7 @@
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import { isPausedBusiness, isPausedRow, pausedBy, statusOf } from "../../../shared/boss/businessMap.mjs";
 import {
-  causeLines, causeOf, maxQuietMs, namesOf, outcomeOf, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
+  causeLines, causeOf, goodRunSince, maxQuietMs, namesOf, outcomeOf, OWED_PREFIX, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
   type Item, type Outcome, type WorkRun,
 } from "../../../shared/boss/supervision/owed.mjs";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
@@ -17,6 +17,7 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import { newId } from "../lib/id";
 import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
 import { checkSimoneRepairs } from "./simoneCards";
+import { sweepRepairs } from "../repoChange/repairQueue";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
@@ -36,7 +37,7 @@ export interface SlotRun {
   reports?: number;
 }
 
-export const OWED_PREFIX = "output:owed:";
+export { OWED_PREFIX };
 export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 
 // A run started by hand (source "manual") proves nothing about the schedule, so none of the reads below count one.
@@ -167,14 +168,16 @@ export interface Supervision { lines: string[]; note: string[]; coverage: string
  */
 const leaves = (j: Item, listed: number) => j.state === "done" || j.state === "nothing_owed" || j.state === "off"
   || (j.state === "waiting" && j.code !== "PLAN_ROOM")
-  || (j.state === "unproven" && !j.reports && (j.okAt ?? 0) > listed);
+  || (j.state === "unproven" && goodRunSince(j, listed));
 
 /** The line is closed: the repair it queued and nobody started is no longer work, so it is not left beside a new one. */
 async function cancelRepair(env: Env, key: string, now: number): Promise<void> {
   const task = await env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
   if (!task?.task_id) return;
-  const gone = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?, error = ? WHERE id = ? AND status = 'queued'`)
-    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id).run();
+  // A repair two lines share (a merged repeat) stays while the other line is open.
+  const gone = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?1, error = ?2 WHERE id = ?3 AND status = 'queued'
+      AND NOT EXISTS (SELECT 1 FROM system_alarms WHERE task_id = ?3 AND status = 'open' AND alarm_key <> ?4)`)
+    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id, key).run();
   if (gone.meta.changes) {
     await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'cancelled',?)`)
       .bind(newId("tev"), task.task_id, now, JSON.stringify({ reason: "supervision line closed", alarm_key: key })).run();
@@ -222,9 +225,19 @@ async function tellHer(env: Env, items: Item[], duties: DutyRow[], now: number):
 }
 
 /** Work the list: open or keep one alarm per cause, escalate after a working day, close only what may leave. */
+const readRuns = async (env: Env) => ({
+  duties: (await env.DB.prepare(DUTIES).all<DutyRow>()).results,
+  slots: (await env.DB.prepare(SLOTS).all<SlotRun>()).results,
+});
+
+/** Every job's state from run records alone, with no Worker count check: for asking whether one fault is gone. */
+export async function jobItems(env: Env, now = Date.now()): Promise<Item[]> {
+  const { duties, slots } = await readRuns(env);
+  return judgeJobs(duties, [], now, slots);
+}
+
 export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now()): Promise<Supervision> {
-  const { results: duties } = await env.DB.prepare(DUTIES).all<DutyRow>();
-  const { results: slots } = await env.DB.prepare(SLOTS).all<SlotRun>();
+  const { duties, slots } = await readRuns(env);
   const items = judgeJobs(duties, checks, now, slots);
   const byId = new Map(items.map((i) => [i.id, i]));
   const { results: open } = await env.DB.prepare(
@@ -276,6 +289,14 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     lines.push({ text, hers, told: Boolean(was?.hers) || members.every((id) => known.get(id)?.told) });
   }
   lines.push(...await checkSimoneRepairs(env, now, pastOneWorkingDay));
+  // After the lines and their alarms are settled: close repairs whose fault is gone and make repeats one.
+  let tidied: string[] = [];
+  try {
+    const { closed, merged } = await sweepRepairs(env, items, now);
+    if (closed.length + merged.length) tidied = [`REPAIR QUEUE: ${closed.length} closed with proof, ${merged.length} repeats merged.`];
+  } catch (error) {
+    tidied = [`REPAIR QUEUE: could not be checked today (${error instanceof Error ? error.message : String(error)}); nothing was closed.`];
+  }
   await tellHer(env, items, duties, now);
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
   const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);
@@ -294,7 +315,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     replaces,
     paused: pausedLines(items),
     lines: lines.sort((a, b) => Number(b.hers) - Number(a.hers)).map((l) => l.text),
-    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed],
+    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed, ...tidied],
     coverage: `Work owed and done: ${reporting} of ${live.length} jobs report it; ${unproven} are unproven and ${notFine} are not working.`,
   };
 }

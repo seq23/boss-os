@@ -12,6 +12,7 @@ import { classifyAtDoor, tightenByRead, type DoorRead } from "../intake/taskRead
 import { prepareEnvelope } from "../intake/envelope";
 import { clearanceFor } from "../router";
 import { isResearchWork } from "../queue/freeRung";
+import { openRepeat } from "../repoChange/repairQueue";
 import { startedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
 
 /**
@@ -482,6 +483,20 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
       detail: { title: b.title, reason: classification.reason },
     });
     return { created: false, task_id: null, classification, queued: false, cost_mode: costMode, reason: classification.reason, first_read: firstReadVerdict };
+  }
+
+  /*
+   * ONE FAULT, ONE REPAIR (27 Dec 2026): a repeat of an open repair is not filed and the older one is kept.
+   * Never her mail. A live-check repair is filed (its Mac intake needs the new task) and the daily sweep merges
+   * it. If the queue cannot be read, it is filed and the sweep merges it later.
+   */
+  if (change && typeof input.mail_id !== "string" && input.repair_source !== "live_outcome" && repairOriginOf(input).origin === "repair") {
+    const same = await openRepeat(env.DB, { title: b.title, input }).catch(() => null);
+    if (same) {
+      const reason = `Already queued as ${same}: the same fault.`;
+      await audit(env.DB, { actor: "system", lane, entityType: "task", action: "refused", detail: { title: b.title, reason } });
+      return { created: false, task_id: same, classification, queued: false, cost_mode: costMode, reason, first_read: firstReadVerdict };
+    }
   }
 
   const queued = assignment === "AI_DRAFT" || assignment === "AI_EXECUTE_WITH_APPROVAL" ||

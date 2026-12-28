@@ -13,6 +13,8 @@ export declare function unprovenLine(jobs: Item[]): string;
 export declare const OWNER: Readonly<{ jobs: "emp_continuity"; repos: "emp_repo" }>;
 export declare const OWNER_NAME: Readonly<{ emp_continuity: "Kendra"; emp_repo: "Danielle" }>;
 export declare const PROBLEM: Set<OwedState>;
+export declare const OWED_PREFIX: "output:owed:";
+export declare function goodRunSince(item: Item, since: number): boolean;
 export declare function owedLines(count: number | null | undefined, metric: string, why?: string): string;
 export declare function workLines(log: unknown): { owed_count: number | null; wait_until: number | null; wait_for: string | null; owed_why?: string };
 export declare function slotWork(log: unknown): ReturnType<typeof workLines> & { output_count: number | null };

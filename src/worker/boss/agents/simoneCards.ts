@@ -20,13 +20,14 @@ import { containsCredential } from "../../../shared/boss/service/secretLines.mjs
 import { allBrains } from "../brains/store";
 import { sectionBody } from "../../../shared/boss/brains/brain.mjs";
 import { restartRepoCard } from "../repoChange/agentRestart";
+import { laterRunProves, REPAIR_WATCH_PREFIX } from "../repoChange/repairQueue";
 
 export const SIMONE_CARD_TOOLS = ["open_card", "assign_card", "reopen_card", "replan_card", "close_card",
   "stop_run", "restart_run", "overrule_card", "file_repair", "mark_cleared", "cannot_clear"] as const;
 type CardTool = (typeof SIMONE_CARD_TOOLS)[number];
 export const isSimoneCardTool = (tool: string): tool is CardTool => (SIMONE_CARD_TOOLS as readonly string[]).includes(tool);
 
-export const REPAIR_WATCH_PREFIX = "task:repair:";
+export { REPAIR_WATCH_PREFIX };
 /** A Worker queue consumer is killed at about 15 minutes, so a run older than this is dead. */
 export const DEAD_RUN_MS = 20 * 60_000;
 const BY_SIMONE = ["Closed by Simone:", "Stopped by Simone:"];
@@ -371,12 +372,7 @@ export async function checkSimoneRepairs(env: Env, now: number, overdue: (first:
       status: string | null; finished_at: number | null; duty_id: string | null }>();
   const lines: Array<{ text: string; hers: boolean; told: boolean }> = [];
   for (const a of results) {
-    let proven = a.status === "done" && (a.finished_at ?? 0) > a.first_at;
-    if (!proven && a.duty_id) {
-      proven = Boolean(await env.DB.prepare(`SELECT 1 AS n FROM duty_runs WHERE duty_id = ? AND outcome = 'ok' AND output_count > 0
-        AND finished_at > ? LIMIT 1`).bind(a.duty_id, a.first_at).first());
-    }
-    if (proven) {
+    if (await laterRunProves(env.DB, a, a.first_at)) {
       await clearAlarm(env, a.alarm_key, "A later run succeeded.", now);
       continue;
     }

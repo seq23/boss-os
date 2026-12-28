@@ -1920,8 +1920,8 @@ export async function feedOf(range) {
 
 /** A source that did not load is the team's job, never her email (rule 3). Best effort, logged. */
 /** A repair Boss OS opens itself: Danielle builds and lands it without asking her (25 Oct 2026). */
-async function fixJob(api, title, prompt, kind = "self_repair") {
-  try { await api.post("/tasks", { title, lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: kind, prompt: `seq23/boss-os — ${prompt}` } }); console.log(`your-day: fix job opened — ${title}`); }
+async function fixJob(api, title, prompt, kind = "self_repair", about = {}) {
+  try { await api.post("/tasks", { title, lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: kind, ...about, prompt: `seq23/boss-os — ${prompt}` } }); console.log(`your-day: fix job opened — ${title}`); }
   catch (e) { console.error(`your-day: the fix job "${title}" was not opened (${e.message})`); }
 }
 
@@ -2032,7 +2032,7 @@ async function main() {
   const failedNow = failedTaskLines(data.tasks, now);
   for (const j of fixJobsToOpen(failedNow, { tasks: data.tasks, repoChanges: data.repoChanges, told: failTold, now })) {
     const t = j.task;
-    await fixJob(api, `Find why "${j.family.slice(0, 60)}" failed`, `the task ${j.id} (${t?.employee_name ?? "an employee"}) failed: ${String(t?.error ?? "").slice(0, 400)}. Find the cause, fix it at source with a test, and run the job again or close it with the reason.`, "failed_task");
+    await fixJob(api, `Find why "${j.family.slice(0, 60)}" failed`, `the task ${j.id} (${t?.employee_name ?? "an employee"}) failed: ${String(t?.error ?? "").slice(0, 400)}. Find the cause, fix it at source with a test, and run the job again or close it with the reason.`, "failed_task", { failed_task_id: j.id });
   }
   failTold.push(...failedNow.map((f) => f.id));
   try { fs.mkdirSync(SENT_DIR, { recursive: true }); fs.writeFileSync(failMarks, JSON.stringify(failTold.slice(-500))); } catch { /* best effort */ }

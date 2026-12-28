@@ -33,6 +33,7 @@ import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs"
 import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
 import { appToken } from "../cron/githubApp";
+import { prComments, type Fetch } from "../lib/prComments";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
 
 export const openLoops = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -239,28 +240,6 @@ openLoops.post("/intake", async (c) => {
 
 /** At most this many PRs' verdicts are read in one daily run (a rotating slice), so the tick's subrequests stay small. */
 export const PROOF_READS_PER_RUN = 60;
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
-
-/** Every comment on one PR, or null when GitHub did not answer (the rows are then left exactly as they are). */
-async function prComments(pr: string, token: string | undefined, fetchImpl: Fetch): Promise<unknown[] | null> {
-  const [repo, n] = pr.split("#");
-  const out: unknown[] = [];
-  for (let page = 1; page <= 5; page++) {
-    let r: Response;
-    try {
-      r = await fetchImpl(`https://api.github.com/repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`, {
-        headers: { accept: "application/vnd.github+json", "user-agent": "boss-os-open-loops", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      });
-    } catch { return null; }
-    if (!r.ok) return null;
-    const got = await r.json().catch(() => null);
-    if (!Array.isArray(got)) return null;
-    out.push(...got);
-    if (got.length < 100) return out;
-  }
-  return out;
-}
-
 /**
  * CLOSE EVERY OPEN ROW WHOSE PROOF PASSED. For each PR named in an open row's `proof_pr` (any section),
  * reads the PR's comments and, on a passing live verdict (`proofVerdict`), closes each open row waiting on

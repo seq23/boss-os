@@ -1,0 +1,359 @@
+/**
+ * THE QUEUE OF AUTO-OPENED REPAIRS HOLDS ONLY FAULTS THAT ARE STILL REAL (27 Dec 2026). A repair is offered
+ * only when it may build today, a live failure comes first, one whose fault a later record shows fixed is
+ * closed with that proof, and two repairs of one thing become one. Only rows of origin "repair" are touched:
+ * work she asked for keeps its place and is never closed here. Nothing is deleted. Every rule reads run
+ * records and ids, never the words of a failure; what cannot be read stays queued.
+ */
+import type { Env } from "../env";
+import schedule from "../../../shared/boss/schedule/manifest.json";
+import { claimIsLive, CLAIM_LEASE_MS } from "../../../shared/boss/repoChange/lane.mjs";
+import { CENTRAL, dayOf, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { proofVerdict } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { jobFamily } from "../../../shared/boss/mail/morningMemory.mjs";
+import { goodRunSince, OWED_PREFIX, type Item } from "../../../shared/boss/supervision/owed.mjs";
+import { appToken } from "../cron/githubApp";
+import { prComments, type Fetch } from "../lib/prComments";
+import { audit } from "../lib/audit";
+import { taskEvent, type RepoChangeRow } from "./answer";
+
+/** The owner's cadence: Monday and Thursday Central, three builds a day. Raising it takes her yes. */
+export const REPAIR_BUILDS_A_DAY = 3;
+/** At most this many repairs are closed or merged in one daily run. */
+export const REPAIR_SWEEP_CAP = 20;
+export const REPAIR_RESERVED_EVENT = "repo_change_repair_build_reserved";
+export const REPAIR_WATCH_PREFIX = "task:repair:";
+const MERGED_EVENT = "repo_change_merged_into";
+
+type Input = Record<string, unknown>;
+type Task = { id: string; title: string; status: string; finished_at: number | null; error: string | null; input: Input };
+type Alarm = { alarm_key: string; status: string; first_at: number; subject_id: string | null };
+
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+const inputOf = (raw: string | null | undefined): Input => {
+  try { const v = JSON.parse(raw ?? "{}"); return v && typeof v === "object" ? v as Input : {}; } catch { return {}; }
+};
+const idsIn = (subject: string | null) => (subject ?? "").split(",").filter(Boolean);
+const titleSubject = (title: string) => `title:${jobFamily(title).slice(0, 60).trim()}`;
+const DUTY_OF_JOB = new Map((schedule as unknown as { rows: { id: string; trigger?: { duty?: string } }[] }).rows
+  .flatMap((r) => (r.trigger?.duty ? [[r.id, r.trigger.duty] as const] : [])));
+
+/** The failed task a repair is about. Rows filed before the field existed carry the id in the prompt code wrote. */
+const failingTaskId = (input: Input) => str(input.failed_task_id)
+  ?? (input.repair_kind === "failed_task" ? /^seq23\/boss-os — the task (tsk_[a-z0-9]+) \(/.exec(str(input.prompt) ?? "")?.[1] ?? null : null);
+
+/** The PR a live-outcome repair is about ("seq23/repo#n"). */
+const livePr = (input: Input) => {
+  if (input.repair_source !== "live_outcome") return null;
+  const m = /github\.com\/(seq23\/[\w.-]+)\/pull\/(\d+)/.exec(str(input.prompt) ?? "");
+  return m ? `${m[1]}#${m[2]}` : null;
+};
+
+// ─── Today's build slots ────────────────────────────────────────────────────
+
+/** How many repair builds may still start now, and why none when none may. A claimed build that has not reserved yet holds one. */
+export async function repairSlots(db: D1Database, now: number): Promise<{ left: number; why: string | null; day: string }> {
+  const { y, m, d, dow } = wallClock(now);
+  const day = dayOf(now);
+  if (dow !== 1 && dow !== 4) return { left: 0, why: `Auto-opened repair builds run Monday and Thursday Central only (today is ${day}).`, day };
+  const used = await db.prepare(`SELECT
+      (SELECT COUNT(*) FROM task_events WHERE event = ?1 AND ts >= ?2 AND ts < ?3) +
+      (SELECT COUNT(*) FROM repo_changes r WHERE r.origin = 'repair' AND r.phase = 'build' AND r.claimed_phase = 'build' AND r.claimed_at > ?4
+        AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.id = 'repair-build:' || r.id || ':' || r.claimed_at)) AS n`)
+    .bind(REPAIR_RESERVED_EVENT, instantAt(CENTRAL, y, m, d), instantAt(CENTRAL, y, m, d + 1), now - CLAIM_LEASE_MS)
+    .first<{ n: number }>();
+  const left = Math.max(0, REPAIR_BUILDS_A_DAY - (used?.n ?? REPAIR_BUILDS_A_DAY));
+  return { left, why: left ? null : `Today's three repair build slots are used (${day}, Central).`, day };
+}
+
+// ─── Records ────────────────────────────────────────────────────────────────
+
+/** Tasks, repair rows and alarms, each read once; `prime` reads a whole queue's in three queries. */
+function lookup(db: D1Database) {
+  const tasks = new Map<string, Task | null>();
+  const changes = new Map<string, RepoChangeRow | null>();
+  const alarms = new Map<string, Alarm | null>();
+  const toTask = (r: Omit<Task, "input"> & { input: string | null }): Task => ({ ...r, input: inputOf(r.input) });
+  const TASK = `SELECT id, title, status, finished_at, error, input FROM tasks`;
+  const ALARM = `SELECT alarm_key, status, first_at, subject_id FROM system_alarms`;
+  const IN = `IN (SELECT value FROM json_each(?))`;
+  return {
+    async task(id: string) {
+      if (!tasks.has(id)) {
+        const r = await db.prepare(`${TASK} WHERE id = ?`).bind(id).first<Omit<Task, "input"> & { input: string | null }>();
+        tasks.set(id, r ? toTask(r) : null);
+      }
+      return tasks.get(id) ?? null;
+    },
+    async change(taskId: string) {
+      if (!changes.has(taskId)) changes.set(taskId, await db.prepare(`SELECT * FROM repo_changes WHERE task_id = ?`).bind(taskId).first<RepoChangeRow>());
+      return changes.get(taskId) ?? null;
+    },
+    async alarm(key: string) {
+      if (!alarms.has(key)) alarms.set(key, await db.prepare(`${ALARM} WHERE alarm_key = ?`).bind(key).first<Alarm>());
+      return alarms.get(key) ?? null;
+    },
+    async prime(inputs: Input[]) {
+      const keys = inputs.flatMap((i) => str(i.alarm_key) ?? []);
+      const ids = [...inputs.flatMap((i) => failingTaskId(i) ?? []),
+        ...keys.filter((k) => k.startsWith(REPAIR_WATCH_PREFIX)).map((k) => k.slice(REPAIR_WATCH_PREFIX.length))];
+      const [t, c, a] = await Promise.all([
+        db.prepare(`${TASK} WHERE id ${IN}`).bind(JSON.stringify(ids)).all<Omit<Task, "input"> & { input: string | null }>(),
+        db.prepare(`SELECT * FROM repo_changes WHERE task_id ${IN}`).bind(JSON.stringify(ids)).all<RepoChangeRow>(),
+        db.prepare(`${ALARM} WHERE alarm_key ${IN}`).bind(JSON.stringify(keys)).all<Alarm>(),
+      ]);
+      for (const id of ids) { tasks.set(id, null); changes.set(id, null); }
+      for (const k of keys) alarms.set(k, null);
+      for (const r of t.results) tasks.set(r.id, toTask(r));
+      for (const r of c.results) changes.set(r.task_id, r);
+      for (const r of a.results) alarms.set(r.alarm_key, r);
+    },
+  };
+}
+type Lookup = ReturnType<typeof lookup>;
+
+type OpenRepair = RepoChangeRow & { title: string; task_input: string | null; task_status: string };
+const openRepairs = async (db: D1Database) => (await db.prepare(
+  `SELECT rc.*, t.title, t.input AS task_input, t.status AS task_status FROM repo_changes rc JOIN tasks t ON t.id = rc.task_id
+   WHERE rc.origin = 'repair' AND rc.phase NOT IN ('done','failed') ORDER BY rc.created_at, rc.id`,
+).all<OpenRepair>()).results;
+
+// ─── Is the fault still there? ──────────────────────────────────────────────
+
+/** The proof Simone's watch takes: the task itself done since, or its duty's own good run that made something. */
+export async function laterRunProves(db: D1Database, job: { status: string | null; finished_at: number | null; duty_id: string | null }, since: number) {
+  if (job.status === "done" && (job.finished_at ?? 0) > since) return true;
+  if (!job.duty_id) return false;
+  return Boolean(await db.prepare(`SELECT 1 AS n FROM duty_runs WHERE duty_id = ? AND outcome = 'ok' AND output_count > 0
+    AND finished_at > ? LIMIT 1`).bind(job.duty_id, since).first());
+}
+
+export type Fault = { fixed: true; proof: string; withdrawn?: boolean } | { fixed: false; why: string };
+export interface FaultRead { items: Map<string, Item>; now: number; fetchImpl?: Fetch; look?: Lookup; token?: Promise<string | null> }
+const keep = (why: string): Fault => ({ fixed: false, why });
+const fixed = (proof: string): Fault => ({ fixed: true, proof });
+
+/** Has the thing this repair is about been shown fixed? Anything unreadable, unknown or already started keeps it queued. */
+export async function faultFixed(env: Env, row: RepoChangeRow, read: FaultRead, depth = 0): Promise<Fault> {
+  if (row.origin !== "repair") return keep("not an auto-opened repair");
+  if (!["plan", "build"].includes(row.phase) || row.pr_url || row.pr_number) return keep("work has already started on it");
+  try {
+    const look = (read.look ??= lookup(env.DB));
+    const task = await look.task(row.task_id);
+    if (!task) return keep("its task could not be read");
+    if (task.status === "cancelled") return { fixed: true, withdrawn: true, proof: `Its task was withdrawn: ${task.error ?? "cancelled"}` };
+    const key = str(task.input.alarm_key);
+    if (key) return await alarmFault(env, row, key, read, look);
+    const failing = failingTaskId(task.input);
+    if (failing) return await failedTaskFault(env, row, failing, read, look, depth);
+    const pr = livePr(task.input);
+    if (pr) return await liveFault(env, row, pr, read);
+    return keep("no record can show this one fixed");
+  } catch (error) {
+    return keep(`could not check: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** A repair Kendra opened for an alarm: the alarm must have closed AND the job it named must have run well since. */
+async function alarmFault(env: Env, row: RepoChangeRow, key: string, read: FaultRead, look: Lookup): Promise<Fault> {
+  const alarm = await look.alarm(key);
+  if (!alarm) return keep("its alarm could not be read");
+  if (alarm.status !== "closed") return keep("its alarm is still open");
+  const since = Math.max(row.created_at, alarm.first_at);
+  if (key.startsWith(REPAIR_WATCH_PREFIX)) {
+    const t = await look.task(key.slice(REPAIR_WATCH_PREFIX.length));
+    if (t && await laterRunProves(env.DB, { status: t.status, finished_at: t.finished_at, duty_id: str(t.input.duty_id) }, since)) {
+      return fixed(`A later run succeeded: ${t.title}.`);
+    }
+    return keep("no later good run of the card it watched");
+  }
+  const ids = key.startsWith(OWED_PREFIX) ? idsIn(alarm.subject_id) : key.startsWith("output:duty_") ? [key.slice("output:".length)] : [];
+  if (!ids.length) return keep("no record can show this one fixed");
+  const jobs = ids.map((id) => read.items.get(id));
+  const waiting = ids.filter((_, i) => !jobs[i] || !goodRunSince(jobs[i]!, since));
+  if (waiting.length) return keep(`no good run since from ${waiting.map((id) => read.items.get(id)?.name ?? id).join(", ")}`);
+  return fixed(`Ran well since the repair was filed: ${jobs.map((j) => `${j!.name} (${j!.proof})`).join("; ")}`);
+}
+
+/** "Find why X failed": X must have succeeded since, or, when X was itself a repair, that one's fault must be gone. */
+async function failedTaskFault(env: Env, row: RepoChangeRow, failing: string, read: FaultRead, look: Lookup, depth: number): Promise<Fault> {
+  if (depth > 3) return keep("too many links to follow");
+  const t = await look.task(failing);
+  if (!t) return keep("the task it was about could not be read");
+  const change = await look.change(failing);
+  if (change?.origin === "repair") {
+    const merged = await env.DB.prepare(`SELECT json_extract(detail, '$.into') AS into_id FROM task_events WHERE task_id = ? AND event = ?
+      ORDER BY ts DESC LIMIT 1`).bind(failing, MERGED_EVENT).first<{ into_id: string }>();
+    const next = merged
+      ? await env.DB.prepare(`SELECT * FROM repo_changes WHERE id = ?`).bind(merged.into_id).first<RepoChangeRow>()
+      : change;
+    if (!next || next.id === row.id) return keep("the repair it was about could not be followed");
+    if (next.phase === "done") {
+      return (await look.task(next.task_id))?.status === "done"
+        ? fixed(`The repair it was about is finished (${next.id}).`) : keep("the repair it was about was closed without finishing");
+    }
+    const it = await faultFixed(env, next, read, depth + 1);
+    return it.fixed && !it.withdrawn ? it : keep("the repair it was about is still open");
+  }
+  const duty = str(t.input.duty_id);
+  if (await laterRunProves(env.DB, { status: t.status, finished_at: t.finished_at, duty_id: duty }, row.created_at)) {
+    return fixed(`The task it was about has succeeded since: ${t.title}.`);
+  }
+  const job = duty ? read.items.get(duty) : undefined;
+  if (job && goodRunSince(job, row.created_at)) return fixed(`Ran well since the repair was filed: ${job.name} (${job.proof})`);
+  return keep("the task it was about has not succeeded since");
+}
+
+/** A repair of a failed live check: the same check must have passed on that PR since. */
+async function liveFault(env: Env, row: RepoChangeRow, pr: string, read: FaultRead): Promise<Fault> {
+  const fetchImpl = read.fetchImpl ?? fetch;
+  const token = await (read.token ??= appToken(env, read.now, fetchImpl).then((a) => a.token).catch(() => null));
+  let comments = await prComments(pr, token ?? env.GITHUB_SEQ23_PAT, fetchImpl);
+  // The app is installed on boss-os only: a refused read of another repo is tried once more with the PAT.
+  if (!comments && token && env.GITHUB_SEQ23_PAT) comments = await prComments(pr, env.GITHUB_SEQ23_PAT, fetchImpl);
+  if (!comments) return keep(`could not check: GitHub did not answer for ${pr}`);
+  const v = proofVerdict(comments, pr);
+  if (v?.verdict === "PASS" && v.at > row.created_at) return fixed(`The live check of ${pr} passed ${dayOf(v.at)}: ${v.seen} — ${v.url}`);
+  return keep(v ? `the live check of ${pr} last said ${v.verdict}` : `no passing live check of ${pr} yet`);
+}
+
+// ─── One thing, one repair ──────────────────────────────────────────────────
+
+async function subjectOf(look: Lookup, it: { title: string; input: Input }, depth = 0): Promise<string> {
+  const { input } = it;
+  const pr = livePr(input);
+  if (pr) return `pr:${pr}`;
+  const key = str(input.alarm_key);
+  if (key) {
+    if (key.startsWith(REPAIR_WATCH_PREFIX)) {
+      const watched = await look.task(key.slice(REPAIR_WATCH_PREFIX.length));
+      return watched && depth < 3 ? subjectOfFailing(look, watched, depth + 1) : `alarm:${key}`;
+    }
+    if (key.startsWith("output:duty_")) return `duty:${key.slice("output:".length)}`;
+    if (key.startsWith(OWED_PREFIX)) {
+      const ids = idsIn((await look.alarm(key))?.subject_id ?? null);
+      if (ids.length === 1) {
+        const duty = DUTY_OF_JOB.get(ids[0]) ?? (ids[0].startsWith("duty_") ? ids[0] : null);
+        return duty ? `duty:${duty}` : `job:${ids[0]}`;
+      }
+    }
+    return `alarm:${key}`;
+  }
+  const failing = failingTaskId(input);
+  if (failing && depth < 3) {
+    const t = await look.task(failing);
+    if (t) return subjectOfFailing(look, t, depth + 1);
+  }
+  if (str(input.loop_id)) return `loop:${input.loop_id}`;
+  if (input.repair_kind === "invitations_mailbox_unread") return "invitations_mailbox_unread";
+  return titleSubject(it.title);
+}
+
+async function subjectOfFailing(look: Lookup, t: Task, depth: number): Promise<string> {
+  if ((await look.change(t.id))?.origin === "repair") return subjectOf(look, t, depth);
+  const duty = str(t.input.duty_id);
+  return duty ? `duty:${duty}` : titleSubject(t.title);
+}
+
+/** The task of an open repair of the same thing, so a repeat is never filed. */
+export async function openRepeat(db: D1Database, it: { title: string; input: Input }): Promise<string | null> {
+  const rows = (await openRepairs(db)).filter((r) => r.task_status !== "cancelled");
+  const look = lookup(db);
+  await look.prime([it.input, ...rows.map((r) => inputOf(r.task_input))]);
+  const wanted = await subjectOf(look, it);
+  for (const r of rows) {
+    if (await subjectOf(look, { title: r.title, input: inputOf(r.task_input) }) === wanted) return r.task_id;
+  }
+  return null;
+}
+
+// ─── Order ──────────────────────────────────────────────────────────────────
+
+/** Among the repairs' own places: what is still failing first, the longest failing first. Her rows never move. */
+export async function orderRepairs<T extends RepoChangeRow>(db: D1Database, rows: T[]): Promise<T[]> {
+  const repairs = rows.filter((r) => r.origin === "repair");
+  if (repairs.length < 2) return rows;
+  const list = async <R>(sql: string, values: string[]) => (await db.prepare(sql).bind(JSON.stringify(values)).all<R>()).results;
+  const inputs = new Map((await list<{ id: string; input: string | null }>(
+    `SELECT id, input FROM tasks WHERE id IN (SELECT value FROM json_each(?))`, repairs.map((r) => r.task_id))).map((t) => [t.id, inputOf(t.input)]));
+  const all = [...inputs.values()];
+  const open = new Map((await list<Alarm>(
+    `SELECT alarm_key, status, first_at, subject_id FROM system_alarms WHERE status = 'open' AND alarm_key IN (SELECT value FROM json_each(?))`,
+    all.flatMap((i) => str(i.alarm_key) ?? []))).map((a) => [a.alarm_key, a.first_at]));
+  const failed = new Map((await list<{ id: string; finished_at: number | null }>(
+    `SELECT id, finished_at FROM tasks WHERE status = 'failed' AND id IN (SELECT value FROM json_each(?))`,
+    all.flatMap((i) => failingTaskId(i) ?? []))).map((t) => [t.id, t.finished_at]));
+  const failingSince = (r: T) => {
+    const input = inputs.get(r.task_id) ?? {};
+    const failing = failingTaskId(input);
+    return open.get(str(input.alarm_key) ?? "") ?? (livePr(input) ? r.created_at : null) ?? (failing ? failed.get(failing) ?? null : null);
+  };
+  const sorted = repairs.map((row) => ({ row, since: failingSince(row) }))
+    .sort((a, b) => Number(a.since === null) - Number(b.since === null) || (a.since ?? a.row.created_at) - (b.since ?? b.row.created_at))
+    .map((x) => x.row);
+  let next = 0;
+  return rows.map((r) => (r.origin === "repair" ? sorted[next++] : r));
+}
+
+// ─── Closing ────────────────────────────────────────────────────────────────
+
+/** Close one repair that has no PR, only if nobody has claimed it since it was read. The task and its history stay. */
+export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: { reason: string; task: "done" | "cancelled" }): Promise<boolean> {
+  const closed = await env.DB.prepare(`UPDATE repo_changes SET phase = 'done', done_at = ?1, superseded_at = ?1, superseded_reason = ?2,
+      claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?1
+    WHERE id = ?3 AND origin = 'repair' AND phase IN ('plan','build') AND pr_url IS NULL AND COALESCE(claimed_at, 0) = ?4`)
+    .bind(now, o.reason, row.id, row.claimed_at ?? 0).run();
+  if (!closed.meta.changes) return false;
+  await env.DB.prepare(`UPDATE tasks SET status = ?, finished_at = ?, error = ? WHERE id = ? AND status NOT IN ('done','cancelled')`)
+    .bind(o.task, now, o.task === "done" ? null : o.reason, row.task_id).run();
+  await taskEvent(env, row.task_id, "repo_change_superseded", { repo_change_id: row.id, reason: o.reason });
+  await audit(env.DB, { actor: "system", lane: "ops", entityType: "repo_change", entityId: row.id, action: "superseded", detail: { reason: o.reason } });
+  return true;
+}
+
+export interface Sweep { closed: { id: string; proof: string }[]; merged: { id: string; into: string }[] }
+
+/** The daily tidy: close what a record shows fixed, then make each thing's repeats one. At most REPAIR_SWEEP_CAP in all. */
+export async function sweepRepairs(env: Env, items: Item[], now: number, fetchImpl: Fetch = fetch): Promise<Sweep> {
+  const rows = await openRepairs(env.DB);
+  const look = lookup(env.DB);
+  await look.prime(rows.map((r) => inputOf(r.task_input)));
+  const read: FaultRead = { items: new Map(items.map((i) => [i.id, i])), now, fetchImpl, look };
+  const free = (r: OpenRepair) => ["plan", "build"].includes(r.phase) && !r.pr_url && !r.pr_number && !claimIsLive(r, now);
+  const out: Sweep = { closed: [], merged: [] };
+  const room = () => out.closed.length + out.merged.length < REPAIR_SWEEP_CAP;
+  const gone = new Set<string>();
+  for (const r of rows) {
+    if (!room()) break;
+    if (!free(r)) continue;
+    const fault = await faultFixed(env, r, read);
+    if (!fault.fixed) continue;
+    if (await closeRepair(env, r, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done" })) {
+      out.closed.push({ id: r.id, proof: fault.proof });
+      gone.add(r.id);
+    }
+  }
+
+  const groups = new Map<string, OpenRepair[]>();
+  for (const r of rows) {
+    if (gone.has(r.id) || r.task_status === "cancelled") continue;
+    const subject = await subjectOf(look, { title: r.title, input: inputOf(r.task_input) });
+    groups.set(subject, [...(groups.get(subject) ?? []), r]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const kept = group.find((r) => !free(r)) ?? group[0];
+    for (const r of group) {
+      if (r === kept || !free(r) || !room()) continue;
+      // Cancelled, never "done": nothing was fixed, and Simone's watch must not read it as proof.
+      if (!await closeRepair(env, r, now, { reason: `Same work as ${kept.id} (${kept.task_id}); kept there.`, task: "cancelled" })) continue;
+      await taskEvent(env, r.task_id, MERGED_EVENT, { into: kept.id, into_task: kept.task_id });
+      await taskEvent(env, kept.task_id, "repo_change_repeat_merged", { from: r.id, from_task: r.task_id });
+      await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE task_id = ?`).bind(kept.task_id, r.task_id).run();
+      await env.DB.prepare(`UPDATE system_alarms SET subject_id = ? WHERE status = 'open' AND alarm_key LIKE ? AND subject_id = ?`)
+        .bind(kept.task_id, `${REPAIR_WATCH_PREFIX}%`, r.task_id).run();
+      out.merged.push({ id: r.id, into: kept.id });
+    }
+  }
+  return out;
+}
