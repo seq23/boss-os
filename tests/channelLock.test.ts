@@ -69,8 +69,9 @@ describe("CHANNEL_ASK: what may reach her", () => {
     "Type the verification code Instagram sent to finish the sign-up.",
     "Pay $22 a month for the Tavus Starter plan, checkout is open.",
     "Channels locked: search pages, App Store, backlinks. Changed: dropped Pinterest because 0 pin visits in 8 weeks.",
-  ])("lets a sign-in, money ask or a statement through: %s", (t) => {
-    expect(channelAsk(t)).toBeNull();
+  ])("lets a first sign-in, money ask or a statement through: %s", (t) => {
+    // No sign-ins on record: the real list grows each time she signs in somewhere, and must not turn this red.
+    expect(channelAsk(t, { signedIn: [] })).toBeNull();
   });
 
   it("refuses a second sign-in ask for a platform she already signed into (LinkedIn, 5 Dec)", () => {
