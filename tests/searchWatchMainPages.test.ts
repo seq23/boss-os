@@ -311,7 +311,7 @@ describe("reading the live home page", () => {
     const s = site({ [at("/")]: { body: links(...paths) }, ...Object.fromEntries(paths.map((p) => [at(p), {}])), [at("/old")]: {} });
     expect((await readMain(OWN, [], s)).pages).toHaveLength(15);
     const got = await readMain(OWN, [at("/old")], s);
-    expect(got.pages!.map((p) => p.url)).toContain(at("/old"));
+    expect(got.pages!.map((p: { url: string }) => p.url)).toContain(at("/old"));
   });
 
   it("never asks Google about a page that could not be read", async () => {
