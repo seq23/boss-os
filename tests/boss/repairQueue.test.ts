@@ -356,7 +356,8 @@ describe("one fault, one repair", () => {
 
   it("a shared title is not one fault: another kind of repair, or a longer title, is filed", async () => {
     const long = "Fix the reader that stopped on the fixture mailbox for the first site";
-    await repair({ title: long, input: { repair_kind: "self_repair" } });
+    // The same request as `file` sends, so only the kind and the title differ below.
+    await repair({ title: long, input: { repair_kind: "self_repair", prompt: "seq23/boss-os — find the cause and fix it." } });
     expect(await file(long, { repair_kind: "self_repair" })).toMatchObject({ created: false });
     expect((await file(long, { repair_kind: "red_check" })).created).toBe(true);
     expect((await file(`${long} and the second`, { repair_kind: "self_repair" })).created).toBe(true);
