@@ -150,8 +150,9 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number, sl
     if (counted && RANK[counted.state] > RANK[outcome.state]) outcome = counted;
     const other = row.trigger?.repo && row.trigger.repo !== "boss-os";
     const okAt = check?.state === "verified" || check?.ran ? now : run?.outcome === "ok" ? run.at : null;
+    const ranAt = run?.outcome === "ok" && Number(run.done) > 0 ? run.at : null;
     return { id: row.id, name: row.name, duty: row.trigger?.duty, group: other ? "repos" as const : "jobs" as const,
-      reports: reports || counted_.has(row.id), okAt, ...outcome };
+      reports: reports || counted_.has(row.id), okAt, ranAt, ...outcome };
   });
 }
 
@@ -312,10 +313,11 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   // After the lines and their alarms are settled: close repairs whose fault is gone and make repeats one.
   let tidied: string[] = [];
   try {
-    const { closed, merged } = await sweepRepairs(env, items, now);
+    const { closed, merged, held } = await sweepRepairs(env, items, now);
     const withdrawn = closed.filter((c) => c.withdrawn).length;
-    if (closed.length + merged.length) {
-      tidied = [`REPAIR QUEUE: ${closed.length - withdrawn} closed with proof; ${withdrawn} withdrawn, not fixed; ${merged.length} repeats merged.`];
+    const open = held.length ? ` Kept open, a folded fault has no later proof: ${[...new Set(held.flatMap((h) => h.open))].join("; ")}.` : "";
+    if (closed.length + merged.length + held.length) {
+      tidied = [`REPAIR QUEUE: ${closed.length - withdrawn} closed with proof; ${withdrawn} withdrawn, not fixed; ${merged.length} repeats merged.${open}`];
     }
   } catch (error) {
     tidied = [`REPAIR QUEUE: could not be checked today (${error instanceof Error ? error.message : String(error)}); nothing was closed.`];

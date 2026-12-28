@@ -5,7 +5,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { all, apiJson, insertTask, row, uid } from "./helpers";
-import { closeRepair, faultFixed, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
+import { closeRepair, faultFixed, foldRepeat, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
 import { jobItems, superviseJobs } from "../../src/worker/boss/agents/supervision";
 import { raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
@@ -170,7 +170,7 @@ describe("a repair closes only on a record that its fault is gone", () => {
     await dutyRun(mine!, LATER, 1, "failed");
     await dutyRun(mine!, FILED - 1000);
     expect(await closedIds()).toEqual([]);
-    await dutyRun(mine!, LATER);
+    await dutyRun(mine!, LATER + 1000);
     expect(await closedIds()).toEqual([r.id]);
   });
 
@@ -183,7 +183,10 @@ describe("a repair closes only on a record that its fault is gone", () => {
     await env.DB.prepare("UPDATE repo_changes SET phase = 'done' WHERE id = ?").bind(first.id).run();
     expect(await why()).toEqual({ fixed: false, why: "the repair it was about was closed without finishing" });
     expect(await closedIds()).toEqual([]);
-    await env.DB.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").bind(first.task).run();
+    const finished = (at: number) => env.DB.prepare("UPDATE tasks SET status = 'done', finished_at = ? WHERE id = ?").bind(at, first.task).run();
+    await finished(FILED - 5000);
+    expect(await why()).toEqual({ fixed: false, why: "the repair it was about finished before this failed" });
+    await finished(LATER);
     expect(await closedIds()).toEqual([second.id]);
   });
 
@@ -203,8 +206,10 @@ describe("a repair closes only on a record that its fault is gone", () => {
   });
 
   it("an owed-work alarm needs a good run of every job it names; an unread or missing job keeps it", async () => {
-    const item = (id: string, state: string) => ({ id, name: id, group: "jobs", state, okAt: LATER, reports: true, proof: "3 done, 0 owed" });
-    const items = [item("alpha", "done"), item("beta", "nothing_owed"), item("gamma", "unread"), { ...item("delta", "done"), okAt: FILED - 5000 }, item("zeta", "done")];
+    const item = (id: string, state: string) => ({ id, name: id, group: "jobs", state, okAt: LATER, ranAt: LATER as number | null, reports: true, proof: "3 done, 0 owed" });
+    const items = [item("alpha", "done"), item("beta", "nothing_owed"), item("gamma", "unread"), { ...item("delta", "done"), okAt: FILED - 5000 }, item("zeta", "done"),
+      // Read as checked today, with no run of its own since the repair was filed.
+      { ...item("eta", "done"), ranAt: null }];
     const owed = async (suffix: string, subject: string) => {
       await alarm(`output:owed:jobs:${suffix}`, { subject });
       return repair({ title: `Owed ${suffix}`, input: { repair_kind: "kendra_alarm", alarm_key: `output:owed:jobs:${suffix}` } });
@@ -212,7 +217,7 @@ describe("a repair closes only on a record that its fault is gone", () => {
     const good = await owed("good", "alpha,zeta");
     // "Nothing owed" is not work done: it keeps the repair.
     const rest = [await owed("unread", "gamma"), await owed("missing", "epsilon"), await owed("half", "alpha,gamma"), await owed("old", "delta"),
-      await owed("nothing", "alpha,beta")];
+      await owed("nothing", "alpha,beta"), await owed("checked", "eta")];
     expect(await closedIds(items)).toEqual([good.id]);
     expect((await change(good.id))?.superseded_reason).toContain("3 done, 0 owed");
     for (const r of rest) expect(await change(r.id)).toMatchObject({ phase: "build" });
@@ -403,5 +408,146 @@ describe("what is still failing goes first", () => {
     const rows = await all<any>("SELECT * FROM repo_changes ORDER BY created_at");
     expect((await orderRepairs(env.DB, rows)).map((r: any) => r.id)).toEqual([longest.id, hers.id, failedRecently.id, quiet.id]);
     expect((await queue()).claimable.map((c) => c.id)).toEqual([longest.id, hers.id, failedRecently.id, quiet.id]);
+  });
+});
+
+describe("a fault is fixed only by a record from after it failed", () => {
+  const HOUR = 3_600_000;
+  const file = (title: string, input: Record<string, unknown>) => admitTask(env as any, {
+    title, lane: "ops", employee_id: "emp_repo", input: { origin: "repair", prompt: "seq23/boss-os — find the cause and fix it.", ...input },
+  });
+  const oneDuty = async () => (await dutyIds())[0]!;
+  const byHand = async () => {
+    const it = await repair({ origin: "owner", phase: "done", taskStatus: "done", finished: LATER });
+    await env.DB.prepare("UPDATE repo_changes SET superseded_reason = 'Done another way' WHERE id = ?").bind(it.id).run();
+    return it;
+  };
+
+  it("folded in at admission: a good run from before the second failure does not close it, and the note says once what is open", async () => {
+    const duty = await oneDuty();
+    const kept = await repair({ input: about(await plainTask({ duty })) });
+    await dutyRun(duty, LATER);
+    const second = await plainTask({ duty, title: "Second job", finished: LATER + HOUR });
+    expect(await file("Find why it failed", about(second))).toMatchObject({ created: false, task_id: kept.task });
+    const said = await superviseJobs(env as any, [], MONDAY);
+    expect(said.note.join(" ")).toContain("Kept open, a folded fault has no later proof: Second job.");
+    expect((await sweep()).held).toEqual([]);
+    expect(await change(kept.id)).toMatchObject({ phase: "build" });
+    await dutyRun(duty, LATER + 2 * HOUR);
+    expect(await closedIds()).toEqual([kept.id]);
+  });
+
+  it("folded in by the sweep: the kept repair waits for each fault's own later proof", async () => {
+    const duty = await oneDuty();
+    const older = await repair({ input: about(await plainTask({ duty })) });
+    const younger = await repair({ input: about(await plainTask({ duty, finished: LATER + HOUR })), created: FILED + 1000 });
+    expect((await sweep()).merged).toEqual([{ id: younger.id, into: older.id }]);
+    await dutyRun(duty, LATER);
+    const held = await sweep();
+    expect(held.closed).toEqual([]);
+    expect(held.held).toEqual([{ id: older.id, open: [younger.title] }]);
+    await dutyRun(duty, LATER + 2 * HOUR);
+    expect(await closedIds()).toEqual([older.id]);
+  });
+
+  it("what a merged repair had folded in goes with it", async () => {
+    const duty = await oneDuty();
+    const older = await repair({ input: about(await plainTask({ duty })) });
+    const younger = await repair({ input: about(await plainTask({ duty })), created: FILED + 1000 });
+    const third = await plainTask({ duty, title: "Third job", finished: LATER + HOUR });
+    expect(await foldRepeat(env as any, younger.task, { title: "Find why", input: about(third) }, Date.now())).toBe(true);
+    await sweep();
+    await dutyRun(duty, LATER);
+    expect((await sweep()).held).toEqual([{ id: older.id, open: ["Third job"] }]);
+    expect(await change(older.id)).toMatchObject({ phase: "build" });
+  });
+
+  it("a repair about the kept one moves its bar to then, and does not block it for good", async () => {
+    const duty = await oneDuty();
+    const kept = await repair({ input: about(await plainTask({ duty })) });
+    const why = await repair({ input: about(kept.task), created: LATER + HOUR });
+    expect((await sweep()).merged).toEqual([{ id: why.id, into: kept.id }]);
+    await dutyRun(duty, LATER);
+    expect(await closedIds()).toEqual([]);
+    await dutyRun(duty, LATER + 2 * HOUR);
+    expect(await closedIds()).toEqual([kept.id]);
+  });
+
+  it("two tasks that share only a title, with no duty and no request, are two faults", async () => {
+    const [a, b] = [await plainTask({ title: "Same job" }), await plainTask({ title: "Same job" })];
+    await repair({ title: "Find why it failed", input: about(a) });
+    expect(await file("Find why it failed", about(b))).toMatchObject({ created: true });
+    expect((await sweep()).merged).toEqual([]);
+  });
+
+  it("a good run followed by a failed one proves nothing", async () => {
+    const duty = await oneDuty();
+    const r = await repair({ input: about(await plainTask({ duty })) });
+    await dutyRun(duty, LATER);
+    await dutyRun(duty, LATER + 1000, 0, "failed");
+    expect(await closedIds()).toEqual([]);
+    await dutyRun(duty, LATER + 2000);
+    expect(await closedIds()).toEqual([r.id]);
+  });
+
+  it("a task that failed again after the good run is not fixed by it", async () => {
+    const duty = await oneDuty();
+    const r = await repair({ input: about(await plainTask({ duty, finished: LATER + HOUR })) });
+    await dutyRun(duty, LATER);
+    expect(await closedIds()).toEqual([]);
+    await dutyRun(duty, LATER + 2 * HOUR);
+    expect(await closedIds()).toEqual([r.id]);
+  });
+
+  it("a task closed by hand as done another way is not proof that it ran", async () => {
+    const closed = await byHand();
+    await alarm(`task:repair:${closed.task}`);
+    const failed = await repair({ input: about(closed.task) });
+    const watched = await repair({ input: { repair_kind: "kendra_alarm", alarm_key: `task:repair:${closed.task}` } });
+    expect(await closedIds()).toEqual([]);
+    expect(await change(failed.id)).toMatchObject({ phase: "build" });
+  });
+
+  it("a repair closed by hand does not prove the fault it was about", async () => {
+    const duty = await oneDuty();
+    const first = await repair({ input: about(await plainTask({ duty })), phase: "done", taskStatus: "done", finished: LATER });
+    await env.DB.prepare("UPDATE repo_changes SET superseded_reason = 'Done another way' WHERE id = ?").bind(first.id).run();
+    const second = await repair({ title: "Find why it failed", input: about(first.task) });
+    expect(await closedIds()).toEqual([]);
+    await dutyRun(duty, LATER);
+    expect(await closedIds()).toEqual([second.id]);
+  });
+
+  it("a fault folded in while the sweep is proving stops that close", async () => {
+    const r = await repair({ title: "Live", input: {
+      repair_kind: "red_check", repair_source: "live_outcome", prompt: "The check of https://github.com/seq23/boss-os/pull/7 failed." } });
+    const github = async () => {
+      await foldRepeat(env as any, r.task, { title: "Late fault", input: {} }, Date.now());
+      return Response.json([{ user: { login: "seq23" }, body: "Outcome check (live): PASS — 3 rows",
+        created_at: new Date(LATER).toISOString(), html_url: "https://github.com/seq23/boss-os/pull/7#issuecomment-1" }]);
+    };
+    expect(await closedIds([], github)).toEqual([]);
+    expect(await change(r.id)).toMatchObject({ phase: "build" });
+  });
+
+  it("nothing is folded into a repair that has closed", async () => {
+    const r = await repair();
+    const read = (await row<any>("SELECT * FROM repo_changes WHERE id = ?", r.id))!;
+    expect(await closeRepair(env as any, read, Date.now(), { reason: "proof", task: "done" })).toBe(true);
+    expect(await foldRepeat(env as any, r.task, { title: "Another", input: {} }, Date.now())).toBe(false);
+  });
+});
+
+describe("an alarm's proof is newer than its last sighting", () => {
+  it("a good run before the fault was last seen proves nothing", async () => {
+    const duty = (await dutyIds())[0]!;
+    const card = await plainTask({ duty });
+    await alarm(`task:repair:${card}`);
+    await env.DB.prepare("UPDATE system_alarms SET last_at = ? WHERE alarm_key = ?").bind(LATER + 3_600_000, `task:repair:${card}`).run();
+    const r = await repair({ input: { repair_kind: "kendra_alarm", alarm_key: `task:repair:${card}` } });
+    await dutyRun(duty, LATER);
+    expect(await closedIds()).toEqual([]);
+    await dutyRun(duty, LATER + 7_200_000);
+    expect(await closedIds()).toEqual([r.id]);
   });
 });

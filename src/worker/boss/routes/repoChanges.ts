@@ -207,7 +207,7 @@ repoChanges.post("/:id/build-start", async (c) => {
   // No slot for a fault that is already gone. Unread records keep it queued and it builds.
   const items = await jobItems(c.env, now).catch(() => []);
   const fault = await faultFixed(c.env, row, { items: itemsByName(items), now });
-  if (fault.fixed && await closeRepair(c.env, row, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done" })) {
+  if (fault.fixed && await closeRepair(c.env, row, now, { reason: fault.proof, folds: fault.folds, task: fault.withdrawn ? "cancelled" : "done" })) {
     throw conflict(`NAMED STOP [REPAIR_ALREADY_FIXED] ${fault.proof}`);
   }
 

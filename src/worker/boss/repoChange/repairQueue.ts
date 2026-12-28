@@ -3,7 +3,8 @@
  * only when it may build today, a live failure comes first, one whose fault a later record shows fixed is
  * closed with that proof, and two repairs of one thing become one. Only rows of origin "repair" are touched:
  * work she asked for keeps its place and is never closed here. Nothing is deleted. Every rule reads run
- * records and ids, never the words of a failure; what cannot be read stays queued.
+ * records and ids, never the words of a failure; what cannot be read stays queued. A repair that took in another
+ * fault closes only when each one is proven fixed by a record from after it failed.
  */
 import type { Env } from "../env";
 import schedule from "../../../shared/boss/schedule/manifest.json";
@@ -28,10 +29,12 @@ export const REPAIR_WATCH_PREFIX = "task:repair:";
 const MERGED_EVENT = "repo_change_merged_into";
 /** On the kept repair's task: another fault was folded into it, at admission or by the sweep. */
 export const REPEAT_EVENT = "repo_change_repeat_merged";
+/** On the kept repair's task: the folded faults still open when the sweep last said so. */
+const HELD_EVENT = "repo_change_held_for_folded";
 
 type Input = Record<string, unknown>;
 type Task = { id: string; title: string; status: string; finished_at: number | null; error: string | null; input: Input };
-type Alarm = { alarm_key: string; status: string; first_at: number; subject_id: string | null };
+type Alarm = { alarm_key: string; status: string; first_at: number; last_at: number; subject_id: string | null };
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 const inputOf = (raw: string | null | undefined): Input => {
@@ -54,6 +57,28 @@ const livePr = (input: Input) => {
   const m = /github\.com\/(seq23\/[\w.-]+)\/pull\/(\d+)/.exec(str(input.prompt) ?? "");
   return m ? `${m[1]}#${m[2]}` : null;
 };
+
+/** The records that can show a fault fixed. */
+type Ref = { alarm_key: string | null; failed_task_id: string | null; pr: string | null };
+const faultRef = (input: Input): Ref => ({ alarm_key: str(input.alarm_key), failed_task_id: failingTaskId(input), pr: livePr(input) });
+/** A fault folded into a repair, kept on the fold record with when it failed: its proof has to be newer than that. */
+type Fold = Ref & { title: string; failed_at: number };
+
+async function foldsOf(db: D1Database, taskId: string): Promise<Fold[]> {
+  const { results } = await db.prepare(`SELECT detail FROM task_events WHERE task_id = ? AND event = ? ORDER BY ts, id`)
+    .bind(taskId, REPEAT_EVENT).all<{ detail: string | null }>();
+  return results.map((r) => {
+    const d = inputOf(r.detail);
+    // A record that cannot be read is a fault nothing can prove.
+    return { title: str(d.title) ?? "a fault with no record", failed_at: typeof d.failed_at === "number" ? d.failed_at : Number.MAX_SAFE_INTEGER,
+      alarm_key: str(d.alarm_key), failed_task_id: str(d.failed_task_id), pr: str(d.pr) };
+  });
+}
+
+/** The repair a merged repair was folded into. */
+const mergedInto = async (db: D1Database, taskId: string) => (await db.prepare(
+  `SELECT json_extract(detail, '$.into') AS into_id FROM task_events WHERE task_id = ? AND event = ? ORDER BY ts DESC LIMIT 1`,
+).bind(taskId, MERGED_EVENT).first<{ into_id: string }>())?.into_id ?? null;
 
 // ─── Today's build slots ────────────────────────────────────────────────────
 
@@ -81,7 +106,7 @@ function lookup(db: D1Database) {
   const alarms = new Map<string, Alarm | null>();
   const toTask = (r: Omit<Task, "input"> & { input: string | null }): Task => ({ ...r, input: inputOf(r.input) });
   const TASK = `SELECT id, title, status, finished_at, error, input FROM tasks`;
-  const ALARM = `SELECT alarm_key, status, first_at, subject_id FROM system_alarms`;
+  const ALARM = `SELECT alarm_key, status, first_at, last_at, subject_id FROM system_alarms`;
   const IN = `IN (SELECT value FROM json_each(?))`;
   return {
     async task(id: string) {
@@ -126,12 +151,17 @@ const openRepairs = async (db: D1Database) => (await db.prepare(
 
 // ─── Is the fault still there? ──────────────────────────────────────────────
 
-/** The proof Simone's watch takes: the task itself done since, or its duty's own good run that made something. */
+/**
+ * The proof Simone's watch takes: the task itself done since, or its duty's own good run that made something.
+ * Neither counts once the duty has failed again after it.
+ */
 export async function laterRunProves(db: D1Database, job: { status: string | null; finished_at: number | null; duty_id: string | null }, since: number) {
-  if (job.status === "done" && (job.finished_at ?? 0) > since) return true;
-  if (!job.duty_id) return false;
-  return Boolean(await db.prepare(`SELECT 1 AS n FROM duty_runs WHERE duty_id = ? AND outcome = 'ok' AND output_count > 0
-    AND finished_at > ? LIMIT 1`).bind(job.duty_id, since).first());
+  const done = job.status === "done" ? job.finished_at ?? 0 : 0;
+  const runs = job.duty_id ? await db.prepare(`SELECT MAX(CASE WHEN outcome = 'ok' AND output_count > 0 THEN finished_at END) AS good,
+      MAX(CASE WHEN outcome = 'failed' THEN finished_at END) AS bad FROM duty_runs WHERE duty_id = ? AND finished_at > ?`)
+    .bind(job.duty_id, since).first<{ good: number | null; bad: number | null }>() : null;
+  const proof = Math.max(done, runs?.good ?? 0);
+  return proof > since && proof > (runs?.bad ?? 0);
 }
 
 /** The jobs by the id an alarm names: the Schedule row's (`output:owed:`) or the duty's (`output:duty_…`). */
@@ -140,10 +170,11 @@ export const itemsByName = (items: Item[]) => new Map(items.flatMap((i): [string
 /** A repair's proof is work done since: never "nothing owed", and never a run that made nothing. */
 async function workedSince(db: D1Database, job: Item, since: number) {
   if (!goodRunSince(job, since)) return false;
-  return job.duty ? laterRunProves(db, { status: null, finished_at: null, duty_id: job.duty }, since) : job.state === "done";
+  // `okAt` can be the time today's report was read: the proof is a run's own time.
+  return job.duty ? laterRunProves(db, { status: null, finished_at: null, duty_id: job.duty }, since) : job.state === "done" && (job.ranAt ?? 0) > since;
 }
 
-export type Fault = { fixed: true; proof: string; withdrawn?: boolean } | { fixed: false; why: string };
+export type Fault = { fixed: true; proof: string; withdrawn?: boolean; folds?: number } | { fixed: false; why: string; open?: string[] };
 export interface FaultRead { items: Map<string, Item>; now: number; fetchImpl?: Fetch; look?: Lookup; token?: Promise<string | null> }
 const keep = (why: string): Fault => ({ fixed: false, why });
 const fixed = (proof: string): Fault => ({ fixed: true, proof });
@@ -157,16 +188,39 @@ export async function faultFixed(env: Env, row: RepoChangeRow, read: FaultRead, 
     const task = await look.task(row.task_id);
     if (!task) return keep("its task could not be read");
     if (task.status === "cancelled") return { fixed: true, withdrawn: true, proof: `Its task was withdrawn: ${task.error ?? "cancelled"}` };
-    const key = str(task.input.alarm_key);
-    if (key) return await alarmFault(env, row, key, read, look);
-    const failing = failingTaskId(task.input);
-    if (failing) return await failedTaskFault(env, row, failing, read, look, depth);
-    const pr = livePr(task.input);
-    if (pr) return await liveFault(env, row, pr, read);
-    return keep("no record can show this one fixed");
+    return await everyFault(env, row, task, read, look, depth);
   } catch (error) {
     return keep(`could not check: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** The repair's own fault and every one folded into it, each proven from after it happened. */
+async function everyFault(env: Env, row: RepoChangeRow, task: Task, read: FaultRead, look: Lookup, depth: number): Promise<Fault> {
+  const folds = await foldsOf(env.DB, row.task_id);
+  let since = row.created_at;
+  const others: Fold[] = [];
+  for (const fold of folds) {
+    const of = fold.failed_task_id;
+    // A fault about this repair itself is proven by this repair's own fault, from after the later of the two.
+    if (of && (of === row.task_id || await mergedInto(env.DB, of) === row.id)) since = Math.max(since, fold.failed_at);
+    else others.push(fold);
+  }
+  const own = await oneFault(env, { ...row, created_at: since }, faultRef(task.input), read, look, depth);
+  if (!own.fixed) return own;
+  const open: string[] = [];
+  for (const fold of others) {
+    if (!(await oneFault(env, { ...row, created_at: fold.failed_at }, fold, read, look, depth)).fixed) open.push(fold.title);
+  }
+  if (open.length) return { fixed: false, why: `folded into it and still open: ${open.join(", ")}`, open };
+  return { ...own, folds: folds.length };
+}
+
+/** One fault, proven by a record newer than `row.created_at`. */
+async function oneFault(env: Env, row: RepoChangeRow, ref: Ref, read: FaultRead, look: Lookup, depth: number): Promise<Fault> {
+  if (ref.alarm_key) return alarmFault(env, row, ref.alarm_key, read, look);
+  if (ref.failed_task_id) return failedTaskFault(env, row, ref.failed_task_id, read, look, depth);
+  if (ref.pr) return liveFault(env, row, ref.pr, read);
+  return keep("no record can show this one fixed");
 }
 
 /** A repair Kendra opened for an alarm: the alarm must have closed AND the job it named must have run well since. */
@@ -174,10 +228,13 @@ async function alarmFault(env: Env, row: RepoChangeRow, key: string, read: Fault
   const alarm = await look.alarm(key);
   if (!alarm) return keep("its alarm could not be read");
   if (alarm.status !== "closed") return keep("its alarm is still open");
-  const since = Math.max(row.created_at, alarm.first_at);
+  // From after the last time it was seen, not only the first.
+  const since = Math.max(row.created_at, alarm.first_at, alarm.last_at);
   if (key.startsWith(REPAIR_WATCH_PREFIX)) {
     const t = await look.task(key.slice(REPAIR_WATCH_PREFIX.length));
-    if (t && await laterRunProves(env.DB, { status: t.status, finished_at: t.finished_at, duty_id: str(t.input.duty_id) }, since)) {
+    // Closed by a person as done another way is not a run of it.
+    const status = t && (await look.change(t.id))?.superseded_reason ? null : t?.status ?? null;
+    if (t && await laterRunProves(env.DB, { status, finished_at: t.finished_at, duty_id: str(t.input.duty_id) }, since)) {
       return fixed(`A later run succeeded: ${t.title}.`);
     }
     return keep("no later good run of the card it watched");
@@ -200,22 +257,28 @@ async function failedTaskFault(env: Env, row: RepoChangeRow, failing: string, re
   if (depth > 3) return keep("too many links to follow");
   const t = await look.task(failing);
   if (!t) return keep("the task it was about could not be read");
+  // If it has failed again since, the proof has to be newer than that.
+  const since = Math.max(row.created_at, t.status === "failed" ? t.finished_at ?? 0 : 0);
   const change = await look.change(failing);
   if (change?.origin === "repair") {
-    const merged = await env.DB.prepare(`SELECT json_extract(detail, '$.into') AS into_id FROM task_events WHERE task_id = ? AND event = ?
-      ORDER BY ts DESC LIMIT 1`).bind(failing, MERGED_EVENT).first<{ into_id: string }>();
-    const next = merged
-      ? await env.DB.prepare(`SELECT * FROM repo_changes WHERE id = ?`).bind(merged.into_id).first<RepoChangeRow>()
-      : change;
+    const into = await mergedInto(env.DB, failing);
+    const next = into ? await env.DB.prepare(`SELECT * FROM repo_changes WHERE id = ?`).bind(into).first<RepoChangeRow>() : change;
     if (!next || next.id === row.id) return keep("the repair it was about could not be followed");
+    const floor = { ...next, created_at: Math.max(next.created_at, since) };
     if (next.phase === "done") {
-      return (await look.task(next.task_id))?.status === "done"
-        ? fixed(`The repair it was about is finished (${next.id}).`) : keep("the repair it was about was closed without finishing");
+      const done = await look.task(next.task_id);
+      if (done?.status !== "done") return keep("the repair it was about was closed without finishing");
+      const finished = fixed(`The repair it was about is finished (${next.id}).`);
+      // Built and landed since is the proof. One closed on a record or by hand is proven again, from after this failure.
+      if (!next.superseded_reason) return (done.finished_at ?? 0) > since ? finished : keep("the repair it was about finished before this failed");
+      const again = await everyFault(env, floor, done, read, look, depth + 1);
+      return again.fixed ? finished : again;
     }
-    const it = await faultFixed(env, next, read, depth + 1);
+    const it = await faultFixed(env, floor, read, depth + 1);
     return it.fixed && !it.withdrawn ? it : keep("the repair it was about is still open");
   }
-  if (await laterRunProves(env.DB, { status: t.status, finished_at: t.finished_at, duty_id: str(t.input.duty_id) }, row.created_at)) {
+  const status = change?.superseded_reason ? null : t.status;
+  if (await laterRunProves(env.DB, { status, finished_at: t.finished_at, duty_id: str(t.input.duty_id) }, since)) {
     return fixed(`The task it was about has succeeded since: ${t.title}.`);
   }
   return keep("the task it was about has not succeeded since");
@@ -270,7 +333,9 @@ async function subjectOf(look: Lookup, it: { title: string; input: Input }, dept
 async function subjectOfFailing(look: Lookup, t: Task, depth: number): Promise<string> {
   if ((await look.change(t.id))?.origin === "repair") return subjectOf(look, t, depth);
   const duty = str(t.input.duty_id);
-  return duty ? `duty:${duty}` : titleSubject(t.title, t.input);
+  if (duty) return `duty:${duty}`;
+  // With no duty and no request to tell two apart, a shared title is not one thing.
+  return str(t.input.prompt) ? titleSubject(t.title, t.input) : `task:${t.id}`;
 }
 
 /** The task of an open repair of the same thing, so a repeat is never filed. */
@@ -283,6 +348,20 @@ export async function openRepeat(db: D1Database, it: { title: string; input: Inp
     if (await subjectOf(look, { title: r.title, input: inputOf(r.task_input) }) === wanted) return r.task_id;
   }
   return null;
+}
+
+/**
+ * Records on the kept repair that it now holds this fault too. False when the repair closed meanwhile, and the fault
+ * is filed as its own. Read after the write: a close that ran first shows here, one that runs later sees the fold.
+ */
+export async function foldRepeat(env: Env, kept: string, it: { title: string; input: Input }, now: number): Promise<boolean> {
+  const ref = faultRef(it.input);
+  const failing = ref.failed_task_id ? await env.DB.prepare(`SELECT title, status, finished_at FROM tasks WHERE id = ?`)
+    .bind(ref.failed_task_id).first<{ title: string; status: string; finished_at: number | null }>() : null;
+  await taskEvent(env, kept, REPEAT_EVENT, { at: "admission", ...ref, title: failing?.title ?? it.title,
+    failed_at: (failing?.status === "failed" ? failing.finished_at : null) ?? now });
+  return Boolean(await env.DB.prepare(`SELECT 1 AS n FROM repo_changes rc JOIN tasks t ON t.id = rc.task_id
+    WHERE rc.task_id = ? AND rc.phase NOT IN ('done','failed') AND t.status <> 'cancelled'`).bind(kept).first());
 }
 
 // ─── Order ──────────────────────────────────────────────────────────────────
@@ -315,12 +394,16 @@ export async function orderRepairs<T extends RepoChangeRow>(db: D1Database, rows
 
 // ─── Closing ────────────────────────────────────────────────────────────────
 
-/** Close one repair that has no PR, only if nobody has claimed it since it was read. The task and its history stay. */
-export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: { reason: string; task: "done" | "cancelled" }): Promise<boolean> {
+/**
+ * Close one repair that has no PR, only if nobody has claimed it since it was read and, where `folds` is given, no
+ * fault has been folded into it since its faults were proven. The task and its history stay.
+ */
+export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: { reason: string; task: "done" | "cancelled"; folds?: number }): Promise<boolean> {
   const closed = await env.DB.prepare(`UPDATE repo_changes SET phase = 'done', done_at = ?1, superseded_at = ?1, superseded_reason = ?2,
       claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?1
-    WHERE id = ?3 AND origin = 'repair' AND phase IN ('plan','build') AND pr_url IS NULL AND pr_number IS NULL AND COALESCE(claimed_at, 0) = ?4`)
-    .bind(now, o.reason, row.id, row.claimed_at ?? 0).run();
+    WHERE id = ?3 AND origin = 'repair' AND phase IN ('plan','build') AND pr_url IS NULL AND pr_number IS NULL AND COALESCE(claimed_at, 0) = ?4
+      AND (?5 IS NULL OR (SELECT COUNT(*) FROM task_events e WHERE e.task_id = repo_changes.task_id AND e.event = ?6) = ?5)`)
+    .bind(now, o.reason, row.id, row.claimed_at ?? 0, o.folds ?? null, REPEAT_EVENT).run();
   if (!closed.meta.changes) return false;
   await env.DB.prepare(`UPDATE tasks SET status = ?, finished_at = ?, error = ? WHERE id = ? AND status NOT IN ('done','cancelled')`)
     .bind(o.task, now, o.task === "done" ? null : o.reason, row.task_id).run();
@@ -329,7 +412,11 @@ export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: 
   return true;
 }
 
-export interface Sweep { closed: { id: string; proof: string; withdrawn: boolean }[]; merged: { id: string; into: string }[] }
+export interface Sweep {
+  closed: { id: string; proof: string; withdrawn: boolean }[]; merged: { id: string; into: string }[];
+  /** Kept open for a folded fault, listed when that set is new. */
+  held: { id: string; open: string[] }[];
+}
 
 /** The daily tidy: close what a record shows fixed, then make each thing's repeats one. At most REPAIR_SWEEP_CAP in all. */
 export async function sweepRepairs(env: Env, items: Item[], now: number, fetchImpl: Fetch = fetch): Promise<Sweep> {
@@ -338,15 +425,24 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
   await look.prime(rows.map((r) => inputOf(r.task_input)));
   const read: FaultRead = { items: itemsByName(items), now, fetchImpl, look };
   const free = (r: OpenRepair) => ["plan", "build"].includes(r.phase) && !r.pr_url && !r.pr_number && !claimIsLive(r, now);
-  const out: Sweep = { closed: [], merged: [] };
+  const out: Sweep = { closed: [], merged: [], held: [] };
   const room = () => out.closed.length + out.merged.length < REPAIR_SWEEP_CAP;
   const gone = new Set<string>();
   for (const r of rows) {
     if (!room()) break;
     if (!free(r)) continue;
     const fault = await faultFixed(env, r, read);
-    if (!fault.fixed) continue;
-    if (await closeRepair(env, r, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done" })) {
+    if (!fault.fixed) {
+      if (!fault.open) continue;
+      const said = await env.DB.prepare(`SELECT detail FROM task_events WHERE task_id = ? AND event = ? ORDER BY ts DESC, rowid DESC LIMIT 1`)
+        .bind(r.task_id, HELD_EVENT).first<{ detail: string }>();
+      if (said?.detail !== JSON.stringify({ open: fault.open })) {
+        await taskEvent(env, r.task_id, HELD_EVENT, { open: fault.open });
+        out.held.push({ id: r.id, open: fault.open });
+      }
+      continue;
+    }
+    if (await closeRepair(env, r, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done", folds: fault.folds })) {
       out.closed.push({ id: r.id, proof: fault.proof, withdrawn: Boolean(fault.withdrawn) });
       gone.add(r.id);
     }
@@ -366,7 +462,11 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
       // Cancelled, never "done": nothing was fixed, and Simone's watch must not read it as proof.
       if (!await closeRepair(env, r, now, { reason: `Same work as ${kept.id} (${kept.task_id}); kept there.`, task: "cancelled" })) continue;
       await taskEvent(env, r.task_id, MERGED_EVENT, { into: kept.id, into_task: kept.task_id });
-      await taskEvent(env, kept.task_id, REPEAT_EVENT, { from: r.id, from_task: r.task_id });
+      const input = inputOf(r.task_input);
+      // What it held goes with it, read after its close so a fold that raced the close is carried too.
+      for (const fold of [{ ...faultRef(input), title: r.title, failed_at: r.created_at }, ...await foldsOf(env.DB, r.task_id)]) {
+        await taskEvent(env, kept.task_id, REPEAT_EVENT, { from: r.id, from_task: r.task_id, ...fold });
+      }
       await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE task_id = ?`).bind(kept.task_id, r.task_id).run();
       await env.DB.prepare(`UPDATE system_alarms SET subject_id = ? WHERE status = 'open' AND alarm_key LIKE ? AND subject_id = ?`)
         .bind(kept.task_id, `${REPAIR_WATCH_PREFIX}%`, r.task_id).run();
