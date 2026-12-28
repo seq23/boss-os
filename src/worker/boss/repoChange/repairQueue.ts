@@ -232,9 +232,10 @@ async function subjectOf(look: Lookup, it: { title: string; input: Input }, dept
     if (key.startsWith("output:duty_")) return `duty:${key.slice("output:".length)}`;
     if (key.startsWith(OWED_PREFIX)) {
       const ids = idsIn((await look.alarm(key))?.subject_id ?? null);
-      if (ids.length === 1) {
-        const duty = DUTY_OF_JOB.get(ids[0]) ?? (ids[0].startsWith("duty_") ? ids[0] : null);
-        return duty ? `duty:${duty}` : `job:${ids[0]}`;
+      const [only] = ids;
+      if (only && ids.length === 1) {
+        const duty = DUTY_OF_JOB.get(only) ?? (only.startsWith("duty_") ? only : null);
+        return duty ? `duty:${duty}` : `job:${only}`;
       }
     }
     return `alarm:${key}`;
@@ -292,7 +293,7 @@ export async function orderRepairs<T extends RepoChangeRow>(db: D1Database, rows
     .sort((a, b) => Number(a.since === null) - Number(b.since === null) || (a.since ?? a.row.created_at) - (b.since ?? b.row.created_at))
     .map((x) => x.row);
   let next = 0;
-  return rows.map((r) => (r.origin === "repair" ? sorted[next++] : r));
+  return rows.map((r) => (r.origin === "repair" ? sorted[next++]! : r));
 }
 
 // ─── Closing ────────────────────────────────────────────────────────────────
@@ -342,7 +343,7 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const kept = group.find((r) => !free(r)) ?? group[0];
+    const kept = group.find((r) => !free(r)) ?? group[0]!;
     for (const r of group) {
       if (r === kept || !free(r) || !room()) continue;
       // Cancelled, never "done": nothing was fixed, and Simone's watch must not read it as proof.
