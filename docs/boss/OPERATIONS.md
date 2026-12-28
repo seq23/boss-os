@@ -980,7 +980,10 @@ Owner-approved: a job that does not need her Mac runs on GitHub Actions, so a cl
 - **Search watch** (`job-search-watch.yml`, state `search-watch`, 22 Dec 2026; rules in FEATURE_RULES). Seed
   `job-state/dirs/search-watch.tgz` once, or the first run stops with `STATE_NOT_SEEDED`. Its first run pauses every
   eligible site of her own that is already far down. `node scripts/ops/search-watch.mjs` without `--act` is a dry run: it
-  writes and sends nothing.
+  writes and sends nothing, and prints every main page Google was asked about with its answer. Main pages (rules in
+  FEATURE_RULES; memory `pages.json`, made on the first run, delete nothing from it by hand) stop by name:
+  `PAGES_NOT_READ` (memory unreadable, or Google answered about no page), `PAGES_OUTAGE` (nothing opened or closed),
+  `PAGES_NOT_FILED` (the finding or card was not saved; the next run tries again).
 - **Read a run's private log**: `npm run -s vault:run -- npx wrangler r2 object get boss-os-documents/job-state/logs/<job>/<stamp>.log --remote --pipe`.
 
 ## The Scorecard (1 Nov 2026)

@@ -7,6 +7,8 @@
  * would do and say: it reads, and writes, pauses and sends nothing.
  * Then it reads every page her own sites list and, for a page changed outside the search engine,
  * says what Google showed it in the 14 days before and after (searchWatch/edits.mjs, edits.json).
+ * Last, once a week a site: which main pages of each selling site Google does not list
+ * (searchWatch/mainPages.mjs, pages.json).
  *   npm run -s vault:run -- node scripts/ops/search-watch.mjs                 (dry run)
  *   node scripts/ops/search-watch.mjs --act                                   (the cloud job)
  *   ... --replay [--days 119] [--all]   what would have been said, day by day
@@ -20,13 +22,16 @@ import { join } from "node:path";
 import { addDays, listedPages, replay, risingFast, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
 import { advance, partlyRead, surgeDays } from "../../src/shared/boss/searchWatch/run.mjs";
 import { DROPPED, OURS, publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
-import { dailyViews, gscToken, listSitemaps, listSites, pacificDay, pagesWithViews, pageViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { dailyViews, gscToken, inspect, listSitemaps, listSites, pacificDay, pagesWithViews, pageViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
 import { classify } from "../../src/shared/boss/searchWatch/cause.mjs";
 import { gather, github } from "../../src/shared/boss/searchWatch/gather.mjs";
 import { applyHold, CONFIG } from "../../src/shared/boss/searchWatch/hold.mjs";
 import { respond } from "../../src/shared/boss/searchWatch/effects.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
 import { runEdits } from "../../src/shared/boss/searchWatch/edits.mjs";
+import { checkMainPages, pagesText, sellingSites, workFor } from "../../src/shared/boss/searchWatch/mainPages.mjs";
+import { offDesk } from "../../src/shared/boss/intake/mail.mjs";
+import { readMain } from "./lib/main-pages.mjs";
 import { chicagoDay } from "../../src/shared/boss/switches/posting.mjs";
 import { readPages } from "./lib/page-reads.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
@@ -54,15 +59,15 @@ function readState() {
   return stop("STATE_UNREADABLE", "the watch's memory is not what this run wrote");
 }
 
-/** The changed-page memory: no file is a first read, a file that will not parse never is one. */
-function readEdits(file) {
+/** The changed-page and main-page memories: no file is a first read, a file that will not parse never is one. */
+function readMemory(file, what) {
   let raw;
   try { raw = readFileSync(file, "utf8"); } catch (e) {
     if (e?.code === "ENOENT") return null;
-    throw new Error("the changed-page memory could not be opened");
+    throw new Error(`the ${what} memory could not be opened`);
   }
   const s = JSON.parse(raw);
-  if (s?.version !== 1) throw new Error("the changed-page memory is not what this run wrote");
+  if (s?.version !== 1) throw new Error(`the ${what} memory is not what this run wrote`);
   return s;
 }
 
@@ -180,14 +185,14 @@ if (act) {
 const editsFile = join(stateDir, "edits.json");
 let editLines = [];
 let editsFailed = null;
+// A subdomain with no property of its own is counted in its domain's.
+const property = (site) => urls[site] ?? (urls[site.split(".").slice(1).join(".")]?.startsWith("sc-domain:") ? urls[site.split(".").slice(1).join(".")] : null);
 try {
-  const memory = readEdits(editsFile);
+  const memory = readMemory(editsFile, "changed-page");
   const readDay = opt("--today", chicagoDay(Date.now()));
   const began = Date.now(); // the job is cut at 30 minutes and saves nothing then
   const { reads, notRead, late } = await readPages(OURS.filter((d) => siteInfo(d).tell), memory?.pending, { deadline: began + 12 * 60_000 });
   const newest = Object.values(series).flatMap((s) => Object.keys(s ?? {})).sort().at(-1);
-  // A subdomain with no property of its own is counted in its domain's.
-  const property = (site) => urls[site] ?? (urls[site.split(".").slice(1).join(".")]?.startsWith("sc-domain:") ? urls[site.split(".").slice(1).join(".")] : null);
   const views = async (site, url, from, to) => (property(site) ? pageViews(auth.token, property(site), url, from, to) : { ok: false, why: "no property" });
   const edits = await runEdits(memory, reads, readDay, { newest, views, deadline: began + 18 * 60_000 });
   editLines = edits.lines;
@@ -203,10 +208,66 @@ try {
   }
 } catch (e) {
   editsFailed = String(e?.message ?? e).slice(0, 160);
-  if (act) say([...out.lines, "Changed pages could not be checked today."]);
+  editLines = ["Changed pages could not be checked today."];
+  if (act) say([...out.lines, ...editLines]);
+}
+
+// Main pages Google does not list, after the rest is safely written and on its own clock.
+const pagesFile = join(stateDir, "pages.json");
+let pagesStop = null;
+try {
+  const memory = readMemory(pagesFile, "main-page");
+  const day = opt("--today", chicagoDay(Date.now()));
+  const noelleOff = Boolean(offDesk("Noelle"));
+  const answers = { asked: 0, got: 0 };
+  const checked = await checkMainPages(memory, day, {
+    read: readMain,
+    ask: async (domain, url) => {
+      const siteUrl = property(domain);
+      if (!siteUrl) return { ok: false, why: "no Search Console property" };
+      const r = await inspect(auth.token, siteUrl, url);
+      answers.asked += 1;
+      if (r.ok) answers.got += 1;
+      return r;
+    },
+    file: act
+      ? async (body) => (await boss()).post("/search-watch/pages", body)
+      : async (body) => {
+          if (body.action === "raise") console.log(`WOULD FILE ${pagesText({ ...body, card: workFor(body.domain).card, noelleOff })}`);
+          return { done: true, why: "dry run" };
+        },
+    card: act ? hands.card : async ({ title, prompt }) => console.log(`WOULD OPEN CARD ${title} | ${prompt}`),
+    // The job is cut at 30 minutes and saves nothing then: no site is started after minute 24 of the run.
+    deadline: Math.min(Date.now() + 10 * 60_000, Date.now() + (24 * 60 - process.uptime()) * 1000),
+    noelleOff,
+  });
+  if (!act) {
+    // Never in a real run: the job's log is public and names friends' and clients' pages.
+    for (const j of checked.report) {
+      console.log(`SITE ${j.domain}: ${j.listed.length} listed, ${j.missing.length} missing, ${j.young.length} under 21 days, ${j.unchecked.length} not checked`);
+      for (const u of j.listed) console.log(`  listed       ${u}`);
+      for (const m of j.missing) console.log(`  MISSING      ${m.url} (${m.words}; live since ${j.seen[m.url]} or earlier)`);
+      for (const m of j.young) console.log(`  young        ${m.url} (${m.words}; first known ${m.since})`);
+      for (const m of j.unchecked) console.log(`  not checked  ${m.url} (${m.words})`);
+    }
+    for (const n of checked.notChecked) console.log(`SITE ${n.domain}: not checked, ${n.why}`);
+    if (checked.line) console.log(`WOULD SAY ${checked.line}`);
+  } else {
+    if (checked.line) say([...out.lines, ...editLines, checked.line]);
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(pagesFile, JSON.stringify(checked.memory));
+  }
+  console.log(`main pages: ${checked.due} of ${sellingSites().length} sites due, ${checked.checked} fully checked, ${checked.report.filter((j) => j.unchecked.length).length} with a page not checked, ${checked.notChecked.length} not read, ${checked.late} left for tomorrow, ${checked.report.filter((j) => j.missing.length).length} with pages not listed, ${answers.got} of ${answers.asked} pages answered by Google`);
+  for (const n of checked.notChecked) if (act) console.log(`main pages not checked: ${publicName(n.domain)}, ${n.why}`);
+  if (checked.outage) pagesStop = ["PAGES_OUTAGE", "Google data problem or shared outage: nothing about main pages was opened or closed"];
+  else if (checked.failed.length) pagesStop = ["PAGES_NOT_FILED", `${checked.failed.length} main-page findings could not be filed: ${checked.failed.map((f) => publicName(f.domain)).join(", ")}`];
+  else if (answers.asked && !answers.got) pagesStop = ["PAGES_NOT_READ", `Google answered about none of ${answers.asked} pages`];
+} catch (e) {
+  pagesStop = ["PAGES_NOT_READ", String(e?.message ?? e).slice(0, 160)];
 }
 console.log(owedLines(run.judged + run.notRead.length, "properties judged"));
 console.log(`OUTPUT ${run.judged} properties judged, ${run.notRead.length} not read, ${out.lines.length} morning lines, to ${run.upTo}${run.firstRun ? " (first run)" : ""}${act ? "" : " (dry run: nothing written, paused or sent)"}`);
 if (editsFailed) stop("EDITS_NOT_READ", editsFailed);
 if (partlyRead(run)) stop("GSC_PARTLY_READ", `${run.notRead.length} of ${run.notRead.length + run.judged} sites were not read: ${run.notRead.map(publicName).join(", ")}`);
 if (run.late) stop("GSC_DATA_LATE", `Google's newest day ends the watch at ${run.upTo}, not ${today}`);
+if (pagesStop) stop(...pagesStop);

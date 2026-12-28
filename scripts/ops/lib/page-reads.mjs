@@ -47,6 +47,28 @@ export async function pageParts(html) {
 
 const INLINE = new Set(["A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DFN", "EM", "I", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "WBR"]);
 
+/** A page's links in reading order, what it asks of search engines, the address it names and the day it says it went up. */
+export async function pageFacts(html, base) {
+  const win = new Window({ settings: OFF });
+  try {
+    const doc = new win.DOMParser().parseFromString(html, "text/html");
+    const links = [];
+    for (const a of doc.querySelectorAll("a[href]")) {
+      try { links.push(new URL(a.getAttribute("href"), base).href); } catch { /* not an address: links nowhere */ }
+    }
+    const meta = (selector) => [...doc.querySelectorAll(selector)].map((m) => m.getAttribute("content") ?? "");
+    const robots = meta('meta[name="robots" i], meta[name="googlebot" i]').join(" ");
+    let canonical = "";
+    try { const c = doc.querySelector('link[rel="canonical"]')?.getAttribute("href"); if (c) canonical = new URL(c, base).href; } catch { /* none */ }
+    const data = [...doc.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).join(" ");
+    const stated = [...meta('meta[property="article:published_time"]'), ...[...data.matchAll(/"datePublished"\s*:\s*"([^"]+)"/g)].map((m) => m[1])];
+    const published = stated.map((d) => /^\d{4}-\d{2}-\d{2}/.exec(d)?.[0]).filter(Boolean).sort()[0] ?? null;
+    return { links, robots, canonical, published };
+  } finally {
+    await win.happyDOM.close();
+  }
+}
+
 /** A page's visible words (blocks kept apart) and where its links go, as absolute addresses. */
 export async function pageLinks(html, base) {
   const win = new Window({ settings: OFF });
@@ -75,7 +97,7 @@ export async function pageLinks(html, base) {
 export async function getPage(url, { timeout = 15_000, fetchImpl = fetch } = {}) {
   try {
     const r = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(timeout), headers: { "user-agent": UA } });
-    return { status: r.status, text: await r.text(), final: r.url || url, type: r.headers.get("content-type") ?? "" };
+    return { status: r.status, text: await r.text(), final: r.url || url, type: r.headers.get("content-type") ?? "", robots: r.headers.get("x-robots-tag") ?? "" };
   } catch (e) {
     return { status: 0, text: "", final: url, type: "", error: e?.name ?? "error" };
   }
