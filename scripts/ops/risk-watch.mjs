@@ -51,6 +51,7 @@ import {
 import { gmailSearchLink } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { registrable } from "../../src/shared/boss/maps/chain.mjs";
 import { CLOUDFLARE_OVERAGE_CAP_CENTS, WORKERS_AI_FREE_NEURONS_PER_DAY, workersAiOverageCents } from "../../src/shared/models/ledger.mjs";
 import { macLedger } from "./lib/model-ledger.mjs";
 import { liveDailyRate, projectAiSearchCents, readInstances as readAiSearchInstances, readUsage as readAiSearchUsage, usd as usdCents } from "./lib/ai-search-usage.mjs";
@@ -504,14 +505,18 @@ const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gma
 export const isLapsed = (m) => m?.kind === "renewal" && m.lapsed === "yes";
 /** A renewal the model could not settle: said to her as "could not tell", never as expired and never as fine. Pure. */
 export const lapseUnsure = (m) => m?.kind === "renewal" && m.lapsed !== "yes" && m.lapsed !== "no";
-/** levels.time-2-read.com is part of time-2-read.com: it has no renewal of its own, and the registry answers 404 for it. */
-export const isSubdomain = (d) => String(d).split(".").length > 2;
-
 /** Addresses she moved an app off and let go (`moved_to` in the domains map): never raised, never asked about (her words 21 Dec 2026). */
 export const LET_GO = new Set(JSON.parse(fs.readFileSync(new URL("../../src/shared/boss/maps/domains.json", import.meta.url), "utf8")).rows.filter((d) => d.moved_to).map((d) => d.domain));
 export const isLetGo = (domain) => { const d = String(domain ?? "").toLowerCase(); return [...LET_GO].some((x) => d === x || d.endsWith(`.${x}`)); };
 /** A notice about an address she let go, from any registrar. */
 export const aboutLetGo = (m) => [...LET_GO].some((x) => `${m?.subject ?? ""} ${m?.detail ?? ""}`.toLowerCase().includes(x));
+
+/**
+ * The names a renewal is asked about. A registry holds registered names only, so levels.time-2-read.com is asked about as
+ * time-2-read.com (the registry answers 404 for the subdomain), once, even when no list names the parent. Let-go addresses
+ * stay out.
+ */
+export const renewalDomains = (domains) => [...new Set(domains.filter((d) => !isLetGo(d)).map(registrable))].filter((d) => !isLetGo(d)).sort();
 const lapsedThing = (m) => /\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i.exec(String(m.detail ?? ""))?.[1]?.toLowerCase() ?? null;
 const expiredTitle = (thing) => `${thing} has expired`;
 const unsureTitle = (thing) => `Could not tell if ${thing} has already expired`;
@@ -814,8 +819,8 @@ async function main() {
   const senderDomains = Array.isArray(senders) ? [] : senders.domains;
   for (const d of [...new Set([...senderDomains, "theindustryguides.com"])]) readings.push(await readDkim(d));
 
-  const domains = [...new Set([...GRID.flatMap((p) => p.domains ?? []), ...senderDomains])].sort();
-  readings.push(...(await readRenewals(domains.filter((d) => !isLetGo(d) && !isSubdomain(d)), now)));
+  const domains = [...GRID.flatMap((p) => p.domains ?? []), ...senderDomains];
+  readings.push(...(await readRenewals(renewalDomains(domains), now)));
   const mail = await readToniMail(BILLING_MAIL, prev.mail, now);
   const owners = {};
   for (const box of mail) {
