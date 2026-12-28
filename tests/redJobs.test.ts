@@ -291,6 +291,14 @@ describe("B11: a Mac job that exits 0 and makes nothing", () => {
     expect(said("SKIP: today's batch already ran")[0]).toContain("holds no run's result");
     expect(said("OUTPUT 3 of 3 YouTube uploads scheduled", T - 4 * 86_400_000)[0]).toContain("has not moved in 4 days");
   });
+  it("made-for-you, which has no floor, is listed when its log has been still past its row's minutes", () => {
+    const mfy = real.rows.find((r: { id: string }) => r.id === "pbs-made-for-you");
+    expect(mfy.paused).toBeUndefined();
+    const pass = "OUTPUT 0 published, queue 0, held 0, late 0";
+    const at = (minutes: number) => lowOutput({ rows: [mfy] }, { logs: () => [{ path: "/y.log", mtime: T, tail: `${pass}\n${pass}` }], now: T + minutes * 60_000 }).map((j: { text: string }) => j.text);
+    expect(at(mfy.output.quietMinutes)).toEqual([]);
+    expect(at(mfy.output.quietMinutes + 1)).toEqual([`Made-for-you sessions ran without an error, but its log has not moved in ${mfy.output.quietMinutes + 1} minutes, so it is not running.`]);
+  });
   it("a held job, or one already red, is not listed twice", () => {
     expect(said(null, T, { held: new Map([[label, { until: "manual", why: "x" }]]) })).toEqual([]);
     expect(said(null, T, { macRed: new Set([label]) })).toEqual([]);
