@@ -174,7 +174,7 @@ describe("one finding a site", () => {
 describe("what could not be checked", () => {
   it("says why a site was not read, and files and stamps nothing", async () => {
     const h = hands();
-    h.read.mockResolvedValue({ ok: false, why: "the home page answered 500", pages: [] });
+    h.read.mockResolvedValue({ ok: false, why: "the home page answered 500", pages: [] } as any);
     const r = await run(null, MON, h);
     expect(r.notChecked).toEqual([{ domain: OWN, why: "the home page answered 500" }]);
     expect(r.checked).toBe(0);
@@ -279,7 +279,7 @@ describe("reading the live home page", () => {
     ] as const) {
       const got = await readMain(OWN, [], site({ [at("/")]: home_ as any }));
       expect(got.ok, why).toBe(false);
-      expect(got.why).toContain(why);
+      expect((got as { why: string }).why).toContain(why);
     }
   });
 
@@ -296,7 +296,7 @@ describe("reading the live home page", () => {
     });
     const got = await readMain(OWN, [], s);
     expect(got.ok).toBe(true);
-    expect(got.pages).toEqual([
+    expect((got as { pages: unknown[] }).pages).toEqual([
       { url: at("/"), published: null, lastmod: null },
       { url: at("/pricing"), published: "2026-11-02", lastmod: null },
       { url: at("/faq"), published: null, lastmod: "2026-09-09" },
@@ -309,9 +309,13 @@ describe("reading the live home page", () => {
   it("stops at the home page and 14 more, and reads again a page already in a finding", async () => {
     const paths = Array.from({ length: 30 }, (_, i) => `/p${i}`);
     const s = site({ [at("/")]: { body: links(...paths) }, ...Object.fromEntries(paths.map((p) => [at(p), {}])), [at("/old")]: {} });
-    expect((await readMain(OWN, [], s)).pages).toHaveLength(15);
-    const got = await readMain(OWN, [at("/old")], s);
-    expect(got.pages!.map((p: { url: string }) => p.url)).toContain(at("/old"));
+    const pagesOf = async (known: string[]) => {
+      const got = await readMain(OWN, known, s);
+      if (!got.ok) throw new Error(got.why);
+      return got.pages.map((p) => p.url);
+    };
+    expect(await pagesOf([])).toHaveLength(15);
+    expect(await pagesOf([at("/old")])).toContain(at("/old"));
   });
 
   it("never asks Google about a page that could not be read", async () => {
