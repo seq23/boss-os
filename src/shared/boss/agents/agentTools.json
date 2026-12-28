@@ -13,7 +13,8 @@
   "builtin": {
     "simone": {
       "Bash": "exec",
-      "WebSearch": "read"
+      "WebSearch": "read",
+      "mcp__simone__run_tool": "exec"
     },
     "noelle": {
       "Bash": "exec",

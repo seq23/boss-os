@@ -54,6 +54,11 @@ jobs:
           npm ci --no-audit --no-fund > /dev/null
           sudo apt-get install -y -qq bubblewrap socat > /dev/null
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Ubuntu's image loads an AppArmor profile that lets bwrap make a user namespace and then strips every
+          # capability from what it starts, so Claude Code's sandbox could not run one command there ("apply-seccomp:
+          # ... Permission denied", 27 Dec 2026). Unloading it is for this thrown-away machine only; her sandbox
+          # settings are unchanged. .github/workflows/lane-tools.yml proves it on this image.
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
           npm install -g @anthropic-ai/claude-code > /dev/null
           # The runner starts her agents with a fixed PATH, so node and claude must be on it.
           for tool in node claude; do

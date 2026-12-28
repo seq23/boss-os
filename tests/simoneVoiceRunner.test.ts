@@ -54,7 +54,7 @@ async function claudeRun(source: string) {
 it("launches Claude for a spoken ask with no web search and no way to write her notes", async () => {
   const spoken = await claudeRun("voice");
   expect(spoken.args).toMatch(/--tools Bash --max-turns/);
-  expect(spoken.settings.permissions.allow).toEqual(["Bash"]);
+  expect(spoken.settings.permissions.allow).toEqual(["Bash", "mcp__simone__run_tool"]);
   expect(spoken.settings.permissions.deny).toContain("WebSearch");
   expect(spoken.settings.sandbox.filesystem.allowWrite).not.toContain("~/Work/simone");
   const typed = await claudeRun("boss");
@@ -65,7 +65,7 @@ it("launches Claude for a spoken ask with no web search and no way to write her 
 it("launches Claude for a stuck-work turn with no web search of its own: it holds the helper", async () => {
   const stuck = await claudeRun("simone_stuck");
   expect(stuck.args).toMatch(/--tools Bash --max-turns/);
-  expect(stuck.settings.permissions.allow).toEqual(["Bash"]);
+  expect(stuck.settings.permissions.allow).toEqual(["Bash", "mcp__simone__run_tool"]);
   expect(stuck.settings.permissions.deny).toContain("WebSearch");
 });
 

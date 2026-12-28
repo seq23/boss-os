@@ -354,7 +354,8 @@ describe("the phases, and the two facts every landing rests on", () => {
     expect(red.status).toBe(200);
     const rc = await row<any>(`SELECT phase, failure, task_id FROM repo_changes WHERE id = ?`, id);
     expect(rc.phase).toBe("failed");
-    expect(rc.failure).toMatch(/red/);
+    // Coded from code: the one thing an assistant's restart reads to know the stop is the lane's own.
+    expect(rc.failure).toMatch(/^NAMED STOP \[CHECKS_RED\] .*red/);
     // One held notice, unsent, that the stuck watch hands to Simone (needs_her 1, no "tried" words yet).
     const held = await row<any>(`SELECT COUNT(*) AS n, MIN(kind) AS kind, MIN(needs_her) AS needs_her, MIN(subject) AS subject, MIN(body) AS body, MIN(sent_at) AS sent_at FROM boss_task_notices WHERE task_id = ? AND from_name = 'Danielle' AND kind = 'stopped'`, rc.task_id);
     expect(held.n).toBe(1);

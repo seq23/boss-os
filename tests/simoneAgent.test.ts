@@ -424,7 +424,8 @@ it("gives Simone's runner no tool that reaches an arbitrary URL", () => {
   expect(args).toContain("--strict-mcp-config");
   const settings = JSON.parse(readFileSync("scripts/ops/simone-permissions.json", "utf8"));
   expect(settings.permissions.allow).not.toContain("WebFetch");
-  expect(settings.permissions.allow.some((rule: string) => /^WebFetch|^mcp__/.test(rule))).toBe(false);
+  // The one MCP tool is her own broker (the tools the Bash client reached); no other server is ever allowed.
+  expect(settings.permissions.allow.filter((rule: string) => /^WebFetch|^mcp__/.test(rule))).toEqual(["mcp__simone__run_tool"]);
   expect(settings.permissions.deny).toContain("WebFetch");
   expect(settings.permissions.deny).toContain("mcp__claude-in-chrome");
   expect(settings.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false });

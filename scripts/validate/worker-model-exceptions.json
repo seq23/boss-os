@@ -52,6 +52,12 @@
       "command $CLAUDE"
     ]
   },
+  "scripts/ops/lane-tools-proof.mjs": {
+    "reason": "A CI proof, not a job: it starts Claude Code with the flags simone.mjs built, against a stand-in model on the same runner with a made-up key, to show her tools and shell are reachable. No model provider is called and no private text is read.",
+    "edges": [
+      "command claude"
+    ]
+  },
   "scripts/ops/lib/any-model.mjs": {
     "reason": "The one model order (model plan draft 3, her yes 4 Dec 2026), read by kind from src/shared/models/chains.json: her Claude plan seat (claude -p, text-only-permissions.json; off the Mac only on her plan token), Antigravity (agy -p --mode plan, Mac only, skipped at 0% weekly allowance), her Codex seat read-only, the free lanes through freeModel.ts readFreeLane, then the Anthropic API on the plan's capped monthly credit, last. No answer from every lane is a NO_MODEL stop.",
     "edges": [

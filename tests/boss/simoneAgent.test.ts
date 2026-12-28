@@ -877,7 +877,9 @@ it("refuses to retry held, taken-over, repository or runner-held team work", asy
   const queued: unknown[] = [];
   const worker = { ...env, TASKS: { send: async (message: unknown) => { queued.push(message); } } } as unknown as typeof env;
   for (const task of Object.keys(tasks)) {
-    expect(await simoneTool(worker, { id, lease, tool: "retry_team_task", task })).toEqual({ ok: false, code: "TASK_NOT_RETRYABLE" });
+    // A repo change goes to the owner's own retry, which refuses this one: no code of the lane's names its stop.
+    expect(await simoneTool(worker, { id, lease, tool: "retry_team_task", task }))
+      .toEqual({ ok: false, code: task === "tsk_fixture_repo" ? "RESTART_STOP_IS_HERS" : "TASK_NOT_RETRYABLE" });
     expect(await row("SELECT status, error FROM tasks WHERE id = ?", task)).toEqual({ status: "failed", error: "Stopped" });
   }
   expect(queued).toEqual([]);

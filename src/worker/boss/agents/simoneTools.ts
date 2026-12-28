@@ -56,6 +56,7 @@ import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
 import { SIMONE_MANAGED_SEATS, SIMONE_TOOL_STEPS, simoneRoutePreference } from "./simoneAuthority";
 import { OPERATIONS_ATTENTION_ROWS, OPERATIONS_PAGE_ROWS, OPERATIONS_SUMMARY_ISSUES } from "../../../shared/boss/simoneBudget.mjs";
+import { restartRepoCard } from "../repoChange/agentRestart";
 
 export const SIMONE_RECORD_READS = {
   morning: `SELECT day, updated_at, sent_at FROM morning_digests ORDER BY day DESC LIMIT 3`,
@@ -1282,7 +1283,14 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   const failed = await env.DB.prepare(`SELECT attempts, error, finished_at FROM tasks WHERE id = ? AND status = 'failed'`)
     .bind(request.task).first<{ attempts: number; error: string | null; finished_at: number | null }>();
   if (!failed) return { ok: false, code: "TASK_NOT_RETRYABLE" } as const;
-  // A person’s hold, a still-open runner or a repo change needs its own workflow.
+  const restarted = await restartRepoCard(env, request.task, { by: "Simone", reason: "retry_team_task", now,
+    live: { sql: `${activeRun} AND json_extract(input, '$.steer_pending') IS NULL`, binds: [...lease] } });
+  if (restarted) {
+    if (restarted.ok) await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',?)`)
+      .bind(newId("tev"), request.task, now, JSON.stringify({ by: "Simone", run: request.id, repo_resumed_at: restarted.phase })).run();
+    return restarted;
+  }
+  // A person’s hold or a still-open runner needs its own workflow; a repo change was handled above.
   const changed = await env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL
     WHERE id = ? AND status = 'failed' AND lane = 'ops' AND employee_id <> ? AND risk = 'low' AND audience = 'internal'
       AND execution_assignment = 'AI_EXECUTE_WITH_NOTICE' AND intake_kind IN ('research','one_off') AND envelope_id IS NOT NULL

@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { tokenIn, readReply, needsPreview, isForced, REPO_CHANGE_SEAT, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
+import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
 import { logReplyDecision } from "../intake/firstRead";
 import { blockReplyDoor } from "../../../shared/boss/service/waits.mjs";
 import { businessOfRepo, correctionIn } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -120,7 +120,9 @@ async function actOnReply(env: Env, input: ChangeReply): Promise<{ changeId: str
       await taskEvent(env, row.task_id, "repo_change_note", { repo_change_id: row.id, mail_id: input.mailId, phase: "failed", text: reply.text.slice(0, 2000) });
       return { changeId, resumed: false, note: `Noted on ${row.id}: "${reply.text.slice(0, 300)}". It stays stopped; reply "try again" when you want it retried.` };
     }
-    const { phase: resumedAt } = await retryRow(env, row, { now: input.now, reason: `her reply on the thread: "${reply.text.trim().slice(0, 200)}"`, mailId: input.mailId, followUp: ["approved", "preview", "forced"].includes(reply.mode) ? null : reply.text, by: input.sender });
+    const retried = await retryRow(env, row, { now: input.now, reason: `her reply on the thread: "${reply.text.trim().slice(0, 200)}"`, mailId: input.mailId, followUp: ["approved", "preview", "forced"].includes(reply.mode) ? null : reply.text, by: input.sender });
+    if (!retried) return { changeId, resumed: false, note: `${row.id} changed while your reply was being read, so nothing was retried. Reply "try again" if it is still stopped.` };
+    const resumedAt = retried.phase;
     return {
       changeId, resumed: true,
       note: `Retrying ${row.id} (${row.repo ?? "the package"}) from ${resumedAt} with your original instruction${row.pre_approved_phrase ? ` and your pre-approval ("${row.pre_approved_phrase}")` : ""}${row.force_phrase ? ` and your "${row.force_phrase}"` : ""} — it was stopped with: ${(row.failure ?? "").slice(0, 200)}. ` +
@@ -304,8 +306,8 @@ export async function recordForce(env: Env, row: RepoChangeRow, input: { mailId:
  * through here — one retry, one meaning.
  */
 export async function retryRow(
-  env: Env, row: RepoChangeRow, input: { now: number; reason: string | null; mailId?: string | null; followUp?: string | null; by: string },
-): Promise<{ phase: string }> {
+  env: Env, row: RepoChangeRow, input: { now: number; reason: string | null; mailId?: string | null; followUp?: string | null; by: string; guard?: { sql: string; binds: unknown[] } },
+): Promise<{ phase: string } | null> {
   const followUp = (input.followUp ?? "").trim();
   const instruction = followUp && !/^(try again|retry|again|go again|resume|run it again|please try again)[.!]?$/i.test(followUp)
     ? `${row.instruction}\n\nHer follow-up on retry (${new Date(input.now).toISOString().slice(0, 10)}): ${followUp}`.slice(0, 20_000)
@@ -330,21 +332,35 @@ export async function retryRow(
          checks_state = NULL, checks_detail = NULL, checks_green_at = NULL, preview_url = NULL, preview_sent_at = NULL, preview_message_id = NULL,
          land_approved_at = NULL, land_approval_text = NULL, land_approval_mail_id = NULL, done_message_id = NULL,`
       : `done_message_id = NULL,`;
-  await env.DB.batch([
+  /*
+   * COMPARE AND SET: the row is moved only while it is still the one that was read, and the card only
+   * if the row moved (the batch is one transaction). `guard` is a caller's own walls, checked in the
+   * same statement, so a hold written after the read still wins. null = nothing was changed.
+   */
+  const [moved] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE repo_changes SET phase = ?, instruction = ?, failure = NULL, claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, ${clear} updated_at = ?
-        WHERE id = ? AND phase = 'failed'`,
-    ).bind(phase, instruction, input.now, row.id),
-    env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?`).bind(row.task_id),
+        WHERE id = ? AND phase = 'failed' AND updated_at = ?${input.guard ? ` AND ${input.guard.sql}` : ""}`,
+    ).bind(phase, instruction, input.now, row.id, row.updated_at, ...(input.guard?.binds ?? [])),
+    env.DB.prepare(
+      `UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?
+        AND EXISTS (SELECT 1 FROM repo_changes WHERE id = ? AND phase = ? AND updated_at = ?)`,
+    ).bind(row.task_id, row.id, phase, input.now),
   ]);
+  if (!moved?.meta?.changes) return null;
   await taskEvent(env, row.task_id, "repo_change_retried", { repo_change_id: row.id, resumed_at: phase, previous_failure: row.failure, reason: input.reason, mail_id: input.mailId ?? null, by: input.by, pre_approved_phrase: row.pre_approved_phrase, follow_up: followUp ? followUp.slice(0, 2000) : null });
   await audit(env.DB, { actor: "boss", lane: "ops", entityType: "repo_change", entityId: row.id, action: "retried", detail: { task_id: row.task_id, resumed_at: phase, previous_failure: row.failure, reason: input.reason, by: input.by } });
   return { phase };
 }
 
-/** The phase a failed row resumes at: land if it has a green PR and her approval, landing if it has a PR, build if her reply is on the record, else plan. */
-export function resumePhase(row: RepoChangeRow): "plan" | "build" | "landing" | "land" {
-  if (row.pr_url && row.pr_number && row.checks_green_at && row.answered_at) return "land";
+/** The phase a failed row resumes at: land if it has a green PR and everything landing needs (else back to her preview), landing if it has a PR, build if her reply is on the record, else plan. */
+export function resumePhase(row: RepoChangeRow): "plan" | "build" | "preview" | "previewing" | "landing" | "land" {
+  if (row.pr_url && row.pr_number && row.checks_green_at && row.answered_at) {
+    // A change that still owes her the preview, or her answer to it, goes back there: `land` without
+    // that is claimed by nothing and would sit for ever.
+    if (canLand({ ...row, phase: "land" }).ok) return "land";
+    return row.preview_sent_at ? "previewing" : "preview";
+  }
   if (row.pr_url && row.pr_number) return "landing";
   if (row.plan_text && row.answered_at && row.answers_text) return "build";
   return "plan";

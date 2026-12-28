@@ -19,6 +19,7 @@ import { handOffCard } from "../routes/tasks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { allBrains } from "../brains/store";
 import { sectionBody } from "../../../shared/boss/brains/brain.mjs";
+import { restartRepoCard } from "../repoChange/agentRestart";
 
 export const SIMONE_CARD_TOOLS = ["open_card", "assign_card", "reopen_card", "replan_card", "close_card",
   "stop_run", "restart_run", "overrule_card", "file_repair", "mark_cleared", "cannot_clear"] as const;
@@ -244,6 +245,12 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
       return { ok: true, receipt: card.id, status: "cancelled" } as const;
     }
     case "reopen_card": {
+      // A stopped repo change runs again through the owner's own retry, behind its own walls.
+      const restarted = await restartRepoCard(env, card.id, { by: "Simone", reason: ctx.reason, now, live: { sql: ctx.run, binds: ctx.lease } });
+      if (restarted) {
+        if (restarted.ok) await record(ctx, card.id, "requeued", { repo_resumed_at: restarted.phase });
+        return restarted;
+      }
       if (!(is("failed", "done") || endedByHer)) return refuse("CARD_NOT_ELIGIBLE");
       if (!await change(ctx, card, card.employee_id, "status = 'queued', error = NULL, finished_at = NULL", [], SIMONE_MAY_RERUN))
         return refuse("CARD_NOT_ELIGIBLE");

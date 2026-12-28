@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { reasonsBlock } from "../src/shared/boss/rewriteReasons/reasons.mjs";
 import { runSimone, simonePrompt } from "../scripts/ops/simone.mjs";
+import { REPO_RESTART_WORDS } from "../src/shared/boss/simoneStuck.mjs";
 // @ts-expect-error — plain ESM with no declaration file
 import { phasePrompts, runPhaseModel } from "../scripts/ops/repo-change.mjs";
 
@@ -114,5 +115,13 @@ describe("Simone's lanes", () => {
   it("her instructions offer the correction flag on steer_thread, the only way a thread reason is kept", () => {
     const line = simonePrompt({ roster: [], message: { body: "TEST", context: "" } } as never).split("\n").find((l: string) => l.includes("use steer_thread"));
     expect(line).toContain("correction: true");
+  });
+
+  // She restarts a stopped change only if her turn is told the verb does it (her words 27 Dec 2026).
+  it("tells the daily, stopped-work, booked and owner-asked turns that a stopped repo change runs again with the card verbs", () => {
+    for (const source of ["simone_daily", "simone_stuck", "simone_booked", "email"]) {
+      const prompt = simonePrompt({ roster: [], message: { source, subject: "TEST", body: "TEST", context: "" } } as never);
+      expect(prompt, source).toContain(REPO_RESTART_WORDS);
+    }
   });
 });
