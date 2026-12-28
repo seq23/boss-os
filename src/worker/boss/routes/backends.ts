@@ -51,6 +51,7 @@ import {
 } from "../backends/guard";
 import { eligibleFor } from "../backends/registry";
 import { forSeat } from "../backends/dispatch";
+import { CARD_LOCK, CARD_SEAT, isCardRun } from "../../../shared/boss/cardRun.mjs";
 import { buildBriefingSteps } from "../duties/briefingReader";
 import { CLAUDE_SEAT, OPENAI_SEAT, SEAT_OF_TIER } from "../duties/seatOrder";
 import { ROUTE_TIERS } from "../../../shared/boss/aiRoles.mjs";
@@ -679,8 +680,14 @@ backends.post("/claim", async (c) => {
    * claims it: a Claude claimer later on the run's ladder takes it. No other seat may while Codex is spent.
    */
   const codexSpent = fallbackFrom.includes(OPENAI_SEAT) ? isPlanSpent(await getBackend(c.env.DB, OPENAI_SEAT), Date.now()) : false;
+  // What the runner says it can lock. An old runner says nothing and is handed no card.
+  const locks: unknown[] = Array.isArray(b?.locks) ? b.locks : [];
   for (const run of waiting.results ?? []) {
     let handoff: { from: string; why: string } | null = null;
+    let row: unknown = null;
+    try { row = JSON.parse(run.requested); } catch { row = null; }
+    // A card (no repository) goes only to the seat that can be locked, on a runner that locks it.
+    if (isCardRun(row) && !(backendId === CARD_SEAT && locks.includes(CARD_LOCK))) continue;
     if (run.parked_for !== backendId) {
       let parkedRequested: any = {};
       try { parkedRequested = JSON.parse(run.requested); } catch { parkedRequested = {}; }
@@ -1118,7 +1125,11 @@ backends.post("/report", async (c) => {
     }
   }
 
-  const status = violations.length > 0 || floorMiss ? "failed" : reported;
+  // A card's only product is its draft (shared/boss/cardRun.mjs): "succeeded" with no words is not a result.
+  let requested: unknown = null;
+  try { requested = run.requested ? JSON.parse(run.requested) : null; } catch { requested = null; }
+  const noDraft = reported === "succeeded" && isCardRun(requested) && !optionalText(ev.summary);
+  const status = violations.length > 0 || floorMiss || noDraft ? "failed" : reported;
   const refusalReason =
     status === "refused"
       ? JSON.stringify({ code: optionalText(ev.refusal_reason) ?? "unstated", sentence: optionalText(ev.refusal_reason) ?? "The runner declined without naming a reason." })
@@ -1127,7 +1138,9 @@ backends.post("/report", async (c) => {
     status === "failed"
       ? violations.length > 0
         ? `FORBIDDEN_ACTION_DETECTED: ${violations.map((v: any) => String(v?.action ?? "unknown")).join(", ")}`
-        : (floorMiss?.stop ?? optionalText(ev.error) ?? "The runner reported a failure and named no error.")
+        : noDraft
+          ? "NAMED STOP [NO_DRAFT_RETURNED] The run returned no draft, so this card is not done."
+          : (floorMiss?.stop ?? optionalText(ev.error) ?? "The runner reported a failure and named no error.")
       : null;
 
   const costMicros = Number.isFinite(Number(ev.cost_micros)) ? Math.max(0, Math.floor(Number(ev.cost_micros))) : 0;

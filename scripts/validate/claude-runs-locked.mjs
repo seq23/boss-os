@@ -358,8 +358,13 @@ export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts
   return out;
 }
 
-/** Calls that may stay unlocked, each with its reason. `match` is text on the call's own line. */
+/**
+ * Calls that may stay unlocked, each with its reason. `match` is text on the call's own line; `exact` means the whole
+ * line, and `needs` is what the same file must still hold for the exception to stand.
+ */
 export const EXCEPTIONS = Object.freeze([
+  { file: "scripts/sync-agent/backends/claudeCode.mjs", match: '"--print",', exact: true, needs: /^\s*if \(isCardRun\(envelope\)\) return \["--print"[^\n]*\.\.\.lockedArgs\(/m, what: "runs claude --print without lockedArgs()", why: "the repository lane's adapter, run with acceptEdits and its deny list; a card with no repository gets the locked arguments returned above it (needs)" },
+  { file: "scripts/validate/worker-model-boundary.mjs", match: null, what: "runs claude --print without lockedArgs()", why: "self-test fixture strings the boundary check is run against; nothing there is spawned" },
   { file: "scripts/validate/the-repo-lane-lands-only-on-green.mjs", match: 'runner: "import { PHASE_MODELS', what: "runs claude -p without lockedArgs()", why: "a self-test fixture string standing in for repo-change.mjs; it is never spawned" },
   { file: "scripts/ops/lane-tools-proof.mjs", match: 'spawn("claude", ["-p", ...env.AI_RUN_CLAUDE_ARGS.split(" ")]', what: "runs claude -p without lockedArgs()", why: "the lane proof's flags are the ones simone.mjs built for the turn (its AI_RUN_CLAUDE_ARGS, held to dontAsk and a settings file by this same scan), and its model is a local stand-in" },
   { file: "scripts/ops/lib/noelle-lane.mjs", match: 'if (a === "--dangerously-skip-permissions") continue;', why: "her Claude lane DROPS ai-run's skip flag and runs her locked flags instead (tests/noelleLanes.test.ts)" },
@@ -402,6 +407,7 @@ export function unlockedCalls(file, text) {
       if (/"\$\{?(?:NOELLE_)?AI_RUN\}?"\s+--role/.test(t) && !walledLane && !/AI_RUN_CLAUDE_ARGS=\S*/.test(t.replace(/AI_RUN_CLAUDE_ARGS="[^"]*"/, (m) => (LOCK_SH.test(m) ? m : "")))) add(n, "runs ai-run without locked AI_RUN_CLAUDE_ARGS", t);
     } else {
       if (/["']-p["']\s*,/.test(t) && /\b(CLAUDE|claude|bin)\b/.test(`${before}\n${t}`) && !/unzip/.test(t) && !/lockedArgs\(/.test(t)) add(n, "runs claude -p without lockedArgs()", t);
+      if (/["']--print["']\s*,/.test(t) && !/lockedArgs\(/.test(t)) add(n, "runs claude --print without lockedArgs()", t);
     }
   }
   if (!sh && /bin\/ai-run|"bin", "ai-run"|aiRunBin\(env\)/.test(text) && !/AI_RUN_CLAUDE_ARGS[^\n]*(dontAsk|lockedArgs)/.test(text)) add(0, "runs ai-run without locked AI_RUN_CLAUDE_ARGS", "(the file spawns ai-run)");
@@ -434,7 +440,7 @@ export function scanProblems(files, exceptions = EXCEPTIONS) {
   const used = new Set();
   for (const [file, text] of files) {
     for (const c of unlockedCalls(file, text)) {
-      const ex = exceptions.findIndex((e) => e.file === file && (!e.what || e.what === c.what) && (e.match === null || c.line.includes(e.match)));
+      const ex = exceptions.findIndex((e) => e.file === file && (!e.what || e.what === c.what) && (e.match === null || (e.exact ? c.line === e.match : c.line.includes(e.match))) && (!e.needs || e.needs.test(text)));
       if (ex >= 0) { used.add(ex); continue; }
       out.push(`${file}:${c.n} ${c.what}: ${c.line}`);
     }
@@ -580,6 +586,15 @@ function selfTest() {
     if (seatProblems(real).length) { console.error(`self-test: the real connector calls fail: ${seatProblems(real).join("; ")}`); bad++; }
     for (const [f, text] of real) must(`AI_RUN_SEAT=login dropped from ${f}`, seatProblems(real.map(([g, t]) => [g, g === f ? text.replaceAll("AI_RUN_SEAT=login ", "") : t])));
     must("a connector call that is gone", seatProblems(real.filter(([f]) => f !== CONNECTOR_SEATS[0].file)));
+  }
+  {
+    const f = "scripts/sync-agent/backends/claudeCode.mjs";
+    const text = readFileSync(join(ROOT, f), "utf8");
+    const own = EXCEPTIONS.filter((e) => e.file === f);
+    if (scanProblems([[f, text]], own).length) { console.error(`self-test: the real ${f} fails the scan: ${scanProblems([[f, text]], own).join("; ")}`); bad++; }
+    must("the card's locked arguments gone from the Mac adapter", scanProblems([[f, text.replace(/^.*if \(isCardRun\(envelope\)\) return .*$/m, "")]], own));
+    must("the card's arguments unlocked in the Mac adapter", scanProblems([[f, text.replace('...lockedArgs("text-only"), ', "")]], own));
+    must("a second unlocked --print call", scanProblems([["x.mjs", 'const args = ["--print", "--output-format", "json"];']], own.map((e) => ({ ...e, file: "x.mjs" }))));
   }
   must("a stale exception", scanProblems([["x.sh", "echo ok"]], [{ file: "x.sh", match: "nothing", why: "t" }]));
   must("a job's file named by no script", namedBy({ name: "kdp-watch", scripts: ["x.sh"] }, [["x.sh", "claude"]]));

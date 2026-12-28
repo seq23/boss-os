@@ -197,6 +197,18 @@ function Origin({ origin, payload }: { origin: any; payload: any }) {
     );
   }
 
+  // What the run wrote. For a card with no repository this is the whole draft, and it is shown nowhere else on this card.
+  if (origin.type === "backend_run") {
+    return (
+      <>
+        <p className="eyebrow">What was produced</p>
+        {origin.run?.summary
+          ? <pre className="pre">{origin.run.summary}</pre>
+          : <div className="row"><div className="row-sub">No output was produced yet.</div></div>}
+      </>
+    );
+  }
+
   if (origin.type === "memory") {
     return (
       <>

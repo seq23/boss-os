@@ -17,6 +17,8 @@ import { freeMemory, emptyAnswer, reviewedFreeDrafts } from "../router/experienc
 import { SIMONE_MANAGED_SEATS, simoneRoutePreference } from "../agents/simoneAuthority";
 import { OPERATIONS_ENABLED } from "../lib/operatingStop";
 import { dispatchRunForTask } from "../backends/dispatch";
+import { backendKindFor } from "../backends/taskKind";
+import { cardDir } from "../../../shared/boss/cardRun.mjs";
 import { deliverExecutiveReport } from "../duties/deliverReport";
 import { firmNoticeBlock } from "../prompt/notices";
 import { practicesBlock } from "../service/constraints";
@@ -87,6 +89,19 @@ async function measuredDraft(env: Env, req: RouteRequest, employeeId: string, em
       .bind(newId("tev"), req.taskId, at, JSON.stringify({ line })),
   ]);
   return null;
+}
+
+/**
+ * A CARD WITH NO CODE REPOSITORY: words in, words out (28 Dec 2026). It reaches a Mac seat only as a
+ * locked draft (`shared/boss/cardRun.mjs`), so anything that needs a repository, a file, a tool or the
+ * web is not one: those keep their own route, or are refused by the runner as before.
+ */
+export function isCardWork(task: { intake_kind?: string | null }, input: Record<string, any>): boolean {
+  const requested: Record<string, unknown> = input.requested && typeof input.requested === "object" ? input.requested : {};
+  if ("repo_path" in requested || "allowed_paths" in requested) return false;
+  if (["delivers", "web_tools", "browser", "materials", "verification", "briefing_steps"].some((k) => input[k] !== undefined || requested[k] !== undefined)) return false;
+  if (input.repo_change || input.chrome_job === true || input.brain_edit || input.research_page || input.origin === "repair") return false;
+  return backendKindFor(task.intake_kind ?? null) !== "repo_work";
 }
 
 export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
@@ -324,8 +339,10 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
   // Owner, 6 Nov 2026: "A Codex usage limit hands the work to Claude … it never waits for the reset."
   // The Claude seat takes it when her Mac is there, or resting and due back; otherwise it waits on Codex's seat.
   const claudeReady = !chromeOnly && ladder.includes(CLAUDE_SEAT) && await seatClaimsAfterRest(env, CLAUDE_SEAT);
-  const codexLimitWaits = !chromeOnly && !seatsOnly && codexWorks && CODEX_LIMIT_WAITS && ladder.includes(OPENAI_SEAT) && !publicFreeRung && !claudeReady;
+  const codexLimitWaits = !chromeOnly && !isCardWork(task, input) && !seatsOnly && codexWorks && CODEX_LIMIT_WAITS && ladder.includes(OPENAI_SEAT) && !publicFreeRung && !claudeReady;
   const publicResearch = researchWork && !chromeOnly && publicFreeRung;
+  // A card with no repository runs on the one seat that can be locked, or not on a seat at all.
+  const card = !researchWork && isCardWork(task, input);
   let codexToFreeRung = !publicResearch && !chromeOnly && codexWorks && publicFreeRung && ladder.includes(OPENAI_SEAT) &&
     isPlanSpent(await getBackend(env.DB, OPENAI_SEAT), Date.now());
   if (codexToFreeRung) {
@@ -383,6 +400,8 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
     ? await measuredDraft(env, { ...routingRequest, messages: messages(draftPrompt = await buildPrompt(env, task, input)),
       accept: (text) => emptyAnswer(text) ?? (cannotDoIn(text) ? "the draft does not answer the request" : null) }, employee.id, employee.name)
     : null;
+  // Codex cannot be locked, so a card never waits for it or falls to it: the Claude seat or nothing.
+  if (card && (ladder.includes(CLAUDE_SEAT) || ladder.includes(OPENAI_SEAT))) ladder = [CLAUDE_SEAT];
   const refusals: { backend_id: string; refused: string }[] = [];
   const modelBySeat = input.requested && typeof input.requested === "object" && (input.requested as any).model_by_backend
     ? ((input.requested as any).model_by_backend as Record<string, string | null>)
@@ -392,15 +411,11 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
     // A completed draft enters the approval flow. A spent Codex seat sends eligible work to the free rung.
     if (draft || codexToFreeRung) break;
     const requested = typeof input.requested === "object" && input.requested ? { ...(input.requested as Record<string, unknown>) } : {};
-    // Simone's internal drafts have no repository. Give a Mac run only the card's own scratch space.
-    if ((backendId === CLAUDE_SEAT || backendId === OPENAI_SEAT) &&
-        input.source === "simone" && typeof input.simone_op === "string" &&
-        task.lane === "ops" && task.intake_kind === "drafting" &&
-        task.execution_assignment === "AI_DRAFT" && task.audience === "internal" &&
-        !("repo_path" in requested) && !("allowed_paths" in requested)) {
-      const workspace = `/Users/sequoiataylor/.boss-os/cards/card-${encodeURIComponent(task.id)}`;
-      requested.repo_path = workspace;
-      requested.allowed_paths = [workspace];
+    if (card && backendId === CLAUDE_SEAT) {
+      requested.repo_path = cardDir(task.id);
+      requested.allowed_paths = [cardDir(task.id)];
+      // A model named for another seat's run is one this seat cannot start.
+      if (!modelBySeat?.[CLAUDE_SEAT] && typeof requested.model === "string" && !/claude/i.test(requested.model)) delete requested.model;
     }
     /*
      * EACH SEAT GETS ITS OWN MODEL. A single `requested.model` carried a Claude model id to whichever

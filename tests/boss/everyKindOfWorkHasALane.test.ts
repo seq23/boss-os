@@ -109,7 +109,7 @@ describe("Simone's internal drafts on the Mac", () => {
     const run = await row<{ id: string; backend_id: string }>("SELECT id, backend_id FROM backend_runs WHERE task_id = ? AND status = 'running'", taskId);
     const device_id = "dev_internal_draft";
     const claim = await apiJson("/api/backends/claim", {
-      method: "POST", body: { device_id, backend_id: run!.backend_id },
+      method: "POST", body: { device_id, backend_id: run!.backend_id, locks: ["card-draft"] },
     });
     const packet = claim.body.data.run;
     const workspace = `/Users/sequoiataylor/.boss-os/cards/card-${taskId}`;
