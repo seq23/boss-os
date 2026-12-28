@@ -2,8 +2,9 @@
  * SOMETHING OF HERS THAT ALREADY EXPIRED IS HER DECISION, NEVER A RECEIPT (expert read, 21 Dec 2026: "[Action Required] Your
  * Squarespace Domain has expired" sat under "6 new receipts" for ten days). Invented data.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BILLING_MAIL, LET_GO, calledOff, isLetGo, lapseCount, lapsedReadings, noticeReadings, planRisk, settledTitles, unreadKeys } from "../scripts/ops/risk-watch.mjs";
+import { BILLING_MAIL, LET_GO, calledOff, isLetGo, lapseCards, lapseCount, lapsedReadings, noticeReadings, planRisk, settledTitles, unreadKeys } from "../scripts/ops/risk-watch.mjs";
 import { classifyToniThread, mailboxReading, scanToniConnector, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
 import { appendToSection } from "../src/shared/boss/mail/morningSections.mjs";
 
@@ -131,13 +132,47 @@ describe("whether something has expired is read by a model", () => {
     expect(line.state).toBe("stop");
     expect(unreadKeys({ "lapsed:example.com": "alert", "lapse-check:example.org": "alert" }, {}, new Set(["personal"]))).toEqual(["lapsed:example.com", "lapse-check:example.org"]);
   });
-  it("an earlier 'has expired' card about a domain the model now reads as not expired leaves", () => {
-    const no = mail("a", { lapsed: "no", detail: AFTER });
-    expect(calledOff([no])).toEqual(["example.com has expired", "Could not tell if example.com has already expired"]);
-    expect(settledTitles({}, [no])).toContain("example.com has expired");
-    // a second notice that says it has expired, or could not say, keeps the card
-    expect(calledOff([no, mail("b", {})])).toEqual(["Could not tell if example.com has already expired"]);
-    expect(calledOff([no, mail("c", { lapsed: "unsure" })])).toEqual([]);
+  it("a 'has expired' card leaves only when the message it was made from is now read as not expired", () => {
+    const cards = lapseCards([mail("a", {})]);
+    const corrected = mail("a", { lapsed: "no", detail: AFTER });
+    expect(calledOff([corrected], cards)).toEqual(["example.com has expired"]);
+    expect(settledTitles({}, [corrected], cards)).toContain("example.com has expired");
+    // a second notice that says it has expired keeps the card, even after the first is corrected
+    expect(calledOff([corrected, mail("b", {})], lapseCards([mail("b", {})], cards))).not.toContain("example.com has expired");
+    // no message read at all (the mailbox went unread) clears nothing
+    expect(calledOff([], cards)).toEqual([]);
+  });
+  it("the expired mail leaving the 14-day window never takes the card with it, whatever a later notice says", () => {
+    const cards = lapseCards([mail("a", {})]);
+    const later = mail("z", { lapsed: "no", detail: "Another plan for example.com renews on Jan 9, 2027", date: "2026-12-28" });
+    expect(calledOff([later], cards)).toEqual([]);
+    expect(settledTitles({}, [later], lapseCards([later], cards))).not.toContain("example.com has expired");
+  });
+  it("a card with no domain is settled by the same title it was made with", () => {
+    const said = { detail: "Your domains have expired", vendor: "Registrar" };
+    const notices = [mail("a", said)];
+    const title = planRisk(lapsedReadings(notices).map((r: any) => ({ ...r, was: "none" }))).decide[0]!.title;
+    expect(title).toBe("Something at Registrar has expired");
+    expect(settledTitles({}, [mail("a", { ...said, lapsed: "no" })], lapseCards(notices))).toContain(title);
+  });
+  it("a 'could not tell' card leaves once its own message is read yes or no, or the domain is said to have expired", () => {
+    const title = "Could not tell if example.com has already expired";
+    const cards = lapseCards([mail("a", { lapsed: "unsure" })]);
+    for (const lapsed of ["yes", "no"]) expect(calledOff([mail("a", { lapsed })], cards), lapsed).toContain(title);
+    expect(calledOff([mail("a", { lapsed: "unsure" })], cards)).toEqual([]);
+    expect(calledOff([mail("b", { lapsed: "no" })], cards)).toEqual([]);
+    expect(calledOff([mail("b", {})], cards)).toEqual([title]);
+  });
+  it("the run keeps what each card was made from and hands it to what is settled", () => {
+    const source = readFileSync(new URL("../scripts/ops/risk-watch.mjs", import.meta.url), "utf8");
+    expect(source).toMatch(/lapse_cards = lapseCards\([^;]*prev\.lapse_cards\)/);
+    expect(source).toMatch(/toMorning\("risk",[^;]*settledTitles\([^;]*lapse_cards\)/);
+    expect(source).toMatch(/saveState\("risk-watch", \{[^;]*\blapse_cards\b/);
+  });
+
+  it("her personal Gmail is searched for something that expired or lapsed", () => {
+    const lapseClause = /newer_than:14d[^)]*subject:\(([^)]*)\)/.exec(BILLING_MAIL.connectorQuery!)![1]!.split(" OR ");
+    expect(lapseClause).toEqual(expect.arrayContaining(["expired", "lapsed"]));
   });
   it("a yes is never displaced by a newer unsure, and the log says how many were judged", () => {
     const rows = [mail("a", { date: "2026-12-11" }), mail("b", { date: "2026-12-20", lapsed: "unsure" })];

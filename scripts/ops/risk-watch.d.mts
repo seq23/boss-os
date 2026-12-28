@@ -40,9 +40,11 @@ export function unreadKeys(states?: Record<string, string>, owners?: Record<stri
 export function keepOwners(states?: Record<string, string>, previous?: Record<string, string>, now?: Record<string, string>): Record<string, string>;
 export function isLapsed(m: any): boolean;
 export function lapsedReadings(notices: any[]): any[];
-export function settledTitles(states?: Record<string, string>, notices?: any[]): string[];
+export type LapseCards = Record<string, { titles: string[]; ids: string[] }>;
+export function settledTitles(states?: Record<string, string>, notices?: any[], cards?: LapseCards): string[];
+export function lapseCards(notices: any[], previous?: LapseCards): LapseCards;
 export function lapseUnsure(m: any): boolean;
-export function calledOff(notices: any[]): string[];
+export function calledOff(notices: any[], cards?: LapseCards): string[];
 export function lapseCount(notices: any[]): string;
 export const LET_GO: Set<string>;
 export function isSubdomain(d: string): boolean;
