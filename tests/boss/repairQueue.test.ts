@@ -3,7 +3,7 @@
  * one repair per fault, the live failure first. Invented data only.
  */
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { all, apiJson, insertTask, row, uid } from "./helpers";
 import { closeRepair, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
 import { superviseJobs } from "../../src/worker/boss/agents/supervision";
@@ -15,7 +15,7 @@ const MONDAY = Date.parse("2026-12-14T18:00:00Z");
 const FILED = Date.parse("2026-12-10T18:00:00Z"); // every repair below was filed before anything that proves it
 const LATER = FILED + 3_600_000;
 
-let clock: ReturnType<typeof vi.spyOn<DateConstructor, "now">>;
+let clock: MockInstance<typeof Date.now>;
 const at = (ms: number | string) => clock.mockReturnValue(typeof ms === "string" ? Date.parse(ms) : ms);
 beforeEach(() => { clock = vi.spyOn(Date, "now"); at(MONDAY); });
 afterEach(() => { clock.mockRestore(); });
