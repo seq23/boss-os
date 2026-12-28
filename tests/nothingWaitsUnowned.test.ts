@@ -2,11 +2,11 @@
  * Nothing that waits goes unowned (owner-approved 26 Oct 2026): Zora's register, Danielle's dated
  * measurements, her own list, Kendra's clean-up, Monique's pre-seed watch. Fake names only.
  */
-import { readFileSync } from "node:fs";
+import fs, { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { zoraPass, yoursThisWeek, todoEditsIn, matchTodo } from "../src/shared/boss/waiting/register.mjs";
 import { measuringLine } from "../scripts/ops/waiting-on.mjs";
-import { pickWorktrees, pickRenders, pickRenderWork, pickPlaywright, lowDiskLine, spaceNotice, workEpisode, forbidden } from "../scripts/ops/mac-cleanup.mjs";
+import { pickWorktrees, pickRenders, pickRenderWork, pickPlaywright, browserFolders, neededBrowsers, lowDiskLine, spaceNotice, workEpisode, forbidden } from "../scripts/ops/mac-cleanup.mjs";
 import { crossedRow, fundedRow, compareLists, preseedLine, companyOf } from "../src/shared/boss/capital/preseed.mjs";
 import { recipientsOf } from "../scripts/ops/warm-references.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
@@ -70,7 +70,10 @@ describe("Kendra keeps the Mac's disk from filling up", () => {
   it("deletes a render only when it is old AND published; keeps sidecars; keeps the newest browser", () => {
     const files = [{ name: "01-deep-sea-final.mp4", mtime: NOW - 20 * DAY }, { name: "01-deep-sea-final.mp4.render.json", mtime: NOW - 20 * DAY }, { name: "whales-final.mp4", mtime: NOW - 20 * DAY }, { name: "deep-sea-final.mp4", mtime: NOW - 3 * DAY }];
     expect(pickRenders(files, ["deep-sea"], NOW).map((f: any) => f.name)).toEqual(["01-deep-sea-final.mp4"]);
-    expect(pickPlaywright(["chromium-1200", "chromium-1243", "chromium_headless_shell-1243", "ffmpeg-1011"])).toEqual(["chromium-1200"]);
+    const dirs = ["chromium-1200", "chromium-1234", "chromium-1243", "chromium_headless_shell-1243", "ffmpeg-1011"];
+    expect(pickPlaywright(dirs, new Set(["chromium-1234"]))).toEqual(["chromium-1200"]);
+    expect(pickPlaywright(dirs, null)).toEqual([]);
+    expect(pickPlaywright(dirs, new Set())).toEqual([]);
     expect(lowDiskLine(25, 3, [])).toBeNull();
     expect(lowDiskLine(14.2, 6.5, ["Caches 40 GB"], 6.1)).toContain("Trash holds 6.1 GB");
     // 6 Nov 2026 live read: no "not read" filler and no empty folders listed.
@@ -113,5 +116,34 @@ describe("warm references from her sent mail", () => {
   it("are stored against the people she wrote to, never herself", () => {
     expect(recipientsOf([{ name: "To", value: "Jo Fake <jo@fund.example>, me <sequoia@westpeek.ventures>" }, { name: "Cc", value: "ann@fund.example" }, { name: "Subject", value: "x@y.example" }]))
       .toEqual(["jo@fund.example", "ann@fund.example"]);
+  });
+});
+
+describe("the cleaner keeps every test browser a project still uses", () => {
+  const manifest = { browsers: [{ name: "chromium-headless-shell", revision: "1234" }, { name: "webkit", revision: "2388", revisionOverrides: { "mac14-arm64": "2251" } }] };
+  const setup = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "browser-keep-"));
+    const core = path.join(root, "GitHub", "app", "node_modules", "playwright-core");
+    const links = path.join(root, "cache", ".links");
+    fs.mkdirSync(core, { recursive: true }); fs.mkdirSync(links, { recursive: true });
+    fs.writeFileSync(path.join(core, "browsers.json"), JSON.stringify(manifest));
+    return { root, core, links, read: () => neededBrowsers(path.join(root, "GitHub"), path.join(root, "cache")) };
+  };
+  it("names the folder of each revision, per-platform ones included", () => {
+    expect(browserFolders(manifest)).toEqual(["chromium_headless_shell-1234", "webkit-2388", "webkit-2251"]);
+  });
+  it("reads checkouts and Playwright's own links, and a link to a gone install needs nothing", () => {
+    const t = setup();
+    try {
+      const tool = path.join(t.root, "tool"); fs.mkdirSync(tool);
+      fs.writeFileSync(path.join(tool, "browsers.json"), JSON.stringify({ browsers: [{ name: "chromium", revision: "1255" }] }));
+      fs.writeFileSync(path.join(t.links, "a"), tool); fs.writeFileSync(path.join(t.links, "b"), path.join(t.root, "gone"));
+      expect([...t.read()!].sort()).toEqual(["chromium-1255", "chromium_headless_shell-1234", "webkit-2251", "webkit-2388"]);
+    } finally { fs.rmSync(t.root, { recursive: true, force: true }); }
+  });
+  it("an unreadable install means unknown, so nothing is removed", () => {
+    const t = setup();
+    try { fs.writeFileSync(path.join(t.core, "browsers.json"), "{"); expect(t.read()).toBeNull(); }
+    finally { fs.rmSync(t.root, { recursive: true, force: true }); }
   });
 });
