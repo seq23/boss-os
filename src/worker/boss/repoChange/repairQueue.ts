@@ -26,6 +26,8 @@ export const REPAIR_SWEEP_CAP = 20;
 export const REPAIR_RESERVED_EVENT = "repo_change_repair_build_reserved";
 export const REPAIR_WATCH_PREFIX = "task:repair:";
 const MERGED_EVENT = "repo_change_merged_into";
+/** On the kept repair's task: another fault was folded into it, at admission or by the sweep. */
+export const REPEAT_EVENT = "repo_change_repeat_merged";
 
 type Input = Record<string, unknown>;
 type Task = { id: string; title: string; status: string; finished_at: number | null; error: string | null; input: Input };
@@ -327,7 +329,7 @@ export async function closeRepair(env: Env, row: RepoChangeRow, now: number, o: 
   return true;
 }
 
-export interface Sweep { closed: { id: string; proof: string }[]; merged: { id: string; into: string }[] }
+export interface Sweep { closed: { id: string; proof: string; withdrawn: boolean }[]; merged: { id: string; into: string }[] }
 
 /** The daily tidy: close what a record shows fixed, then make each thing's repeats one. At most REPAIR_SWEEP_CAP in all. */
 export async function sweepRepairs(env: Env, items: Item[], now: number, fetchImpl: Fetch = fetch): Promise<Sweep> {
@@ -345,7 +347,7 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
     const fault = await faultFixed(env, r, read);
     if (!fault.fixed) continue;
     if (await closeRepair(env, r, now, { reason: fault.proof, task: fault.withdrawn ? "cancelled" : "done" })) {
-      out.closed.push({ id: r.id, proof: fault.proof });
+      out.closed.push({ id: r.id, proof: fault.proof, withdrawn: Boolean(fault.withdrawn) });
       gone.add(r.id);
     }
   }
@@ -364,7 +366,7 @@ export async function sweepRepairs(env: Env, items: Item[], now: number, fetchIm
       // Cancelled, never "done": nothing was fixed, and Simone's watch must not read it as proof.
       if (!await closeRepair(env, r, now, { reason: `Same work as ${kept.id} (${kept.task_id}); kept there.`, task: "cancelled" })) continue;
       await taskEvent(env, r.task_id, MERGED_EVENT, { into: kept.id, into_task: kept.task_id });
-      await taskEvent(env, kept.task_id, "repo_change_repeat_merged", { from: r.id, from_task: r.task_id });
+      await taskEvent(env, kept.task_id, REPEAT_EVENT, { from: r.id, from_task: r.task_id });
       await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE task_id = ?`).bind(kept.task_id, r.task_id).run();
       await env.DB.prepare(`UPDATE system_alarms SET subject_id = ? WHERE status = 'open' AND alarm_key LIKE ? AND subject_id = ?`)
         .bind(kept.task_id, `${REPAIR_WATCH_PREFIX}%`, r.task_id).run();

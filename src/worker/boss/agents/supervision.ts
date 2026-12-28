@@ -17,9 +17,9 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import { newId } from "../lib/id";
 import { OWNER_DUTY_PAUSE_REASON, SIMONE_DUTY_PAUSE_REASON } from "../duties/ownerEdits";
 import { checkSimoneRepairs } from "./simoneCards";
-import { closeRepair, sweepRepairs } from "../repoChange/repairQueue";
+import { closeRepair, REPEAT_EVENT, sweepRepairs } from "../repoChange/repairQueue";
 import type { RepoChangeRow } from "../repoChange/answer";
-import { claimIsLive } from "../../../shared/boss/repoChange/lane.mjs";
+import { CLAIM_LEASE_MS } from "../../../shared/boss/repoChange/lane.mjs";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
@@ -174,20 +174,23 @@ const leaves = (j: Item, listed: number) => j.state === "done" || j.state === "n
 
 /**
  * The line is closed: the repair IT queued and nobody started is no longer work, so it is not left beside a new one.
- * A line can be linked to a repair another job or fault opened (one fault, one repair); closing proves nothing about
- * that one, so it stays until a record shows its own fault gone.
+ * A line can be linked to a repair another job or fault opened, and its own repair can hold a second fault folded into
+ * it (one fault, one repair); closing proves nothing about those, so they stay until a record shows the fault gone.
  */
 async function cancelRepair(env: Env, key: string, now: number): Promise<void> {
   const task = await env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
   if (!task?.task_id) return;
-  // Work that has started is never cancelled under it.
   const change = await env.DB.prepare(`SELECT * FROM repo_changes WHERE task_id = ?`).bind(task.task_id).first<RepoChangeRow>();
-  if (change && (claimIsLive(change, now) || change.pr_url || change.pr_number)) return;
-  // A repair two lines share (a merged repeat) stays while the other line is open.
+  // One write decides: work that has started (a claim landing now included), a repair another line is linked to and a
+  // repair holding a folded fault are never cancelled.
   const gone = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?1, error = ?2 WHERE id = ?3 AND status = 'queued'
       AND json_extract(input, '$.alarm_key') = ?4
-      AND NOT EXISTS (SELECT 1 FROM system_alarms WHERE task_id = ?3 AND status = 'open' AND alarm_key <> ?4)`)
-    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id, key).run();
+      AND NOT EXISTS (SELECT 1 FROM system_alarms WHERE task_id = ?3 AND status = 'open' AND alarm_key <> ?4)
+      AND NOT EXISTS (SELECT 1 FROM repo_changes WHERE task_id = ?3
+        AND (claimed_at > ?5 OR pr_url IS NOT NULL OR pr_number IS NOT NULL))
+      AND NOT EXISTS (SELECT 1 FROM task_events WHERE task_id = ?3 AND event = ?6)`)
+    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id, key,
+      now - CLAIM_LEASE_MS, REPEAT_EVENT).run();
   if (gone.meta.changes) {
     await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'cancelled',?)`)
       .bind(newId("tev"), task.task_id, now, JSON.stringify({ reason: "supervision line closed", alarm_key: key })).run();
@@ -310,7 +313,10 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   let tidied: string[] = [];
   try {
     const { closed, merged } = await sweepRepairs(env, items, now);
-    if (closed.length + merged.length) tidied = [`REPAIR QUEUE: ${closed.length} closed with proof, ${merged.length} repeats merged.`];
+    const withdrawn = closed.filter((c) => c.withdrawn).length;
+    if (closed.length + merged.length) {
+      tidied = [`REPAIR QUEUE: ${closed.length - withdrawn} closed with proof; ${withdrawn} withdrawn, not fixed; ${merged.length} repeats merged.`];
+    }
   } catch (error) {
     tidied = [`REPAIR QUEUE: could not be checked today (${error instanceof Error ? error.message : String(error)}); nothing was closed.`];
   }

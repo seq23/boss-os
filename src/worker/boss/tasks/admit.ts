@@ -12,7 +12,8 @@ import { classifyAtDoor, tightenByRead, type DoorRead } from "../intake/taskRead
 import { prepareEnvelope } from "../intake/envelope";
 import { clearanceFor } from "../router";
 import { isResearchWork } from "../queue/freeRung";
-import { openRepeat } from "../repoChange/repairQueue";
+import { openRepeat, REPEAT_EVENT } from "../repoChange/repairQueue";
+import { taskEvent } from "../repoChange/answer";
 import { startedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
 
 /**
@@ -494,6 +495,8 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     const same = await openRepeat(env.DB, { title: b.title, input }).catch(() => null);
     if (same) {
       const reason = `Already queued as ${same}: the same fault.`;
+      // The kept repair now holds two faults, so no one line closing may cancel it.
+      await taskEvent(env, same, REPEAT_EVENT, { at: "admission", title: b.title });
       await audit(env.DB, { actor: "system", lane, entityType: "task", action: "refused", detail: { title: b.title, reason } });
       return { created: false, task_id: same, classification, queued: false, cost_mode: costMode, reason, first_read: firstReadVerdict };
     }

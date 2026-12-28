@@ -302,9 +302,12 @@ describe("a repair closes only on a record that its fault is gone", () => {
 
   it("is run by Simone's daily supervision and said in its note", async () => {
     const r = await repair({ taskStatus: "cancelled" });
+    const done = await repair({ taskStatus: "done", title: "Another fixture" });
     const said = await superviseJobs(env as any, [], MONDAY);
     expect(await change(r.id)).toMatchObject({ phase: "done" });
-    expect(said.note.join("\n")).toContain("REPAIR QUEUE: ");
+    expect(await change(done.id)).toMatchObject({ phase: "done" });
+    // A withdrawn repair fixed nothing, so it is never counted as proof.
+    expect(said.note).toContain("REPAIR QUEUE: 1 closed with proof; 1 withdrawn, not fixed; 0 repeats merged.");
   });
 });
 

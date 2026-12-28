@@ -11,6 +11,8 @@ import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperati
 import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
 import { apiJson, insertTask, row, uid } from "./helpers";
+import { admitTask } from "../../src/worker/boss/tasks/admit";
+import { sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 
@@ -279,6 +281,66 @@ describe("the outcome rule", () => {
     await lastRunAt(monday + 2 * hour);
     await superviseJobs(env, [], monday + 2 * hour);
     expect(await open()).toEqual([]);
+    expect(await row("SELECT status FROM tasks WHERE id = ?", kept)).toEqual({ status: "queued" });
+  });
+
+  /** A line's own repair, then its duty's task fails: the "Find why" is the same subject, so it is folded in. */
+  const lineRepair = async (monday: number) => {
+    const duty = await aDuty();
+    await ran(duty.id, "OWED 49 repairs");
+    await lastRunAt(monday);
+    await superviseJobs(env, [], monday);
+    const kept = await own("updated_at", monday);
+    const failed = uid("tsk");
+    await insertTask({ id: failed, status: "failed", input: JSON.stringify({ duty_id: duty.id }) });
+    const why = { origin: "repair", repair_kind: "failed_task", failed_task_id: failed, prompt: "seq23/boss-os — find why it failed." };
+    return { duty, kept, why };
+  };
+  const closeLine = async (duty: Awaited<ReturnType<typeof aDuty>>, at: number, as: any = env) => {
+    await ran(duty.id, "OUTPUT 0 repairs\nOWED 0 repairs");
+    await lastRunAt(at);
+    await superviseJobs(as, [], at);
+    expect(await open()).toEqual([]);
+  };
+
+  it.each([
+    ["refused at admission", async (why: Record<string, unknown>, kept: string) => {
+      expect(await admitTask(env as any, { title: "Find why it failed", lane: "ops", employee_id: "emp_repo", input: why }))
+        .toMatchObject({ created: false, task_id: kept });
+    }],
+    ["merged by the daily sweep", async (why: Record<string, unknown>, kept: string) => {
+      const later = uid("tsk");
+      await insertTask({ id: later, status: "queued", input: JSON.stringify(why) });
+      await env.DB.prepare(`INSERT INTO repo_changes (id, task_id, instruction, origin, phase, created_at, updated_at)
+        VALUES (?,?,'fixture','repair','build',?,?)`).bind(uid("rc"), later, 9e12, 9e12).run();
+      expect((await sweepRepairs(env as any, [], Date.now())).merged).toHaveLength(1);
+      expect(await row("SELECT status FROM tasks WHERE id = ?", kept)).toEqual({ status: "queued" });
+    }],
+  ])("a line that closes leaves its repair queued when a second fault was %s", async (_name, fold) => {
+    const monday = Date.UTC(2027, 0, 4, 14);
+    const { duty, kept, why } = await lineRepair(monday);
+    await fold(why, kept);
+    await closeLine(duty, monday + 2 * 3_600_000);
+    expect(await row("SELECT status FROM tasks WHERE id = ?", kept)).toEqual({ status: "queued" });
+  });
+
+  it("a claim that lands while the line is closing keeps its repair", async () => {
+    const monday = Date.UTC(2027, 0, 4, 14);
+    const at = monday + 2 * 3_600_000;
+    const { duty, kept } = await lineRepair(monday);
+    let claimed = false;
+    // The claim is written just before the cancelling write, after everything was read.
+    const DB = new Proxy(env.DB, { get: (db: any, name) => name !== "prepare" ? db[name].bind(db) : (sql: string) => {
+      const statement = db.prepare(sql);
+      if (!sql.startsWith("UPDATE tasks SET status = 'cancelled'")) return statement;
+      return { bind: (...values: unknown[]) => ({ run: async () => {
+        claimed = true;
+        await db.prepare("UPDATE repo_changes SET claimed_at = ? WHERE task_id = ?").bind(at - 60_000, kept).run();
+        return statement.bind(...values).run();
+      } }) };
+    } });
+    await closeLine(duty, at, { ...env, DB });
+    expect(claimed).toBe(true);
     expect(await row("SELECT status FROM tasks WHERE id = ?", kept)).toEqual({ status: "queued" });
   });
 
