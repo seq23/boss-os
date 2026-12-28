@@ -24,12 +24,29 @@ const states = (rows: ReturnType<typeof agentUse>["rows"], agent: string) =>
 describe("the weekly powers check (parity gap G9)", () => {
   it("calls a power used only from a log row or a job record, and says what has no record", () => {
     const { rows, lines } = run();
-    expect(states(rows, "Simone")).toEqual({ web_search: "used", browser: "unused", github: "unused", schedule: "used", land_deploy: "no_record", brand_new_power: "no_record" });
+    expect(states(rows, "Simone")).toEqual({ web_search: "used", browser: "unused", github: "unused", schedule: "used", land_deploy: "unused", brand_new_power: "no_record" });
     expect(lines).toEqual([
-      "Simone has not used these since Mon 15 Feb: browser (last Mon 4 Jan), GitHub.",
+      "Simone has not used these since Mon 15 Feb: browser (last Mon 4 Jan), GitHub, shipping code.",
       "Noelle is off, so Noelle's powers are not counted.",
-      "No record is kept for these, so they were not checked: shipping code, brand new power.",
+      "No record is kept for these, so they were not checked: brand new power.",
     ]);
+  });
+
+  it("counts her own booking as a scheduled run and a landed PR as shipping code", () => {
+    const booked = [...log, { agent: "simone", tool: "schedule_work", last: "2027-03-14" }, { agent: "simone", tool: "land_deploy", last: "2027-03-10" }];
+    const { rows } = run({ log: booked, scheduled: [] });
+    expect(states(rows, "Simone")).toMatchObject({ schedule: "used", land_deploy: "used" });
+    expect(rows.find((r) => r.agent === "Simone" && r.power === "schedule")?.lastDay).toBe("2027-03-14");
+    // Her booking is seen, so an unread job list does not hide it; with no booking it is unread, never unused.
+    expect(states(run({ log: booked, scheduled: null }).rows, "Simone").schedule).toBe("used");
+    expect(states(run({ scheduled: null }).rows, "Simone").schedule).toBe("unread");
+    expect(states(run({ log: null, firsts: null, scheduled: [] }).rows, "Simone").schedule).toBe("unread");
+  });
+
+  it("keeps no record of shipping for an agent whose landings are not logged", () => {
+    const on = { agents: [{ name: "Simone", status: "live" }, { name: "Noelle", status: "live" }] };
+    const { rows } = run({ map: on, firsts: [...firsts, { agent: "noelle", first: "2026-12-19" }] });
+    expect(states(rows, "Noelle").land_deploy).toBe("no_record");
   });
 
   it("reads Noelle as off, never as a gap, while the business map has her off", () => {

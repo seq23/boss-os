@@ -11,7 +11,7 @@ import { HER_REPOS } from "../noelle-guard.mjs";
 import { requireIsolation } from "../noelle-github.mjs";
 import { SIMONE_TRAILER, hasChiefTrailer, simoneProtectedPath } from "./chief-signoff.mjs";
 import { publicDraftProblem, repoKnownRuns } from "./public-draft.mjs";
-import { LAND_REPO, pushHold, recordReceipt, simoneLand } from "./land.mjs";
+import { LAND_REPO, pushHold, recordLanded, recordReceipt, simoneLand } from "./land.mjs";
 
 const mustRun = promisify(execFile);
 const SHA = /^[a-f0-9]{40}$/;
@@ -178,7 +178,7 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
     const scratch = mkdtempSync(join(tmpdir(), "simone-land-"));
     try {
       return await simoneLand(args, {
-        gh, exec: deps.exec ?? runLand, hasCredential,
+        gh, exec: deps.exec ?? runLand, hasCredential, record: deps.record ?? recordLanded,
         // A tech repair is also held to the stricter list the Worker judges by (tests removed, migrations, money...).
         ...(call.message?.source === "tech_request" ? { heldBy: techHeld } : {}),
         repoUrl: `https://github.com/${project}.git`,
