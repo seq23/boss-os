@@ -19,7 +19,7 @@ import { ACTIONS, applyHold, CONFIG } from "../../../shared/boss/searchWatch/hol
 import { siteInfo } from "../../../shared/boss/searchWatch/sites.mjs";
 import { FALL_PREFIX, GROWTH_OWNER, HOLDER, TECHNICAL_OWNER, fallKey, fallOwner, fallText, slipKey, slipText, SLIP_QUIET_DAYS, validDay, validDomain, RECOVERED } from "../../../shared/boss/searchWatch/alarm.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
-import { ALL_LISTED, PAGES_PREFIX, pagesText, sellingSites, sitePage, workFor } from "../../../shared/boss/searchWatch/mainPages.mjs";
+import { ALL_LISTED, PAGES_PREFIX, REPORTED_LISTED, pagesText, sellingSites, sitePage, workFor } from "../../../shared/boss/searchWatch/mainPages.mjs";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { MAKERS, makerKey, settingsOf, watchExtras, watchHolder } from "../../../shared/boss/switches/pages.mjs";
 import { letsGo } from "../../../shared/boss/searchWatch/effects.mjs";
@@ -151,7 +151,7 @@ searchWatch.post("/falls", async (c) => {
   }
 });
 
-export interface PagesBody { action?: unknown; domain?: unknown; opened?: unknown; missing?: unknown; back?: unknown }
+export interface PagesBody { action?: unknown; domain?: unknown; opened?: unknown; missing?: unknown; back?: unknown; young?: unknown }
 
 /** Addresses of this site's own pages, or a refusal: nothing a caller sends becomes words about another site. */
 function ownPages(list: unknown, domain: string): string[] {
@@ -166,7 +166,7 @@ function ownPages(list: unknown, domain: string): string[] {
 /**
  * One open finding a site for main pages Google does not list (28 Dec 2026). The site must be one that sells;
  * who owns it and what the finding says are decided here. Each week's run rewrites the open row; one closed by
- * hand stays closed; it closes itself when the run says every page is listed.
+ * hand stays closed; it closes itself when the run says no reported page is still unlisted.
  */
 export async function pagesAlarm(env: Env, b: PagesBody, now = Date.now(), noelleOff = Boolean(offDesk("Noelle"))): Promise<FallResult> {
   if (typeof b.domain !== "string" || !validDay(b.opened) || (b.action !== "raise" && b.action !== "clear")) throw new Error("bad");
@@ -175,7 +175,7 @@ export async function pagesAlarm(env: Env, b: PagesBody, now = Date.now(), noell
   if (!sellingSites().includes(domain) || !work.file) return { done: false, why: "not a site named here" };
   const key = `${PAGES_PREFIX}${domain}:${b.opened as string}`;
   if (b.action === "clear") {
-    const cleared = await clearAlarm(env, key, ALL_LISTED, now);
+    const cleared = await clearAlarm(env, key, Number(b.young) > 0 ? REPORTED_LISTED : ALL_LISTED, now);
     return { done: true, why: cleared ? "closed" : "nothing open" };
   }
   const missing = ownPages(b.missing, domain);

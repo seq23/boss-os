@@ -19,6 +19,7 @@ import { THRESHOLDS } from "./rules.mjs";
 export const MAIN = Object.freeze({ linked: 14, days: 21, outageDays: 7 });
 export const PAGES_PREFIX = "output:search-pages:";
 export const ALL_LISTED = "Google lists every main page";
+export const REPORTED_LISTED = "No reported page is still unlisted; newer pages are not listed yet";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ms = (day) => Date.parse(`${day}T00:00:00Z`);
@@ -150,7 +151,7 @@ export function pagesCard({ domain, repo, pages }) {
 }
 
 /** The one morning line: sites that got worse, then sites that recovered. Empty means nothing to say. */
-export function morningLine({ worse, recovered, noelleOff }) {
+export function morningLine({ worse, recovered, newer = [], noelleOff }) {
   const names = (rows) => rows.map((r) => `${r.domain} (${r.count})`).join(", ");
   const ours = worse.filter((w) => w.file && w.card);
   const told = worse.filter((w) => w.file && !w.card);
@@ -160,6 +161,8 @@ export function morningLine({ worse, recovered, noelleOff }) {
   if (told.length) parts.push(`Not listed, reported only: ${names(told)}.`);
   if (friends.length) parts.push(`Not listed on friends' sites, nothing is changed there: ${names(friends)}.`);
   if (recovered.length) parts.push(`Every main page is listed again on ${recovered.join(", ")}.`);
+  // A page too new to report is still not listed, so these sites are never said to have every page listed.
+  for (const n of newer) parts.push(`No page reported on ${n.domain} is still unlisted; ${n.count} newer page${n.count === 1 ? " is" : "s are"} under ${MAIN.days} days old and not listed yet.`);
   return parts.join(" ");
 }
 
@@ -214,6 +217,7 @@ export async function checkMainPages(memory, today, { read, ask, file, card, dom
 
   const worse = [];
   const recovered = [];
+  const newer = [];
   for (const j of judged) {
     const { domain, prior } = j;
     const work = workFor(domain);
@@ -238,8 +242,9 @@ export async function checkMainPages(memory, today, { read, ask, file, card, dom
         if (fresh.length) worse.push({ domain, count: j.missing.length, file: work.file, card: work.card });
         told = new Set([...told, ...j.missing.map((m) => m.url)]);
       } else if (opened && !j.unchecked.length) {
-        if (work.file) await file({ action: "clear", domain, opened });
-        recovered.push(domain);
+        if (work.file) await file({ action: "clear", domain, opened, ...(j.young.length ? { young: j.young.length } : {}) });
+        if (j.young.length) newer.push({ domain, count: j.young.length });
+        else recovered.push(domain);
         opened = null;
         told = new Set();
         carded.clear();
@@ -260,7 +265,7 @@ export async function checkMainPages(memory, today, { read, ask, file, card, dom
       carded: [...carded],
     };
   }
-  const said = morningLine({ worse, recovered, noelleOff });
+  const said = morningLine({ worse, recovered, newer, noelleOff });
   // A second run the same day says the morning's line again, so it is not wiped before her email.
   const earlier = mem.line?.day === today ? mem.line.text : "";
   const line = [earlier, said].filter(Boolean).join(" ");

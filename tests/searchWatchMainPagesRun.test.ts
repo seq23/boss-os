@@ -70,6 +70,14 @@ describe("the watch's main-page check", () => {
     expect(r.status).toBe(2);
   });
 
+  it("ends in a named stop when sites were due and Google was asked about no page", () => {
+    const r = watch({ args: ["--act"], mode: "home-down" });
+    expect(r.out).toMatch(/NAMED STOP \[PAGES_NOT_READ\] \d+ sites were due and Google was asked about no page/);
+    expect(r.net).not.toContain("inspect ");
+    expect(r.net).not.toContain("search-watch/pages");
+    expect(r.status).toBe(2);
+  });
+
   it("ends in a named stop with no Google key, asking and filing nothing", () => {
     const r = watch({ args: ["--act"], key: "" });
     expect(r.out).toContain("NAMED STOP [GSC_NOT_READ]");

@@ -22,6 +22,7 @@ export type Checked = {
 export const MAIN: Readonly<{ linked: number; days: number; outageDays: number }>;
 export const PAGES_PREFIX: string;
 export const ALL_LISTED: string;
+export const REPORTED_LISTED: string;
 export function sellingSites(map?: any): string[];
 export function workFor(domain: string, map?: any, businesses?: any[]): { file: boolean; card: boolean; repo: string | null };
 export function sitePage(address: string, domain: string): string | null;

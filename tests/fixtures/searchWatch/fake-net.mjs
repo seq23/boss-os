@@ -33,6 +33,7 @@ globalThis.fetch = async (input, init = {}) => {
     const listed = body.inspectionUrl === `${SITE}/`;
     return json({ inspectionResult: { indexStatusResult: { verdict: listed ? "PASS" : "NEUTRAL", coverageState: listed ? "Submitted and indexed" : "URL is unknown to Google" } } });
   }
+  if (process.env.FAKE_NET === "home-down" && url.startsWith(SITE)) return new Response("down", { status: 500 });
   if (url === `${SITE}/`) return html('<a href="/pricing">Pricing</a>');
   if (url === `${SITE}/pricing`) return html('<script type="application/ld+json">{"datePublished":"2025-01-01"}</script>');
   if (url.startsWith("https://boss.invalid/")) {

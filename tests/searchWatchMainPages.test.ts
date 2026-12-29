@@ -120,6 +120,17 @@ describe("one finding a site", () => {
     expect(c.memory.sites[OWN]!.opened).toBeNull();
   });
 
+  it("never says every main page is listed while a newer one is not", async () => {
+    const a = await run(null, MON, hands(missing));
+    const h = hands({ [faq(OWN)]: DECLINED }, { published: null });
+    a.memory.sites[OWN]!.seen = {};
+    const b = await run(a.memory, NEXT_MON, h);
+    expect(b.report[0]!.young).toHaveLength(1);
+    expect(h.filed).toEqual([{ action: "clear", domain: OWN, opened: MON, young: 1 }]);
+    expect(b.line).toBe(`No page reported on ${OWN} is still unlisted; 1 newer page is under 21 days old and not listed yet.`);
+    expect(b.line).not.toContain("Every main page");
+  });
+
   it("asks once a week, keeps that day's line on a second run, and still runs after a skipped Monday", async () => {
     const h = hands(missing);
     const a = await run(null, MON, h);
