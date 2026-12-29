@@ -517,6 +517,24 @@ describe("one failure is one item, however many cards it left", () => {
     expect((await emails()).items).toEqual([]);
   });
 
+  it("leaves them open when the proof cannot be read, even though the good run is there", async () => {
+    const at = Date.now();
+    const ids = [await dutyCard({ finished_at: at - 3_000 }), await dutyCard({ finished_at: at - 2_000 })];
+    await goodRun(at - 1_000);
+    const unreadable = {
+      ...env,
+      DB: {
+        prepare: (sql: string) => {
+          if (sql.includes("FROM duty_runs WHERE duty_id = ?")) throw new Error("fixture: read failed");
+          return env.DB.prepare(sql);
+        },
+        batch: (statements: D1PreparedStatement[]) => env.DB.batch(statements),
+      } as unknown as D1Database,
+    };
+    expect((await ringSimoneForStuck(unreadable, at)).rung).toHaveLength(1);
+    for (const id of ids) expect((await matter(id))!.ended).toBeNull();
+  });
+
   it("leaves them open when the good run is older than the last failure, or the job failed after it", async () => {
     const at = Date.now();
     const ids = [await dutyCard({ finished_at: at - 4_000 }), await dutyCard({ finished_at: at - 1_000 })];
