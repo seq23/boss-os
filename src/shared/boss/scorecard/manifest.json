@@ -3550,6 +3550,14 @@
     "jordan-drop-wrangler-jsonc": {
       "kind": "excluded",
       "why": "A friends-and-family shop: left out of the scorecard, like the other friends' sites."
+    },
+    "wkys-tool-index-refresh": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-zero-claims-monthly": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
     }
   },
   "scoreboard": {
