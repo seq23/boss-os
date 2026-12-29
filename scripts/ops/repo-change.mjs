@@ -896,6 +896,7 @@ async function runPhase(claim) {
   let repoPath = repoPathFor(repo) ?? (repo ? cloneRepo(row.github_repo ?? `${GRID_OWNER}/${repo}`, repo, log) : null);
   if (repo && !repoPath) { await fail(row, "REPO_UNREACHABLE", `${GITHUB_DIR}/${repo} is not on this Mac and \`gh repo clone ${row.github_repo ?? `${GRID_OWNER}/${repo}`}\` failed — the address may be wrong or the repo private to another account.`, log); return; }
   const runbook = repoPath ? runbookFor(repo, row.github_repo ?? `${GRID_OWNER}/${repo}`, repoPath, dir) : null;
+  if (runbook) say(`secret names declared for ${repo}: ${runbook.secrets.join(", ") || "none"}`);
   /*
    * ─── THE LANE BUILDS IN ITS OWN WORKTREE, SO A DIRTY MAIN CHECKOUT IS NEVER HER PROBLEM ──
    *
