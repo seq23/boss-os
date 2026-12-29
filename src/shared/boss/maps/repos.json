@@ -17,7 +17,7 @@
     "friends": "Friends' businesses",
     "personal": "You and the system"
   },
-  "outside_launchd": ["com.seq.yt-comparison-youtube"],
+  "outside_launchd": ["com.seq.yt-comparison-youtube", "com.seq.old-copies"],
   "outside": "Outside any repo: a login or a domain no code of yours holds.",
   "rows": [
     {
