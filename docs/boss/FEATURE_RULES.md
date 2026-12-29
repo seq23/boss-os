@@ -315,6 +315,13 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    and its job lines carry ids and codes, never a subject somebody else wrote. **Three tries, 3 hours apart**, then she
    hears: a turn that never ran is not a try. Something only the owner can act on goes to her at once. **Every stopped job
    has a named end** (`simone_matters`: cleared, told_owner or cannot_clear); none drops off the list unnamed.
+   **One failure is one item** (28 Dec 2026: "we need settle it once and for all"). Stopped cards about the same thing
+   (`faultSubjects`: the task a repair is fixing, the job's duty, the loop, or the same titled request) are rung as one
+   line with "seen N times"; the tries are counted across them, and telling the owner ends them all with one email
+   (`simone_matters.joined_to`, migration 0445). They close with proof, without her, once every one is still failed and
+   the job has had a later good run or the merged repair is proven. A card filed by a job or a repair for a stop she was
+   told about in the last 7 days, still unproven, ends unsent. A person's own ask is never closed that way, and a record
+   that only a repair could not be cleared never silences a job.
    Stopped repository work is held the same way (`routes/repoChanges.ts`; the Mac script sends no stop of its own). A
    person's ask the system refuses to run (shutdown, `FREE_ONLY`, the free job list) is answered in plain words when it is
    made (`tasks/admit.ts`). Every file that sends mail declares whether it is gated, reaches the owner at once and why,

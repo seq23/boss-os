@@ -342,6 +342,53 @@ async function subjectOfFailing(look: Lookup, t: Task, depth: number): Promise<s
   return str(t.input.prompt) ? titleSubject(t.title, t.input) : `task:${t.id}`;
 }
 
+/** What each stopped card is about: two with the same answer are one failure. An unreadable card stands alone. */
+export async function faultSubjects(db: D1Database, ids: string[]): Promise<Map<string, string>> {
+  const look = lookup(db);
+  const out = new Map<string, string>();
+  for (const id of ids) {
+    const t = await look.task(id);
+    out.set(id, t ? await subjectOfFailing(look, t, 0) : `task:${id}`);
+  }
+  return out;
+}
+
+/** A repair of this card, its own or one that folded it in, merged and seen live after `since`. */
+async function repairedSince(db: D1Database, id: string, since: number): Promise<string | null> {
+  const r = await db.prepare(`SELECT rc.id, rc.merge_sha FROM repo_changes rc JOIN tasks t ON t.id = rc.task_id
+    WHERE rc.origin = 'repair' AND rc.phase = 'done' AND rc.superseded_reason IS NULL
+      AND rc.merge_sha IS NOT NULL AND rc.live_proof_json IS NOT NULL AND t.status = 'done' AND t.finished_at > ?2
+      AND (CASE WHEN json_valid(t.input) THEN json_extract(t.input, '$.failed_task_id') END = ?1
+        OR EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = rc.task_id AND e.event = ?3
+          AND CASE WHEN json_valid(e.detail) THEN json_extract(e.detail, '$.failed_task_id') END = ?1))
+    ORDER BY t.finished_at DESC LIMIT 1`).bind(id, since, REPEAT_EVENT).first<{ id: string; merge_sha: string }>();
+  return r ? `repair ${r.id} merged ${r.merge_sha.slice(0, 8)} and was seen live` : null;
+}
+
+/**
+ * Has the stopped work this card is about been fixed and seen working since `since`, when it last stopped?
+ * Reads only. Anything unreadable or unknown is not proof.
+ */
+export async function stoppedJobProof(env: Env, id: string, since: number, read: FaultRead): Promise<string | null> {
+  try {
+    const look = (read.look ??= lookup(env.DB));
+    const task = await look.task(id);
+    if (task?.status !== "failed") return null;
+    const row = await look.change(id);
+    if (row?.origin === "repair") {
+      const f = await everyFault(env, { ...row, created_at: Math.max(row.created_at, since) }, task, read, look, 0);
+      return f.fixed && !f.withdrawn ? f.proof : null;
+    }
+    const duty = str(task.input.duty_id);
+    if (duty && await laterRunProves(env.DB, { status: null, finished_at: null, duty_id: duty }, since)) {
+      return `its job has had a good run since (${duty})`;
+    }
+    return await repairedSince(env.DB, id, since);
+  } catch {
+    return null;
+  }
+}
+
 /** The task of an open repair of the same thing, so a repeat is never filed. */
 export async function openRepeat(db: D1Database, it: { title: string; input: Input }): Promise<string | null> {
   const rows = (await openRepairs(db)).filter((r) => r.task_status !== "cancelled");

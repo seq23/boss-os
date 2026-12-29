@@ -378,3 +378,155 @@ describe("a held outage is closed by proof, not by hand", () => {
     expect((await unsent(id))!.sent_at).not.toBeNull();
   });
 });
+
+/** Cards of one job: the same title and ask, or the same duty. */
+const same = (title = "Fixture repeat") => failedCard({ title });
+const DUTY = "duty_brokerage_sourcing";
+const dutyCard = (over: Record<string, unknown> = {}) =>
+  failedCard({ title: "Fixture duty run", input: JSON.stringify({ duty_id: DUTY }), ...over });
+const joined = async (ids: string[]) => (await all<{ matter_id: string; joined_to: string | null }>(
+  "SELECT matter_id, joined_to FROM simone_matters")).filter((m) => ids.includes(m.matter_id));
+/** The card that speaks for the group. */
+const leadOf = async (ids: string[]) => (await joined(ids)).find((m) => m.joined_to === null)!.matter_id;
+const goodRun = (at: number, outcome = "ok") => env.DB.prepare(`INSERT INTO duty_runs
+  (id, duty_id, local_job, finished_at, created_at, outcome, output_count) VALUES (?, ?, 'x', ?, ?, ?, 1)`)
+  .bind(uid("dr"), DUTY, at, at, outcome).run();
+
+describe("one failure is one item, however many cards it left", () => {
+  it("is one line with its count, and the turn keeps every card it was about", async () => {
+    const ids = [await same(), await same(), await same()];
+    const other = await same("Fixture other job");
+    const { rung } = await ringSimoneForStuck(env, Date.now());
+    const lead = await leadOf(ids);
+    expect([...rung].sort()).toEqual([lead, other].sort());
+    expect((await joined(ids)).filter((m) => m.joined_to === lead)).toHaveLength(2);
+    const [turn] = await stuckTurns();
+    const input = JSON.parse(turn!.input) as { stuck: string[]; body?: string };
+    expect([...input.stuck].sort()).toEqual([...ids, other].sort());
+    expect(turn!.input).toContain("seen 3 times");
+    expect(turn!.input.match(/seen \d+ times/g)).toHaveLength(1);
+  });
+
+  it("counts the tries across the cards, and tells her once", async () => {
+    const ids = [await same(), await same()];
+    for (const id of ids) await notice(id);
+    let at = Date.now();
+    await ringSimoneForStuck(env, at);
+    await finishStuckTurns(at + 60_000);
+    const first = await leadOf(ids);
+    const left = ids.find((id) => id !== first)!;
+    // The card that spoke for them finishes: the one left still carries the try already made.
+    await env.DB.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").bind(first).run();
+    for (let n = 2; n <= STUCK_TRIES; n++) {
+      at += STUCK_AGAIN_MS + 2 * 60_000;
+      expect((await ringSimoneForStuck(env, at)).rung, `try ${n}`).toEqual([left]);
+      expect((await stuckTurns()).map((t) => t.input).join("\n"), `try ${n}`).toContain(`try ${n} of ${STUCK_TRIES}`);
+      await finishStuckTurns(at + 60_000);
+    }
+    expect((await matter(first))!.ended).toBe("cleared");
+    expect((await joined([left]))[0]!.joined_to).toBeNull();
+    at += STUCK_AGAIN_MS + 2 * 60_000;
+    expect((await ringSimoneForStuck(env, at)).rung).toEqual([]);
+    expect((await emails()).items.map((i) => i.task_id)).toEqual([left]);
+  });
+
+  it("carries the tries over when a newer card becomes the one that speaks", async () => {
+    // The repair stops first and is tried; only then does the job it was repairing stop too.
+    const job = await dutyCard({ status: "running" });
+    const repair = await failedCard({ title: "Fixture repair", input: JSON.stringify({ origin: "repair", failed_task_id: job }) });
+    await env.DB.prepare(`INSERT INTO repo_changes (id, task_id, instruction, origin, phase, created_at, updated_at)
+      VALUES (?, ?, 'Fix the fixture', 'repair', 'build', 1, 1)`).bind(uid("rc"), repair).run();
+    let at = Date.now();
+    expect((await ringSimoneForStuck(env, at)).rung).toEqual([repair]);
+    await finishStuckTurns(at + 60_000);
+    await env.DB.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").bind(job).run();
+    at += STUCK_AGAIN_MS + 2 * 60_000;
+    expect((await ringSimoneForStuck(env, at)).rung).toEqual([job]);
+    expect((await stuckTurns()).map((t) => t.input).join("\n")).toContain(`try 2 of ${STUCK_TRIES}`);
+  });
+
+  it("ends every card with the last try, and sends one email for them all", async () => {
+    const ids = [await same(), await same()];
+    const notices = [await notice(ids[0]!), await notice(ids[1]!)];
+    let at = Date.now();
+    for (let n = 1; n <= STUCK_TRIES; n++) {
+      await ringSimoneForStuck(env, at);
+      await finishStuckTurns(at + 60_000);
+      at += STUCK_AGAIN_MS + 2 * 60_000;
+    }
+    const lead = await leadOf(ids);
+    await ringSimoneForStuck(env, at);
+    const { items } = await emails();
+    expect(items).toHaveLength(1);
+    const repeat = ids.find((id) => id !== lead)!;
+    expect(await matter(lead)).toMatchObject({ ended: "told_owner" });
+    expect(await matter(repeat)).toEqual({ ended: "told_owner", why: `same_as:${lead}` });
+    // Her one email is one of these stops; no other notice is left waiting to follow it.
+    expect(ids).toContain(items[0]!.task_id);
+    const waiting = [];
+    for (const n of notices) if ((await unsent(n))!.sent_at === null) waiting.push(n);
+    expect(waiting).toHaveLength(1);
+  });
+
+  it("when she alone can act, releases the stop notice a repeat was holding", async () => {
+    const ids = [await same(), await same()];
+    const use = await herTurn();
+    const lead = await leadOf(ids);
+    const repeat = ids.find((id) => id !== lead)!;
+    await notice(repeat);
+    expect(await use("cannot_clear", told(lead))).toMatchObject({ ok: true });
+    expect((await emails()).items.map((i) => i.task_id)).toEqual([repeat]);
+    expect(await matter(repeat)).toEqual({ ended: "told_owner", why: `same_as:${lead}` });
+  });
+
+  it("does not email a stop again when the job files a new card for it", async () => {
+    const first = await dutyCard();
+    await notice(first);
+    const use = await herTurn();
+    expect(await use("cannot_clear", told(first))).toMatchObject({ ok: true });
+    await finishStuckTurns(Date.now());
+    const again = await dutyCard({ finished_at: Date.now() });
+    const tnt = await notice(again);
+    expect((await ringSimoneForStuck(env, Date.now() + 1_000)).rung).toEqual([]);
+    expect(await matter(again)).toEqual({ ended: "told_owner", why: `same_as:${first}` });
+    expect((await unsent(tnt))!.sent_at).not.toBeNull();
+    expect((await emails()).items.map((i) => i.task_id)).toEqual([first]);
+  });
+
+  it("never drops a new ask of hers because an older one like it reached her", async () => {
+    const first = await same();
+    await notice(first);
+    const use = await herTurn();
+    expect(await use("cannot_clear", told(first))).toMatchObject({ ok: true });
+    await finishStuckTurns(Date.now());
+    const again = await same();
+    expect((await ringSimoneForStuck(env, Date.now() + 1_000)).rung).toEqual([again]);
+    expect((await matter(again))!.ended).toBeNull();
+  });
+
+  it("closes all of them with the proof once the job has had a good run", async () => {
+    const at = Date.now();
+    const ids = [await dutyCard({ finished_at: at - 3_000 }), await dutyCard({ finished_at: at - 2_000 })];
+    const notices = [await notice(ids[0]!), await notice(ids[1]!)];
+    await goodRun(at - 1_000);
+    expect((await ringSimoneForStuck(env, at)).rung).toEqual([]);
+    for (const id of ids) {
+      expect(await matter(id)).toEqual({ ended: "cleared", why: `its job has had a good run since (${DUTY})` });
+    }
+    for (const n of notices) expect((await unsent(n))!.sent_at).not.toBeNull();
+    expect((await emails()).items).toEqual([]);
+  });
+
+  it("leaves them open when the good run is older than the last failure, or the job failed after it", async () => {
+    const at = Date.now();
+    const ids = [await dutyCard({ finished_at: at - 4_000 }), await dutyCard({ finished_at: at - 1_000 })];
+    await goodRun(at - 2_000);
+    expect((await ringSimoneForStuck(env, at)).rung).toHaveLength(1);
+    for (const id of ids) expect((await matter(id))!.ended).toBeNull();
+    await finishStuckTurns(at);
+    await goodRun(at - 500);
+    await goodRun(at - 100, "failed");
+    await ringSimoneForStuck(env, at + STUCK_AGAIN_MS + 2 * 60_000);
+    for (const id of ids) expect((await matter(id))!.ended).toBeNull();
+  });
+});

@@ -11,7 +11,7 @@ import { readJsonObject } from "../router/types";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
-import { heldNotices, LAST_START, putToHer, toldBefore, triesSoFar } from "./stuckWork";
+import { groupOf, heldNotices, LAST_START, putToHer, toldBefore, triesSoFar } from "./stuckWork";
 import { STUCK_TRIES } from "../../../shared/boss/simoneStuck.mjs";
 import { logEvent } from "../lib/log";
 import { SIMONE } from "./simone";
@@ -325,7 +325,9 @@ async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tr
   if (!NEEDS.includes(needs)) return refuse("CARD_NEEDS_UNKNOWN");
   const card = await env.DB.prepare(`SELECT title, lane, status FROM tasks WHERE id = ?`).bind(id)
     .first<{ title: string; lane: string; status: string }>();
-  const held = (await heldNotices(env)).filter((n) => n.task_id === id);
+  // The one email speaks for the card and every repeat joined with it.
+  const same = new Set([id, ...(await groupOf(env, id)).map((m) => m.matter_id)]);
+  const held = (await heldNotices(env)).filter((n) => same.has(n.task_id));
   const told = await toldBefore(env, id, !!card, held);
   if (told?.blocked) return refuse("ALREADY_TOLD");
   if (!held.length && card?.status !== "failed") return refuse("CARD_NOT_STUCK");
