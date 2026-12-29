@@ -7,7 +7,7 @@ export const MIN_COMPLETED_SHARE: number;
 export const MAX_PROMPTS: number;
 export const OVER_PLAN_CREDITS: number;
 export const STOPS: Readonly<Record<string, string>>;
-export const AI_SITES: Readonly<Record<string, { business: string; repo: string; loop: boolean }>>;
+export const AI_SITES: Readonly<Record<string, { business: string; repo: string; loop: boolean; configFile?: string }>>;
 export const AI_CAPABILITIES: Readonly<Record<string, readonly { id: string; label: string }[]>>;
 export const NO_LOOP_NOTE: string;
 export const ENGINE_LABEL: Readonly<Record<string, string>>;

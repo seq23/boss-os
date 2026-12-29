@@ -433,6 +433,24 @@ describe("the context step", () => {
     expect(state[HOST].strengthened).toEqual([]);
     expect(state[HOST].notes.join(" ")).toMatch(/GH_DOWN/);
   });
+  it("uses the separate APM config and never assigns BHPC product facts to APM", async () => {
+    const apm = "aplayermode.com", bhpc = "billionairehighperformancecoach.com";
+    const api = { get: async () => ({ lanes: [], channels: {} }) };
+    const fetchImpl = (async (u: string) => new Response(`<urlset><url><loc>https://${new URL(u).hostname}/questions/a/</loc></url></urlset>`)) as unknown as typeof fetch;
+    const seen: string[] = [];
+    const config = (repo: string, file: string) => {
+      if (repo !== "sprylabs-hpc-site") return null;
+      seen.push(file);
+      return file === "search-loop.aplayermode.config.json" ? { site: apm, output: { url_prefix: PREFIX }, product: { facts: ["TEST APM app."] } }
+        : { site: bhpc, output: { url_prefix: PREFIX }, product: { facts: ["TEST BHPC manual."] } };
+    };
+    const { state } = await buildContext({ api, fetchImpl, config, loopWeeks: () => ({ problem: "GH_DOWN" }), now: NOW } as any);
+    expect(seen).toEqual(["search-loop.aplayermode.config.json", "search-loop.config.json"]);
+    expect(state[apm]).toMatchObject({ prefix: PREFIX, facts: ["TEST APM app."], engine: [`https://${apm}/questions/a/`] });
+    expect(state[bhpc].facts).toEqual(["TEST BHPC manual."]);
+    const mismatch = await buildContext({ api, fetchImpl, config: () => ({ site: bhpc, output: { url_prefix: PREFIX }, product: { facts: ["TEST BHPC manual."] } }), loopWeeks: () => ({ problem: "GH_DOWN" }), now: NOW } as any);
+    expect(mismatch.state[apm]).toMatchObject({ prefix: null, facts: [] });
+  });
   it("each site's CAPABILITIES and FACTS go into the prompt; a config that cannot be read is 'FACTS: none', never a guess", async () => {
     const api = { get: async () => ({ lanes: [], channels: {} }) };
     const fetchImpl = (async () => new Response(`<urlset><url><loc>${Q1}</loc></url></urlset>`)) as unknown as typeof fetch;

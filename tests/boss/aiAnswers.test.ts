@@ -8,7 +8,7 @@
  *     loop's strengthened pages for OWN, Noelle's decisions made before the answers for the rest);
  *   - abuse: GET ai-misses is 401 without the machine token, 404 for any host but the six (exact
  *     match), serves only OWN misses with a page on the host or null; POST ai-week needs a session;
- *   - aplayermode.com (no loop): read, its misses stored, none served to the loop (the note).
+ *   - aplayermode.com: OWN misses served to its dedicated host-specific search loop.
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -190,14 +190,19 @@ describe("lanes move after two fixes", () => {
   });
 });
 
-describe("aplayermode.com has no search loop (A6)", () => {
+describe("aplayermode.com has a dedicated search loop", () => {
   const apm = (prompts: P[]) => ({ host: APM, block: week(APM, prompts), prefix: "/questions/", strengthened: [] });
-  it("its misses are stored, none served to a loop, never a page_url", async () => {
-    await recordAiWeek(env, [apm([{ id: "q1", text: "how to perform under pressure", lane: { lane: "own", page_url: "https://aplayermode.com/a/" } }, { id: "q9", text: "how to stay calm on stage", lane: { lane: "own", page_url: null } }])], NOW);
+  it("serves only its own host-matched misses to its loop, with no cross-host leak", async () => {
+    const page = "https://aplayermode.com/questions/perform-under-pressure/";
+    await recordAiWeek(env, [apm([{ id: "q1", text: "how to perform under pressure", lane: { lane: "own", page_url: page } }, { id: "q9", text: "how to stay calm on stage", lane: { lane: "own", page_url: null } }])], NOW);
     expect((await all(`SELECT COUNT(*) AS n FROM ai_misses WHERE site = ?`, APM))[0].n).toBe(2);
-    expect((await all(`SELECT COUNT(*) AS n FROM ai_misses WHERE page_url IS NOT NULL`))[0].n).toBe(0);
+    expect((await all(`SELECT COUNT(*) AS n FROM ai_misses WHERE site = ? AND page_url IS NOT NULL`, APM))[0].n).toBe(1);
     expect(await loops()).toEqual([]);
-    expect(await aiMisses(env.DB, APM, NOW)).toMatchObject({ status: "read", misses: [], note: "no search loop on this host" });
+    const result = await aiMisses(env.DB, APM, NOW);
+    expect(result.status).toBe("read");
+    expect(result.misses).toEqual(expect.arrayContaining([expect.objectContaining({ page_url: page }), expect.objectContaining({ page_url: null })]));
+    expect(result.misses).toHaveLength(2);
+    expect(await aiMisses(env.DB, "billionairehighperformancecoach.com", NOW)).toMatchObject({ status: "not_read", misses: [] });
   });
 });
 
