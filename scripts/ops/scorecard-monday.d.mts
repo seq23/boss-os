@@ -13,3 +13,4 @@ export function askReview(a: { instruction: string; source: string }, env?: Reco
 export function reviewProposals(api: { post(p: string, b: unknown): Promise<any> }, results: any[], rows: any[], opts: { today: string; channels: any; bDays?: number; ask?: (a: { instruction: string; source: string }) => Promise<{ text: string | null; why?: string }>; fix?: (api: any, job: { title: string; prompt: string }) => Promise<string | null> }): Promise<string[]>;
 export function versionBWork(api: { post(p: string, b: unknown): Promise<any> }, results: any[], rows: any[], opts?: { liveSeats?: Set<string>; bDays?: number; fix?: (api: any, job: { title: string; prompt: string }) => Promise<string | null> }): Promise<string[]>;
 export function liveSeatsOf(api: { get(p: string): Promise<any> }): Promise<Set<string>>;
+export function readPosting(row: any, get?: (url: string, init?: any) => Promise<any>, origin?: string): Promise<"on" | "held" | "unreadable" | null>;
