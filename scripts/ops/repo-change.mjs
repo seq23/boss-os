@@ -677,15 +677,26 @@ async function serviceApi(path, body) {
 
 /**
  * A build's own copy of the repo, on its branch. A retry finds the branch an earlier try left on this Mac after its
- * copy was swept, and `-b` refuses a name that exists: 18 repairs died on that on 27 Dec 2026. The order is what is on
- * GitHub, then unpushed commits left here (kept, the try goes on from them), then a fresh start from main.
+ * copy was swept, and `-b` refuses a name that exists: 18 repairs died on that on 27 Dec 2026. A branch already here
+ * is checked out as it is, never reset with `-B` (that drops commits never pushed), then only fast-forwarded: to
+ * GitHub's copy when the branch was pushed, else to main. A copy whose folder is gone but which git still lists holds
+ * its branch too, so that one record is cleared first.
  */
 export function addBuildWorktree(repoPath, wt, branch, run = spawnSync) {
   const git = (...args) => run("git", args, { cwd: repoPath, encoding: "utf8" });
-  if (git("ls-remote", "--heads", "origin", branch).stdout.trim()) return git("worktree", "add", wt, "-B", branch, `origin/${branch}`);
-  const left = git("rev-list", "--count", `origin/main..refs/heads/${branch}`);
-  if (left.status === 0 && Number(left.stdout) > 0) return git("worktree", "add", wt, branch);
-  return git("worktree", "add", wt, "-B", branch, "origin/main");
+  if (!existsSync(wt)) git("worktree", "remove", "--force", wt); // this path only, never `prune`; a no-op when unlisted
+  const pushed = Boolean(git("ls-remote", "--heads", "origin", branch).stdout.trim());
+  const from = pushed ? `origin/${branch}` : "origin/main";
+  if (git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).status !== 0) return git("worktree", "add", wt, "-b", branch, from);
+  const behind = git("merge-base", "--is-ancestor", branch, from).status === 0;
+  if (pushed && !behind && git("merge-base", "--is-ancestor", from, branch).status !== 0) {
+    return { status: 1, stderr: `${branch} on this Mac and on GitHub have each moved on; both are kept, join them by hand` };
+  }
+  const add = git("worktree", "add", wt, branch);
+  if (add.status !== 0 || !behind) return add;
+  const forward = run("git", ["merge", "--ff-only", from], { cwd: wt, encoding: "utf8" });
+  if (forward.status !== 0) git("worktree", "remove", "--force", wt); // made a moment ago; the next try starts over
+  return forward;
 }
 
 /** R24/R25 — a repo with no checkout on this Mac is cloned from GitHub, never a stop for her. */

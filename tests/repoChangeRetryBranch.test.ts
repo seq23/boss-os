@@ -48,4 +48,38 @@ describe("a repair's copy on a retry", () => {
     expect(addBuildWorktree(repo, wt, B).status).toBe(0);
     expect(git(wt, "branch", "--show-current")).toBe(B);
   });
+  it("keeps a commit made after the last push", () => {
+    const { dir, repo, git, commit, wt } = setup();
+    const first = join(dir, "first");
+    git(repo, "worktree", "add", first, "-b", B, "origin/main"); commit(first, "pushed"); git(first, "push", "-q", "origin", B);
+    commit(first, "not-pushed"); git(repo, "worktree", "remove", first); git(repo, "fetch", "-q");
+    expect(addBuildWorktree(repo, wt, B).status).toBe(0);
+    expect(existsSync(join(wt, "not-pushed"))).toBe(true);
+  });
+  it("catches up with GitHub when the branch here is older", () => {
+    const { dir, repo, git, commit, wt } = setup();
+    const first = join(dir, "first");
+    git(repo, "worktree", "add", first, "-b", B, "origin/main"); commit(first, "one"); const old = git(first, "rev-parse", "HEAD");
+    commit(first, "two"); git(first, "push", "-q", "origin", B); git(first, "reset", "-q", "--hard", old);
+    git(repo, "worktree", "remove", first); git(repo, "fetch", "-q");
+    expect(addBuildWorktree(repo, wt, B).status).toBe(0);
+    expect(existsSync(join(wt, "two"))).toBe(true);
+  });
+  it("stops and keeps both when this Mac and GitHub have each moved on", () => {
+    const { dir, repo, git, commit, wt } = setup();
+    const first = join(dir, "first");
+    git(repo, "worktree", "add", first, "-b", B, "origin/main"); commit(first, "theirs"); git(first, "push", "-q", "origin", B);
+    git(first, "reset", "-q", "--hard", "origin/main"); commit(first, "mine"); const mine = git(first, "rev-parse", "HEAD");
+    git(repo, "worktree", "remove", first); git(repo, "fetch", "-q");
+    const add = addBuildWorktree(repo, wt, B);
+    expect(add.status).not.toBe(0);
+    expect(add.stderr).toContain("join them by hand");
+    expect(git(repo, "rev-parse", B)).toBe(mine);
+  });
+  it("starts again when the first copy's folder was deleted and git still lists it", () => {
+    const { repo, git, wt } = setup();
+    git(repo, "worktree", "add", wt, "-b", B, "origin/main"); rmSync(wt, { recursive: true, force: true });
+    expect(addBuildWorktree(repo, wt, B).status).toBe(0);
+    expect(git(wt, "branch", "--show-current")).toBe(B);
+  });
 });
