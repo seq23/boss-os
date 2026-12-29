@@ -1,11 +1,11 @@
 // A repair's second try must start even when its first left a branch behind (18 repairs stopped on that, 27 Dec 2026).
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error — plain .mjs script, no types
-import { addBuildWorktree, worktreeFailure } from "../scripts/ops/repo-change.mjs";
+import { addBuildWorktree, stopNote, stoppedMail, worktreeFailure, worktreeStop } from "../scripts/ops/repo-change.mjs";
 
 const made: string[] = [];
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -75,6 +75,16 @@ describe("a repair's copy on a retry", () => {
     expect(add.status).not.toBe(0);
     expect(add.stderr).toContain("join them by hand");
     expect(git(repo, "rev-parse", B)).toBe(mine);
+
+    // Her email says what a retry really does: it stops here again.
+    const stop = worktreeStop(wt, add);
+    const row = { id: "rc_retry123", repo: "seq23/example", pr_url: "https://github.com/seq23/example/pull/1" };
+    const mail = JSON.stringify(stoppedMail({ id: row.id, repo: row.repo, ...stopNote(row, "WORKTREE_NOT_MADE", stop.why, "/tmp/log", stop.words) }));
+    expect(mail).toContain("the work on your Mac and on GitHub no longer match");
+    expect(mail).toContain("Trying again will stop here again until the two are joined by hand");
+    expect(mail).toContain(row.pr_url);
+    expect(mail).not.toContain("picks up where it stopped");
+    expect(mail).not.toContain("git worktree add");
   });
   it("starts again when the first copy's folder was deleted and git still lists it", () => {
     const { repo, git, wt } = setup();
@@ -99,5 +109,12 @@ describe("why a copy was not made", () => {
   });
   it("says nothing about the disk when there is room", () => {
     expect(worktreeFailure("/x/wt", add, disk(12e9))).toMatch(/^git worktree add \/x\/wt failed: /);
+  });
+  it("keeps the usual words for any other failure, and the build hands them to the stop", () => {
+    const stop = worktreeStop("/x/wt", add, disk(12e9));
+    expect(stopNote({ repo: "seq23/example" }, "WORKTREE_NOT_MADE", stop.why, null, stop.words).did).toContain("picks up where it stopped");
+    const src = readFileSync(join(__dirname, "../scripts/ops/repo-change.mjs"), "utf8");
+    expect(src).toContain('const s = worktreeStop(wt, add); await fail(row, "WORKTREE_NOT_MADE", s.why, log, s.words)');
+    expect(src).toContain("const stop = stopNote(row, tag, why, log, words);");
   });
 });

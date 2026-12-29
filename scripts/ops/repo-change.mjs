@@ -690,7 +690,7 @@ export function addBuildWorktree(repoPath, wt, branch, run = spawnSync) {
   if (git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).status !== 0) return git("worktree", "add", wt, "-b", branch, from);
   const behind = git("merge-base", "--is-ancestor", branch, from).status === 0;
   if (pushed && !behind && git("merge-base", "--is-ancestor", from, branch).status !== 0) {
-    return { status: 1, stderr: `${branch} on this Mac and on GitHub have each moved on; both are kept, join them by hand` };
+    return { status: 1, diverged: branch, stderr: `${branch} on this Mac and on GitHub have each moved on; both are kept, join them by hand` };
   }
   const add = git("worktree", "add", wt, branch);
   if (add.status !== 0 || !behind) return add;
@@ -799,7 +799,32 @@ export function stopWords(tag) {
   return STOP_WORDS[tag] ?? String(tag ?? "a problem").toLowerCase().replace(/_/g, " ");
 }
 
-async function fail(row, tag, why, log) {
+/** The words her stop email carries. `words` replaces the usual lines when trying again would not pick up. */
+export function stopNote(row, tag, why, log, words = {}) {
+  const reason = words.reason ?? stopWords(tag);
+  const did = words.did
+    ? `${words.did}${row.pr_url ? ` The pull request is ${row.pr_url}.` : ""}`
+    : `I kept everything done so far${row.pr_url ? `, including the open pull request (${row.pr_url})` : ""}, so trying again picks up where it stopped.`;
+  return {
+    reason,
+    happened: `I stopped work on ${row.repo ?? "the package you sent"} because ${reason}: ${String(why ?? "").slice(0, 300)}`,
+    did: `${did}${log ? " The full run log is on your Mac." : ""}`,
+  };
+}
+
+/** Why the copy was not made, and what to tell her. Two diverged copies stop every retry, so it says that. */
+export function worktreeStop(wt, add, statfs) {
+  if (!add.diverged) return { why: worktreeFailure(wt, add, statfs) };
+  return {
+    why: String(add.stderr),
+    words: {
+      reason: "the work on your Mac and on GitHub no longer match",
+      did: `I kept both copies of ${add.diverged}: the one on your Mac and the one on GitHub. Trying again will stop here again until the two are joined by hand; a Claude session on your Mac can do that.`,
+    },
+  };
+}
+
+async function fail(row, tag, why, log, words) {
   setAside += 1;
   /*
    * A REPAIR NEVER EMAILS HER A DECIDE (owner, 25 Oct 2026; 26 Oct: "Try again or drop the boss-os
@@ -815,11 +840,7 @@ async function fail(row, tag, why, log) {
   }
   // HER OWN REQUEST (27 Dec 2026): no email from here. The Worker holds the stop for Simone first; these are the
   // words the email carries if she cannot clear it (`stoppedMail`, laid out by task-notices.mjs).
-  const stop = {
-    reason: stopWords(tag),
-    happened: `I stopped work on ${row.repo ?? "the package you sent"} because ${stopWords(tag)}: ${String(why ?? "").slice(0, 300)}`,
-    did: `I kept everything done so far${row.pr_url ? `, including the open pull request (${row.pr_url})` : ""}, so trying again picks up where it stopped.${log ? " The full run log is on your Mac." : ""}`,
-  };
+  const stop = stopNote(row, tag, why, log, words);
   const reported = await api(`/${row.id}/failed`, { failure: `NAMED STOP [${tag}] ${why}`, run_log: log, stop });
   if (!reported.ok) say(`NAMED STOP [FAILURE_NOT_RECORDED] ${reported.status} ${reported.error ?? ""}`);
   say(`NAMED STOP [${tag}] ${why}`);
@@ -929,7 +950,7 @@ async function runPhase(claim) {
     if (fetch.status !== 0) { await fail(row, "REPO_UNREACHABLE", `git fetch in ${repo} failed: ${(fetch.stderr ?? "").trim().slice(0, 300)}`, log); return; }
     if (!existsSync(wt)) {
       const add = addBuildWorktree(repoPath, wt, branch);
-      if (add.status !== 0) { await fail(row, "WORKTREE_NOT_MADE", worktreeFailure(wt, add), log); return; }
+      if (add.status !== 0) { const s = worktreeStop(wt, add); await fail(row, "WORKTREE_NOT_MADE", s.why, log, s.words); return; }
       appendFileSync(log, `=== worktree ${wt} on ${branch}\n`);
     }
     const nm = join(repoPath, "node_modules");
