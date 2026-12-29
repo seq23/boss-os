@@ -980,7 +980,10 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    version B touches prices, free limits, paid services or who gets contacted (`versionB.hers`) is never built
    by an agent: it waits for her, and `liveOn` on it needs her yes. Each proposed pause carries one expert
    review from the row's channel (`channels.json`), checked against the facts before she sees it. Pinned by
-   `tests/scorecardLearning.test.ts`.
+   `tests/scorecardLearning.test.ts`. **A held posting row asks for none:** while the posting switch holds a row
+   that posts (`POSTING_SENDERS` in `scripts/ops/scorecard-monday.mjs`), no version B is asked and none goes to
+   repairs; the row says why, and it is asked afresh once posting is on. A switch that cannot be read does not
+   count as on. The morning email counts a held row as waiting on posting, never as making version B. Pinned by `tests/scorecard.test.ts`.
 
 ## Open Loops: everything approved but not finished
 

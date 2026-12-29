@@ -17,9 +17,10 @@ import {
   isStuck,
 } from "../src/shared/boss/scorecard/scorecard.mjs";
 import { READERS, d1Sql, spryLabsDomains } from "../scripts/ops/lib/scorecard-readers.mjs";
-import { applyApprovedPauses, pauseOne, runStop } from "../scripts/ops/scorecard-monday.mjs";
+import { POSTING_SENDERS, applyApprovedPauses, holdVersionB, pauseOne, readPosting, runStop, versionBWork } from "../scripts/ops/scorecard-monday.mjs";
 import { mergeRow, runProblems } from "../src/worker/boss/routes/scorecard";
 import { buildDay } from "../scripts/ops/your-day.mjs";
+import { POSTERS } from "../src/shared/boss/switches/posting.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
@@ -556,5 +557,74 @@ describe("a missed Monday is judged on the next morning (9 Nov 2026: the Mac was
     // never recorded at all
     expect(judgeReason("2026-11-11", null)).toBe("missed");
     expect(judgeReason("2026-11-11", undefined)).toBe("missed");
+  });
+});
+
+describe("a posting row while posting is held: no version B card", () => {
+  const PINS = SC.rows.find((r: any) => r.id === "spry-pinterest");
+  const ok = (post: boolean) => async () => ({ ok: true, status: 200, json: async () => ({ v: 1, post, held: [] }) });
+  // One Monday: read the switch, judge the real Pinterest row below its floor, open whatever cards that asks for.
+  const monday = async (today: string, get: any, record: any = null) => {
+    const posting = await readPosting(PINS, get);
+    const j = holdVersionB(judge({ row: PINS, record, reading: R(1, 0), today }), PINS, posting);
+    const cards: string[] = [];
+    const api = { post: async (_p: string, body: any) => { cards.push(body.title); } };
+    await versionBWork(api, [j], [PINS], { liveSeats: new Set(["emp_chief"]), fix: async (_a: any, c: any) => { cards.push(c.title); return null; } });
+    return { ...j, cards };
+  };
+
+  it("held: no card, the reason is on the row, and the ask is made once posting is back on", async () => {
+    const held = await monday("2026-12-07", ok(false));
+    expect(held.cards).toEqual([]);
+    expect(held.note).toMatch(/social posting is held on your word/);
+    expect(held.record.bAskedOn).toBeNull();
+    const on = await monday("2026-12-14", ok(true), held.record);
+    expect(on.cards).toEqual([expect.stringMatching(/make version B live/)]);
+    expect(on.record.bAskedOn).toBe("2026-12-14");
+  });
+
+  it("the morning email never counts a held row as making version B", async () => {
+    const links = (row: any) => ({ open: `https://boss.example/?tab=scorecard&row=${row.id}` });
+    const asked = await monday("2026-12-07", ok(true));
+    const said = async (get: any) => JSON.stringify(emailSection([await monday("2026-12-14", get, asked.record)], [PINS], { today: "2026-12-14", links }));
+    expect(await said(ok(false))).toMatch(/1 waiting on posting/);
+    expect(await said(ok(false))).not.toMatch(/making version B/);
+    expect(await said(ok(true))).toMatch(/1 making version B/);
+    expect(await said(ok(true))).not.toMatch(/waiting on posting/);
+  });
+
+  it("held with an ask already open: no late repair, and it is asked afresh later", async () => {
+    const asked = await monday("2026-12-07", ok(true));
+    const held = await monday("2026-12-28", ok(false), asked.record);
+    expect(held.cards).toEqual([]);
+    expect(held.record.bAskedOn).toBeNull();
+    expect((await monday("2027-01-04", ok(true), held.record)).cards).toHaveLength(1);
+  });
+
+  it("an unreadable switch is not on: no card, said plainly, and an open ask is kept", async () => {
+    const bad = [
+      async () => { throw new Error("network"); },
+      async () => ({ ok: false, status: 500, json: async () => ({ error: "unreadable" }) }),
+      async () => ({ ok: true, status: 200, json: async () => ({}) }),
+    ];
+    for (const get of bad) {
+      const r = await monday("2026-12-07", get);
+      expect(r.cards).toEqual([]);
+      expect(r.note).toMatch(/posting switch could not be read/);
+    }
+    const asked = await monday("2026-12-07", ok(true));
+    const r = await monday("2026-12-28", bad[0], asked.record);
+    expect(r.cards).toEqual([]);
+    expect(r.record.bAskedOn).toBe("2026-12-07");
+  });
+
+  it("any one sender held holds the row; a row that does not post asks the switch nothing", async () => {
+    const one = async (url: string) => ok(!url.endsWith("dream-wedding-pins"))();
+    expect(await readPosting(PINS, one)).toBe("held");
+    expect(await readPosting(ROW, async () => { throw new Error("not called"); })).toBeNull();
+    for (const [id, names] of Object.entries(POSTING_SENDERS)) {
+      expect(SC.rows.map((r: any) => r.id)).toContain(id);
+      for (const n of names) expect(Object.keys(POSTERS)).toContain(n);
+    }
   });
 });

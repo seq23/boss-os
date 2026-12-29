@@ -10,6 +10,7 @@
  *     the B; a B that changes a price, a free limit, a paid service or who is contacted is hers and gets no
  *     task. B's clock starts only when B is confirmed live (versionB.liveOn in the pull request that ships it,
  *     or `--b-live`); not live after 14 days is a repair. A miss after B with too few readings runs longer;
+ *     a row that posts gets no ask while the posting switch holds it or cannot be read, and says so;
  *   - before her email, each proposed pause gets ONE checked review (src/shared/boss/scorecard/review.mjs):
  *     code writes the facts, the model (kind 2 of the model plan) writes the skeptic's case first, the cause
  *     and a recommendation as the channel's fixed experts, and every number it writes must be in the facts;
@@ -43,7 +44,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, pausedBy } from "../../src/shared/boss/businessMap.mjs";
-import { STATES, B_LATE_DAYS, addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
+import { STATES, B_LATE_DAYS, addDays, alarmReading, alarmTargets, centralDay, emailSection, floorWords, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems, valueWords } from "../../src/shared/boss/scorecard/scorecard.mjs";
 import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
@@ -58,6 +59,60 @@ export async function readRow(row, record, ctx) {
   const reading = { first: await readMetric(row.first, ctx), real: await readMetric(row.real, ctx) };
   if (row.startWhen && !record?.start) reading.started = await readMetric(row.startWhen, ctx);
   return reading;
+}
+
+/**
+ * The rows that post, each with the senders whose hold covers it (names the posting switch answers for,
+ * switches/posting.mjs POSTERS). Peace Be Still has no sender of its own, so it names a marketing one: the
+ * same stop covers it.
+ */
+export const POSTING_SENDERS = Object.freeze({
+  "pnp-studio-clips": ["pnp-studio"],
+  "spry-pinterest": ["approvalprep-pins", "dream-wedding-pins"],
+  "pbs-social": ["approvalprep-pins"],
+  "dw-brand-social": ["dream-wedding-pins"],
+  "ap-brand-social": ["approvalprep-pins"],
+  "ap-threads": ["approvalprep-pins"],
+});
+
+/**
+ * Is this row's posting on? Asks the public switch answer each of the row's senders obeys
+ * (GET /api/public/posting/<name>). null = the row does not post. Any sender held = "held"; otherwise any answer
+ * that cannot be read = "unreadable"; only every sender answering yes is "on". Never throws.
+ */
+export async function readPosting(row, get = fetch, origin = ORIGIN) {
+  const senders = POSTING_SENDERS[row.id];
+  if (!senders) return null;
+  const said = await Promise.all(senders.map(async (name) => {
+    try {
+      const res = await get(`${origin}/api/public/posting/${name}`, { signal: AbortSignal.timeout(15_000) });
+      const body = res.ok ? await res.json() : null;
+      if (body?.v === 1 && typeof body.post === "boolean") return body.post ? "on" : "held";
+      console.log(`posting switch ${name}: no usable answer (HTTP ${res.status})`);
+    } catch (e) { console.log(`posting switch ${name}: not read (${String(e?.message ?? e).slice(0, 80)})`); }
+    return "unreadable";
+  }));
+  return ["held", "unreadable"].find((s) => said.includes(s)) ?? "on";
+}
+
+/**
+ * A judged row whose posting is not known to be on gets no version B ask and no "late" repair, since a B could not
+ * go live; the row says why. Held: the ask is dropped, so it is made afresh once posting is back on. Unreadable:
+ * an ask already open is kept. A B already live, and one that is hers (no card), are left as judged. Pure.
+ */
+export function holdVersionB(result, row, posting) {
+  if (!posting || posting === "on" || result.state !== "Making version B" || row.versionB.hers) return result;
+  const fresh = result.actions.some((a) => a.kind === "makeVersionB");
+  const late = result.actions.some((a) => a.kind === "bLate");
+  const key = result.record.missed ?? "first";
+  const vs = `${valueWords(row[key], result.values[key].value)} ${row[key].label} (floor ${floorWords(row[key])})`;
+  const drop = posting === "held" || fresh;
+  const record = { ...result.record, ...(drop ? { bAskedOn: null, bLateOn: null, missed: null } : late ? { bLateOn: null } : {}) };
+  const note = posting === "held"
+    ? `${vs}. Version B is not asked for: social posting is held on your word. It is asked once posting is switched back on.`
+    : `${vs}. Version B is not ${drop ? "asked for" : "followed up"}: the posting switch could not be read, so posting does not count as on. It is read again next Monday.`;
+  record.history = record.history.map((h, i) => (i === record.history.length - 1 ? { ...h, note } : h));
+  return { ...result, postingWait: posting, note, record, actions: result.actions.filter((a) => a.kind !== "makeVersionB" && a.kind !== "bLate") };
 }
 
 /** Rule 0 for a run: the stop line, or null. */
@@ -368,7 +423,7 @@ export async function main(argv = process.argv.slice(2)) {
     const record = state?.rows?.[row.id]?.record ?? null;
     const reading = await readRow(row, record, ctx);
     if (Object.values(reading).some((r) => r?.error)) unread += 1;
-    results.push(judge({ row, record, reading, today, defaults: sc.defaults, channels }));
+    results.push(holdVersionB(judge({ row, record, reading, today, defaults: sc.defaults, channels }), row, await readPosting(row)));
   }
   const stop = runStop(results);
 

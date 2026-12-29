@@ -560,7 +560,9 @@ export function emailSection(results, rows, { today, links }) {
   const onTrack = results.filter((r) => r.state === "On track").length;
   const early = results.filter((r) => r.state === "Too early").length;
   const trying = results.filter((r) => r.state === "Trying version B" && !look.includes(r)).length;
-  const makingRows = results.filter((r) => r.state === "Making version B" && !look.includes(r));
+  // A row the posting switch holds has no version B being made (holdVersionB marks it): counted apart.
+  const waiting = results.filter((r) => r.postingWait && !look.includes(r)).length;
+  const makingRows = results.filter((r) => r.state === "Making version B" && !r.postingWait && !look.includes(r));
   const making = makingRows.length;
   const late = makingRows.filter((r) => r.record?.bLateOn).length;
   const recorded = results.filter((r) => r.state === "Recorded").length;
@@ -569,7 +571,7 @@ export function emailSection(results, rows, { today, links }) {
   if (look.length) counts.push(`${look.length} need${look.length === 1 ? "s" : ""} a look`);
   const title = `📊 Scorecard: ${counts.join(", ")}`;
   const makingWords = `making version B${late ? ` (${late} late, with repairs)` : ""}`;
-  const rest = [early ? `${early} too early to judge` : null, making ? `${making} ${makingWords}` : null, trying ? `${trying} trying version B` : null, paused ? `${paused} paused` : null, recorded ? `${recorded} recorded only` : null].filter(Boolean);
+  const rest = [early ? `${early} too early to judge` : null, making ? `${making} ${makingWords}` : null, waiting ? `${waiting} waiting on posting` : null, trying ? `${trying} trying version B` : null, paused ? `${paused} paused` : null, recorded ? `${recorded} recorded only` : null].filter(Boolean);
   if (!look.length) return { title, lines: [`Nothing needs a look this week${rest.length ? ` (${rest.join(", ")})` : ""}. Full list on the Scorecard page.`] };
   // Rows with no number are the team's repair, not her move (23 Nov 2026 live read: eight "No number
   // · … Sent to repairs." rows filled a phone screen): up to two are said one by one, more are ONE line.
@@ -590,7 +592,7 @@ export function emailSection(results, rows, { today, links }) {
   }
   // The rest, counted as they are: never "on track or too early" when none is on track, and said
   // the way a person would ("The other 36 are too early to judge."), not as a label and a list.
-  const groups = [[onTrack, "on track"], [early, "too early to judge"], [making, makingWords], [trying, "trying version B"], [paused, "paused"], [recorded, "recorded only"]].filter(([n]) => n > 0);
+  const groups = [[onTrack, "on track"], [early, "too early to judge"], [making, makingWords], [waiting, "waiting on posting"], [trying, "trying version B"], [paused, "paused"], [recorded, "recorded only"]].filter(([n]) => n > 0);
   const total = groups.reduce((a, [n]) => a + n, 0);
   const are = ([n, w]) => `${n} ${n === 1 ? "is" : "are"} ${w}`;
   if (groups.length === 1) lines.push(`${total === 1 ? "The other row is" : `The other ${total} are`} ${groups[0][1]}. The full list is on the Scorecard page.`);
