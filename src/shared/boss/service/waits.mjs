@@ -133,11 +133,13 @@ export function waitBullets(kind, fill = {}) {
 export const WAIT_SHAPE = /^Waiting on: .+[.?!] Why: .+[.?!] To clear it by email: .+[.?!]/s;
 
 /**
- * Which missing keys a repo-change phase waits on: the ones it declared in `needs_secrets`. No list at
- * all is "not said", not "none": every missing key stays, so a real dependency is never dropped quietly.
+ * Which missing keys a repo-change phase waits on: the ones it declared in `needs_secrets`. No list, or
+ * a list naming anything that is not on the missing list (a misspelled or decorated name), is "not said",
+ * not "none": every missing key stays, so a real dependency is never dropped quietly.
  */
 export function neededMissing(missing, needsSecrets) {
-  return Array.isArray(needsSecrets) ? missing.filter((name) => needsSecrets.includes(name)) : missing;
+  const said = Array.isArray(needsSecrets) && needsSecrets.every((name) => missing.includes(name));
+  return said ? missing.filter((name) => needsSecrets.includes(name)) : missing;
 }
 
 /** The standing line for every email about work that still lacks a key: the name, where to get one, how to send it. */

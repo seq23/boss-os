@@ -952,6 +952,7 @@ async function runPhase(claim) {
    * identifies which missing keys are dependencies of this change.
    */
   const lookup = vaultLookup(runbook?.secrets ?? []);
+  const recordWaits = async (names) => { if (names.length) await serviceApi("/secret-waits", { change_id: row.id, names }); };
   const missingLines = lookup.missing.map((n) => missingSecretLine(n, vendorPageFor(n), lookup.searched.join(", ")));
   const vars = {
     PRACTICES: servicePracticesBlock(Array.isArray(claim.constraints) ? claim.constraints : []),
@@ -1088,9 +1089,12 @@ async function runPhase(claim) {
         say(`continuation ${c.count + 1}/${MAX_CONTINUATIONS} for ${row.id} ${phase}: ${note.slice(0, 200)} — the next tick finishes it.`);
         return;
       }
+      await recordWaits(lookup.missing);
       await fail(row, "PHASE_STUCK", `${why}, after ${MAX_CONTINUATIONS} continuations. State behind it: ${behind.facts.join("; ")}. What you can do: open the log (${log}) — the transcript shows the last step; reply "try again" to give it three more, or finish the last step by hand and reply "try again".`, log);
       return;
     } else {
+      // A phase that died never said which keys it needs: keep them all, so an arriving key still resumes it.
+      await recordWaits(lookup.missing);
       await fail(row, "PHASE_DID_NOT_COMPLETE", `${why}, and nothing was left behind — no commit, no branch, no PR, no draft. Its silence is not a result. What you can do: read the log (${log}); reply "try again" to run it once more, or send the instruction again with more detail.`, log);
       return;
     }
@@ -1112,12 +1116,11 @@ async function runPhase(claim) {
   }
   // Register waits before reporting a block so an arriving key can still resume the change.
   const missingRequired = neededMissing(lookup.missing, out.needs_secrets);
-  if (lookup.missing.length && !Array.isArray(out.needs_secrets)) {
-    say("This phase did not say which keys it needs; every missing key is recorded as a wait.");
+  if (lookup.missing.length && (!Array.isArray(out.needs_secrets) || out.needs_secrets.some((n) => !lookup.missing.includes(n)))) {
+    say("This phase did not say clearly which keys it needs; every missing key is recorded as a wait.");
   }
-  if (missingRequired.length) {
-    await serviceApi("/secret-waits", { change_id: row.id, names: missingRequired });
-  } else if (lookup.missing.length) {
+  await recordWaits(missingRequired);
+  if (!missingRequired.length && lookup.missing.length) {
     say("No secret waits recorded for this repo-change phase (no declared missing dependency).");
   }
   if (out.blocked) { await fail(row, String(out.blocked.tag ?? "BLOCKED").replace(/[^A-Z_]/g, "_"), String(out.blocked.why ?? "the phase named a block without a reason"), log); markReported(); return; }

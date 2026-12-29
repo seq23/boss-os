@@ -15,7 +15,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 /** One plan phase of a repair in a repo whose runbook lists two keys the vault does not hold. Returns the waits posted. */
-async function waitsFor(result: Record<string, unknown>): Promise<string[][]> {
+async function waitsFor(result: Record<string, unknown> | null, says = "planned a repair"): Promise<string[][]> {
   const home = mkdtempSync(path.join(tmpdir(), "rc-secrets-"));
   dirs.push(home);
   const bin = path.join(home, "bin");
@@ -29,7 +29,8 @@ async function waitsFor(result: Record<string, unknown>): Promise<string[][]> {
     repo: "fixture", publish_ready: true, built_today: { answer: "yes", different: "nothing: one note in the runbook, written as it would be today" },
     plan_text: "Add one note to RUNBOOK.md.", decided: [], asks: [], ...result,
   }));
-  writeFileSync(path.join(bin, "claude"), `#!/bin/bash\n/bin/cp "${home}/result.json" "${workDir}/plan.json"\necho REPO-CHANGE-PHASE-COMPLETE\n`);
+  const copy = result === null ? "" : `/bin/cp "${home}/result.json" "${workDir}/plan.json"\n`;
+  writeFileSync(path.join(bin, "claude"), `#!/bin/bash\n${copy}echo REPO-CHANGE-PHASE-COMPLETE\n`);
   chmodSync(path.join(bin, "claude"), 0o755);
 
   const claim = {
@@ -65,7 +66,7 @@ async function waitsFor(result: Record<string, unknown>): Promise<string[][]> {
   } finally {
     server.close();
   }
-  expect(out).toContain("planned a repair");
+  expect(out).toContain(says);
   return waits;
 }
 
@@ -80,5 +81,13 @@ describe("the keys a repo change waits for", () => {
 
   it("keeps every missing key when the phase did not say which it needs", async () => {
     expect(await waitsFor({})).toEqual([["OWNER_EMAIL", "SESSION_SECRET"]]);
+  }, 60_000);
+
+  it("keeps every missing key when the phase names one that is not on the missing list", async () => {
+    expect(await waitsFor({ needs_secrets: ["`SESSION_SECRET`"] })).toEqual([["OWNER_EMAIL", "SESSION_SECRET"]]);
+  }, 60_000);
+
+  it("records every missing key when the phase dies without a result file", async () => {
+    expect(await waitsFor(null, "PHASE_DID_NOT_COMPLETE")).toEqual([["OWNER_EMAIL", "SESSION_SECRET"]]);
   }, 60_000);
 });
