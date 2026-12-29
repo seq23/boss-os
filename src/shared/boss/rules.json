@@ -1476,6 +1476,21 @@
    ]
   },
   {
+   "id": "fix-what-you-notice",
+   "checkpoint": "always",
+   "short": "Anything a builder, reviewer or agent notices that makes a customer's or partner's experience worse, even if it was already like that, is fixed in the same job before it is reported done; a note, a Next line or \"not this PR\" is never the fix. Only what ask-first keeps for her waits, on Open Loops with why; a settled ruling is never reopened (her words 29 Dec 2026: \"why would we want an issue that is not a good exdperience left outstanding?!\").",
+   "rule": "Anything a builder, reviewer or agent notices that makes a customer's or partner's experience worse, even if it was already like that or nobody asked about it, is fixed in the same job, before the job is reported done (her words 29 Dec 2026: \"u should have never left issues like this outstanding ----its not good why would we want an issue that is not a good exdperience left outstanding?!\"). A note is never the fix: not an \"already like this\" line, not a Next line, not \"not this PR\". Whoever notices it fixes it; one who cannot (a reviewer, a file another builder holds) hands it to whoever can, and the job stays open until it is fixed. This comes before \"green means stop\": the fix may be its own commit or PR so an urgent one is not held back, but the job is not done without it. Only what ask-first keeps for her (money, her accounts or sign-ins, a legal yes) waits, and it goes on Open Loops with why. It never reopens a settled ruling of hers.",
+   "words": "why would we want an issue that is not a good exdperience left outstanding?!",
+   "history": [
+    "29 Dec 2026: her ruling after a missing button on a live guest page sat as a builder's \"already like this\" note."
+   ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "root-cause-first",
    "checkpoint": "always",
    "short": "Every finding gets a root-cause pass before its fix: why it happened, fixed before or not, and where else; then fix the cause and guard it. No approval added (20 Dec 2026).",
