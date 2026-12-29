@@ -17,9 +17,10 @@ import {
   isStuck,
 } from "../src/shared/boss/scorecard/scorecard.mjs";
 import { READERS, d1Sql, spryLabsDomains } from "../scripts/ops/lib/scorecard-readers.mjs";
-import { applyApprovedPauses, pauseOne, readPosting, runStop, versionBWork } from "../scripts/ops/scorecard-monday.mjs";
+import { POSTING_SENDERS, applyApprovedPauses, holdVersionB, pauseOne, readPosting, runStop, versionBWork } from "../scripts/ops/scorecard-monday.mjs";
 import { mergeRow, runProblems } from "../src/worker/boss/routes/scorecard";
 import { buildDay } from "../scripts/ops/your-day.mjs";
+import { POSTERS } from "../src/shared/boss/switches/posting.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
@@ -565,7 +566,7 @@ describe("a posting row while posting is held: no version B card", () => {
   // One Monday: read the switch, judge the real Pinterest row below its floor, open whatever cards that asks for.
   const monday = async (today: string, get: any, record: any = null) => {
     const posting = await readPosting(PINS, get);
-    const j = judge({ row: PINS, record, reading: R(1, 0), today, posting });
+    const j = holdVersionB(judge({ row: PINS, record, reading: R(1, 0), today }), PINS, posting);
     const cards: string[] = [];
     const api = { post: async (_p: string, body: any) => { cards.push(body.title); } };
     await versionBWork(api, [j], [PINS], { liveSeats: new Set(["emp_chief"]), fix: async (_a: any, c: any) => { cards.push(c.title); return null; } });
@@ -611,6 +612,9 @@ describe("a posting row while posting is held: no version B card", () => {
     const one = async (url: string) => ok(!url.endsWith("dream-wedding-pins"))();
     expect(await readPosting(PINS, one)).toBe("held");
     expect(await readPosting(ROW, async () => { throw new Error("not called"); })).toBeNull();
-    expect(shapeProblems({ ...SC, rows: [{ ...PINS, postingSenders: ["nobody"] }] }).join()).toMatch(/postingSenders/);
+    for (const [id, names] of Object.entries(POSTING_SENDERS)) {
+      expect(SC.rows.map((r: any) => r.id)).toContain(id);
+      for (const n of names) expect(Object.keys(POSTERS)).toContain(n);
+    }
   });
 });

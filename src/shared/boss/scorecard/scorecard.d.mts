@@ -39,7 +39,7 @@ export function channelOf(row: any, channels: any): { label: string; minWeeks: n
 export const countRangeTop: (k: number) => number;
 export function evidence(row: any, key: string, value: number | null, rec: any, today: string, bDays?: number, channels?: any): { wait: boolean; until?: string; why?: string | null; doubt?: string | null; weeks: number; minWeeks: number; top: number | null; cap: string };
 export function addLesson(rec: any, row: any, key: string, value: number | null, today: string, worked: boolean, channels?: any): Record<string, any>;
-export function judge(a: { row: any; record?: any; reading: any; today: string; defaults?: any; channels?: any; posting?: "on" | "held" | "unreadable" | null }): Judged;
+export function judge(a: { row: any; record?: any; reading: any; today: string; defaults?: any; channels?: any }): Judged;
 export function decisionWords(r: any): string;
 export function needsLook(results: any[], today: string): any[];
 export function emailSection(results: any[], rows: any[], o: { today: string; links: (row: any) => { open: string; restart?: string | null; decide?: string | null } }): { title: string; lines: Array<string | { text: string; links: Array<{ label: string; url: string }> }> };

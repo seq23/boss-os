@@ -345,7 +345,6 @@
       "owner": "Camille · your morning email",
       "agent": "emp_research",
       "channel": "social",
-      "postingSenders": ["pnp-studio"],
       "result": "Views and saves per clip, then requests from social",
       "jobs": [
         "creator-studios-pnp-ledger"
@@ -397,7 +396,6 @@
       "owner": "Spry Labs · Wednesday Spry Labs email",
       "agent": "emp_chief",
       "channel": "social",
-      "postingSenders": ["approvalprep-pins", "dream-wedding-pins"],
       "result": "Pin visits, then signups and sales from them",
       "jobs": [
         "approvalprep-pinterest-metrics",
@@ -1348,7 +1346,6 @@
       "owner": "Spry Labs · Wednesday Spry Labs email",
       "agent": "emp_chief",
       "channel": "social",
-      "postingSenders": ["approvalprep-pins"],
       "result": "Visits to peacebestillapp.com tagged utm_source=threads or utm_source=instagram, then store-page visits from them",
       "jobs": [
         "peace-be-still-threads-posts",
@@ -1700,7 +1697,6 @@
       "owner": "Danielle · your morning email",
       "agent": "emp_repo",
       "channel": "social",
-      "postingSenders": ["dream-wedding-pins"],
       "result": "Posts published, then visits from instagram and tiktok to weddingplannerfree.com",
       "jobs": [
         "dream-wedding-builder-brand-social-posts",
@@ -1830,7 +1826,6 @@
       "owner": "Danielle · your morning email",
       "agent": "emp_repo",
       "channel": "social",
-      "postingSenders": ["approvalprep-pins"],
       "result": "Posts published, then visits from tiktok to approvalprep.com",
       "jobs": [
         "approvalprep-brand-social-posts",
@@ -1889,7 +1884,6 @@
       "owner": "Spry Labs · Wednesday Spry Labs email",
       "agent": "emp_chief",
       "channel": "social",
-      "postingSenders": ["approvalprep-pins"],
       "result": "Visits on the Threads link (utm_source=threads), then kit sales from them",
       "jobs": [
         "approvalprep-threads-posts"

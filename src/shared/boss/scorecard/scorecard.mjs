@@ -27,10 +27,6 @@
  *                     and shown, but Boss OS asks no version B, proposes no pause and writes no lesson
  *   No number         a source could not be read, or a reading has not moved for 3 weeks: broken, never fine
  *
- * A HELD POSTING ROW: a row that posts names `postingSenders` (keys of POSTERS in switches/posting.mjs), the
- * senders whose hold covers it. Unless the posting switch reads "on", no version B is asked and none goes late:
- * the row says why. A held ask is dropped, so it is asked afresh once posting is back on.
- *
  * LESSONS: when version B resolves (it worked, or it missed and a pause is proposed) the run writes one
  * lesson on the record, in numbers only, marked "cause not attributable" when B bundled more than one
  * change. Weekly learn reads them with Noelle's growth bets; the Scorecard page shows them.
@@ -39,7 +35,6 @@
  * or in `exempt` with a kind and a reason. A new job with neither fails tests/scorecard.test.ts.
  */
 import { dayOf } from "../schedule/clock.mjs";
-import { POSTERS } from "../switches/posting.mjs";
 
 export const STATES = Object.freeze(["On track", "Too early", "Making version B", "Trying version B", "Pause proposed", "Paused", "Recorded", "No number"]);
 /** Days a version B may stay unmade before it is a repair. */
@@ -141,7 +136,6 @@ export function shapeProblems(sc) {
     if (r.start != null && !/^\d{4}-\d\d-\d\d$/.test(r.start)) out.push(`${id}: start is not a date`);
     if (r.startWhen) out.push(...metricProblems(id, "startWhen", { ...r.startWhen, by: 1, floor: { op: ">=", value: 0 } }));
     out.push(...metricProblems(id, "first", r.first), ...metricProblems(id, "real", r.real));
-    if (r.postingSenders !== undefined && !(Array.isArray(r.postingSenders) && r.postingSenders.length && r.postingSenders.every((n) => Object.hasOwn(POSTERS, n)))) out.push(`${id}: postingSenders must name senders the posting switch answers for`);
     if (typeof r.versionB?.text !== "string" || r.versionB.text.trim().length < 8) out.push(`${id}: version B is not written (it is decided at build time)`);
     if (/\b(sent|posted|published|emails? sent|pins? made)\b/i.test(r.result) && !/\bthen\b/i.test(r.result)) out.push(`${id}: the result counts activity, not an outcome`);
   }
@@ -413,7 +407,7 @@ export function addLesson(rec, row, key, value, today, worked, channels = null) 
   return lesson;
 }
 
-export function judge({ row, record, reading, today, defaults = {}, channels = null, posting = null }) {
+export function judge({ row, record, reading, today, defaults = {}, channels = null }) {
   const bDays = defaults.versionBDays ?? 30;
   const stuckWeeks = defaults.stuckWeeks ?? 3;
   const rec = { ...emptyRecord(), ...(record ?? {}), history: [...(record?.history ?? [])] };
@@ -497,13 +491,6 @@ export function judge({ row, record, reading, today, defaults = {}, channels = n
         } else if (rec.pauseProposedOn) {
           state = "Pause proposed";
           note = `${vs}. Pausing was proposed on ${shortDate(rec.pauseProposedOn)}; it keeps running until you choose.`;
-        } else if (!rec.bOn && row.postingSenders?.length && posting !== "on") {
-          // Posting is not known to be on, so a version B could not go live: no ask and no "late" repair.
-          state = "Making version B"; next = mondayOnOrAfter(addDays(today, 1));
-          if (posting === "held") {
-            Object.assign(rec, { bAskedOn: null, bLateOn: null, missed: null });
-            note = `${vs}. Version B is not asked for: social posting is held on your word. It is asked once posting is switched back on.`;
-          } else note = `${vs}. Version B is not ${rec.bAskedOn ? "followed up" : "asked for"}: the posting switch could not be read, so posting does not count as on. It is read again next Monday.`;
         } else if (rec.bAskedOn && !rec.bOn) {
           // Version B is asked but not live: nothing is judged against a B that never ran.
           state = "Making version B"; next = mondayOnOrAfter(addDays(today, 1));
