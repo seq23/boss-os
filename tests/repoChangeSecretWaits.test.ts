@@ -29,6 +29,12 @@ async function waitsFor(result: Record<string, unknown> | null, says = "planned 
     repo: "fixture", publish_ready: true, built_today: { answer: "yes", different: "nothing: one note in the runbook, written as it would be today" },
     plan_text: "Add one note to RUNBOOK.md.", decided: [], asks: [], ...result,
   }));
+  if (says === "PHASE_STUCK") {
+    // Work left behind after the last continuation: the runner stops instead of releasing the change again.
+    mkdirSync(workDir, { recursive: true });
+    writeFileSync(path.join(workDir, "plan-draft.md"), "A draft.\n");
+    writeFileSync(path.join(workDir, "continuations-plan.json"), JSON.stringify({ count: 3 }));
+  }
   const copy = result === null ? "" : `/bin/cp "${home}/result.json" "${workDir}/plan.json"\n`;
   writeFileSync(path.join(bin, "claude"), `#!/bin/bash\n${copy}echo REPO-CHANGE-PHASE-COMPLETE\n`);
   chmodSync(path.join(bin, "claude"), 0o755);
@@ -89,5 +95,9 @@ describe("the keys a repo change waits for", () => {
 
   it("records every missing key when the phase dies without a result file", async () => {
     expect(await waitsFor(null, "PHASE_DID_NOT_COMPLETE")).toEqual([["OWNER_EMAIL", "SESSION_SECRET"]]);
+  }, 60_000);
+
+  it("records every missing key when the phase is stuck after its last continuation", async () => {
+    expect(await waitsFor(null, "PHASE_STUCK")).toEqual([["OWNER_EMAIL", "SESSION_SECRET"]]);
   }, 60_000);
 });
