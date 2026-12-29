@@ -112,7 +112,7 @@ export function holdVersionB(result, row, posting) {
     ? `${vs}. Version B is not asked for: social posting is held on your word. It is asked once posting is switched back on.`
     : `${vs}. Version B is not ${drop ? "asked for" : "followed up"}: the posting switch could not be read, so posting does not count as on. It is read again next Monday.`;
   record.history = record.history.map((h, i) => (i === record.history.length - 1 ? { ...h, note } : h));
-  return { ...result, note, record, actions: result.actions.filter((a) => a.kind !== "makeVersionB" && a.kind !== "bLate") };
+  return { ...result, postingWait: posting, note, record, actions: result.actions.filter((a) => a.kind !== "makeVersionB" && a.kind !== "bLate") };
 }
 
 /** Rule 0 for a run: the stop line, or null. */

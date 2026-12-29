@@ -983,7 +983,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    `tests/scorecardLearning.test.ts`. **A held posting row asks for none:** while the posting switch holds a row
    that posts (`POSTING_SENDERS` in `scripts/ops/scorecard-monday.mjs`), no version B is asked and none goes to
    repairs; the row says why, and it is asked afresh once posting is on. A switch that cannot be read does not
-   count as on. Pinned by `tests/scorecard.test.ts`.
+   count as on. The morning email counts a held row as waiting on posting, never as making version B. Pinned by `tests/scorecard.test.ts`.
 
 ## Open Loops: everything approved but not finished
 

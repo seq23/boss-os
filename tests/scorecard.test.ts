@@ -583,6 +583,16 @@ describe("a posting row while posting is held: no version B card", () => {
     expect(on.record.bAskedOn).toBe("2026-12-14");
   });
 
+  it("the morning email never counts a held row as making version B", async () => {
+    const links = (row: any) => ({ open: `https://boss.example/?tab=scorecard&row=${row.id}` });
+    const asked = await monday("2026-12-07", ok(true));
+    const said = async (get: any) => JSON.stringify(emailSection([await monday("2026-12-14", get, asked.record)], [PINS], { today: "2026-12-14", links }));
+    expect(await said(ok(false))).toMatch(/1 waiting on posting/);
+    expect(await said(ok(false))).not.toMatch(/making version B/);
+    expect(await said(ok(true))).toMatch(/1 making version B/);
+    expect(await said(ok(true))).not.toMatch(/waiting on posting/);
+  });
+
   it("held with an ask already open: no late repair, and it is asked afresh later", async () => {
     const asked = await monday("2026-12-07", ok(true));
     const held = await monday("2026-12-28", ok(false), asked.record);
