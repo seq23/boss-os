@@ -261,7 +261,9 @@ try {
   for (const n of checked.notChecked) if (act) console.log(`main pages not checked: ${publicName(n.domain)}, ${n.why}`);
   if (checked.outage) pagesStop = ["PAGES_OUTAGE", "Google data problem or shared outage: nothing about main pages was opened or closed"];
   else if (checked.failed.length) pagesStop = ["PAGES_NOT_FILED", `${checked.failed.length} main-page findings could not be filed: ${checked.failed.map((f) => publicName(f.domain)).join(", ")}`];
-  else if (answers.asked && !answers.got) pagesStop = ["PAGES_NOT_READ", `Google answered about none of ${answers.asked} pages`];
+  // Sites were due, Google answered nothing and no site is checked this week: the check did not happen. One site that
+  // cannot be read while the others were checked is said in the morning line instead.
+  else if (checked.due && !answers.got && !checked.checkedThisWeek) pagesStop = ["PAGES_NOT_READ", answers.asked ? `Google answered about none of ${answers.asked} pages` : `${checked.due} site${checked.due === 1 ? " was" : "s were"} due and Google was asked about no page`];
 } catch (e) {
   pagesStop = ["PAGES_NOT_READ", String(e?.message ?? e).slice(0, 160)];
 }

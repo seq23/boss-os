@@ -613,13 +613,16 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   is "not checked": never listed, never missing, and a finding never closes over one. A page is reported once it has
   been live 21 days (its own publish date or the sitemap's, or Google's last crawl; with none, the day it was first
   seen, which is kept). **One open finding a site** (Systems alarm `output:search-pages:`): each week's run rewrites it
-  with the pages missing and the pages back, it closes itself when all are listed, and one closed by hand stays closed
-  for those pages. Danielle's repair card is opened once a page, on her own sites and Porch & Party (a client row in
+  with the pages missing and the pages back, it closes itself when no reported page is still unlisted, and one closed by
+  hand stays closed for those pages. While a newer page (under 21 days) is not listed, neither the close nor the morning
+  line says every page is listed. Danielle's repair card is opened once a page, on her own sites and Porch & Party (a client row in
   `sites.json`, one of her businesses on the map); Noelle chases once she is on, Simone while she is off. A site the
   watch never acts on is reported with no card. A friend's site is only named in the morning line. **The morning email
   says one line, only when a site gets worse or recovers.** Many sites losing listed pages on one day, or none listed
   anywhere, is Google or the data: nothing is opened or closed (for up to a week). Nothing is ever removed, hidden,
-  rewritten or marked noindex. No new schedule, no email of its own, no AI call.
+  rewritten or marked noindex. No new schedule, no email of its own, no AI call. A run with sites due in which Google answered about no page, while
+  no site has been checked this week, stops by name (`PAGES_NOT_READ`). A site nothing could be checked on while others
+  could is not a failed run: the morning line says it once a week and it is tried again daily.
 
 Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
 `searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `searchWatchEdits`, `searchWatchMainPages`,

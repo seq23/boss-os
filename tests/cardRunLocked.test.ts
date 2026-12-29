@@ -8,7 +8,7 @@ import { mkdtemp, readdir, readFile, rm, stat, writeFile, mkdir } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { defaultCardFolder, executeRun, REQUIRED_FORBIDDEN } from "../scripts/sync-agent/runner.mjs";
+import { defaultCardFolder, executeRun, REQUIRED_FORBIDDEN, workOnce } from "../scripts/sync-agent/runner.mjs";
 import { claudeCodeExecutor } from "../scripts/sync-agent/backends/claudeCode.mjs";
 const SETTINGS = join(import.meta.dirname, "../scripts/ops/text-only-permissions.json");
 import { cardDir } from "../src/shared/boss/cardRun.mjs";
@@ -164,6 +164,36 @@ describe("a card run on the Claude seat is locked", () => {
     expect(out.summary).toContain("EACCES");
     expect(fake.calls).toHaveLength(0);
   });
+});
+
+describe("the line the Mac logs for a card", () => {
+  async function cycle(reply: string, reportStatus = 200) {
+    const lines: string[] = [];
+    const fake = fakeClaude(answer(reply));
+    const out: any = await workOnce({
+      origin: "https://boss.invalid", deviceId: "dev_test",
+      log: (line: string) => void lines.push(line),
+      fetchImpl: (async (url: string) => String(url).endsWith("/claim")
+        ? Response.json({ ok: true, data: { run: envelope() } })
+        : Response.json({ ok: reportStatus === 200, data: {} }, { status: reportStatus })) as never,
+      cardFolder: { fresh: async () => {}, remove: async () => {} },
+      execute: (input: any) => claudeCodeExecutor(input, { spawnImpl: fake.spawnImpl as never, readDelivers: async () => null }),
+    } as never);
+    return { out, lines };
+  }
+
+  it("says a draft came back once Boss OS has it, with none of its words", async () => {
+    const { out, lines } = await cycle(DRAFT);
+    expect(out.reported).toBe(true);
+    expect(lines).toEqual([`CARD_DRAFT_RETURNED run run_1: ${out.evidence.summary.length} characters`]);
+  });
+
+  it.each([["the run returned no draft", "I could not do that.", 200], ["the report did not get through", DRAFT, 500]])(
+    "logs nothing when %s", async (_name, reply, status) => {
+      const { out, lines } = await cycle(reply as string, status as number);
+      expect([out.claimed, out.reported]).toEqual([true, status === 200]);
+      expect(lines).toEqual([]);
+    });
 });
 
 describe("the card's folder", () => {

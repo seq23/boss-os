@@ -132,6 +132,8 @@ export interface PreflightEntry {
 }
 
 export interface WorkDeps extends RunDeps {
+  /** Where the one line a returned card draft logs goes (the console). */
+  log?: (line: string) => void;
   origin: string;
   deviceId: string;
   backendId?: string;

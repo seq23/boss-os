@@ -983,7 +983,7 @@ export async function reportRun(evidence, { origin, deviceId, fetchImpl = fetch,
  * same principle as the sync half: nothing is dropped on an outage.
  */
 export async function workOnce(deps = {}) {
-  const { origin, deviceId, backendId = "bk_claude_code", fallbackFrom = [], seats = null, fetchImpl = fetch, cookie = "", ...rest } = deps;
+  const { origin, deviceId, backendId = "bk_claude_code", fallbackFrom = [], seats = null, fetchImpl = fetch, cookie = "", log = console.log, ...rest } = deps;
   let envelope = null;
   try {
     envelope = await claimRun({ origin, deviceId, backendId, fallbackFrom, seats, fetchImpl, cookie });
@@ -995,6 +995,9 @@ export async function workOnce(deps = {}) {
   const evidence = await executeRun(envelope, rest);
   try {
     const answer = await reportRun(evidence, { origin, deviceId, fetchImpl, cookie });
+    // The proof a card was drafted and Boss OS heard it: the lock flag alone is also there when nothing came back.
+    // Ids and a length only, never the card's words.
+    if (isCardRun(envelope) && evidence.status === "succeeded") log(`CARD_DRAFT_RETURNED run ${evidence.run_id}: ${evidence.summary.length} characters`);
     // `released`: the cloud put the run back for the next seat on its ladder (an unusable answer or
     // a spent plan). The caller claims again at once, so one seat failing never costs her the day.
     return { claimed: true, reported: true, released: answer?.released === true, next_seat: answer?.next_seat ?? null, error: null, evidence };

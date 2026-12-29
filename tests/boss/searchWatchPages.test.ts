@@ -7,7 +7,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { pagesAlarm } from "../../src/worker/boss/routes/searchWatch";
-import { ALL_LISTED, PAGES_PREFIX } from "../../src/shared/boss/searchWatch/mainPages.mjs";
+import { ALL_LISTED, PAGES_PREFIX, REPORTED_LISTED } from "../../src/shared/boss/searchWatch/mainPages.mjs";
 
 const E = env as any;
 const OWN = "keepmyproof.com";
@@ -38,6 +38,15 @@ describe("the finding for a site's main pages", () => {
     const shut = await row(OWN);
     expect(shut.status).not.toBe("open");
     expect(JSON.stringify(shut)).toContain(ALL_LISTED);
+  });
+
+  it("does not close with every page listed while a newer page is not", async () => {
+    const d = "approvalprep.com";
+    await raise(d, ["/pricing"]);
+    expect(await pagesAlarm(E, { action: "clear", domain: d, opened: OPENED, young: 1 }, NOW, true)).toMatchObject({ done: true, why: "closed" });
+    const shut = JSON.stringify(await row(d));
+    expect(shut).toContain(REPORTED_LISTED);
+    expect(shut).not.toContain(ALL_LISTED);
   });
 
   it("stays closed once closed", async () => {
