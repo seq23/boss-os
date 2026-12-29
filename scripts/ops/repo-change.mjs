@@ -50,7 +50,7 @@ import { generateRunbook, readWranglerToml, readWranglerJson, mayRunFromRunbook,
 import { vaultLookup, envForRepoRun } from "../lib/vault-env.mjs";
 import { stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
 import { servicePracticesBlock } from "../../src/shared/boss/service/practices.mjs";
-import { waitDetail, threeParts, missingSecretLine } from "../../src/shared/boss/service/waits.mjs";
+import { waitDetail, threeParts, missingSecretLine, neededMissing } from "../../src/shared/boss/service/waits.mjs";
 import { planSeatEnv, seatEnv, seatLine } from "./lib/seat-env.mjs";
 import { lockedArgs, refusals } from "./lib/claude-lock.mjs";
 import { refsIn } from "../../src/shared/boss/mail/plain.mjs";
@@ -1111,8 +1111,10 @@ async function runPhase(claim) {
     say(`land reported a block (${tag}) after merging ${out.merge_sha}: that is the post-land step failing, and it is routed as one.`);
   }
   // Register waits before reporting a block so an arriving key can still resume the change.
-  const neededSecrets = Array.isArray(out.needs_secrets) ? out.needs_secrets : [];
-  const missingRequired = lookup.missing.filter((name) => neededSecrets.includes(name));
+  const missingRequired = neededMissing(lookup.missing, out.needs_secrets);
+  if (lookup.missing.length && !Array.isArray(out.needs_secrets)) {
+    say("This phase did not say which keys it needs; every missing key is recorded as a wait.");
+  }
   if (missingRequired.length) {
     await serviceApi("/secret-waits", { change_id: row.id, names: missingRequired });
   } else if (lookup.missing.length) {
@@ -1281,7 +1283,7 @@ async function runPhase(claim) {
       "", "WHAT WAS PROVEN BEFORE THE PR", JSON.stringify(row.proof ?? {}, null, 2),
       ...(Number(row.rework_count ?? 0) > 0 ? ["", `REWORKED ${row.rework_count} time(s) before this landed clean: the post-land step failed on ${(() => { try { return JSON.parse(row.reworked_merge_shas ?? "[]").join(", "); } catch { return "?"; } })()} and I fixed my own script rather than write to you.`] : []),
       "", `Checks: ${row.checks_detail ?? "recorded green"}`,
-      ...(missingLines.length ? ["", ...missingLines] : []),
+      ...(missingRequired.length ? ["", ...missingRequired.map((n) => missingSecretLine(n, vendorPageFor(n), lookup.searched.join(", ")))] : []),
       "", `Run log on your Mac: ${log}`,
       "", "— Danielle, Technical Program Manager",
     ].join("\n");

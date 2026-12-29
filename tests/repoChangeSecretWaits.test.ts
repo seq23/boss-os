@@ -77,4 +77,8 @@ describe("the keys a repo change waits for", () => {
   it("still waits for the missing key the planned change needs, and only that one", async () => {
     expect(await waitsFor({ needs_secrets: ["SESSION_SECRET"] })).toEqual([["SESSION_SECRET"]]);
   }, 60_000);
+
+  it("keeps every missing key when the phase did not say which it needs", async () => {
+    expect(await waitsFor({})).toEqual([["OWNER_EMAIL", "SESSION_SECRET"]]);
+  }, 60_000);
 });
