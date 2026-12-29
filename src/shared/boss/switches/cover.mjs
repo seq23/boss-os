@@ -154,8 +154,8 @@ export const JOBS = Object.freeze({
     topbarz-backup-songs tz-watch waiting-on weekly-learn west-peek-os-ci-nightly west-peek-os-wrangler-toml
     westpeek-live-browser-e2e whats-broken-list whats-broken-night where-map
     whisperalmanac-site-search-console-daily wkys-alex-live-check wkys-db-backup wkys-directory-monthly-check wkys-directory-refresh
-    wkys-entity-backlink-watch wkys-search-console-evidence wkys-signwell-live-check wkys-vendor-prices-check
-    wkys-weekly-outcome-report wkys-writer-live-check wpos-calendar-sync wpos-daily-intelligence
+    wkys-entity-backlink-watch wkys-search-console-evidence wkys-signwell-live-check wkys-tool-index-refresh wkys-vendor-prices-check
+    wkys-weekly-outcome-report wkys-writer-live-check wkys-zero-claims-monthly wpos-calendar-sync wpos-daily-intelligence
     wpos-deck-reading wpos-diagnostics-sweep wpos-employee-work-sweep wpos-fund-first-close-readiness
     wpos-meet-ingest wpos-meeting-brief wpos-monthly-room-proposal wpos-network-sync wpos-no-action-card-purge
     wpos-productions-customer-ideas wpos-productions-hire-search wpos-productions-monthly wpos-tlc-roundup

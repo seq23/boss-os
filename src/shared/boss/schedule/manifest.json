@@ -8592,6 +8592,7 @@
       "business": "spry",
       "brand": "WPP",
       "system": "github",
+      "paused": "Switched off on GitHub on 25 Dec 2026, the day virtualagency-os.com began forwarding to westpeek.live. No written reason for this job was found.",
       "slots": [
         "thu 08:00"
       ],
@@ -8617,6 +8618,7 @@
       "business": "spry",
       "brand": "WPP",
       "system": "github",
+      "paused": "Switched off on GitHub on 25 Dec 2026: virtualagency-os.com now forwards to westpeek.live, and that move (WPP-llm #131) retired this job.",
       "slots": [
         "tue 02:10"
       ],
@@ -8642,6 +8644,7 @@
       "business": "spry",
       "brand": "WPP",
       "system": "github",
+      "paused": "Switched off on GitHub on 25 Dec 2026: virtualagency-os.com now forwards to westpeek.live, and that move (WPP-llm #131) retired this job.",
       "slots": [
         "tue 05:40"
       ],
@@ -8667,6 +8670,7 @@
       "business": "spry",
       "brand": "WPP",
       "system": "github",
+      "paused": "Switched off on GitHub on 25 Dec 2026, the day virtualagency-os.com began forwarding to westpeek.live. No written reason for this job was found.",
       "slots": [
         "wed 10:30"
       ],
@@ -8793,6 +8797,7 @@
       "business": "spry",
       "brand": "WPP",
       "system": "github",
+      "paused": "Switched off on GitHub on 25 Dec 2026: virtualagency-os.com now forwards to westpeek.live, and that move (WPP-llm #131) retired this job.",
       "slots": [
         "daily 03:35"
       ],
@@ -10094,7 +10099,6 @@
       "business": "spry",
       "brand": "Spry Labs",
       "system": "github",
-      "paused": "Off on GitHub until the Blueprint writer is switched on (12 Dec 2026); switched back on the night the writer passes its live check.",
       "slots": [
         "daily 07:17"
       ],
@@ -11573,12 +11577,13 @@
       "id": "seq-bin-security-scan",
       "kind": "always",
       "name": "Security scan",
-      "what": "Sunday at 3 am: looks for known traps in your public repos, reads GitHub's security alerts and takes a passive look at one live site. It only reads and never emails.",
+      "what": "Sunday at 3 am: looks for known traps in your public repos, reads GitHub's security alerts and takes a passive look at one live site. It only reads and never emails. A second check at noon scans only if the 3 am run never happened.",
       "business": "personal",
       "brand": "Repos",
       "system": "github",
       "slots": [
-        "sun 03:00"
+        "sun 03:00",
+        "sun 12:00"
       ],
       "emails": false,
       "heavy": false,
@@ -11586,8 +11591,8 @@
         "repo": "seq-bin",
         "file": ".github/workflows/security-scan.yml",
         "crons": [
-          "0 8 * * 0",
-          "0 9 * * 0"
+          "CRON_TZ=America/Chicago 0 3 * * 0",
+          "CRON_TZ=America/Chicago 0 12 * * 0"
         ]
       },
       "output": {
@@ -11695,6 +11700,56 @@
       "output": {
         "floor": 0,
         "reason": "A check: a red run means a customer step broke; it makes nothing."
+      }
+    },
+    {
+      "id": "wkys-tool-index-refresh",
+      "kind": "research",
+      "name": "Tool index monthly refresh",
+      "what": "We Keep You Spry: on the 1st, re-reads the vendor pages behind each tool's price and data handling, and opens one pull request with the new dates. Never merges.",
+      "business": "spry",
+      "brand": "We Keep You Spry",
+      "system": "github",
+      "slots": [
+        "day1 08:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/tool-index-refresh.yml",
+        "crons": [
+          "17 14 1 * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A re-check: a month where no vendor page changed or could be re-dated owes nothing, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-zero-claims-monthly",
+      "kind": "research",
+      "name": "Monthly $0 and $20 price re-check",
+      "what": "We Keep You Spry: on the 1st, re-reads the two prices the \"$0 a month\" question pages rest on. A moved or unreadable price turns the run red and opens an issue.",
+      "business": "spry",
+      "brand": "We Keep You Spry",
+      "system": "github",
+      "slots": [
+        "day1 11:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/zero-claims-monthly.yml",
+        "crons": [
+          "0 17 1 * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
       }
     },
     {
