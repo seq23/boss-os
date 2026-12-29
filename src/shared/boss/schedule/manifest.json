@@ -2837,7 +2837,7 @@
       "id": "old-copies",
       "kind": "always",
       "name": "Old site copies",
-      "what": "Every night: sends every old preview address of a site (branch deleted, or its PR merged or closed) to the same page of the live site by publishing a redirect-only copy over it. Open pull request previews and live domains are left alone, and nothing is deleted.",
+      "what": "Every night: redirects old preview branch addresses to the same page of the live site, as many as fit inside Cloudflare's 100 kept deployments. The rest, and all per-commit addresses, still serve the old copy. Open pull request previews and live domains are left alone; nothing is deleted.",
       "business": "personal",
       "brand": "Repos",
       "system": "mac",
