@@ -219,7 +219,7 @@ const SCREAMING = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g;
 // The odd spellings too: words run together (APITOKEN, SECRETKEY, KEY2), a passcode, a service account's JSON, a
 // database's own URL (it carries the password). KEYS, PASS, SK and the like count only at the end (`KEYS_ON_CLIENT`
 // is a constant); a plain _URL is not a credential.
-const CREDENTIAL_PART = /TOKEN|SECRET|PASSWORD|PASSCODE|PASSPHRASE|APIKEY|WEBHOOK|CREDENTIAL|(?:KEY\d*|DSN|SA_JSON|SERVICE_ACCOUNT|(?:DATABASE|POSTGRES|REDIS|MONGODB)_UR[LI])(?:_|$)|_(?:KEYS|PASS|PWD|PAT|PIN|SALT|AUTH|PEM|P8|P12|SK(?:_(?:LIVE|TEST))?)\d*$/;
+const CREDENTIAL_PART = /TOKEN|SECRET|PASSWORD|PASSWD|PASSCODE|PASSPHRASE|APIKEY|WEBHOOK|CONNECTION_STRING|COOKIE|CREDENTIAL|(?:KEY\d*|DSN|SA_JSON|SERVICE_ACCOUNT|(?:DATABASE|POSTGRES|REDIS|MONGODB)_UR[LI])(?:_|$)|_(?:KEYS|PASS|PWD|PAT|PIN|SALT|AUTH|PEM|P8|P12|SK(?:_(?:LIVE|TEST))?)\d*$/;
 /** The names that open a list item, table row or paragraph, and any joined straight onto them (`A`, `B` / `C`). */
 const OPENING_NAMES = /(?:^[ \t]*(?:[-*][ \t]+|\d+\.[ \t]+|\|[ \t]*)|(?:(?<![\s\S])(?:[^\n]*\n)?|\n[ \t\r]*\n|^#{3,}[^\n]*\n))[ \t]*(?:\*\*)?`?[A-Z][A-Z0-9]*_[A-Z0-9_]+`?(?:[ \t]*(?:,|\/|\+|&|and)[ \t]*`?[A-Z][A-Z0-9]*_[A-Z0-9_]+`?)*/gm;
 

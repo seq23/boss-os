@@ -30,6 +30,8 @@ describe("the names a runbook declares as secrets", () => {
       .toEqual(["ACME_ADMIN_PASSPHRASE", "ACME_APIKEY", "ACME_API_KEYS", "ACME_DATABASE_URL", "ACME_SLACK_WEBHOOK", "ACME_SMTP_PASS"]);
     expect(names("Set the var `GOOGLE_SA_JSON`, var `ADMIN_PASSCODE`, var `ACME_APITOKEN`, var `ACME_SECRETKEY`, var `ACME_KEY2`, var `ACME_SIGNINGKEY`, var `STRIPE_SK`, var `STRIPE_SK_LIVE`, var `ACME_ADMIN_PIN`, var `ACME_SERVICE_ACCOUNT`."))
       .toEqual(["ACME_ADMIN_PIN", "ACME_APITOKEN", "ACME_KEY2", "ACME_SECRETKEY", "ACME_SERVICE_ACCOUNT", "ACME_SIGNINGKEY", "ADMIN_PASSCODE", "GOOGLE_SA_JSON", "STRIPE_SK", "STRIPE_SK_LIVE"]);
+    expect(names("Set the var `ACME_PASSWD`, var `ACME_DB_CONNECTION_STRING`, var `ACME_SESSION_COOKIE`."))
+      .toEqual(["ACME_DB_CONNECTION_STRING", "ACME_PASSWD", "ACME_SESSION_COOKIE"]);
     expect(names("Set the var `ACME_PUBLIC_URL` and the var `ACME_KEYS_ON_CLIENT`.")).toEqual([]);
   });
 
