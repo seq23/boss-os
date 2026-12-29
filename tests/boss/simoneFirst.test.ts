@@ -493,6 +493,17 @@ describe("one failure is one item, however many cards it left", () => {
     expect((await emails()).items.map((i) => i.task_id)).toEqual([first]);
   });
 
+  it.each([[6, false], [8, true]])("after %i days still stopped, takes the new card up again: %s", async (days, takenUp) => {
+    const first = await dutyCard();
+    await notice(first);
+    const use = await herTurn();
+    expect(await use("cannot_clear", told(first))).toMatchObject({ ok: true });
+    await finishStuckTurns(Date.now());
+    const again = await dutyCard({ finished_at: Date.now() });
+    await notice(again);
+    expect((await ringSimoneForStuck(env, Date.now() + days * DAY)).rung).toEqual(takenUp ? [again] : []);
+  });
+
   it("never drops a new ask of hers because an older one like it reached her", async () => {
     const first = await same();
     await notice(first);
