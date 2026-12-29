@@ -1,0 +1,80 @@
+/**
+ * A CHANGE WAITS ONLY FOR THE KEYS IT NEEDS (28 Dec 2026). The runner recorded a wait for every name in a repo's
+ * `## Secrets` that the Boss OS vault did not hold, so a RUNBOOK-only change waited on ten Worker secrets.
+ * The real runner is run against a local stand-in for Boss OS with a stub `claude`; no live model, API or mailer.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const dirs: string[] = [];
+afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
+/** One plan phase of a repair in a repo whose runbook lists two keys the vault does not hold. Returns the waits posted. */
+async function waitsFor(result: Record<string, unknown>): Promise<string[][]> {
+  const home = mkdtempSync(path.join(tmpdir(), "rc-secrets-"));
+  dirs.push(home);
+  const bin = path.join(home, "bin");
+  const repo = path.join(home, "repos", "fixture");
+  const workDir = path.join(home, "work", "rc_secrets");
+  for (const d of [bin, repo, path.join(home, ".west-peek-os", "vault")]) mkdirSync(d, { recursive: true });
+  writeFileSync(path.join(home, ".west-peek-os", "vault", "manifest.json"), JSON.stringify({ keyNames: [] }));
+  execFileSync("git", ["init", "-q", repo]);
+  writeFileSync(path.join(repo, "RUNBOOK.md"), "# RUNBOOK\n\n## Secrets per studio\n\n- `SESSION_SECRET`\n- `OWNER_EMAIL`\n");
+  writeFileSync(path.join(home, "result.json"), JSON.stringify({
+    repo: "fixture", publish_ready: true, built_today: { answer: "yes", different: "nothing: one note in the runbook, written as it would be today" },
+    plan_text: "Add one note to RUNBOOK.md.", decided: [], asks: [], ...result,
+  }));
+  writeFileSync(path.join(bin, "claude"), `#!/bin/bash\n/bin/cp "${home}/result.json" "${workDir}/plan.json"\necho REPO-CHANGE-PHASE-COMPLETE\n`);
+  chmodSync(path.join(bin, "claude"), 0o755);
+
+  const claim = {
+    id: "rc_secrets", task_id: "tsk_secrets", phase: "plan", repo: "fixture", instruction: "Add one note to the runbook.", rework_count: 0,
+    origin: "repair", repair_kind: "red_check", constraints: [], asks: [], decided: [],
+  };
+  let claimed = false;
+  const waits: string[][] = [];
+  const server = createServer((req, res) => {
+    let sent = "";
+    req.on("data", (d) => { sent += d; });
+    req.on("end", () => {
+      if (req.url?.endsWith("/secret-waits")) waits.push(JSON.parse(sent).names);
+      const body = req.url?.endsWith("/claimable") ? { claimable: claimed ? [] : [{ id: claim.id, phase: "plan" }], waiting: [] }
+        : req.url?.endsWith("/claim") ? (claimed = true, claim) : {};
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ data: body }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  let out = "";
+  try {
+    const child = spawn(process.execPath, ["scripts/ops/repo-change.mjs"], {
+      env: {
+        HOME: home, PATH: `${bin}:/usr/bin:/bin`, BOSS_OS_ORIGIN: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        BOSS_PASSCODE: "test", BOSS_OS_DEVICE_ID: "mac-test", NODE_ENV: "test", CLAUDE_CODE_OAUTH_TOKEN: "test",
+        REPO_CHANGE_WORK_DIR: path.join(home, "work"), REPO_CHANGE_GITHUB_DIR: path.join(home, "repos"),
+      },
+    });
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { out += d; });
+    await new Promise((r) => child.on("close", r));
+  } finally {
+    server.close();
+  }
+  expect(out).toContain("planned a repair");
+  return waits;
+}
+
+describe("the keys a repo change waits for", () => {
+  it("records no wait when the planned change needs none of the runbook's missing keys", async () => {
+    expect(await waitsFor({ needs_secrets: [] })).toEqual([]);
+  }, 60_000);
+
+  it("still waits for the missing key the planned change needs, and only that one", async () => {
+    expect(await waitsFor({ needs_secrets: ["SESSION_SECRET"] })).toEqual([["SESSION_SECRET"]]);
+  }, 60_000);
+});
