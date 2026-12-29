@@ -10,6 +10,7 @@
  *     the B; a B that changes a price, a free limit, a paid service or who is contacted is hers and gets no
  *     task. B's clock starts only when B is confirmed live (versionB.liveOn in the pull request that ships it,
  *     or `--b-live`); not live after 14 days is a repair. A miss after B with too few readings runs longer;
+ *     a row that posts gets no ask while the posting switch holds it or cannot be read, and says so;
  *   - before her email, each proposed pause gets ONE checked review (src/shared/boss/scorecard/review.mjs):
  *     code writes the facts, the model (kind 2 of the model plan) writes the skeptic's case first, the cause
  *     and a recommendation as the channel's fixed experts, and every number it writes must be in the facts;
@@ -58,6 +59,25 @@ export async function readRow(row, record, ctx) {
   const reading = { first: await readMetric(row.first, ctx), real: await readMetric(row.real, ctx) };
   if (row.startWhen && !record?.start) reading.started = await readMetric(row.startWhen, ctx);
   return reading;
+}
+
+/**
+ * Is this row's posting on? Asks the public switch answer each of the row's senders obeys
+ * (GET /api/public/posting/<name>). null = the row does not post. Any sender held = "held"; otherwise any answer
+ * that cannot be read = "unreadable"; only every sender answering yes is "on". Never throws.
+ */
+export async function readPosting(row, get = fetch, origin = ORIGIN) {
+  if (!row.postingSenders?.length) return null;
+  const said = await Promise.all(row.postingSenders.map(async (name) => {
+    try {
+      const res = await get(`${origin}/api/public/posting/${name}`, { signal: AbortSignal.timeout(15_000) });
+      const body = res.ok ? await res.json() : null;
+      if (body?.v === 1 && typeof body.post === "boolean") return body.post ? "on" : "held";
+      console.log(`posting switch ${name}: no usable answer (HTTP ${res.status})`);
+    } catch (e) { console.log(`posting switch ${name}: not read (${String(e?.message ?? e).slice(0, 80)})`); }
+    return "unreadable";
+  }));
+  return ["held", "unreadable"].find((s) => said.includes(s)) ?? "on";
 }
 
 /** Rule 0 for a run: the stop line, or null. */
@@ -368,7 +388,7 @@ export async function main(argv = process.argv.slice(2)) {
     const record = state?.rows?.[row.id]?.record ?? null;
     const reading = await readRow(row, record, ctx);
     if (Object.values(reading).some((r) => r?.error)) unread += 1;
-    results.push(judge({ row, record, reading, today, defaults: sc.defaults, channels }));
+    results.push(judge({ row, record, reading, today, defaults: sc.defaults, channels, posting: await readPosting(row) }));
   }
   const stop = runStop(results);
 
