@@ -620,8 +620,9 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   watch never acts on is reported with no card. A friend's site is only named in the morning line. **The morning email
   says one line, only when a site gets worse or recovers.** Many sites losing listed pages on one day, or none listed
   anywhere, is Google or the data: nothing is opened or closed (for up to a week). Nothing is ever removed, hidden,
-  rewritten or marked noindex. No new schedule, no email of its own, no AI call. A run with sites due in which Google answered about no page stops
-  by name (`PAGES_NOT_READ`).
+  rewritten or marked noindex. No new schedule, no email of its own, no AI call. A run with sites due in which Google answered about no page, while
+  no site has been checked this week, stops by name (`PAGES_NOT_READ`). A site nothing could be checked on while others
+  could is not a failed run: the morning line says it once a week and it is tried again daily.
 
 Pinned by `tests/searchWatchRules.test.ts`, `searchWatchRun`, `searchWatchCause`, `searchWatchHold`,
 `searchWatchEffects`, `searchWatchAlarm`, `searchSlipAlarm`, `searchWatchEdits`, `searchWatchMainPages`,

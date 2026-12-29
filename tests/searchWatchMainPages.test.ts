@@ -201,6 +201,36 @@ describe("what could not be checked", () => {
     expect(h.filed).toEqual([]);
   });
 
+  it("says one unreadable site once a week while the others are checked, and again the next week", async () => {
+    const other = OTHERS[0]!;
+    const down = () => {
+      const h = hands();
+      const read = h.read.getMockImplementation()!;
+      h.read.mockImplementation(async (d: string) => (d === OWN ? ({ ok: false, why: "the home page answered 500", pages: [] } as any) : read(d)));
+      return h;
+    };
+    const domains = [OWN, other];
+    const mon = await run(null, MON, down(), { domains });
+    expect(mon.line).toBe(`Main pages could not be checked today on ${OWN} (the home page answered 500). Each is tried again daily.`);
+    const tue = await run(mon.memory, TUE, down(), { domains });
+    expect(tue.due).toBe(1);
+    expect(tue.checkedThisWeek).toBe(true);
+    expect(tue.line).toBe("");
+    const next = await run(tue.memory, NEXT_MON, down(), { domains });
+    expect(next.line).toContain(OWN);
+  });
+
+  it("says a site Google refuses every page of, and does not say it again after a part-answered day", async () => {
+    const other = OTHERS[0]!;
+    const domains = [OWN, other];
+    const mon = await run(null, MON, hands({ [home(OWN)]: REFUSED }), { domains });
+    expect(mon.line).toBe(`Main pages could not be checked today on ${OWN} (HTTP 403). Each is tried again daily.`);
+    const tue = await run(mon.memory, TUE, hands({ [price(OWN)]: REFUSED }), { domains });
+    expect(tue.line).not.toContain("could not be checked");
+    const wed = await run(tue.memory, "2026-12-30", hands({ [home(OWN)]: REFUSED }), { domains });
+    expect(wed.line).toBe("");
+  });
+
   it("stops asking a site Google refuses, never calls its pages listed or missing, and closes nothing", async () => {
     const a = await run(null, MON, hands({ [price(OWN)]: DECLINED }));
     const h = hands({ [home(OWN)]: REFUSED });

@@ -5,7 +5,7 @@ export type Judged = {
   listed: string[]; missing: Missing[]; young: (Missing & { since: string })[]; unchecked: Missing[];
   back: string[]; fresh: string[]; lost: string[]; keep: string[]; seen: Record<string, string>;
 };
-export type SiteMemory = { week: string | null; checked: string; listed: string[]; missing: Missing[]; seen: Record<string, string>; opened: string | null; told: string[]; carded: string[] };
+export type SiteMemory = { week: string | null; checked: string; listed: string[]; missing: Missing[]; seen: Record<string, string>; opened: string | null; told: string[]; carded: string[]; said?: string };
 export type Memory = { version: 1; sites: Record<string, SiteMemory>; outageSince: string | null; line: { day: string; text: string } | null };
 export type FileBody = { action: "raise" | "clear"; domain: string; opened: string; missing?: string[]; back?: string[] };
 export type Hands = {
@@ -17,7 +17,7 @@ export type Hands = {
 };
 export type Checked = {
   memory: Memory; report: (Judged & { domain: string })[]; checked: number; notChecked: { domain: string; why: string }[];
-  failed: { domain: string; why: string }[]; outage: boolean; late: number; due: number; line: string;
+  failed: { domain: string; why: string }[]; outage: boolean; late: number; due: number; line: string; checkedThisWeek: boolean;
 };
 export const MAIN: Readonly<{ linked: number; days: number; outageDays: number }>;
 export const PAGES_PREFIX: string;
@@ -34,6 +34,6 @@ export function judgeSite(prior: Partial<SiteMemory> | undefined, pages: (MainPa
 export function sharedOutage(judged: { listed: unknown[]; missing: unknown[]; young: unknown[]; lost: unknown[]; hadListed: boolean }[], total?: number): boolean;
 export function pagesText(o: { domain: string; missing: string[]; back?: string[]; card: boolean; noelleOff: boolean }): string;
 export function pagesCard(o: { domain: string; repo: string | null; pages: Missing[] }): { title: string; prompt: string };
-export function morningLine(o: { worse: { domain: string; count: number; file: boolean; card: boolean }[]; recovered: string[]; noelleOff: boolean }): string;
+export function morningLine(o: { worse: { domain: string; count: number; file: boolean; card: boolean }[]; recovered: string[]; newer?: { domain: string; count: number }[]; stuck?: { domain: string; why: string }[]; noelleOff: boolean }): string;
 export function emptyMemory(): Memory;
 export function checkMainPages(memory: Memory | null, today: string, hands: Hands): Promise<Checked>;

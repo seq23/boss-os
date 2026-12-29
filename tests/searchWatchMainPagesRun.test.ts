@@ -4,11 +4,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { sellingSites } from "../src/shared/boss/searchWatch/mainPages.mjs";
 
 const KEY = JSON.stringify({
   client_email: "watch@invented.example",
@@ -17,9 +18,13 @@ const KEY = JSON.stringify({
 const made: string[] = [];
 afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-function watch({ args = [] as string[], mode = "ok", key = KEY } = {}) {
+function watch({ args = [] as string[], mode = "ok", key = KEY, seed = null as object | null } = {}) {
   const home = mkdtempSync(join(tmpdir(), "watch-"));
   made.push(home);
+  if (seed) {
+    mkdirSync(join(home, "state"));
+    writeFileSync(join(home, "state", "pages.json"), JSON.stringify(seed));
+  }
   const net = pathToFileURL(join(process.cwd(), "tests/fixtures/searchWatch/fake-net.mjs")).href;
   const log = join(home, "net.log");
   // Only these: no real key, passcode or origin can reach the run or the children it starts.
@@ -76,6 +81,19 @@ describe("the watch's main-page check", () => {
     expect(r.net).not.toContain("inspect ");
     expect(r.net).not.toContain("search-watch/pages");
     expect(r.status).toBe(2);
+  });
+
+  it("stays green and says it once when one site cannot be read after the others were checked this week", () => {
+    const checked = { week: "2026-12-28", checked: "2026-12-28", listed: [], missing: [], seen: {}, opened: null, told: [], carded: [] };
+    const sites = Object.fromEntries(sellingSites().filter((d) => d !== "keepmyproof.com").map((d) => [d, checked]));
+    const seed = { version: 1, sites, outageSince: null, line: null };
+    const tue = watch({ args: ["--act", "--today", "2026-12-29"], mode: "home-down", seed });
+    expect(tue.out).not.toContain("NAMED STOP");
+    expect(tue.status).toBe(0);
+    expect(tue.pages.line.text).toBe("Main pages could not be checked today on keepmyproof.com (the home page answered 500). Each is tried again daily.");
+    const wed = watch({ args: ["--act", "--today", "2026-12-30"], mode: "home-down", seed: tue.pages });
+    expect(wed.status).toBe(0);
+    expect(wed.pages.line).toBeNull();
   });
 
   it("ends in a named stop with no Google key, asking and filing nothing", () => {
