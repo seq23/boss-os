@@ -35,7 +35,7 @@
 
 import { builtTodayLine, builtTodayProblem } from "../../src/shared/boss/engineering/builtToday.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, symlinkSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -699,6 +699,16 @@ export function addBuildWorktree(repoPath, wt, branch, run = spawnSync) {
   return forward;
 }
 
+/** Why the copy was not made. Git can fail on a full disk with only "unable to write file", so the disk is read here. */
+export function worktreeFailure(wt, add, statfs = statfsSync) {
+  const said = String(add.stderr || add.error?.message || "").trim();
+  let free = null;
+  try { const s = statfs(dirname(wt)); free = s.bavail * s.bsize; } catch { /* unread: git's words stand alone */ }
+  const full = /no space left|ENOSPC/i.test(said) || (free !== null && free < 1e9);
+  const disk = full ? `THE MAC'S DISK IS FULL OR NEARLY FULL${free === null ? "" : ` (${Math.round(free / 1e6)} MB free)`}. ` : "";
+  return `${disk}git worktree add ${wt} failed: ${said.slice(0, 300)}`;
+}
+
 /** R24/R25 — a repo with no checkout on this Mac is cloned from GitHub, never a stop for her. */
 export function cloneRepo(githubRepo, name, log, run = spawnSync) {
   if (!githubRepo || !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(githubRepo)) return null;
@@ -919,7 +929,7 @@ async function runPhase(claim) {
     if (fetch.status !== 0) { await fail(row, "REPO_UNREACHABLE", `git fetch in ${repo} failed: ${(fetch.stderr ?? "").trim().slice(0, 300)}`, log); return; }
     if (!existsSync(wt)) {
       const add = addBuildWorktree(repoPath, wt, branch);
-      if (add.status !== 0) { await fail(row, "WORKTREE_NOT_MADE", `git worktree add ${wt} failed: ${(add.stderr ?? "").trim().slice(0, 300)}`, log); return; }
+      if (add.status !== 0) { await fail(row, "WORKTREE_NOT_MADE", worktreeFailure(wt, add), log); return; }
       appendFileSync(log, `=== worktree ${wt} on ${branch}\n`);
     }
     const nm = join(repoPath, "node_modules");

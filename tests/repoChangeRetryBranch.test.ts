@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error — plain .mjs script, no types
-import { addBuildWorktree } from "../scripts/ops/repo-change.mjs";
+import { addBuildWorktree, worktreeFailure } from "../scripts/ops/repo-change.mjs";
 
 const made: string[] = [];
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -81,5 +81,23 @@ describe("a repair's copy on a retry", () => {
     git(repo, "worktree", "add", wt, "-b", B, "origin/main"); rmSync(wt, { recursive: true, force: true });
     expect(addBuildWorktree(repo, wt, B).status).toBe(0);
     expect(git(wt, "branch", "--show-current")).toBe(B);
+  });
+  it("never takes the branch from a copy that is still there", () => {
+    const { dir, repo, git, commit, wt } = setup();
+    const first = join(dir, "first");
+    git(repo, "worktree", "add", first, "-B", B, "origin/main"); commit(first, "live");
+    expect(addBuildWorktree(repo, wt, B).status).not.toBe(0);
+    expect(existsSync(join(first, "live"))).toBe(true);
+  });
+});
+
+describe("why a copy was not made", () => {
+  const add = { stderr: "error: unable to write file big\nfatal: Could not reset index file to revision 'HEAD'." };
+  const disk = (bytes: number) => () => ({ bavail: bytes, bsize: 1 });
+  it("says the disk is full when git does not", () => {
+    expect(worktreeFailure("/x/wt", add, disk(3e6))).toMatch(/^THE MAC'S DISK IS FULL OR NEARLY FULL \(3 MB free\)\. git worktree add \/x\/wt failed: error: unable to write file big/);
+  });
+  it("says nothing about the disk when there is room", () => {
+    expect(worktreeFailure("/x/wt", add, disk(12e9))).toMatch(/^git worktree add \/x\/wt failed: /);
   });
 });
