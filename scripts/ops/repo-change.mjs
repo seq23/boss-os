@@ -50,7 +50,7 @@ import { generateRunbook, readWranglerToml, readWranglerJson, mayRunFromRunbook,
 import { vaultLookup, envForRepoRun } from "../lib/vault-env.mjs";
 import { stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
 import { servicePracticesBlock } from "../../src/shared/boss/service/practices.mjs";
-import { waitDetail, threeParts, missingSecretLine } from "../../src/shared/boss/service/waits.mjs";
+import { waitDetail, threeParts, missingSecretLine, neededMissing } from "../../src/shared/boss/service/waits.mjs";
 import { planSeatEnv, seatEnv, seatLine } from "./lib/seat-env.mjs";
 import { lockedArgs, refusals } from "./lib/claude-lock.mjs";
 import { refsIn } from "../../src/shared/boss/mail/plain.mjs";
@@ -947,13 +947,12 @@ async function runPhase(claim) {
    */
   const failOut = async (tag, why) => { await fail(row, tag, why, log); markReported(); };
   /*
-   * R5/R6/R28 — THE VAULT FIRST. The runbook's `## Secrets` (and the names the source reads) are
-   * looked up by exact name, then by vendor prefix. Found → injected by NAME into the repo's own
-   * runs below, never into the model. Missing → recorded as a wait (the key's arrival resumes this
-   * change) and named once, with the SECRET line that sends it; everything else goes ahead.
+   * R5/R6/R28 — THE VAULT FIRST. Look up the runbook's secret names by exact name, then by vendor
+   * prefix. Found keys are injected into the repo's own runs, never into the model. The result
+   * identifies which missing keys are dependencies of this change.
    */
   const lookup = vaultLookup(runbook?.secrets ?? []);
-  if (lookup.missing.length) await serviceApi("/secret-waits", { change_id: row.id, names: lookup.missing });
+  const recordWaits = async (names) => { if (names.length) await serviceApi("/secret-waits", { change_id: row.id, names }); };
   const missingLines = lookup.missing.map((n) => missingSecretLine(n, vendorPageFor(n), lookup.searched.join(", ")));
   const vars = {
     PRACTICES: servicePracticesBlock(Array.isArray(claim.constraints) ? claim.constraints : []),
@@ -962,7 +961,7 @@ async function runPhase(claim) {
     SECRETS: [
       lookup.found.length ? `In the vault and injected by name into the repo's own runs: ${lookup.found.join(", ")}.` : null,
       Object.keys(lookup.by_vendor).length ? `Found by vendor prefix: ${Object.entries(lookup.by_vendor).map(([w, h]) => `${w} → ${h.join(" / ")}`).join("; ")}.` : null,
-      missingLines.length ? `MISSING — copy each line below verbatim into plan_text (and into the done email), and build everything that does not need it:\n${missingLines.join("\n")}` : null,
+      missingLines.length ? `MISSING FROM THE BOSS OS VAULT — report and copy the handoff line only for keys this change requires:\n${missingLines.join("\n")}` : null,
     ].filter(Boolean).join("\n") || "none needed (the runbook names no secrets).",
     CHANGE_ID: row.id, TOKEN: changeToken(row.id), REPO: repo ?? "(not named — read the package)", REPO_PATH: (phase === "build" ? buildPath : repoPath) ?? "(none yet)",
     MAIN_CHECKOUT: repoPath ?? "(none yet)",
@@ -1090,9 +1089,12 @@ async function runPhase(claim) {
         say(`continuation ${c.count + 1}/${MAX_CONTINUATIONS} for ${row.id} ${phase}: ${note.slice(0, 200)} — the next tick finishes it.`);
         return;
       }
+      await recordWaits(lookup.missing);
       await fail(row, "PHASE_STUCK", `${why}, after ${MAX_CONTINUATIONS} continuations. State behind it: ${behind.facts.join("; ")}. What you can do: open the log (${log}) — the transcript shows the last step; reply "try again" to give it three more, or finish the last step by hand and reply "try again".`, log);
       return;
     } else {
+      // A phase that died never said which keys it needs: keep them all, so an arriving key still resumes it.
+      await recordWaits(lookup.missing);
       await fail(row, "PHASE_DID_NOT_COMPLETE", `${why}, and nothing was left behind — no commit, no branch, no PR, no draft. Its silence is not a result. What you can do: read the log (${log}); reply "try again" to run it once more, or send the instruction again with more detail.`, log);
       return;
     }
@@ -1111,6 +1113,15 @@ async function runPhase(claim) {
     out.post_land = { command: String(row.post_land_command).trim(), rc: 1, output_tail: `NAMED STOP [${tag}] ${String(out.blocked.why ?? "")}`.slice(0, 1500), proof: null };
     delete out.blocked;
     say(`land reported a block (${tag}) after merging ${out.merge_sha}: that is the post-land step failing, and it is routed as one.`);
+  }
+  // Register waits before reporting a block so an arriving key can still resume the change.
+  const missingRequired = neededMissing(lookup.missing, out.needs_secrets);
+  if (lookup.missing.length && (!Array.isArray(out.needs_secrets) || out.needs_secrets.some((n) => !lookup.missing.includes(n)))) {
+    say("This phase did not say clearly which keys it needs; every missing key is recorded as a wait.");
+  }
+  await recordWaits(missingRequired);
+  if (!missingRequired.length && lookup.missing.length) {
+    say("No secret waits recorded for this repo-change phase (no declared missing dependency).");
   }
   if (out.blocked) { await fail(row, String(out.blocked.tag ?? "BLOCKED").replace(/[^A-Z_]/g, "_"), String(out.blocked.why ?? "the phase named a block without a reason"), log); markReported(); return; }
 
@@ -1275,7 +1286,7 @@ async function runPhase(claim) {
       "", "WHAT WAS PROVEN BEFORE THE PR", JSON.stringify(row.proof ?? {}, null, 2),
       ...(Number(row.rework_count ?? 0) > 0 ? ["", `REWORKED ${row.rework_count} time(s) before this landed clean: the post-land step failed on ${(() => { try { return JSON.parse(row.reworked_merge_shas ?? "[]").join(", "); } catch { return "?"; } })()} and I fixed my own script rather than write to you.`] : []),
       "", `Checks: ${row.checks_detail ?? "recorded green"}`,
-      ...(missingLines.length ? ["", ...missingLines] : []),
+      ...(missingRequired.length ? ["", ...missingRequired.map((n) => missingSecretLine(n, vendorPageFor(n), lookup.searched.join(", ")))] : []),
       "", `Run log on your Mac: ${log}`,
       "", "— Danielle, Technical Program Manager",
     ].join("\n");

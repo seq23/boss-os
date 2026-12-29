@@ -76,7 +76,12 @@ request, a file or an email (the repositories are public), above all a line betw
    refusal is relayed in plain English. A redirect she controls is flipped on her word: a safe shell
    first, the safe-to-flip moment stated; a live redirect to an empty page is top priority.
 10. **Write the result file LAST, as valid JSON, and print `REPO-CHANGE-PHASE-COMPLETE` as your final
-   line.** The runner reads the file; a missing file is a run that did not finish.
+   line.** The runner reads the file; a missing file is a run that did not finish. In every result,
+   including a block, set `"needs_secrets"` to the exact names from the missing-key list that this
+   change needs to build, land or verify. Use `[]` if none apply. A name listed in the runbook or
+   already available to the system that runs the work is not by itself a dependency on this vault.
+   Copy the exact handoff line only for a key the change needs. Keep going on work that can proceed
+   without it.
 
 ## PHASE: PLAN
 
@@ -144,6 +149,7 @@ Result file shape:
 ```json
 {
   "repo": "WPP-llm",
+  "needs_secrets": [],
   "publish_ready": false,
   "built_today": { "answer": "yes", "different": "nothing: the page is static copy in the site's own templates, the way it would be built today" },
   "post_land_step": { "command": ".venv/bin/python loop/channel_about.py", "proof": "channels.list shows the new About text; a public fetch of the channel page contains the new paragraph" },
@@ -229,6 +235,7 @@ Result file shape:
 ```json
 {
   "branch": "work/hero-refresh",
+  "needs_secrets": [],
   "pr_url": "https://github.com/seq23/WPP-llm/pull/42",
   "pr_number": 42,
   "proof": {
@@ -283,6 +290,7 @@ Result file shape:
 ```json
 {
   "merge_sha": "abc123def456",
+  "needs_secrets": [],
   "live_proof": {
     "https://virtualagency-os.com/": "200; hero headline present (grep 1)",
     "https://virtualagency-os.com/assets/img/hero.webp": "200"
