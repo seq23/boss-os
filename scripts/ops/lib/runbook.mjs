@@ -208,7 +208,7 @@ export function mayRunFromRunbook(runbookText) {
  *
  *   · a placeholder, or the stem of one: `<PUBLIC_BASE_URL>`, `JOB_SHARED_SECRET_<SLUG>`;
  *   · called a plain var: `X` (plain var, public);
- *   · and, only for a name with no KEY, TOKEN, SECRET, PASSWORD, DSN or CREDENTIAL part: a flag's value (`X=true`),
+ *   · and, only for a name that does not read like a credential (CREDENTIAL_PART, below): a flag's value (`X=true`),
  *     a var, binding, log line or listed constant (`var X`, `log line X`, `X` (D1)), a constant named with its
  *     source file (`X` in `a/b.ts`), or a name ending _FAILED, _ERROR or _MODE.
  *
@@ -216,7 +216,9 @@ export function mayRunFromRunbook(runbookText) {
  * aside). In doubt it is a secret, and a missing one waits.
  */
 const SCREAMING = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g;
-const CREDENTIAL_PART = /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|DSN|CREDENTIALS?)(?:_|$)/;
+// The odd spellings too: a passphrase, APIKEY as one word, a webhook, a database's own URL (it carries the password).
+// KEYS, PASS and the like count only at the end (`KEYS_ON_CLIENT` is a constant); a plain _URL is not a credential.
+const CREDENTIAL_PART = /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|APIKEY|WEBHOOK|DSN|CREDENTIALS?|(?:DATABASE|POSTGRES|REDIS|MONGODB)_UR[LI])(?:_|$)|_(?:KEYS|TOKENS|SECRETS|PASSWORDS|APIKEYS|WEBHOOKS|PASS|PWD|PAT|SALT)$/;
 /** The names that open a list item, table row or paragraph, and any joined straight onto them (`A`, `B` / `C`). */
 const OPENING_NAMES = /(?:^[ \t]*(?:[-*][ \t]+|\d+\.[ \t]+|\|[ \t]*)|(?:^|\n[ \t]*\n))[ \t]*(?:\*\*)?`?[A-Z][A-Z0-9]*_[A-Z0-9_]+`?(?:[ \t]*(?:,|\/|\+|&|and)[ \t]*`?[A-Z][A-Z0-9]*_[A-Z0-9_]+`?)*/gm;
 

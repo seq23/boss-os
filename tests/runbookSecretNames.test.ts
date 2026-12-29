@@ -25,6 +25,12 @@ describe("the names a runbook declares as secrets", () => {
     expect(names("Staging runs on the fake mailer while `FAKE_SERVICES` is \"1\". Local never sends (FAKE_MAIL=1).")).toEqual([]);
   });
 
+  it("still reads a key written in an unusual way, even where the sentence makes it look like something else", () => {
+    expect(names("The app reads var `ACME_DATABASE_URL` and the log line `ACME_ADMIN_PASSPHRASE`; keys live in `ACME_API_KEYS`, `scripts/x.mjs`. Also `ACME_APIKEY=1` and the binding `ACME_SLACK_WEBHOOK` (var `ACME_SMTP_PASS`)."))
+      .toEqual(["ACME_ADMIN_PASSPHRASE", "ACME_APIKEY", "ACME_API_KEYS", "ACME_DATABASE_URL", "ACME_SLACK_WEBHOOK", "ACME_SMTP_PASS"]);
+    expect(names("Set the var `ACME_PUBLIC_URL` and the var `ACME_KEYS_ON_CLIENT`.")).toEqual([]);
+  });
+
   it("does not read a placeholder, a code constant, a binding or a plain var as a key", () => {
     expect(names("GitHub repo secrets: `CLOUDFLARE_API_TOKEN`, `JOB_SHARED_SECRET_<STUDIO>`; register `<PUBLIC_BASE_URL>/api/callback`."))
       .toEqual(["CLOUDFLARE_API_TOKEN"]);
