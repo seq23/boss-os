@@ -76,15 +76,31 @@ describe("a repair's copy on a retry", () => {
     expect(add.stderr).toContain("join them by hand");
     expect(git(repo, "rev-parse", B)).toBe(mine);
 
-    // Her email says what a retry really does: it stops here again.
+    // Her email says what a retry really does: it never joins the two.
     const stop = worktreeStop(wt, add);
     const row = { id: "rc_retry123", repo: "seq23/example", pr_url: "https://github.com/seq23/example/pull/1" };
     const mail = JSON.stringify(stoppedMail({ id: row.id, repo: row.repo, ...stopNote(row, "WORKTREE_NOT_MADE", stop.why, "/tmp/log", stop.words) }));
     expect(mail).toContain("the work on your Mac and on GitHub no longer match");
-    expect(mail).toContain("Trying again will stop here again until the two are joined by hand");
+    expect(mail).toContain("Trying again will not join the two. They have to be joined by hand");
+    expect(mail).not.toContain("stop here again");
     expect(mail).toContain(row.pr_url);
     expect(mail).not.toContain("picks up where it stopped");
     expect(mail).not.toContain("git worktree add");
+  });
+  it("never calls the two diverged when git could not compare them", () => {
+    for (const failing of [1, 2]) {
+      let asked = 0;
+      const run = (_: string, args: string[]) => {
+        if (args[0] === "ls-remote") return { status: 0, stdout: "abc refs/heads/x", stderr: "" };
+        if (args[0] !== "merge-base") return { status: 0, stdout: "", stderr: "" };
+        asked += 1;
+        return asked === failing ? { status: 128, stdout: "", stderr: "fatal: Not a valid object name" } : { status: 1, stdout: "", stderr: "" };
+      };
+      const add = addBuildWorktree("/x/repo", "/x/wt", B, run as never) as { status: number; diverged?: string; stderr: string };
+      expect(add.status).toBe(128);
+      expect(add.diverged).toBeUndefined();
+      expect(worktreeStop("/x/wt", add).words).toBeUndefined();
+    }
   });
   it("starts again when the first copy's folder was deleted and git still lists it", () => {
     const { repo, git, wt } = setup();
@@ -109,6 +125,21 @@ describe("why a copy was not made", () => {
   });
   it("says nothing about the disk when there is room", () => {
     expect(worktreeFailure("/x/wt", add, disk(12e9))).toMatch(/^git worktree add \/x\/wt failed: /);
+  });
+  it("never leads with the disk when git says something else, and only notes that it is low", () => {
+    const busy = { stderr: "fatal: 'danielle/x' is already used by worktree at '/y'" };
+    expect(worktreeFailure("/x/wt", busy, disk(3e6))).toMatch(/^git worktree add \/x\/wt failed: fatal: .*already used by worktree at '\/y' \(The Mac's disk also has only 3 MB free\.\)$/);
+    expect(worktreeFailure("/x/wt", busy, disk(12e9))).not.toMatch(/disk|free/i);
+  });
+  it("believes git when it says there is no room, whatever the disk reads", () => {
+    const none = { stderr: "error: unable to create file a: No space left on device" };
+    const unread = () => { throw new Error("statfs"); };
+    expect(worktreeFailure("/x/wt", none, unread)).toMatch(/^THE MAC'S DISK IS FULL OR NEARLY FULL\. git worktree add/);
+    expect(worktreeFailure("/x/wt", { stderr: "ENOSPC" }, disk(3e6))).toMatch(/^THE MAC'S DISK IS FULL OR NEARLY FULL \(3 MB free\)\. /);
+    const roomy = worktreeFailure("/x/wt", none, disk(50e9));
+    expect(roomy).toMatch(/^GIT FOUND NO ROOM ON THE MAC'S DISK \(50000 MB free when read just after\)\. /);
+    expect(roomy).not.toContain("NEARLY FULL");
+    expect(worktreeFailure("/x/wt", add, unread)).toMatch(/^git worktree add \/x\/wt failed: error: unable to write file big/);
   });
   it("keeps the usual words for any other failure, and the build hands them to the stop", () => {
     const stop = worktreeStop("/x/wt", add, disk(12e9));

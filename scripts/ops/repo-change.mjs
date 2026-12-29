@@ -688,8 +688,14 @@ export function addBuildWorktree(repoPath, wt, branch, run = spawnSync) {
   const pushed = Boolean(git("ls-remote", "--heads", "origin", branch).stdout.trim());
   const from = pushed ? `origin/${branch}` : "origin/main";
   if (git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).status !== 0) return git("worktree", "add", wt, "-b", branch, from);
-  const behind = git("merge-base", "--is-ancestor", branch, from).status === 0;
-  if (pushed && !behind && git("merge-base", "--is-ancestor", from, branch).status !== 0) {
+  // 0 is yes and 1 is no; anything else is git failing to compare, which is its own stop, never "diverged".
+  const isIn = (a, b) => git("merge-base", "--is-ancestor", a, b);
+  const back = isIn(branch, from);
+  if (![0, 1].includes(back.status)) return back;
+  const behind = back.status === 0;
+  const ahead = pushed && !behind ? isIn(from, branch) : null;
+  if (ahead && ![0, 1].includes(ahead.status)) return ahead;
+  if (ahead?.status === 1) {
     return { status: 1, diverged: branch, stderr: `${branch} on this Mac and on GitHub have each moved on; both are kept, join them by hand` };
   }
   const add = git("worktree", "add", wt, branch);
@@ -704,9 +710,14 @@ export function worktreeFailure(wt, add, statfs = statfsSync) {
   const said = String(add.stderr || add.error?.message || "").trim();
   let free = null;
   try { const s = statfs(dirname(wt)); free = s.bavail * s.bsize; } catch { /* unread: git's words stand alone */ }
-  const full = /no space left|ENOSPC/i.test(said) || (free !== null && free < 1e9);
-  const disk = full ? `THE MAC'S DISK IS FULL OR NEARLY FULL${free === null ? "" : ` (${Math.round(free / 1e6)} MB free)`}. ` : "";
-  return `${disk}git worktree add ${wt} failed: ${said.slice(0, 300)}`;
+  // The disk leads only when git's own words point at it; on any other failure low space is a footnote.
+  const noRoom = /no space left|ENOSPC/i.test(said);
+  const low = free !== null && free < 1e9;
+  const mb = free === null ? "" : `${Math.round(free / 1e6)} MB free`;
+  const failed = `git worktree add ${wt} failed: ${said.slice(0, 300)}`;
+  if (noRoom && free !== null && !low) return `GIT FOUND NO ROOM ON THE MAC'S DISK (${mb} when read just after). ${failed}`;
+  if (noRoom || (low && /unable to write/i.test(said))) return `THE MAC'S DISK IS FULL OR NEARLY FULL${mb && ` (${mb})`}. ${failed}`;
+  return low ? `${failed} (The Mac's disk also has only ${mb}.)` : failed;
 }
 
 /** R24/R25 — a repo with no checkout on this Mac is cloned from GitHub, never a stop for her. */
@@ -819,7 +830,7 @@ export function worktreeStop(wt, add, statfs) {
     why: String(add.stderr),
     words: {
       reason: "the work on your Mac and on GitHub no longer match",
-      did: `I kept both copies of ${add.diverged}: the one on your Mac and the one on GitHub. Trying again will stop here again until the two are joined by hand; a Claude session on your Mac can do that.`,
+      did: `I kept both copies of ${add.diverged}: the one on your Mac and the one on GitHub. Trying again will not join the two. They have to be joined by hand, and a Claude session on your Mac can do that.`,
     },
   };
 }
