@@ -937,6 +937,18 @@
    ]
   },
   {
+   "id": "old-copies-redirect",
+   "checkpoint": "live",
+   "rule": "Only the latest copy of a site answers: a *.pages.dev branch address whose branch is no longer open work (deleted, or its PR merged or closed) redirects to the same page of the live site; a preview of an open PR stays reachable and the live domains are never redirected. seq-bin old-copies/sweep.mjs does it nightly by publishing a redirect-only copy over each stale branch address, deleting nothing; a Pages project it cannot map to a repo and one live domain stops the run as unknown until it is named in its config (her words 29 Dec 2026: \"ok well u need to make sure only the lates copies are showing up everything and old copies are refereshed and rereouting or whatever needs to happen\").",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/old-copies/sweep.mjs",
+     "marker": "old copies redirected"
+    }
+   ]
+  },
+  {
    "id": "customer-journeys",
    "checkpoint": "live",
    "rule": "Every selling site keeps a journeys.json of its must-have customer journeys (arrive, tap, choose, reach the last step before pay; never pressing it), walked in a real browser on every PR by seq-bin journeys.yml with the dead-end crawl (a card that is not a link, a page with no way forward, a filter with nothing to choose); a PR changing customer code names its journey on a Journeys: line. Every walk (journeys.yml and any live-site audit) is a real end-to-end user journey in a browser, and it includes the scroll check: each page scrolled top to bottom like a person, on a phone (390 px), a tablet and desktop, in Chromium and WebKit, failing on a blip (layout shift, a scroll-position jump, a fixed or sticky element covering content or the footer) and saving a scroll filmstrip the coordinator looks at before landing. A walk is proof that everything works as intended with no bugs or errors: every link, button, form and media control is exercised and each step checks its intended outcome; any console error, page error, failed request, same-site 4xx/5xx or broken image fails it (third-party noise allow-listed only by name with a reason); paid steps are mocked on CI and proven live once by the coordinator; every finding is fixed in the same PR. A new site or a client rush starts from seq-bin templates/new-site (intake interview, rush runbook, phase2 list, autopsy).",

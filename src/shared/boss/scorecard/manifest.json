@@ -2571,6 +2571,10 @@
     }
   ],
   "exempt": {
+    "old-copies": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "search-watch": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."

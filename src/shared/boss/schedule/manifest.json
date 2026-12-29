@@ -1755,6 +1755,10 @@
       "owner": "Danielle",
       "kind": "plumbing"
     },
+    "old-copies": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
     "token-report": {
       "owner": "Danielle",
       "kind": "plumbing"
@@ -2828,6 +2832,30 @@
         "reason": "Runs only when a land left a DUE line in HANDOFF; a day with none is quiet."
       },
       "macWindow": "HEAVY"
+    },
+    {
+      "id": "old-copies",
+      "kind": "always",
+      "name": "Old site copies",
+      "what": "Every night: sends every old preview address of a site (branch deleted, or its PR merged or closed) to the same page of the live site by publishing a redirect-only copy over it. Open pull request previews and live domains are left alone, and nothing is deleted.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 04:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.old-copies"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Redirects only branches that stopped being open work since the last run; a day with none is quiet."
+      },
+      "macWindow": "ANY"
     },
     {
       "id": "whats-broken-night",
