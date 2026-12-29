@@ -1346,8 +1346,7 @@ Overviews answered while citing the site, and how many named it. Every miss gets
   and the claims check, inside `MAX_OPEN_PER_BUSINESS`; the rest wait, ranked. CLAIM on a listing she does not
   hold is her Decide card (agents never open accounts); EARN follows `outreach-voice`; CONTEST needs her yes and is
   checked against the risk brain. Reddit and forums: NOT NOW. Nothing is posted or sent by this loop.
-- **aplayermode.com** has no search loop: its feed answers `status:'read', misses:[]` with a note, and its OWN misses
-  are Director to-dos.
+- **aplayermode.com** has its own `search-loop.aplayermode.config.json` and report in the shared sprylabs-hpc-site repo. Its OWN misses feed the host-specific loop; non-engine pages remain Director to-dos. BHPC retains its separate config. Facts are checked only against a config whose host matches.
 - **Rerun by hand:** `bash scripts/ops/ai-visibility.sh` (logs `~/Library/Logs/ai-visibility/`, newest `latest.log`).
   That bare run does not move the duty row: a re-run that must record the outcome (and so let Kendra's floor alarm
   clear) goes through the wrapper, `bash scripts/ops/duty-run.sh ai-visibility.sh -- bash scripts/ops/ai-visibility.sh`.

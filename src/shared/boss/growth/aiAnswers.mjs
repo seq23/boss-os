@@ -57,8 +57,8 @@ export const STOPS = Object.freeze({
 /**
  * The eight selling sites (We Keep You Spry added 5 Dec 2026, a focus bet with no AI answer tracking until then;
  * billionairehighperformancecoach.com the same day, aplayermode.com's sister site and its own Search Loop): host → business (the scoreboard and roster key) and whether the site runs
- * the search loop (it then reads its OWN misses through GET ai-misses). aplayermode.com has no loop:
- * its search-loop config belongs to another domain (A6), so its OWN misses are Director to-dos.
+ * the search loop (it then reads its OWN misses through GET ai-misses). A Player Mode now has its own
+ * config and ledger in the shared marketing repo; never use the BHPC config for A Player Mode.
  */
 export const AI_SITES = Object.freeze({
   "porchandparty901.com": Object.freeze({ business: "porch-and-party", repo: "p-n-p", loop: true, names: Object.freeze(["Porch & Party", "Porch and Party"]) }),
@@ -66,7 +66,7 @@ export const AI_SITES = Object.freeze({
   "weddingplannerfree.com": Object.freeze({ business: "dream-wedding", repo: "dream-wedding-builder", loop: true, names: Object.freeze(["Wedding Planner Free", "Dream Wedding Builder"]) }),
   "keepmyproof.com": Object.freeze({ business: "keepmyproof", repo: "keepmyproof", loop: true, names: Object.freeze(["KeepMyProof", "Keep My Proof"]) }),
   "peacebestillapp.com": Object.freeze({ business: "peace-be-still", repo: "peace-be-still", loop: true, names: Object.freeze(["Peace Be Still"]) }),
-  "aplayermode.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: false, names: Object.freeze(["A Player Mode"]) }),
+  "aplayermode.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: true, configFile: "search-loop.aplayermode.config.json", names: Object.freeze(["A Player Mode"]) }),
   "billionairehighperformancecoach.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: true, names: Object.freeze(["Billionaire High Performance Coach"]) }),
   "wekeepyouspry.com": Object.freeze({ business: "we-keep-you-spry", repo: "WKYS", loop: true, names: Object.freeze(["We Keep You Spry"]) }),
 });

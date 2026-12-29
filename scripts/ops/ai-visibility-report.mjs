@@ -98,8 +98,8 @@ export async function sitePages(host, prefix, fetchImpl = fetch) {
 }
 
 const ghJson = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 16 << 20 }));
-function loopConfig(repo) {
-  try { return JSON.parse(Buffer.from(ghJson(`repos/${OWNER}/${repo}/contents/search-loop.config.json`).content, "base64").toString("utf8")); }
+function loopConfig(repo, file = "search-loop.config.json") {
+  try { return JSON.parse(Buffer.from(ghJson(`repos/${OWNER}/${repo}/contents/${file}`).content, "base64").toString("utf8")); }
   catch { return null; }
 }
 
@@ -110,10 +110,10 @@ export async function buildContext({ api, fetchImpl = fetch, config = loopConfig
   const parts = [];
   for (const [host, site] of Object.entries(AI_SITES)) {
     const s = { host, prefix: null, stop: null, notes: [], engine: [], other: [], strengthened: [], facts: [] };
-    const cfg = config(site.repo);
+    const cfg = config(site.repo, site.configFile ?? "search-loop.config.json");
     // The site's checked facts (search-loop.config.json product.facts) for the wrong-facts read (gem 3). None
     // readable → "FACTS: none" and every answer's facts check is null ("not checked"), never "no wrong facts".
-    s.facts = factsFrom(cfg);
+    s.facts = cfg && String(cfg.site ?? cfg.domain ?? "").toLowerCase().replace(/^www\./, "") === host ? factsFrom(cfg) : [];
     if (!s.facts.length) s.notes.push("no product facts on file: wrong facts are not checked");
     if (site.loop) {
       const p = prefixFrom(cfg, host);
