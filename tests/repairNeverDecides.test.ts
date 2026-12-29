@@ -51,13 +51,13 @@ describe("a repair's plan is read alone; her own instruction is always read (27 
 });
 
 describe("the runner never stops a repair for a post-land step, and never emails her a Decide for one", () => {
-  const fail = RUNNER.slice(RUNNER.indexOf("async function fail(row, tag, why, log) {"), RUNNER.indexOf("async function release("));
+  const fail = RUNNER.slice(RUNNER.indexOf("async function fail(row, tag, why, log, words) {"), RUNNER.indexOf("async function release("));
   it("fail(): a repair is recorded and returns before any email is built", () => {
     const repairAt = fail.indexOf("if (isRepair(row)) {");
     expect(repairAt).toBeGreaterThan(0);
     const branch = fail.slice(repairAt, fail.indexOf("return;", repairAt));
     expect(branch).not.toMatch(/email\(|stoppedMail|stop:|, stop /);
-    expect(fail.indexOf("const stop = {")).toBeGreaterThan(repairAt);
+    expect(fail.indexOf("const stop = stopNote(")).toBeGreaterThan(repairAt);
   });
   it("the plan check reads namesPostLandStep and lets a repair through", () => {
     expect(RUNNER).toMatch(/let namesStep = namesPostLandStep\(/);

@@ -35,7 +35,7 @@
 
 import { builtTodayLine, builtTodayProblem } from "../../src/shared/boss/engineering/builtToday.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, symlinkSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -688,15 +688,36 @@ export function addBuildWorktree(repoPath, wt, branch, run = spawnSync) {
   const pushed = Boolean(git("ls-remote", "--heads", "origin", branch).stdout.trim());
   const from = pushed ? `origin/${branch}` : "origin/main";
   if (git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).status !== 0) return git("worktree", "add", wt, "-b", branch, from);
-  const behind = git("merge-base", "--is-ancestor", branch, from).status === 0;
-  if (pushed && !behind && git("merge-base", "--is-ancestor", from, branch).status !== 0) {
-    return { status: 1, stderr: `${branch} on this Mac and on GitHub have each moved on; both are kept, join them by hand` };
+  // 0 is yes and 1 is no; anything else is git failing to compare, which is its own stop, never "diverged".
+  const isIn = (a, b) => git("merge-base", "--is-ancestor", a, b);
+  const back = isIn(branch, from);
+  if (![0, 1].includes(back.status)) return back;
+  const behind = back.status === 0;
+  const ahead = pushed && !behind ? isIn(from, branch) : null;
+  if (ahead && ![0, 1].includes(ahead.status)) return ahead;
+  if (ahead?.status === 1) {
+    return { status: 1, diverged: branch, stderr: `${branch} on this Mac and on GitHub have each moved on; both are kept, join them by hand` };
   }
   const add = git("worktree", "add", wt, branch);
   if (add.status !== 0 || !behind) return add;
   const forward = run("git", ["merge", "--ff-only", from], { cwd: wt, encoding: "utf8" });
   if (forward.status !== 0) git("worktree", "remove", "--force", wt); // made a moment ago; the next try starts over
   return forward;
+}
+
+/** Why the copy was not made. Git can fail on a full disk with only "unable to write file", so the disk is read here. */
+export function worktreeFailure(wt, add, statfs = statfsSync) {
+  const said = String(add.stderr || add.error?.message || "").trim();
+  let free = null;
+  try { const s = statfs(dirname(wt)); free = s.bavail * s.bsize; } catch { /* unread: git's words stand alone */ }
+  // The disk leads only when git's own words point at it; on any other failure low space is a footnote.
+  const noRoom = /no space left|ENOSPC/i.test(said);
+  const low = free !== null && free < 1e9;
+  const mb = free === null ? "" : `${Math.round(free / 1e6)} MB free`;
+  const failed = `git worktree add ${wt} failed: ${said.slice(0, 300)}`;
+  if (noRoom && free !== null && !low) return `GIT FOUND NO ROOM ON THE MAC'S DISK (${mb} when read just after). ${failed}`;
+  if (noRoom || (low && /unable to write/i.test(said))) return `THE MAC'S DISK IS FULL OR NEARLY FULL${mb && ` (${mb})`}. ${failed}`;
+  return low ? `${failed} (The Mac's disk also has only ${mb}.)` : failed;
 }
 
 /** R24/R25 — a repo with no checkout on this Mac is cloned from GitHub, never a stop for her. */
@@ -789,7 +810,32 @@ export function stopWords(tag) {
   return STOP_WORDS[tag] ?? String(tag ?? "a problem").toLowerCase().replace(/_/g, " ");
 }
 
-async function fail(row, tag, why, log) {
+/** The words her stop email carries. `words` replaces the usual lines when trying again would not pick up. */
+export function stopNote(row, tag, why, log, words = {}) {
+  const reason = words.reason ?? stopWords(tag);
+  const did = words.did
+    ? `${words.did}${row.pr_url ? ` The pull request is ${row.pr_url}.` : ""}`
+    : `I kept everything done so far${row.pr_url ? `, including the open pull request (${row.pr_url})` : ""}, so trying again picks up where it stopped.`;
+  return {
+    reason,
+    happened: `I stopped work on ${row.repo ?? "the package you sent"} because ${reason}: ${String(why ?? "").slice(0, 300)}`,
+    did: `${did}${log ? " The full run log is on your Mac." : ""}`,
+  };
+}
+
+/** Why the copy was not made, and what to tell her. Two diverged copies stop every retry, so it says that. */
+export function worktreeStop(wt, add, statfs) {
+  if (!add.diverged) return { why: worktreeFailure(wt, add, statfs) };
+  return {
+    why: String(add.stderr),
+    words: {
+      reason: "the work on your Mac and on GitHub no longer match",
+      did: `I kept both copies of ${add.diverged}: the one on your Mac and the one on GitHub. Trying again will not join the two. They have to be joined by hand, and a Claude session on your Mac can do that.`,
+    },
+  };
+}
+
+async function fail(row, tag, why, log, words) {
   setAside += 1;
   /*
    * A REPAIR NEVER EMAILS HER A DECIDE (owner, 25 Oct 2026; 26 Oct: "Try again or drop the boss-os
@@ -805,11 +851,7 @@ async function fail(row, tag, why, log) {
   }
   // HER OWN REQUEST (27 Dec 2026): no email from here. The Worker holds the stop for Simone first; these are the
   // words the email carries if she cannot clear it (`stoppedMail`, laid out by task-notices.mjs).
-  const stop = {
-    reason: stopWords(tag),
-    happened: `I stopped work on ${row.repo ?? "the package you sent"} because ${stopWords(tag)}: ${String(why ?? "").slice(0, 300)}`,
-    did: `I kept everything done so far${row.pr_url ? `, including the open pull request (${row.pr_url})` : ""}, so trying again picks up where it stopped.${log ? " The full run log is on your Mac." : ""}`,
-  };
+  const stop = stopNote(row, tag, why, log, words);
   const reported = await api(`/${row.id}/failed`, { failure: `NAMED STOP [${tag}] ${why}`, run_log: log, stop });
   if (!reported.ok) say(`NAMED STOP [FAILURE_NOT_RECORDED] ${reported.status} ${reported.error ?? ""}`);
   say(`NAMED STOP [${tag}] ${why}`);
@@ -920,7 +962,7 @@ async function runPhase(claim) {
     if (fetch.status !== 0) { await fail(row, "REPO_UNREACHABLE", `git fetch in ${repo} failed: ${(fetch.stderr ?? "").trim().slice(0, 300)}`, log); return; }
     if (!existsSync(wt)) {
       const add = addBuildWorktree(repoPath, wt, branch);
-      if (add.status !== 0) { await fail(row, "WORKTREE_NOT_MADE", `git worktree add ${wt} failed: ${(add.stderr ?? "").trim().slice(0, 300)}`, log); return; }
+      if (add.status !== 0) { const s = worktreeStop(wt, add); await fail(row, "WORKTREE_NOT_MADE", s.why, log, s.words); return; }
       appendFileSync(log, `=== worktree ${wt} on ${branch}\n`);
     }
     const nm = join(repoPath, "node_modules");
