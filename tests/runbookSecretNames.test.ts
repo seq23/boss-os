@@ -28,6 +28,8 @@ describe("the names a runbook declares as secrets", () => {
   it("still reads a key written in an unusual way, even where the sentence makes it look like something else", () => {
     expect(names("The app reads var `ACME_DATABASE_URL` and the log line `ACME_ADMIN_PASSPHRASE`; keys live in `ACME_API_KEYS`, `scripts/x.mjs`. Also `ACME_APIKEY=1` and the binding `ACME_SLACK_WEBHOOK` (var `ACME_SMTP_PASS`)."))
       .toEqual(["ACME_ADMIN_PASSPHRASE", "ACME_APIKEY", "ACME_API_KEYS", "ACME_DATABASE_URL", "ACME_SLACK_WEBHOOK", "ACME_SMTP_PASS"]);
+    expect(names("Set the var `GOOGLE_SA_JSON`, var `ADMIN_PASSCODE`, var `ACME_APITOKEN`, var `ACME_SECRETKEY`, var `ACME_KEY2`, var `ACME_SIGNINGKEY`, var `STRIPE_SK`, var `STRIPE_SK_LIVE`, var `ACME_ADMIN_PIN`, var `ACME_SERVICE_ACCOUNT`."))
+      .toEqual(["ACME_ADMIN_PIN", "ACME_APITOKEN", "ACME_KEY2", "ACME_SECRETKEY", "ACME_SERVICE_ACCOUNT", "ACME_SIGNINGKEY", "ADMIN_PASSCODE", "GOOGLE_SA_JSON", "STRIPE_SK", "STRIPE_SK_LIVE"]);
     expect(names("Set the var `ACME_PUBLIC_URL` and the var `ACME_KEYS_ON_CLIENT`.")).toEqual([]);
   });
 
@@ -56,6 +58,14 @@ describe("the names a runbook declares as secrets", () => {
       .toEqual(["ACME_API_KEY", "ACME_HOOK_TOKEN", "ACME_JOB_SECRET"]);
     expect(names("- `STRIPE_MODE` and `LAST_ERROR` are set as secrets.")).toEqual(["LAST_ERROR", "STRIPE_MODE"]);
     expect(names("Set `ACME_SENDER`.\n\nProduction keeps the log line `ACME_SENDER` quiet.\n\n`ACME_SENDER` is the from address.")).toEqual(["ACME_SENDER"]);
+  });
+
+  it("counts a name that opens a paragraph, not one a wrapped sentence happens to put first on a line", () => {
+    expect(names("- `ACME_KEY`: refusals are logged (log line\n  `ACME_SIGNUP_FAILED`).\n\nA failed send is logged (log line\r\n`ACME_SEND_ERROR`)."))
+      .toEqual(["ACME_KEY"]);
+    // The first line of the section, a paragraph after a blank line (either line ending) and one under a sub-heading.
+    expect(runbookSecretNames("## Secrets\n`LAST_ERROR` is set.\n### Worker\n`STRIPE_MODE` is set.\n\r\n`ACME_DRY_MODE` is set.\n"))
+      .toEqual(["ACME_DRY_MODE", "LAST_ERROR", "STRIPE_MODE"]);
   });
 
   it("hands the repo lane only the declared names, so a real missing key still waits", () => {
