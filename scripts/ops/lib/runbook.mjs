@@ -201,11 +201,51 @@ export function mayRunFromRunbook(runbookText) {
   return [...out];
 }
 
-/** The secret NAMES under `## Secrets` (every SCREAMING token). [] when the section is absent. */
+/*
+ * A NAME UNDER `## Secrets` IS NOT ALWAYS A SECRET (29 Dec 2026). Every SCREAMING word there used to be one, so a log
+ * message a WKYS bullet quoted (`PUMPGTM_SIGNUP_FAILED`) was waited for as a key. Runbooks declare secrets in lists,
+ * tables and plain sentences, so a word stays a secret unless the runbook's own writing shows it is something else:
+ *
+ *   · a placeholder, or the stem of one: `<PUBLIC_BASE_URL>`, `JOB_SHARED_SECRET_<SLUG>`;
+ *   · called a plain var: `X` (plain var, public);
+ *   · and, only for a name with no KEY, TOKEN, SECRET, PASSWORD, DSN or CREDENTIAL part: a flag's value (`X=true`),
+ *     a var, binding, log line or listed constant (`var X`, `log line X`, `X` (D1)), a constant named with its
+ *     source file (`X` in `a/b.ts`), or a name ending _FAILED, _ERROR or _MODE.
+ *
+ * A name that OPENS a list item, table row or paragraph is what that line declares and always counts (a placeholder
+ * aside). In doubt it is a secret, and a missing one waits.
+ */
+const SCREAMING = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g;
+const CREDENTIAL_PART = /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|DSN|CREDENTIALS?)(?:_|$)/;
+/** The names that open a list item, table row or paragraph, and any joined straight onto them (`A`, `B` / `C`). */
+const OPENING_NAMES = /(?:^[ \t]*(?:[-*][ \t]+|\d+\.[ \t]+|\|[ \t]*)|(?:^|\n[ \t]*\n))[ \t]*(?:\*\*)?`?[A-Z][A-Z0-9]*_[A-Z0-9_]+`?(?:[ \t]*(?:,|\/|\+|&|and)[ \t]*`?[A-Z][A-Z0-9]*_[A-Z0-9_]+`?)*/gm;
+
+function namedAsSomethingElse(name, before, after) {
+  if (/^`?\s*\(plain var\b/i.test(after)) return true;
+  if (CREDENTIAL_PART.test(name)) return false;
+  return /_(?:FAILED|ERROR|MODE)$/.test(name)
+    || /\b(?:var|binding|log\s+line|log\s+message|list:)\s*`?$/i.test(before)
+    || /^`?\s*\((?:D1|KV|R2)\b/.test(after)
+    || /^`?(?:,|\s+in)\s+`[\w./-]+\.(?:mjs|js|ts|tsx|py)`/.test(after)
+    || /^(?:`?\s*=\s*[`"]?(?:true|false|0|1)(?![\w.])|`?\s+is\s+[`"]+[01][`"]+)/i.test(after);
+}
+
+/** The secret NAMES declared under `## Secrets`. [] when the section is absent. */
 export function runbookSecretNames(runbookText) {
   const section = sectionOf(runbookText, /^##\s+secrets?\b/im);
   if (!section) return [];
-  return [...new Set([...section.matchAll(/\b([A-Z][A-Z0-9]*_[A-Z0-9_]+)\b/g)].map((m) => m[1]))].sort();
+  const opening = new Set([...section.matchAll(OPENING_NAMES)].flatMap((m) => m[0].match(SCREAMING) ?? []));
+  const named = new Set();
+  const otherwise = new Set();
+  for (const m of section.matchAll(SCREAMING)) {
+    const [name] = m;
+    const before = section.slice(Math.max(0, m.index - 40), m.index);
+    const after = section.slice(m.index + name.length, m.index + name.length + 80);
+    if ((name.endsWith("_") && after.startsWith("<")) || (before.endsWith("<") && after.startsWith(">"))) continue;
+    named.add(name);
+    if (namedAsSomethingElse(name, before, after)) otherwise.add(name);
+  }
+  return [...named].filter((n) => opening.has(n) || !otherwise.has(n)).sort();
 }
 
 /** The text of one `## …` section up to the next `## `. */

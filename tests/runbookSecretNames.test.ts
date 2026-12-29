@@ -1,0 +1,61 @@
+/**
+ * A NAME UNDER `## Secrets` IS NOT ALWAYS A SECRET (29 Dec 2026). A log message a WKYS bullet quoted was waited for as
+ * a key and held repo changes. Every case is the shape of a grid runbook, with invented names. Stopping too much is
+ * the worse mistake (a real missing key would no longer wait), so each shape also pins what stays.
+ */
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+// @ts-expect-error — plain ESM with no declaration file
+import { runbookSecretNames } from "../scripts/ops/lib/runbook.mjs";
+// @ts-expect-error — plain .mjs script, no types
+import { runbookFor } from "../scripts/ops/repo-change.mjs";
+
+const names = (body: string) => runbookSecretNames(`# R\n\n## Secrets\n\n${body}\n\n## Guards\n\n- \`OUTSIDE_THE_SECTION_KEY\`\n`);
+
+const dirs: string[] = [];
+afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+
+describe("the names a runbook declares as secrets", () => {
+  it("does not read a quoted log message or a flag as a key, and keeps the key the bullet declares", () => {
+    expect(names("- `ACME_SIGNUP_KEY` (Pages secret): without it nothing is saved. `ACME_SIGNUP_DRY_RUN=true` checks without saving (log line `ACME_SIGNUP_FAILED`)."))
+      .toEqual(["ACME_SIGNUP_KEY"]);
+    expect(names("The job prints `ACME_UPLOAD_ERROR` when it cannot reach the host.")).toEqual([]);
+    expect(names("Staging runs on the fake mailer while `FAKE_SERVICES` is \"1\". Local never sends (FAKE_MAIL=1).")).toEqual([]);
+  });
+
+  it("does not read a placeholder, a code constant, a binding or a plain var as a key", () => {
+    expect(names("GitHub repo secrets: `CLOUDFLARE_API_TOKEN`, `JOB_SHARED_SECRET_<STUDIO>`; register `<PUBLIC_BASE_URL>/api/callback`."))
+      .toEqual(["CLOUDFLARE_API_TOKEN"]);
+    expect(names("Sent from `PLATFORM_FROM`, `scripts/studio.mjs`, else `FROM_DEFAULT`\nin `worker/email.ts` (list: `KEYS_ON_CLIENT`, `scripts/ids.mjs`)."))
+      .toEqual([]);
+    expect(names("Both sites: service binding `FORMS_MAILER`, `LEADS_DB` (D1), the var `EMAIL_SENDER`, `AUTH_MODE` open, `TURNSTILE_SITE_KEY` (plain var, public)."))
+      .toEqual([]);
+  });
+
+  it("keeps real keys in every runbook shape", () => {
+    expect(names("- `OWNER_PASSWORD`, `SESSION_SECRET` — from the vault.\n- **`VOTER_TOKEN_SECRET`** signs tokens.\n- `GIPHY_BETA_KEY` (when handed over)"))
+      .toEqual(["GIPHY_BETA_KEY", "OWNER_PASSWORD", "SESSION_SECRET", "VOTER_TOKEN_SECRET"]);
+    expect(names("| Name | Where from |\n| --- | --- |\n| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | files `<SLUG>_GOOGLE_CLIENT_ID` |\n| `OWNER_EMAIL` | secret file `<slug>/OWNER_EMAIL` |"))
+      .toEqual(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OWNER_EMAIL"]);
+    expect(names("Worker (`wrangler secret put NAME`): `SECRETS_KEY` (32 bytes), `RESEND_API_KEY`.\nProduction keeps `INTAKE_URL` + `INTAKE_SECRET`."))
+      .toEqual(["INTAKE_SECRET", "INTAKE_URL", "RESEND_API_KEY", "SECRETS_KEY"]);
+    expect(names("**Mailer Worker (`mailer`):** `CF_ANALYTICS_TOKEN` (vault `ANALYTICS_READ_TOKEN`), `ALERT_TO` (vault `ACME_ALERT_TO`)."))
+      .toEqual(["ACME_ALERT_TO", "ALERT_TO", "ANALYTICS_READ_TOKEN", "CF_ANALYTICS_TOKEN"]);
+  });
+
+  it("keeps a key even when the sentence calls it a var or names a source file, or a line opens with it", () => {
+    expect(names("The Worker reads the env var `ACME_API_KEY` in `src/index.ts`; `ACME_HOOK_TOKEN`, `scripts/hook.mjs`; `ACME_JOB_SECRET=1` in CI."))
+      .toEqual(["ACME_API_KEY", "ACME_HOOK_TOKEN", "ACME_JOB_SECRET"]);
+    expect(names("- `STRIPE_MODE` and `LAST_ERROR` are set as secrets.")).toEqual(["LAST_ERROR", "STRIPE_MODE"]);
+    expect(names("Set `ACME_SENDER`.\n\nProduction keeps the log line `ACME_SENDER` quiet.\n\n`ACME_SENDER` is the from address.")).toEqual(["ACME_SENDER"]);
+  });
+
+  it("hands the repo lane only the declared names, so a real missing key still waits", () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "rb-names-"));
+    dirs.push(repo);
+    writeFileSync(path.join(repo, "RUNBOOK.md"), "# R\n\n## Secrets\n\n- `ACME_SIGNUP_KEY`: refused signups are logged (log line `ACME_SIGNUP_FAILED`).\n");
+    expect(runbookFor("acme", "seq23/acme", repo, repo).secrets).toEqual(["ACME_SIGNUP_KEY"]);
+  });
+});
