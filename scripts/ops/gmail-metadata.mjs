@@ -40,7 +40,7 @@
  */
 
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
-import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { brokerageMailbox, refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const OUT_DIR = process.env.BOSS_OS_SOURCING_WORKSPACE ?? `${process.env.HOME}/.boss-os/sourcing`;
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -65,6 +65,7 @@ const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").
  * confidential mailbox. Node's crypto signs RS256 in four lines.
  */
 async function accessToken(creds) {
+  refuseBrokerageInCloud(brokerageMailbox());
   const { createSign } = await import("node:crypto");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));

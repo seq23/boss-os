@@ -26,7 +26,7 @@
  * the same way, and the endpoint refuses an empty batch for the same reason.
  */
 
-import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { addressList, brokerageMailboxHere, inCloudRun, isBrokerageAddress, refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { parseIcs } from "./ics.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -50,7 +50,9 @@ const HORIZON_DAYS = Number(process.env.CALENDAR_HORIZON_DAYS ?? 28);
  * the feed report the SAME id for the same event, so the second source updates the first rather
  * than duplicating it.
  */
-export const calSubjects = () => addressList(process.env.CALENDAR_SUBJECTS ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`);
+// spry.vc is read on her Mac only: a cloud run drops it, even when CALENDAR_SUBJECTS names it.
+export const calSubjects = () => addressList(process.env.CALENDAR_SUBJECTS ?? `sequoia@westpeek.ventures,${brokerageMailboxHere() ?? ""}`)
+  .filter((subject) => !(inCloudRun() && isBrokerageAddress(subject)));
 const CAL_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 
 const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -58,6 +60,7 @@ const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").
 /** A signed assertion for one impersonated calendar. Written out for the same reason every other
  *  credential path here is: a dependency on this path is a supply-chain surface. */
 export async function calendarToken(creds, subject) {
+  refuseBrokerageInCloud(subject);
   const { createSign } = await import("node:crypto");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -130,10 +133,13 @@ export async function readCalendar(creds, subject, horizonDays) {
 
 export const FEEDS = [
   { env: "CAL_ICS_SEQ_TAYLOR", label: "your personal calendar" },
-  { env: "CAL_ICS_STAYLOR_SPRY", label: "spry.vc" },
+  { env: "CAL_ICS_STAYLOR_SPRY", label: "spry.vc", brokerage: true },
   { env: "CAL_ICS_WESTPEEK", label: "westpeek.ventures" },
   { env: "CAL_ICS_CRYPTOCLEARR", label: "cryptoclearr" },
 ];
+
+/** The feeds this run may read: the ones that are set, without spry.vc's in a cloud run. */
+export const feedsHere = () => FEEDS.filter((f) => process.env[f.env] && !(f.brokerage && inCloudRun()));
 
 /**
  * Every event on every calendar this Mac can read, with the rich fields (attendees, join link,
@@ -162,7 +168,8 @@ export async function readAllCalendars({ horizonDays = HORIZON_DAYS, now = Date.
       }
     }
   }
-  for (const feed of FEEDS.filter((f) => process.env[f.env])) {
+  if (inCloudRun()) log.push("  · spry.vc is read on her Mac only, so this run did not read it.");
+  for (const feed of feedsHere()) {
     try {
       const res = await fetch(process.env[feed.env], { headers: { accept: "text/calendar" } });
       if (!res.ok) { failed += 1; log.push(`  ✗ ${feed.label}: the feed answered ${res.status}.`); continue; }
@@ -182,8 +189,13 @@ export async function readAllCalendars({ horizonDays = HORIZON_DAYS, now = Date.
 /** What the diary keeps: never the attendees or the notes. */
 export const diaryFields = (e) => ({ calendar_uid: e.calendar_uid, title: e.title, scheduled_at: e.scheduled_at, duration_min: e.duration_min, location: e.location });
 
+/** What leaves for Boss OS's database: never an event read from a spry.vc calendar or feed. */
+export const forBossOs = (events) => events
+  .filter((e) => !(e.calendar === "spry.vc" || isBrokerageAddress(e.calendar)))
+  .map(diaryFields);
+
 async function main() {
-  const configured = FEEDS.filter((f) => process.env[f.env]);
+  const configured = feedsHere();
   if (configured.length === 0) {
     console.error("NAMED STOP [NO_CALENDAR_FEEDS] not one secret calendar address is in the vault.");
     console.error("  This is not a failure of the diary: manual entry is the primary route and works.");
@@ -213,10 +225,11 @@ async function main() {
     process.exit(6);
   }
 
-  if (events.length === 0) {
+  const toFile = forBossOs(events);
+  if (toFile.length === 0) {
     // A genuinely empty fortnight. Reported and NOT filed: the endpoint refuses an empty batch on
     // exactly this reasoning, so nothing here has to pretend it synced something.
-    console.log(`Read ${read} feed(s) and found no events in the next ${HORIZON_DAYS} days. Nothing filed.`);
+    console.log(`Read ${read} feed(s) and found no events to file in the next ${HORIZON_DAYS} days (spry.vc events stay on this Mac). Nothing filed.`);
     return;
   }
 
@@ -231,7 +244,7 @@ async function main() {
   const res = await fetch(`${ORIGIN}/api/boss/diary/sync`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ events: events.map(diaryFields) }),
+    body: JSON.stringify({ events: toFile }),
   });
   if (!res.ok) throw new Error(`diary sync failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
   const { data } = await res.json();

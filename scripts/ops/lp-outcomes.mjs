@@ -49,6 +49,7 @@ import path from "node:path";
 import os from "node:os";
 import { LP_READS_PER_RUN, lpReceipts, nameLpHeld, scanLpReplies } from "./lp-positive.mjs";
 import { sendersFor, employeeMail, postEmployeeMail, ownerTo } from "./notify.mjs";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const SOURCE_ID = process.env.LP_SOURCE_SHEET ?? "1Riww0SiaLb_vxHjUpruSdkNemBEndcQrDQgu7Ly9rRA";
 const SENT_TAB = process.env.LP_SOURCE_TAB ?? "Sent Log";
@@ -95,6 +96,7 @@ const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").repl
  * reads exactly like a wrong file id. This cost real debugging in lp-tracker-sync.mjs.
  */
 async function accessToken(creds, scope, sub) {
+  refuseBrokerageInCloud(sub);
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({

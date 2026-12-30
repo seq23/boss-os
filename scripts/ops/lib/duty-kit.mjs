@@ -26,6 +26,7 @@ import { sendersFor, employeeMail, postEmployeeMail, ownerTo } from "../notify.m
 import { addMorningLines } from "../../../src/shared/boss/mail/morning.mjs";
 import { lockedArgs, refusals } from "./claude-lock.mjs";
 import { CHAINS } from "../../../src/shared/models/chains.mjs";
+import { refuseBrokerageInCloud } from "../../../src/shared/boss/settings/ownerAddresses.mjs";
 
 export const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 export const OWNER_TO = ownerTo();
@@ -154,6 +155,7 @@ export async function fixJob(api, { title, prompt, touches = null }) {
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 export async function googleToken(scope, sub, fetchImpl = fetch) {
+  refuseBrokerageInCloud(sub);
   const raw = process.env.GSC_SERVICE_ACCOUNT_JSON;
   if (!raw) throw new Error("NAMED STOP [NO_SERVICE_ACCOUNT] GSC_SERVICE_ACCOUNT_JSON is not in the vault run.");
   const creds = JSON.parse(raw);

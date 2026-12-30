@@ -17,6 +17,7 @@ import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { hardBouncedAddresses } from "../../src/shared/boss/lp/bounces.mjs";
 import { noticeText } from "./lp-bounces.mjs";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const MAILBOX = process.env.LP_MAILBOX ?? "sequoia@westpeek.ventures";
 /** The campaign's first send was 23 July 2026. July 1 is a deliberate margin, not a guess. */
@@ -80,6 +81,7 @@ const GMAIL = "https://www.googleapis.com/auth/gmail.readonly";
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 export async function accessToken(creds, scope, sub) {
+  refuseBrokerageInCloud(sub);
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({

@@ -51,6 +51,7 @@ import {
 } from "../../src/shared/boss/lp/plan.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { CENTRAL, instantAt, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const MAILBOX = "sequoia@westpeek.ventures";
 const SCOPE = "https://www.googleapis.com/auth/gmail.compose";
@@ -157,6 +158,7 @@ export async function token(scope = SCOPE, { fetchImpl = fetch, env = process.en
   if (!creds) throw new Error("NAMED STOP [NO_SERVICE_ACCOUNT] run through the vault: npm run lp:prospects");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  refuseBrokerageInCloud(MAILBOX);
   const claims = b64url(JSON.stringify({ iss: creds.client_email, sub: MAILBOX, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
   const signer = crypto.createSign("RSA-SHA256");
   signer.update(`${header}.${claims}`);

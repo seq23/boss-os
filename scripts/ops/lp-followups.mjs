@@ -53,6 +53,7 @@ import { readAnyModel } from "./lib/any-model.mjs";
 import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
 import { lpReplyThread } from "./lp-positive.mjs";
 import { encodeSubject, replySubject, repairMojibake } from "../../src/shared/boss/mail/subject.mjs";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const MAILBOX = process.env.LP_MAILBOX ?? "sequoia@westpeek.ventures";
 const OUT_DIR = process.env.BOSS_OS_LP_DIR ?? path.join(os.homedir(), ".boss-os", "lp");
@@ -155,6 +156,7 @@ const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").repl
 async function token(creds, scope) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  refuseBrokerageInCloud(MAILBOX);
   const claims = b64url(JSON.stringify({ iss: creds.client_email, sub: MAILBOX, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
   const signer = crypto.createSign("RSA-SHA256");
   signer.update(`${header}.${claims}`);

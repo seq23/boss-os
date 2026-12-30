@@ -24,6 +24,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hardBouncedAddresses, twinReplyQueueRows, twinReplyQueueFromReplies, sendsAfterBounce } from "../../src/shared/boss/lp/bounces.mjs";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const MAILBOX = "sequoia@westpeek.ventures";
 const SHEET = process.env.LP_SOURCE_SHEET ?? "1Riww0SiaLb_vxHjUpruSdkNemBEndcQrDQgu7Ly9rRA";
@@ -34,6 +35,7 @@ const OUT_DIR = process.env.BOSS_OS_LP_DIR ?? path.join(os.homedir(), ".boss-os"
 
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 export async function accessToken(creds, scope, sub) {
+  refuseBrokerageInCloud(sub);
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   // Sheets are shared with the service account itself (no `sub`); the mailbox is impersonated.

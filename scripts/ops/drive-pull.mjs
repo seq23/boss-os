@@ -15,6 +15,7 @@
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 const SUBJECT = process.env.DRIVE_SUBJECT ?? "sequoia@westpeek.ventures";
 const SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const ROOT = process.argv[2]; const OUT = process.argv[3];
@@ -23,6 +24,7 @@ async function accessToken(creds) {
   const { createSign } = await import("node:crypto");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  refuseBrokerageInCloud(SUBJECT);
   const claims = b64url(JSON.stringify({ iss: creds.client_email, sub: SUBJECT, scope: SCOPE, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
   const s = createSign("RSA-SHA256"); s.update(`${header}.${claims}`);
   const sig = b64url(s.sign(creds.private_key));

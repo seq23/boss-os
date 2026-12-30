@@ -21,6 +21,7 @@ import { DAY_MS } from "../../../src/shared/boss/scorecard/scorecard.mjs";
 import { PEOPLE_METRICS } from "../../../src/shared/boss/growth/scoreboard.mjs";
 import { peopleCount } from "./revenuecat-people.mjs";
 import { readSupabase, parseExcludeList, isExcludedUser, EXCLUDE_FILE, DEFAULT_TRIAL_DAYS } from "../../brains/t2r-numbers.mjs";
+import { refuseBrokerageInCloud } from "../../../src/shared/boss/settings/ownerAddresses.mjs";
 
 export class NamedStop extends Error {
   constructor(code, sentence) { super(`NAMED STOP [${code}] ${sentence}`); this.code = code; }
@@ -74,6 +75,7 @@ async function d1(params, ctx) {
 
 const b64url = (b) => Buffer.from(b).toString("base64url");
 export async function googleAccess(ctx, scope, sub = null) {
+  refuseBrokerageInCloud(sub);
   const raw = need(ctx.env, "GSC_SERVICE_ACCOUNT_JSON");
   const creds = JSON.parse(raw);
   const t = Math.floor(ctx.now / 1000);

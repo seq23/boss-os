@@ -27,6 +27,7 @@
  */
 import { createSign } from "node:crypto";
 import { BUSINESSES, OUTREACH_MAILBOX, UMBRELLA_COMPANY, assertOutreachSetupTarget } from "../../src/worker/boss/outreach/catalog.ts";
+import { refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADMIN = process.env.OUTREACH_WORKSPACE_ADMIN ?? OUTREACH_MAILBOX;
@@ -55,6 +56,7 @@ if (!creds) { console.error("NAMED STOP: GSC_SERVICE_ACCOUNT_JSON is not in the 
 
 const b64 = (s) => Buffer.from(s).toString("base64url");
 async function token(sub, scope) {
+  refuseBrokerageInCloud(sub);
   const now = Math.floor(Date.now() / 1000);
   const h = b64(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const c = b64(JSON.stringify({ iss: creds.client_email, sub, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 1800 }));

@@ -4,7 +4,7 @@
  * npm run capital:scan -- --backfill      # start with the whole mailbox history
  * npm run capital:scan -- --since 2026/10/01
  */
-import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { brokerageMailbox, refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -41,6 +41,7 @@ const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 async function accessToken(creds) {
+  refuseBrokerageInCloud(brokerageMailbox());
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({

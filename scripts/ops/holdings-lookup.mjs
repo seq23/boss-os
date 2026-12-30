@@ -33,7 +33,7 @@
  * typed and a vocabulary of secondary-market terms.
  */
 
-import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { brokerageMailbox, refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const LOOKBACK_DAYS = Number(process.env.HOLDINGS_LOOKBACK_DAYS ?? 900);
@@ -44,6 +44,7 @@ const QUERY = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ")
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 async function accessToken(creds) {
+  refuseBrokerageInCloud(brokerageMailbox());
   const { createSign } = await import("node:crypto");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));

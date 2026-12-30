@@ -17,7 +17,7 @@ export const OWNER_SETTINGS = Object.freeze({
   /** WHO MAY INSTRUCT BOSS OS: the whole list, personal Gmail, brokerage mailbox and iPhone mail. Empty = nobody. */
   BOSS_EXTRA_OWNER_SENDERS: Object.freeze({ count: 3, atLeast: true, places: Object.freeze(["vault", "worker"]) }),
   /** The brokerage mailbox. Read-only, and refused for every other business. */
-  BROKERAGE_MAILBOX: Object.freeze({ count: 1, domain: "spry.vc", places: Object.freeze(["vault", "worker", "cloud"]) }),
+  BROKERAGE_MAILBOX: Object.freeze({ count: 1, domain: "spry.vc", places: Object.freeze(["vault", "worker"]) }),
   /** The side-accounts inbox: Monique's test sends, and the first stop of the Industry Guides mail fan-out. */
   BOSS_SIDE_INBOX: Object.freeze({ count: 1, places: Object.freeze(["vault", "worker", "mail-fanout"]) }),
 });
@@ -95,6 +95,22 @@ export function ownerDoorShut(senders, env = source()) {
 
 /** The brokerage mailbox is known by its domain, so it stays refused elsewhere even while the setting is missing. */
 export const isBrokerageAddress = (address) => /@(?:[a-z0-9-]+\.)*spry\.vc$/i.test(String(address ?? "").trim());
+
+/*
+ * THE SCHEDULED CLOUD RUNS NEVER TOUCH THE BROKERAGE MAILBOX OR CALENDAR (30 Dec 2026). GitHub Actions and the
+ * jobs runner set BOSS_OS_CLOUD_RUN; the script that would ask Google for spry.vc access stops here, before
+ * the request. The setting itself is not in the cloud either, so a run there has no address to ask with.
+ */
+export const inCloudRun = (env = typeof process === "undefined" ? {} : process.env ?? {}) => env.BOSS_OS_CLOUD_RUN === "1";
+
+export function refuseBrokerageInCloud(subject, env) {
+  if (inCloudRun(env) && isBrokerageAddress(subject)) {
+    throw new Error("NAMED STOP [BROKERAGE_MAC_ONLY] a spry.vc mailbox or calendar is read on her Mac only, never in a cloud run.");
+  }
+}
+
+/** The brokerage mailbox, or null in a scheduled cloud run, which does its other work without it. */
+export const brokerageMailboxHere = (env = source()) => (inCloudRun(env) ? null : brokerageMailbox(env));
 
 /** A configured mailbox that must also appear on the owner sender list. */
 export function ownerSenderMembershipProblem(name, env = source()) {

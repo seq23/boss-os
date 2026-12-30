@@ -33,7 +33,7 @@
  */
 
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
-import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { brokerageMailbox, refuseBrokerageInCloud } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { spawnSync } from "node:child_process";
 import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
 import { claudeSeat } from "./lib/any-model.mjs";
@@ -51,6 +51,7 @@ const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").
 /** A signed assertion, exchanged for an access token. Written out for the same reason the contact
  *  extractor writes it out: a dependency here is a supply-chain surface on a credential path. */
 async function accessToken(creds, subject = brokerageMailbox()) {
+  refuseBrokerageInCloud(subject);
   const { createSign } = await import("node:crypto");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
