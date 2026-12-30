@@ -1402,6 +1402,8 @@ export function buildDay(data, now = Date.now()) {
   const hoursSection = ownBlock(m.hours);
   // The daily search watch (22 Dec 2026): a site's Google views fell or came back; empty on every other day.
   const searchWatchSection = ownBlock(m.search_watch);
+  // The weekly Porch & Party inbox test (30 Dec 2026): Mondays, one line on where Gmail filed Sunday's TEST email.
+  const pnpInboxSection = ownBlock(m.pnp_inbox);
   const mentionsSection = ownBlock(m.mentions);
   // Noelle's daily check (16 Dec 2026 plan, step 1): its own short block; left out when empty or while she is off.
   const growthDailySection = ownBlock(m.growth_daily);
@@ -1576,6 +1578,7 @@ export function buildDay(data, now = Date.now()) {
       ...(lifeSection ? [lifeSection] : []),
       ...(hoursSection ? [hoursSection] : []),
       ...(searchWatchSection ? [searchWatchSection] : []),
+      ...(pnpInboxSection ? [pnpInboxSection] : []),
       ...(mentionsSection ? [mentionsSection] : []),
       ...(growthDailySection ? [growthDailySection] : []),
       ...(weeklyBriefingSection ? [weeklyBriefingSection] : []),
@@ -2001,7 +2004,7 @@ async function postDigest(api, digest) {
 }
 
 /** The morning sections this email told her once and clears after it goes (producers that append). */
-const TOLD_ONCE = ["pnp_outreach", "pnp_marketplace", "tail", "risk", "archive", "notices", "grid_repos", "businesses", "life_review", "hours"];
+const TOLD_ONCE = ["pnp_outreach", "pnp_marketplace", "tail", "risk", "archive", "notices", "grid_repos", "businesses", "life_review", "hours", "pnp_inbox"];
 
 async function main() {
   const DRY = process.argv.includes("--dry-run");

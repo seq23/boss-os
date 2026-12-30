@@ -2971,6 +2971,10 @@
       "kind": "excluded",
       "why": "Porch & Party Facebook Marketplace: no scorecard row, it performs (your ruling, 1 Nov 2026)."
     },
+    "pnp-inbox-test": {
+      "kind": "system",
+      "why": "A weekly check that sends one TEST email to your own inbox and reads where it landed; no customer result of its own."
+    },
     "pnp-photo-ask": {
       "kind": "excluded",
       "why": "Porch & Party Facebook Marketplace: no scorecard row, it performs (your ruling, 1 Nov 2026)."

@@ -144,7 +144,7 @@ export const JOBS = Object.freeze({
     network night-shift-report old-copies open-loops-owners outside-locks owner-mail-watch p-n-p-entity-backlink-watch
     p-n-p-inventory-poll p-n-p-live-check p-n-p-monthly-audit p-n-p-self-heal pbs-fill-pace pbs-library-fill pbs-made-for-you
     peace-be-still-entity-backlink-watch peace-be-still-fill-cloud peace-be-still-search-console-daily
-    morning-lander people-worth-a-call pnp-photo-ask post-land-check pr-watch practice-week preseed-watch properties
+    morning-lander people-worth-a-call pnp-inbox-test pnp-photo-ask post-land-check pr-watch practice-week preseed-watch properties
     property-gsc property-uptime prospect-discovery quality-read red-jobs repo-change rest-guard restore-drill
     resume-paused risk-watch run-log runtime-sync schedule-check scooter-sheet scooter-watch scooter-watch-digest scorecard
     scorecard-sweep search-loop-mode-sync search-watch seat-claimer seller-hunt shorts-arm simone-commands

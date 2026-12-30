@@ -664,6 +664,26 @@ export async function postErrandMail(payload, fetchImpl = fetch, { key = process
   return { ok: false, ...(duplicate ? { duplicate } : {}), error: `${res.status} ${String(body?.message ?? "").slice(0, 200)}` };
 }
 
+export const PLACEMENT_FROM = "Porch & Party <hello@porchandparty901.com>";
+
+/**
+ * The Porch & Party inbox test's one message (scripts/ops/pnp-inbox-test.mjs, 30 Dec 2026). It is posted as a
+ * customer's plain email is, with no owner layout and no X-Boss headers, or Gmail would be judging a different
+ * message. Refused unless it is that one shape: from hello@, one recipient, a TEST subject, text only, no links.
+ */
+export async function postPlacementProbe(payload, { key, idempotencyKey }, fetchImpl = fetch) {
+  const shape = payload && Object.keys(payload).sort().join(",") === "from,subject,text,to";
+  if (!shape || payload.from !== PLACEMENT_FROM || !Array.isArray(payload.to) || payload.to.length !== 1
+    || !String(payload.subject).startsWith("TEST ") || typeof payload.text !== "string" || /https?:|www\./i.test(payload.text)) {
+    throw new Error("postPlacementProbe refused: not the one plain TEST message");
+  }
+  return fetchImpl(RESEND, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(20_000),
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}`, "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(payload),
+  });
+}
+
 /** "OpenAI (4) and Blue Origin": each name once, with how many times it came up (owner, 22 Oct 2026). */
 export function namesOnce(names) {
   const counts = new Map();
