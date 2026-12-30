@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
-import { checkMemoryCopyFresh } from "../../src/worker/boss/alarms/kendra";
+import { checkMemoryCopyFresh, runKendraChecks } from "../../src/worker/boss/alarms/kendra";
 import { apiJson } from "./helpers";
 
 it("keeps her memory copy behind the machine token, apart per source, and out of the settings page", async () => {
@@ -73,7 +73,8 @@ it("raises an alarm when the Mac has not finished a copy for a day, and clears i
   // Never ran: the day is counted from the first look, not alarmed at once.
   await checkMemoryCopyFresh(env as never, start);
   expect(await open()).toBe(0);
-  await checkMemoryCopyFresh(env as never, start + hours(25));
+  // Through the alarms tick itself: a check nothing calls would never fire.
+  await runKendraChecks(env as never, start + hours(25));
   expect(await open()).toBe(1);
 
   expect((await apiJson("/api/simone/memory-copy/ran", { method: "POST", headers: { cookie: "" }, body: {} })).status).toBe(401);
