@@ -38,6 +38,7 @@ import { spawnSync } from "node:child_process";
 import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
 import { claudeSeat } from "./lib/any-model.mjs";
 import { lockedArgs, refusals, resultText } from "./lib/claude-lock.mjs";
+import { probeLanes } from "./lib/lane-probes.mjs";
 import { gmailProfile, ownerGmail, personalGrant } from "./lib/toni-mail.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -460,7 +461,13 @@ async function main() {
     console.log(`${p.id}: ${p.state} — ${p.detail}`);
     process.exit(p.state === "live" ? 0 : p.state === "dead" ? 5 : 6);
   }
-  const probes = [...(await probeGoogle()), ...(await probeCalendars()), probeConnector(), await probePersonalGrant(), probeSeat()];
+  if (process.argv.includes("--lanes-only")) {
+    // On demand: each backup AI lane, nothing posted. Exit 0 when none is dead.
+    const rows = await probeLanes();
+    for (const p of rows) console.log(`${p.id}: ${p.state} — ${p.detail}`);
+    process.exit(rows.some((p) => p.state === "dead") ? 5 : 0);
+  }
+  const probes = [...(await probeGoogle()), ...(await probeCalendars()), probeConnector(), await probePersonalGrant(), probeSeat(), ...(await probeLanes())];
 
   /*
    * RULE 0. A prober that examined nothing must not exit 0 looking pleased — it would leave every

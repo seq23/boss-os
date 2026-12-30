@@ -411,6 +411,7 @@
             "scripts/ops/lib/claude-lock.mjs",
             "scripts/ops/lib/claude-lock.sh",
             "scripts/ops/lib/duty-kit.mjs",
+            "scripts/ops/lib/lane-probes.mjs",
             "scripts/ops/lib/noelle-session-limit.mjs",
             "scripts/ops/lib/noelle-tasks.mjs",
             "scripts/ops/lib/one-lane-chain.mjs",
