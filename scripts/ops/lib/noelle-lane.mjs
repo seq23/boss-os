@@ -46,8 +46,9 @@ export const SYSTEM_READ = ["/opt/homebrew", "/usr/local", "/Library/Developer/C
 export const WALLS = [".codex/auth.json", "Brains/brokerage.md", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/noelle/settings.json", ".boss-os/vault", "GitHub",
   ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects"];
 // Simone's agy lane (the agents' one order, her ask 9 Dec 2026: "claude first , agy second and codex 3rd") runs in the
-// same walls built from HER settings file (simone-permissions.json, rendered per run). She reads ~/Brains (her
-// mandate), so brokerage.md is not one of her walls; her guard folder (the prompt copy her lane reads) is.
+// same walls built from HER settings file (simone-permissions.json, rendered per run). She reads her brains (her
+// mandate) as run-folder copies with the confidential parts cut (simone.mjs cutBrains), so brokerage.md is not one of
+// her walls; her guard folder (the prompt copy her lane reads) is.
 export const SIMONE_WALLS = [".codex/auth.json", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/simone/guard", ".boss-os/vault", "GitHub",
   ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects", ".boss-os/noelle"];
 /** Which agent's walls and agy home a lane runs with: LANE_AGENT (noelle when unset); any other name stops the lane. */

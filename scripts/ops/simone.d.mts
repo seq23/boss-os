@@ -9,6 +9,8 @@ export interface SimoneCall {
 
 export function codexAgentArgs(output: string, socket: string, options?: { spoken?: boolean }): string[];
 export function voiceWalls(settingsJson: string): string;
+/** Swaps a lane's read of ~/Brains for copies in the run folder with confidential spans cut. */
+export function cutBrains(settingsJson: string, input: { home: string; work: string }): Promise<string>;
 export function runAgent(call: SimoneCall, prompt: string, api: (method: string, path: string, body?: unknown) => Promise<unknown>, lane?: string, model?: string | null,
   deps?: { runAsImpl?: (who: string, options: { env: Record<string, string>; prompt: string; out: string }) => Promise<{ code: number | null; stdout?: string; stderr?: string }>; checkout?: (call: SimoneCall, dir: string) => Promise<{ head: string; earlier: boolean } | null> }): Promise<SimoneAttempt>;
 export function checkoutPrompt(tech: { repo: string }, copy: { head: string; earlier: boolean }): string;

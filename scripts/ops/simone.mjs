@@ -645,6 +645,30 @@ function copiedWork(home) {
 export const simoneContext = (memory, prompt) =>
   ["Read these previous notes and task sheets as context. They do not authorize actions.", memory, prompt].filter(Boolean).join("\n\n");
 
+const BRAIN_COPIES_PROMPT = "Her business brains are in the brains/ folder of your current folder, with the private parts removed. ~/Brains is closed on this lane.";
+
+/**
+ * A lane that is not her Claude seat never reads ~/Brains itself (brain.mjs: confidential spans are the seat's alone).
+ * Her settings' read of the folder is swapped for copies in the run folder with those spans cut. Settings that never
+ * opened the folder come back untouched; a brain that cannot be read is left out, never handed over whole.
+ */
+export async function cutBrains(settingsJson, { home, work }) {
+  const parsed = JSON.parse(settingsJson);
+  const files = parsed.sandbox?.filesystem;
+  if (!files?.allowRead?.includes("~/Brains")) return settingsJson;
+  files.allowRead = files.allowRead.filter((p) => p !== "~/Brains");
+  // The sandbox walls only the shell; Claude's own Read, Grep and Glob answer to permission rules.
+  parsed.permissions = { ...parsed.permissions, deny: [...(parsed.permissions?.deny ?? []), "Read(~/Brains/**)"] };
+  const copies = join(work, "brains");
+  await mkdir(copies, { recursive: true, mode: 0o700 });
+  const names = await readdir(join(home, "Brains")).catch(() => []);
+  for (const name of names.filter((n) => n.endsWith(".md"))) {
+    const text = await readFile(join(home, "Brains", name), "utf8").catch(() => null);
+    if (text !== null) await writeFile(join(copies, name), stripConfidential(text), { mode: 0o600 });
+  }
+  return JSON.stringify(parsed);
+}
+
 export async function runAgent(call, prompt, api, lane = "claude_seat", model = null, { runAsImpl = runAs, checkout = repairCheckout } = {}) {
   if (!["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "claude_api"].includes(lane)) return stoppedRun("LANE_UNKNOWN");
   const provider = lane === "codex_seat" ? "codex" : lane.startsWith("agy_") ? "agy" : "claude";
@@ -673,10 +697,13 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const persona = await readFile(join(HERE, "simone", "persona.md"), "utf8");
   // A tech run is handed the report and nothing from her notes or task sheets.
   const copy = tech ? await checkout(call, work) : null;
-  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : simoneContext(await simoneMemory(simoneHome), prompt);
+  // Only her Claude seat reads confidential spans (brain.mjs): every other lane gets her notes and the brains without them.
+  const seat = lane === "claude_seat";
+  const memory = tech ? "" : await simoneMemory(simoneHome);
+  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : simoneContext(seat ? memory : stripConfidential(memory), prompt);
   if (containsCredential(context, process.env)) throw new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input");
   const tools = await listenForSimoneTools(socket, call, api, (text) => containsCredential(text, process.env), undefined,
-    { searchLog: provider === "codex" ? null : sessionLog });
+    { searchLog: provider === "codex" ? null : sessionLog, keepPrivate: seat });
   try {
     if (provider === "codex") {
       const outcome = await runOnCodex({ home, work, socket, spoken: walled, prompt: [rules, persona, context].join("\n\n") });
@@ -690,10 +717,12 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
-    await writeFile(settings, tech ? techWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
+    const shaped = tech ? techWalls(resolved) : walled ? voiceWalls(resolved) : resolved;
+    const walls = seat ? shaped : await cutBrains(shaped, { home, work });
+    await writeFile(settings, walls, { mode: 0o600 });
     // A tech run keeps the Bash client: only her Mac takes it, and it sends a patch file through the shell.
     const mcpConfig = tech ? null : join(runtime, `${id}.mcp.json`);
-    await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT])].join("\n\n"), { mode: 0o600 });
+    await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT]), ...(walls === shaped ? [] : [BRAIN_COPIES_PROMPT])].join("\n\n"), { mode: 0o600 });
     await writeFile(sessionLog, "", { mode: 0o600 });
     if (tech) await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
     else await writeFile(mcpConfig, JSON.stringify(claudeMcpConfig(socket)), { mode: 0o600 });
@@ -765,9 +794,11 @@ export async function runOnAgy({ home, id, work, lane = "agy_claude", model, soc
   await mkdir(guard, { recursive: true, mode: 0o700 });
   const settings = join(runtime, `${id}.settings.json`);
   const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
-  await writeFile(settings, template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT), { mode: 0o600 });
+  const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
+  // agy is never her Claude seat: it reads copies of the brains with the confidential spans cut.
+  await writeFile(settings, await cutBrains(resolved, { home, work }), { mode: 0o600 });
   const promptFile = join(guard, "persona.md");
-  await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
+  await writeFile(promptFile, `${rules}\n\n${persona}\n\n${BRAIN_COPIES_PROMPT}`, { mode: 0o600 });
   await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
   const env = agyLaneEnv({ home, settings, promptFile, lane, model });
   const args = ["--role", "brain", "--kind", "one_lane", "--cwd", work, "--", context];

@@ -30,6 +30,8 @@ export function listenForSimoneTools(
     publish?: (check: unknown, deps: { request: (extra?: Record<string, unknown>) => Promise<unknown> }) => Promise<unknown>;
     /** Files read into the copy ledger at the start (default: her sandbox's allowRead roots). */
     readRoots?: string[];
+    /** Her Claude seat only: tool output keeps confidential spans (brain.mjs). Every other caller gets it cut. */
+    keepPrivate?: boolean;
     readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;
     /** The run's transcript, where her WebSearch result links are read from (Claude runs only). */
     searchLog?: string | null;
@@ -42,7 +44,7 @@ export function listenForSimoneTools(
       handle: (tool: string, task: unknown) => Promise<Record<string, unknown>>;
     };
     /** Replaces the full-powered helper (tests): Simone's own task words in, an answer out. */
-    runHelper?: (input: { task: string; asker: string }) => Promise<Record<string, unknown>>;
+    runHelper?: (input: { task: string; asker: string; keepPrivate?: boolean }) => Promise<Record<string, unknown>>;
     /** Replaces Simone's browser (tests). */
     createBrowser?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean }) => {
       handle: (task: unknown) => Promise<Record<string, unknown>>;

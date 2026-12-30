@@ -23,6 +23,13 @@ import { publishWithGates } from "./simone-publish.mjs";
 import { askOwner } from "./owner-authority.mjs";
 import { OWNER_ASKED, needsHerWords } from "../../../src/shared/boss/agents/ownerAuthority.mjs";
 import { typedByHer } from "../../../src/shared/boss/intake/messageBody.mjs";
+import { stripConfidential } from "../../../src/shared/boss/brains/brain.mjs";
+
+/** Every string a tool hands back, with her confidential brain spans cut: only her Claude seat reads those (brains/brain.mjs). */
+const cutPrivate = (value) => typeof value === "string" ? stripConfidential(value)
+  : Array.isArray(value) ? value.map(cutPrivate)
+  : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, cutPrivate(v)]))
+  : value;
 
 /** Where a hands turn may start browsing: her sites (maps/sites.json), and a page on one of them that its words name. */
 export function handsStarts(body) {
@@ -231,7 +238,7 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         }
         if (result.ok && tool === "helper") {
           // Only Simone's own task words reach the helper (never the mail or page text she read): helper.mjs.
-          result = await (options.runHelper ?? runHelper)({ task: typeof task === "string" ? task : JSON.stringify(task ?? ""), asker: "Simone" });
+          result = await (options.runHelper ?? runHelper)({ task: typeof task === "string" ? task : JSON.stringify(task ?? ""), asker: "Simone", ...(options.keepPrivate ? { keepPrivate: true } : {}) });
         }
         if (result.ok && RESEARCH_TOOLS.includes(tool)) {
           result = await research.handle(tool, task);
@@ -277,7 +284,8 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         }
         if (hasCredential(JSON.stringify(result))) output = { ok: false, code: "SECRET_OUTPUT" };
         else {
-          output = result;
+          // Fail closed: unless the caller says this turn is on her Claude seat, the private spans never leave.
+          output = options.keepPrivate || tool === "github" ? result : cutPrivate(result);
           // A repository read is public already; everything else she read stays out of her drafts.
           if (tool !== "github") readings.add(result);
           if (result.ok && (result.receipt || result.rows?.length)) receipts.push(tool);
