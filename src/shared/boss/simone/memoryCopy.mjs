@@ -164,3 +164,7 @@ export function mergedCopy(mac, cloud) {
   }
   return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
+
+/** When the Mac last finished a copy, and when the Worker started expecting one (ms). */
+export const COPY_SEEN_KEY = "memory_copy_seen";
+export const COPY_WATCH_KEY = "memory_copy_watch_since";

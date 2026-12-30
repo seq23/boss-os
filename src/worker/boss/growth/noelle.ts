@@ -88,6 +88,20 @@ async function linkedOpen(db: D1Database, roster: any[]) {
   return rows.map((r) => r.id);
 }
 
+/** The weekly Porch & Party inbox test's line (scripts/ops/pnp-inbox-test.mjs, 30 Dec 2026). A week it did not run is never read as last week's result. */
+async function pnpInboxLine(db: D1Database, today: string) {
+  try {
+    const row = await db.prepare(`SELECT day, body FROM morning_sections WHERE section = 'pnp_inbox'`).first<{ day: string; body: string }>();
+    if (!row) return "NOT READ: the weekly inbox test has recorded no result yet";
+    const line = parse<{ lines?: unknown[] }>(row.body, {}).lines?.[0];
+    if (typeof line !== "string" || !line) return "NOT READ: the stored inbox test result holds no line";
+    if (!isDay(row.day) || Date.parse(`${today}T12:00:00Z`) - Date.parse(`${row.day}T12:00:00Z`) > 8 * DAY_MS) return `NOT READ this week: the weekly inbox test last wrote on ${row.day}. It said: ${line}`;
+    return line;
+  } catch (e) {
+    return `NOT READ: the weekly inbox test's result could not be read (${String((e as Error)?.message ?? e).slice(0, 120)})`;
+  }
+}
+
 /**
  * What the session may read, built and checked HERE. Each business's rulings pass the privacy check
  * (privateOnlyTerms over every growth brain): a private word or a personal address holds that business
@@ -131,6 +145,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
   let statusRow: { day?: string; body?: string; error?: string } | null = null;
   try { statusRow = await db.prepare(`SELECT day, body FROM morning_sections WHERE section = 'business_status'`).first<{ day: string; body: string }>(); } catch (e) { statusRow = { error: String((e as Error)?.message ?? e) }; }
   const folded = foldedSignals(statusRow, today, screen);
+  const pnpInbox = await pnpInboxLine(db, today);
   const measures = summaries.flatMap((s: any) => (s.channels ?? []).map((c: any) => ({ business: s.key, channel: c.channel, language: c.language, value: c.value, unread: c.unread })));
   const runs = await recentRuns(db, today);
   const month = today.slice(0, 7);
@@ -149,7 +164,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
   return {
     today, season: season(today), slot: slotFor(today), monthlyReviewDone: monthly ? month : null,
     playbooks: sessions.playbooks, playbookStops: sessions.stops,
-    bets, betsUnread, folded,
+    bets, betsUnread, folded, pnpInbox,
     businesses, problems, summaries, grid: readGrid(roster, measures), linkedOpen: await linkedOpen(db, roster),
     runs: runs.slice(0, 10).map((r) => ({ day: r.day, kind: r.kind, state: r.state, stops: r.stops, line: r.line })),
     aiMisses: misses.map((miss) => ({ ...miss, rivals: parse<string[]>(miss.rivals, []), cited_sources: parse<string[]>(miss.cited_sources, []) })),

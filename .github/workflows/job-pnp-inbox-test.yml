@@ -1,0 +1,30 @@
+name: job · Porch & Party inbox test · Sun 14:10 CT
+
+# Where Gmail files an email from porchandparty901.com (30 Dec 2026: customers found them in spam).
+# Once a week: one TEST email from hello@ to one Gmail test inbox, then a label-only read.
+# Spam is a good run (it is a measurement); a refused send, a refused Gmail sign-in or a message that
+# never shows is a NAMED STOP. The dated history lives in Boss OS (morning section pnp_inbox).
+#
+# FIRED BY BOSS OS'S OWN CLOCK, NOT GITHUB'S. The Worker's five-minute cron reads this job's time from
+# its Schedule row (src/shared/boss/schedule/manifest.json, trigger.clock "worker") and sends the
+# repository_dispatch below. No `schedule:` here: one clock, never two.
+on:
+  repository_dispatch:
+    types: [job-pnp-inbox-test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: job-pnp-inbox-test
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/cloud-job.yml
+    secrets: inherit
+    with:
+      job: pnp-inbox-test
+      timeout: 15
+      command: node scripts/ops/pnp-inbox-test.mjs

@@ -2715,6 +2715,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "morning-lander": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "drive-backup": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
@@ -2966,6 +2970,10 @@
     "pnp-marketplace": {
       "kind": "excluded",
       "why": "Porch & Party Facebook Marketplace: no scorecard row, it performs (your ruling, 1 Nov 2026)."
+    },
+    "pnp-inbox-test": {
+      "kind": "system",
+      "why": "A weekly check that sends one TEST email to your own inbox and reads where it landed; no customer result of its own."
     },
     "pnp-photo-ask": {
       "kind": "excluded",

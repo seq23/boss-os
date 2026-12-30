@@ -370,6 +370,29 @@
       "code": [{ "repo": "p-n-p", "paths": ["functions/_lib/owner-new-request.mjs", "functions/_lib/request-submit.mjs"] }]
     },
     {
+      "id": "pnp-inbox-test",
+      "business": "porch-and-party",
+      "what": "One TEST email a week to one of your own Gmail inboxes, to see whether Gmail files Porch & Party mail in the inbox or in spam",
+      "name": "Weekly inbox test",
+      "sender": "Boss OS (pnp-inbox-test)",
+      "owner": "Danielle",
+      "from": "Porch & Party <hello@porchandparty901.com>",
+      "to": "You (your own test inbox)",
+      "when": "Sundays 2:10 PM Central",
+      "runs": "github",
+      "trigger": "GitHub Actions job-pnp-inbox-test.yml, dispatched by the Boss OS Worker",
+      "pause": "gh workflow disable job-pnp-inbox-test.yml -R seq23/boss-os",
+      "code": [
+        {
+          "repo": "boss-os",
+          "paths": [
+            "scripts/ops/pnp-inbox-test.mjs",
+            "scripts/ops/notify.mjs"
+          ]
+        }
+      ]
+    },
+    {
       "id": "pnp-invoices", "business": "porch-and-party",
       "what": "Invoices to customers with a copy to Valerie; the year-end summary on request",
       "name": "Invoices",

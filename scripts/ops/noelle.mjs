@@ -280,6 +280,7 @@ export function readsText({ context, reads, calendar, plan = null }) {
   out.push("", "## Did not publish (P&P Studio; fix or re-queue these first)", (calendar.missed ?? []).length ? untrusted("studio-missed", calendar.missed.slice(0, 10).map((m) => `- ${clip(missedLine(m), 220)}`).join("\n")) : "- none");
   out.push("", "## Recent runs", ...(context.runs ?? []).slice(0, 5).map((r) => `- ${r.day} ${r.kind} ${r.state}${r.stops?.length ? ` [${r.stops.join(", ")}]` : ""}: ${String(r.line ?? "").slice(0, 200)}`));
   out.push("", "## Results against floors (the ledger)", untrusted("results", (context.results ?? []).slice(0, 24).map((l) => `- ${clip(l, 140)}`).join("\n")));
+  out.push("", "## Porch & Party: where Gmail files its email (weekly TEST, one inbox)", untrusted("pnp-inbox-test", `- ${clip(context.pnpInbox ?? "NOT READ: her context carried no inbox test result", 400)}`));
   out.push("", "## The five folded businesses' daily signals (their seats' 05:20 loops; read each before triage)", foldedText(context.folded));
   out.push("", "## Businesses", untrusted("businesses", (context.businesses ?? []).map((b) => `- ${b.label} (${b.key})${b.held ? ` HELD: ${clip(b.held, 160)}` : ""}`).join("\n")));
   out.push("", "## Detail", "Read the relevant fields from today-detail.json in this run folder only when you need them.");

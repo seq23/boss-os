@@ -35,7 +35,8 @@ import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { checkGithubLane, type LaneProof } from "../agents/laneProof";
 import { ringSimoneForStuck } from "../agents/stuckWork";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
-import { getSetting, setSetting } from "../lib/settings";
+import { getSetting, getSettings, setSetting } from "../lib/settings";
+import { COPY_SEEN_KEY, COPY_WATCH_KEY } from "../../../shared/boss/simone/memoryCopy.mjs";
 import { appendMorningLines } from "../mail/morningSection";
 
 export type AlarmKind = "output_floor" | "stale_task" | "owner_mail";
@@ -593,8 +594,30 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // Simone first (27 Dec 2026): stopped work and held notices become her next turn. A failure here holds them.
   await ringSimoneForStuck(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for stopped work (${e instanceof Error ? e.message : String(e)})`); });
   out.laneProof = await checkGithubLane(env, now);
+  await checkMemoryCopyFresh(env, now).catch((e: unknown) => { console.error(`kendra: the memory copy was not checked (${e instanceof Error ? e.message : String(e)})`); });
   out.beats = await runHeartbeatChecks(env, now).catch((e: unknown) => { console.error(`kendra: the heartbeat check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;
+}
+
+/**
+ * The Mac copies her task sheets and handoff for a run off the Mac, every tick. If it never does, the failed-copy card
+ * never comes either (nothing ran to send it), so a day without a finished copy is an alarm from here.
+ */
+export async function checkMemoryCopyFresh(env: Env, now: number): Promise<void> {
+  const rows = await getSettings(env.DB, [COPY_SEEN_KEY, COPY_WATCH_KEY]);
+  let since = Number(rows[COPY_SEEN_KEY]) || Number(rows[COPY_WATCH_KEY]);
+  if (!since) {
+    await setSetting(env.DB, COPY_WATCH_KEY, String(now));
+    since = now;
+  }
+  const key = "output:memory-copy-stale";
+  if (now - since <= 24 * 60 * 60 * 1000) return void (await clearAlarm(env, key, "the Mac copied her files again", now));
+  await raiseAlarm(env, {
+    key,
+    kind: "output_floor",
+    text: "The copy of her task sheets and handoff for a sleeping Mac has not finished for over a day. Check that Simone's Mac job is running, and its log in ~/Library/Logs/simone-commands.",
+    repair: false,
+  }, now);
 }
 
 // ─── D. The nightly backup that did not happen ───────────────────────────────────────────────
