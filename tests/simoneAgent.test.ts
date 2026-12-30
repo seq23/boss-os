@@ -477,6 +477,11 @@ it.each([
   expect(launcherStop(result)).toBe(stop);
 });
 
+it("tells ai-run it is Simone, so the plan's reserve for the agents never holds her back", () => {
+  expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_CALLER).toBe("simone");
+  expect(childEnvironment({}, "/fixture", "/settings", "/persona", { credit: true }).AI_RUN_CALLER).toBe("simone-api");
+});
+
 it("keeps automatic API credit out of Simone's launcher", () => {
   expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_NO_CREDIT).toBe("1");
 });

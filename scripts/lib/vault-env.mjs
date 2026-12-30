@@ -142,10 +142,27 @@ export function isWestPeekKey(name) {
  */
 export const CLAUDE_TOKEN_VAULT_KEY = "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN";
 
+/**
+ * A one-line key without the line ending a paste leaves on it. 29 Dec 2026: her new Claude sign-in was saved with a
+ * trailing "\r", every job on her plan was refused as "not a token", and Simone ran on paid API credit instead.
+ * A key of several lines (a PEM) is left exactly as it is.
+ */
+export function cleanKey(value) {
+  if (typeof value !== "string") return value;
+  const bare = value.replace(/[\r\n]+$/, "");
+  return /[\r\n]/.test(bare) ? value : bare;
+}
+
+/** What was typed or pasted at the hidden prompt: a paste arrives as one chunk with its Enter inside it. */
+export function typedKey(buffer, chunk) {
+  const end = chunk.search(/[\r\n]/);
+  return end === -1 ? { value: buffer + chunk, done: false } : { value: (buffer + chunk.slice(0, end)).trim(), done: true };
+}
+
 /** The environment a Boss OS process may start with: everything except a West Peek key. */
 export function bossOsProcessEnv(env) {
   const out = {};
-  for (const [k, v] of Object.entries(env ?? {})) if (!isWestPeekKey(k)) out[k] = v;
+  for (const [k, v] of Object.entries(env ?? {})) if (!isWestPeekKey(k)) out[k] = cleanKey(v);
   if (!out.CLAUDE_CODE_OAUTH_TOKEN && out[CLAUDE_TOKEN_VAULT_KEY]) out.CLAUDE_CODE_OAUTH_TOKEN = out[CLAUDE_TOKEN_VAULT_KEY];
   return out;
 }

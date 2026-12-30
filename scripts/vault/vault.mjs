@@ -17,6 +17,7 @@ import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { deployTargetWorkerName } from "./deploy-target.mjs";
+import { cleanKey, typedKey } from "../lib/vault-env.mjs";
 
 const VAULT_DIR = join(homedir(), ".west-peek-os", "vault");
 const VAULT_FILE = join(VAULT_DIR, "secrets.vault");
@@ -113,7 +114,8 @@ function decrypt(key, payloadB64) {
 
 function readVault(key) {
   if (!existsSync(VAULT_FILE)) return {};
-  return decrypt(key, readFileSync(VAULT_FILE, "utf8").trim());
+  // Every reader (run, both syncs) gets a key without the line ending a paste may have left on it.
+  return Object.fromEntries(Object.entries(decrypt(key, readFileSync(VAULT_FILE, "utf8").trim())).map(([name, value]) => [name, cleanKey(value)]));
 }
 
 function writeVault(key, secrets) {
@@ -177,19 +179,20 @@ async function promptSecret(name) {
     let buf = "";
     const onData = (ch) => {
       const c = ch.toString("utf8");
-      if (c === "\n" || c === "\r") {
+      const typed = typedKey(buf, c);
+      if (typed.done) {
         stdin.setRawMode(wasRaw ?? false);
         stdin.removeListener("data", onData);
         rl.close();
         process.stdout.write("\n");
-        resolve(buf);
+        resolve(typed.value);
       } else if (c === "\u007f" || c === "\b") {
         buf = buf.slice(0, -1);
       } else if (c === "\u0003") {
         process.stdout.write("\n");
         process.exit(1);
       } else {
-        buf += c;
+        buf = typed.value;
       }
     };
     stdin.on("data", onData);
