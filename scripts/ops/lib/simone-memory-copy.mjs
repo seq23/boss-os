@@ -159,6 +159,7 @@ export async function macMemoryCopy(api, { push = pushMemoryCopy, report = repor
     await push(api, { hasCredential, say });
     // Only a copy that went through counts as seen: off the Mac, and in the Worker, an old stamp is an alarm.
     await api("POST", "/memory-copy/ran", {});
+    say("confirmed to Boss OS");
   } catch (e) {
     bad(`NAMED STOP [MEMORY_COPY_FAILED] Simone's memory couldn't be copied off the Mac: ${String(e?.message ?? e).slice(0, 200)}`);
     failed = true;

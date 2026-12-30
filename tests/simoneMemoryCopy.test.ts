@@ -395,11 +395,12 @@ describe("the copy a run off the Mac reads (owed from the review of #1266)", () 
   it("says the Mac's copy ran only when it went through", async () => {
     const paths: string[] = [];
     const api = async (_m: string, path: string) => void paths.push(path);
-    const quiet = { report: async () => {}, say: () => {}, bad: () => {} };
+    const said: string[] = [];
+    const quiet = { report: async () => {}, say: (line: string) => void said.push(line), bad: () => {} };
     expect(await macMemoryCopy(api, { ...quiet, push: async () => [] })).toBe(false);
-    expect(paths).toEqual(["/memory-copy/ran"]);
+    expect([paths, said]).toEqual([["/memory-copy/ran"], ["confirmed to Boss OS"]]);
     expect(await macMemoryCopy(api, { ...quiet, push: async () => { throw new Error("tasks: fetch failed"); } })).toBe(true);
-    expect(paths).toEqual(["/memory-copy/ran"]);
+    expect([paths, said]).toEqual([["/memory-copy/ran"], ["confirmed to Boss OS"]]);
   });
 
   it("names each failing streak, so a second failure the same day is not swallowed", async () => {
