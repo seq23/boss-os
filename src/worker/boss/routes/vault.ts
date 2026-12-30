@@ -10,7 +10,7 @@ import { CHURN_TABLES, SNAPSHOT_KEEP, SNAPSHOT_MIN_BYTES } from "../cron/cadence
 export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 /** Tables whose rows can never be deleted or replaced (a trigger refuses it): a restore only adds the rows they lack. */
-export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions"]);
+export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions", "agent_bridge_audit"]);
 
 /**
  * Snapshot coverage.
@@ -436,6 +436,9 @@ const SNAPSHOT_TABLES = [
   // The model ledger (0389): the month's Claude API spend must survive a restore, or a rebuilt database
   // would forget the monthly cap was already reached and spend it a second time.
   "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
+  // The Agent Bridge (0445). Accepted work, its audit and the once-only keys must survive a rebuild.
+  "agent_bridge_agents", "agent_bridge_settings", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
+  "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards",
 ] as const;
 
 const SNAPSHOT_VERSION = 2;
@@ -1469,6 +1472,11 @@ vault.post("/restore", async (c) => {
       await fail("This snapshot holds no row this schema can write, so a replace would only wipe the tables it names");
     }
   }
+
+  // A restore never brings a revoked Agent Bridge token back to life or turns a bridge switch on.
+  if (applied.agent_bridge_tokens) statements.push(c.env.DB.prepare("UPDATE agent_bridge_tokens SET revoked_at = ? WHERE revoked_at IS NULL").bind(Date.now()));
+  if (applied.agent_bridge_settings) statements.push(c.env.DB.prepare("DELETE FROM agent_bridge_settings"));
+  if (applied.agent_bridge_agents) statements.push(c.env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0"));
 
   // The restore's record and its audit row are the LAST statements of the same transaction: a
   // restore never lands unrecorded, and a record never claims a restore that rolled back. Last,
