@@ -245,7 +245,10 @@ agentBridge.get("/owner/board", async (c) => {
 agentBridge.get("/owner/tasks/:id", async (c) => {
   try {
     const t = (await taskById(c.env.DB, c.req.param("id"))) ?? refuse(404, "no_task", "no such task");
-    return c.json({ ok: true, data: { ...view(t, "sequoia"), approval_hash: await approvalHash(t) } });
+    // What an earlier assignee wrote is hers alone: no agent tool reads this table.
+    const { results } = await c.env.DB.prepare("SELECT at, by_agent, assignee, words FROM agent_bridge_history WHERE task_id = ? ORDER BY at, id").bind(t.id).all<{ at: number; by_agent: string; assignee: string; words: string }>();
+    const history = results.map((h) => ({ at: h.at, by: h.by_agent, assignee: h.assignee, words: JSON.parse(h.words) as Record<string, string | null> }));
+    return c.json({ ok: true, data: { ...view(t, "sequoia"), approval_hash: await approvalHash(t), history } });
   } catch (e) {
     return refusal(c, e);
   }

@@ -438,7 +438,7 @@ const SNAPSHOT_TABLES = [
   "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
   // The Agent Bridge (0448). Accepted work, its audit and the once-only keys must survive a rebuild.
   "agent_bridge_agents", "agent_bridge_settings", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
-  "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards",
+  "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards", "agent_bridge_history",
 ] as const;
 
 const SNAPSHOT_VERSION = 2;
