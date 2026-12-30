@@ -33,7 +33,11 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
 
   for (const t of await rows("status = 'checking'")) {
     const c = await crossing(env, `${t.output ?? ""}\n${t.evidence ?? ""}`);
-    if (c === "ok") await deliver(env, t.id, now);
+    if (c === "ok") {
+      await db.prepare("UPDATE agent_bridge_tasks SET cleared = json_set(cleared, '$.output', output, '$.evidence', evidence) WHERE id = ? AND status = 'checking' AND output IS ? AND evidence IS ?")
+        .bind(t.id, t.output, t.evidence).run();
+      await deliver(env, t.id, now);
+    }
     else if (c === "private") {
       await db.batch([
         db.prepare(`UPDATE agent_bridge_tasks SET status = 'claimed', output = NULL, evidence = NULL, evidence_page = NULL, lease_expires_at = ? + paused_lease_ms,
