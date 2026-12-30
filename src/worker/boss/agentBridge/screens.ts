@@ -86,7 +86,7 @@ async function agentLines(env: Env, open: Task[], now: number): Promise<BridgeAg
       name: agentName(id),
       on: await agentOn(env, id),
       last_looked: lastRead === null ? null : centralTime(lastRead),
-      key_note: until === undefined ? "No connection key, so it cannot connect." : until - now <= KEY_WARNING ? `Its connection key runs out ${centralTime(until)}.` : null,
+      key_note: !isOutside(id) ? null : until === undefined ? "No connection key, so it cannot connect." : until - now <= KEY_WARNING ? `Its connection key runs out ${centralTime(until)}.` : null,
       open: open.filter((t) => t.assignee === id).length,
       week: {
         accepted: mine.length,

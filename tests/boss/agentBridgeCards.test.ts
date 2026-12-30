@@ -245,6 +245,13 @@ describe("the board and who reaches it", { timeout: 30_000 }, () => {
     expect(board.headline).toBe("1 needs you. 1 moving. 1 stuck. Muse has not looked yet.");
   });
 
+  it("says an outside agent has no key, and never says that of an assistant, who needs none", async () => {
+    const board = await get("/board");
+    const note = (id: string) => board.agents.find((a: any) => a.id === id).key_note;
+    expect(note("muse")).toBe("No connection key, so it cannot connect.");
+    expect([note("noelle"), note("simone")]).toEqual([null, null]);
+  });
+
   it("a read that fails is an error, never an empty board", async () => {
     await put("task_a");
     const prepare = env.DB.prepare.bind(env.DB);

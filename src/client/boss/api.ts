@@ -1,5 +1,6 @@
 import type { SwitchFlip, SwitchView } from "@shared/boss/switches/model.mjs";
 import type { PageRow } from "@shared/boss/switches/pages.mjs";
+import type { BridgeBoard, BridgeCardView, BridgeTask, CardChoice } from "@shared/boss/agentBridgeScreens";
 
 /** What Off or On answers: the job's switch as read back now, who else still holds it, and what has no switch. */
 export type SwitchTapped = { flip: SwitchFlip | undefined; still_held_by: string[]; cannot: string[] };
@@ -406,6 +407,14 @@ export const api = {
   world: () => call<any>("/world"),
   worldOffice: (id: string) => call<any>(`/world/office/${encodeURIComponent(id)}`),
   agentsMeasured: () => call<{ read_at: number; seats: any[] }>("/employees/measured"),
+
+  // The Agent Bridge screens (design 17). Owner session only; the Worker writes every sentence they show.
+  bridgeBoard: () => call<BridgeBoard>("/agent-bridge/owner/board"),
+  bridgeTask: (id: string) => call<BridgeTask>(`/agent-bridge/owner/tasks/${encodeURIComponent(id)}`),
+  bridgeCard: (approval: string) => call<BridgeCardView>(`/agent-bridge/owner/cards/${encodeURIComponent(approval)}`),
+  bridgeTap: (approval: string, tap: { choice: CardChoice; hash: string; edit?: { title: string; brief: string; criteria: string } }) =>
+    call<{ said: string }>(`/agent-bridge/owner/cards/${encodeURIComponent(approval)}`, post("", tap)),
+  bridgeSwitch: (target: string, on: boolean) => call<unknown>("/agent-bridge/owner/switch", post("", { target, on })),
   /**
    * THE DUTY LANE'S SCREEN DOOR. `preview: true` drafts without filing; without it the draft is
    * filed exactly as the mail door files it — a duty_drafts row and a duty_created card in the

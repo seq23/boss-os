@@ -10,6 +10,8 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { charterLine } from "../lib/team";
+import { go } from "../nav";
+import { OutsideAgents } from "./OutsideAgents";
 
 const STATE: Record<string, { cls: string; word: string }> = {
   green: { cls: "state-good", word: "On track" },
@@ -25,7 +27,31 @@ const cap = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 const when = (ms: number | null | undefined) =>
   ms ? new Date(ms).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "not read";
 
+const where = () => {
+  const q = new URLSearchParams(window.location.search);
+  return { outside: q.get("view") === "outside", task: q.get("bt") };
+};
+
+/** Team, Agents: our own seats, or the outside agents on the bridge. The choice is in the address, so Back works. */
 export function Agents() {
+  const [at, setAt] = useState(where);
+  useEffect(() => {
+    const onPop = () => setAt(where());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  return (
+    <>
+      <div className="seg bridge-tabs" role="tablist" aria-label="Which agents">
+        <button role="tab" className="seg-btn" aria-selected={!at.outside} onClick={() => go("?tab=agents")}>Our seats</button>
+        <button role="tab" className="seg-btn" aria-selected={at.outside} onClick={() => go("?tab=agents&view=outside")}>Outside agents</button>
+      </div>
+      {at.outside ? <OutsideAgents taskId={at.task} /> : <Seats />}
+    </>
+  );
+}
+
+function Seats() {
   const [data, setData] = useState<{ read_at: number; seats: any[] } | null | undefined>(undefined);
   useEffect(() => { api.agentsMeasured().then(setData).catch(() => setData(null)); }, []);
   if (data === undefined) return <Loading />;

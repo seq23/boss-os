@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MailSections } from "../components/MailThread";
+import { BridgeCard } from "../components/BridgeCard";
 import { go } from "../nav";
 import { api, type RewriteProgress } from "../api";
 import { Docket } from "../components/Docket";
@@ -59,6 +60,7 @@ const KIND_LABEL: Record<string, string> = {
   agent_creation: "New employees",
   backend_run: "Runs to accept",
   manual: "Decisions",
+  agent_bridge_task: "Outside agents",
 };
 
 function groupOf(a: any, judgement: any | undefined): { key: string; label: string } {
@@ -265,11 +267,15 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
 
   /** Everything on the list that can be selected: decisions, never notices. */
   const selectable = useMemo(() => (items ?? []).filter((a) => a.kind !== "notice"), [items]);
+  // A bridge card is answered on the card, with the words in front of her: never in a bulk action.
+  const isBridge = (a: any) => judgements[a.id]?.resume_kind === "agent_bridge_task";
+  const bulkable = selectable.filter((a) => !isBridge(a));
+  const bridgeCard = (a: any) => <BridgeCard key={a.id} approvalId={a.id} onDone={(said) => { setFlash(said); void load(); }} />;
 
   function toggle(id: string, shiftKey: boolean) {
     setSelected((prev) => {
       const next = new Set(prev);
-      const order = selectable.map((a) => a.id);
+      const order = bulkable.map((a) => a.id);
       /*
        * SHIFT-CLICK SELECTS THE RANGE from the last card she touched to this one, in list order, and
        * sets every card in it to the state this click produced — so shift-clicking into a mostly
@@ -293,7 +299,7 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
   }
 
   function selectAll(on: boolean) {
-    setSelected(on ? new Set(selectable.map((a) => a.id)) : new Set());
+    setSelected(on ? new Set(bulkable.map((a) => a.id)) : new Set());
   }
 
   const reasonOk = reason.trim().length >= MIN_REASON;
@@ -304,7 +310,7 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
    * route refuses is counted as failed on the batch and stays on the list with the reason.
    */
   async function rejectSelected() {
-    const ids = selectable.filter((a) => selected.has(a.id)).map((a) => a.id);
+    const ids = bulkable.filter((a) => selected.has(a.id)).map((a) => a.id);
     if (ids.length === 0 || !reasonOk) return;
     setConfirming(false);
     setError(null);
@@ -372,7 +378,7 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
 
   const work = status?.work_today ?? null;
   const costMode = status?.cost_mode;
-  const selectedCount = selectable.filter((a) => selected.has(a.id)).length;
+  const selectedCount = bulkable.filter((a) => selected.has(a.id)).length;
 
   return (
     <>
@@ -470,16 +476,16 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
         * The bar appears when there is more than one thing to decide. Select all, or some; the count
         * is always what will actually be rejected. Approve is deliberately absent — see the header.
         */}
-      {selectable.length > 1 && (
+      {bulkable.length > 1 && (
         <div className="bulk-bar" data-testid="bulk-bar">
           <label className="bulk-all">
             <input
               type="checkbox"
               aria-label="Select all"
-              checked={selectedCount > 0 && selectedCount === selectable.length}
+              checked={selectedCount > 0 && selectedCount === bulkable.length}
               onChange={(e) => selectAll(e.target.checked)}
             />
-            <span>{selectedCount > 0 ? `${selectedCount} selected` : `Select all ${selectable.length}`}</span>
+            <span>{selectedCount > 0 ? `${selectedCount} selected` : `Select all ${bulkable.length}`}</span>
           </label>
           <button
             className="btn btn-small btn-reject"
@@ -567,7 +573,7 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
           <section key={g.label} className="inbox-group" data-testid="inbox-group">
             <p className="eyebrow">{g.label} · {g.rows.length}</p>
             {g.rows.map((a) =>
-              judgements[a.id] ? (
+              isBridge(a) ? bridgeCard(a) : judgements[a.id] ? (
                 <JudgementDocket
                   key={a.id}
                   approval={a}
@@ -596,7 +602,7 @@ export function Inbox({ onCountChange, onOpen, onBack }: {
         <section className="inbox-group" data-testid="inbox-put-off">
           <p className="eyebrow">Put off · {putOff!.length} — still yours to decide; gone only when it expires</p>
           {putOff!.map((a) => (
-            <Docket key={a.id} approval={a} onDecide={decide} onOpen={onOpen} />
+            isBridge(a) ? bridgeCard(a) : <Docket key={a.id} approval={a} onDecide={decide} onOpen={onOpen} />
           ))}
         </section>
       )}
