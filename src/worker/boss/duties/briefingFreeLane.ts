@@ -8,7 +8,7 @@ import { dayIdInZone } from "@shared/boss/timezone";
 import { newId } from "../lib/id";
 import { operatingStopped } from "../lib/operatingStop";
 import { materialiseDueDuties } from "./materialise";
-import { BRIEFING_DUTY, FREE_LANE_EVENT, FREE_LANE_RESUME_AFTER_MS, readBriefingMorning, withinBriefingRecoveryDay } from "./briefingMorning";
+import { BRIEFING_DUTY, FREE_LANE_EVENT, claimBriefingAdmission, releaseBriefingAdmission, readBriefingMorning, withinBriefingRecoveryDay } from "./briefingMorning";
 
 /**
  * Morning recovery applies the same decision after seat failure, after reaping, and when there
@@ -187,8 +187,6 @@ export async function writeBriefingOnFreeLane(
   return { state: "delivered", reportId, status };
 }
 
-const RECOVERY_LEASE = "briefing_morning_recovery";
-
 async function recordBriefingStop(env: Env, now: number, why: string, taskId?: string | null) {
   await env.DB.prepare(
     `INSERT INTO executive_reports (id, day_id, generated_at, task_id, status, summary)
@@ -204,14 +202,9 @@ async function recordBriefingStop(env: Env, now: number, why: string, taskId?: s
 export async function recoverTodaysBriefing(env: Env, now = Date.now()) {
   const beforeLease = await readBriefingMorning(env, now);
   if (beforeLease.decision.action === "none" || (beforeLease.decision.action === "nothing_lands" && !beforeLease.recordStop)) return;
-  // The reaper and tick can arrive together. D1 owns the lease, including across Worker isolates.
-  const token = newId("brf");
-  const lease = await env.DB.prepare(
-    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-     WHERE settings.updated_at <= ?`,
-  ).bind(RECOVERY_LEASE, token, now, now - FREE_LANE_RESUME_AFTER_MS).run();
-  if (!lease.meta.changes) return;
+  // The reaper, regular clock and recovery tick share one D1 lease.
+  const token = await claimBriefingAdmission(env, now);
+  if (!token) return;
   try {
     if (await operatingStopped(env.DB)) return;
     const { decision, task, recordStop } = await readBriefingMorning(env, now);
@@ -226,7 +219,7 @@ export async function recoverTodaysBriefing(env: Env, now = Date.now()) {
     const why = retry.skipped.map((x) => x.reason).join(", ") || "no briefing task was admitted";
     await logEvent(env.DB, { level: "error", scope: "duties", event: "briefing_recovery_not_admitted", entityId: BRIEFING_DUTY, detail: { why } });
   } finally {
-    await env.DB.prepare(`UPDATE settings SET updated_at = 0 WHERE key = ? AND value = ?`).bind(RECOVERY_LEASE, token).run();
+    await releaseBriefingAdmission(env, token);
   }
 }
 

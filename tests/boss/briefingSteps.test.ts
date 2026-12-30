@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
 import {
   runBriefingSteps, stepsRefusal, readAnswers, STEP_KEYS, MAX_REPAIRS,
 } from "../../scripts/sync-agent/briefingSteps.mjs";
@@ -7,14 +8,14 @@ import { composeBriefingPrompt } from "../../src/worker/boss/duties/briefingSpec
 import { GRADE_QUESTION_COUNT, GRADER_QUESTIONS, fitSentence, notVerifiedLines, normaliseGrade, couldNotVerify, composePersonalPrompt, composeGraderPrompt, composeRepairPrompt } from "../../src/worker/boss/duties/briefingGrade";
 
 /**
- * STEPS 2 AND 3 OF THE DAILY BRIEFING (21 Dec 2026): the "for you" writing, a separate grader and up to three
- * repairs, run by the Mac runner with a fake seat. All text is invented. Nothing here starts a model.
+ * STEPS 2 AND 3 OF THE DAILY BRIEFING (21 Dec 2026): the "for you" writing, a separate grader and one targeted daily
+ * repair and regrade, run by the Mac runner with a fake seat. All text is invented. Nothing here starts a model.
  */
 
 const STEPS = {
   reader_md: "TESTREADER private file", last_issue_md: "TESTLAST notes",
   personal_prompt: "PERSONAL", grader_prompt: "GRADER", repair_prompt: "REPAIR",
-  question_count: 12, repair_until: "2026-12-21T12:40:00.000Z",
+  issue_kind: "daily", question_count: 12, repair_until: "2026-12-21T12:40:00.000Z",
 };
 const BEFORE = () => Date.parse("2026-12-21T10:00:00Z");
 const AFTER = () => Date.parse("2026-12-21T13:00:00Z");
@@ -52,14 +53,14 @@ describe("the grade file is read as twelve answers or not at all", () => {
   });
 });
 
-describe("the loop: write, grade, repair at most three times, ship the best", () => {
+describe("the daily loop: write, grade, repair once, ship the best", () => {
   it("passes a clean first grade with no repair, files the grade, and removes the private files", async () => {
     const w = world({ grades: [answers([])] });
     const out = await runBriefingSteps({ steps: STEPS, draft, run: w.run, io: w.io, now: BEFORE });
     expect(out.delivers.grade.answers).toHaveLength(12);
     expect(out.delivers.grade.tries).toBe(0);
     expect(w.calls.map((c) => c.prompt)).toEqual(["PERSONAL", "GRADER"]);
-    expect([...w.files.keys()]).toEqual([]);
+    expect([...w.files.keys()]).toEqual(["delivers.json"]);
     expect(w.calls[0]!.had).toEqual(expect.arrayContaining(["READER.md", "LAST_ISSUE.md"]));
   });
 
@@ -82,10 +83,28 @@ describe("the loop: write, grade, repair at most three times, ship the best", ()
     expect(normaliseGrade(out.delivers.grade)!.failed.map((f) => f.q)).toEqual([3]);
   });
 
-  it("stops after three repairs however bad the grade", async () => {
+  it("will not accept a newly failed sourcing/safety question to fix two unrelated faults", async () => {
+    const w = world({ grades: [answers([1, 2]), answers([11])], repairs: [{ v: "regression" }] });
+    const out = await runBriefingSteps({ steps: STEPS, draft, run: w.run, io: w.io, now: BEFORE });
+    expect(out.delivers.v).toBe("personal");
+    expect(normaliseGrade(out.delivers.grade)?.failed.map(f => f.q)).toEqual([1, 2]);
+    expect(w.calls.filter(c => c.prompt.startsWith("REPAIR"))).toHaveLength(1);
+  });
+
+  it("stops after ONE daily repair even if the grade improved but still has faults", async () => {
     const w = world({ grades: [answers([1, 2, 3, 4]), answers([1, 2, 3]), answers([1, 2]), answers([1]), answers([])], repairs: [{ v: "a" }, { v: "b" }, { v: "c" }, { v: "d" }] });
     const out = await runBriefingSteps({ steps: STEPS, draft, run: w.run, io: w.io, now: BEFORE });
-    expect(MAX_REPAIRS).toBe(3);
+    expect(MAX_REPAIRS).toBe(1);
+    expect(w.calls.filter((c) => c.prompt.startsWith("REPAIR"))).toHaveLength(1);
+    expect(w.calls.filter((c) => c.prompt === "GRADER")).toHaveLength(2);
+    expect(out.delivers.grade.tries).toBe(1);
+    expect(out.delivers.v).toBe("a");
+    expect(normaliseGrade(out.delivers.grade)?.failed).toHaveLength(3);
+  });
+
+  it("does not alter the separate weekly's three-repair ceiling", async () => {
+    const w = world({ grades: [answers([1, 2, 3, 4]), answers([1, 2, 3]), answers([1, 2]), answers([1])], repairs: [{ v: "a" }, { v: "b" }, { v: "c" }] });
+    const out = await runBriefingSteps({ steps: { ...STEPS, issue_kind: "weekly" }, draft, run: w.run, io: w.io, now: BEFORE });
     expect(w.calls.filter((c) => c.prompt.startsWith("REPAIR"))).toHaveLength(3);
     expect(out.delivers.grade.tries).toBe(3);
     expect(out.delivers.v).toBe("c");
@@ -126,7 +145,7 @@ describe("the loop: write, grade, repair at most three times, ship the best", ()
     const boom = async (p: string) => { if (p === "GRADER") throw new Error("seat down"); return w.run(p); };
     const out = await runBriefingSteps({ steps: STEPS, draft, run: boom, io: w.io, now: BEFORE });
     expect(out.delivers.grade.note).toMatch(/did not return a usable grade/);
-    expect([...w.files.keys()]).toEqual([]);
+    expect([...w.files.keys()]).toEqual(["delivers.json"]);
     const throwing = { ...w.io, write: async (n: string, t: string) => { if (n === "LAST_ISSUE.md") throw new Error("disk"); await w.io.write(n, t); } };
     await expect(runBriefingSteps({ steps: STEPS, draft, run: w.run, io: throwing, now: BEFORE })).rejects.toThrow("disk");
     expect([...w.files.keys()]).not.toContain("READER.md");
@@ -155,6 +174,7 @@ describe("the envelope: who may carry the private file", () => {
     expect(stepsRefusal({ ...base, briefing_steps: { ...STEPS, grader_prompt: " " } })).toMatch(/grader_prompt is missing/);
     expect(stepsRefusal({ ...base, briefing_steps: [] })).toMatch(/not an object/);
     expect(stepsRefusal({ ...base, briefing_steps: { ...STEPS, question_count: 0 } })).toMatch(/question_count/);
+    expect(stepsRefusal({ ...base, briefing_steps: { ...STEPS, issue_kind: "other" } })).toMatch(/issue_kind/);
     expect(STEP_KEYS).toContain("reader_md");
   });
   it("is checked by validateEnvelope, so a free seat's run with the file is refused before it starts", () => {
@@ -170,8 +190,10 @@ describe("the envelope: who may carry the private file", () => {
 });
 
 describe("through the runner: step calls carry no web tool and the packet carries the grade", () => {
-  it("runs the three prompts after step 1 with web_tools off and returns the graded draft", async () => {
-    const seen: { prompt: string; web: unknown }[] = [];
+  it.each(["bk_claude_code", "bk_codex", "weekly"] as const)("runs the steps with web tools off and correct same-seat model (%s)", async (mode) => {
+    const backend = mode === "bk_claude_code" ? mode : "bk_codex";
+    const initialModel = backend === "bk_codex" ? CHAINS.models.codex_seat.routine_escalation : "opus";
+    const seen: { prompt: string; web: unknown; model: unknown }[] = [];
     const files = new Map<string, string>();
     const briefingIo = {
       write: async (n: string, t: string) => { files.set(n, t); },
@@ -179,27 +201,30 @@ describe("through the runner: step calls carry no web tool and the packet carrie
       remove: async (n: string) => { files.delete(n); },
     };
     const env = {
-      run_id: "r", task_id: "t", backend_id: "bk_claude_code", approved: true, approval_receipt: "rcpt", kind: "research", repo_path: "/Users/o/x",
+      run_id: "r", task_id: "t", backend_id: backend, model: initialModel, approved: true, approval_receipt: "rcpt", kind: "research", repo_path: "/Users/o/x",
       allowed_paths: ["**"], instruction: "STEP ONE", instruction_origin: "owner", verification: [], forbidden_actions: [...REQUIRED_FORBIDDEN],
       allowed_kinds: ["research"], capabilities: ["research"], credential_ref: "local:claude-code-session", max_seconds: 60,
-      web_tools: ["WebSearch", "WebFetch"], briefing_steps: STEPS,
+      web_tools: ["WebSearch", "WebFetch"], briefing_steps: { ...STEPS, repair_until: "2099-01-01T00:00:00Z", issue_kind: mode === "weekly" ? "weekly" : "daily" },
     };
     const execute = async (call: any) => {
-      seen.push({ prompt: String(call.prompt).slice(0, 60), web: call.envelope.web_tools });
+      seen.push({ prompt: String(call.prompt).slice(0, 60), web: call.envelope.web_tools, model: call.envelope.model });
       const p = String(call.prompt);
       if (p.includes("PERSONAL") || p.includes("REPAIR")) return { summary: "ok", exit_code: 0, commands: [], files_touched: [], cost_micros: 0, remaining_risks: [], error: null, delivers: { v: "personal" } };
-      if (p.includes("GRADER")) { files.set("GRADE.json", answers([])); return { summary: "ok", exit_code: 0, commands: [], files_touched: [], cost_micros: 0, remaining_risks: [], error: null }; }
+      if (p.includes("GRADER")) { files.set("GRADE.json", answers(seen.filter(c => c.prompt.includes("GRADER")).length > 1 ? [] : [3])); return { summary: "ok", exit_code: 0, commands: [], files_touched: [], cost_micros: 0, remaining_risks: [], error: null }; }
       return { summary: "ok", exit_code: 0, commands: [], files_touched: [], cost_micros: 0, remaining_risks: [], error: null, delivers: { v: "research" } };
     };
     const out: any = await executeRun(env as any, { execute, briefingIo, gitProbe: async () => ({ head: "a", branch: "b", upstream: "c", dirty: false, changed_files: [] }) } as any);
     const stepCalls = seen.slice(1);
     expect(out.refusal_reason ?? out.error ?? "").toBe("");
     expect(seen[0]!.web).toEqual(["WebSearch", "WebFetch"]);
-    expect(stepCalls.length).toBeGreaterThanOrEqual(1);
+    expect(stepCalls.length).toBe(4);
+    expect(seen.map(c => c.model)).toEqual(mode === "bk_codex"
+      ? [initialModel, initialModel, CHAINS.models.codex_seat.routine, initialModel, CHAINS.models.codex_seat.routine]
+      : Array(5).fill(initialModel));
     for (const c of stepCalls) expect(c.web).toEqual([]);
     expect(out.status).not.toBe("refused");
     expect(out.delivers.grade.answers).toHaveLength(12);
-    expect([...files.keys()]).toEqual([]);
+    expect([...files.keys()]).toEqual(["delivers.json"]);
   });
 });
 

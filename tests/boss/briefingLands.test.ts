@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureTodaysBriefing } from "../../src/worker/boss/duties/briefingFreeLane";
+import { materialiseDueDuties } from "../../src/worker/boss/duties/materialise";
 import { readBriefingMorning } from "../../src/worker/boss/duties/briefingMorning";
 import { reapSilentRuns } from "../../src/worker/boss/backends/reap";
 import { all, insertTask, row, uid } from "./helpers";
@@ -78,10 +79,8 @@ describe("the five-minute briefing guarantee", () => {
     expect(outward).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { label: "unclaimed", claimed: null, when: at(4, 25) },
-    { label: "silent", claimed: at(4, 5), when: at(5, 10) },
-  ])("goes back to a plan seat after a $label seat, never a free one", async ({ claimed, when }) => {
+  it("goes back to a plan seat after an unclaimed seat, never a free one", async () => {
+    const claimed = null; const when = at(4, 25);
     const id = await task("running");
     const backend = await run(id, claimed);
     await macSeen(when);
@@ -90,6 +89,44 @@ describe("the five-minute briefing guarantee", () => {
     expect(reaped.reaped).toContain(backend);
     expect(send).toHaveBeenCalledTimes(1);
     expect(await all("SELECT 1 FROM task_events WHERE event = 'briefing_free_lane'")).toEqual([]);
+    expect(outward).not.toHaveBeenCalled();
+  });
+
+  it("does not dispatch a second full write after a claimed seat stops silently", async () => {
+    const id = await task("running");
+    const backend = await run(id, at(4, 5));
+    const when = at(5, 10);
+    await macSeen(when);
+    vi.spyOn(Date, "now").mockReturnValue(when);
+    const reaped = await reapSilentRuns(local(), when);
+    expect(reaped.reaped).toContain(backend);
+    expect(send).not.toHaveBeenCalled();
+    expect(await latest()).toMatchObject({ status: "failed", summary: expect.stringContaining("No automatic full rewrite") });
+  });
+
+  it("keeps an early partial without starting another writer on any tick", async () => {
+    const id = await task("failed");
+    await env.DB.prepare(
+      `INSERT INTO executive_reports (id, day_id, generated_at, task_id, status, sections, floor)
+       VALUES ('xr_partial', ?, ?, ?, 'partial', '[{"key":"top_5_headlines","items":[{"headline":"Invented headline"}]}]', '{"pass":false,"misses":["Depth"]}')`,
+    ).bind(day, at(4, 20), id).run();
+    for (const when of [at(4, 25), at(5, 10), at(6, 35), at(10, 5)]) {
+      await macSeen(when);
+      await tick(when);
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(await tasks()).toHaveLength(1);
+    expect(await latest()).toMatchObject({ status: "partial", task_id: id });
+  });
+
+  it("a late scheduled clock and recovery can admit only one initial task across simultaneous ticks", async () => {
+    await env.DB.prepare("UPDATE standing_duties SET suspended = 1 WHERE id != 'duty_exec_intel'").run();
+    await env.DB.prepare("UPDATE standing_duties SET next_due_at = ?, last_run_at = NULL, last_task_id = NULL WHERE id = 'duty_exec_intel'").bind(at(4)).run();
+    const when = at(4, 20);
+    vi.spyOn(Date, "now").mockReturnValue(when);
+    await Promise.all([materialiseDueDuties(local(), when), ensureTodaysBriefing(local(), when)]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await tasks()).toHaveLength(1);
     expect(outward).not.toHaveBeenCalled();
   });
 
@@ -159,7 +196,7 @@ describe("the five-minute briefing guarantee", () => {
     expect(await tasks()).toHaveLength(1);
   });
 
-  it("waits between attempts after two that produced nothing", async () => {
+  it("never dispatches a third task after two no-claim attempts", async () => {
     await task("failed", at(4));
     await task("failed", at(4, 25));
     await macSeen(at(4, 40));
@@ -167,15 +204,15 @@ describe("the five-minute briefing guarantee", () => {
     expect(send).not.toHaveBeenCalled();
     await macSeen(at(5, 15));
     await tick(at(5, 15));
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it("stops asking after twelve attempts", async () => {
-    for (let i = 0; i < 12; i++) await task("failed", at(4, i));
+  it("records the two-attempt cap", async () => {
+    for (let i = 0; i < 2; i++) await task("failed", at(4, i));
     await macSeen(at(8));
     await tick(at(8));
     expect(send).not.toHaveBeenCalled();
-    expect(await latest()).toMatchObject({ status: "failed", summary: expect.stringContaining("12 attempts") });
+    expect(await latest()).toMatchObject({ status: "failed", summary: expect.stringContaining("2 attempts") });
   });
 
   it("starts nothing after the writing window or during an owner stop", async () => {

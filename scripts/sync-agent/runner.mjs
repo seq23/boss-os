@@ -34,7 +34,8 @@
  * whole of the policy above is testable with no process ever spawned.
  */
 
-import { BRIEFING_STEP_FILES, runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
+import { BRIEFING_STEP_FILES, MAX_REPAIRS, runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
 import { CARD_LOCK, CARD_SEAT, cardShapeFault, draftOf, isCardRun, readableReply } from "../../src/shared/boss/cardRun.mjs";
 
 /* ─── The forbidden list ─────────────────────────────────────────────────────
@@ -648,8 +649,14 @@ export async function executeRun(envelope, deps = {}) {
         steps: envelope.briefing_steps,
         draft: result.delivers,
         io: deps.briefingIo ?? workspaceIo(envelope.repo_path),
-        run: (stepPrompt, seconds) => runner({
-          envelope: { ...envelope, briefing_steps: undefined, web_tools: [], max_seconds: seconds },
+        run: (stepPrompt, seconds, phase) => runner({
+          envelope: {
+            ...envelope, briefing_steps: undefined, web_tools: [], max_seconds: seconds,
+            // Only the separate DAILY Codex rubric reader is cheaper. Complex private writing
+            // and repairs retain Sol (chosen by briefingLadder); weekly and other jobs do not change.
+            ...(envelope.backend_id === "bk_codex" && envelope.briefing_steps.issue_kind !== "weekly" && phase === "grade"
+              ? { model: CHAINS.models.codex_seat.routine } : {}),
+          },
           prompt: stepPrompt, sentinel, forbidden, cwd: envelope.repo_path,
         }),
       });
@@ -998,6 +1005,12 @@ export async function workOnce(deps = {}) {
     // The proof a card was drafted and Boss OS heard it: the lock flag alone is also there when nothing came back.
     // Ids and a length only, never the card's words.
     if (isCardRun(envelope) && evidence.status === "succeeded") log(`CARD_DRAFT_RETURNED run ${evidence.run_id}: ${evidence.summary.length} characters`);
+    // Outcome proof after the report has been accepted by Boss OS, never private words or faults.
+    const grade = evidence.delivers?.grade;
+    if (envelope.briefing_steps?.issue_kind === "daily" && answer?.released !== true
+        && evidence.status === "succeeded" && Number.isInteger(grade?.tries) && grade.tries >= 0 && grade.tries <= MAX_REPAIRS) {
+      log(`DAILY_BRIEFING_BUDGET ${new Date().toISOString()} repairs=${grade.tries} graded=${grade.answers?.length === envelope.briefing_steps.question_count ? "yes" : "no"} released=no`);
+    }
     // `released`: the cloud put the run back for the next seat on its ladder (an unusable answer or
     // a spent plan). The caller claims again at once, so one seat failing never costs her the day.
     return { claimed: true, reported: true, released: answer?.released === true, next_seat: answer?.next_seat ?? null, error: null, evidence };

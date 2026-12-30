@@ -7,9 +7,9 @@
  * never meets a web search.
  *
  * The grader is a SEPARATE call that sees the files and never the writer's notes. It writes
- * GRADE.json; this module only checks that the file is well-formed and hands it on. Up to three
- * repairs run on the named faults, the best draft is kept, and the issue ships with what is still
- * wrong. A grade that never came back is `graded: false`, never a pass.
+ * GRADE.json; this module only checks that the file is well-formed and hands it on. One daily targeted
+ * repair/regrade runs on the named faults; no repeat full report. The weekly keeps its previous
+ * three-repair ceiling. The best draft is kept and the issue ships with what is still wrong. A grade that never came back is `graded: false`, never a pass.
  *
  * The Worker re-reads the grade (briefingGrade.ts normaliseGrade); nothing here is trusted as is.
  */
@@ -20,10 +20,11 @@ export const BRIEFING_STEP_FILES = ["READER.md", "LAST_ISSUE.md", "GRADE.json"];
 export const PERSONAL_SECONDS = 600;
 export const GRADE_SECONDS = 420;
 export const REPAIR_SECONDS = 420;
-export const MAX_REPAIRS = 3;
+export const MAX_REPAIRS = 1;
+export const WEEKLY_MAX_REPAIRS = 3;
 
 /** The keys the envelope's briefing_steps may carry; the runner refuses any other. */
-export const STEP_KEYS = ["reader_md", "last_issue_md", "personal_prompt", "grader_prompt", "repair_prompt", "question_count", "repair_until"];
+export const STEP_KEYS = ["reader_md", "last_issue_md", "personal_prompt", "grader_prompt", "repair_prompt", "question_count", "repair_until", "issue_kind"];
 
 /** Why this envelope's briefing_steps cannot be used, or null. Fail closed: a refusal is a named stop. */
 export function stepsRefusal(envelope) {
@@ -38,6 +39,7 @@ export function stepsRefusal(envelope) {
   for (const k of ["reader_md", "last_issue_md", "personal_prompt", "grader_prompt", "repair_prompt"]) {
     if (typeof steps[k] !== "string" || !steps[k].trim()) return `briefing_steps.${k} is missing`;
   }
+  if (steps.issue_kind !== undefined && !["daily", "weekly"].includes(steps.issue_kind)) return "briefing_steps.issue_kind is not daily or weekly";
   if (!Number.isInteger(steps.question_count) || steps.question_count < 1 || steps.question_count > 30) return "briefing_steps.question_count is not a small whole number";
   return null;
 }
@@ -61,7 +63,7 @@ export function readAnswers(text, count) {
 const failures = (answers) => answers.filter((a) => !a.ok);
 
 /**
- * Run steps 2 and 3. `run(prompt, seconds)` is one more call to the SAME seat with web_tools off.
+ * Run steps 2 and 3. `run(prompt, seconds, phase)` is one more call to the SAME seat with web_tools off.
  * `io` is { write(name, text), read(name), remove(name) } over the workspace.
  * Returns { delivers, commands, risks, grade } where `delivers` is the best draft with `grade` set.
  */
@@ -75,13 +77,15 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
   let best = isDraft(draft) ? draft : null;
   if (!best) return { delivers: draft ?? null, commands, risks: ["The briefing's step 2 did not run: step 1 left no readable draft."], grade: null };
   const repairUntil = Date.parse(steps.repair_until ?? "") || 0;
+  const daily = steps.issue_kind !== "weekly";
+  const maxRepairs = daily ? MAX_REPAIRS : WEEKLY_MAX_REPAIRS;
   try {
     await io.write("READER.md", steps.reader_md);
     await io.write("LAST_ISSUE.md", steps.last_issue_md);
 
     // Step 2: the "for you" and last-issue writing.
     try {
-      const r = await run(steps.personal_prompt, PERSONAL_SECONDS);
+      const r = await run(steps.personal_prompt, PERSONAL_SECONDS, "personal");
       take(r);
       const bad = exitOf(r);
       if (bad !== undefined) risks.push(`Step 2 (the for-you writing) exited with code ${bad}, so it wrote nothing; the step 1 draft stands.`);
@@ -91,10 +95,12 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
       risks.push(`Step 2 (the for-you writing) failed: ${String(err?.message ?? err).slice(0, 160)}`);
     }
 
+    await io.write("delivers.json", JSON.stringify(best));
+
     const gradeOnce = async () => {
       await io.remove("GRADE.json");
       try {
-        const r = await run(steps.grader_prompt, GRADE_SECONDS);
+        const r = await run(steps.grader_prompt, GRADE_SECONDS, "grade");
         take(r);
         const bad = exitOf(r);
         if (bad !== undefined) { risks.push(`The grader's call exited with code ${bad}, so nothing was graded.`); return null; }
@@ -104,27 +110,34 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
       return text ? readAnswers(text, steps.question_count) : null;
     };
 
-    // Step 3: grade, then up to three repairs on the best draft. A draft that grades worse is not kept.
+    // Step 3: grade, then at most one targeted daily repair/regrade. A draft that grades no better is not kept.
     let answers = await gradeOnce();
     let bestAnswers = answers;
     let bestDelivers = best;
     let tries = 0;
     const score = (a) => (a ? failures(a).length : Number.POSITIVE_INFINITY);
-    while (bestAnswers && failures(bestAnswers).length && tries < MAX_REPAIRS && now() < repairUntil) {
+    while (bestAnswers && failures(bestAnswers).length && tries < maxRepairs && now() < repairUntil) {
       tries += 1;
       const faults = failures(bestAnswers).map((a) => `- Question ${a.q}: ${a.fault || "not met"}`).join("\n");
       let fixed = null;
-      try { const r = await run(`${steps.repair_prompt}\n${faults}`, REPAIR_SECONDS); take(r); fixed = exitOf(r) === undefined && isDraft(r?.delivers) ? r.delivers : null; } catch { fixed = null; }
-      if (!fixed) { risks.push(`Repair ${tries} did not leave a readable delivers.json; the best earlier draft stands.`); break; }
+      try { const r = await run(`${steps.repair_prompt}\n${faults}`, REPAIR_SECONDS, "repair"); take(r); fixed = exitOf(r) === undefined && isDraft(r?.delivers) ? r.delivers : null; } catch { fixed = null; }
+      if (!fixed) {
+        risks.push(`Repair ${tries} did not leave a readable delivers.json; the best earlier draft stands.`);
+        await io.write("delivers.json", JSON.stringify(bestDelivers));
+        break;
+      }
+      await io.write("delivers.json", JSON.stringify(fixed));
       const next = await gradeOnce();
-      if (score(next) < score(bestAnswers)) { bestDelivers = fixed; bestAnswers = next; }
+      const noNewFaults = next && failures(next).every((a) => failures(bestAnswers).some((b) => a.q === b.q));
+      if (score(next) < score(bestAnswers) && (!daily || noNewFaults)) { bestDelivers = fixed; bestAnswers = next; }
       else {
         risks.push(`Repair ${tries} did not improve the grade; the best earlier draft stands.`);
         // The repaired file is on disk; put the best draft back so the file and the packet agree.
         try { await io.write("delivers.json", JSON.stringify(bestDelivers)); } catch { /* the packet still carries the best draft */ }
+        if (daily) break;
       }
     }
-    if (bestAnswers && failures(bestAnswers).length && tries < MAX_REPAIRS && now() >= repairUntil) {
+    if (bestAnswers && failures(bestAnswers).length && tries < maxRepairs && now() >= repairUntil) {
       risks.push("The time to ship the issue ran out before every repair; it goes with what is still wrong.");
     }
     const grade = bestAnswers

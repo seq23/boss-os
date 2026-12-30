@@ -50,6 +50,13 @@ repairs on synthetic data only. The order is opt-in: only ai-run's `--overnight-
 back within 24 hours (or gives no time, once) and the lanes before hers could not answer either, the run ends `NAMED STOP
 [WAIT_FOR_CODEX_RESET]` and her seat is not used.
 
+The 30 Dec usage safeguard gives bounded routine work its own Codex plan selectors:
+`models.codex_seat.routine` for approved simpler rubric/repair work and
+`models.codex_seat.routine_escalation` for one bounded targeted escalation or complex daily briefing research/writing.
+These are opt-in callers of the same Codex seat, not new provider lanes, paid APIs, or a change to her global default.
+The overnight jobs carry their own attempt caps; the daily briefing uses the cheaper model only for the separate rubric
+reader and never routes its private reader file to a free model.
+
 ## Rules a reader keeps
 
 - An unknown kind is refused, never read on another kind's order.

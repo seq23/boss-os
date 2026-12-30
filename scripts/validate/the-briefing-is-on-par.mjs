@@ -40,6 +40,7 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBriefingSpec, currentBriefingPrompt } from "./lib/briefing-prompt.mjs";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
 import { ladder as briefingLadder } from "../ops/briefing-ladder.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -159,7 +160,7 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
     // (it was OpenAI first from 24 Oct; the briefs Codex wrote ran at half depth). The daily brief is
     // the one check that may name its model (her ruling, 13 Nov 2026).
     if (!(rungs[0]?.backend_id === "bk_claude_code" && rungs[0]?.kind === "seat" && rungs[0]?.model === "opus")) problems.push(`Rung 1 is ${rungs[0]?.backend_id}/${rungs[0]?.model}, not bk_claude_code on opus (the plan alias, never a dated id).`);
-    if (!(rungs[1]?.backend_id === "bk_codex" && rungs[1]?.kind === "seat" && rungs[1]?.model === null)) problems.push(`Rung 2 is ${rungs[1]?.backend_id}/${rungs[1]?.model}, not bk_codex on its own default.`);
+    if (!(rungs[1]?.backend_id === "bk_codex" && rungs[1]?.kind === "seat" && rungs[1]?.model === CHAINS.models.codex_seat.routine_escalation)) problems.push(`Rung 2 is ${rungs[1]?.backend_id}/${rungs[1]?.model}, not bk_codex on the central strong selector.`);
     // Her ruling, 24 Dec 2026: the writers are Claude, Codex and Antigravity only. A third seat on her own
     // plan, so a morning when Claude is out and Codex is spent still gets its briefing.
     if (!(rungs[2]?.backend_id === "bk_antigravity" && rungs[2]?.kind === "seat")) problems.push(`Rung 3 is ${rungs[2]?.backend_id}, not bk_antigravity.`);
@@ -409,6 +410,7 @@ async function selfTest() {
     { name: "no standard on file is a failure, not a pass", input: { ...good, standards: { ...good.standards, standard: null } }, expect: 1 },
     { name: "a report route that stopped grading the delivery is caught", input: { ...good, files: { ...good.files, route: good.files.route.replace(/floorMiss/g, "nothing") } }, expect: 1 },
     { name: "a ladder whose first rung is Codex, not Claude's seat, is caught", input: { ...good, ladder: { ...good.ladder, candidates: [good.ladder.candidates[1], good.ladder.candidates[0], ...good.ladder.candidates.slice(2)] } }, expect: 1 },
+    { name: "a daily Codex ladder using its default is caught", input: { ...good, ladder: { ...good.ladder, candidates: good.ladder.candidates.map((r, i) => i === 1 ? { ...r, model: null } : r) } }, expect: 1 },
     { name: "a duty row that lost a seat is caught", input: { ...good, ladder: { ...good.ladder, duty: { ...good.ladder.duty, backend_ladder: ["bk_codex"] } } }, expect: 1 },
     { name: "a reachable paid rung under the seats is caught", input: { ...good, ladder: { ...good.ladder, candidates: [...good.ladder.candidates.slice(0, 3), ...good.ladder.candidates.slice(3).map((r, i) => (i === 0 ? { ...r, eligible: true } : r))] } }, expect: 1 },
     { name: "a ladder that lost the third writer is caught", input: { ...good, ladder: { ...good.ladder, candidates: good.ladder.candidates.filter((r) => r.backend_id !== "bk_antigravity") } }, expect: 1 },

@@ -27,6 +27,7 @@
   },
   "models": {
     "claude_seat": { "haiku": "haiku", "sonnet": "sonnet", "opus": "opus" },
+    "codex_seat": { "routine": "gpt-6.1-terra", "routine_escalation": "gpt-6.2-sol" },
     "claude_api":  { "haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5" },
     "agy": {
       "neon_xhigh": "gemini-4-neon-xhigh", "neon_high": "gemini-4-neon-high",

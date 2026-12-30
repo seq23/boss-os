@@ -8,9 +8,8 @@ export const BRIEFING_CAP_MINUTE = BRIEFING_CAP.hour * 60 + BRIEFING_CAP.minute;
  * two seats' worth of run time (25 minutes each) before the 12:30 send, the last of the morning.
  */
 export const BRIEFING_WRITE_UNTIL_MINUTE = 11 * 60 + 30;
-/** After two attempts that produced nothing, the next one waits this long. */
-export const SEAT_RETRY_GAP_MIN = 45;
-export const MAX_SEAT_ATTEMPTS = 12;
+/** One bounded redispatch if the original task never got to a seat; never repeat an actual completed attempt. */
+export const MAX_SEAT_ATTEMPTS = 2;
 
 export function morningMinute(now) {
   const { h, min } = wallClock(now);
@@ -24,12 +23,13 @@ export function morningTime(minute) {
 /** The morning's decision from observed state, with times in Central minutes from midnight. */
 export function morningRecovery({
   reportStatus = null, taskStatus = null, liveRunUntil = null, attemptsToday = 0,
-  lastAttemptMinute = null, seatReady = false, macClaiming = false,
+  seatReady = false, macClaiming = false, hadClaimedAttempt = false,
   nowMinute, dueMinute, recoveryMinute = dueMinute, suspended = false,
 }) {
   const until = morningTime(BRIEFING_WRITE_UNTIL_MINUTE);
-  if (reportStatus === "complete" || (reportStatus === "partial" && nowMinute >= BRIEFING_CAP_MINUTE)) {
-    return { action: "none", why: "Today's briefing is available." };
+  if (reportStatus === "complete") return { action: "none", why: "Today's briefing is available." };
+  if (reportStatus === "partial") {
+    return { action: "none", why: "Today's best briefing is available with its shortfalls shown. No automatic full rewrite." };
   }
   if (suspended) return { action: "nothing_lands", why: "The briefing duty is suspended." };
   if (liveRunUntil !== null && nowMinute < liveRunUntil) {
@@ -45,6 +45,9 @@ export function morningRecovery({
   if (taskStatus === "queued" || taskStatus === "running") {
     return { action: "none", why: "Today's briefing is queued and waiting for a plan seat." };
   }
+  if (hadClaimedAttempt) {
+    return { action: "nothing_lands", why: "Today's claimed briefing attempt ended without a usable issue. No automatic full rewrite; the run's failure is recorded." };
+  }
   if (attemptsToday >= MAX_SEAT_ATTEMPTS) {
     return { action: "nothing_lands", why: `No plan seat produced a briefing in ${attemptsToday} attempts.` };
   }
@@ -56,9 +59,6 @@ export function morningRecovery({
       ? `Your Mac has not checked in, so no plan seat can write it yet. Boss OS keeps trying until ${until}.`
       : `Your Mac takes no work from ${morningTime(MAC_REST[0])} to ${morningTime(MAC_REST[1])}. Boss OS asks a plan seat again after that, until ${until}.`;
     return { action: "none", why };
-  }
-  if (attemptsToday >= 2 && lastAttemptMinute !== null && nowMinute - lastAttemptMinute < SEAT_RETRY_GAP_MIN) {
-    return { action: "none", why: `The last ${attemptsToday} writing attempts did not produce a briefing. Boss OS keeps trying until ${until}.` };
   }
   return { action: "seat_retry", why: "A plan seat has room, so Boss OS is asking it to write today's briefing." };
 }
