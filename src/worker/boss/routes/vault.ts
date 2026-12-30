@@ -436,7 +436,7 @@ const SNAPSHOT_TABLES = [
   // The model ledger (0389): the month's Claude API spend must survive a restore, or a rebuilt database
   // would forget the monthly cap was already reached and spend it a second time.
   "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
-  // The Agent Bridge (0445). Accepted work, its audit and the once-only keys must survive a rebuild.
+  // The Agent Bridge (0448). Accepted work, its audit and the once-only keys must survive a rebuild.
   "agent_bridge_agents", "agent_bridge_settings", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
   "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards",
 ] as const;

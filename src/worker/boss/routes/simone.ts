@@ -18,6 +18,7 @@ import { guardedSimoneTool } from "../agents/actionLog";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
 import { beat } from "../agents/heartbeat";
+import { clearSeatRefused, noteSeatRefused, seatLane } from "../agents/seatRefused";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { getSettings, setSetting } from "../lib/settings";
@@ -144,9 +145,13 @@ simone.post("/release", async (c) => {
     typeof p !== "object" || p === null || typeof p.text !== "string" || p.text.length > 20_000 || !Array.isArray(p.work) ||
     !p.work.length || p.work.length > 100 || p.work.some((item) => typeof item !== "string" || !item.trim() || item.length > 200))) ||
     (b.zero === true && p !== undefined)) throw badRequest("A partial result needs its reply and work receipts; a run with work is not empty.");
-  return ok(c, { released: await releaseSimone(c.env, b.id, b.lease, b.code, {
+  const lane = await seatLane(c.env.DB, b.id);
+  const released = await releaseSimone(c.env, b.id, b.lease, b.code, {
     ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
-  }) });
+  });
+  // Only a release that took: a stale or made-up one raises nothing.
+  if (released) await noteSeatRefused(c.env.DB, "simone", lane, b.code);
+  return ok(c, { released });
 });
 
 simone.post("/reply", async (c) => {
@@ -157,9 +162,12 @@ simone.post("/reply", async (c) => {
       b.text.length > 20_000 || !Array.isArray(b.work) || b.work.length > 100 ||
       (b.stop !== undefined && (b.stop !== "ACTION_RESTRICTED" || b.assignments !== undefined)) ||
       b.work.some((item) => typeof item !== "string" || item.length > 200)) throw badRequest("A task, lease, reply and work receipts are required.");
-  return ok(c, b.assignments === undefined
+  const lane = await seatLane(c.env.DB, b.id);
+  const result = b.assignments === undefined
     ? { replied: await replySimone(c.env, b) }
-    : await finishSimoneHandoff(c.env, { ...b, assignments: b.assignments }));
+    : await finishSimoneHandoff(c.env, { ...b, assignments: b.assignments });
+  if (result.replied) await clearSeatRefused(c.env.DB, "simone", lane);
+  return ok(c, result);
 });
 
 /** The Mac's reading step hands over who sent each message and its subject. No run tool can call or read this. */

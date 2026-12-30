@@ -160,7 +160,10 @@ export function agySeat(prompt, { env = process.env, run = spawnSync, model } = 
     const childEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !CREDENTIAL.test(k)));
     // Google AI credits are for Google Flow only (her ruling, 4 Dec 2026): passed on every call, so a reset of agy's
     // own settings file can never let a spent allowance answer by spending credits.
-    const r = run("agy", [`-p=${prompt}`, "--model", model, "--mode", "plan", "--output-format", "text", "--print-timeout", `${AGY_PRINT_TIMEOUT_S}s`, "--settings", AGY_SETTINGS],
+    // Its own empty settings folder: with hers, every one-question read also carried her whole rules file and skills list
+    // (30 Dec 2026, her yes: "yes make all 3 changes"). The sign-in is the Mac's, so it still answers; the folder goes
+    // with the run, so the text read is not kept in agy's history either.
+    const r = run("agy", [`--gemini_dir=${join(dir, "home")}`, `-p=${prompt}`, "--model", model, "--mode", "plan", "--output-format", "text", "--print-timeout", `${AGY_PRINT_TIMEOUT_S}s`, "--settings", AGY_SETTINGS],
       { encoding: "utf8", timeout: (AGY_PRINT_TIMEOUT_S + 15) * 1000, env: childEnv, cwd: dir, maxBuffer: 16 * 1024 * 1024 });
     if (r.error || r.status !== 0) return { why: spawnWhy(r) };
     const text = String(r.stdout ?? "").trim();

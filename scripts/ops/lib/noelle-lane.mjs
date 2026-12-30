@@ -445,7 +445,10 @@ export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME(), gates = 
   // seq-bin code, file by file, never the folder); node sits outside her home, which is all her walls deny. Nothing
   // else of her home opens for them.
   const gateReads = gates ? [gates.dir, ...GATE_READS.map((f) => join(gates.bin, f)).filter((f) => existsSync(f))] : [];
-  const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home, ...gateReads], write: [home], localBinding: true });
+  // agy is a Go program: macOS checks a site's certificate for it through trustd, which the walls shut by default. Shut,
+  // Google's answer to her sign-in is refused ("OSStatus -26276", 30 Dec 2026), so agy could never sign in. Open for the
+  // agy lane only, for every agent, whatever her own settings say (her yes, 30 Dec 2026: "yes for simone").
+  const config = srtConfig({ ...roots, weakerNetwork: true }, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home, ...gateReads], write: [home], localBinding: true });
   const file = join(dir, "srt-agy.json");
   return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" } };
 }

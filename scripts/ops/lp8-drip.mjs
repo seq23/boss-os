@@ -49,6 +49,7 @@ import os from "node:os";
 import path from "node:path";
 import { TOUCH_DAYS, MAX_TOUCHES } from "../../src/shared/boss/lp/plan.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { FREEMAIL } from "../../src/shared/boss/outreach/freemail.mjs";
 
 const MAILBOX = "sequoia@westpeek.ventures"; // the token lp-prospects.mjs mints impersonates this mailbox only
 const DIR = process.env.LP8_DIR ?? path.join(os.homedir(), ".boss-os", "lp", "8fund");
@@ -164,7 +165,7 @@ export function dueToday(rows, state, today) {
 export const ADDRESS_ONLY_BLOCKED = /^(completed full sequence|already contacted before|bounced|previously bounced|role\/generic inbox|duplicate person)/i;
 
 /* ─── Stop at the domain. Pure. ──────────────────────────────────────────── */
-export const FREEMAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "msn.com"]);
+export { FREEMAIL };
 export const domainOf = (email) => key(email).split("@")[1] ?? "";
 /** What a stop is keyed on: the domain, or the address itself at a public mail domain. */
 export const stopKey = (email) => (FREEMAIL.has(domainOf(email)) ? key(email) : domainOf(email));

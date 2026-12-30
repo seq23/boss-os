@@ -160,8 +160,8 @@
       "item": "Porch & Party office outreach (paused)",
       "source": "src/shared/boss/business-map.json",
       "state": "parked",
-      "date": "2026-12-11",
-      "note": "Paused until Noelle restarts it for next fall"
+      "date": "2026-12-30",
+      "note": "Paused until its own sending mailbox is proven and she approves the spring words"
     },
     {
       "id": "map:unit:guides-provider-outreach",

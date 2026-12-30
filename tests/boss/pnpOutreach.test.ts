@@ -3,14 +3,14 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
 
-const NOW = Date.parse("2026-11-12T16:20:00Z");
+const NOW = Date.parse("2027-01-14T16:20:00Z");
 const row = (i: number) => ({ company: `Example Building ${i}`, domain: `building${i}.example.test`, contact_first: "Alex", contact_email: `office@building${i}.example.test`, role: "property manager", kind: "lobby", line: "The building has a reception desk.", source_url: "https://example.test/contact", line_source_url: "https://example.test/about" });
-const status = { sent_today: 0, followups_today: 0, corporate_booked: 0, stopped: null, suppressed: [], taken_over: [], replies: [], do_not_contact: [] };
+const status = { sent_today: 0, followups_today: 0, corporate_booked: 0, stopped: null, suppressed: [], taken_over: [], replies: [], first_cap: 12, do_not_contact: [] };
 const post = (body: unknown) => apiJson("/api/pnp-outreach", { method: "POST", body });
 const list = async () => (await apiJson("/api/pnp-outreach")).body.data.rows as any[];
 async function add(i: number) {
   await post({ op: "import", rows: [row(i)] });
-  await post({ op: "verdict", email: row(i).contact_email, verdict: "valid" });
+  await post({ op: "verdict", email: row(i).contact_email, verdict: "valid", checked_at: NOW });
   return (await list()).find((r) => r.domain === row(i).domain)!;
 }
 
@@ -18,6 +18,26 @@ beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("corporate outreach D1 desk", () => {
+  it("keeps the real date of a check, and claims no first email on an old one or an old season's row", async () => {
+    const day = 86_400_000;
+    await post({ op: "import", rows: [row(7)] });
+    const email = row(7).contact_email;
+    for (const checked_at of [undefined, 0, NOW + day, "today"]) expect((await post({ op: "verdict", email, verdict: "valid", checked_at })).status, String(checked_at)).toBe(400);
+    const read = async () => (await list()).find((r) => r.domain === row(7).domain)!;
+    await post({ op: "verdict", email, verdict: "valid", checked_at: NOW - 31 * day });
+    expect((await read()).verified_at).toBe(NOW - 31 * day);
+    const claim = async () => (await post({ op: "claim", id: (await read()).id, touch: 1, status })).body.data.claimed;
+    expect(await claim()).toBe(false);
+    // The same unsent row is checked again, then it can go.
+    await post({ op: "verdict", email, verdict: "valid", checked_at: NOW });
+    await env.DB.prepare("UPDATE pnp_outreach_prospects SET found_at=? WHERE contact_email=?").bind(Date.parse("2026-12-04T17:00:00Z"), email).run();
+    expect(await claim()).toBe(false);
+    await env.DB.prepare("UPDATE pnp_outreach_prospects SET found_at=? WHERE contact_email=?").bind(NOW, email).run();
+    expect(await claim()).toBe(true);
+    // Once claimed, a later verdict changes nothing.
+    await post({ op: "verdict", email, verdict: "invalid", checked_at: NOW });
+    expect(await read()).toMatchObject({ state: "verified", nb_verdict: "valid" });
+  });
   it("requires a session and registers a visible duty with the actual job", async () => {
     const res = await worker.fetch(new Request("https://boss.test/api/pnp-outreach"), env, createExecutionContext());
     expect(res.status).toBe(401);
@@ -43,6 +63,12 @@ describe("corporate outreach D1 desk", () => {
     expect((await list()).filter((r) => r.first_attempt_at === NOW)).toHaveLength(12);
     expect((await post({ op: "claim", id: rows[0].id, touch: 1, status })).body.data.claimed).toBe(false);
   });
+  it("concurrent claims cannot pass the sender's ramp", async () => {
+    const rows = [];
+    for (let i = 0; i < 9; i++) rows.push(await add(i));
+    const claims = await Promise.all(rows.map((r) => post({ op: "claim", id: r.id, touch: 1, status: { ...status, first_cap: 5 } })));
+    expect(claims.filter((r) => r.body.data.claimed)).toHaveLength(5);
+  });
   it("records the first message receipt and follow-up max 1 in the same sequence", async () => {
     const r = await add(1);
     await post({ op: "claim", id: r.id, touch: 1, status });
@@ -58,11 +84,11 @@ describe("corporate outreach D1 desk", () => {
   it("rejects bookings, season end, exclusions and invalid verdicts even with a wrong caller", async () => {
     const r = await add(1);
     for (const s of [{ ...status, corporate_booked: 4 }, { ...status, do_not_contact: [row(1).company] }, { ...status, taken_over: [row(1).contact_email] }]) expect((await post({ op: "claim", id: r.id, touch: 1, status: s })).body.data.claimed).toBe(false);
-    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-12-07T16:20:00Z"));
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2027-05-17T16:20:00Z"));
     expect((await post({ op: "claim", id: r.id, touch: 1, status })).body.data.claimed).toBe(false);
     vi.mocked(Date.now).mockReturnValue(NOW);
     await post({ op: "import", rows: [row(2)] });
-    await post({ op: "verdict", email: row(2).contact_email, verdict: "catchall" });
+    await post({ op: "verdict", email: row(2).contact_email, verdict: "catchall", checked_at: NOW });
     expect((await list()).find((x) => x.domain === row(2).domain).state).toBe("skipped");
   });
   it("applies suppression, takeover, real replies and exclusions to the persisted domain", async () => {

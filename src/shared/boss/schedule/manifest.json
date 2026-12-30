@@ -517,7 +517,7 @@
     "Your morning emails from Simone (Executive briefing, Spirit, decisions), at their usual times",
     "Spry Ventures: Monique's morning LP run, with drafts for you to approve; new inbox supply matched to buyers and routed the same day; prospect emails on weekdays only (a first note and up to 3 follow-ups)",
     "Time-2-Read: Monique contacts homeschool pods and institutions, weekdays 8:15",
-    "Porch & Party: Camille's Christmas office outreach, weekdays 10:20, until 4 bookings or 5 Dec",
+    "Porch & Party: Camille's spring office outreach, weekdays 10:20, until 4 bookings or 15 May (waits for its sending mailbox and her approval of the words)",
     "Spry Labs: each site publishes and checks its pages through the day (no emails)",
     "West Peek: West Peek OS employees work through their cards every few minutes",
     "Simone: one Go? card for each new invitation in your morning email and on Today (Yes, go / No / Not sure); nothing is sent until you tap"
@@ -6596,9 +6596,9 @@
     {
       "id": "pnp-corporate-outreach",
       "kind": "outreach",
-      "name": "Office Christmas outreach",
-      "what": "Camille writes to offices about holiday events, under the sending limits.",
-      "paused": "P&P office outreach off until next fall; Noelle decides the start (her words 11 Dec); held on the Mac's paused list (until her word).",
+      "name": "Office spring outreach",
+      "what": "Camille writes to offices about spring events, under the sending limits.",
+      "paused": "Not started: waits for its own sending mailbox and her approval of the spring words (her words 30 Dec: outreach asap); held on the Mac's paused list until then.",
       "business": "porch-and-party",
       "brand": "Porch & Party",
       "system": "mac",

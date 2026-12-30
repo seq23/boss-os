@@ -1,4 +1,4 @@
--- 0445: the Agent Bridge (phase 1a). Additive only. Everything ships OFF: no 'bridge' setting row, every agent
+-- 0448: the Agent Bridge (phase 1a). Additive only. Everything ships OFF: no 'bridge' setting row, every agent
 -- disabled, no token. Bodies (title, brief, messages, output, evidence) are removed 180 days after a task closes.
 
 CREATE TABLE IF NOT EXISTS agent_bridge_agents (
@@ -167,4 +167,4 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
   ('agent_bridge_cards', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Which task or alert waits for Sequoia. Ids and fixed words only.')
 ON CONFLICT(entity) DO NOTHING;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0445_boss_agent_bridge');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0448_boss_agent_bridge');

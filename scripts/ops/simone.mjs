@@ -608,8 +608,8 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       await api("POST", "/release", { ...lease, code });
       return { state: "retry", code, id: call.id };
     }
-    // Code's own name for unreached tools stands: the model's words cannot overwrite it or record the run as checked.
-    const verdict = usageLimit(attempt.stop) || attempt.stop === "TOOLS_UNREACHABLE"
+    // Code's own name for unreached tools or a refused sign-in stands: the model's words cannot overwrite it or record the run as checked.
+    const verdict = usageLimit(attempt.stop) || ["TOOLS_UNREACHABLE", "SEAT_TOKEN_REFUSED", "CLAUDE_SIGNED_OUT"].includes(attempt.stop)
       ? { ok: false, code: attempt.stop, reply: "" }
       : endVerdict({ log, stop: attempt.stop });
     work = [...completedTools(log), ...receipts].slice(0, 100);
