@@ -66,6 +66,33 @@ export async function triageRead(env: Env, text: string): Promise<Triage | null>
   } catch { return null; }
 }
 
+/** Does this message carry anything, or is it only thanks or a greeting? null when no model could read it. */
+export async function substanceRead(env: Env, text: string): Promise<boolean | null> {
+  try {
+    const read = await readLadder<{ substance: boolean }>(env, {
+      kind: KIND, caller: "agent_bridge_substance",
+      prompt: `One AI agent is about to send the message below to another. "substance" is false only when it carries nothing to act on or to know: empty thanks, a bare acknowledgement or a greeting, with no fact, question, answer, result or request.\nAnswer JSON {"substance": true|false}.\n\n${fenced(text)}`,
+      json: { name: "bridge_substance", schema: { type: "object", additionalProperties: false, required: ["substance"], properties: { substance: { type: "boolean" } } } },
+      read: (t) => { const v = parse(t); return typeof v?.substance === "boolean" ? { substance: v.substance } : "no answer"; },
+    });
+    return read.value ? read.value.substance : null;
+  } catch { return null; }
+}
+
+/** Which of the open tasks is the same piece of work as the new one? The index, or -1 for none or no model. */
+export async function sameTask(env: Env, task: string, open: readonly string[]): Promise<number> {
+  try {
+    const listed = open.map((o, i) => `OPEN TASK ${i + 1}\n${o}`).join("\n\n");
+    const read = await readLadder<{ same: number }>(env, {
+      kind: KIND, caller: "agent_bridge_same_task",
+      prompt: `An agent is filing a new task. Say whether it is the same piece of work as one already open: the same thing to make or find out, for the same occasion, so that doing the open one also does the new one. A different week, subject, audience or deliverable is not the same.\nAnswer JSON {"same": n} where n is that open task's number, or 0 for none.\n\n${fenced(`NEW TASK\n${task}\n\n${listed}`)}`,
+      json: { name: "bridge_same_task", schema: { type: "object", additionalProperties: false, required: ["same"], properties: { same: { type: "integer" } } } },
+      read: (t) => { const n = parse(t)?.same; return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= open.length ? { same: n } : "no answer"; },
+    });
+    return (read.value?.same ?? 0) - 1;
+  } catch { return -1; }
+}
+
 /** Is Muse's new hold the reason Sequoia already decided on? No model means "no": the hold stands. */
 export async function sameReason(env: Env, before: string, after: string): Promise<boolean> {
   try {

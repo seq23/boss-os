@@ -7,7 +7,7 @@ import {
   NEVER_DO, REPLY_KINDS, READ_ONLY_TOOLS, leaseMs, mayDirect, mayTarget, mayUse, stricter,
 } from "../../../shared/boss/agentBridge.mjs";
 import { agentOn, agentRow, audit, auditIf, bridgeOn, isOutside, newId, refuse, sha256 } from "./core";
-import { businessRefusal, crossing, sameReason, triageRead } from "./checks";
+import { businessRefusal, crossing, sameReason, sameTask, substanceRead, triageRead } from "./checks";
 import { OWN_HOSTS, publicLink, readLink, type Evidence } from "./evidence";
 
 export interface Task {
@@ -87,12 +87,43 @@ const message = (db: D1Database, m: { task_id?: string | null; thread: string; f
   db.prepare("INSERT INTO agent_bridge_messages (id, task_id, thread_id, sender, recipient, kind, body, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(messageId, m.task_id ?? null, m.thread, m.from, m.to, m.kind, m.body, m.verdict ?? "ok", now);
 
-/** Words from or to an outside agent: private is refused and not stored; unread waits, shown to nobody. */
-async function verdictFor(env: Env, from: string, to: string, text: string): Promise<"ok" | "checking"> {
-  if (!isOutside(from) && !isOutside(to)) return "ok";
-  const c = await crossing(env, text);
-  if (c === "private") refuse(400, "private_content", "this holds private information and was not stored");
-  return c === "ok" ? "ok" : "checking";
+const TALK = ["message", "progress", "question"];
+
+/**
+ * What may be done with words from one agent to another: deliver, hold for a model, or refuse. Words from or to an
+ * outside agent pass the crossing check first; a message also has to say something. The door and the hourly pass both ask here.
+ */
+export async function messageVerdict(env: Env, from: string, to: string, kind: string, text: string): Promise<"ok" | "checking" | "private" | "empty"> {
+  if (isOutside(from) || isOutside(to)) {
+    const c = await crossing(env, text);
+    if (c !== "ok") return c === "private" ? "private" : "checking";
+  }
+  if (!TALK.includes(kind)) return "ok";
+  const substance = await substanceRead(env, text);
+  return substance === null ? "checking" : substance ? "ok" : "empty";
+}
+
+/** Private and empty words are refused and not stored; unread ones wait, shown to nobody. */
+async function verdictFor(env: Env, from: string, to: string, text: string, kind = "reason"): Promise<"ok" | "checking"> {
+  const v = await messageVerdict(env, from, to, kind, text);
+  if (v === "private") refuse(400, "private_content", "this holds private information and was not stored");
+  if (v === "empty") refuse(400, "empty_message", "say what you need or what happened; thanks alone is not sent");
+  return v as "ok" | "checking";
+}
+
+/**
+ * The open task this sender already filed for the same piece of work, if any: same words and due time, or a model
+ * reads it as the same. Only the sender's own tasks are looked at, so an answer never shows another agent's work.
+ */
+async function sameOpen(env: Env, who: string, to: string, parentId: string | null, a: Args, due: number, mayRead: boolean): Promise<Task | null> {
+  const { results } = await env.DB.prepare(`SELECT * FROM agent_bridge_tasks WHERE sender = ? AND assignee = ? AND business = ? AND parent_id IS ?
+      AND status NOT IN ('accepted','refused','withdrawn','held_check') ORDER BY created_at DESC LIMIT 20`).bind(who, to, a.business, parentId).all<Task>();
+  if (!results.length) return null;
+  const words = (t: { title: string; brief: string; criteria: string }, when: number) => `${taskText(t)}\ndue ${new Date(when).toISOString()}`;
+  const fresh = words(a as never, due);
+  const exact = results.find((t) => words(t, t.due_at) === fresh);
+  if (exact || !mayRead) return exact ?? null;
+  return results[await sameTask(env, fresh, results.map((t) => words(t, t.due_at)))] ?? null;
 }
 
 async function openCount(db: D1Database, who: string): Promise<number> {
@@ -160,7 +191,13 @@ async function addTask(env: Env, who: string, tool: string, a: Args, now: number
   if (parent && parent.assignee !== who && !mayDirect(who, parent.delegator)) refuse(403, "not_your_task", "only its assignee or delegator may split it");
   const depth = parent ? parent.depth + 1 : 0;
   if (depth > LIMITS.depth) refuse(409, "too_deep", "tasks split at most twice");
-  if (isOutside(who) && (await crossing(env, taskText(a as never))) === "private") refuse(400, "private_content", "this holds private information and was not stored");
+  const crossed = isOutside(who) ? await crossing(env, taskText(a as never)) : "ok";
+  if (crossed === "private") refuse(400, "private_content", "this holds private information and was not stored");
+  const same = await sameOpen(env, who, to, parent?.id ?? null, a, due, crossed === "ok");
+  if (same) {
+    await db.batch([audit(db, { at: now, actor: who, tool, task_id: same.id, outcome: "same_open" })]);
+    return { id: same.id, status: same.status, approval: same.approval, assignee: same.assignee, stop: same.stop_code, already_open: true };
+  }
   const taskId = newId("task");
   await db.batch([
     db.prepare(`INSERT INTO agent_bridge_tasks (id, sender, assignee, delegator, kind, thread_id, parent_id, depth, business, title, brief, due_at, criteria,
@@ -262,7 +299,7 @@ async function reply(env: Env, who: string, a: Args, now: number): Promise<Resul
   const count = await db.prepare("SELECT COUNT(*) AS n FROM agent_bridge_messages WHERE thread_id = ? AND sender = ? AND created_at >= ? AND kind IN ('progress','question')")
     .bind(t.thread_id, who, followUp ? t.state_at : t.created_at).first<{ n: number }>();
   if (a.kind !== "named_stop" && (count?.n ?? Infinity) >= (followUp ? 1 : LIMITS.threadMessages)) refuse(429, "thread_limit", "that is every message this task allows", 3600);
-  const verdict = await verdictFor(env, who, to, a.text);
+  const verdict = await verdictFor(env, who, to, a.text, a.kind);
   if (a.kind === "named_stop") {
     await move(db, who, "reply_task", t.id, now, "status = 'blocked', blocked_reason = ?, lease_holder = NULL, lease_expires_at = NULL, state_at = ?",
       [verdict === "ok" ? a.text : null, now], "status = 'claimed' AND lease_holder = ?", [who]);
@@ -295,7 +332,9 @@ async function send(env: Env, who: string, a: Args, now: number): Promise<Result
   const count = await db.prepare("SELECT COUNT(*) AS n FROM agent_bridge_messages WHERE thread_id = ? AND sender = ? AND created_at >= ?")
     .bind(thread, who, t?.state_at ?? now - DAY).first<{ n: number }>();
   if (isOutside(who) && (count?.n ?? Infinity) >= LIMITS.threadMessages) refuse(429, "thread_limit", "that is every message this thread allows", 3600);
-  const verdict = await verdictFor(env, who, a.to, a.text);
+  const verdict = await verdictFor(env, who, a.to, a.text, "message");
+  // An answer closes an alert, so one no model has read yet is not taken: she says it again.
+  if (alert && verdict !== "ok") refuse(503, "not_checked", "the answer could not be checked; try again later", 3600);
   const messageId = newId("msg");
   await db.batch([
     message(db, { task_id: t?.id, thread, from: who, to: a.to, kind: "message", body: a.text, verdict }, now, messageId),
@@ -325,7 +364,9 @@ async function raise(env: Env, who: string, a: Args, now: number): Promise<Resul
     refuse(409, "already_answered", "that alert was answered and nothing has changed since");
   }
   if ((await verdictFor(env, who, "simone", a.line)) !== "ok") refuse(503, "not_checked", "the alert could not be checked; try again later", 3600);
-  const sent = subject === "noelle" || t?.assignee === "noelle" ? ["simone", "sequoia"] : ["noelle", "simone"];
+  // Nobody answers an alert about themselves: it goes to the other lead and to Sequoia.
+  const leads = ["noelle", "simone"].filter((l) => l !== subject && l !== t?.assignee);
+  const sent = leads.length === 2 ? leads : [...leads, "sequoia"];
   const alertId = newId("alert");
   await db.batch([
     db.prepare(`INSERT INTO agent_bridge_alerts (id, key, flag, task_id, subject, line, sent_to, state, raised_at, fingerprint)

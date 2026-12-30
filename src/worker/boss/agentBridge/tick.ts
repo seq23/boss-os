@@ -5,7 +5,7 @@ import { fileSimoneMessage } from "../agents/simone";
 import { DAY, HOUR, LIMITS, SIMONE_SOURCE, unclaimedMs, workingDayAfter } from "../../../shared/boss/agentBridge.mjs";
 import { agentOn, agentRow, auditIf, bridgeOn, within } from "./core";
 import { crossing } from "./checks";
-import { card, deliver, settle, type Task } from "./tools";
+import { card, deliver, messageVerdict, settle, type Task } from "./tools";
 
 export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ skipped?: boolean; attention: string[] }> {
   const db = env.DB;
@@ -48,10 +48,11 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
       ]);
     }
   }
-  const { results: waiting } = await db.prepare("SELECT id, body FROM agent_bridge_messages WHERE verdict = 'checking' LIMIT 50").all<{ id: string; body: string }>();
+  const { results: waiting } = await db.prepare("SELECT id, sender, recipient, kind, body FROM agent_bridge_messages WHERE verdict = 'checking' LIMIT 50")
+    .all<{ id: string; sender: string; recipient: string; kind: string; body: string }>();
   for (const m of waiting) {
-    const c = await crossing(env, m.body);
-    if (c === "unknown") continue;
+    const c = await messageVerdict(env, m.sender, m.recipient, m.kind, m.body);
+    if (c === "checking") continue;
     await db.prepare("UPDATE agent_bridge_messages SET verdict = ?, body = CASE WHEN ? = 'ok' THEN body ELSE '' END WHERE id = ? AND verdict = 'checking'")
       .bind(c === "ok" ? "ok" : "refused", c === "ok" ? "ok" : "refused", m.id).run();
   }
