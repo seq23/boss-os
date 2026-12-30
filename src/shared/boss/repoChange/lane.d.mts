@@ -66,7 +66,12 @@ export function registeredRepoIn(text: string | null | undefined): { repo: strin
 export const REGISTERED_REPOS: readonly { readonly name: string; readonly github_repo: string; readonly since: string }[];
 export function registeredByNameIn(text: string | null | undefined): { repo: string; github_repo: string } | null;
 export function repoNamedIn(text: string | null | undefined): { repo: string; github_repo: string } | null;
-export function parseRepoChange(text: string | null | undefined, opts?: { buildAsk?: boolean }): RepoChangeParse | RepoChangeExcluded | null;
+export type RepairTarget = { repo: string; github_repo: string } | RepoChangeExcluded;
+/** The repository a repair declared in `input.repair_target`, or null. */
+export function repairTargetOf(input: unknown): RepairTarget | null;
+export function repairTargetFor(failed?: { error?: string | null; githubRepo?: string | null }): string;
+export function failedRepairTarget(task: unknown): string;
+export function parseRepoChange(text: string | null | undefined, opts?: { buildAsk?: boolean; target?: RepairTarget | null }): RepoChangeParse | RepoChangeExcluded | null;
 export const SYSTEM_REPO: Readonly<{ name: string; github_repo: string }>;
 /** A high-risk system repair read as a repo change: a `~/GitHub/<name>` checkout, else Boss OS's own. */
 export function systemRepoChange(text: string | null | undefined): RepoChangeParse | RepoChangeExcluded | null;
