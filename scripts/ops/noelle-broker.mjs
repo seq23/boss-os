@@ -71,6 +71,9 @@ export const VERBS = Object.freeze({
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },
+  // The Agent Bridge (design 10): delegate <agent> <task file> and bridge <tool> <input file>. Who may call what is the Worker (noelleRun.ts).
+  delegate: { n: [2], files: [1], via: "noelle" },
+  bridge: { n: [2], files: [1], via: "noelle" },
   "threads-post": { n: [0], via: "noelle" },
   // Her model tasks (lib/noelle-tasks.mjs): read <task> <business> <instruction> <source file>, draft the same.
   read: { n: [4], files: [3], via: "noelle", lane: true },
@@ -114,7 +117,7 @@ const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
  * VERBS; anything not listed is refused, so a new verb is refused until it is added here. Her model tasks (read, draft)
  * take only the private lanes in such a run, and browse only reaches her own public domains.
  */
-export const BRIDGE_VERBS = Object.freeze(["brain", "read", "draft", "search-console", "post-results", "browse"]);
+export const BRIDGE_VERBS = Object.freeze(["brain", "read", "draft", "search-console", "post-results", "browse", "delegate", "bridge"]);
 
 /** The run's source as noelle_prepare recorded it on the guard side. Missing or unread counts as a bridge run. */
 export function readSource(guardDir) {
@@ -192,6 +195,8 @@ export const cleanEnv = (env, extra = {}) => ({
   ...(env.NOELLE_RUN_ID ? { NOELLE_RUN_ID: env.NOELLE_RUN_ID } : {}), ...(env.NOELLE_GUARD_DIR ? { NOELLE_GUARD_DIR: env.NOELLE_GUARD_DIR } : {}),
   // The call she is answering, when she is answering one: noelle-ship reads the task id there.
   ...(env.NOELLE_CALL_DIR ? { NOELLE_CALL_DIR: env.NOELLE_CALL_DIR } : {}),
+  // The bridge run she is in, filed by the Worker for the launcher; she never names it.
+  ...(env.NOELLE_BRIDGE_RUN ? { NOELLE_BRIDGE_RUN: env.NOELLE_BRIDGE_RUN } : {}),
   ...extra,
 });
 
