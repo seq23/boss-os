@@ -188,6 +188,13 @@ describe("the other cards", { timeout: 30_000 }, () => {
     expect(await task("task_h")).toMatchObject({ status: "open", hold_answer: null });
   });
 
+  it("an unanswered pause never reads as an answer with no reason", async () => {
+    await put("task_h", held(null));
+    expect((await get("/tasks/task_h")).notes[1]).toMatchObject({ label: "Simone's answer", text: "No answer yet." });
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET hold_answer = 'disagree' WHERE id = 'task_h'").run();
+    expect((await get("/tasks/task_h")).notes[1]).toMatchObject({ text: "No reason was given." });
+  });
+
   it("a pause under 2 days with no disagreement is not hers yet, and a settled one loses its card", async () => {
     await put("task_h", held(null));
     expect((await get("/board")).needs_you).toEqual([]);

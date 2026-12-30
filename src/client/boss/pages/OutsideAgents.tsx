@@ -10,7 +10,6 @@ import { go } from "../nav";
 import { Empty, Loading } from "../components/Shell";
 import { SwitchButton } from "../components/BridgeSwitches";
 import { WrittenBlock } from "../components/BridgeCard";
-import "../bridge.css";
 
 const BOARD = "?tab=agents&view=outside";
 const openTask = (id: string) => go(`${BOARD}&bt=${encodeURIComponent(id)}`);

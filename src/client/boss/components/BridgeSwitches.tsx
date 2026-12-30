@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BridgeBoard } from "@shared/boss/agentBridgeScreens";
 import { api } from "../api";
-import "../bridge.css";
 
 const APPS: Record<string, { app: string; url: string }> = {
   muse: { app: "Meta AI", url: "https://www.meta.ai" },

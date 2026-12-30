@@ -1424,5 +1424,11 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 8. **Kept:** ids, states and the audit stay; text is blanked 180 days after a task closes. Logs and audit rows carry
    codes and ids, never message text.
 
-Not built yet: her screens and approval card, Noelle's side, and connecting Muse, Duet or Dot. No agent is
-connected until those are built.
+**Her screens.** Team, Agents, "Outside agents": groups Needs you, Stuck, Moving and Done this week, never the same
+task in two. A task page shows the brief, what done means, the proof and the history as sentences. Words an agent wrote
+are labelled with who wrote them, shown as plain text, and stay on the bridge's own tables and screens. The approval
+card (in Approvals and Decide, never part of a bulk tap) has Approve, Change and No, says what leaves Boss OS, and
+refuses a tap on words that changed or a task already settled. A read that fails says it could not check. Switches: the
+whole bridge and one per agent, on the board and on On and off, each asked twice.
+
+Not built yet: Noelle's side, and connecting Muse, Duet or Dot. No agent is connected until those are built.

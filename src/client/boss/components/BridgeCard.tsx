@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from "react";
 import type { BridgeCardView, CardChoice, Written } from "@shared/boss/agentBridgeScreens";
 import { ApiError, api } from "../api";
 import { Loading } from "./Shell";
-import "../bridge.css";
 
 export function WrittenBlock({ item }: { item: Written }) {
   return (

@@ -169,7 +169,7 @@ async function reasons(db: D1Database, t: Task): Promise<Written[]> {
     const answer = await db.prepare("SELECT body FROM agent_bridge_messages WHERE task_id = ? AND sender = ? AND verdict = 'ok' AND body <> '' AND created_at >= ? AND recipient <> 'sequoia' ORDER BY created_at DESC, id DESC LIMIT 1")
       .bind(t.id, t.delegator, t.held_at ?? 0).first<{ body: string }>();
     if (t.delegator !== "sequoia") {
-      out.push({ label: `${agentName(t.delegator)}'s answer`, text: answer?.body ?? "No reason was given.", written_by: answer ? name(t.delegator) : "Boss OS" });
+      out.push({ label: `${agentName(t.delegator)}'s answer`, text: answer?.body ?? (t.hold_answer ? "No reason was given." : "No answer yet."), written_by: answer ? name(t.delegator) : "Boss OS" });
     }
   }
   if (t.return_reason) out.push({ label: "Why it was sent back", text: t.return_reason, written_by: name(t.delegator) });
