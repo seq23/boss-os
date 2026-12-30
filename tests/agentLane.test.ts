@@ -3,7 +3,7 @@
  * with the turn it was given, what it may print in a public log, and who may start it.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,9 +78,23 @@ describe("the public log", () => {
   });
 
   it("carries a state word and a stop code, never text from the turn", () => {
-    expect(publicLine("done", "REPLIED")).toBe("done REPLIED");
+    expect(publicLine("done", "REPLY_SENT")).toBe("done REPLY_SENT");
     expect(publicLine("done", "she asked about the lease on the house")).toBe("done");
     expect(publicLine("she asked about the house", undefined)).toBe("retry");
+  });
+
+  it("prints a stop name only when the runner or the launcher writes it, never one a session made up", () => {
+    const dir = mkdtempSync(join(tmpdir(), "launcher-"));
+    const bin = join(dir, "ai-run");
+    writeFileSync(bin, 'stop 78 LAUNCHER_ONLY_STOP "a name only the launcher writes"\n');
+    const env = { AI_RUN_BIN: bin };
+    const invented = ["WAITING", "ON", "FAKE", "PERSON"].join("_");
+    expect(publicLine("retry", invented, undefined, env)).toBe("retry OTHER_STOP");
+    expect(publicLine("retry", "LAUNCHER_ONLY_STOP", undefined, env)).toBe("retry LAUNCHER_ONLY_STOP");
+    expect(publicLine("retry", "LAUNCHER_ONLY_STOP", undefined, { AI_RUN_BIN: join(dir, "missing") })).toBe("retry OTHER_STOP");
+    expect(publicLine("retry", "RUN_EXIT_78", undefined, env)).toBe("retry RUN_EXIT_78");
+    expect(publicLine("retry", "RUN_EXIT_4155551234", undefined, env)).toBe("retry OTHER_STOP");
+    expect(publicLine("done", "REPLY_SENT", { lane: "claude_seat", cred: "oauth", output: 415555 }, env)).toBe("done REPLY_SENT lane=claude_seat cred=oauth output=999");
   });
 
   it("the real script ends non-zero with one fixed line when it has no turn", () => {

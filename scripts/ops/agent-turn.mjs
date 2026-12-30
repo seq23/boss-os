@@ -7,7 +7,8 @@
  * persona, call and playbooks in the prompt, web search and nothing else, and the same reply or release routes.
  *
  * THE LOG OF A PUBLIC REPOSITORY IS PUBLIC. The workflow throws this process's output away; all that is printed is the
- * one line in AGENT_TURN_RESULT, built from fixed status text and one count, never from a message.
+ * one line in AGENT_TURN_RESULT: a state, a stop name the runner's own public source already carries, the lane, the
+ * kind of credential and one capped count. No other word from a session or a message can reach it.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,7 +16,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
-import { runAs } from "./lib/ai-run.mjs";
+import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runResult } from "./lib/noelle-session-limit.mjs";
 import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
 import { MAC_ONLY, laneLimits, runAgent, runSimone, simoneLanes } from "./simone.mjs";
@@ -59,20 +60,38 @@ export function outputCount(log) {
   return found ? Number(found[1]) : null;
 }
 
+const RUNNER_SOURCES = ["./agent-turn.mjs", "./simone.mjs", "./noelle.mjs", "./lib/ai-run.mjs", "./lib/noelle-session-limit.mjs"];
+const NUMBERED_STOP = /^(?:AGY_EXIT|CLAUDE_API|RUN_EXIT)_(?:\d{1,3}|UNKNOWN)$/;
+
+// A session can end with any `NAMED STOP [...]` it likes, a person's name included, and the runner passes the name on.
+// So a name is printed only when the runner or the launcher already writes that word in its own public source; a name
+// they build from an exit status is held to its shape. A source that cannot be read vouches for nothing.
+function runnerWrote(code, env) {
+  if (NUMBERED_STOP.test(code)) return true;
+  const word = new RegExp(`(?<![A-Z0-9_])${code}(?![A-Z0-9_])`);
+  return [...RUNNER_SOURCES.map((file) => new URL(file, import.meta.url)), aiRunBin(env)].some((file) => {
+    try {
+      return word.test(readFileSync(file, "utf8"));
+    } catch {
+      return false;
+    }
+  });
+}
+
 /**
- * The one line the public log may carry: fixed status text and one count, nothing else from the turn itself. A failed
+ * The one line the public log may carry: closed words and one capped count, nothing else from the turn itself. A failed
  * turn printed "retry NO_OUTPUT_LINE" for days with nothing to tell a dead seat from a session that wrote no closing
  * line (30 Dec 2026), so the line also says which lane ran, which kind of credential it held and what it counted.
  */
-export function publicLine(state, code, facts) {
+export function publicLine(state, code, facts, env = process.env) {
   const word = ["done", "refused", "idle", "retry"].includes(state) ? state : "retry";
   if (word === "refused" && code === MAC_ONLY) return "NAMED STOP [MAC_ONLY] The turn was handed back to her Mac";
-  const line = /^[A-Z0-9_]{1,50}$/.test(code ?? "") ? `${word} ${code}` : word;
+  const line = /^[A-Z0-9_]{1,50}$/.test(code ?? "") ? `${word} ${runnerWrote(code, env) ? code : "OTHER_STOP"}` : word;
   if (!facts) return line;
   const lane = PUBLIC_LANES.includes(facts.lane) ? facts.lane : "none";
   const cred = ["oauth", "api_key", "none"].includes(facts.cred) ? facts.cred : "unknown";
   if (facts.output === undefined) return `${line} lane=${lane} cred=${cred}`;
-  const output = Number.isSafeInteger(facts.output) && facts.output >= 0 ? facts.output : "none";
+  const output = Number.isSafeInteger(facts.output) && facts.output >= 0 ? Math.min(facts.output, 999) : "none";
   return `${line} lane=${lane} cred=${cred} output=${output}`;
 }
 
@@ -190,7 +209,7 @@ async function main(env = process.env) {
   } catch {
     // The error's text may carry the turn; the fixed code above is all the public log gets.
   }
-  if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${publicLine(result.state, result.code, facts)}\n`);
+  if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${publicLine(result.state, result.code, facts, env)}\n`);
   if (result.state === "retry") process.exitCode = 1;
 }
 
