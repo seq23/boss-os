@@ -529,6 +529,11 @@ export const CALL_SOURCES = ["boss_inbound_mail", "boss_page"] as const;
 const CALL_SOURCE_SQL = `json_extract(t.input, '$.source') IN ('boss_inbound_mail','boss_page') AND COALESCE(json_extract(t.input, '$.noelle_cloud'), 0) = 0`;
 const CALL_WHERE = `t.employee_id = '${DIRECTOR}' AND t.status = 'queued' AND ${CALL_SOURCE_SQL}`;
 
+/** An owner call is waiting: her bridge runs start and take a new task only when none is. */
+export async function ownerCallWaits(db: D1Database): Promise<boolean> {
+  return Boolean(await db.prepare(`SELECT t.id FROM tasks t WHERE ${CALL_WHERE} LIMIT 1`).first());
+}
+
 /** A claimed call whose run died (Mac asleep, reboot) and never replied or released: no other reaper sees it. */
 export const CALL_STALE_MS = 3 * 3_600_000;
 

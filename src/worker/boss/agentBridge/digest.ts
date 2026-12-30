@@ -1,4 +1,4 @@
-// What Simone's daily turn sees of the Agent Bridge (design 10). Code writes it from fixed fields only: agent name,
+// What Simone's and Noelle's daily turns see of the Agent Bridge (design 10). Code writes it from fixed fields only: agent name,
 // business, state, due time, counts, the flag name and our own task id. No title, brief, message, reason, output or link
 // is ever selected here, so no agent's words reach a run that is not a bridge run.
 import { AGENTS, ENDED, FLAGS, STATES } from "../../../shared/boss/agentBridge.mjs";
@@ -12,9 +12,12 @@ const only = (list: readonly string[], value: string | null) => (value && list.i
 const business = (value: string) => (findEntry(value, BUSINESS_MAP) as { key: string } | null)?.key ?? "unknown";
 const when = (ms: number) => (Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC` : "unknown");
 
-/** "" while the bridge or Simone's switch is off, so her daily turn is then exactly what it was. */
-export async function simoneDigest(env: Env): Promise<string> {
-  if (!(await bridgeOn(env.DB)) || !(await agentOn(env, "simone"))) return "";
+/** "" while the bridge or that agent's switch is off, so its daily turn is then exactly what it was. */
+export const simoneDigest = (env: Env): Promise<string> => digest(env, "simone");
+export const noelleDigest = (env: Env): Promise<string> => digest(env, "noelle");
+
+async function digest(env: Env, reader: "simone" | "noelle"): Promise<string> {
+  if (!(await bridgeOn(env.DB)) || !(await agentOn(env, reader))) return "";
   const open = `status NOT IN (${ENDED.map(() => "?").join(",")})`;
   try {
     const [counts, tasks, alerts] = await env.DB.batch<Record<string, string | number | null>>([
