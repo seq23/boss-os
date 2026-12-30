@@ -18,6 +18,8 @@
  * Rule 0: an empty input list is always a hard problem, never a silent pass.
  */
 
+import { OUTSIDE } from "./agentBridge.mjs";
+
 const norm = (s) => String(s ?? "").trim().toLowerCase();
 const plainName = (label) => String(label ?? "").replace(/\s*\([^)]*\)\s*$/, "").trim();
 const bareRepo = (repo) => {
@@ -121,7 +123,9 @@ export function ownerAndRoleProblems({ businessMap, roster = [], seats }) {
     if (agentByName.has(norm(name))) problems.push(`business-map agent ${name}: listed twice`);
     agentByName.set(norm(name), a);
 
-    const isExternalSystem = a.system === "west-peek-os" || /west peek community/i.test(role);
+    // The Agent Bridge's outside agents run in their vendor's product: the bridge's own list names them.
+    const isBridgeOutsider = OUTSIDE.includes(norm(name));
+    const isExternalSystem = isBridgeOutsider || a.system === "west-peek-os" || /west peek community/i.test(role);
     if (!isExternalSystem && retiredNames.has(norm(name))) {
       problems.push(`business-map agent ${name}: is a retired seat and cannot be listed as an active owner`);
     }
@@ -132,6 +136,8 @@ export function ownerAndRoleProblems({ businessMap, roster = [], seats }) {
       } else if (role && roleBucket(role) !== roleBucket(seat.role)) {
         problems.push(`business-map agent ${name}: role "${role}" conflicts with active seat role "${seat.role}"`);
       }
+    } else if (isBridgeOutsider && seat) {
+      problems.push(`business-map agent ${name}: an outside agent of the Agent Bridge but also an active Boss OS seat (${seat.id})`);
     } else if (a.system === "west-peek-os" && seat) {
       problems.push(`business-map agent ${name}: marked west-peek-os but also exists as an active Boss OS seat (${seat.id})`);
     }

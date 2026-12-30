@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FUND_TEAM_KEYS, bossOsProcessEnv, isCloudRun, isWestPeekKey } from "../scripts/lib/vault-env.mjs";
+import { FUND_TEAM_KEYS, bossOsProcessEnv, cleanKey, isCloudRun, isWestPeekKey } from "../scripts/lib/vault-env.mjs";
 
 /**
  * NO WEST PEEK KEY CAN REACH A BOSS OS PROCESS (owner, 22 Oct 2026).
@@ -35,6 +35,16 @@ describe("the West Peek key list", () => {
 });
 
 describe("door 1 — vault:run never hands a Boss OS process a West Peek key", () => {
+  it("a key saved with the Enter of its paste still works, and a key of several lines is untouched", () => {
+    const pem = "-----BEGIN KEY-----\nabc\n-----END KEY-----\n";
+    expect(cleanKey("sk-token\r")).toBe("sk-token");
+    expect(cleanKey("sk-token\r\n")).toBe("sk-token");
+    expect(cleanKey(pem)).toBe(pem);
+    expect(cleanKey("{\n  \"a\": 1\n}\r")).toBe("{\n  \"a\": 1\n}\r");
+    const env = bossOsProcessEnv({ ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "sk-token\r", BOSS_PEM: pem }) as Record<string, string>;
+    expect(env).toEqual({ ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "sk-token", CLAUDE_CODE_OAUTH_TOKEN: "sk-token", BOSS_PEM: pem });
+  });
+
   it("bossOsProcessEnv strips them and keeps Boss OS's own", () => {
     const env = bossOsProcessEnv({ RESEND_API_KEY: "fund", WP_OS_SECRET_HANDOFF_KEY: "wp", BOSS_OS_MAIL_KEY: "boss", PATH: "/bin" });
     expect(env).toEqual({ BOSS_OS_MAIL_KEY: "boss", PATH: "/bin" });

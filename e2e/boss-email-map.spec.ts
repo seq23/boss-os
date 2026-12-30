@@ -3,7 +3,7 @@ import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/bo
 import { readFileSync } from "node:fs";
 
 // Read, never imported: Playwright's loader refuses a bare JSON import without `with { type: "json" }`.
-const manifest = JSON.parse(readFileSync(new URL("../src/shared/boss/emailMap/manifest.json", import.meta.url), "utf8")) as { businesses: unknown[]; rows: unknown[] };
+const manifest = JSON.parse(readFileSync(new URL("../src/shared/boss/emailMap/manifest.json", import.meta.url), "utf8")) as { businesses: unknown[]; rows: { id: string; from: string }[] };
 
 /**
  * THE EMAIL MAP, AS SHE USES IT (owner, 31 Oct 2026: "one Email Map page inside Boss OS, all
@@ -39,7 +39,8 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       const summary = card.locator("summary", { hasText: "Show details" });
       expect(await summary.evaluate((el) => getComputedStyle(el).listStyleType)).toBe("none");
       expect(await summary.evaluate((el) => getComputedStyle(el, "::after").content)).toContain("▴");
-      await expect(card).toContainText("sequoia@porchandparty901.com");
+      // The sender comes from the manifest, never typed here (30 Dec 2026: a new sender made the old address stale and main red).
+      await expect(card).toContainText(manifest.rows.find((row) => row.id === "pnp-corporate-outreach")!.from);
       await expectNoSidewaysScroll(page);
 
       await page.locator("main").getByText("This page is built", { exact: false }).scrollIntoViewIfNeeded();

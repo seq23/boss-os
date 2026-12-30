@@ -748,6 +748,39 @@
       "security": "not known yet"
     },
     {
+      "id": "agent-muse",
+      "service": "Muse (Meta), an outside agent on the Agent Bridge",
+      "owner": "sequoia",
+      "business": "personal",
+      "repos": ["boss-os"],
+      "vault_keys": [],
+      "used_by": "Not connected. It gets a bridge token only after its legal call and her go (docs/boss/OPERATIONS.md).",
+      "security": "not known yet",
+      "login": "not known yet"
+    },
+    {
+      "id": "agent-duet",
+      "service": "Duet (Claude), an outside agent on the Agent Bridge",
+      "owner": "sequoia",
+      "business": "personal",
+      "repos": ["boss-os"],
+      "vault_keys": [],
+      "used_by": "Not connected. It gets a bridge token only after its legal call and her go (docs/boss/OPERATIONS.md).",
+      "security": "not known yet",
+      "login": "not known yet"
+    },
+    {
+      "id": "agent-dot",
+      "service": "Dot (ChatGPT), an outside agent on the Agent Bridge",
+      "owner": "sequoia",
+      "business": "personal",
+      "repos": ["boss-os"],
+      "vault_keys": [],
+      "used_by": "Not connected. It gets a bridge token only after its legal call and her go (docs/boss/OPERATIONS.md).",
+      "security": "not known yet",
+      "login": "not known yet"
+    },
+    {
       "id": "openai",
       "service": "OpenAI (ChatGPT plan and Codex)",
       "owner": "sequoia",
