@@ -29,8 +29,9 @@ const failed = { taskStatus: "failed", seatReady: true, macClaiming: true, attem
 const cases = [
   { name: "healthy seat", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { reportStatus: "complete" }, minute: dueMinute + seatMin, action: "none" },
   { name: "unclaimed run", before: { taskStatus: "running", liveRunUntil: recoveryMinute }, after: failed, minute: recoveryMinute + 5, action: "seat_retry" },
-  { name: "silent claimed run", before: { taskStatus: "running", liveRunUntil: dueMinute + 5 + REAP_FLOOR_MS / 60_000 }, after: failed, minute: dueMinute + 10 + REAP_FLOOR_MS / 60_000, action: "seat_retry" },
-  { name: "reported failure", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { ...failed, reportStatus: "failed" }, minute: dueMinute + seatMin, action: "seat_retry" },
+  { name: "silent claimed run", before: { taskStatus: "running", liveRunUntil: dueMinute + 5 + REAP_FLOOR_MS / 60_000 }, after: { ...failed, hadClaimedAttempt: true }, minute: dueMinute + 10 + REAP_FLOOR_MS / 60_000, action: "nothing_lands" },
+  { name: "reported failure", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { ...failed, reportStatus: "failed", hadClaimedAttempt: true }, minute: dueMinute + seatMin, action: "nothing_lands" },
+  { name: "partial report stands", before: { taskStatus: "running", liveRunUntil: dueMinute + seatMin }, after: { ...failed, reportStatus: "partial" }, minute: dueMinute + seatMin, action: "none" },
   { name: "duty never fired", before: {}, after: { seatReady: true }, minute: recoveryMinute, action: "seat_retry" },
 ];
 
@@ -90,7 +91,7 @@ const failures = problems(files);
 if (process.argv.includes("--self-test")) {
   const checks = [
     ...cases.map((scenario) => () => problems(files, (input) =>
-      input.nowMinute === scenario.minute ? { action: "nothing_lands" } : morningRecovery(input))
+      input.nowMinute === scenario.minute ? { action: scenario.action === "nothing_lands" ? "seat_retry" : "nothing_lands" } : morningRecovery(input))
       .some((failure) => failure.startsWith(scenario.name))),
     () => problems({ ...files, tick: files.tick.replace("runBossReaper(", "skip(") }).length > 0,
     () => problems({ ...files, reaper: files.reaper.replace("await ensureTodaysBriefing(env, now)", "void 0") }).length > 0,

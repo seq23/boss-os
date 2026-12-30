@@ -15,6 +15,8 @@ import { runWorkerReader } from "../health/readers";
 import { deliveryRules } from "./floors";
 import { composeQualityRead } from "./drift";
 import { isIntakeKind } from "../../../shared/boss/governance";
+import { BRIEFING_DUTY, claimBriefingAdmission, releaseBriefingAdmission } from "./briefingMorning";
+import { BRIEFING_WRITE_UNTIL_MINUTE, morningMinute } from "@shared/boss/briefing/morning.mjs";
 
 /**
  * Turning due duties into queued work.
@@ -180,6 +182,29 @@ export async function materialiseDueDuties(
       continue;
     }
 
+    // A delayed regular clock and the recovery reaper may wake together. The same D1 admission
+    // lease makes exactly one of them the first writer. Once today's task/report exists, the
+    // regular clock does not submit another; only the bounded recovery or explicit Run Now may.
+    if (!only && duty.id === BRIEFING_DUTY) {
+      const token = await claimBriefingAdmission(env, now);
+      if (!token) { skipped.push({ duty: duty.id, reason: "briefing admission in progress" }); continue; }
+      try {
+        const report = await env.DB.prepare(`SELECT status FROM executive_reports WHERE day_id = ?`).bind(dayIdInZone(now)).first<{ status: string }>();
+        if (report || await briefingAttemptsToday(env, now) > 0 || morningMinute(now) >= BRIEFING_WRITE_UNTIL_MINUTE) {
+          // Keep the clock current; this was a duplicate or a late automatic dispatch, not work.
+          await env.DB.prepare(`UPDATE standing_duties SET next_due_at = ? WHERE id = ? AND next_due_at = ?`).bind(advanced, duty.id, duty.next_due_at).run();
+          skipped.push({ duty: duty.id, reason: "daily briefing already admitted, filed or past its writing window" });
+        } else {
+          const admitted = await materialiseDueDuties(env, now, duty.id);
+          fired.push(...admitted.fired);
+          skipped.push(...admitted.skipped);
+        }
+      } finally {
+        await releaseBriefingAdmission(env, token);
+      }
+      continue;
+    }
+
     /*
      * THE CLOCK ADVANCES BEFORE THE TASK IS MADE, and that ordering is the one this function
      * already argued for above: a crash between the two must not leave a duty still due with its
@@ -312,7 +337,7 @@ export async function materialiseDueDuties(
           backend_id: WEEKLY_LADDER_IDS[0],
           backend_ladder: WEEKLY_LADDER_IDS,
           cloud_fallback: BRIEFING_CLOUD_FALLBACK,
-          requested: { ...requested, briefing_steps: "weekly", model_by_backend: modelBySeat(await briefingAttemptsToday(env, now, "weekly_briefings")) },
+          requested: { ...requested, briefing_steps: "weekly", model_by_backend: modelBySeat(await briefingAttemptsToday(env, now, "weekly_briefings"), "weekly") },
         };
       }
       /*

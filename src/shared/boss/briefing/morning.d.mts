@@ -1,7 +1,6 @@
 export const BRIEFING_CAP: Readonly<{ hour: number; minute: number }>;
 export const BRIEFING_CAP_MINUTE: number;
 export const BRIEFING_WRITE_UNTIL_MINUTE: number;
-export const SEAT_RETRY_GAP_MIN: number;
 export const MAX_SEAT_ATTEMPTS: number;
 export function morningMinute(now: number): number;
 export function morningTime(minute: number): string;
@@ -11,9 +10,9 @@ export function morningRecovery(input: {
   taskStatus?: string | null;
   liveRunUntil?: number | null;
   attemptsToday?: number;
-  lastAttemptMinute?: number | null;
   seatReady?: boolean;
   macClaiming?: boolean;
+  hadClaimedAttempt?: boolean;
   nowMinute: number;
   dueMinute: number;
   recoveryMinute?: number;

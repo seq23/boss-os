@@ -4,8 +4,8 @@
  * Step 1 (briefingSpec.ts) researches from the topic, the window and the source list alone. It never
  * sees her private file. Step 2, here, writes the two sections that need that file ("What this
  * means for you", "Since the last issue") on the Claude seat or Codex only. Step 3 is a SEPARATE
- * call that grades the draft against twelve questions of meaning, and a repair of at most three
- * tries on the named faults. Whatever is still wrong after that is printed at the top of the issue
+ * call that grades the draft against twelve questions of meaning, and one daily targeted repair
+ * and regrade on the named faults (the weekly retains its own three-repair ceiling). Whatever is still wrong after that is printed at the top of the issue
  * ("Could not verify:"), because a late honest issue beats a missing one.
  *
  * This file holds the words the Mac runner is handed and the way the Worker reads the grade back.

@@ -52,12 +52,12 @@ export { ANTIGRAVITY_SEAT };
  *
  * MODELS. Claude: the plan's own alias, never a dated id (the dated one was retired and every morning
  * run from 5 Dec 2026 died at the start); the first attempt of the day is the strongest, see
- * claudeModelForAttempt. Codex and Antigravity carry null here: a Claude model id handed to another
- * seat is a run that cannot start.
+ * claudeModelForAttempt. Daily Codex research and writing use the central strong selector; Antigravity carries null.
+ * The weekly retains its own existing Codex default.
  */
 const SEAT_OF_LANE: Record<string, BriefingSeat> = {
   claude_seat: { backend_id: "bk_claude_code", model: CHAINS.models.claude_seat.opus, label: "Claude Code on her Max seat", cost: "plan_equivalent" },
-  codex_seat: { backend_id: "bk_codex", model: null, label: "Codex CLI on her ChatGPT Plus seat", cost: "plan_equivalent" },
+  codex_seat: { backend_id: "bk_codex", model: CHAINS.models.codex_seat.routine_escalation, label: "Codex CLI on her ChatGPT Plus seat", cost: "plan_equivalent" },
   agy: { backend_id: ANTIGRAVITY_SEAT, model: null, label: "Antigravity on her Google plan", cost: "plan_equivalent" },
 };
 
@@ -99,8 +99,10 @@ export function claudeModelForAttempt(attemptsToday: number): string {
 }
 
 /** `requested.model_by_backend`, so `/claim` hands each seat its own model. */
-export function modelBySeat(attemptsToday = 0): Record<string, string | null> {
-  return Object.fromEntries(BRIEFING_SEATS.map((s) => [s.backend_id, s.backend_id === "bk_claude_code" ? claudeModelForAttempt(attemptsToday) : s.model]));
+export function modelBySeat(attemptsToday = 0, kind: "daily" | "weekly" = "daily"): Record<string, string | null> {
+  return Object.fromEntries(BRIEFING_SEATS.map((s) => [s.backend_id,
+    s.backend_id === "bk_claude_code" ? claudeModelForAttempt(attemptsToday)
+      : kind === "weekly" && s.backend_id === "bk_codex" ? null : s.model]));
 }
 
 export interface BackendRow {

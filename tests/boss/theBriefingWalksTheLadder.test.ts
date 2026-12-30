@@ -1,12 +1,13 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resolveBriefingCandidates, BRIEFING_SEATS, orderBriefingCandidates } from "../../src/worker/boss/duties/briefingLadder";
+import { resolveBriefingCandidates, BRIEFING_SEATS, orderBriefingCandidates, modelBySeat } from "../../src/worker/boss/duties/briefingLadder";
 import { handleTask, parseDeliversFromText } from "../../src/worker/boss/queue/consumer";
 import { deliverExecutiveReport } from "../../src/worker/boss/duties/deliverReport";
 import { materialiseDueDuties } from "../../src/worker/boss/duties/materialise";
 import { BRIEFING_PROMPT_VERSION, composeBriefingPrompt, ctDayLabel } from "../../src/worker/boss/duties/briefingSpec";
 // @ts-expect-error — plain ESM adapter with no declaration file; the args are asserted as strings below.
 import { buildArgs as codexArgs } from "../../scripts/sync-agent/backends/codex.mjs";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
 import { all, api, completionResponse, insertTask, row, stubFetch, uid } from "./helpers";
 
 /**
@@ -62,7 +63,7 @@ describe("the ordered candidate list, from the rows as migrated", () => {
     expect(c.length, "Rule 0: an empty ladder is a failure").toBeGreaterThan(4);
 
     expect(c[0]).toMatchObject({ position: 1, kind: "seat", backend_id: "bk_claude_code", model: "opus", eligible: true });
-    expect(c[1]).toMatchObject({ position: 2, kind: "seat", backend_id: "bk_codex", model: null, eligible: true });
+    expect(c[1]).toMatchObject({ position: 2, kind: "seat", backend_id: "bk_codex", model: CHAINS.models.codex_seat.routine_escalation, eligible: true });
     expect(c[0]!.cost).toBe("$0 (subscription)");
     expect(c[1]!.cost).toBe("$0 (subscription)");
 
@@ -98,7 +99,7 @@ describe("the ordered candidate list, from the rows as migrated", () => {
       ],
     }, NOW);
     expect(c.map((x) => x.backend_id + ":" + (x.model ?? "default"))).toEqual([
-      "bk_claude_code:opus", "bk_codex:default", "bk_antigravity:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
+      "bk_claude_code:opus", `bk_codex:${CHAINS.models.codex_seat.routine_escalation}`, "bk_antigravity:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
     ]);
     expect(c.filter((x) => x.kind !== "seat").every((x) => !x.eligible)).toBe(true);
     expect(BRIEFING_SEATS.map((s) => s.backend_id)).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
@@ -115,7 +116,7 @@ describe("the duty row carries the ladder, stamped by the materialiser from the 
     const out = await materialiseDueDuties(env as any, NOW, "duty_exec_intel");
     const retry = await row<any>(`SELECT input FROM tasks WHERE id = ?`, out.fired[0]!.task_id!);
     const input = JSON.parse(retry.input);
-    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_antigravity: null, bk_claude_code: "sonnet" });
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: CHAINS.models.codex_seat.routine_escalation, bk_antigravity: null, bk_claude_code: "sonnet" });
     expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(JSON.stringify(input.requested)).not.toMatch(/claude-(opus|sonnet)-\d/);
   });
@@ -124,7 +125,7 @@ describe("the duty row carries the ladder, stamped by the materialiser from the 
     const { input } = await briefingTask();
     expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(input.cloud_fallback).toBe(false);
-    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_antigravity: null, bk_claude_code: "opus" });
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: CHAINS.models.codex_seat.routine_escalation, bk_antigravity: null, bk_claude_code: "opus" });
     expect(input.delivers).toBe("executive_reports");
   });
 });
@@ -136,7 +137,7 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
   // 13 Nov 2026: the briefing is HARD work (aiRoles.mjs HARD_DELIVERS): it reaches her unchecked, and
   // the briefs Codex wrote from 25 Oct to 1 Nov ran at half depth. Claude's seat first, Codex's as the
   // backup. Its spec is this repository's own text, so the privacy screen does not read it as deal material.
-  it("Claude capped: the briefing walks to Codex's seat on Codex's own default with the same spec; Claude's step is its ceiling, never the privacy screen", async () => {
+  it("Claude capped: the briefing walks to Codex's seat on the central strong Codex selector with the same spec; Claude's step is its ceiling, never the privacy screen", async () => {
     await seatCapped("bk_claude_code");
     const { taskId } = await briefingTask();
     let calls = 0;
@@ -150,7 +151,7 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(parked, "no run was parked for a seat").toHaveLength(1);
     expect(parked[0]!.backend_id).toBe("bk_codex");
     const requested = JSON.parse(parked[0]!.requested);
-    expect(requested.model, "a Claude model id reached the Codex seat").toBeUndefined();
+    expect(requested.model, "the daily research model must be explicit, and never Claude").toBe(CHAINS.models.codex_seat.routine_escalation);
     expect(requested.backend_ladder).toEqual(["bk_claude_code", "bk_codex", "bk_antigravity"]);
     expect(requested.job_class).toBe("hard");
     expect(requested.instruction).toMatch(/EXECUTIVE INTELLIGENCE ENGINE/);
@@ -205,6 +206,8 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     const envelope = (await res.json() as any).data.run;
     expect(envelope?.run_id).toBe(parked.id);
     expect(envelope.web_tools).toEqual(["WebSearch", "WebFetch"]);
+    expect(envelope.model).toBe(CHAINS.models.codex_seat.routine_escalation);
+    expect(modelBySeat(0, "weekly").bk_codex).toBeNull();
 
     const report = await api("/api/backends/report", {
       method: "POST",
@@ -224,6 +227,42 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     const by = JSON.parse(stored.written_by);
     expect(by).toMatchObject({ kind: "seat", backend_id: "bk_codex" });
     expect(by.label).toMatch(/Codex CLI on her ChatGPT Plus seat/);
+  });
+
+  it("files an honest daily partial without re-parking a floor miss on the next seat", async () => {
+    const { taskId } = await briefingTask();
+    await handleTask(env as any, { taskId, lane: "ops" });
+    // Exercise the failure boundary even if a stronger seat is available later on a parked
+    // run's own ladder. A thin daily report must still not trigger a whole second report.
+    const parked = await row<any>("SELECT id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'", taskId);
+    const requested = { ...JSON.parse(parked.requested), backend_ladder: ["bk_codex", "bk_claude_code", "bk_antigravity"] };
+    await env.DB.prepare("UPDATE backend_runs SET backend_id = 'bk_codex', requested = ? WHERE id = ?").bind(JSON.stringify(requested), parked.id).run();
+    const claimed = await api("/api/backends/claim", { method: "POST", body: { device_id: "dev_test", backend_id: "bk_codex" } });
+    const envelope = (await claimed.json() as any).data.run;
+    expect(envelope).toBeTruthy();
+    restore = stubFetch(() => completionResponse("fixture article"));
+    const report = await api("/api/backends/report", {
+      method: "POST",
+      body: { device_id: "dev_test", evidence: {
+        run_id: envelope.run_id, task_id: taskId, backend_id: "bk_codex", status: "succeeded", summary: "done",
+        files_touched: [], commands: [], checks_run: { run: 0, passed: 0, failed: 0, detail: [] }, remaining_risks: [], violations: [],
+        rollback_ref: null, refusal_reason: null, error: null, cost_micros: 0, started_at: NOW, finished_at: NOW + 1000,
+        delivers: {
+          status: "partial", headline: "An invented market event.", summary: "The fixture is deliberately thin [1].",
+          sections: [{ key: "top_5_headlines", heading: "Headlines", so_what: "Watch the event.", items: [{ headline: "An invented market event.", as_of: new Date(NOW).toISOString().slice(0, 10), summary: "The event [1].", why_it_matters: "A short explanation." }], sources: [1] }],
+          sources: [{ name: "Fixture wire", url: "https://news.example.com/market-event", read_at: new Date(NOW).toISOString() }], gaps: [],
+          grade: { answers: Array.from({ length: 12 }, (_, n) => ({ q: n + 1, ok: n !== 2, fault: n === 2 ? "Missing context." : "" })), tries: 1 },
+        }, market_data: null,
+      } },
+    });
+    expect(report.status, await report.clone().text()).toBe(200);
+    expect((await report.json() as any).data.released).not.toBe(true);
+    const stored = await row<any>("SELECT status, floor, shortfalls, written_by FROM executive_reports WHERE task_id = ?", taskId);
+    expect(stored.status).toBe("partial");
+    expect(JSON.parse(stored.written_by).model).toBe(CHAINS.models.codex_seat.routine_escalation);
+    expect(JSON.parse(stored.floor).pass).toBe(false);
+    expect(stored.shortfalls).toContain("Could not verify");
+    expect(await all("SELECT id FROM backend_runs WHERE task_id = ? AND status = 'running'", taskId)).toHaveLength(0);
   });
 
   it("never hands a run to a seat that is not below the parked seat on the run's own ladder", async () => {
@@ -255,6 +294,15 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(plain).not.toContain("--json");
     expect(plain.join(" ")).not.toContain("web_search");
     expect(plain.join(" ")).not.toContain("network_access");
+    for (const kind of ["daily", "weekly"]) {
+      const privateArgs = codexArgs({ kind: "research", private_briefing_step: kind, web_tools: [] } as any, "p");
+      expect(privateArgs.join(" ")).toContain("-c web_search=disabled");
+      expect(privateArgs.join(" ")).toContain("-c sandbox_workspace_write.network_access=false");
+      expect(privateArgs.join(" ")).toContain("--disable apps");
+      expect(privateArgs.join(" ")).toContain("--disable remote_plugin");
+      expect(privateArgs.includes("--ignore-user-config")).toBe(kind === "daily");
+      expect(() => codexArgs({ kind: "research", private_briefing_step: kind, web_tools: ["WebSearch"] } as any, "p")).toThrow(/private briefing reader/);
+    }
   });
 });
 

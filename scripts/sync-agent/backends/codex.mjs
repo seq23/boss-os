@@ -97,6 +97,10 @@ export function buildArgs(envelope, prompt, { model } = {}) {
    * granted to an envelope that did not ask: no web tools and no research kind means read-only.
    */
   const web = Array.isArray(envelope?.web_tools) ? envelope.web_tools : [];
+  // This marker exists ONLY on the runner's local, private reader steps after the claim has been
+  // validated. Global Codex config may allow network access or cached searches despite web_tools: [].
+  const privateStep = envelope?.private_briefing_step === "daily" || envelope?.private_briefing_step === "weekly";
+  if (privateStep && web.length) throw new Error("A private briefing reader may not be given web tools.");
   const writes = web.length > 0 || envelope?.kind === "research" || envelope?.kind === "document";
   /*
    * A RESEARCH RUN USES THE FORM PROVEN ON HER MAC, AND ASKS FOR THE CLI'S OWN RECORD (1 Oct 2026).
@@ -120,6 +124,13 @@ export function buildArgs(envelope, prompt, { model } = {}) {
        // Runs happen in a scratch workspace, not a repository. Without this the CLI refuses and
        // relocates the working directory out from under the run.
        "--skip-git-repo-check"];
+  if (privateStep) {
+    // The intended no-web boundary must override the user's general workspace/network settings.
+    // Daily reader stages use explicit plan models, so they do not load user-configured MCP
+    // servers; auth still uses CODEX_HOME. The weekly retains its existing model configuration.
+    args.push("-c", "web_search=disabled", "-c", "sandbox_workspace_write.network_access=false", "--disable", "apps", "--disable", "remote_plugin");
+    if (envelope.private_briefing_step === "daily") args.push("--ignore-user-config");
+  }
   if (model ?? envelope?.model) args.push("--model", String(model ?? envelope.model));
   // Last, and as ONE argv element. spawn() is called without a shell, so nothing inside it is
   // interpreted; it is text handed to a process, the same as a file would be.

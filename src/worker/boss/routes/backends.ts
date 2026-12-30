@@ -914,11 +914,13 @@ backends.post("/report", async (c) => {
   const delivered = (ev.delivers && typeof ev.delivers === "object" ? ev.delivers : null) as Record<string, unknown> | null;
   let floorMiss: { stop: string; verdict: FloorVerdict; bestAttemptFiled: boolean } | null = null;
   let reportFiled = false;
+  let dailyBriefing = false;
   if (reported === "succeeded" && violations.length === 0 && run.task_id) {
     const t = await c.env.DB.prepare(`SELECT input FROM tasks WHERE id = ?`).bind(run.task_id).first<{ input: string | null }>();
     let tin: Record<string, unknown> = {};
     try { tin = t?.input ? (JSON.parse(t.input) as Record<string, unknown>) : {}; } catch { tin = {}; }
     const kind = typeof tin.delivers === "string" ? tin.delivers : null;
+    dailyBriefing = kind === "executive_reports";
     const unread = (Array.isArray(ev.remaining_risks) ? ev.remaining_risks : []).map(String).find((r: string) => /delivers\.json/.test(r)) ?? null;
     const args = { taskId: run.task_id, runId, payload: delivered as any, runStatus: "succeeded", now: Date.now() };
     // What this check measured, pass or miss, kept for the weekly drift line (duties/drift.ts).
@@ -1042,7 +1044,10 @@ backends.post("/report", async (c) => {
       }
     }
     // A seat already known to be spent is never the next one: the run would wait there until the morning gave up (23 Dec 2026).
-    const later = at === -1 ? [] : ladder.slice(at + 1).filter((id) => !tried.includes(id) && id !== run.backend_id && (!floorMiss || stronger(run.backend_id, id)));
+    // A daily issue with usable headlines has already been researched, personalised and graded.
+    // Preserve its partial row and the failed floor verdict, rather than rerunning the whole
+    // report on another seat. A genuine no-output/usage failure still walks the existing ladder.
+    const later = at === -1 || (dailyBriefing && floorMiss?.bestAttemptFiled) ? [] : ladder.slice(at + 1).filter((id) => !tried.includes(id) && id !== run.backend_id && (!floorMiss || stronger(run.backend_id, id)));
     let next: string | undefined;
     for (const id of later) {
       if (isPlanSpent(await getBackend(c.env.DB, id), Date.now())) continue;

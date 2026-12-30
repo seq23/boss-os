@@ -261,11 +261,13 @@ describe("reaped runs go through morning recovery", () => {
   const freeStarts = () => all(`SELECT id FROM task_events WHERE event = 'briefing_free_lane'`);
 
   it.each([
-    { label: "one briefing", now: at(5, 10), briefing: true, count: 1, retries: 1 },
-    { label: "two briefings share one seat retry", now: at(5, 10), briefing: true, count: 2, retries: 1 },
-    { label: "the writing window has closed", now: at(11, 31), briefing: true, count: 1, retries: 0 },
-    { label: "ordinary work stays out of briefing recovery", now: at(5, 10), briefing: false, count: 1, retries: 0 },
-  ])("$label", async ({ now, briefing, count, retries }) => {
+    { label: "one claimed silent briefing stops without another full write", now: at(5, 10), briefing: true, claimed: true, count: 1, retries: 0 },
+    { label: "two claimed silent briefings do not launch a third", now: at(5, 10), briefing: true, claimed: true, count: 2, retries: 0 },
+    { label: "one never-claimed briefing gets exactly one redispatch", now: at(5, 10), briefing: true, claimed: false, count: 1, retries: 1 },
+    { label: "two never-claimed tasks hit the daily admission cap", now: at(5, 10), briefing: true, claimed: false, count: 2, retries: 0 },
+    { label: "the writing window has closed", now: at(11, 31), briefing: true, claimed: true, count: 1, retries: 0 },
+    { label: "ordinary work stays out of briefing recovery", now: at(5, 10), briefing: false, claimed: true, count: 1, retries: 0 },
+  ])("$label", async ({ now, briefing, claimed, count, retries }) => {
     await clear();
     await seenMac(now - 60_000);
     const restore = stubFetch(() => new Response("down", { status: 503 }));
@@ -273,7 +275,8 @@ describe("reaped runs go through morning recovery", () => {
       for (let i = 0; i < count; i++) {
         const id = await insertTask({ status: "running", input: JSON.stringify({ delivers: briefing ? "executive_reports" : "other" }) });
         await env.DB.prepare(`UPDATE tasks SET created_at = ? WHERE id = ?`).bind(now - HOUR, id).run();
-        await claimedRun({ task_id: id, claimed_at: now - HOUR - 60_000 });
+        const run = await claimedRun({ task_id: id, claimed_at: now - HOUR - 60_000 });
+        if (!claimed) await env.DB.prepare("UPDATE backend_runs SET claimed_at = NULL, claimed_by = NULL WHERE id = ?").bind(run).run();
       }
       const result = await reapRuns(env as never, now);
       expect(result.reaped).toHaveLength(count);
