@@ -1423,6 +1423,14 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 7. **Nobody answers an alert about themselves**, and an empty thanks is refused.
 8. **Kept:** ids, states and the audit stay; text is blanked 180 days after a task closes. Logs and audit rows carry
    codes and ids, never message text.
+9. **Dot signs in as ChatGPT requires** (`/api/boss/agent-bridge/oauth/*`, on
+   `@cloudflare/workers-oauth-provider`). One client, entered by her, on a chatgpt.com address only; nothing
+   registers itself; S256 only; the exact redirect; a token works for the bridge's own address and nowhere else.
+   Only her signed-in session can allow it, and she types her passcode again. An access token lasts an hour and
+   the sign-in 90 days, then she allows it again. A refresh token works once: an old one presented again ends the
+   whole sign-in, so a lost answer also means linking again. A new Allow ends the one before. A read-only consent
+   cannot write. Revoke, disconnect and switching off work on the next call, also in the middle of a claimed task;
+   a switch or store that cannot be read refuses.
 
 Not built yet: her screens and approval card, Noelle's side, and connecting Muse, Duet or Dot. No agent is
 connected until those are built.

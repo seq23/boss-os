@@ -33,7 +33,7 @@ let clientId = "";
 
 const outer = (over: Record<string, unknown> = {}) => ({
   ...(env as unknown as Record<string, unknown>),
-  WP_OS_DB: env.DB, WP_OS_DOCUMENTS: env.VAULT, WP_OS_KV: env.SESSIONS, WP_OS_ENV: "local",
+  WP_OS_DB: env.DB, WP_OS_DOCUMENTS: env.VAULT, WP_OS_KV: env.SESSIONS, WP_OS_ENV: "local", BOSS_SESSION_SECRET: "test-session-secret",
   ASSETS: { fetch: async () => new Response("<html>spa</html>", { headers: { "content-type": "text/html" } }) },
   ...over,
 }) as unknown as Env;
@@ -111,7 +111,10 @@ const onSwitch = (name: string, on: boolean) => setSwitch(boss, name, on, Date.n
 const later = (ms: number) => { const at = Date.now() + ms; vi.spyOn(Date, "now").mockReturnValue(at); };
 
 beforeEach(async () => {
-  setFirstReadRungs([{ id: "stub", call: async () => JSON.stringify({ private: false }) }]);
+  const says: Record<string, object> = { bridge_crossing: { private: false }, bridge_triage: { authority: "research_public", substance: true }, bridge_substance: { substance: true }, bridge_same_task: { same: 0 }, bridge_hold: { same: false } };
+  setFirstReadRungs([{ id: "stub", call: async (_p, _s, json) => JSON.stringify(says[json!.name] ?? { private: false }) }]);
+  // The privacy check reads the private words first; with none it says "unknown" and a task waits unread.
+  await env.DB.prepare("INSERT OR REPLACE INTO brains (slug, title, body_md, updated_at) VALUES ('invented', 'invented', ?, ?)").bind("Public words.\n<!-- confidential -->Zorblat Quimby<!-- /confidential -->", Date.now()).run();
   await onSwitch("bridge", true);
   await onSwitch("dot", true);
   const made = await api("/api/agent-bridge/owner/oauth-client", { method: "POST", body: { redirect_uri: REDIRECT } });
@@ -424,6 +427,12 @@ describe("tokens", { timeout: 60_000 }, () => {
     const last = await refresh(second.body.refresh_token);
     expect(last.status).toBe(400);
     expect(last.text).not.toContain("access_token");
+  });
+
+  it("a client that is no longer the one entered is refused, even while the store still holds its tokens", async () => {
+    const held = await signedIn();
+    await env.DB.prepare("UPDATE agent_bridge_settings SET value = 'another-client' WHERE key = 'oauth_client'").run();
+    expect((await tool(held.access_token)).status).toBe(401);
   });
 
   it("a new consent ends the one before it", async () => {

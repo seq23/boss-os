@@ -8,7 +8,8 @@ import { readDevice, readSession, signIn } from "../auth";
 import { AppError, ok } from "../lib/http";
 import { BridgeError, sha256 } from "../agentBridge/core";
 import {
-  AUTHORIZE, NO_CTX, ORIGIN, TOKEN, grantedScopes, oauthServer, openSignIn, removeClient, setClient, signInOpen, storedClient,
+  AUTHORIZE, ISSUER, NO_CTX, ORIGIN, RESOURCE_METADATA, TOKEN, grantedScopes, oauthServer, openSignIn, removeClient,
+  resourceMetadata, setClient, signInOpen, storedClient,
 } from "../agentBridge/oauth";
 import { OWN_HOSTS } from "../agentBridge/evidence";
 
@@ -24,6 +25,16 @@ export const agentBridgeOAuth = new Hono<App>();
 
 const here = async (c: Context<App>) => OWN_HOSTS.includes(new URL(c.req.url).hostname) && (await signInOpen(c.env));
 const herSession = async (c: Context<App>) => Boolean(await readSession(c.env, getCookie(c, "boss_session")));
+
+/** The two root documents (and the path form of the first), or null: the app then answers its JSON 404. */
+export async function wellKnown(request: Request, env: Env): Promise<Response | null> {
+  const url = new URL(request.url);
+  const resource = url.pathname === "/.well-known/oauth-protected-resource" || url.pathname === new URL(RESOURCE_METADATA).pathname;
+  const server = url.pathname === "/.well-known/oauth-authorization-server";
+  if (request.method !== "GET" || !OWN_HOSTS.includes(url.hostname) || !(resource || server) || !(await signInOpen(env))) return null;
+  if (server) return oauthServer(env).fetch(new Request(`${ISSUER}${url.pathname}`), env, NO_CTX);
+  return Response.json(resourceMetadata(), { headers: { "cache-control": "no-store" } });
+}
 
 /** A form post as the library reads it, or null: wrong type, too long, or a name given twice. */
 async function formOf(request: Request): Promise<URLSearchParams | null> {

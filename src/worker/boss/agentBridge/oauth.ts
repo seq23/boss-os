@@ -140,18 +140,11 @@ export async function oauthCaller(env: Env, token: string, now: number): Promise
   return (await signInLive(env.DB, found.props.signIn, now)) ? { agent: "dot", scope: found.scope } : null;
 }
 
-/** The two root documents (and the path form of the first), or null: the app then answers its JSON 404. */
-export async function wellKnown(request: Request, env: Env): Promise<Response | null> {
-  const url = new URL(request.url);
-  const resource = url.pathname === "/.well-known/oauth-protected-resource" || url.pathname === new URL(RESOURCE_METADATA).pathname;
-  const server = url.pathname === "/.well-known/oauth-authorization-server";
-  if (request.method !== "GET" || !OWN_HOSTS.includes(url.hostname) || !(resource || server) || !(await signInOpen(env))) return null;
-  if (server) return oauthServer(env).fetch(new Request(`${ISSUER}${url.pathname}`), env, NO_CTX);
-  return Response.json({
-    resource: RESOURCE,
-    authorization_servers: [ISSUER],
-    scopes_supported: TOOL_SCOPES,
-    bearer_methods_supported: ["header"],
-    resource_name: "Boss OS Agent Bridge",
-  }, { headers: { "cache-control": "no-store" } });
-}
+/** What the protected resource says about itself (RFC 9728). The route file serves it. */
+export const resourceMetadata = () => ({
+  resource: RESOURCE,
+  authorization_servers: [ISSUER],
+  scopes_supported: TOOL_SCOPES,
+  bearer_methods_supported: ["header"],
+  resource_name: "Boss OS Agent Bridge",
+});

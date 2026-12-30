@@ -1452,13 +1452,30 @@ agent. `"target"` can also be one agent (`muse`, `duet`, `dot`, `noelle`, `simon
 the bridge off.
 
 **Revoke a token.** `DELETE /api/boss/agent-bridge/owner/tokens/<token id>`. It stops working on the next call,
-also in the middle of a claimed task; the claim runs out by itself.
+also in the middle of a claimed task; the claim runs out by itself. Dot's sign-in is one of these, with an id that
+starts `sig_`. **Disconnect Dot completely:** `DELETE /api/boss/agent-bridge/owner/oauth-client` ends the sign-in
+and removes the client, so ChatGPT cannot start again.
 
-**Connect an outside agent** (her call, after the screens exist, never before): the written legal call for that
-vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or card and no
-business mailbox; then `POST /api/boss/agent-bridge/owner/tokens` with `{"agent":"muse"}`. The token is shown
-once, in that answer only: paste it into the agent's secure prompt, never into a chat, file or log. Then switch on
-the agent and the bridge.
+**Before connecting any outside agent** (her call, after the screens exist, never before): the written legal call
+for that vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or
+card and no business mailbox.
+
+**Connect Muse or Duet** (a token she pastes): `POST /api/boss/agent-bridge/owner/tokens` with `{"agent":"muse"}`
+or `{"agent":"duet"}`. The token is shown once, in that answer only: paste it into the agent's secure prompt, never
+into a chat, file or log. Then switch on the agent and the bridge.
+
+**Connect Dot** (ChatGPT signs in; there is nothing secret to paste):
+
+1. In ChatGPT, start adding the server `https://boss.sequoiataylor.com/api/boss/agent-bridge/mcp` with OAuth and
+   your own client. ChatGPT shows the exact callback address it will use.
+2. `POST /api/boss/agent-bridge/owner/oauth-client` with `{"redirect_uri":"<that address>"}`. The answer is the
+   client id; there is no client secret.
+3. Switch on the bridge and `dot`.
+4. Sign in to Boss OS in the same browser, give ChatGPT the client id and press Connect. Read the Boss OS page,
+   type the passcode and tap Allow.
+
+To connect again (after 90 days, a revoke, or a lost refresh), press Connect in ChatGPT and allow it again. To stop
+Dot only, switch `dot` off; switching it back on lets the same sign-in work until it expires or is revoked.
 
 **Where to look.** `GET /api/boss/agent-bridge/owner/board` and `/owner/tasks/<id>`. The hourly tick is
 `agent-bridge-tick` on the Schedule.

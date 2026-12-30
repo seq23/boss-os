@@ -18,7 +18,7 @@ import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
-import { wellKnown } from "./boss/agentBridge/oauth";
+import { wellKnown } from "./boss/routes/agentBridgeOAuth";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -143,7 +143,7 @@ export async function handleRequest(
   // An agent asking how to sign in gets a JSON "no such thing", never the app's HTML page.
   if (url.pathname.startsWith("/.well-known/")) {
     // Except the documents Dot's sign-in reads, while it is switched on (boss/agentBridge/oauth.ts). Unreadable is off.
-    if (url.pathname.startsWith("/.well-known/oauth-") && env.OAUTH_KV) {
+    if (url.pathname.startsWith("/.well-known/oauth-")) {
       const metadata = await Promise.resolve().then(() => wellKnown(request, toBossEnvForCron(env))).catch(() => null);
       if (metadata) return metadata;
     }

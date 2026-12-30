@@ -88,7 +88,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `searchReadiness/`, `searchLoop/`, `search-readiness-audit.mjs` → Search Readiness
 - `searchWatch/`, `search-watch.mjs` → Search watch: a site that loses its Google views
 - `brains/` (shared, worker, scripts), `cohesion-check.mjs` → Brains
-- `agentBridge/` (worker), `routes/agentBridge.ts`, `shared/boss/agentBridge.mjs` (the door outside agents use; not `/api/boss/bridge`) → The Agent Bridge
+- `agentBridge/` (worker), `routes/agentBridge.ts`, `routes/agentBridgeOAuth.ts`, `shared/boss/agentBridge.mjs` (the door outside agents use; not `/api/boss/bridge`) → The Agent Bridge
 - `t2rGroups/`, `t2r-groups.mjs` → Time-2-Read groups & institutions
 - `emailMap/` or any file that sends → The Email Map · `socialMap/` or any file that posts → The Social Map
 - `maps/` → The maps · `business-map.json`, `map-gate.mjs` → The business map
