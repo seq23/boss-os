@@ -34,7 +34,7 @@ const dueNow = () => env.DB.prepare(`UPDATE standing_duties SET next_due_at = ?,
  * the case: on the real clock this file failed every day from 11:30 Central (30 Dec 2026). */
 const atCentral = (minute: number) => {
   const now = Date.now();
-  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  const [h = 0, m = 0] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
   vi.setSystemTime(now + (minute - (h * 60 + m)) * 60_000);
 };
 
