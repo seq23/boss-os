@@ -5783,3 +5783,14 @@ waiting + queued after queueing and emits `OUTPUT <n> groups ready to write to`;
 invalid count emits no census (stays unknown, so the floor still alarms). Migration 0362 and the
 Schedule row keep floor 1 over 3 runs with a fresh observation window. Bounce brake and research
 threshold unchanged. #383 was conflicting with main (its 0361 was taken); re-applied by hand.
+
+## 30 Dec 2026 — Simone's Codex turn can reach her tools
+
+Every Simone turn that fell to Codex failed: `codex exec` cannot ask for approval, so each call to her broker was
+cancelled. `codexAgentArgs` now approves her own tool server (`mcp_servers.simone.default_tools_approval_mode`,
+https://learn.chatgpt.com/docs/config-file/config-reference). A Codex run in which not one broker call was answered
+stops as `TOOLS_UNREACHABLE`, so the next lane does the work. A broker whose socket is gone still returns a result
+(status failed, "Simone's tools are unavailable."), which counts as unanswered; a broker refusal (JSON with `ok`)
+counts as answered. A rerun on the next lane cannot send the same email twice: the send's command id is made from the
+call id and the recipient, and a second insert is refused (`gatedSend.ts`).
+PROVEN: a forced Codex turn against a TEST broker. UNPROVEN: a live turn that fell to Codex on its own.

@@ -782,16 +782,18 @@ export function codexWebReceipts(log) {
   return [...receipts].map(() => "WebSearch").slice(0, 100);
 }
 
-// The Codex shape of toolsUnreachable: every call to her broker ended with an error and no result. A broker refusal
-// carries a result, so it counts as an answer.
+// The Codex shape of toolsUnreachable: not one call to her broker was answered. A call Codex cancelled has an error and
+// no result; a broker whose socket is gone still returns a result (the tool server's "tools are unavailable" text) with
+// status failed. A broker refusal is failed too, so its JSON answer is what counts it (brokerAnswer, as the Claude lane).
 export function codexToolsUnreachable(log) {
   let answered = 0, lost = 0;
   for (const line of log.split("\n")) {
     let event;
     try { event = JSON.parse(line); } catch { continue; }
     if (event.type !== "item.completed" || event.item?.type !== "mcp_tool_call" || event.item.server !== "simone") continue;
-    if (event.item.result) answered += 1;
-    else if (event.item.error) lost += 1;
+    const { result, error, status } = event.item;
+    if (result && (status !== "failed" || result.content?.some((block) => block.type === "text" && brokerAnswer(block.text)))) answered += 1;
+    else if (result || error) lost += 1;
   }
   return lost && !answered ? "TOOLS_UNREACHABLE" : null;
 }

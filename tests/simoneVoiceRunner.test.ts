@@ -112,8 +112,18 @@ it("a Codex run whose every broker call was cancelled is stopped, and the next l
   expect(launched).toEqual(["codex_seat", "agy_claude"]);
 });
 
+// The exact item Codex logs when her broker's socket is gone: the tool server still returns a result.
+const unavailable = { type: "item.completed", item: { type: "mcp_tool_call", server: "simone", status: "failed",
+  result: { content: [{ type: "text", text: "Simone's tools are unavailable." }], structured_content: null }, error: null } };
+
+it("a Codex run whose broker socket was gone is stopped, though Codex logs a result", async () => {
+  expect(await codexRun([unavailable, unavailable])).toMatchObject({ successful: false, stop: "TOOLS_UNREACHABLE" });
+});
+
 it("a Codex run whose broker answered, even with a refusal, is a finished turn", async () => {
-  for (const events of [[toolCall(true)], [toolCall(false), toolCall(true)], []]) {
+  const ok = { type: "item.completed", item: { type: "mcp_tool_call", server: "simone", status: "completed",
+    result: { content: [{ type: "text", text: '{"ok":true}' }], structured_content: null }, error: null } };
+  for (const events of [[toolCall(true)], [toolCall(false), toolCall(true)], [unavailable, toolCall(true)], [ok], []]) {
     expect(await codexRun(events)).toMatchObject({ successful: true, stop: null, receipts: ["WebSearch"] });
   }
 });
