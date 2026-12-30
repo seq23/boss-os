@@ -1463,6 +1463,7 @@ export function buildDay(data, now = Date.now()) {
 
   // Mondays: the week ahead, in the same email. Whatever goes wrong in it, the email still goes.
   let weekAhead = null;
+  let weekAheadBroke = false;
   if (monday) {
     try {
       weekAhead = lookAheadSection({
@@ -1473,6 +1474,7 @@ export function buildDay(data, now = Date.now()) {
     } catch (e) {
       console.error(`your-day: the week ahead was not built (${e.message})`);
       weekAhead = lookAheadBroke();
+      weekAheadBroke = true;
     }
   }
 
@@ -1628,7 +1630,21 @@ export function buildDay(data, now = Date.now()) {
     toldBefore: data.told?.decide ?? {},
     excused: (d) => isTest(d) || isQuiet(d) || isGone(itemId("decide", d.key), d.fresh_at),
   });
-  return { ...laid, dropped, digest, cuts, repliesLeftOff, bytes: bytes(laid), memory, yoursTold: yours.map((i) => i.id), teamNotes: notReported ? [notReported] : [] };
+  return { ...laid, dropped, digest, cuts, repliesLeftOff, bytes: bytes(laid), memory, yoursTold: yours.map((i) => i.id), teamNotes: notReported ? [notReported] : [],
+    // Mondays only: what the run says about the week-ahead section (`sayWeekAhead`).
+    weekAhead: monday ? { lines: weekAhead?.items.length ?? 0, broke: weekAheadBroke } : null };
+}
+
+/**
+ * THE MONDAY RUN SAYS WHETHER THE WEEK AHEAD WAS BUILT (the check on #1222, 29 Dec 2026). A section that breaks
+ * never holds the email, but a green run must not stand for it: the run ends failed, by name. Counts only,
+ * never a line of the section.
+ */
+export function sayWeekAhead(report, out = console, proc = process) {
+  if (!report) return;
+  if (!report.broke) { out.log(`your-day: week ahead: ${report.lines} lines`); return; }
+  out.error("NAMED STOP [WEEK_AHEAD_NOT_BUILT] the email went without the week ahead; this log says why above");
+  proc.exitCode = 1;
 }
 
 /**
@@ -2059,6 +2075,7 @@ async function main() {
   console.log(`your-day: sent "${email.subject}" from ${r.from}`);
   console.log(owedLines(1, "emails sent"));
   console.log(outputLine(1, "emails sent"));
+  sayWeekAhead(email.weekAhead);
   if (kept) await api.post(`/morning/${email.digest.day}/sent`, {}).catch((e) => console.error(`your-day: the morning was not marked sent (${e.message})`));
   clearToldSections(TOLD_ONCE);
   await api.post("/morning/sections/told", { sections: TOLD_ONCE }).catch((e) => console.error(`your-day: the told sections not marked in Boss OS (${e.message})`));

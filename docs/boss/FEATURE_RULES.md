@@ -328,7 +328,8 @@ meetings ahead, and what closed or appeared on the list in the last seven days, 
 keeps its "Open it" link and none is cut for room (the Monday list it replaces had both). Parked, growth,
 proving, check and paused-business rows and anything already said higher up are left out. A source that could not be read
 is said in one line; everything read and nothing to say leaves the section out; a section that breaks says so and the
-email still goes (`src/shared/boss/mail/lookAhead.mjs`; pinned by `tests/lookAhead.test.ts`).
+email still goes, and that run ends failed with `NAMED STOP [WEEK_AHEAD_NOT_BUILT]` (a Monday run that sent it logs
+`week ahead: N lines`, a count only) (`src/shared/boss/mail/lookAhead.mjs`; pinned by `tests/lookAhead.test.ts`).
 
 **Simone's weekly powers check** (27 Dec 2026). Once a week, on the Updates page, never an
 email: when each power of each full agent was last really used, read only from the log of tool calls and job records.
