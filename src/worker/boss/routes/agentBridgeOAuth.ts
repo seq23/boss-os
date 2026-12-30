@@ -108,7 +108,7 @@ async function consent(c: Context<App>, search: string, problem = "", status = 2
 <section><h2>Signs in as</h2><label><input type="radio" name="identity" value="dot" checked> Dot (ChatGPT)</label></section>
 <section><h2>Dot will be able to</h2>${list(grantedScopes(about.scope).flatMap((scope) => CAN[scope] ?? []))}</section>
 <section><h2>This does not let Dot</h2>${list(CANNOT)}</section>
-<p class="soft">It stays signed in between runs for up to 90 days. It ends at once if you revoke it or switch Dot or the bridge off.</p>
+<p class="soft">It stays signed in between runs for up to 90 days. Revoking it ends that at once. Switching Dot or the bridge off blocks it until you switch back on.</p>
 ${problem ? `<p role="alert">${escape(problem)}</p>` : ""}
 <label for="passcode">Your Boss OS passcode</label><input type="password" id="passcode" name="passcode" autocomplete="current-password">
 <button class="go" name="decision" value="allow">Allow</button>

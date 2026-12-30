@@ -180,6 +180,9 @@ describe("switched off or unreadable", { timeout: 60_000 }, () => {
       await everyRouteRefuses(outer(), cookie, search, shown);
       expect((await refresh(held.refresh_token)).status).toBe(503);
       expect((await tool(held.access_token)).status).toBe(503);
+      // What the consent page promises: off blocks the sign-in, on again lets the same one work.
+      await onSwitch(name, true);
+      expect((await tool(held.access_token)).status).toBe(200);
     });
   }
 
