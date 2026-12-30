@@ -257,8 +257,9 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     });
     expect(report.status, await report.clone().text()).toBe(200);
     expect((await report.json() as any).data.released).not.toBe(true);
-    const stored = await row<any>("SELECT status, floor, shortfalls FROM executive_reports WHERE task_id = ?", taskId);
+    const stored = await row<any>("SELECT status, floor, shortfalls, written_by FROM executive_reports WHERE task_id = ?", taskId);
     expect(stored.status).toBe("partial");
+    expect(JSON.parse(stored.written_by).model).toBe(CHAINS.models.codex_seat.routine_escalation);
     expect(JSON.parse(stored.floor).pass).toBe(false);
     expect(stored.shortfalls).toContain("Could not verify");
     expect(await all("SELECT id FROM backend_runs WHERE task_id = ? AND status = 'running'", taskId)).toHaveLength(0);
@@ -293,6 +294,15 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(plain).not.toContain("--json");
     expect(plain.join(" ")).not.toContain("web_search");
     expect(plain.join(" ")).not.toContain("network_access");
+    for (const kind of ["daily", "weekly"]) {
+      const privateArgs = codexArgs({ kind: "research", private_briefing_step: kind, web_tools: [] } as any, "p");
+      expect(privateArgs.join(" ")).toContain("-c web_search=disabled");
+      expect(privateArgs.join(" ")).toContain("-c sandbox_workspace_write.network_access=false");
+      expect(privateArgs.join(" ")).toContain("--disable apps");
+      expect(privateArgs.join(" ")).toContain("--disable remote_plugin");
+      expect(privateArgs.includes("--ignore-user-config")).toBe(kind === "daily");
+      expect(() => codexArgs({ kind: "research", private_briefing_step: kind, web_tools: ["WebSearch"] } as any, "p")).toThrow(/private briefing reader/);
+    }
   });
 });
 

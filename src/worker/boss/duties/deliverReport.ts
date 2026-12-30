@@ -462,7 +462,12 @@ export async function writtenByFromRun(env: Env, runId: string): Promise<Written
   if (!run) return null;
   let requested: Record<string, unknown> = {};
   try { requested = run.requested ? (JSON.parse(run.requested) as Record<string, unknown>) : {}; } catch { requested = {}; }
-  const model = typeof requested.model === "string" ? requested.model : null;
+  // The claim uses model_by_backend when a run moves to a different seat. A stale original model
+  // (or null for an inherited default) must not mislabel the writer when reviewing usage.
+  const bySeat = requested.model_by_backend && typeof requested.model_by_backend === "object"
+    ? requested.model_by_backend as Record<string, unknown> : null;
+  const selected = bySeat && Object.hasOwn(bySeat, run.backend_id) ? bySeat[run.backend_id] : requested.model;
+  const model = typeof selected === "string" ? selected : null;
   const label = run.backend_id === "bk_claude_code"
     ? `Claude Code on her Max seat${model ? ` (${model})` : ""}`
     : run.backend_id === "bk_codex"

@@ -44,6 +44,16 @@ export function stepsRefusal(envelope) {
   return null;
 }
 
+/** A new claim names its issue kind. During a rolling release an old Worker builds the weekly's
+ * fixed personal prompt without that member; recognise that exact owned heading, not task text. */
+export function briefingIssueKind(steps) {
+  if (steps?.issue_kind === "weekly") return "weekly";
+  if (steps?.issue_kind === "daily") return "daily";
+  return typeof steps?.personal_prompt === "string"
+    && steps.personal_prompt.startsWith('# STEP 2 OF 2 — WRITE THE "FOR YOU" PARTS OF THE WEEKLY (')
+    ? "weekly" : "daily";
+}
+
 const isDraft = (d) => Boolean(d) && typeof d === "object" && !Array.isArray(d);
 
 /** Read GRADE.json: the answers when all `count` came back well-formed, else null. */
@@ -77,7 +87,7 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
   let best = isDraft(draft) ? draft : null;
   if (!best) return { delivers: draft ?? null, commands, risks: ["The briefing's step 2 did not run: step 1 left no readable draft."], grade: null };
   const repairUntil = Date.parse(steps.repair_until ?? "") || 0;
-  const daily = steps.issue_kind !== "weekly";
+  const daily = briefingIssueKind(steps) === "daily";
   const maxRepairs = daily ? MAX_REPAIRS : WEEKLY_MAX_REPAIRS;
   try {
     await io.write("READER.md", steps.reader_md);

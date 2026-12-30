@@ -35,7 +35,7 @@
  */
 
 import { CHAINS } from "../../src/shared/models/chains.mjs";
-import { BRIEFING_STEP_FILES, MAX_REPAIRS, runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
+import { BRIEFING_STEP_FILES, MAX_REPAIRS, briefingIssueKind, runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
 import { CARD_LOCK, CARD_SEAT, cardShapeFault, draftOf, isCardRun, readableReply } from "../../src/shared/boss/cardRun.mjs";
 
 /* ─── The forbidden list ─────────────────────────────────────────────────────
@@ -652,10 +652,12 @@ export async function executeRun(envelope, deps = {}) {
         run: (stepPrompt, seconds, phase) => runner({
           envelope: {
             ...envelope, briefing_steps: undefined, web_tools: [], max_seconds: seconds,
+            // Internal-only marker for the local adapter, never a remotely accepted envelope key.
+            private_briefing_step: briefingIssueKind(envelope.briefing_steps),
             // Only the separate DAILY Codex rubric reader is cheaper. Complex private writing
             // and repairs retain Sol (chosen by briefingLadder); weekly and other jobs do not change.
-            ...(envelope.backend_id === "bk_codex" && envelope.briefing_steps.issue_kind !== "weekly" && phase === "grade"
-              ? { model: CHAINS.models.codex_seat.routine } : {}),
+            ...(envelope.backend_id === "bk_codex" && briefingIssueKind(envelope.briefing_steps) === "daily"
+              ? { model: phase === "grade" ? CHAINS.models.codex_seat.routine : CHAINS.models.codex_seat.routine_escalation } : {}),
           },
           prompt: stepPrompt, sentinel, forbidden, cwd: envelope.repo_path,
         }),
@@ -1007,7 +1009,7 @@ export async function workOnce(deps = {}) {
     if (isCardRun(envelope) && evidence.status === "succeeded") log(`CARD_DRAFT_RETURNED run ${evidence.run_id}: ${evidence.summary.length} characters`);
     // Outcome proof after the report has been accepted by Boss OS, never private words or faults.
     const grade = evidence.delivers?.grade;
-    if (envelope.briefing_steps?.issue_kind === "daily" && answer?.released !== true
+    if (envelope.briefing_steps && briefingIssueKind(envelope.briefing_steps) === "daily" && answer?.released !== true
         && evidence.status === "succeeded" && Number.isInteger(grade?.tries) && grade.tries >= 0 && grade.tries <= MAX_REPAIRS) {
       log(`DAILY_BRIEFING_BUDGET ${new Date().toISOString()} repairs=${grade.tries} graded=${grade.answers?.length === envelope.briefing_steps.question_count ? "yes" : "no"} released=no`);
     }

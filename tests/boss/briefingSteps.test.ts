@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CHAINS } from "../../src/shared/models/chains.mjs";
 import {
-  runBriefingSteps, stepsRefusal, readAnswers, STEP_KEYS, MAX_REPAIRS,
+  runBriefingSteps, stepsRefusal, readAnswers, STEP_KEYS, MAX_REPAIRS, briefingIssueKind,
 } from "../../scripts/sync-agent/briefingSteps.mjs";
 import { executeRun, validateEnvelope, REQUIRED_FORBIDDEN, REFUSAL } from "../../scripts/sync-agent/runner.mjs";
 import { composeBriefingPrompt } from "../../src/worker/boss/duties/briefingSpec";
+import { composeWeeklyPersonalPrompt } from "../../src/worker/boss/duties/weeklyBriefing";
 import { GRADE_QUESTION_COUNT, GRADER_QUESTIONS, fitSentence, notVerifiedLines, normaliseGrade, couldNotVerify, composePersonalPrompt, composeGraderPrompt, composeRepairPrompt } from "../../src/worker/boss/duties/briefingGrade";
 
 /**
@@ -102,6 +103,12 @@ describe("the daily loop: write, grade, repair once, ship the best", () => {
     expect(normaliseGrade(out.delivers.grade)?.failed).toHaveLength(3);
   });
 
+  it("recognises a legacy weekly claim during a rolling Worker/Mac release", () => {
+    expect(briefingIssueKind({ personal_prompt: composeWeeklyPersonalPrompt() })).toBe("weekly");
+    expect(briefingIssueKind({ personal_prompt: composePersonalPrompt() })).toBe("daily");
+    expect(briefingIssueKind({ ...STEPS, issue_kind: "weekly" })).toBe("weekly");
+  });
+
   it("does not alter the separate weekly's three-repair ceiling", async () => {
     const w = world({ grades: [answers([1, 2, 3, 4]), answers([1, 2, 3]), answers([1, 2]), answers([1])], repairs: [{ v: "a" }, { v: "b" }, { v: "c" }] });
     const out = await runBriefingSteps({ steps: { ...STEPS, issue_kind: "weekly" }, draft, run: w.run, io: w.io, now: BEFORE });
@@ -186,14 +193,17 @@ describe("the envelope: who may carry the private file", () => {
     const v = validateEnvelope(env as any) as any;
     expect(v.ok).toBe(false);
     expect(v.reason).toBe(REFUSAL.ESCALATION_REQUESTED);
+    const forged = validateEnvelope({ ...env, backend_id: "bk_codex", private_briefing_step: "daily" } as any) as any;
+    expect(forged.ok).toBe(false);
+    expect(forged.detail).toContain("private_briefing_step");
   });
 });
 
 describe("through the runner: step calls carry no web tool and the packet carries the grade", () => {
-  it.each(["bk_claude_code", "bk_codex", "weekly"] as const)("runs the steps with web tools off and correct same-seat model (%s)", async (mode) => {
+  it.each(["bk_claude_code", "bk_codex", "weekly", "legacy-weekly"] as const)("runs the steps with web tools off and correct same-seat model (%s)", async (mode) => {
     const backend = mode === "bk_claude_code" ? mode : "bk_codex";
     const initialModel = backend === "bk_codex" ? CHAINS.models.codex_seat.routine_escalation : "opus";
-    const seen: { prompt: string; web: unknown; model: unknown }[] = [];
+    const seen: { prompt: string; web: unknown; model: unknown; privateStep: unknown }[] = [];
     const files = new Map<string, string>();
     const briefingIo = {
       write: async (n: string, t: string) => { files.set(n, t); },
@@ -204,10 +214,14 @@ describe("through the runner: step calls carry no web tool and the packet carrie
       run_id: "r", task_id: "t", backend_id: backend, model: initialModel, approved: true, approval_receipt: "rcpt", kind: "research", repo_path: "/Users/o/x",
       allowed_paths: ["**"], instruction: "STEP ONE", instruction_origin: "owner", verification: [], forbidden_actions: [...REQUIRED_FORBIDDEN],
       allowed_kinds: ["research"], capabilities: ["research"], credential_ref: "local:claude-code-session", max_seconds: 60,
-      web_tools: ["WebSearch", "WebFetch"], briefing_steps: { ...STEPS, repair_until: "2099-01-01T00:00:00Z", issue_kind: mode === "weekly" ? "weekly" : "daily" },
+      web_tools: ["WebSearch", "WebFetch"], briefing_steps: {
+        ...STEPS, repair_until: "2099-01-01T00:00:00Z",
+        issue_kind: mode === "weekly" ? "weekly" : mode === "legacy-weekly" ? undefined : "daily",
+        personal_prompt: mode === "legacy-weekly" ? composeWeeklyPersonalPrompt() + "\nPERSONAL" : STEPS.personal_prompt,
+      },
     };
     const execute = async (call: any) => {
-      seen.push({ prompt: String(call.prompt).slice(0, 60), web: call.envelope.web_tools, model: call.envelope.model });
+      seen.push({ prompt: String(call.prompt).slice(0, 60), web: call.envelope.web_tools, model: call.envelope.model, privateStep: call.envelope.private_briefing_step });
       const p = String(call.prompt);
       if (p.includes("PERSONAL") || p.includes("REPAIR")) return { summary: "ok", exit_code: 0, commands: [], files_touched: [], cost_micros: 0, remaining_risks: [], error: null, delivers: { v: "personal" } };
       if (p.includes("GRADER")) { files.set("GRADE.json", answers(seen.filter(c => c.prompt.includes("GRADER")).length > 1 ? [] : [3])); return { summary: "ok", exit_code: 0, commands: [], files_touched: [], cost_micros: 0, remaining_risks: [], error: null }; }
@@ -221,7 +235,11 @@ describe("through the runner: step calls carry no web tool and the packet carrie
     expect(seen.map(c => c.model)).toEqual(mode === "bk_codex"
       ? [initialModel, initialModel, CHAINS.models.codex_seat.routine, initialModel, CHAINS.models.codex_seat.routine]
       : Array(5).fill(initialModel));
-    for (const c of stepCalls) expect(c.web).toEqual([]);
+    expect(seen[0]?.privateStep).toBeUndefined();
+    for (const c of stepCalls) {
+      expect(c.web).toEqual([]);
+      expect(c.privateStep).toBe(mode.includes("weekly") ? "weekly" : "daily");
+    }
     expect(out.status).not.toBe("refused");
     expect(out.delivers.grade.answers).toHaveLength(12);
     expect([...files.keys()]).toEqual(["delivers.json"]);
