@@ -11,7 +11,7 @@ import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
-import { pushMemoryCopy } from "./lib/simone-memory-copy.mjs";
+import { pullMemoryCopy, pushMemoryCopy, reportCopy } from "./lib/simone-memory-copy.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
 import { listenForSimoneTools } from "./lib/simone-tools.mjs";
@@ -449,7 +449,9 @@ export const MAC_ONLY = "MAC_ONLY";
 
 export async function runSimone({ api, run, fallback, lanes, hasCredential = () => false, limits = null, github = false,
   landTech = (call, pr, head) => landTechPr(call, pr, head, hasCredential),
-  readSecond = (ask) => secondRead(ask, { gh: readGitHub }) }) {
+  readSecond = (ask) => secondRead(ask, { gh: readGitHub }),
+  // A run off the Mac (agent-turn.yml, the one place BOSS_AGENT_HOME is set) starts with no notes: it pulls the copy.
+  cloudHome = github && process.env.BOSS_AGENT_HOME ? homedir() : null }) {
   lanes ??= [run && { lane: "claude_seat", run }, fallback && { lane: "codex_seat", run: fallback }].filter(Boolean);
   // `tech`: this runner holds the narrow repair turn's walls, so the Worker may hand it a tech request.
   const { call } = await api("POST", "/claim", { tech: true, stuck: true, booked: true });
@@ -467,6 +469,14 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
   const tech = call.message?.source === "tech_request";
   if (tech) lanes = lanes.filter(({ lane }) => TECH_LANES.includes(lane));
   try {
+    if (cloudHome) {
+      // No notes means no turn: a model that cannot read the work must not answer for it. The throw releases the call.
+      const got = await pullMemoryCopy(api, { dest: cloudHome });
+      if (!got.tasks && !got.handoff) {
+        console.error("NAMED STOP [MEMORY_UNREAD] the copy of her task sheets and handoff is empty; this turn is given back");
+        throw new Error("MEMORY_UNREAD");
+      }
+    }
     if (tech && call.message.tech.kind === "second_read") {
       // No model turn and no tools: code reads the PR and one tool-less reader answers the checklist. A second read
       // only reads, so a repository she may not change is still read.
@@ -601,9 +611,34 @@ export async function simoneMemory(home) {
     ["handoff", memoryFile(join(home, "HANDOFF.md")).text],
     ...(latest ? [[`note:${latest}`, memoryFile(join(home, "notes", latest)).text]] : []),
     ...sheets.map((name) => [`task:${name}`, memoryFile(join(taskDir, name)).text]),
+    ...copiedWork(home),
   ];
   return blocks.filter(([, body]) => body.trim())
-    .map(([source, body]) => untrusted(source, clip(body, 8_000))).join("\n\n");
+    .map(([source, body]) => untrusted(source, clip(body, source === FIRST_LINES ? WORK_CHARS : 8_000))).join("\n\n");
+}
+
+const FIRST_LINES = "mac-task-first-lines";
+const WORK_CHARS = 30_000;
+
+/**
+ * The Mac's work, in a run off the Mac only: its handoff, line 1 of its task sheets and the sheets themselves, open
+ * ones first, to WORK_CHARS. `_index-1.md` is made only in the copy, so on the Mac this adds nothing.
+ */
+function copiedWork(home) {
+  const sheetsDir = join(home, "..", "tasks");
+  const index = memoryFile(join(sheetsDir, "_index-1.md")).text;
+  if (!index.trim()) return [];
+  const blocks = [["mac-handoff", memoryFile(join(home, "..", "..", "HANDOFF.md")).text], [FIRST_LINES, index]];
+  let used = 0;
+  for (const row of index.split("\n")) {
+    const name = row.split("\t")[0];
+    if (!name.endsWith(".md") || name.includes("/")) continue;
+    const body = clip(memoryFile(join(sheetsDir, name)).text, 4_000);
+    if (used + body.length > WORK_CHARS) break;
+    used += body.length;
+    blocks.push([`mac-task:${name}`, body]);
+  }
+  return blocks;
 }
 
 /** What the model is given as the request: her notes first, then the call. The agent eval records in the same shape. */
@@ -866,10 +901,19 @@ async function main() {
   await flushActions();
   // Her memory, copied off the Mac (16 Dec 2026, the owner: keep the original on the Mac, a copy off it). Read-only on
   // her files; a failed copy is named and the tick goes on, since her run still has the originals here.
+  let copyError = null;
   try {
     await pushMemoryCopy(api, { hasCredential: (text) => containsCredential(text, process.env), say: (line) => console.log(`OUTPUT memory copy ${line}`) });
+    copyError = null;
   } catch (e) {
     console.error(`NAMED STOP [MEMORY_COPY_FAILED] Simone's memory couldn't be copied off the Mac: ${String(e?.message ?? e).slice(0, 200)}`);
+    checkFailed = true;
+    copyError = e;
+  }
+  try {
+    await reportCopy(api, copyError, { say: (line) => console.log(`OUTPUT memory copy ${line}`) });
+  } catch (e) {
+    console.error(`NAMED STOP [MEMORY_ALARM_FAILED] the failed copy couldn't be put on Simone's list; tried again next tick: ${String(e?.message ?? e).slice(0, 200)}`);
     checkFailed = true;
   }
   // Every real reply to an agent's email reaches her Decide list and morning email (28 Nov 2026).

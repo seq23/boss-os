@@ -268,8 +268,13 @@ describe("her agy lane: the Keychain shut, agy signed in from its own home, or a
     expect(agyGate({ keychain: { status: null, out: "" }, signin: SIGNED })?.code).toBe("AGY_KEYCHAIN_UNKNOWN");
     expect(agyGate({ keychain: NOT_FOUND, signin: { status: 1, out: "Error: Please sign in to view account usage." } })?.code).toBe("AGY_SIGNIN_NEEDED");
     expect(agyGate({ keychain: NOT_FOUND, signin: { status: 0, out: "Please sign in" } })?.code).toBe("AGY_SIGNIN_NEEDED");
-    expect(agyGate({ keychain: NOT_FOUND, signin: { status: null, out: "" } })?.code).toBe("AGY_SIGNIN_NEEDED");
-    expect(agyGate({ keychain: NOT_FOUND, signin: { status: 1, out: "" } })?.why).toMatch(/npm run noelle:agy-signin/);
+    expect(agyGate({ keychain: NOT_FOUND, signin: { status: 1, out: "Please sign in" } })?.why).toMatch(/npm run noelle:agy-signin/);
+    // a timeout or any other failure is not a sign-out: shut, under its own name, and no sign-in is asked for
+    for (const signin of [{ status: null, out: "" }, { status: 1, out: "dial tcp: i/o timeout" }]) {
+      const gate = agyGate({ keychain: NOT_FOUND, signin });
+      expect(gate?.code).toBe("AGY_SIGNIN_UNCHECKED");
+      expect(gate?.why).not.toMatch(/agy-signin/);
+    }
   });
   it("both checks run inside her walls: security for her GitHub item, then agy usage, each through sandbox-runtime", () => {
     const calls: string[][] = [];

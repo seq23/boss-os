@@ -15,5 +15,9 @@ export function copyProblems(body: unknown): string[];
 export interface ListedFile { path: string; size: number; mtime?: number }
 export function copyOrder(group: string): (a: ListedFile, b: ListedFile) => number;
 export function fitCopy(group: string, source: string, ranked: CopiedFile[], leftOut: string[]): { body: MemoryCopy & { left_out: string[] }; left: number };
-export function pickFiles(group: string, listing: ListedFile[]): { take: string[]; left_out: string[] };
+export function pickFiles(group: string, listing: ListedFile[], reserved?: { files: number; bytes: number }): { take: string[]; left_out: string[] };
+export const INDEX_PREFIX: string;
+export const INDEX_MAX_BYTES: number;
+export const LINE_MAX: number;
+export function sheetIndex(sheets: { path: string; line: string; mtime?: number }[]): { files: CopiedFile[]; listed: number; bytes: number };
 export function mergedCopy(mac: MemoryCopy | null, cloud: MemoryCopy | null): (CopiedFile & { from: "mac" | "cloud"; at?: number })[];

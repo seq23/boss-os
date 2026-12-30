@@ -20,7 +20,8 @@
 //           keeps its sign-in in a file under that home (AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 on every lane call; agy logs
 //           "Using file-based token storage", measured 5 Dec 2026). Before every run, inside the
 //           walls: her GitHub item must NOT be found (else AGY_KEYCHAIN_OPEN), and agy must be signed in (else
-//           AGY_SIGNIN_NEEDED: Sequoia signs in once with `npm run noelle:agy-signin`). Either stop falls to the next lane.
+//           AGY_SIGNIN_NEEDED: Sequoia signs in once with `npm run noelle:agy-signin`; a check that did not answer
+//           at all is AGY_SIGNIN_UNCHECKED). Each stop falls to the next lane.
 //   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
 //           #676 review fix); Codex's own process reads its sign-in to reach OpenAI.
 // agy and Codex take no system prompt, so each gets her session's prompt (the guard's persona-full.md that Claude gets
@@ -492,12 +493,15 @@ export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) 
 
 /**
  * null when agy may run: her GitHub item was looked for and NOT found (security's own "could not be found", exit 44;
- * any other answer is unknown, so shut), and agy answered its usage signed in. Otherwise the named stop.
+ * any other answer is unknown, so shut), and agy answered its usage signed in. Otherwise the named stop;
+ * only agy's own "sign in" answer is a sign-out.
  */
 export function agyGate({ keychain, signin }) {
   if (keychain?.status === 0) return { code: "AGY_KEYCHAIN_OPEN", why: `inside her walls the login Keychain answered for ${KEYCHAIN_CANARY}, so agy does not run` };
   if (keychain?.status !== 44 || !/could not be found/i.test(keychain?.out ?? "")) return { code: "AGY_KEYCHAIN_UNKNOWN", why: `inside her walls the Keychain check did not answer "not found" (exit ${keychain?.status ?? "none"}), so agy does not run` };
-  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: `her agy lane is not signed in yet: Sequoia signs in once with \`${laneAgent().signin}\` (it shows one Google link; she picks her account in the browser); the next lane answers` };
+  if (/sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: `her agy lane is not signed in yet: Sequoia signs in once with \`${laneAgent().signin}\` (it shows one Google link; she picks her account in the browser); the next lane answers` };
+  // A timeout, a crash or any other failure is not a sign-out: say so, so nobody is asked to sign in again for it.
+  if (signin?.status !== 0) return { code: "AGY_SIGNIN_UNCHECKED", why: `inside her walls \`agy usage\` did not answer (exit ${signin?.status ?? "none: timed out or did not start"}), so whether agy is signed in is not known and agy does not run; the next lane answers` };
   return null;
 }
 

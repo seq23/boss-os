@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { copyOrder, fitCopy, MEMORY_GROUPS, pickFiles } from "../../../src/shared/boss/simone/memoryCopy.mjs";
+import { copyOrder, fitCopy, INDEX_PREFIX, MEMORY_GROUPS, pickFiles, sheetIndex } from "../../../src/shared/boss/simone/memoryCopy.mjs";
 
 /** What exists of one group under `home`: `{ path, size, mtime }`, relative to the group's root. Missing folders are empty. */
 export async function listGroup(home, group, fs = { readdir, stat }) {
@@ -51,6 +51,7 @@ export async function pushMemoryCopy(api, {
   hasCredential = () => false,
   fs = { readdir, stat, readFile, writeFile, mkdir },
   say = () => {},
+  waits = [2_000, 10_000],
 } = {}) {
   const stamps = JSON.parse(await fs.readFile(stampFile, "utf8").catch(() => "{}") || "{}");
   const lines = [];
@@ -62,7 +63,19 @@ export async function pushMemoryCopy(api, {
     // still posts its empty copy once, so a removed task sheet is not brought back from an old copy.
     const rootThere = await fs.stat(join(home, MEMORY_GROUPS[group].root)).then((s) => s.isDirectory(), () => false);
     if (!listing.length && (!rootThere || stamps[`${group}:${source}`] === undefined)) { done(`${group}: nothing on this machine`); continue; }
-    const { take, left_out } = pickFiles(group, listing);
+    // The task sheets also go as line 1 of every sheet, so a run off the Mac knows all the work.
+    let index = { files: [], listed: 0, bytes: 0 };
+    if (group === "tasks") {
+      const sheets = [];
+      for (const { path, mtime } of listing) {
+        if (path.startsWith(INDEX_PREFIX)) continue;
+        const text = await fs.readFile(join(home, MEMORY_GROUPS[group].root, path), "utf8").catch(() => null);
+        const first = text === null ? "(couldn't be read)" : text.split("\n", 1)[0].trim();
+        sheets.push({ path, mtime, line: hasCredential(first) ? "(line 1 holds what looks like a key; kept on the Mac only)" : first });
+      }
+      index = sheetIndex(sheets);
+    }
+    const { take, left_out } = pickFiles(group, listing, { files: index.files.length, bytes: index.bytes });
     const files = [];
     for (const path of take) {
       const full = join(home, MEMORY_GROUPS[group].root, path);
@@ -74,22 +87,63 @@ export async function pushMemoryCopy(api, {
     }
     const order = copyOrder(group);
     const listed = new Map(listing.map((f) => [f.path, f]));
-    const { body, left } = fitCopy(group, source, files.sort((a, b) => order(listed.get(a.path), listed.get(b.path))), left_out);
+    // The index goes first, so a full copy drops sheets before it drops the index.
+    const { body, left } = fitCopy(group, source, [...index.files, ...files.sort((a, b) => order(listed.get(a.path), listed.get(b.path)))], left_out);
     const hash = digest({ files: body.files, left_out: body.left_out });
     if (stamps[`${group}:${source}`] === hash) { done(`${group}: unchanged (${body.files.length} files)`); continue; }
     try {
-      await api("PUT", "/memory-copy", body);
+      await sendCopy(api, body, waits);
     } catch (e) {
       refused.push(`${group}: ${String(e?.message ?? e)}`);
       continue;
     }
     stamps[`${group}:${source}`] = hash;
-    done(`${group}: copied ${body.files.length} files${left ? `, ${left} left on the Mac only` : ""}`);
+    const copied = body.files.filter((f) => !f.path.startsWith(INDEX_PREFIX)).length;
+    const first = group === "tasks" ? `, line 1 of ${index.listed} of ${listing.length} sheets` : "";
+    done(`${group}: copied ${copied} files${left ? `, ${left} left on the Mac only` : ""}${first}`);
   }
   await fs.mkdir(dirname(stampFile), { recursive: true });
   await fs.writeFile(stampFile, JSON.stringify(stamps, null, 2));
   if (refused.length) throw new Error(refused.join("; "));
   return lines;
+}
+
+/** A dropped connection is tried again (most failed copies were "fetch failed"); the last error is the one reported. */
+async function sendCopy(api, body, waits) {
+  for (let i = 0; ; i += 1) {
+    try {
+      return await api("PUT", "/memory-copy", body);
+    } catch (e) {
+      if (i >= waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
+    }
+  }
+}
+
+/**
+ * A FAILED COPY REACHES SIMONE THE SAME DAY (30 Dec 2026: 743 failures sat in a log). `error` is this tick's copy
+ * failure, or null when it copied. The alarm is kept in `file` until Boss OS takes it, so a copy that failed because
+ * Boss OS was unreachable is still told on the next tick.
+ */
+export async function reportCopy(api, error, { file = join(homedir(), ".boss-os", "simone-memory-copy-alarm.json"), fs = { readFile, writeFile, mkdir }, say = () => {} } = {}) {
+  const state = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}") || "{}");
+  const next = { ...state };
+  if (error) {
+    next.failing = true;
+    next.unsent = String(error?.message ?? error).slice(0, 300);
+  } else if (state.failing) {
+    next.failing = false;
+    say("good again after a failed copy");
+  }
+  const write = async () => {
+    await fs.mkdir(dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify(next));
+  };
+  await write();
+  if (!next.unsent) return;
+  await api("POST", "/memory-copy/failed", { why: next.unsent });
+  delete next.unsent;
+  await write();
 }
 
 /**
