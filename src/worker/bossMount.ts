@@ -72,6 +72,7 @@ export function toBossEnv(env: Env): BossEnv {
     DB: env.WP_OS_DB,
     VAULT: env.WP_OS_DOCUMENTS,
     SESSIONS: env.WP_OS_KV,
+    OAUTH_KV: env.OAUTH_KV,
     TASKS: d1Queue(env.WP_OS_DB),
     ASSETS: env.ASSETS,
     /*

@@ -18,6 +18,7 @@ import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
+import { wellKnown } from "./boss/agentBridge/oauth";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -141,6 +142,11 @@ export async function handleRequest(
 
   // An agent asking how to sign in gets a JSON "no such thing", never the app's HTML page.
   if (url.pathname.startsWith("/.well-known/")) {
+    // Except the documents Dot's sign-in reads, while it is switched on (boss/agentBridge/oauth.ts). Unreadable is off.
+    if (url.pathname.startsWith("/.well-known/oauth-") && env.OAUTH_KV) {
+      const metadata = await Promise.resolve().then(() => wellKnown(request, toBossEnvForCron(env))).catch(() => null);
+      if (metadata) return metadata;
+    }
     return json({ error: "not_found" }, { status: 404 });
   }
 
@@ -185,7 +191,7 @@ export async function handleRequest(
     const drainsOnRead = request.method === "GET" &&
       (url.pathname === "/api/boss/wealth/outreach/rewrites" || url.pathname.startsWith("/api/boss/research/firm-scans"));
     // An outside agent's call at the Agent Bridge's door queues nothing and may not make her work run.
-    const bridgeDoor = url.pathname === "/api/boss/agent-bridge/mcp" || url.pathname.startsWith("/api/boss/agent-bridge/v1/");
+    const bridgeDoor = url.pathname === "/api/boss/agent-bridge/mcp" || url.pathname.startsWith("/api/boss/agent-bridge/v1/") || url.pathname.startsWith("/api/boss/agent-bridge/oauth/");
     if (ctx && !bridgeDoor && ((request.method !== "GET" && request.method !== "HEAD") || drainsOnRead)) {
       ctx.waitUntil(
         drainBossTasks(env, new Date(), 25, { fromRequest: true }).catch((err) => {

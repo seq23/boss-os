@@ -4,6 +4,8 @@ export interface Env extends WorkerReadingCredentials {
   DB: D1Database;
   VAULT: R2Bucket;
   SESSIONS: KVNamespace;
+  /** Dot's Agent Bridge sign-in; without it every sign-in route refuses (agentBridge/oauth.ts). */
+  OAUTH_KV?: KVNamespace;
   TASKS: Queue<TaskMessage>;
   ASSETS: Fetcher;
 

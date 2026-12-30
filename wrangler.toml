@@ -80,6 +80,12 @@ bucket_name = "boss-os-documents"
 binding = "WP_OS_KV"
 id = "00000000000000000000000000000000"
 
+# Dot's Agent Bridge sign-in (boss/agentBridge/oauth.ts). The library needs this binding name; it is the same
+# namespace as WP_OS_KV (its keys start client:, grant: and token:, ours session:), so nothing new is created.
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "00000000000000000000000000000000"
+
 # Browser Rendering (P44). A BINDING, not an HTTP client — which is why browser tasks need no
 # egress exemption: nothing here calls fetch(). Native to the platform this Worker already runs on,
 # so there is no second vendor, no second credential, and no x402 autonomous-payment surface.
@@ -230,6 +236,10 @@ bucket_name = "boss-os-documents"
 
 [[env.production.kv_namespaces]]
 binding = "WP_OS_KV"
+id = "1d066abc950c4105973ed0e5a1f6f803"
+
+[[env.production.kv_namespaces]]
+binding = "OAUTH_KV"
 id = "1d066abc950c4105973ed0e5a1f6f803"
 
 # Browser Rendering (P44). A BINDING, not an HTTP client — which is why browser tasks need no

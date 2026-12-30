@@ -46,7 +46,7 @@ export default defineConfig(async () => {
           compatibilityFlags: ["nodejs_compat", "unhandled_rejection_after_microtask_checkpoint"],
           d1Databases: ["DB"],
           r2Buckets: ["VAULT"],
-          kvNamespaces: ["SESSIONS"],
+          kvNamespaces: ["SESSIONS", "OAUTH_KV"],
           queueProducers: { TASKS: "boss-os-tasks" },
           bindings: {
             TEST_MIGRATIONS: migrations,
