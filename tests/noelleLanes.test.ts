@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script, no types
-import { agyArgs, agyGate, agyChecks, agyLaneSetup, claudeArgs, cleanEnv, execArgs, herRoots, lockedArgs, profileArgs, KEYCHAIN_CANARY } from "../scripts/ops/lib/noelle-lane.mjs";
+import { agyArgs, agyGate, agyChecks, agyLaneSetup, claudeArgs, cleanEnv, execArgs, herRoots, lockedArgs, profileArgs, srtConfig, KEYCHAIN_CANARY } from "../scripts/ops/lib/noelle-lane.mjs";
 
 const REPO = resolve(__dirname, "..");
 const BIN = join(REPO, "scripts/ops/lib/noelle-lane/codex.mjs");
@@ -310,5 +310,8 @@ describe("her agy lane: the Keychain shut, agy signed in from its own home, or a
     expect(ok.config.filesystem.allowWrite).toEqual([run, home]);
     expect(ok.config.filesystem.allowRead).toContain(home);
     expect(ok.config.filesystem.denyRead).toEqual(["/TEST/home"]);
+    // agy checks Google's certificate through trustd: open on the agy lane even when her own settings keep it shut.
+    expect(ok.config.enableWeakerNetworkIsolation).toBe(true);
+    expect(srtConfig(roots)).not.toHaveProperty("enableWeakerNetworkIsolation");
   });
 });
