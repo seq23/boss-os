@@ -10,7 +10,7 @@ const post = (body: unknown) => apiJson("/api/pnp-outreach", { method: "POST", b
 const list = async () => (await apiJson("/api/pnp-outreach")).body.data.rows as any[];
 async function add(i: number) {
   await post({ op: "import", rows: [row(i)] });
-  await post({ op: "verdict", email: row(i).contact_email, verdict: "valid" });
+  await post({ op: "verdict", email: row(i).contact_email, verdict: "valid", checked_at: NOW });
   return (await list()).find((r) => r.domain === row(i).domain)!;
 }
 
@@ -18,6 +18,26 @@ beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("corporate outreach D1 desk", () => {
+  it("keeps the real date of a check, and claims no first email on an old one or an old season's row", async () => {
+    const day = 86_400_000;
+    await post({ op: "import", rows: [row(7)] });
+    const email = row(7).contact_email;
+    for (const checked_at of [undefined, 0, NOW + day, "today"]) expect((await post({ op: "verdict", email, verdict: "valid", checked_at })).status, String(checked_at)).toBe(400);
+    const read = async () => (await list()).find((r) => r.domain === row(7).domain)!;
+    await post({ op: "verdict", email, verdict: "valid", checked_at: NOW - 31 * day });
+    expect((await read()).verified_at).toBe(NOW - 31 * day);
+    const claim = async () => (await post({ op: "claim", id: (await read()).id, touch: 1, status })).body.data.claimed;
+    expect(await claim()).toBe(false);
+    // The same unsent row is checked again, then it can go.
+    await post({ op: "verdict", email, verdict: "valid", checked_at: NOW });
+    await env.DB.prepare("UPDATE pnp_outreach_prospects SET found_at=? WHERE contact_email=?").bind(Date.parse("2026-12-04T17:00:00Z"), email).run();
+    expect(await claim()).toBe(false);
+    await env.DB.prepare("UPDATE pnp_outreach_prospects SET found_at=? WHERE contact_email=?").bind(NOW, email).run();
+    expect(await claim()).toBe(true);
+    // Once claimed, a later verdict changes nothing.
+    await post({ op: "verdict", email, verdict: "invalid", checked_at: NOW });
+    expect(await read()).toMatchObject({ state: "verified", nb_verdict: "valid" });
+  });
   it("requires a session and registers a visible duty with the actual job", async () => {
     const res = await worker.fetch(new Request("https://boss.test/api/pnp-outreach"), env, createExecutionContext());
     expect(res.status).toBe(401);
@@ -68,7 +88,7 @@ describe("corporate outreach D1 desk", () => {
     expect((await post({ op: "claim", id: r.id, touch: 1, status })).body.data.claimed).toBe(false);
     vi.mocked(Date.now).mockReturnValue(NOW);
     await post({ op: "import", rows: [row(2)] });
-    await post({ op: "verdict", email: row(2).contact_email, verdict: "catchall" });
+    await post({ op: "verdict", email: row(2).contact_email, verdict: "catchall", checked_at: NOW });
     expect((await list()).find((x) => x.domain === row(2).domain).state).toBe("skipped");
   });
   it("applies suppression, takeover, real replies and exclusions to the persisted domain", async () => {

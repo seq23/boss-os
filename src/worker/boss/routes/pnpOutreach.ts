@@ -29,8 +29,11 @@ pnpOutreach.post("/", async (c) => {
   }
   if (b.op === "verdict") {
     if (typeof b.email !== "string" || !["valid", "invalid", "disposable", "catchall", "unknown"].includes(b.verdict)) throw badRequest("A NeverBounce verdict is required.");
+    // When NeverBounce answered (the runner may reuse a cached answer), never "now" by assumption.
+    if (!Number.isInteger(b.checked_at) || b.checked_at <= 0 || b.checked_at > now + 5 * 60_000) throw badRequest("The time of the NeverBounce check is required.");
+    // An unsent verified row can be checked again: a first email needs a recent check.
     await db.prepare(`UPDATE pnp_outreach_prospects SET nb_verdict=?,verified_at=?,updated_at=?,state=?
-      WHERE contact_email=? AND state='found'`).bind(b.verdict, now, now, b.verdict === "valid" ? "verified" : "skipped", b.email.toLowerCase()).run();
+      WHERE contact_email=? AND state IN ('found','verified') AND first_attempt_at IS NULL`).bind(b.verdict, b.checked_at, now, b.verdict === "valid" ? "verified" : "skipped", b.email.toLowerCase()).run();
     return ok(c, { recorded: true });
   }
   if (b.op === "claim") {

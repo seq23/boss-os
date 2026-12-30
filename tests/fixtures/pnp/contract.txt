@@ -24,4 +24,4 @@ Example Decor
 
 Footer note (synthetic): the sender adds its own footer, never these lines.
 
-Approved: 2026-12-30
+Approved: 2026-12-30 e91e9733417306b7

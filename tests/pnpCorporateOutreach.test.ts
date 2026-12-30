@@ -4,14 +4,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { SEASON, blocked, contactRules, parseContract, renderEmail, planSends, stopReason, validProspect, chicagoDay, assertStatus } from "../src/shared/boss/pnp/outreach.mjs";
-import { runOutreach, localConfig, pauseCommand, publishedProspect, publishedCheck, research, senderClient, writeProgress } from "../scripts/ops/pnp-corporate-outreach.mjs";
+import { runOutreach, localConfig, pauseCommand, publishedProspect, publishedCheck, research, researchPrompt, senderClient, wordsFingerprint, writeProgress } from "../scripts/ops/pnp-corporate-outreach.mjs";
+import { neverBounceCheck } from "../scripts/ops/lp-prospects.mjs";
 import { renderPlist } from "../scripts/ops/render-pnp-outreach-plist.mjs";
 import { readMorningSections, clearToldSections } from "../src/shared/boss/mail/morning.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
 const NOW = Date.parse("2027-01-14T16:20:00Z");
 const status = (extra = {}) => ({ sent_today: 0, followups_today: 0, suppressed: [], taken_over: [], replies: [], corporate_booked: 0, stopped: null, first_cap: 12, do_not_contact: [], ...extra });
-const prospect = (i = 1, extra = {}) => ({ id: `test_${i}`, company: `Example Office ${i}`, domain: `office${i}.example.test`, contact_first: "Jordan", contact_email: `office@office${i}.example.test`, role: "office manager", kind: "party", line: "Your office serves the local community.", source_url: "https://example.test/contact", line_source_url: "https://example.test/about", state: "verified", nb_verdict: "valid", ...extra });
+const prospect = (i = 1, extra = {}) => ({ id: `test_${i}`, company: `Example Office ${i}`, domain: `office${i}.example.test`, contact_first: "Jordan", contact_email: `office@office${i}.example.test`, role: "office manager", kind: "party", line: "Your office serves the local community.", source_url: "https://example.test/contact", line_source_url: "https://example.test/about", state: "verified", nb_verdict: "valid", found_at: NOW, verified_at: NOW, ...extra });
 const template = parseContract(fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8"));
 const firstText = "Hi Jordan,\n\nI run Example Decor, a test decorating team. Your office serves the local community.\n\nEach spring we refresh entrances and reception areas. We set everything up before anyone arrives.\n\nIf Example Office 1 has anything planned, send your date here:\nexample.test/request\n\nAlex\nExample Decor";
 const words = fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8");
@@ -39,7 +40,8 @@ describe("approved campaign text", () => {
   });
   it("approval is one real dated line; anything else is not approved", () => {
     expect(template.approved).toBe("2026-12-30");
-    const stamp = "Approved: 2026-12-30";
+    const stamp = words.match(/^Approved: .*$/m)![0];
+    expect(template.approvedHash).toBe(wordsFingerprint(template));
     for (const change of ["", "Approved: yes", "Approved: 2027-02-30", "Not yet Approved: 2026-12-30", "  Approved: 2026-12-30", `${stamp}\n${stamp}`]) expect(parseContract(words.replace(stamp, change)).approved, change).toBeNull();
   });
   it("a live run sends nothing and spends nothing until the words carry an approval dated today or earlier", async () => {
@@ -55,11 +57,33 @@ describe("approved campaign text", () => {
     const dry = harness([prospect()], { live: false, template: { ...template, approved: null } });
     expect((await runOutreach(dry)).planned).toBe(1);
   });
+  it("an edit to the words after her yes needs a new Approved line", async () => {
+    const stamp = words.match(/^Approved: .*$/m)![0];
+    for (const source of [words.replace("no worries at all", "no problem at all"), words.replace("Spring refresh", "Spring update"),
+      words.replace("Each spring we", "Every spring we"), words.replace(stamp, "Approved: 2026-12-30"), words.replace(stamp, "Approved: 2026-12-30 0000000000000000")]) {
+      const h = harness([prospect()], { template: parseContract(source) });
+      const r = await runOutreach(h);
+      expect(r.noWork).toMatch(/^NAMED STOP \[WORDS_NOT_APPROVED\]/);
+      expect(r.noWork).toContain(wordsFingerprint(h.template));
+      for (const spy of [h.sender.send, h.desk.get, h.desk.post, h.discover, h.verify]) expect(spy).not.toHaveBeenCalled();
+    }
+  });
   it("a sender with no mailbox is a named stop live, and still previews dry", async () => {
-    const live = harness(); live.sender.status.mockResolvedValue(status({ first_cap: 0 }));
-    expect((await runOutreach(live)).noWork).toMatch(/^NAMED STOP \[SENDER_NOT_READY\]/);
-    expect(live.sender.send).not.toHaveBeenCalled(); expect(live.discover).not.toHaveBeenCalled();
-    const dry = harness([prospect()], { live: false }); dry.sender.status.mockResolvedValue(status({ first_cap: 0 }));
+    // The shape the real site answers: no ramp AND its own reason in `stopped`.
+    const unready = () => status({ first_cap: 0, stopped: "Outreach has no sending domain of its own yet, so nothing is sent." });
+    const live = harness(); live.sender.status.mockResolvedValue(unready());
+    const r = await runOutreach(live);
+    expect(r.noWork).toBe("NAMED STOP [SENDER_NOT_READY] The sender is not ready: Outreach has no sending domain of its own yet, so nothing is sent.");
+    expect(live.recordStop).toHaveBeenCalledWith(expect.stringContaining("no sending domain"));
+    for (const spy of [live.sender.send, live.desk.get, live.desk.post, live.discover, live.verify]) expect(spy).not.toHaveBeenCalled();
+    const bare = harness(); bare.sender.status.mockResolvedValue(status({ first_cap: 0 }));
+    expect((await runOutreach(bare)).noWork).toMatch(/^NAMED STOP \[SENDER_NOT_READY\]/);
+    // A weekend and a finished season are quiet, not a fault.
+    for (const now of [Date.parse("2027-01-16T16:20:00Z"), Date.parse("2027-06-01T16:20:00Z")]) {
+      const quiet = harness([prospect()], { now }); quiet.sender.status.mockResolvedValue(unready());
+      expect((await runOutreach(quiet)).noWork).toBeUndefined();
+    }
+    const dry = harness([prospect()], { live: false }); dry.sender.status.mockResolvedValue(unready());
     expect((await runOutreach(dry)).planned).toBe(1);
   });
   it("reads the site from the words file, and the default file is the spring one", () => {
@@ -121,7 +145,7 @@ describe("sequence limits", () => {
     const h = harness([], { now: Date.parse("2027-05-16T05:00:00Z") });
     expect((await runOutreach(h)).stopped).toMatch(/spring 2027 outreach season has finished/);
     expect(h.desk.get).not.toHaveBeenCalled(); expect(h.sender.send).not.toHaveBeenCalled();
-    expect(planSends([prospect()], status(), Date.parse("2027-05-14T15:20:00Z"))).toHaveLength(1);
+    expect(planSends([prospect(1, { verified_at: Date.parse("2027-05-14T15:00:00Z") })], status(), Date.parse("2027-05-14T15:20:00Z"))).toHaveLength(1);
     expect(planSends([prospect()], status(), Date.parse("2027-05-17T15:20:00Z"))).toEqual([]);
   });
   it("weekends and sender stops do no research or sending", async () => {
@@ -143,6 +167,65 @@ describe("sequence limits", () => {
   });
   it("only NeverBounce valid can be sent", () => {
     for (const verdict of [null, "invalid", "catchall", "unknown", "disposable"]) expect(planSends([prospect(1, { nb_verdict: verdict })], status(), NOW)).toEqual([]);
+  });
+  it("no first email to a row from an old season, or on a NeverBounce check 30 days old or more", () => {
+    const later = Date.parse("2027-03-01T17:20:00Z"), day = 86_400_000;
+    const holiday = { line: "Your December open house looks lovely.", found_at: Date.parse("2026-12-04T17:00:00Z") };
+    expect(planSends([prospect(1, holiday)], status(), NOW)).toEqual([]);
+    // Midnight in Memphis starts the season: 05:00 UTC on the 30th is still the 29th there.
+    expect(planSends([prospect(1, { found_at: Date.parse("2026-12-30T05:00:00Z") })], status(), NOW)).toEqual([]);
+    expect(planSends([prospect(1, { found_at: Date.parse("2026-12-30T06:00:00Z") })], status(), NOW)).toHaveLength(1);
+    expect(planSends([prospect(1, { verified_at: later - 30 * day + 1 })], status(), later)).toHaveLength(1);
+    for (const verified_at of [later - 30 * day, null, undefined]) expect(planSends([prospect(1, { verified_at })], status(), later), String(verified_at)).toEqual([]);
+    expect(planSends([prospect(1, { found_at: undefined })], status(), NOW)).toEqual([]);
+  });
+  it("an old check is run again before a first email; old-season rows cost no credit and get no mail", async () => {
+    const now = Date.parse("2027-03-01T17:20:00Z");
+    const stale = prospect(1, { verified_at: now - 45 * 86_400_000 });
+    const old = prospect(2, { found_at: Date.parse("2026-12-04T17:00:00Z"), verified_at: Date.parse("2026-12-04T17:00:00Z") });
+    const oldFound = prospect(3, { found_at: Date.parse("2026-12-04T17:00:00Z"), state: "found", nb_verdict: null, verified_at: null });
+    // NeverBounce cannot answer: nothing is posted and nothing is sent.
+    const down = harness([stale, old, oldFound], { now });
+    expect((await runOutreach(down)).noWork).toMatch(/^NAMED STOP \[NO_PROSPECTS\]/);
+    expect(down.verify).toHaveBeenCalledWith([stale.contact_email], expect.objectContaining({ maxAgeDays: 30, now }));
+    expect(down.sender.send).not.toHaveBeenCalled();
+    const up = harness([stale, old, oldFound], { now });
+    up.verify.mockResolvedValue({ verdicts: [{ email: stale.contact_email, result: "valid" }], checkedAt: { [stale.contact_email]: now } });
+    await runOutreach(up);
+    expect(up.desk.post.mock.calls.filter(([, b]) => b.op === "verdict").map(([, b]) => b)).toEqual([{ op: "verdict", email: stale.contact_email, verdict: "valid", checked_at: now }]);
+    expect(up.sender.send).not.toHaveBeenCalled(); // this desk fake never stores the new date
+  });
+  it("a cached NeverBounce answer older than asked for is checked again, and keeps its real date", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pnp-nb-"));
+    const cacheFile = path.join(root, "cache.json"), now = Date.parse("2027-03-01T17:20:00Z"), day = 86_400_000;
+    fs.writeFileSync(cacheFile, JSON.stringify({ "a@office1.example.test": { result: "valid", at: now - 31 * day }, "b@office2.example.test": { result: "valid", at: now - 5 * day } }));
+    const fetchImpl = vi.fn(async () => ({ json: async () => ({ status: "success", result: "invalid" }) }));
+    try {
+      const r = await neverBounceCheck(["a@office1.example.test", "b@office2.example.test"], { key: "test-key", fetchImpl, cacheFile, maxAgeDays: 30, now });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(r.verdicts).toEqual([{ email: "a@office1.example.test", result: "invalid" }, { email: "b@office2.example.test", result: "valid" }]);
+      expect(r.checkedAt).toEqual({ "a@office1.example.test": now, "b@office2.example.test": now - 5 * day });
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+  it("one refused prospect is skipped and the rest are still sent; any other refusal stops", async () => {
+    const h = harness([prospect(1), prospect(2)]);
+    h.sender.send.mockResolvedValueOnce({ ok: false, skip: true, reason: "This company was already emailed in an earlier season." });
+    expect((await runOutreach(h)).sent).toBe(1);
+    expect(h.sender.send).toHaveBeenCalledTimes(2);
+    expect(h.recordStop).not.toHaveBeenCalled();
+    const stop = harness([prospect(1), prospect(2)]);
+    stop.sender.send.mockResolvedValueOnce({ ok: false, reason: "Sending is paused." });
+    expect((await runOutreach(stop)).sent).toBe(0);
+    expect(stop.sender.send).toHaveBeenCalledTimes(1);
+  });
+  it("an opt-out sent from another address still blocks the one we wrote to", () => {
+    // The sender lists the address that replied, the address written to and, for a company domain, the domain.
+    expect(blocked(prospect(), status({ suppressed: ["someone.else@forwarder.example.test", prospect().contact_email] }))).toBe("suppressed");
+    expect(blocked(prospect(), status({ suppressed: ["office1.example.test"] }))).toBe("suppressed");
+    expect(blocked(prospect(2), status({ suppressed: ["someone.else@forwarder.example.test", prospect().contact_email] }))).toBeNull();
+  });
+  it("research is told to write a spring line, never a holiday one", () => {
+    expect(researchPrompt([])).toMatch(/never mentions a holiday/);
   });
   it("dry run researches and previews but sends nothing and makes no writes or NeverBounce calls", async () => {
     const h = harness([prospect()], { live: false });
@@ -194,7 +277,7 @@ describe("published research", () => {
     const h = harness([prospect(9, { state: "found", nb_verdict: null })]);
     h.discover.mockResolvedValue([prospect(2), prospect(2), prospect(3), { ...prospect(4), source_url: "" }]);
     h.sender.status.mockResolvedValue(status({ do_not_contact: ["office3.example.test"] }));
-    h.verify.mockResolvedValue({ verdicts: [{ email: prospect(9).contact_email, result: "valid" }] });
+    h.verify.mockResolvedValue({ verdicts: [{ email: prospect(9).contact_email, result: "valid" }], checkedAt: { [prospect(9).contact_email]: NOW } });
     await runOutreach(h);
     expect(h.discover).toHaveBeenCalledTimes(1);
     expect(h.desk.post.mock.calls.find(([p, b]) => b.op === "import")[1].rows).toEqual([prospect(2)]);

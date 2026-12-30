@@ -9,6 +9,12 @@ export const DAILY_FOLLOWUP_CAP = 15;
  * season's follow-up. */
 export const SEASON = Object.freeze({ name: "spring 2027", seasonFrom: "2026-12-30", lastSendDay: "2027-05-15", jobsFrom: "2027-03-15", jobsTo: "2027-06-30", goal: 4 });
 export const chicagoDay = (now) => dayOf(now);
+/** A NeverBounce check older than this is not a check: no first email goes on it. */
+export const NB_MAX_AGE_DAYS = 30;
+/** A row found before this season began carries an old season's line (the Christmas rows carry holiday
+ * lines): it never gets a first email. It stays on the desk, untouched. */
+export const thisSeason = (row) => Number.isFinite(row.found_at) && chicagoDay(row.found_at) >= SEASON.seasonFrom;
+export const freshCheck = (row, now) => Number.isFinite(row.verified_at) && now - row.verified_at < NB_MAX_AGE_DAYS * DAY_MS;
 export const weekday = (now) => ![0, 6].includes(wallClock(now).dow);
 /** Central midnight of the day holding `now` (an hour off on clock-change days before 24 Nov 2026). */
 export const dayStart = (now) => startOfDay(now);
@@ -55,8 +61,8 @@ export function validProspect(row) {
  *   an unindented `Subject: ...` line; the first email from `Hi {First},` to its signature block;
  *   a `Follow-up:` line; the follow-up from `Hi {First},` to that same signature block (anything after
  *   it is notes, never sent). Line breaks are sent exactly as written.
- * `approved` is the date on one unindented `Approved: YYYY-MM-DD` line, else null: a live run sends
- * nothing without it.
+ * `approved` and `approvedHash` come from one unindented `Approved: YYYY-MM-DD <fingerprint>` line,
+ * else null: a live run sends nothing unless the fingerprint is that of these exact words.
  */
 export function parseContract(source) {
   const bad = (why) => { throw new Error(`The outreach words are missing or unreadable: ${why}.`); };
@@ -79,9 +85,11 @@ export function parseContract(source) {
   if (!first.includes("{line}")) bad("the first email has no {line}");
 
   const stamps = [...String(source).matchAll(/^Approved:(.*?)\r?$/gm)].map((m) => m[1].trim());
-  const day = stamps.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(stamps[0]) ? stamps[0] : null;
+  // "Approved: <day> <fingerprint>": the fingerprint ties that yes to these exact words (the runner checks it).
+  const stamp = stamps.length === 1 ? /^(\d{4}-\d{2}-\d{2})(?:[ \t]+([0-9a-f]{16}))?$/.exec(stamps[0]) : null;
+  const day = stamp?.[1] ?? null;
   const real = day && !Number.isNaN(Date.parse(`${day}T12:00:00Z`)) && new Date(`${day}T12:00:00Z`).toISOString().startsWith(day);
-  return { subject, party: first, lobby: first, followup, approved: real ? day : null };
+  return { subject, party: first, lobby: first, followup, approved: real ? day : null, approvedHash: real ? stamp[2] ?? null : null };
 }
 
 export function renderEmail(template, row, followup = false) {
@@ -98,7 +106,7 @@ export function planSends(rows, status, now) {
   const eligible = rows.filter((r) => validProspect(r) && !blocked(r, status) && r.nb_verdict === "valid");
   const usedFirst = rows.filter((r) => r.first_attempt_at && chicagoDay(r.first_attempt_at) === chicagoDay(now)).length;
   const usedFollow = rows.filter((r) => r.followup_attempt_at && chicagoDay(r.followup_attempt_at) === chicagoDay(now)).length;
-  const first = eligible.filter((r) => r.state === "verified" && !r.first_attempt_at)
+  const first = eligible.filter((r) => r.state === "verified" && !r.first_attempt_at && thisSeason(r) && freshCheck(r, now))
     .sort((a, b) => Number(b.kind === "lobby") - Number(a.kind === "lobby"))
     .slice(0, Math.max(0, firstCap(status) - Math.max(status.sent_today, usedFirst)));
   // The follow-up goes on day 3 (owner ruling 6 Nov 2026, cadence.mjs). Emails 3 and 4 are not sent:
