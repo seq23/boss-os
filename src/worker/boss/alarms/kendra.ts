@@ -22,6 +22,7 @@
 import type { Env } from "../env";
 import { cleanText } from "../../../shared/boss/mail/plain.mjs";
 import { newId } from "../lib/id";
+import { repairTargetFor } from "../../../shared/boss/repoChange/lane.mjs";
 import { admitTask } from "../tasks/admit";
 import { REPEAT_EVENT } from "../repoChange/repairQueue";
 import { logEvent } from "../lib/log";
@@ -138,13 +139,14 @@ async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promi
    * line after. The prompt carries the recorded facts and nothing else (`alarmFacts`).
    */
   const facts = alarmFacts(a);
+  const target = await alarmRepairTarget(env, a.key);
   const r = await admitTask(env, {
     title: `Fix Kendra's alarm: ${text.replace(/^(?:"?(?:Fix )?Kendra's alarm:\s*)+/i, "").slice(0, 140)}`,
     lane: "ops",
     employee_id: REPAIR_SEAT,
     input: {
-      origin: "repair", repair_kind: "kendra_alarm", alarm_id: id, alarm_key: a.key, build_ask: true,
-      prompt: `seq23/boss-os — Kendra's Systems alarm (${a.kind}). Recorded facts, the only facts:\n${facts}\n` +
+      origin: "repair", repair_kind: "kendra_alarm", alarm_id: id, alarm_key: a.key, build_ask: true, repair_target: target,
+      prompt: `${target} — Kendra's Systems alarm (${a.kind}). Recorded facts, the only facts:\n${facts}\n` +
         `Find why at source in the code and the live records, and fix it, then let the next run prove it: ` +
         `the alarm closes itself when the condition clears. A floor that is simply wrong is changed on the duty row ` +
         `(standing_duties.output_floor) and in its Schedule row's "output", with the reason. A stuck claim, lock or ` +
@@ -157,6 +159,18 @@ async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promi
   if (r?.task_id) await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE id = ?`).bind(r.task_id, id).run();
   else console.error(`kendra: the repair for alarm ${a.key} was not admitted (${r?.reason ?? "no reason"})`);
   return Boolean(r?.task_id);
+}
+
+/**
+ * Where an alarm's repair goes. The alarm is Boss OS's own; one about a failed repo change follows what that
+ * change recorded (`repairTargetFor`). Never read from the alarm's words, which quote other repositories.
+ */
+async function alarmRepairTarget(env: Env, key: string): Promise<string> {
+  const failedId = /^task:repair:(.+)$/.exec(key)?.[1];
+  if (!failedId) return repairTargetFor();
+  const t = await env.DB.prepare(`SELECT error, json_extract(input, '$.repo_change.github_repo') AS repo FROM tasks WHERE id = ?`)
+    .bind(failedId).first<{ error: string | null; repo: string | null }>();
+  return repairTargetFor({ error: t?.error, githubRepo: t?.repo });
 }
 
 /** Danielle's desk: every repair Boss OS opens itself runs there (lane.mjs REPAIR_KINDS). */
