@@ -29,7 +29,7 @@ beforeEach(async () => {
   };
   setFirstReadRungs([{ id: "stub", call: async (_p, _s, json) => JSON.stringify(says[json!.name] ?? { private: false }) }]);
   await env.DB.batch([
-    ...["agent_bridge_tasks", "agent_bridge_messages", "agent_bridge_alerts", "agent_bridge_cards", "agent_bridge_usage", "agent_bridge_settings", "agent_bridge_idempotency", "judgement_calls"]
+    ...["agent_bridge_tasks", "agent_bridge_messages", "agent_bridge_alerts", "agent_bridge_cards", "agent_bridge_usage", "agent_bridge_settings", "agent_bridge_idempotency", "agent_bridge_history", "judgement_calls"]
       .map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
     env.DB.prepare("DELETE FROM approvals WHERE kind = 'judgement_call'"),
     env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0, training_off_at = NULL, last_read_at = NULL"),
@@ -144,6 +144,15 @@ describe("a yes or no", { timeout: 30_000 }, () => {
     expect(saved.body).toMatchObject({ ok: true });
     expect(saved.body.data.said).toBe("Saved and approved. Nothing was sent.");
     expect(await task("task_a")).toMatchObject({ status: "open", approval: "approved", title: "Her own title", brief: "Her own brief" });
+  });
+
+  it("her rewrite is her words: a private reading never wipes it as an outside agent's", async () => {
+    await put("task_a", { words_by: "muse" });
+    const { card } = await onlyCard();
+    setFirstReadRungs([{ id: "stub", call: async () => JSON.stringify({ private: true }) }]);
+    const saved = await tap(card, "change", { title: "Her own title", brief: "Her own brief", criteria: "Her own test" });
+    expect(saved.body.data.said).toContain("look private");
+    expect(await task("task_a")).toMatchObject({ words_by: "sequoia", title: "Her own title", brief: "Her own brief", criteria: "Her own test" });
   });
 
   it("the ordinary approvals screen goes through the same check", async () => {
@@ -297,5 +306,16 @@ describe("the board and who reaches it", { timeout: 30_000 }, () => {
     const page = await get("/tasks/task_a");
     expect(page.history.map((h: any) => h.text)).toContain("You answered it.");
     expect(JSON.stringify(page.history)).not.toMatch(/task_a|decide|card_|claim_task/);
+  });
+
+  it("keeps what an earlier assignee wrote on her task page after the task moved", async () => {
+    await put("task_a");
+    await env.DB.prepare("INSERT INTO agent_bridge_history (id, task_id, at, by_agent, assignee, words) VALUES ('hist_a', 'task_a', ?, 'simone', 'duet', ?)")
+      .bind(NOW, JSON.stringify({ output: "An invented first draft", evidence: null, return_reason: null, blocked_reason: "No page", hold_reason: null })).run();
+    const page = await get("/tasks/task_a");
+    expect(page.notes).toEqual(expect.arrayContaining([
+      { label: "Handed in before it moved", text: "An invented first draft", written_by: "Duet (Claude)" },
+      { label: "Stuck before it moved", text: "No page", written_by: "Duet (Claude)" },
+    ]));
   });
 });

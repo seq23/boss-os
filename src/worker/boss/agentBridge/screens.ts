@@ -187,6 +187,22 @@ async function reasons(db: D1Database, t: Task): Promise<Written[]> {
   return out;
 }
 
+/** What an earlier assignee wrote before the task moved: kept for her alone, so it is on her task page. */
+async function earlier(db: D1Database, t: Task): Promise<Written[]> {
+  const { results } = await db.prepare("SELECT assignee, words FROM agent_bridge_history WHERE task_id = ? ORDER BY at, id LIMIT 20").bind(t.id).all<{ assignee: string; words: string }>();
+  return results.flatMap((h) => {
+    const w = JSON.parse(h.words) as Record<string, string | null>;
+    const item = (label: string, text: string | null | undefined, by: string): Written[] => (text ? [{ label, text, written_by: name(by) }] : []);
+    return [
+      ...item("Handed in before it moved", w.output, h.assignee),
+      ...((JSON.parse(w.evidence ?? "[]") as Evidence[]).flatMap((e) => item("Proof from before it moved", e.value, h.assignee))),
+      ...item("Sent back before it moved", w.return_reason, t.delegator),
+      ...item("Stuck before it moved", w.blocked_reason, h.assignee),
+      ...item("Paused before it moved", w.hold_reason, "muse"),
+    ];
+  });
+}
+
 function proof(t: Task): Written[] {
   const by = name(t.assignee);
   const out: Written[] = [];
@@ -212,7 +228,7 @@ export async function taskPage(env: Env, id: string, now = Date.now()): Promise<
     criteria: t.criteria,
     evidence_wanted: WANTED[t.evidence_required] ?? "Proof",
     evidence: proof(t),
-    notes: await reasons(db, t),
+    notes: [...await reasons(db, t), ...await earlier(db, t)],
     recommendation: await recommendation(db, t.id),
     card: card?.approval ?? null,
     history: await history(db, t.id),

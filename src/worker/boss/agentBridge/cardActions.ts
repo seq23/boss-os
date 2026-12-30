@@ -138,7 +138,7 @@ export async function rewrite(env: Env, ref: Ref, words: { title: string; brief:
   const t = need!.task!;
   const held = need!.kind === "hold";
   const saved = await change(db, t, "card_change", now,
-    `title = ?, brief = ?, criteria = ?, status = 'triage', approval = 'unread', crossed = 0, prior_status = NULL, held_at = NULL,
+    `title = ?, brief = ?, criteria = ?, words_by = 'sequoia', status = 'triage', approval = 'unread', crossed = 0, prior_status = NULL, held_at = NULL,
      hold_decided = COALESCE(hold_reason, hold_decided), hold_answer = ${held ? "'change'" : "hold_answer"}, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, state_at = ?`,
     [words.title, words.brief, words.criteria, now]);
   if (!saved) refuse(409, "changed", STALE);
@@ -153,6 +153,7 @@ export async function rewrite(env: Env, ref: Ref, words: { title: string; brief:
   if (after.status === "open") return "Saved and approved. Nothing was sent.";
   if (after.status === "triage") return "Saved. It could not be checked just now, so it is not approved. It will be read again within the hour.";
   if (after.status === "held_check") return "Saved, but not approved: the new words look private, so no outside agent is shown them.";
+  if (after.stop_code === "private") return "Saved, but refused: the new words look private, and this request came from an outside agent.";
   return "Saved, but refused: the new words ask for something the bridge never does.";
 }
 

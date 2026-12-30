@@ -72,7 +72,11 @@ CREATE TABLE IF NOT EXISTS agent_bridge_tasks (
   created_at        INTEGER NOT NULL,
   state_at          INTEGER NOT NULL,
   closed_at         INTEGER,
-  purged_at         INTEGER
+  purged_at         INTEGER,
+  -- Who wrote the current title, brief and criteria: only that author can be their own approval.
+  words_by          TEXT NOT NULL DEFAULT '',
+  -- JSON, field name to the exact text the crossing check passed. An outside reader gets only that text.
+  cleared           TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_agent_bridge_tasks_assignee ON agent_bridge_tasks (assignee, status);
 CREATE INDEX IF NOT EXISTS idx_agent_bridge_tasks_status ON agent_bridge_tasks (status, state_at);
@@ -145,6 +149,16 @@ CREATE TABLE IF NOT EXISTS agent_bridge_alerts (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_bridge_alerts_open ON agent_bridge_alerts (key) WHERE state = 'open';
 
 -- One record per task (or alert) and kind: phase 1b turns these into the approval card and the Decide block.
+-- What an earlier assignee wrote, kept for Sequoia when a task is reassigned. No agent reads it.
+CREATE TABLE IF NOT EXISTS agent_bridge_history (
+  id       TEXT PRIMARY KEY,
+  task_id  TEXT NOT NULL,
+  at       INTEGER NOT NULL,
+  by_agent TEXT NOT NULL,
+  assignee TEXT NOT NULL,
+  words    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS agent_bridge_cards (
   subject_id TEXT NOT NULL,
   kind       TEXT NOT NULL,
@@ -164,6 +178,7 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
   ('agent_bridge_audit', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Who did what and when, ids, codes and hashes. Never message text. Append only.'),
   ('agent_bridge_usage', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Call counts per agent for the limits.'),
   ('agent_bridge_alerts', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Muse overseer alerts: a fixed flag, ids and the answers of Simone and Noelle.'),
+  ('agent_bridge_history', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Words of an earlier assignee, for Sequoia only; blanked 180 days after the task closes.'),
   ('agent_bridge_cards', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Which task or alert waits for Sequoia. Ids and fixed words only.')
 ON CONFLICT(entity) DO NOTHING;
 
