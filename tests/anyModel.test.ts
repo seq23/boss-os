@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { CHAINS, chainFor, stepUpFor } from "../src/shared/models/chains.mjs";
@@ -240,11 +241,16 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     const seen: any = {};
     const out = agySeat("p", { env: { GEMINI_API_KEY: "k", PATH: "/bin" }, model: "gemini-4-hydrogen-medium", run: (_b: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: "OK\n" }; } });
     expect(out).toEqual({ text: "OK" });
-    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s", "--settings", '{"useG1Credits":false}']);
+    expect(seen.args).toEqual([`--gemini_dir=${seen.opts.cwd}/home`, "-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s", "--settings", '{"useG1Credits":false}']);
     // Google AI credits are for Google Flow only: every agy call says so itself, never trusting agy's settings file.
     expect(JSON.parse(seen.args[seen.args.indexOf("--settings") + 1])).toEqual({ useG1Credits: false });
     expect(seen.opts.timeout).toBe(165_000);
     expect(seen.opts.env.GEMINI_API_KEY).toBeUndefined();
+    // A one-question read runs on its own empty settings folder, gone after the run: never her rules, skills or history.
+    let own = "";
+    agySeat("p", { env: {}, model: "m", run: (_b: string, args: string[], o: { cwd: string }) => { own = args.find((x) => x.startsWith("--gemini_dir="))!.slice(13); expect(own.startsWith(o.cwd)).toBe(true); return { status: 0, stdout: "ok" }; } });
+    expect(own).not.toContain("/.gemini");
+    expect(existsSync(own)).toBe(false);
     expect(agySeat("p", { run: () => ({ error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }) }), model: "m" })).toEqual({ why: "timed out" });
   });
 
