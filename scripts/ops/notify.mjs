@@ -392,7 +392,9 @@ export function throughTheDoor(sender, payload) {
   };
 }
 
-export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null } = {}) {
+export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null, alert = null } = {}) {
+  // Raised before any reason this email might not go. `plain` keeps an outsider's words off the card.
+  await raiseCard(sender, { kind: alert, subject: plain?.subject ?? payload?.subject, key: eventId }, fetchImpl, seen);
   if (!(Array.isArray(payload?.to) ? payload.to : [payload?.to]).some((a) => String(a ?? "").trim())) {
     console.error(NO_OWNER_ADDRESS);
     return new Response(JSON.stringify({ message: NO_OWNER_ADDRESS }), { status: 422, headers: { "content-type": "application/json" } });
@@ -536,6 +538,34 @@ async function bossCookieFor(fetchImpl) {
   return bossCookie;
 }
 
+/**
+ * EVERY ALERT IS ALSO A CARD (30 Dec 2026). An email alone has no owner, boss or deadline, so nothing
+ * an email said ever became anyone's work. Each send also raises a card of kind `alert`
+ * (src/shared/boss/alertRing.mjs says whose it is); no kind lands as "unclassified", which is Simone's.
+ * One card per kind and subject in a run. A card that cannot be raised says so and the email still goes.
+ */
+const CARD_WAIT_MS = 10_000;
+async function raiseCard(sender, { kind, subject, key }, fetchImpl, seen) {
+  const once = `card:${kind}:${subject}`;
+  if (seen.has(once)) return;
+  if (!process.env.BOSS_PASSCODE) {
+    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": no BOSS_PASSCODE in the environment. The email still goes.`);
+    return;
+  }
+  try {
+    const timed = (url, init) => fetchImpl(url, { ...init, signal: AbortSignal.timeout(CARD_WAIT_MS) });
+    const cookie = await bossCookieFor(timed);
+    const r = await timed(`${BOSS_ORIGIN}/api/boss/alarms/alert`, {
+      method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ kind: kind ?? "unclassified", subject, sender: sender?.name ?? null, key }),
+    });
+    if (!r.ok) throw new Error(`Boss OS answered ${r.status}`);
+    seen.add(once);
+  } catch (e) {
+    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": ${e.message}. The email still goes.`);
+  }
+}
+
 /** Message-ID from Resend (it is filled once the message is accepted), then the record in Boss OS. */
 export async function recordMailRefs({ key, id, refs, payload, context = null }, fetchImpl = fetch, { tries = 4, waitMs = 1500 } = {}) {
   if (!id) return "Resend returned no email id";
@@ -563,7 +593,7 @@ export async function sendAsEmployee(who, msg, fetchImpl = fetch) {
   if (senders.length === 0) return { ok: false, error: "no Resend key in the environment (BOSS_OS_MAIL_KEY / BOSS_OS_FALLBACK_MAIL_KEY)" };
   let last = "";
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { context: msg.context ?? null });
+    const res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { context: msg.context ?? null, alert: msg.alert });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? null;
       if (sender.fallback) console.log(FALLBACK_STOP);
@@ -724,7 +754,7 @@ async function main() {
   for (const sender of SENDERS) {
     const { from, key } = sender;
     // A hand-run note states its layout like every sender: a Note, and the subject is why she is getting it.
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: ownerTo(), subject, text: body.slice(0, 4000), files: filesAt(args("file")), owner: { layout: "note", why: subject } }));
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: ownerTo(), subject, text: body.slice(0, 4000), files: filesAt(args("file")), owner: { layout: "note", why: subject } }), fetch, { alert: arg("alert") || "job-alert" });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? "";
       console.log(`Notified from ${from}: ${subject}${id ? ` (${id})` : ""}`);

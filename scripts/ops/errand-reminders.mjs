@@ -35,7 +35,7 @@ async function main() {
   for (const r of reminders ?? []) {
     if ((await api.get(`/commands/${r.id}`)).result?.owner_handling) continue;
     tally.owed++;
-    const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(r.id, r.notice, OWNER_TO, { layout: "note" })));
+    const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(r.id, r.notice, OWNER_TO, { layout: "note" })), undefined, { alert: "reminder" });
     if (res.ok) { await api.post(`/commands/${r.id}/reminded`); sent++; tally.sent++; }
     else failed.push(`${r.id} (${res.status ?? res.error ?? "refused"})`);
   }
@@ -82,7 +82,7 @@ export async function ancestralReminder(api, fetchImpl = fetch, senders = sender
   if (r?.due) tally.owed++;
   if (!r?.due) return { line: `Ancestral hour: no reminder due (${r?.reason ?? "no answer"}).`, sent: false };
   const [imani] = senders("Imani");
-  const res = await postEmployeeMail(imani, employeeMail(imani, ancestralMail(r.notice)), fetchImpl);
+  const res = await postEmployeeMail(imani, employeeMail(imani, ancestralMail(r.notice)), fetchImpl, { alert: "reminder" });
   if (!res.ok) return { line: "Ancestral hour: reminder NOT sent.", failed: `ancestral-hour ${r.day} (${res.status ?? res.error ?? "refused"})`, sent: false };
   tally.sent++;
   await api.post(`/spirit/ancestral-hour/reminder/${r.day}/sent`);
@@ -116,7 +116,7 @@ export async function macQuietReminder(api, fetchImpl = fetch, senders = senders
   const [kendra] = senders("Kendra");
   // The idempotency key holds across runs (the provider's, 24 h), and the route hands every retry the spell's first
   // notice word for word, so a run whose sent-mark was lost does not email her twice (Codex review of #951).
-  const res = await postEmployeeMail(kendra, employeeMail(kendra, macQuietMail(r.notice)), fetchImpl, { idempotencyKey: macQuietSendKey(r.spell) });
+  const res = await postEmployeeMail(kendra, employeeMail(kendra, macQuietMail(r.notice)), fetchImpl, { idempotencyKey: macQuietSendKey(r.spell), event: macQuietSendKey(r.spell), alert: "mac-quiet" });
   if (!res.ok) return { line: "Mac check-in: quiet-Mac email NOT sent.", failed: `mac-quiet ${r.spell} (${res.status ?? res.error ?? "refused"})`, sent: false };
   tally.sent++;
   try { await api.post(`/backends/mac-quiet/${r.spell}/sent`); } catch (e) {
@@ -149,7 +149,7 @@ export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sender
   if (r?.due) tally.owed++;
   if (!r?.due) return { line: `Hicks update: nothing waiting (${r?.reason ?? "no answer"}).`, sent: false };
   const [camille] = senders("Camille");
-  const res = await postEmployeeMail(camille, employeeMail(camille, hicksMail(r.notice, r.version)), fetchImpl);
+  const res = await postEmployeeMail(camille, employeeMail(camille, hicksMail(r.notice, r.version)), fetchImpl, { alert: "owner-question" });
   if (!res.ok) return { line: "Hicks update: approval email NOT sent.", failed: `hicks-update ${r.id} (${res.status ?? res.error ?? "refused"})`, sent: false };
   tally.sent++;
   await api.post(`/clients/hicks-update/${r.id}/emailed?version=${r.version ?? 0}`);
@@ -204,7 +204,7 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor, ta
   for (const row of rows) {
     const mail = govMail(row);
     if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
-    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}` });
+    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder" });
     if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
     tally.sent++;
     await api.post(`/gov/outbox/${row.id}/emailed`);
@@ -246,7 +246,7 @@ export async function simoneFollowupsDue(api, fetchImpl = fetch, senders = sende
   for (const item of items) {
     // Two follow-ups can read alike once their names are left out: each is its own event, by its id.
     const named = item.plain ? { plain: followupMail({ ...item, ...item.plain }), event: `followup:${item.id}` } : {};
-    const res = await postEmployeeMail(simone, employeeMail(simone, followupMail(item)), fetchImpl, named);
+    const res = await postEmployeeMail(simone, employeeMail(simone, followupMail(item)), fetchImpl, { ...named, alert: "reminder" });
     if (res.ok) {
       tally.sent++;
       await api.post("/simone/followups/chased", { id: item.id });

@@ -26,7 +26,7 @@ import { stopDeliverable } from "../today/deliverables";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
 import { DAILY_FACT_TOOLS, DAILY_HIDDEN_COLUMNS, DAILY_TOOLS } from "../../../shared/boss/simoneDaily.mjs";
-import { BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
+import { ALERT_TOOLS, ALERTS_UNIT, BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { SIMONE_SOURCE, SIMONE_TOOL_PREFIX } from "../../../shared/boss/agentBridge.mjs";
 import { simoneBridgeTool } from "../agentBridge/simoneDoor";
 import { GmailSession } from "../outreach/gmail";
@@ -301,7 +301,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   // Her hands turns, stuck work and booked follow-ups (simoneStuck.mjs): no mail, calendar or sending tool, because they
   // hold the helper and the browser.
   const hands = HANDS_SOURCES.includes(source);
-  if (hands && !HANDS_TOOLS.has(request.tool)) {
+  const allowed = hands && (JSON.parse(active.input) as SimoneMessage).unit === ALERTS_UNIT ? ALERT_TOOLS : HANDS_TOOLS;
+  if (hands && !allowed.has(request.tool)) {
     return { ok: false, code: source === BOOKED_SOURCE ? "BOOKED_RUN_CANNOT_DO_THIS" : "STUCK_RUN_CANNOT_DO_THIS" } as const;
   }
   // No scheduled turn reads a stored title or another system's words out of her records.
