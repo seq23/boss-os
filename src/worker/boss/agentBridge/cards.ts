@@ -19,7 +19,8 @@ export const FLAG_WORDS: Record<string, string> = {
 };
 
 export const agentName = (id: string | null): string => (AGENT_NAMES as Record<string, string>)[id ?? ""] ?? "an unknown agent";
-export const businessName = (key: string): string => (findEntry(key, BUSINESS_MAP) as { label: string } | null)?.label ?? "an unlisted business";
+/** The name without the map's bracketed note: on a phone "Porch & Party" is the whole name she needs. */
+export const businessName = (key: string): string => (findEntry(key, BUSINESS_MAP) as { label: string } | null)?.label.split(" (")[0] ?? "an unlisted business";
 export const centralTime = (ms: number): string =>
   new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
 

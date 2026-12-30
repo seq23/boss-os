@@ -20,7 +20,9 @@ export function WrittenBlock({ item }: { item: Written }) {
 
 const BUTTON: Record<CardChoice, string> = { yes: "btn-approve", change: "btn-defer", no: "btn-reject" };
 
-export function BridgeCard({ approvalId, onDone }: { approvalId: string; onDone?: (said: string) => void }) {
+/** `pinned` keeps the three buttons on screen. Only for a card that is alone on the page: in a list, a pinned bar
+ *  sits over its own heading and reads as the end of the card above, so a tap would settle the wrong task. */
+export function BridgeCard({ approvalId, onDone, pinned }: { approvalId: string; onDone?: (said: string) => void; pinned?: boolean }) {
   const [card, setCard] = useState<BridgeCardView | null | undefined>(undefined);
   const [busy, setBusy] = useState<CardChoice | null>(null);
   const [edit, setEdit] = useState<{ title: string; brief: string; criteria: string } | null>(null);
@@ -64,6 +66,7 @@ export function BridgeCard({ approvalId, onDone }: { approvalId: string; onDone?
   }
 
   const done = said ?? card.settled;
+  const actions = pinned ? "bridge-actions is-pinned" : "bridge-actions";
   const w = card.words;
   return (
     <article className="bridge-card" data-testid="bridge-card">
@@ -75,6 +78,9 @@ export function BridgeCard({ approvalId, onDone }: { approvalId: string; onDone?
       ) : (
         <>
           <p>{card.ask}</p>
+          {/* Above the agent's words: what a yes does is read before anything long enough to push it off the screen. */}
+          <p className="bridge-label">What leaves Boss OS</p>
+          <p data-testid="bridge-card-leaves">{card.leaves}</p>
           {!edit && w && (
             <div className="bridge-written" data-testid="bridge-card-words">
               <p className="bridge-by">Written by {w.written_by}</p>
@@ -85,8 +91,6 @@ export function BridgeCard({ approvalId, onDone }: { approvalId: string; onDone?
             </div>
           )}
           {!edit && card.notes.map((n, i) => <WrittenBlock key={i} item={n} />)}
-          <p className="bridge-label">What leaves Boss OS</p>
-          <p data-testid="bridge-card-leaves">{card.leaves}</p>
           {card.task_id && (
             <>
               <p className="bridge-label">Simone's recommendation</p>
@@ -101,13 +105,13 @@ export function BridgeCard({ approvalId, onDone }: { approvalId: string; onDone?
               <textarea id={`bt-brief-${approvalId}`} rows={6} value={edit.brief} required onChange={(e) => setEdit({ ...edit, brief: e.target.value })} />
               <label className="bridge-label" htmlFor={`bt-done-${approvalId}`}>Done means</label>
               <textarea id={`bt-done-${approvalId}`} rows={3} value={edit.criteria} required onChange={(e) => setEdit({ ...edit, criteria: e.target.value })} />
-              <div className="bridge-actions">
+              <div className={actions}>
                 <button type="submit" className="btn btn-approve" disabled={busy !== null}>{busy === "change" ? "Saving" : "Save and approve"}</button>
                 <button type="button" className="btn btn-defer" disabled={busy !== null} onClick={() => setEdit(null)}>Back</button>
               </div>
             </form>
           ) : (
-            <div className="bridge-actions" data-testid="bridge-card-actions">
+            <div className={actions} data-testid="bridge-card-actions">
               {card.choices.map((c) => (
                 <button
                   key={c.id}

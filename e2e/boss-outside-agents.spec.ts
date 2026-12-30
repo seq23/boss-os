@@ -223,6 +223,14 @@ test.describe.serial("Outside agents", () => {
     }
     await expectNoSidewaysScroll(page);
     await shot(page, "inbox-390");
+
+    // The second card just coming into view: its buttons stay under its own heading, never over it.
+    const second = page.getByTestId("bridge-card").nth(1);
+    const heading = second.getByRole("heading");
+    await heading.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 140)));
+    const top = (await heading.boundingBox())!;
+    const bar = (await second.getByTestId("bridge-card-actions").boundingBox())!;
+    expect(bar.y, "the second card's buttons sit over its heading").toBeGreaterThanOrEqual(top.y + top.height);
   });
 
   test("one agent off, then Stop everything, each confirmed first", async ({ page }) => {

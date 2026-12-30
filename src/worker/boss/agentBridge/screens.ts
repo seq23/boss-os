@@ -99,6 +99,16 @@ async function agentLines(env: Env, open: Task[], now: number): Promise<BridgeAg
   return lines;
 }
 
+/** Why it is in front of her, in a few words: the row under it already names the job. A flag with no task keeps its title. */
+function why(n: Need): string {
+  const t = n.task;
+  if (!t) return words(n).title;
+  if (n.kind === "approve") return "Your yes or no";
+  if (n.kind === "hold") return t.hold_answer === "disagree" ? `${agentName("muse")} and ${agentName(t.delegator)} disagree` : `${agentName("muse")} paused this`;
+  if (n.kind === "alert") return `Flagged: ${FLAG_WORDS[n.alert?.flag ?? ""] ?? "something needs a look"}`;
+  return n.kind === "blocked" ? "Stuck" : "Past due";
+}
+
 /** The board. Any read that fails fails the whole answer, so the screen says it could not check. */
 export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
   const db = env.DB;
@@ -110,7 +120,7 @@ export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
   const cards = await liveCards(db);
   const needsYou: BridgeNeed[] = wanting.map((n) => {
     const card = cards.find((c) => c.ref.subject === n.subject && (c.status === "pending" || c.status === "deferred"));
-    return { key: n.subject, approval_id: card?.approval ?? null, heading: words(n).title, task: n.task ? row(n.task, now, hers) : null };
+    return { key: n.subject, approval_id: card?.approval ?? null, heading: why(n), task: n.task ? row(n.task, now, hers) : null };
   });
   // Never the same task in two groups: what needs her is taken out first, then what is stuck.
   const rest = open.filter((t) => !wanting.some((n) => n.subject === t.id));

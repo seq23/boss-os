@@ -54,7 +54,7 @@ export function ApprovalDetail({ id, onBack, onDecided }: {
   const payload = safeParse(a.payload);
   // The bridge's card draws itself: its words live only in the bridge, never in the approval.
   if (payload?.resume_kind === "agent_bridge_task") {
-    return <><button className="link-back" onClick={onBack}>← Back to Inbox</button><BridgeCard approvalId={id} /></>;
+    return <><button className="link-back" onClick={onBack}>← Back to Inbox</button><BridgeCard approvalId={id} pinned /></>;
   }
 
   return (

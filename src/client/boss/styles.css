@@ -2312,9 +2312,11 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 
 /* The answer buttons stay in reach on a phone while the words above them scroll. */
 .bridge-actions {
-  position: sticky; bottom: calc(var(--nav-h) + 4px); z-index: 5;
+  /* z-index 30: above the page's bottom fade (.page-scrim, 29), which washed the buttons out until they looked off. */
+  position: relative; z-index: 30;
   display: flex; gap: 8px; padding: 10px 0 4px; background: var(--card);
 }
+.bridge-actions.is-pinned { position: sticky; bottom: calc(var(--nav-h) + 4px); }
 .bridge-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
 
 .bridge-edit input, .bridge-edit textarea {
