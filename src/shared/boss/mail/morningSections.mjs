@@ -144,6 +144,9 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // Every day 05:15 Central (cloud, search-watch.mjs; 22 Dec 2026): a site that lost its Google views, why, and what was
   // done. No lines on a quiet day, so it takes no room; missing means the watch did not run.
   { name: "search_watch", label: "Your sites' Google views", expect: DAILY, catchUpWhy: "runs in the cloud (GitHub job search-watch, 05:15 Central); not a Mac script to re-run" },
+  // Sundays 14:10 Central (cloud, pnp-inbox-test.mjs; 30 Dec 2026): where Gmail filed one TEST email from
+  // porchandparty901.com. Its body also keeps the dated history, and Noelle's context reads the same row.
+  { name: "pnp_inbox", label: "Porch & Party email test", expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job pnp-inbox-test, Sundays 2:10 PM Central); it sends a TEST email, so no Mac script re-runs it" },
 ].map((s) => Object.freeze(s)));
 export const MORNING_SECTIONS = Object.freeze(MORNING_SECTION_SPECS.map((s) => s.name));
 

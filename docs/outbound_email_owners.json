@@ -50,6 +50,7 @@
     "client-dashboards-mail": { "seat": "The client", "why": "Client work; the client owns it, not a Boss OS seat." },
     "pnp-valerie-todo": { "seat": "Danielle", "why": "Porch & Party's own mail, sent by the p-n-p repo (a grid repo) through its pnp-mailer Worker; Danielle ships changes to it." },
     "pnp-new-request": { "seat": "Danielle", "why": "Porch & Party's own mail, sent by the p-n-p repo (a grid repo) through its pnp-mailer Worker; Danielle ships changes to it." },
+    "pnp-inbox-test": { "seat": "Danielle", "why": "Porch & Party's mail path, which Danielle ships changes to; this boss-os job measures whether it reaches the inbox." },
     "pnp-invoices": { "seat": "Danielle", "why": "Porch & Party's own mail, sent by the p-n-p repo (a grid repo) through its pnp-mailer Worker; Danielle ships changes to it." },
     "pnp-hold-reminders": { "seat": "Danielle", "why": "Porch & Party's own mail, sent by the p-n-p repo (a grid repo) through its pnp-mailer Worker; Danielle ships changes to it." },
     "pnp-customer-reminders": { "seat": "Danielle", "why": "Porch & Party's own mail, sent by the p-n-p repo (a grid repo) through its pnp-mailer Worker; Danielle ships changes to it." },

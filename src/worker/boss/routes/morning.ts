@@ -135,13 +135,20 @@ morning.post("/sections", async (c) => {
 });
 
 morning.get("/sections", async (c) => {
-  const { results } = await c.env.DB.prepare(`SELECT * FROM morning_sections WHERE status != 'told' ORDER BY section`).all<SectionRow>();
+  // ?section=<name> reads that one row, told or not: a section that keeps its history in its body (pnp_inbox)
+  // must get it back after the email told it. The name is echoed, so a caller can tell this answer from the list.
+  const section = c.req.query("section");
+  if (section !== undefined && !MORNING_SECTIONS.includes(section)) throw badRequest(`Unknown section "${section.slice(0, 40)}"`);
+  const q = section === undefined
+    ? c.env.DB.prepare(`SELECT * FROM morning_sections WHERE status != 'told' ORDER BY section`)
+    : c.env.DB.prepare(`SELECT * FROM morning_sections WHERE section = ?`).bind(section);
+  const { results } = await q.all<SectionRow>();
   const rows = (results ?? []).map((r) => {
     let body: unknown = null;
     try { body = JSON.parse(r.body); } catch { body = null; }
     return { section: r.section, job: r.job, day: r.day, status: r.status, updated_at: r.updated_at, body };
   });
-  return ok(c, { rows });
+  return ok(c, { ...(section === undefined ? {} : { section }), rows });
 });
 
 morning.post("/sections/told", async (c) => {

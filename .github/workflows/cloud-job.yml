@@ -80,6 +80,12 @@ jobs:
           CAL_ICS_CRYPTOCLEARR: ${{ secrets.CAL_ICS_CRYPTOCLEARR }}
           # Valerie's list in the morning email (your-day): the P&P owner feed's read key.
           PNP_OWNER_FEED_TOKEN: ${{ secrets.PNP_OWNER_FEED_TOKEN }}
+          # The weekly Porch & Party inbox test (scripts/ops/pnp-inbox-test.mjs): the send-only key for that
+          # one domain, and read access to the one Gmail test inbox with its OAuth client.
+          PNP_RESEND_SMTP_KEY: ${{ secrets.PNP_RESEND_SMTP_KEY }}
+          GMAIL_CRYPTOCLEARR_REFRESH_TOKEN: ${{ secrets.GMAIL_CRYPTOCLEARR_REFRESH_TOKEN }}
+          RCLONE_MAC_BACKUP_OAUTH_CLIENT_ID: ${{ secrets.RCLONE_MAC_BACKUP_OAUTH_CLIENT_ID }}
+          RCLONE_MAC_BACKUP_OAUTH_CLIENT_SECRET: ${{ secrets.RCLONE_MAC_BACKUP_OAUTH_CLIENT_SECRET }}
           # The Growth scoreboard's store numbers (scripts/ops/growth-scoreboard.mjs): one read-only
           # RevenueCat V2 key per app project.
           REVENUECAT_KMP_V2_SECRET_KEY: ${{ secrets.REVENUECAT_KMP_V2_SECRET_KEY }}
