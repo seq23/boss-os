@@ -5,13 +5,14 @@ import { randomUUID } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
-import { pullMemoryCopy, pushMemoryCopy, reportCopy } from "./lib/simone-memory-copy.mjs";
+import { COPY_MARKER, pullMemoryCopy, macMemoryCopy } from "./lib/simone-memory-copy.mjs";
+import { INDEX_PREFIX } from "../../src/shared/boss/simone/memoryCopy.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
 import { listenForSimoneTools } from "./lib/simone-tools.mjs";
@@ -469,7 +470,7 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
   const tech = call.message?.source === "tech_request";
   if (tech) lanes = lanes.filter(({ lane }) => TECH_LANES.includes(lane));
   try {
-    if (cloudHome) {
+    if (cloudHome && !tech) {
       // No notes means no turn: a model that cannot read the work must not answer for it. The throw releases the call.
       const got = await pullMemoryCopy(api, { dest: cloudHome });
       if (!got.tasks && !got.handoff) {
@@ -600,45 +601,104 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
   return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
 }
 
-export async function simoneMemory(home) {
+export async function simoneMemory(home, { now = Date.now(), taken = 0 } = {}) {
   const taskDir = join(home, "tasks");
-  const sheets = (await readdir(taskDir, { withFileTypes: true }))
+  // A run off the Mac has no folder of its own when the Mac keeps no task sheet of hers: that is none, not a crash.
+  const sheets = (await readdir(taskDir, { withFileTypes: true }).catch((e) => { if (e?.code === "ENOENT") return []; throw e; }))
     .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
     .map(({ name }) => name).sort();
-  const latest = latestNote(home);
+  // A copy with no dated note has no notes folder either: that is none, not a crash.
+  let latest = null;
+  try {
+    latest = latestNote(home);
+  } catch (e) {
+    if (e?.code !== "ENOENT") throw e;
+  }
+  // A file the reader refuses (a space or a very long name, a link, too big) is named to the model and never followed.
+  // It must not cost the whole turn: one odd sheet name on the Mac would silence every cloud run.
+  const skipped = new Set();
+  const read = (file) => {
+    try {
+      return memoryFile(file).text;
+    } catch (e) {
+      if (!String(e?.message ?? e).startsWith("NAMED STOP [RUN_FILE_REFUSED]")) throw e;
+      skipped.add(basename(file));
+      return "";
+    }
+  };
+  const copy = copiedWork(home, read);
   const blocks = [
-    ["owner-notes", memoryFile(join(home, "owner-notes.md")).text],
-    ["handoff", memoryFile(join(home, "HANDOFF.md")).text],
-    ...(latest ? [[`note:${latest}`, memoryFile(join(home, "notes", latest)).text]] : []),
-    ...sheets.map((name) => [`task:${name}`, memoryFile(join(taskDir, name)).text]),
-    ...copiedWork(home),
+    ["owner-notes", read(join(home, "owner-notes.md"))],
+    ["handoff", read(join(home, "HANDOFF.md"))],
+    ...(latest ? [[`note:${latest}`, read(join(home, "notes", latest))]] : []),
+    ...copy.blocks,
+    ...sheets.map((name) => [`task:${name}`, read(join(taskDir, name))]),
   ];
-  return blocks.filter(([, body]) => body.trim())
-    .map(([source, body]) => untrusted(source, clip(body, source === FIRST_LINES ? WORK_CHARS : 8_000))).join("\n\n");
+  // Off the Mac the whole request is one argument to the launcher, and Linux refuses one over 128 KB.
+  // The call itself shares that argument, so a long one leaves the notes less room; each block's wrapper counts too.
+  let room = copy.offMac ? Math.min(MEMORY_BYTES, ARG_BYTES - taken) : Infinity;
+  let cut = false;
+  const parts = [];
+  for (const [source, body] of blocks) {
+    if (!body.trim()) continue;
+    let text = clip(body, BLOCK_CHARS[source] ?? 8_000);
+    const left = room - Buffer.byteLength(untrusted(source, "")) - 2;
+    const bytes = Buffer.from(text);
+    if (bytes.length > left) {
+      text = bytes.subarray(0, Math.max(left, 0)).toString("utf8");
+      cut = true;
+    }
+    if (!text) continue;
+    const part = untrusted(source, text);
+    room -= Buffer.byteLength(part) + 2;
+    parts.push(part);
+  }
+  if (skipped.size) parts.push(untrusted("skipped-files", [...skipped].join("\n")));
+  if (cut) parts.push("Some later files are left out of this context for size.");
+  const seen = Date.parse(copy.seenAt);
+  if (copy.offMac && !(now - seen <= STALE_MS)) {
+    parts.unshift(`WARNING: this copy of her Mac's task sheets and handoff may be out of date (the Mac last confirmed it: ${Number.isFinite(seen) ? copy.seenAt : "never"}). Say so if your answer depends on it.`);
+  }
+  return parts.join("\n\n");
 }
 
 const FIRST_LINES = "mac-task-first-lines";
-const WORK_CHARS = 30_000;
+const BLOCK_CHARS = { [FIRST_LINES]: 36_000, "mac-handoff": 12_000 };
+const SHEET_CHARS = 6_000;
+const WORK_CHARS = 40_000;
+const MEMORY_BYTES = 100_000;
+// Linux stops one argument at 131,072 bytes; the rest of the gap is the header, the warning and the skipped list.
+const ARG_BYTES = 125_000;
+const STALE_MS = 2 * 60 * 60 * 1000;
 
 /**
  * The Mac's work, in a run off the Mac only: its handoff, line 1 of its task sheets and the sheets themselves, open
- * ones first, to WORK_CHARS. `_index-1.md` is made only in the copy, so on the Mac this adds nothing.
+ * ones first, to WORK_CHARS. The marker and `_index-*.md` are made only in the copy, so on the Mac this adds nothing.
+ * The handoff is given whether or not an index came with it.
  */
-function copiedWork(home) {
+function copiedWork(home, read) {
   const sheetsDir = join(home, "..", "tasks");
-  const index = memoryFile(join(sheetsDir, "_index-1.md")).text;
-  if (!index.trim()) return [];
-  const blocks = [["mac-handoff", memoryFile(join(home, "..", "..", "HANDOFF.md")).text], [FIRST_LINES, index]];
+  const marker = read(join(sheetsDir, COPY_MARKER));
+  const index = [1, 2, 3].map((part) => read(join(sheetsDir, `${INDEX_PREFIX}${part}.md`))).filter((text) => text.trim()).join("\n");
+  const offMac = Boolean(marker.trim() || index);
+  if (!offMac) return { offMac, seenAt: "", blocks: [] };
+  let seenAt = "";
+  try {
+    seenAt = String(JSON.parse(marker).seen_at ?? "");
+  } catch {
+    seenAt = "";
+  }
+  const blocks = [["mac-handoff", read(join(home, "..", "..", "HANDOFF.md"))], [FIRST_LINES, index]];
   let used = 0;
   for (const row of index.split("\n")) {
     const name = row.split("\t")[0];
     if (!name.endsWith(".md") || name.includes("/")) continue;
-    const body = clip(memoryFile(join(sheetsDir, name)).text, 4_000);
+    const body = clip(read(join(sheetsDir, name)), SHEET_CHARS);
     if (used + body.length > WORK_CHARS) break;
     used += body.length;
     blocks.push([`mac-task:${name}`, body]);
   }
-  return blocks;
+  return { offMac, seenAt, blocks };
 }
 
 /** What the model is given as the request: her notes first, then the call. The agent eval records in the same shape. */
@@ -673,7 +733,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const persona = await readFile(join(HERE, "simone", "persona.md"), "utf8");
   // A tech run is handed the report and nothing from her notes or task sheets.
   const copy = tech ? await checkout(call, work) : null;
-  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : simoneContext(await simoneMemory(simoneHome), prompt);
+  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : simoneContext(await simoneMemory(simoneHome, { taken: Buffer.byteLength(prompt) }), prompt);
   if (containsCredential(context, process.env)) throw new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input");
   const tools = await listenForSimoneTools(socket, call, api, (text) => containsCredential(text, process.env), undefined,
     { searchLog: provider === "codex" ? null : sessionLog });
@@ -901,21 +961,7 @@ async function main() {
   await flushActions();
   // Her memory, copied off the Mac (16 Dec 2026, the owner: keep the original on the Mac, a copy off it). Read-only on
   // her files; a failed copy is named and the tick goes on, since her run still has the originals here.
-  let copyError = null;
-  try {
-    await pushMemoryCopy(api, { hasCredential: (text) => containsCredential(text, process.env), say: (line) => console.log(`OUTPUT memory copy ${line}`) });
-    copyError = null;
-  } catch (e) {
-    console.error(`NAMED STOP [MEMORY_COPY_FAILED] Simone's memory couldn't be copied off the Mac: ${String(e?.message ?? e).slice(0, 200)}`);
-    checkFailed = true;
-    copyError = e;
-  }
-  try {
-    await reportCopy(api, copyError, { say: (line) => console.log(`OUTPUT memory copy ${line}`) });
-  } catch (e) {
-    console.error(`NAMED STOP [MEMORY_ALARM_FAILED] the failed copy couldn't be put on Simone's list; tried again next tick: ${String(e?.message ?? e).slice(0, 200)}`);
-    checkFailed = true;
-  }
+  if (await macMemoryCopy(api, { hasCredential: (text) => containsCredential(text, process.env) })) checkFailed = true;
   // Every real reply to an agent's email reaches her Decide list and morning email (28 Nov 2026).
   try {
     const replies = await syncAgentReplies({ client: senderClient(localConfig()) });

@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
+import { checkMemoryCopyFresh } from "../../src/worker/boss/alarms/kendra";
 import { apiJson } from "./helpers";
 
 it("keeps her memory copy behind the machine token, apart per source, and out of the settings page", async () => {
@@ -49,4 +50,36 @@ it("files one card a day when the Mac says her copy failed, and never keeps a ke
   const cards = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?").bind(first.body.data.taskId).all();
   expect(cards.results).toHaveLength(1);
   expect(JSON.stringify(cards.results)).toContain("tasks: fetch failed");
+});
+
+it("files a second card for a second failing streak on the same day, one for each", async () => {
+  const token = "olt_" + "d".repeat(64);
+  await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const post = async (since: string) => ((await apiJson("/api/simone/memory-copy/failed", { method: "POST", headers: { cookie: "", authorization: `Bearer ${token}` }, body: { why: "tasks: fetch failed", since } })) as any).body.data.taskId;
+  const first = await post("2026-12-30T01:00:00.000Z");
+  expect(await post("2026-12-30T01:00:00.000Z")).toBe(first);
+  expect(await post("2026-12-30T04:00:00.000Z")).not.toBe(first);
+});
+
+it("raises an alarm when the Mac has not finished a copy for a day, and clears it when it does", async () => {
+  const token = "olt_" + "e".repeat(64);
+  await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  await env.DB.prepare("DELETE FROM settings WHERE key IN ('memory_copy_seen', 'memory_copy_watch_since')").run();
+  const headers = { cookie: "", authorization: `Bearer ${token}` };
+  const open = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM system_alarms WHERE alarm_key = 'output:memory-copy-stale' AND status = 'open'").first<{ n: number }>())!.n;
+  const hours = (n: number) => n * 60 * 60 * 1000;
+  const start = Date.now();
+
+  // Never ran: the day is counted from the first look, not alarmed at once.
+  await checkMemoryCopyFresh(env as never, start);
+  expect(await open()).toBe(0);
+  await checkMemoryCopyFresh(env as never, start + hours(25));
+  expect(await open()).toBe(1);
+
+  expect((await apiJson("/api/simone/memory-copy/ran", { method: "POST", headers: { cookie: "" }, body: {} })).status).toBe(401);
+  expect((await apiJson("/api/simone/memory-copy/ran", { method: "POST", headers, body: {} })).status).toBe(200);
+  const read = (await apiJson("/api/simone/memory-copy?group=simone", { headers })).body as any;
+  expect(Date.parse(read.data.seen_at)).toBeGreaterThanOrEqual(start);
+  await checkMemoryCopyFresh(env as never, Date.now());
+  expect(await open()).toBe(0);
 });

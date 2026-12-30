@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BODY_MAX_BYTES, copyProblems, FILES_MAX, fitCopy, LEFT_OUT_MAX, mergedCopy, NOTES_KEPT, pickFiles, settingKey, sheetIndex } from "../src/shared/boss/simone/memoryCopy.mjs";
-import { pullMemoryCopy, pushMemoryCopy, reportCopy } from "../scripts/ops/lib/simone-memory-copy.mjs";
+import { macMemoryCopy, pullMemoryCopy, pushMemoryCopy, reportCopy } from "../scripts/ops/lib/simone-memory-copy.mjs";
 import { runSimone, simoneMemory } from "../scripts/ops/simone.mjs";
 import { sendKey } from "../scripts/ops/lib/send-once.mjs";
 import { errandMail, postErrandMail, resendDuplicate } from "../scripts/ops/notify.mjs";
@@ -155,7 +155,7 @@ describe("Simone's memory copy (16 Dec 2026: the original stays on the Mac, a co
     up = true;
     const said: string[] = [];
     await reportCopy(api, null, { file, say: (l: string) => said.push(l) });
-    expect(posts).toEqual([{ method: "POST", path: "/memory-copy/failed", body: { why: "tasks: fetch failed" } }]);
+    expect(posts).toEqual([{ method: "POST", path: "/memory-copy/failed", body: { why: "tasks: fetch failed", since: expect.any(String) } }]);
     expect(said).toEqual(["good again after a failed copy"]);
     await reportCopy(api, null, { file, say: (l: string) => said.push(l) });
     expect(posts).toHaveLength(1);
@@ -302,5 +302,115 @@ describe("no email is sent twice while two copies of her commands run", () => {
     const r = await postErrandMail(payload, fetchImpl as any, { key: "re_test", commandId: "cmd_1", idempotencyKey: "simone:errand:cmd_1" });
     expect(seen[0]["Idempotency-Key"]).toBe("simone:errand:cmd_1");
     expect(r).toMatchObject({ ok: false, duplicate: "sent_elsewhere" });
+  });
+});
+
+describe("the copy a run off the Mac reads (owed from the review of #1266)", () => {
+  /** The Mac's home copied to a fresh one, as a cloud run does it. `seen` is what the server says about the Mac. */
+  async function cloudCopy(home: string, seen: string | null = new Date().toISOString()) {
+    const puts: Record<string, any> = {};
+    // A stamp of its own each time: this server keeps nothing between runs, so every group must be posted again.
+    const stampFile = join(mkdtempSync(join(tmpdir(), "simone-stamp-")), "stamp.json");
+    await pushMemoryCopy(async (_m: string, _p: string, body: any) => void (puts[body.group] = body), { home, stampFile });
+    const cloud = mkdtempSync(join(tmpdir(), "simone-cloud-"));
+    const api = async (_m: string, path: string) => ({ ...(puts[path.split("group=")[1]!] ?? { files: [] }), seen_at: seen });
+    await pullMemoryCopy(api, { dest: cloud });
+    return cloud;
+  }
+  const memoryOf = (cloud: string, now?: number) => simoneMemory(join(cloud, "Work/simone"), now === undefined ? undefined : { now });
+
+  it("loses one oddly named sheet, not the turn, and names it", async () => {
+    const cloud = await cloudCopy(macHome());
+    writeFileSync(join(cloud, "Work/simone/tasks/vendor notes.md"), "odd\n");
+    const memory = await memoryOf(cloud);
+    expect(memory).toContain("Chase the vendor.");
+    expect(memory).toContain("vendor notes.md");
+    expect(memory).toContain("skipped-files");
+  });
+
+  it("still wakes the turn when the Mac has no dated note, so the copy has no notes folder", async () => {
+    const home = macHome();
+    rmSync(join(home, "Work/simone/notes"), { recursive: true });
+    const cloud = await cloudCopy(home);
+    expect(existsSync(join(cloud, "Work/simone/notes"))).toBe(false);
+    expect(await memoryOf(cloud)).toContain("Chase the vendor.");
+  });
+
+  it("still gets the handoff when no task sheet and so no index came", async () => {
+    const home = macHome();
+    rmSync(join(home, "Work/tasks/pr-watch.md"));
+    const cloud = await cloudCopy(home);
+    expect(existsSync(join(cloud, "Work/tasks/_index-1.md"))).toBe(false);
+    expect(await memoryOf(cloud)).toContain("The home handoff.");
+  });
+
+  it("reads past the old 8,000 character cuts, and stays inside one command-line argument", async () => {
+    const home = macHome();
+    writeFileSync(join(home, "HANDOFF.md"), `${"h ".repeat(5_000)}handoff-tail-word\n`);
+    writeFileSync(join(home, "Work/tasks/pr-watch.md"), `STATUS: building\n${"s ".repeat(2_000)}\n`);
+    for (let n = 100; n < 280; n++) writeFileSync(join(home, `Work/tasks/job-${n}.md`), `STATUS: PASS done job number ${n} with a longer first line to fill the index\n`);
+    writeFileSync(join(home, "Work/tasks/zz-last.md"), "STATUS: PASS index-tail-word\n");
+    const small = await memoryOf(await cloudCopy(home));
+    expect(small).toContain("handoff-tail-word");
+    expect(small).toContain("index-tail-word");
+    expect(small).not.toContain("left out of this context");
+    for (let n = 0; n < 40; n++) writeFileSync(join(home, `Work/simone/tasks/big-${n}.md`), `${"\u00e9 ".repeat(4_000)}\n`);
+    const big = await memoryOf(await cloudCopy(home));
+    expect(Buffer.byteLength(big)).toBeGreaterThan(90_000);
+    expect(Buffer.byteLength(big)).toBeLessThan(110_000);
+    expect(big).toContain("left out of this context for size");
+    // Her own long sheets are what gives way, never the Mac's handoff.
+    expect(big).toContain("handoff-tail-word");
+    // A long call takes its room from the notes: together they still fit in one argument.
+    const beside = await simoneMemory(join(await cloudCopy(home), "Work/simone"), { taken: 60_000 });
+    expect(Buffer.byteLength(beside) + 60_000).toBeLessThan(131_072);
+    expect(beside).toContain("handoff-tail-word");
+  });
+
+  it("tells the model when the Mac has not confirmed the copy for two hours, or ever", async () => {
+    const now = Date.parse("2026-12-30T12:00:00.000Z");
+    const home = macHome();
+    expect(await memoryOf(await cloudCopy(home, "2026-12-30T11:00:00.000Z"), now)).not.toContain("WARNING:");
+    expect(await memoryOf(await cloudCopy(home, "2026-12-30T09:59:00.000Z"), now)).toMatch(/^WARNING: .*2026-12-30T09:59:00\.000Z/);
+    expect(await memoryOf(await cloudCopy(home, null), now)).toMatch(/^WARNING: .*never/);
+    // On the Mac itself there is no copy to be stale.
+    expect(await simoneMemory(join(home, "Work/simone"), { now })).not.toContain("WARNING:");
+  });
+
+  it("fetches none of her private files for a repair turn", async () => {
+    const calls: string[] = [];
+    const api = async (_m: string, path: string) => {
+      calls.push(path);
+      if (path === "/claim") return { call: { id: "tsk_fixture", lease: 1, roster: [], message: { source: "tech_request", body: "TEST", context: "", tech: { repo: "west-peek-os", component: "TEST" } } } };
+      return {};
+    };
+    const run = vi.fn(async () => ({ log: "", successful: false, stop: "CLAUDE_LIMIT" }));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runSimone({ api, lanes: [{ lane: "claude_seat", run }], cloudHome: mkdtempSync(join(tmpdir(), "simone-repair-")) } as never).catch(() => null);
+    err.mockRestore();
+    expect(run).toHaveBeenCalled();
+    expect(calls.filter((path) => path.startsWith("/memory-copy"))).toEqual([]);
+  });
+
+  it("says the Mac's copy ran only when it went through", async () => {
+    const paths: string[] = [];
+    const api = async (_m: string, path: string) => void paths.push(path);
+    const quiet = { report: async () => {}, say: () => {}, bad: () => {} };
+    expect(await macMemoryCopy(api, { ...quiet, push: async () => [] })).toBe(false);
+    expect(paths).toEqual(["/memory-copy/ran"]);
+    expect(await macMemoryCopy(api, { ...quiet, push: async () => { throw new Error("tasks: fetch failed"); } })).toBe(true);
+    expect(paths).toEqual(["/memory-copy/ran"]);
+  });
+
+  it("names each failing streak, so a second failure the same day is not swallowed", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "alarm-")), "alarm.json");
+    const sent: any[] = [];
+    const api = async (_m: string, _p: string, body: any) => void sent.push(body);
+    const at = (hour: number) => ({ file, now: Date.parse(`2026-12-30T${String(hour).padStart(2, "0")}:00:00.000Z`) });
+    await reportCopy(api, new Error("one"), at(1));
+    await reportCopy(api, new Error("still"), at(2));
+    await reportCopy(api, null, at(3));
+    await reportCopy(api, new Error("two"), at(4));
+    expect(sent.map((b) => b.since)).toEqual(["2026-12-30T01:00:00.000Z", "2026-12-30T01:00:00.000Z", "2026-12-30T04:00:00.000Z"]);
   });
 });

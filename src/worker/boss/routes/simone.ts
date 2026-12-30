@@ -21,14 +21,14 @@ import { beat } from "../agents/heartbeat";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { getSettings, setSetting } from "../lib/settings";
-import { BODY_MAX_BYTES, MEMORY_GROUPS, MEMORY_SOURCES, copyProblems, mergedCopy, settingKey } from "../../../shared/boss/simone/memoryCopy.mjs";
+import { BODY_MAX_BYTES, COPY_SEEN_KEY, MEMORY_GROUPS, MEMORY_SOURCES, copyProblems, mergedCopy, settingKey } from "../../../shared/boss/simone/memoryCopy.mjs";
 
 export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
   "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/tech-done", "/api/simone/reply", "/api/simone/wake",
-  "/api/simone/memory-copy", "/api/simone/memory-copy/failed", "/api/simone/names",
+  "/api/simone/memory-copy", "/api/simone/memory-copy/failed", "/api/simone/memory-copy/ran", "/api/simone/names",
 ]);
 
 export function readSimoneText(body: { text?: unknown } | null) {
@@ -262,10 +262,18 @@ simone.put("/memory-copy",
   },
 );
 
-/** The Mac's copy failed: on Simone's list that day, once a day (the key), so a broken copy is never only a log line. */
+/** The Mac finished a copy. An unchanged file is not sent again, so the files' own times can't say the Mac is alive. */
+simone.post("/memory-copy/ran", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const at = Date.now();
+  await setSetting(c.env.DB, COPY_SEEN_KEY, String(at));
+  return ok(c, { at });
+});
+
+/** The Mac's copy failed: on Simone's list, once per failing streak a day, so a broken copy is never only a log line. */
 simone.post("/memory-copy/failed", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  const b = await c.req.json<{ why?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ why?: unknown; since?: unknown }>().catch(() => null);
   if (typeof b?.why !== "string" || !b.why.trim()) throw badRequest("Say why the copy failed.");
   const why = containsCredential(b.why, c.env) ? "(the reason held what looks like a key; read the Mac's log)" : b.why.trim().slice(0, 300);
   const taskId = await fileSimoneMessage(c.env, {
@@ -274,7 +282,7 @@ simone.post("/memory-copy/failed", async (c) => {
     subject: "Your memory copy off the Mac failed",
     body: `NAMED STOP [MEMORY_COPY_FAILED]: the copy of her task sheets and handoff for a sleeping Mac did not go through: ${why}. ` +
       "Read ~/Library/Logs/simone-commands on the Mac, fix the cause, and close this only when the log shows a copy that succeeded.",
-  }, `memory-copy-failed:${new Date().toISOString().slice(0, 10)}`);
+  }, `memory-copy-failed:${new Date().toISOString().slice(0, 10)}${typeof b.since === "string" && /^[0-9T:.Z-]{10,30}$/.test(b.since) ? `:${b.since}` : ""}`);
   return ok(c, { taskId });
 });
 
@@ -284,11 +292,12 @@ simone.get("/memory-copy", async (c) => {
   const group = c.req.query("group") ?? "";
   if (!Object.hasOwn(MEMORY_GROUPS, group)) throw badRequest(`Name one group: ${Object.keys(MEMORY_GROUPS).join(", ")}.`);
   const keys = MEMORY_SOURCES.map((s) => settingKey(group, s));
-  const rows = await getSettings(c.env.DB, keys);
+  const rows = await getSettings(c.env.DB, [...keys, COPY_SEEN_KEY]);
   const read = (k: string) => { try { return rows[k] ? JSON.parse(rows[k]) : null; } catch { return null; } };
   const mac = read(settingKey(group, "mac"));
   const cloud = read(settingKey(group, "cloud"));
-  return ok(c, { group, mac_at: mac?.at ?? null, cloud_at: cloud?.at ?? null, files: mergedCopy(mac, cloud), left_out: mac?.left_out ?? [] });
+  const seen = Number(rows[COPY_SEEN_KEY]);
+  return ok(c, { group, mac_at: mac?.at ?? null, cloud_at: cloud?.at ?? null, seen_at: seen > 0 ? new Date(seen).toISOString() : null, files: mergedCopy(mac, cloud), left_out: mac?.left_out ?? [] });
 });
 
 simone.post("/wake", async (c) => {

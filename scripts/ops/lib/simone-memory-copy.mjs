@@ -125,10 +125,12 @@ async function sendCopy(api, body, waits) {
  * failure, or null when it copied. The alarm is kept in `file` until Boss OS takes it, so a copy that failed because
  * Boss OS was unreachable is still told on the next tick.
  */
-export async function reportCopy(api, error, { file = join(homedir(), ".boss-os", "simone-memory-copy-alarm.json"), fs = { readFile, writeFile, mkdir }, say = () => {} } = {}) {
+export async function reportCopy(api, error, { file = join(homedir(), ".boss-os", "simone-memory-copy-alarm.json"), fs = { readFile, writeFile, mkdir }, say = () => {}, now = Date.now() } = {}) {
   const state = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}") || "{}");
   const next = { ...state };
+  // `since` names one failing streak, so a second failure on the same day is its own alarm.
   if (error) {
+    if (!state.failing) next.since = new Date(now).toISOString();
     next.failing = true;
     next.unsent = String(error?.message ?? error).slice(0, 300);
   } else if (state.failing) {
@@ -141,15 +143,42 @@ export async function reportCopy(api, error, { file = join(homedir(), ".boss-os"
   };
   await write();
   if (!next.unsent) return;
-  await api("POST", "/memory-copy/failed", { why: next.unsent });
+  await api("POST", "/memory-copy/failed", { why: next.unsent, since: next.since });
   delete next.unsent;
   await write();
+}
+
+/**
+ * The Mac tick's copy: send what changed, say the copy went through, and put a failure on Simone's list. True when
+ * something failed. A failed copy is named and the tick goes on, since her run still has the originals here.
+ */
+export async function macMemoryCopy(api, { push = pushMemoryCopy, report = reportCopy, hasCredential, say = (line) => console.log(`OUTPUT memory copy ${line}`), bad = (line) => console.error(line) } = {}) {
+  let failed = false;
+  let copyError = null;
+  try {
+    await push(api, { hasCredential, say });
+    // Only a copy that went through counts as seen: off the Mac, and in the Worker, an old stamp is an alarm.
+    await api("POST", "/memory-copy/ran", {});
+  } catch (e) {
+    bad(`NAMED STOP [MEMORY_COPY_FAILED] Simone's memory couldn't be copied off the Mac: ${String(e?.message ?? e).slice(0, 200)}`);
+    failed = true;
+    copyError = e;
+  }
+  try {
+    await report(api, copyError, { say });
+  } catch (e) {
+    bad(`NAMED STOP [MEMORY_ALARM_FAILED] the failed copy couldn't be put on Simone's list; tried again next tick: ${String(e?.message ?? e).slice(0, 200)}`);
+    failed = true;
+  }
+  return failed;
 }
 
 /**
  * A cloud run's half: write the copy into `dest` (a fresh home for the run, never the Mac's), group by group. Never
  * writes over a file that is already there and never outside `dest`. Returns the count written per group.
  */
+export const COPY_MARKER = "_copy.json";
+
 export async function pullMemoryCopy(api, { dest, fs = { mkdir, writeFile, stat } } = {}) {
   if (!dest) throw new Error("NAMED STOP [NO_DESTINATION] a copy is written only into a folder made for the run");
   const out = {};
@@ -166,6 +195,14 @@ export async function pullMemoryCopy(api, { dest, fs = { mkdir, writeFile, stat 
       written += 1;
     }
     out[group] = written;
+    // Says to the run that this is a copy, with or without an index, and when the Mac last confirmed it.
+    if (group === "tasks") {
+      await fs.mkdir(root, { recursive: true });
+      const marker = JSON.stringify({ mac_at: copy?.mac_at ?? null, seen_at: copy?.seen_at ?? null });
+      await fs.writeFile(resolve(root, COPY_MARKER), marker, { flag: "wx" }).catch((e) => {
+        if (e?.code !== "EEXIST") throw e;
+      });
+    }
   }
   return out;
 }
