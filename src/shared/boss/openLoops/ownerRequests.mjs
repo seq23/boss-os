@@ -81,7 +81,7 @@ export function extractOwnerRequests({ businessMap, fullAgents, accountsPlan, ac
         item: `${a.name} (${a.status}${a.until ? ` until ${a.until}` : ""})`,
         source: src,
         expectedStates: nonLive ? ["parked", "open", "decide"] : ["applied"],
-        date: isRealDay(a.ruling?.date) ? a.ruling.date : asOf,
+        date: isRealDay(a.ruling?.date) ? a.ruling.date : isRealDay(a.since) ? a.since : asOf,
         until: isRealDay(a.until) ? a.until : null,
         loop: null,
         owner: null,
