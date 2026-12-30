@@ -389,6 +389,15 @@ const installer = existsSync(join(ROOT, "scripts/ops/install-agent-launchd.sh"))
 
 /** Metadata readers with their own exact header allowlists. */
 const HEADER_READERS = new Map([
+  ["pnp-inbox-test.mjs", {
+    why: "The weekly Porch & Party inbox test reads where Gmail filed its OWN TEST email: it searches for that run's token and reads only the Subject and labels, never marking, moving or answering it (that would bias the measurement).",
+    invariants: [
+      [(src) => /new URLSearchParams\(\{ format: "metadata", metadataHeaders: "Subject" \}\)/.test(src) && !/format=full|format=raw|format: "(?:full|raw)"|\.snippet/.test(src), "it must request format=metadata with the Subject header only, never a body, a raw message or a snippet"],
+      [(src) => /q: `subject:\$\{token\}`/.test(src), "its search must be scoped to this run's own TEST token"],
+      [(src) => (src.match(/\$\{GMAIL\}[^`]*/g) ?? []).every((u) => /^\$\{GMAIL\}\/(?:profile$|messages\?|messages\/\$\{encodeURIComponent\(m\.id\)\}\?)/.test(u)) && !/\/(?:modify|batchModify|trash|untrash|drafts|labels)\b|messages\/send/.test(src), "its only Gmail calls are the profile, the search and one message read: it never marks, moves, sends or answers"],
+      [(src) => !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|openrouter\.ai/i.test(src), "nothing it reads from Gmail may reach a model host"],
+    ],
+  }],
   ["rainmaker-repliers.mjs", {
     why: "RR repliers require message references as well as From; reads only those four metadata headers through the existing read-only token tooling.",
     invariants: [[rainmakerHeaderOnly, "RR reads must remain metadata-only with exactly From, Message-ID, In-Reply-To and References, and never send or reach a model"]],

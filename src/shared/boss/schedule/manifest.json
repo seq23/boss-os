@@ -457,6 +457,15 @@
           ]
         },
         {
+          "time": "2:10pm",
+          "tag": "pp",
+          "text": "Email test: does Gmail file our mail in the inbox or in spam",
+          "emails": false,
+          "refs": [
+            "pnp-inbox-test"
+          ]
+        },
+        {
           "time": "5pm",
           "tag": "me",
           "text": "Practice: the week ahead",
@@ -1407,6 +1416,10 @@
         "count": "unavailable",
         "evidence": "Per-listing review receipts"
       }
+    },
+    "pnp-inbox-test": {
+      "owner": "Noelle",
+      "kind": "plumbing"
     },
     "pnp-photo-ask": {
       "owner": "Camille",
@@ -6622,6 +6635,40 @@
         "runs": 2
       },
       "macWindow": "LIGHT"
+    },
+    {
+      "id": "pnp-inbox-test",
+      "kind": "research",
+      "name": "Porch & Party email: inbox or spam",
+      "what": "Sends one TEST email from the Porch & Party address to one of your own Gmail inboxes, reads where Gmail filed it, and keeps the history. Cleared means three weekly inbox results in a row.",
+      "business": "porch-and-party",
+      "brand": "Porch & Party",
+      "system": "github",
+      "slots": [
+        "sun 14:10"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-pnp-inbox-test.yml",
+        "clock": "worker",
+        "event": "job-pnp-inbox-test",
+        "crons": [
+          "CRON_TZ=America/Chicago 10 14 * * 0"
+        ],
+        "ticks": {
+          ".github/workflows/job-pnp-inbox-test.yml": [
+            "sun 14:10"
+          ]
+        }
+      },
+      "output": {
+        "metric": "placement reads",
+        "floor": 1,
+        "runs": 1,
+        "reason": "One send and one read each week; a refused send, dead token or missing message is a NAMED STOP and a red run, never read as inbox or spam. Not wrapped in duty-run.sh, so no D1 floor check: a red or missing run leaves Monday's Porch & Party email test named as missing in the morning email."
+      }
     },
     {
       "id": "pnp-photo-ask",
