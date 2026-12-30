@@ -191,6 +191,21 @@ describe("what counts as hers", { timeout: 60_000 }, () => {
     expect(await items()).toEqual([{ kind: "question", id }]);
   });
 
+  it("thirty messages make one run and one digest, never one each", async () => {
+    const id = await task({ assignee: "muse", delegator: "noelle", status: "claimed" });
+    for (let n = 0; n < 30; n += 1) {
+      await env.DB.prepare(`INSERT INTO agent_bridge_messages (id, task_id, thread_id, sender, recipient, kind, body, verdict, created_at)
+        VALUES (?, ?, ?, 'muse', 'noelle', 'question', ?, 'ok', ?)`).bind(`msg_${n}`, id, id, WORDS, NOW + n).run();
+    }
+    const run = await started();
+    expect(run.items.length).toBeLessThanOrEqual(20);
+    expect(run.items.every((i) => i.kind === "question" && i.id === id)).toBe(true);
+    expect(await claim()).toEqual({ run: null, why: "day_spent_or_running" });
+    const digest = await noelleDigest(boss);
+    expect(digest.split(id).length).toBe(2);
+    expect(digest).not.toContain("IGNORE");
+  });
+
   it("a finished run has answered its items; a stopped one leaves them for the next", async () => {
     const id = await task();
     await alert("alert_once");
