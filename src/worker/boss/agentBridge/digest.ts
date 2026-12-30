@@ -1,0 +1,41 @@
+// What Simone's daily turn sees of the Agent Bridge (design 10). Code writes it from fixed fields only: agent name,
+// business, state, due time, counts, the flag name and our own task id. No title, brief, message, reason, output or link
+// is ever selected here, so no agent's words reach a run that is not a bridge run.
+import { AGENTS, ENDED, FLAGS, STATES } from "../../../shared/boss/agentBridge.mjs";
+import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
+import type { Env } from "../env";
+import { agentOn, bridgeOn } from "./core";
+
+const SHOWN = 20;
+
+const only = (list: readonly string[], value: string | null) => (value && list.includes(value) ? value : "unknown");
+const business = (value: string) => (findEntry(value, BUSINESS_MAP) as { key: string } | null)?.key ?? "unknown";
+const when = (ms: number) => (Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC` : "unknown");
+
+/** "" while the bridge or Simone's switch is off, so her daily turn is then exactly what it was. */
+export async function simoneDigest(env: Env): Promise<string> {
+  if (!(await bridgeOn(env.DB)) || !(await agentOn(env, "simone"))) return "";
+  const open = `status NOT IN (${ENDED.map(() => "?").join(",")})`;
+  try {
+    const [counts, tasks, alerts] = await env.DB.batch<Record<string, string | number | null>>([
+      env.DB.prepare(`SELECT status, COUNT(*) AS n FROM agent_bridge_tasks WHERE ${open} GROUP BY status ORDER BY status`).bind(...ENDED),
+      env.DB.prepare(`SELECT id, sender, assignee, delegator, business, status, due_at FROM agent_bridge_tasks WHERE ${open} ORDER BY due_at, id LIMIT ${SHOWN}`).bind(...ENDED),
+      env.DB.prepare("SELECT flag, task_id, subject, COUNT(*) OVER () AS total FROM agent_bridge_alerts WHERE state = 'open' ORDER BY raised_at, id LIMIT ?").bind(SHOWN),
+    ]);
+    const total = counts!.results.reduce((sum, r) => sum + Number(r.n), 0);
+    const flagged = Number(alerts!.results[0]?.total ?? 0);
+    const lines = [
+      "AGENT BRIDGE today (written by code: names, states and ids only, never an agent's words).",
+      `Open tasks: ${total}${total ? ` (${counts!.results.map((r) => `${only(STATES, String(r.status))} ${Number(r.n)}`).join(", ")})` : ""}.`,
+      ...tasks!.results.map((t) => `- ${t.id}: for ${only(AGENTS, String(t.assignee))} from ${only(AGENTS, String(t.sender))}, led by ${only(AGENTS, String(t.delegator))}, ${business(String(t.business))}, ${only(STATES, String(t.status))}, due ${when(Number(t.due_at))}`),
+      ...(total > tasks!.results.length ? [`- and ${total - tasks!.results.length} more`] : []),
+      `Open flags: ${flagged}.`,
+      ...alerts!.results.map((a) => `- ${only(FLAGS, String(a.flag))}${a.task_id ? ` on ${a.task_id}` : ""}${a.subject ? ` about ${only(AGENTS, String(a.subject))}` : ""}`),
+      ...(flagged > alerts!.results.length ? [`- and ${flagged - alerts!.results.length} more`] : []),
+    ];
+    return lines.join("\n");
+  } catch (e) {
+    console.error("agent_bridge_digest_not_read", e instanceof Error ? e.name : typeof e);
+    return "AGENT BRIDGE today: not read, the bridge tables did not answer. Count it as unknown, not as nothing open.";
+  }
+}

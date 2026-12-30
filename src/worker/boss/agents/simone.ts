@@ -25,6 +25,7 @@ import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
 import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
+import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
 export { SIMONE } from "./simoneAuthority";
 
@@ -86,7 +87,9 @@ const DAILY_WHOLE = "Read the operating inventory and its receiving-end evidence
  */
 export async function fileSimoneDaily(env: Env, now = Date.now()) {
   const key = dayIdInZone(now).replaceAll("-", "");
-  return [await fileSimoneMessage(env, { source: "simone_daily", subject: "Simone’s daily work", unit: "whole", body: DAILY_WHOLE }, key, now)];
+  // The Agent Bridge digest (design 10) is read fresh when the day is filed; "" while the bridge is off.
+  const digest = await simoneDigest(env);
+  return [await fileSimoneMessage(env, { source: "simone_daily", subject: "Simone’s daily work", unit: "whole", body: digest ? `${DAILY_WHOLE}\n\n${digest}` : DAILY_WHOLE }, key, now)];
 }
 
 /** Midnight of `now`'s Central day: a daily pass filed before it is a day that has passed. */
