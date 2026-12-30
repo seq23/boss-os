@@ -291,7 +291,7 @@ export function view(t: Task, who: string): Result {
 /** Simone may change Noelle's work; Noelle is told, in fixed words. Written only when the change was. */
 function tellNoelle(env: Env, who: string, t: Task, what: "reassigned" | "withdrawn" | "changed", now: number): D1PreparedStatement[] {
   if (who !== "simone" || t.delegator !== "noelle") return [];
-  return [message(env.DB, { task_id: t.id, thread: t.thread_id, from: who, to: "noelle", kind: "system", body: `Simone ${what} your task ${t.id}.` }, now, newId("msg"), true)];
+  return [message(env.DB, { task_id: t.id, thread: t.thread_id, from: who, to: "noelle", kind: "receipt", body: `Simone ${what} your task ${t.id}.` }, now, newId("msg"), true)];
 }
 
 async function decidedForHer(env: Env, who: string, t: Task, what: "reassigned" | "withdrawn" | "changed", now: number): Promise<void> {
@@ -337,23 +337,33 @@ async function complete(env: Env, who: string, a: Args, now: number): Promise<Re
     await move(env.DB, who, "complete_task", t.id, now, `${save}, status = 'checking', paused_lease_ms = lease_expires_at - ?, lease_expires_at = NULL`, [...saved, now], held, [who, now]);
     return { id: t.id, status: "checking" };
   }
-  await move(env.DB, who, "complete_task", t.id, now, `${save}, lease_holder = NULL, lease_expires_at = NULL`, saved, held, [who, now]);
-  return { id: t.id, status: await deliver(env, t.id, now) };
+  const end = delivery(env.DB, t, now);
+  await move(env.DB, who, "complete_task", t.id, now, `${save}, ${ENDED}`, [...saved, end.status, now, end.closed], held, [who, now], end.also);
+  return { id: t.id, status: end.status };
 }
 
-/** A checked completion: a request ends with a receipt, an assignment waits for its delegator. */
-export async function deliver(env: Env, taskId: string, now: number): Promise<string> {
-  const db = env.DB;
-  const t = (await taskById(db, taskId))!;
+const ENDED = "status = ?, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, stop_code = NULL, state_at = ?, closed_at = ?";
+
+/** How a finished task ends, and what is written with it in the same batch: a request is closed with a receipt. */
+function delivery(db: D1Database, t: Task, now: number) {
   const status = t.kind === "request" ? "accepted" : "submitted";
   const receipt = { task_id: t.id, thread: t.thread_id, from: t.assignee, to: t.sender, kind: "receipt", body: `Completed by ${(AGENT_NAMES as Record<string, string>)[t.assignee]}.` };
+  return {
+    status,
+    closed: status === "accepted" ? now : null,
+    also: [auditIf(db, { at: now, actor: t.assignee, tool: "deliver", task_id: t.id, outcome: status }), ...(status === "accepted" ? [message(db, receipt, now, newId("msg"), true)] : [])],
+  };
+}
+
+/** A held completion that passed its check: a request ends with a receipt, an assignment waits for its delegator. */
+export async function deliver(env: Env, taskId: string, now: number): Promise<string> {
+  const db = env.DB;
+  const end = delivery(db, (await taskById(db, taskId))!, now);
   await db.batch([
-    db.prepare(`UPDATE agent_bridge_tasks SET status = ?, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, stop_code = NULL, state_at = ?, closed_at = ?
-        WHERE id = ? AND status IN ('claimed','checking')`).bind(status, now, status === "accepted" ? now : null, taskId),
-    auditIf(db, { at: now, actor: t.assignee, tool: "deliver", task_id: taskId, outcome: status }),
-    ...(status === "accepted" ? [message(db, receipt, now, newId("msg"), true)] : []),
+    db.prepare(`UPDATE agent_bridge_tasks SET ${ENDED} WHERE id = ? AND status IN ('claimed','checking')`).bind(end.status, now, end.closed, taskId),
+    ...end.also,
   ]);
-  return status;
+  return end.status;
 }
 
 async function reply(env: Env, who: string, a: Args, now: number): Promise<Result> {
