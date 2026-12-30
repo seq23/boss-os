@@ -7,8 +7,8 @@
  * login Keychain is shut: her GitHub item and every other sign-in stay out of reach of agy and every command it
  * runs. agy keeps its sign-in in a file in that home (AGY_CLI_FORCE_FILE_TOKEN_STORAGE, set by agyLaneSetup).
  *
- *   npm run noelle:agy-signin            No terminal screen, no code to paste. agy's ACP server starts inside her walls
- *                                        and asks to sign in; the script prints ONE Google link (and writes it to
+ *   npm run noelle:agy-signin            No terminal screen, no code to paste. `agy login` starts inside her walls
+ *                                        and asks to open a link; the script prints that ONE Google link (and writes it to
  *                                        ~/.boss-os/noelle/agy-signin-url.txt). She opens it, picks her Google account
  *                                        and allows; Google sends the browser back to agy's own localhost callback,
  *                                        and the script checks the lane by itself. --open also opens the link in her
@@ -22,7 +22,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { AGY_LANE_HOME, herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, signinLane, signinLink, OPEN_SHIM, SIGNIN_LINK_FILE, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
+import { AGY_LANE_HOME, laneAgent, herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, signinLane, signinLink, OPEN_SHIM, SIGNIN_LINK_FILE, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
 
 // Every run's last line also goes to ~/Library/Logs/noelle-agy-signin.log: the PR's Outcome reads it (never a secret).
 const LOG = join(homedir(), "Library", "Logs", "noelle-agy-signin.log");
@@ -45,7 +45,12 @@ if (!probe.ok) fail("AGY_SANDBOX_OPEN", `her walls did not hold in the probe, so
 writeLaneWalls(lane);
 const cd = lane.home;
 
-/** agy's ACP sign-in inside her walls. Resolves null when agy answered the sign-in done, else the named stop. */
+/**
+ * `agy login` inside her walls: it listens on the loopback and hands `open` Google's own link. Not `agy acp`: since agy
+ * 1.6.6 (29 Dec 2026) its sign-in hands over a local onboarding page instead, which signinLink refuses. agy prints the
+ * link with its state on stdout, so nothing it says is echoed or logged; only a failure's Error line, links cut out.
+ * Resolves null when agy ended the sign-in well, else the named stop.
+ */
 function signIn() {
   const caught = join(lane.home, SIGNIN_LINK_FILE);
   for (const f of [caught, LINK_OUT]) rmSync(f, { force: true }); // a link from an earlier run is dead: never shown
@@ -54,19 +59,20 @@ function signIn() {
   chmodSync(join(shimDir, "open"), 0o755);
   const s = signinLane(lane, shimDir);
   writeLaneWalls(s);
-  const child = spawn(SRT, ["--settings", s.file, "--", s.bin, "acp"], { env: s.env, cwd: cd, stdio: ["pipe", "pipe", "pipe"] });
-  const send = (id, method, params) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+  const child = spawn(SRT, ["--settings", s.file, "--", s.bin, "login"], { env: s.env, cwd: cd, stdio: ["pipe", "pipe", "pipe"] });
+  const rerun = `run \`${laneAgent().signin}\` again for a fresh one`;
   return new Promise((done) => {
-    let shown = false, buf = "", over = false;
+    let shown = false, errors = "", over = false;
     const t0 = Date.now();
     const finish = (stop) => {
       if (over) return; over = true;
       clearInterval(poll); clearTimeout(timer);
       child.kill("SIGTERM");
+      child.stdout.destroy(); child.stderr.destroy(); // whatever agy left running never holds this script open
       for (const f of [caught, LINK_OUT, shimDir]) rmSync(f, { force: true, recursive: true });
       done(stop);
     };
-    const timer = setTimeout(() => finish({ code: "AGY_SIGNIN_TIMEOUT", why: `no sign-in within ${Math.round(WAIT_MS / 60_000)} min; the link is dead now: run \`npm run noelle:agy-signin\` again for a fresh one` }), WAIT_MS);
+    const timer = setTimeout(() => finish({ code: "AGY_SIGNIN_TIMEOUT", why: `no sign-in within ${Math.round(WAIT_MS / 60_000)} min; the link is dead now: ${rerun}` }), WAIT_MS);
     const poll = setInterval(() => {
       if (shown) return;
       if (!existsSync(caught)) {
@@ -79,21 +85,20 @@ function signIn() {
       writeFileSync(LINK_OUT, `${l.link}\n`, { mode: 0o600 });
       console.log("Open this link, pick your Google account and allow. Nothing to paste; this finishes by itself:");
       console.log(l.link);
-      console.log(`(also in ${LINK_OUT}; agy waits on localhost:${l.port} inside Noelle's walls)`);
+      console.log(`(also in ${LINK_OUT}; agy waits on localhost:${l.port} inside the walls)`);
       if (process.argv.includes("--open")) spawnSync("/usr/bin/open", [l.link]);
     }, 250);
-    child.stdout.on("data", (d) => {
-      buf += d;
-      for (let i; (i = buf.indexOf("\n")) >= 0; buf = buf.slice(i + 1)) {
-        let m; try { m = JSON.parse(buf.slice(0, i)); } catch { continue; }
-        if (m.id === 1) { if (m.error) return finish({ code: "AGY_SIGNIN_FAILED", why: `agy's ACP server refused to start: ${String(m.error.message ?? "").slice(0, 200)}` }); send(2, "authenticate", { methodId: "oauth-personal" }); }
-        if (m.id === 2) finish(m.error ? { code: "AGY_SIGNIN_FAILED", why: `agy answered the sign-in failed: ${String(m.error.message ?? "").slice(0, 200)}` } : null);
-      }
-    });
+    child.stdout.resume(); // drained and dropped: it carries the link with its state
+    child.stderr.on("data", (d) => { errors = (errors + d).slice(-4000); });
+    const ended = (c, sig) => {
+      if (c === 0) return finish(null); // the checks inside the walls still have to agree
+      const said = (errors.match(/^Error:.*$/m)?.[0] ?? "").replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<link>").replace(/(state|code|code_challenge|token)=[^\s&]+/gi, "$1=<cut>").slice(0, 200);
+      finish({ code: "AGY_SIGNIN_FAILED", why: `agy login ended without signing in (exit ${c ?? sig})${said ? `: ${said}` : ""}; ${rerun}` });
+    };
     child.on("error", (e) => finish({ code: "AGY_SIGNIN_EXITED", why: `agy could not start inside her walls: ${String(e.message).slice(0, 200)}` }));
-    child.on("exit", (c) => finish({ code: "AGY_SIGNIN_EXITED", why: `agy stopped (exit ${c}) before the sign-in finished` }));
+    child.on("close", ended); // close, not exit: its Error line has arrived
+    child.on("exit", (c, sig) => setTimeout(() => ended(c, sig), 1000)); // something it started still holds the pipes
     for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { finish({ code: "AGY_SIGNIN_STOPPED", why: `stopped by ${sig}` }); });
-    send(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
   });
 }
 

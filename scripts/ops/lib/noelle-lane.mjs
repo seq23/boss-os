@@ -453,8 +453,9 @@ export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME(), gates = 
 export const writeLaneWalls = (lane) => writeRunFile(dirname(lane.file), basename(lane.file), JSON.stringify(lane.config));
 /**
  * Her sign-in (5 Dec 2026, after the terminal sign-in failed her: a pager hid the code prompt, `open` is refused in her
- * walls, and a pasted code belonged to a dead PKCE challenge). agy's ACP server signs in with no screen: `authenticate`
- * (oauth-personal) binds http://localhost:<port>/auth/callback inside the walls and runs `open <link>`. The same walls
+ * walls, and a pasted code belonged to a dead PKCE challenge). `agy login` signs in with no screen: it binds
+ * http://localhost:<port>/auth/callback inside the walls and runs `open <link>` with Google's own link (measured
+ * 30 Dec 2026 on agy 1.6.6, whose `agy acp` sign-in now opens a local onboarding page instead). The same walls
  * as every lane run, plus read of one folder holding OPEN_SHIM, which only writes the link into the lane's own home;
  * the script outside the walls reads it, checks it (signinLink) and shows it. Her browser's redirect reaches the
  * callback (measured: curl from outside got agy's own "Invalid or missing state parameter"). No terminal, no Keychain.
