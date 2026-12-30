@@ -358,7 +358,7 @@ export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = nu
   for (const sender of senders) {
     // The plain copy has no task title either: it is read from the notice's own plain words.
     const named = notice.plain ? { plain: fields({ ...notice, ...notice.plain }, null), event: `notice:${notice.id}` } : {};
-    const res = await postEmployeeMail(sender, employeeMail(sender, fields(notice, task)), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null, ...named });
+    const res = await postEmployeeMail(sender, employeeMail(sender, fields(notice, task)), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null, ...named, alert: "task-notice" });
     if (res.ok) {
       say(`sent "${notice.subject}" from ${sender.from}`);
       if (sender.fallback) say(FALLBACK_STOP);

@@ -864,7 +864,7 @@ async function main() {
   if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: settledTitles(states, heldBoxes.size ? [] : mail.flatMap((box) => box.notices), lapse_cards) })) { console.error("state not saved so the next run says it again."); process.exit(8); }
   if (plan.urgent) {
     const laid = urgentEmail(plan.urgent);
-    if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }
+    if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid, alert: "money-at-risk" }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }
   }
   const counts = mailCounts(mail, prev.counts, now);
   saveState("risk-watch", { at: new Date(now).toISOString(), states, owners: keepOwners(states, prev.owners, owners), lapse_cards, mail:Object.fromEntries(mail.map((box) => [box.id, box.checkpoint])), counts, openrouter_usage: or.usage ?? prev.openrouter_usage ?? null });

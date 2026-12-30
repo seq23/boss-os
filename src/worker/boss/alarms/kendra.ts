@@ -34,6 +34,7 @@ import { watchSimone } from "../agents/supervision";
 import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { checkGithubLane, type LaneProof } from "../agents/laneProof";
 import { ringSimoneForStuck } from "../agents/stuckWork";
+import { ringForAlerts } from "./alertCards";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, setSetting } from "../lib/settings";
 import { appendMorningLines } from "../mail/morningSection";
@@ -592,6 +593,8 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // ── Quiet, stuck or costly: Simone and Noelle (her words 26 Dec 2026). ───────────────────────
   // Simone first (27 Dec 2026): stopped work and held notices become her next turn. A failure here holds them.
   await ringSimoneForStuck(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for stopped work (${e instanceof Error ? e.message : String(e)})`); });
+  // Alert cards past their deadline are hers too (alertCards.ts).
+  await ringForAlerts(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for alerts (${e instanceof Error ? e.message : String(e)})`); });
   out.laneProof = await checkGithubLane(env, now);
   out.beats = await runHeartbeatChecks(env, now).catch((e: unknown) => { console.error(`kendra: the heartbeat check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;

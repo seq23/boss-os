@@ -14,6 +14,8 @@ import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
 import { heldNotices, LAST_START, putToHer, toldBefore, triesSoFar } from "./stuckWork";
 import { STUCK_TRIES } from "../../../shared/boss/simoneStuck.mjs";
 import { logEvent } from "../lib/log";
+import { closeAlertCard } from "../alarms/alertCards";
+import { ALERT_KINDS, alertKind } from "../../../shared/boss/alertRing.mjs";
 import { SIMONE } from "./simone";
 import { handOffCard } from "../routes/tasks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
@@ -201,6 +203,8 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
   if (verb === "mark_cleared") return markCleared(ctx, text.id!);
   if (verb === "cannot_clear") return cannotClear(ctx, text.id!, text.needs!, text.brief!, text.reason!);
 
+  if (verb === "file_repair" && text.id!.startsWith("alc_")) return fileAlertRepair(ctx, text.id!);
+
   const card = await env.DB.prepare(`SELECT id, lane, title, status, employee_id, attempts, error, finished_at, input, output,
     ${LAST_START} AS last_start FROM tasks WHERE id = ?`).bind(text.id).first<Card>();
   if (!card) return refuse("CARD_NOT_FOUND");
@@ -302,6 +306,13 @@ async function openCard(ctx: Ctx, title: string, seatId: string, brief: string) 
 /** Settled, so its held notices never leave. A card still failed is not settled, whatever is said of it. */
 async function markCleared(ctx: Ctx, id: string) {
   const { env } = ctx;
+  // An alert card (alarms/alertCards.ts) is settled by its own id; it holds no notice.
+  if (id.startsWith("alc_")) {
+    if (!(await closeAlertCard(env, id, "Simone", ctx.reason, ctx.now))) return refuse("NOTHING_HELD");
+    await logEvent(env.DB, { level: "info", scope: "queue", event: "alert_cleared", lane: "ops", entityId: id,
+      detail: { by: "Simone", run: ctx.runId, reason: ctx.reason } });
+    return { ok: true, receipt: id } as const;
+  }
   const card = await env.DB.prepare(`SELECT status FROM tasks WHERE id = ?`).bind(id).first<{ status: string }>();
   if (card && (card.status === "failed" || card.status === "queued" || card.status === "running")) return refuse("CARD_NOT_SETTLED_YET");
   const held = (await heldNotices(env)).filter((n) => n.task_id === id);
@@ -323,6 +334,7 @@ async function markCleared(ctx: Ctx, id: string) {
 async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
   const { env } = ctx;
   if (!NEEDS.includes(needs)) return refuse("CARD_NEEDS_UNKNOWN");
+  if (id.startsWith("alc_")) return alertNeedsHer(ctx, id, needs, need, tried);
   const card = await env.DB.prepare(`SELECT title, lane, status FROM tasks WHERE id = ?`).bind(id)
     .first<{ title: string; lane: string; status: string }>();
   const held = (await heldNotices(env)).filter((n) => n.task_id === id);
@@ -345,6 +357,38 @@ async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tr
   await logEvent(env.DB, { level: "warn", scope: "queue", event: "stuck_put_to_her", lane: card?.lane ?? "ops", entityId: id,
     detail: { by: "Simone", run: ctx.runId, needs } });
   return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed." } as const;
+}
+
+const openAlert = (env: Env, id: string) => env.DB.prepare(`SELECT kind, sender FROM alert_cards WHERE id = ? AND closed_at IS NULL`)
+  .bind(id).first<{ kind: string; sender: string }>();
+
+/** What only she can do about an alert. The card stays open until it is really settled. */
+async function alertNeedsHer(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
+  const { env } = ctx;
+  if (needs === "cannot_fix") return refuse("CARD_NEEDS_UNKNOWN");
+  const row = await openAlert(env, id);
+  if (!row) return refuse("NOTHING_HELD");
+  const held = (await heldNotices(env)).filter((n) => n.task_id === id);
+  if ((await toldBefore(env, id, false, held))?.blocked) return refuse("ALREADY_TOLD");
+  const line = (s: string) => s.replace(/\s+/g, " ").trim();
+  await putToHer(env, { id, card: { title: ALERT_KINDS[alertKind(row.kind)]!.what, lane: "ops" }, held, needs, need: line(need), tried: line(tried),
+    run: ctx.runId, her: true, now: ctx.now });
+  await logEvent(env.DB, { level: "warn", scope: "queue", event: "stuck_put_to_her", lane: "ops", entityId: id, detail: { by: "Simone", run: ctx.runId, needs } });
+  return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed. The alert stays open." } as const;
+}
+
+async function fileAlertRepair(ctx: Ctx, id: string) {
+  const row = await openAlert(ctx.env, id);
+  if (!row) return refuse("NOTHING_HELD");
+  const key = `task:alert:${id}`;
+  // The words are the kind's own, never the alert's subject: a repair brief is built from this text.
+  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${row.sender}): ${ctx.reason}`,
+    subject_id: id, hers: false, owner: SIMONE, repair: true }, ctx.now);
+  const filed = await ctx.env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
+  await logEvent(ctx.env.DB, { level: "info", scope: "queue", event: "alert_repair_filed", lane: "ops", entityId: id, detail: { by: "Simone", run: ctx.runId, repair: filed?.task_id ?? null } });
+  return { ok: true, receipt: key, repair: filed?.task_id ?? null,
+    note: filed?.task_id ? "The repair is filed. Mark the alert cleared once a record shows it is fixed."
+      : "The watch is open but no repair card was admitted yet; the daily check tries again." } as const;
 }
 
 async function fileRepair(ctx: Ctx, card: Card) {

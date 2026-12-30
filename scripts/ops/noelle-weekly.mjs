@@ -528,7 +528,7 @@ async function liveDeps(a, business) {
     const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
     const { OWNER_TO } = await import("./lib/duty-kit.mjs");
     const [simone] = sendersFor("Simone");
-    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: cardSendKey(business, today, dry, c) });
+    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: cardSendKey(business, today, dry, c), alert: "growth-card" });
     return `${res.status} ${res.ok ? "sent" : "not sent"}`;
   };
   const gsc = async () => {
@@ -544,7 +544,7 @@ async function liveDeps(a, business) {
       if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}`, alert: "growth-card" });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
     },
     friendsMd: () => liveBrainMd("friends"),
@@ -610,7 +610,7 @@ async function main() {
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const { OWNER_TO } = await import("./lib/duty-kit.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}`, alert: "growth-card" });
       return `${res.status} ${res.ok ? "sent" : "not sent"}`;
     };
     const r = await runLaunch({ spryMd, source, day, dry, markPath, out: arg(a, "--out") ?? (dry ? join(homedir(), ".boss-os", "noelle", "launch-dry") : null), post: (p, b) => api("POST", p, b), send });

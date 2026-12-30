@@ -71,7 +71,7 @@ async function main() {
 
   if (due.ask && !DRY) {
     const email = photoAskEmail({ days: due.days, now });
-    const sent = await sendAsEmployee("Noelle", {
+    const sent = await sendAsEmployee("Noelle", { alert: "owner-question",
       to: email.to,
       subject: email.subject,
       text: email.text,

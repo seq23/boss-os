@@ -230,7 +230,7 @@ async function email(subject, text, files = [], prelaid = null, owner = null) {
   if (senders.length === 0) return null;
   for (const sender of senders) {
     const { from, key } = sender;
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject, text, files, prelaid, owner: owner ?? (prelaid ? null : { layout: "note", why: subject }) }));
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject, text, files, prelaid, owner: owner ?? (prelaid ? null : { layout: "note", why: subject }) }), undefined, { alert: "repo-change" });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? "sent";
       say(`emailed ${TO} from ${from}: ${subject}`);
