@@ -14,6 +14,7 @@
  */
 
 import { repairMojibake } from "../mail/subject.mjs";
+import { inCloudRun, isBrokerageAddress } from "../settings/ownerAddresses.mjs";
 import { HOME_TZ, OWNER_TZ_KEY, validZone, zoneWord, ownerTime } from "../ownerTime.mjs";
 import { GO_CARD_NOTE } from "../invitations/invitations.mjs";
 import { CENTRAL, dayOf, wallClock } from "../schedule/clock.mjs";
@@ -277,10 +278,11 @@ export function isOwnReport(subject) {
   return OWN_REPORT_RE.test(String(subject ?? "").replace(/^\s*(?:re|fwd?):\s*/i, ""));
 }
 
-/** The attendees who are not her (her addresses, her calendar's own row, rooms). */
+/** The attendees who are not her (her addresses, her calendar's own row, rooms). A cloud run has no brokerage
+ * mailbox setting, so there any spry.vc attendee is left out (her own address is one). */
 export function others(event, herAddresses = []) {
   const mine = new Set(herAddresses.map((a) => a.toLowerCase()));
-  return (event.attendees ?? []).filter((a) => !a.self && a.email && !mine.has(a.email.toLowerCase()) && !/resource\.calendar\.google\.com$|group\.calendar\.google\.com$/i.test(a.email));
+  return (event.attendees ?? []).filter((a) => !a.self && a.email && !mine.has(a.email.toLowerCase()) && !(inCloudRun() && isBrokerageAddress(a.email)) && !/resource\.calendar\.google\.com$|group\.calendar\.google\.com$/i.test(a.email));
 }
 
 const firstWordsOf = (s) => String(s ?? "").toLowerCase().trim();

@@ -204,7 +204,7 @@ describe("the check before a deploy", () => {
   it("the GitHub runs are handed every setting they read, and the deploy is told which are there", () => {
     const job = readFileSync(".github/workflows/cloud-job.yml", "utf8");
     const deploy = readFileSync(".github/workflows/deploy.yml", "utf8");
-    expect(namesFor("cloud")).toEqual(["BOSS_NOTIFY_TO", "BROKERAGE_MAILBOX"]);
+    expect(namesFor("cloud")).toEqual(["BOSS_NOTIFY_TO"]);
     for (const name of namesFor("cloud")) {
       expect(job).toContain(`${name}: \${{ secrets.${name} }}`);
       expect(deploy).toContain(`secrets.${name} != '' && '${name}' || ''`);

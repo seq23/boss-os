@@ -43,7 +43,7 @@
  *   npm run your-day -- --dry-run    # print what would be sent, send nothing
  *   npm run your-day -- --preview <dir>   # write the HTML and text to <dir>, send nothing
  */
-import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { addressList, brokerageMailboxHere } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { BRIEFING_CAP_MINUTE, morningMinute, morningTime } from "../../src/shared/boss/briefing/morning.mjs";
 export { BRIEFING_CAP } from "../../src/shared/boss/briefing/morning.mjs";
 
@@ -1874,7 +1874,7 @@ export function lawLine(law) {
 
 export async function read(api, now) {
   // Read first: a missing address setting stops this by name before anything is read or written.
-  const herAddresses = addressList(`${ownerTo()},${process.env.BOSS_HER_ADDRESSES ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`}`);
+  const herAddresses = addressList(`${ownerTo()},${process.env.BOSS_HER_ADDRESSES ?? `sequoia@westpeek.ventures,${brokerageMailboxHere() ?? ""}`}`);
   const [today, diary, tasks, approvals, rc] = await Promise.all([api.get("/today"), api.get("/diary"), api.get("/tasks"), api.get("/approvals"), api.get("/repo-changes")]);
   // Every job still held, however old: the list above is the newest 100 only, so a held job older
   // than that had no card and no repair (13 Nov 2026).
