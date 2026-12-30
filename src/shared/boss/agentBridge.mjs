@@ -80,6 +80,26 @@ export const AUTHORITY = Object.freeze({
   accept_terms: { colour: "red" }, delete: { colour: "red" }, impersonate: { colour: "red" }, change_own_limits: { colour: "red" },
 });
 export const AUTHORITIES = Object.freeze(Object.keys(AUTHORITY));
+
+/** What each bridge tool takes, as the two leads' bridge prompts print it. */
+export const TOOL_SHAPES = Object.freeze({
+  list_inbox: "{}",
+  read_board: "{}",
+  get_task: "{id}",
+  send_message: '{to, text, task_id?, alert_id?, mark?: "changed"|"disagree", idempotency_key?}',
+  delegate_task: `{to, business, title, brief, due (ISO date-time), criteria, authority (one of ${AUTHORITIES.join(", ")}), sensitivity: "public"|"internal", evidence_required: "link"|"text"|"number_with_source", parent_id?}`,
+  claim_task: "{id}",
+  reply_task: '{id, kind: "progress"|"question"|"named_stop", text}',
+  complete_task: "{id, output, evidence: [{kind, value, source?}]}",
+  accept_task: "{id}",
+  return_task: "{id, reason}",
+  withdraw_task: "{id}",
+  reassign_task: "{id, to}",
+  answer_hold: '{id, answer: "change"|"withdraw"|"disagree", title?, brief?, criteria?}',
+  triage: "{id, approve: true|false}",
+  lift_hold: '{id, reason: "both_agree"|"wrong_task"}',
+  reorder_task: "{id, rank: -1000 to 1000}",
+});
 const RANK = { green: 0, yellow_simone: 1, yellow_sequoia: 2, red: 3 };
 /** The stricter of two authorities: a model's reading may raise a declared one, never lower it. */
 export const stricter = (declared, read) => (RANK[AUTHORITY[read].colour] > RANK[AUTHORITY[declared].colour] ? read : declared);

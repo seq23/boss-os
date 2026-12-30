@@ -60,6 +60,7 @@ local_step() { node "$REPO/scripts/ops/noelle.mjs" "$@" 2>&1 | tee -a "$RUN_LOG"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/flock.sh"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/claude-lock.sh"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/noelle-sandbox.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/noelle-bridge-run.sh"
 LOCK_RC=0; hold_lock "$LOCK" || LOCK_RC=$?
 case $LOCK_RC in
   0) ;;
@@ -99,7 +100,12 @@ if [ ! -f "$LAUNCH_MARK" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$
   esac
 fi
 if [ -z "$CALL" ]; then
-  case "$DUE" in WAIT*) say "$DUE"; exit 0 ;; esac
+  case "$DUE" in WAIT*)
+    # Nothing of hers is due: the Agent Bridge may take this tick (design 10). The Worker says NONE while it is off,
+    # while a call of hers waits, or with nothing waiting for Noelle.
+    [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$NOW")" = "OPEN" ] && noelle_bridge_turn
+    say "$DUE"; exit 0 ;;
+  esac
   read -r _ SLOT KIND TRY RESUME LAST_TRY <<< "$DUE"
   WORK="$RUNS/$DAY-${SLOT/:/}"
 fi

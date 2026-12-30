@@ -42,3 +42,4 @@ export declare const leaseMs: (pollHours: number) => number;
 export declare const unclaimedMs: (pollHours: number) => number;
 export declare function workingDayAfter(from: number): number;
 export declare const NEVER_BUSINESSES: readonly string[];
+export declare const TOOL_SHAPES: Readonly<Record<string, string>>;
