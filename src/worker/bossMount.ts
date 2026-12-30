@@ -84,6 +84,7 @@ export function toBossEnv(env: Env): BossEnv {
      */
     AI: env.AI,
     BROWSER: env.BROWSER,
+    BRIDGE_BAD_TOKEN: env.BRIDGE_BAD_TOKEN,
     /*
      * THE LIVE LINE IS v21. Owner's decision, 6 Sep 2026: the build in ~/GitHub/boss-os is v21;
      * the v20 build in REPO_OPERATOR_ARCHIVE/deprecated-repos/ is deprecated. The two were

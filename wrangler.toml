@@ -41,7 +41,7 @@ not_found_handling = "single-page-application"
 # and every /api link (the unsubscribe link) must run the Worker first, or they open the app shell.
 # So must a research page (/research/<id>): without it the link in her Done email opened a blank app
 # shell (6 Nov 2026, the deep research for Valerie).
-run_worker_first = ["/tap/*", "/research/*", "/api/*"]
+run_worker_first = ["/tap/*", "/research/*", "/api/*", "/.well-known/*"]
 
 # D1 — relational operational truth. database_id below is a placeholder:
 # local `wrangler dev` / migrations work without a real id; remote use requires
@@ -170,6 +170,12 @@ BOSS_SIDE_INBOX = "side.inbox@example.org"
 [triggers]
 crons = ["0 * * * *", "*/5 * * * *"]
 
+# Refused Agent Bridge tokens are counted here, per caller address, never in D1 (routes/agentBridge.ts).
+[[ratelimits]]
+name = "BRIDGE_BAD_TOKEN"
+namespace_id = "7401"
+simple = { limit = 20, period = 60 }
+
 # ---------------------------------------------------------------------------
 # production — the deployed profile (`wrangler deploy --env production`).
 #
@@ -201,13 +207,19 @@ not_found_handling = "single-page-application"
 # A link she taps in an email is a NAVIGATION request, and since compatibility_date 2025-04-01 a
 # navigation the SPA fallback can answer never reaches the Worker. Her one-tap buttons (/tap/<token>)
 # and every /api link (the unsubscribe link) must run the Worker first, or they open the app shell.
-run_worker_first = ["/tap/*", "/research/*", "/api/*"]
+run_worker_first = ["/tap/*", "/research/*", "/api/*", "/.well-known/*"]
 
 [[env.production.d1_databases]]
 binding = "WP_OS_DB"
 database_name = "boss-os"
 database_id = "c3bf7512-60f8-4bcb-83e7-8fd18fa97d30"
 migrations_dir = "migrations"
+
+# Refused Agent Bridge tokens are counted here, per caller address, never in D1 (routes/agentBridge.ts).
+[[env.production.ratelimits]]
+name = "BRIDGE_BAD_TOKEN"
+namespace_id = "7402"
+simple = { limit = 20, period = 60 }
 
 [env.production.ai]
 binding = "AI"

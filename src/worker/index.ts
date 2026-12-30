@@ -139,6 +139,11 @@ export async function handleRequest(
     return res;
   }
 
+  // An agent asking how to sign in gets a JSON "no such thing", never the app's HTML page.
+  if (url.pathname.startsWith("/.well-known/")) {
+    return json({ error: "not_found" }, { status: 404 });
+  }
+
   if (!url.pathname.startsWith("/api/")) {
     if (typeof env.ASSETS === "undefined") {
       return json({ error: "assets binding unavailable" }, { status: 503 });
@@ -179,7 +184,9 @@ export async function handleRequest(
      */
     const drainsOnRead = request.method === "GET" &&
       (url.pathname === "/api/boss/wealth/outreach/rewrites" || url.pathname.startsWith("/api/boss/research/firm-scans"));
-    if (ctx && ((request.method !== "GET" && request.method !== "HEAD") || drainsOnRead)) {
+    // An outside agent's call at the Agent Bridge's door queues nothing and may not make her work run.
+    const bridgeDoor = url.pathname === "/api/boss/agent-bridge/mcp" || url.pathname.startsWith("/api/boss/agent-bridge/v1/");
+    if (ctx && !bridgeDoor && ((request.method !== "GET" && request.method !== "HEAD") || drainsOnRead)) {
       ctx.waitUntil(
         drainBossTasks(env, new Date(), 25, { fromRequest: true }).catch((err) => {
           console.error("boss task drain (on request) failed", err);

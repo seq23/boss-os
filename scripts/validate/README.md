@@ -3,6 +3,10 @@
 Static validation scans, wired to npm scripts. Each must FAIL loudly (exit 1, named
 violations) on breach and proves its own detection with a self-test fixture run.
 
+- `agent-bridge-door.mjs` (`npm run validate:agent-bridge-door`) — every route of the Agent Bridge
+  router outside `/owner/` awaits `door(` before anything else, and no door entry names an
+  `/owner` path. Finding no route fails. `--self-test` feeds eight bad routers through the same check.
+
 - `no-unauthorized-effects.mjs` (`npm run validate:authority`) — no outbound fetch to a
   non-localhost host from any worker file outside the egress allowlist, each entry with its
   written reason, and no allowlist entry naming a file that is gone. `--self-test` feeds
