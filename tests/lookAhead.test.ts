@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { lookAheadSection, LOOK_AHEAD_TITLE } from "../src/shared/boss/mail/lookAhead.mjs";
 import { isPausedBusiness, mapEntries } from "../src/shared/boss/businessMap.mjs";
 import { HER } from "../src/shared/boss/openLoops/openLoops.mjs";
-import { buildDay } from "../scripts/ops/your-day.mjs";
+import { readFileSync } from "node:fs";
+import { buildDay, sayWeekAhead } from "../scripts/ops/your-day.mjs";
 
 /**
  * THE WEEK AHEAD, FROM SIMONE (27 Dec 2026): one section of Monday's morning email. What it must never do:
@@ -153,5 +154,21 @@ describe("the week ahead in the morning email", () => {
   it("a section that breaks says so, and the email is still built", () => {
     const day = buildDay({ ...base, weekAhead: { tasks: [], loops: [null] } }, MONDAY);
     expect(day.text).toContain("The week ahead could not be put together today, so treat it as unknown.");
+  });
+
+  it("the Monday run logs a count, and a broken section fails the run by name", () => {
+    const run = (data: unknown, now: number) => {
+      const said: string[] = [];
+      const proc: { exitCode?: number } = {};
+      sayWeekAhead(buildDay(data as any, now).weekAhead, { log: (t: string) => said.push(t), error: (t: string) => said.push(t) } as any, proc as any);
+      return { said, exitCode: proc.exitCode };
+    };
+    expect(run(base, MONDAY)).toEqual({ said: [expect.stringMatching(/^your-day: week ahead: [1-9]\d* lines$/)], exitCode: undefined });
+    expect(run({ ...base, weekAhead: { tasks: [], loops: [] } }, MONDAY)).toEqual({ said: ["your-day: week ahead: 0 lines"], exitCode: undefined });
+    expect(run({ ...base, weekAhead: { tasks: [], loops: [null] } }, MONDAY))
+      .toEqual({ said: [expect.stringContaining("NAMED STOP [WEEK_AHEAD_NOT_BUILT]")], exitCode: 1 });
+    expect(run(base, at("2027-03-16T12:00:00Z"))).toEqual({ said: [], exitCode: undefined });
+    // The send path says it, after the email has gone.
+    expect(readFileSync("scripts/ops/your-day.mjs", "utf8")).toMatch(/outputLine\(1, "emails sent"\)\);\n  sayWeekAhead\(email\.weekAhead\);/);
   });
 });

@@ -1249,7 +1249,16 @@ held while the Mac is being set up.
 4. **The map:** one PR sets Noelle `live` in `src/shared/boss/business-map.json` and removes `paused` from the
    `growth-director` row of the schedule. The cloud daily check, the heartbeat and the 22:05 missed-run line read it.
 5. **The daily turn:** the next day her own turn starts at its slot (10:00 to 20:58) with no call, and 22:05 reports no
-   `NOELLE_DID_NOT_RUN`. Until that is seen she is on, not yet proven daily.
+   `NOELLE_DID_NOT_RUN`. Until that is seen she is on, not yet proven daily. The proof is a finished daily turn
+   (any day but Sunday), so this counts 1 or more. A held tick, a call, Sunday's week run and a failed run do not
+   count:
+   `grep -c -E '^20[0-9-]{8} [0-9:]{5} daily try[0-9]+ rc=0 ' ~/Library/Logs/noelle/runs.log`
+6. **Her signed-in browser and her Mac jobs:** neither has run live while she was off. The owner signs her profile in
+   once (`npm run browser:signin -- noelle`). Her first signed-in browser call that finished shows as 1 or more here
+   (a look-only call counts too, so read that run to see that it acted):
+   `grep -c -E ' web argc=2 code=0$' ~/Library/Logs/noelle/broker.log`
+   The video maker stays paused until the owner says otherwise (`noelle-tool job status com.seq.yt-comparison-flow`
+   reads it); a `job test` spends Flow credits, and its pass is the `NOELLE TEST PASSED` line in `job log`.
 
 To switch her off again: the switch on Noelle's page (stops the next tick), then `~/bin/pause-job
 com.seq.boss-noelle manual "<why>"`.

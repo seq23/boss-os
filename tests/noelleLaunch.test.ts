@@ -1,7 +1,8 @@
 // Noelle ready to launch (task 47, her words 11 Dec 2026: "fold noelle overhual into another last task and then i can
 // just launch her when im ready"). Invented fixtures only.
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain JS module
@@ -247,6 +248,29 @@ describe("her run record never reads 0 on a healthy day (#625's Outcome FAIL)", 
   const sh = readFileSync(join(__dirname, "..", "scripts", "ops", "noelle.sh"), "utf8");
   it("every finished run appends one line to runs.log, never a link the next run repoints", () => {
     expect(sh).toMatch(/>> "\$LOG_DIR\/runs\.log"/);
+  });
+  it("the turn-on proof counts a finished daily turn and a finished browser call, nothing else (the checks on #1225 and #1220)", () => {
+    const ops = readFileSync(join(__dirname, "..", "docs", "boss", "OPERATIONS.md"), "utf8");
+    const steps = ops.split("### Turning Noelle on")[1]!.split("\n## ")[0]!;
+    const documented = (log: string) => new RegExp(steps.match(new RegExp(`grep -c -E '([^']+)' ~/Library/Logs/noelle/${log}`))![1]!);
+    // The very line noelle.sh writes, run in bash.
+    const printf = sh.split("\n").find((l) => l.startsWith("printf") && l.includes("runs.log"))!;
+    const dir = mkdtempSync(join(tmpdir(), "runs-"));
+    const line = (kind: string, call: string, rc: number) => {
+      const log = join(dir, "run.log");
+      writeFileSync(log, "OUTPUT: 1 done\n");
+      rmSync(join(dir, "runs.log"), { force: true });
+      execFileSync("bash", ["-c", printf], { env: { PATH: process.env.PATH, DAY: "2027-01-04", SLOT: "10:17", CALL: call, KIND: kind, TRY: "1", FRC: String(rc), RUN_LOG: log, LOG_DIR: dir } });
+      return readFileSync(join(dir, "runs.log"), "utf8").trimEnd();
+    };
+    const daily = documented("runs.log");
+    expect(daily.test(line("daily", "", 0))).toBe(true);
+    for (const other of [line("week", "", 0), line("daily", "1", 0), line("daily", "", 2)]) expect(daily.test(other)).toBe(false);
+    // The broker's line: time, run id, verb, argument count, exit code.
+    const web = documented("broker.log");
+    expect(readFileSync(join(__dirname, "..", "scripts", "ops", "noelle-broker.mjs"), "utf8")).toContain("argc=${Array.isArray(req?.argv) ? req.argv.length - 1 : \"?\"} code=${res.code}");
+    expect(web.test("2027-01-04T16:00:00.000Z noelle-x-1 web argc=2 code=0")).toBe(true);
+    for (const other of ["2027-01-04T16:00:00.000Z noelle-x-1 web argc=2 code=2", "2027-01-04T16:00:00.000Z noelle-x-1 browse argc=2 code=0"]) expect(web.test(other)).toBe(false);
   });
   it("her launch-day read runs only when her switch reads run, once", () => {
     expect(sh).toMatch(/"CONTROL run"\*\) \(cd "\$REPO" && npm run --silent vault:run -- node scripts\/ops\/noelle-weekly\.mjs launch\)/);
