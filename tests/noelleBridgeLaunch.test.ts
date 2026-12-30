@@ -91,6 +91,8 @@ describe("the shell turn", () => {
   const stubSession = [
     "#!/bin/bash",
     'env > "$HOME/ai.env"',
+    // The environment of the broker this turn started, as the system shows it.
+    'ps axeww -o command= | grep -F "noelle-broker.mjs serve $HOME/" | grep -o "NOELLE_BRIDGE_RUN=[^ ]*" > "$HOME/broker.run"',
     'printf \'%s\\n\' "$@" > "$HOME/ai.argv"',
     '"$HOME/.boss-os/noelle/bin/noelle-tool" open-pr x > "$HOME/tool.out" 2>&1',
     'exit "${STUB_RC:-0}"',
@@ -131,7 +133,7 @@ describe("the shell turn", () => {
       },
     });
     const read = (f: string) => (existsSync(join(home, f)) ? readFileSync(join(home, f), "utf8") : null);
-    return { ended: read("ended.log"), argv: read("ai.argv"), env: read("ai.env"), tool: read("tool.out"), said: read("said.log") ?? "" };
+    return { ended: read("ended.log"), argv: read("ai.argv"), env: read("ai.env"), tool: read("tool.out"), broker: read("broker.run"), said: read("said.log") ?? "" };
   }
 
   it("runs one locked Claude session on her own prompt, holds it to the bridge verbs and ends it done", () => {
@@ -153,6 +155,8 @@ describe("the shell turn", () => {
     expect(JSON.parse(readFileSync(join(home, ".boss-os/noelle/guard/run.json"), "utf8")).source).toBe("agent_bridge");
     // The session's own tool call, over the real broker the turn started.
     expect(r.tool).toContain("NAMED STOP [BRIDGE_VERB]");
+    // Without the run id her bridge tools would all be refused as an ordinary run's.
+    expect(r.broker).toBe("NOELLE_BRIDGE_RUN=r1\n");
   }, 90_000);
 
   it.each([
