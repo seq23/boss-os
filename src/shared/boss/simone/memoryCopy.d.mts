@@ -21,3 +21,5 @@ export const INDEX_MAX_BYTES: number;
 export const LINE_MAX: number;
 export function sheetIndex(sheets: { path: string; line: string; mtime?: number }[]): { files: CopiedFile[]; listed: number; bytes: number };
 export function mergedCopy(mac: MemoryCopy | null, cloud: MemoryCopy | null): (CopiedFile & { from: "mac" | "cloud"; at?: number })[];
+export const COPY_SEEN_KEY: string;
+export const COPY_WATCH_KEY: string;
