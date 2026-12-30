@@ -19,7 +19,7 @@ function recorder() {
   const calls: unknown[][] = [];
   const api = async (method: string, path: string, body?: unknown) => {
     calls.push([method, path, body]);
-    return { ok: true };
+    return { ok: true, released: true };
   };
   return { calls, api };
 }
@@ -48,6 +48,14 @@ describe("the dispatched turn", () => {
     }]]);
   });
 
+  it("keeps the legacy Mac handoff red when the release is refused", async () => {
+    const api = async () => ({ released: false });
+    const out = await dispatchedApi(api, turn)("POST", "/reply", {
+      id: "call_test", lease: 2, text: `The keychain is left.\n${MAC_ONLY}`,
+    });
+    expect(out).toEqual({ replied: false });
+  });
+
   it("sends an answer that only mentions the code word as a normal answer", async () => {
     const { calls, api } = recorder();
     const body = { id: "call_test", lease: 2, text: `Done. The ${MAC_ONLY} stop never fired.` };
@@ -64,6 +72,11 @@ describe("the dispatched turn", () => {
 });
 
 describe("the public log", () => {
+  it("names a recorded Mac handoff without exposing the turn", () => {
+    expect(publicLine("refused", MAC_ONLY)).toBe("NAMED STOP [MAC_ONLY] The turn was handed back to her Mac");
+    expect(publicLine("retry", MAC_ONLY)).toBe("retry MAC_ONLY");
+  });
+
   it("carries a state word and a stop code, never text from the turn", () => {
     expect(publicLine("done", "REPLIED")).toBe("done REPLIED");
     expect(publicLine("done", "she asked about the lease on the house")).toBe("done");

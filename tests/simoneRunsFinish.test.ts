@@ -116,6 +116,40 @@ describe("the daily pass checks once (5 Dec 2026: \"Stop the leak: Simone checks
 });
 
 describe("a stop after real work keeps that work; an empty run is released as empty", () => {
+  it("hands off a GitHub turn only when the Mac release is recorded", async () => {
+    const run = async () => ({
+      log: jsonl(result("I read the job. The keychain is left.\nNAMED STOP [MAC_ONLY] The keychain is only on her Mac.")),
+      successful: true,
+      receipts: ["read the failing run"],
+    });
+    for (const released of [true, false]) {
+      const f = fixture();
+      const api: typeof f.api = async (method, path, body) => {
+        const response = await f.api(method, path, body);
+        return path === "/release" ? { released } : response;
+      };
+      expect(await runSimone({ api, run, github: true })).toMatchObject({
+        state: released ? "refused" : "retry",
+        code: "MAC_ONLY",
+      });
+      expect(f.calls.map((entry) => entry.path)).toEqual(["/claim", "/release"]);
+      expect(f.calls.at(-1)!.body).toEqual({
+        id: "tsk_fixture", lease: 1, code: "MAC_ONLY",
+        partial: { text: "I read the job. The keychain is left.", work: ["read the failing run"] },
+      });
+    }
+  });
+
+  it("does not count a GitHub turn that waits for her Mac as an empty run", async () => {
+    const f = fixture();
+    const run = async () => ({
+      log: jsonl(result("NAMED STOP [MAC_ONLY] The keychain is only on her Mac.")),
+      successful: true,
+    });
+    expect(await runSimone({ api: f.api, run, github: true })).toMatchObject({ state: "refused", code: "MAC_ONLY" });
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "MAC_ONLY" });
+  });
+
   it("a named stop after a tool receipt is released with the finished work", async () => {
     const f = fixture({ body: "Queue the errand and check my calendar.", context: "" });
     const run = async () => ({ log: jsonl(result("I queued the errand. The calendar is offline.\nNAMED STOP [CALENDAR_UNAVAILABLE]")),

@@ -441,7 +441,9 @@ export function laneLimits(file, now = () => Date.now()) {
   };
 }
 
-export async function runSimone({ api, run, fallback, lanes, hasCredential = () => false, limits = null,
+export const MAC_ONLY = "MAC_ONLY";
+
+export async function runSimone({ api, run, fallback, lanes, hasCredential = () => false, limits = null, github = false,
   landTech = (call, pr, head) => landTechPr(call, pr, head, hasCredential),
   readSecond = (ask) => secondRead(ask, { gh: readGitHub }) }) {
   lanes ??= [run && { lane: "claude_seat", run }, fallback && { lane: "codex_seat", run: fallback }].filter(Boolean);
@@ -552,6 +554,11 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
     if (hasCredential(verdict.reply)) {
       code = "SECRET_OUTPUT";
       if (work.length) release = { partial: { text: "", work } };
+    } else if (github && successful && verdict.code === MAC_ONLY) {
+      const result = await api("POST", "/release", {
+        ...lease, code: MAC_ONLY, ...(work.length ? { partial: { text: reply, work } } : {}),
+      });
+      return { state: result?.released === true ? "refused" : "retry", code: MAC_ONLY, id: call.id };
     } else if (!successful || (!verdict.ok && !restricted && !checked) || (!reply && !assignments.length)) {
       code = verdict.code ?? "RUN_FAILED";
       if (work.length) release = { partial: { text: reply, work } };
