@@ -14,7 +14,7 @@ import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
 import worker from "../../src/worker/boss/index";
 import { mintToken, revokeToken, setSwitch } from "../../src/worker/boss/agentBridge/core";
-import { callTool } from "../../src/worker/boss/agentBridge/tools";
+import { approvalHash, callTool } from "../../src/worker/boss/agentBridge/tools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
@@ -300,7 +300,7 @@ describe("who is who", { timeout: 20_000 }, () => {
 });
 
 describe("her side", { timeout: 30_000 }, () => {
-  it("needs a session, mints a token once, and the board holds no token and no agent's words", async () => {
+  it("needs a session, mints a token once, and the board holds no token value or hash", async () => {
     expect((await call(`${DOOR}/owner/tokens`, { body: { agent: "muse" } })).status).toBe(401);
     const made = await apiJson<any>(`${DOOR}/owner/tokens`, { method: "POST", body: { agent: "muse" } });
     expect(made.body.data.token).toMatch(/^bridge_/);
@@ -315,14 +315,18 @@ describe("her side", { timeout: 30_000 }, () => {
     await env.DB.prepare(`INSERT INTO agent_bridge_tasks (id, sender, assignee, delegator, kind, thread_id, business, title, brief, due_at, criteria, authority, sensitivity, evidence_required, status, approval, created_at, state_at)
         VALUES ('task_wait', 'muse', 'noelle', 'noelle', 'request', 'task_wait', 'porch-and-party', 'Invented', 'Invented brief', ?, 'done', 'yellow_sequoia', 'public', 'text', 'triage', 'needs_sequoia', ?, ?)`)
       .bind(NOW + 86_400_000, NOW, NOW).run();
-    const shown = (await apiJson<any>(`${DOOR}/owner/tasks/task_wait`)).body.data.approval_hash;
     // What the triage read stores when it asks for her.
-    await env.DB.prepare("UPDATE agent_bridge_tasks SET approval_hash = ? WHERE id = 'task_wait'").bind(shown).run();
+    const words = { title: "Invented", brief: "Invented brief", criteria: "done", authority: "yellow_sequoia" };
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET approval_hash = ? WHERE id = 'task_wait'").bind(await approvalHash(words)).run();
+    const made = (await apiJson<any>(`${DOOR}/owner/board`)).body.data.needs_you[0];
+    const shown = (await apiJson<any>(`${DOOR}/owner/cards/${made.approval_id}`)).body.data.hash;
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Changed after' WHERE id = 'task_wait'").run();
-    const late = await apiJson<any>(`${DOOR}/owner/decide`, { method: "POST", body: { id: "task_wait", approve: true, hash: shown } });
+    const late = await apiJson<any>(`${DOOR}/owner/cards/${made.approval_id}`, { method: "POST", body: { choice: "yes", hash: shown } });
     expect([late.status, late.body.code]).toEqual([409, "changed"]);
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Invented brief' WHERE id = 'task_wait'").run();
-    const yes = await apiJson<any>(`${DOOR}/owner/decide`, { method: "POST", body: { id: "task_wait", approve: true, hash: shown } });
+    const again = (await apiJson<any>(`${DOOR}/owner/board`)).body.data.needs_you[0];
+    const hash = (await apiJson<any>(`${DOOR}/owner/cards/${again.approval_id}`)).body.data.hash;
+    const yes = await apiJson<any>(`${DOOR}/owner/cards/${again.approval_id}`, { method: "POST", body: { choice: "yes", hash } });
     expect(yes.status).toBe(200);
     expect(await env.DB.prepare("SELECT status, approval, approval_by FROM agent_bridge_tasks WHERE id = 'task_wait'").first()).toEqual({ status: "open", approval: "approved", approval_by: "sequoia" });
   });

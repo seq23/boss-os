@@ -6,6 +6,7 @@ import { DAY, HOUR, LIMITS, SIMONE_SOURCE, unclaimedMs, workingDayAfter } from "
 import { agentOn, agentRow, auditIf, bridgeOn, within } from "./core";
 import { crossing } from "./checks";
 import { card, deliver, messageVerdict, settle, type Task } from "./tools";
+import { syncCards, unrecommended } from "./cards";
 
 export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ skipped?: boolean; attention: string[] }> {
   const db = env.DB;
@@ -88,6 +89,8 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   const { results: alerts } = await db.prepare("SELECT id FROM agent_bridge_alerts WHERE state = 'open' AND answers = '{}' AND EXISTS (SELECT 1 FROM json_each(sent_to) WHERE value = 'simone') LIMIT 20").all<{ id: string }>();
   attention.push(...alerts.map((a) => `alert ${a.id}`));
 
+  attention.push(...(await unrecommended(db, now)).map((id) => `recommend ${id}`));
+
   if (attention.length && (await agentOn(env, "simone"))) await fileRun(env, attention, now);
 
   // Old text goes; the row, its ids and its states stay.
@@ -97,6 +100,8 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   await db.prepare("UPDATE agent_bridge_messages SET body = '' WHERE created_at < ? AND body <> '' AND (task_id IS NULL OR task_id IN (SELECT id FROM agent_bridge_tasks WHERE purged_at IS NOT NULL))").bind(old).run();
   await db.prepare("UPDATE agent_bridge_alerts SET line = NULL WHERE closed_at < ?").bind(old).run();
   await db.prepare("DELETE FROM agent_bridge_idempotency WHERE created_at < ?").bind(old).run();
+  // Last, so a card that cannot be written fails this pass loudly without holding up anything above.
+  await syncCards(env, now);
   return { attention };
 }
 
@@ -106,7 +111,10 @@ async function fileRun(env: Env, attention: string[], now: number): Promise<void
   const open = await env.DB.prepare("SELECT 1 AS x FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = ? AND status IN ('queued','running') LIMIT 1")
     .bind(SIMONE_SOURCE).first();
   if (open || !(await within(env.DB, "simone", "run", day, LIMITS.simoneRunsPerDay))) return;
-  const text = `Agent Bridge: these need you. Use only your bridge tools; start with bridge_list_inbox.\n${attention.slice(0, 20).join("\n")}`;
+  const ask = attention.some((a) => a.startsWith("recommend "))
+    ? " For each 'recommend' line, send Sequoia one short message with bridge_send_message on that task: what you would choose and why."
+    : "";
+  const text = `Agent Bridge: these need you. Use only your bridge tools; start with bridge_list_inbox.${ask}\n${attention.slice(0, 20).join("\n")}`;
   await fileSimoneMessage(env, { source: "agent_bridge", subject: "Agent Bridge", body: text }, `agent_bridge:${day}:${Math.floor(now / HOUR)}`, now);
 }
 
