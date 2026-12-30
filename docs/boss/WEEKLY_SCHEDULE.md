@@ -114,7 +114,7 @@ page holds the new times; `npm run mac-day:check` proves them on the installed p
 - Your morning emails from Simone (Executive briefing, Spirit, decisions), at their usual times
 - Spry Ventures: Monique's morning LP run, with drafts for you to approve; new inbox supply matched to buyers and routed the same day; prospect emails on weekdays only (first note + 1 follow-up)
 - Time-2-Read: Monique contacts homeschool pods and institutions, weekdays 8:15
-- Porch & Party: Camille's Christmas office outreach, weekdays 10:20, until 4 bookings or 5 Dec
+- Porch & Party: Camille's spring office outreach, weekdays 10:20, until 4 bookings or 15 May (waits for its sending mailbox and her approval of the words)
 - Spry Labs: each site publishes and checks its pages through the day (no emails)
 - West Peek: West Peek OS employees work through their cards every few minutes
 

@@ -308,10 +308,10 @@
 
     {
       "id": "pnp-corporate-outreach", "business": "porch-and-party",
-      "what": "Camille's office Christmas outreach to Memphis offices: one email and one follow-up on day 3 (the approved contract holds no more), plain text; stops at 4 bookings or 5 Dec",
-      "name": "Office Christmas outreach",
+      "what": "Camille's spring office outreach to Memphis offices: one email and one follow-up three days later, plain text, once she approves the words; 5, then 10, then 12 new offices a weekday, pausing itself on bounces or a complaint; stops at 4 bookings or 15 May",
+      "name": "Office spring outreach",
       "sender": "Camille", "owner": "Camille",
-      "from": "Porch & Party 901 <sequoia@porchandparty901.com>", "to": "Memphis offices (published addresses, checked first)",
+      "from": "Porch & Party 901, from its own sending mailbox (not porchandparty901.com; replies go to her porchandparty901.com address)", "to": "Memphis offices (published addresses, checked first)",
       "when": "Weekdays 10:20 AM Central",
       "runs": "mac", "trigger": "Mac job com.seq.boss-pnp-outreach (pnp:outreach --live) asks the Porch & Party site to send",
       "pause": "launchctl bootout gui/501/com.seq.boss-pnp-outreach",

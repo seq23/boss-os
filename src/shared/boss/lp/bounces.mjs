@@ -165,14 +165,14 @@ export const NEVERBOUNCE_MAX_PER_RUN = 25;
  * `result` string (the caller does the HTTP, with the key injected by the vault). Cached results
  * are reused; past `cap` new checks the rest go unverified. Returns { verdicts: Map, cache, checked }.
  */
-export async function verifyFirstSends(emails, { check, cache = {}, cap = NEVERBOUNCE_MAX_PER_RUN, now = Date.now() }) {
+export async function verifyFirstSends(emails, { check, cache = {}, cap = NEVERBOUNCE_MAX_PER_RUN, now = Date.now(), maxAgeDays = NEVERBOUNCE_CACHE_DAYS }) {
   const verdicts = new Map();
   const next = { ...cache };
   let checked = 0;
   for (const raw of emails ?? []) {
     const e = String(raw).toLowerCase();
     const hit = next[e];
-    if (hit && now - Number(hit.at) < NEVERBOUNCE_CACHE_DAYS * 86_400_000) { verdicts.set(e, neverBounceVerdict(hit.result)); continue; }
+    if (hit && now - Number(hit.at) < maxAgeDays * 86_400_000) { verdicts.set(e, neverBounceVerdict(hit.result)); continue; }
     if (!check || checked >= cap) { verdicts.set(e, { send: true, mark: "unverified" }); continue; }
     checked++;
     const result = await check(e).catch(() => null);

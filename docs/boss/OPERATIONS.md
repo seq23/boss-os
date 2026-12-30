@@ -1420,3 +1420,24 @@ corrects the same thing twice. Rules: `src/shared/boss/rewriteReasons/reasons.mj
 
 Simone's research tools (`research_last30days`, `video_notes`) are in `docs/boss/SIMONE_COS_TOOLS.md`; install or
 re-pin with `npm run research-tools:install` (a new pin needs a new read of the tool's code).
+
+## Porch & Party office outreach (`npm run pnp:outreach`)
+
+- Season: `SEASON` in `src/shared/boss/pnp/outreach.mjs` (spring 2027: sends to 15 May 2027, four paid business bookings).
+- Words: `~/Work/noelle/pnp-spring-2027/first-email-draft.md` on the Mac, never in git. A live run is `NAMED STOP [WORDS_NOT_APPROVED]`
+  until that file has one unindented line `Approved: YYYY-MM-DD <fingerprint>` (today or earlier), written only on the
+  owner's yes. The fingerprint stands for the exact subject, first email and follow-up, so any later edit needs a new
+  line; the named stop prints the fingerprint of the words as they are now.
+- First emails: only to a prospect found since `seasonFrom` (an older season's row keeps its old line and is never
+  written to; it stays on the desk) with a NeverBounce "valid" from the last 30 days (`NB_MAX_AGE_DAYS`; an older one
+  is checked again before it can be sent). Research is told to write no holiday or winter line; no code reads a
+  line's meaning, so the dry-run preview is where her eye checks it.
+- Mailbox: sent by the Porch & Party site from its own sending mailbox (setup: p-n-p docs). Until the site has one it reports
+  `first_cap` 0 with its reason, and a live weekday run is `NAMED STOP [SENDER_NOT_READY]` with that reason, before any
+  research or NeverBounce credit. The site sets the ramp (5, then 10, then 12 a weekday).
+  A live run waits 90 seconds between sends, so a bounce is back before the next one leaves.
+- Pause: the site pauses itself on bounces or a complaint. It is lifted with `npm run pnp:outreach -- --lift-pause`.
+  This is not a security boundary: the command uses the same sender token (`PNP_OUTREACH_TOKEN`) the scheduled run
+  holds. The run's code never lifts a pause and the command refuses without a terminal, but anything holding that
+  token can lift one.
+  A complaint that arrived in words is recorded with `npm run pnp:outreach -- --complaint <email>`, which pauses sending.

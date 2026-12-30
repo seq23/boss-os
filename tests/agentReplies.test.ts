@@ -169,6 +169,16 @@ describe("Simone writes the agent_replies section from the stored copies", () =>
     expect(MORNING_SECTION_SPECS.find((s) => s.name === "agent_replies")).toMatchObject({ expect: expect.arrayContaining(["Sunday"]), catchUp: "agent-replies" });
   });
 
+  it("a reply read from the sending mailbox never claims a forwarded copy or her address as where it landed", () => {
+    const [mailbox] = replyCards([reply({ id: "gmail-1", forward_handed_at: null, text: null, unread: true })]);
+    expect(mailbox.body).toContain("ask Simone for it");
+    expect(mailbox.body).not.toMatch(/forwarded/);
+    expect(mailbox.details[0]).toContain("at the outreach sending mailbox");
+    const [forwarded] = replyCards([reply({ text: null, unread: true })]);
+    expect(forwarded.body).toContain("open the forwarded copy in your Gmail");
+    expect(forwarded.details[0]).toContain("at sequoia@porchandparty901.com");
+  });
+
   it("the outreach progress line points at Decide, never at a forward that may not have arrived", () => {
     const line = progressLine({ sent_today: 0, followups_today: 0, taken_over: ["pat@fictionalhotel.example", "notification@service.tiktok.com"], replies: [], corporate_booked: 0 });
     expect(line).toMatch(/1 office wrote back; its reply is in Decide with their words \(Fictionalhotel\)/);

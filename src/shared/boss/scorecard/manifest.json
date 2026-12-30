@@ -249,7 +249,7 @@
     },
     {
       "id": "pnp-christmas-outreach",
-      "initiative": "Camille's Christmas office outreach",
+      "initiative": "Camille's spring office outreach",
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
       "agent": "emp_research",
@@ -258,10 +258,10 @@
       "jobs": [
         "pnp-corporate-outreach"
       ],
-      "start": "2026-11-01",
+      "start": "2026-12-30",
       "first": {
         "label": "office replies so far",
-        "by": "2026-11-20",
+        "by": "2027-02-15",
         "floor": {
           "op": ">=",
           "value": 3
@@ -269,12 +269,12 @@
         "reader": "d1",
         "params": {
           "db": "boss-os",
-          "sql": "SELECT COUNT(*) AS n FROM pnp_outreach_prospects WHERE state = 'replied'"
+          "sql": "SELECT COUNT(*) AS n FROM pnp_outreach_prospects WHERE state = 'replied' AND first_sent_at >= unixepoch('2026-12-30') * 1000"
         }
       },
       "real": {
-        "label": "office booking requests since 1 Nov",
-        "by": "2026-12-05",
+        "label": "office booking requests since 30 Dec",
+        "by": "2027-05-15",
         "floor": {
           "op": ">=",
           "value": 4
@@ -282,7 +282,7 @@
         "reader": "d1",
         "params": {
           "db": "pnp-admin",
-          "sql": "SELECT COUNT(*) AS n FROM requests WHERE corporate = 1 AND is_test = 0 AND datetime(submitted_at) >= datetime('2026-11-01')"
+          "sql": "SELECT COUNT(*) AS n FROM requests WHERE corporate = 1 AND is_test = 0 AND datetime(submitted_at) >= datetime('2026-12-30')"
         }
       },
       "versionB": {

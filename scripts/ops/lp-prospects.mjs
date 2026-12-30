@@ -261,7 +261,7 @@ const NB_CACHE = path.join(os.homedir(), ".boss-os", "lp", "neverbounce-cache.js
  * Check `emails` with her NeverBounce (cache first, ≤ cap new credits). Returns the verdicts worth
  * keeping ({ email, result } — never an "unverified"), for POST /lp/prospects/verdicts.
  */
-export async function neverBounceCheck(emails, { key = process.env.NEVERBOUNCE_API_KEY, fetchImpl = fetch, cacheFile = NB_CACHE } = {}) {
+export async function neverBounceCheck(emails, { key = process.env.NEVERBOUNCE_API_KEY, fetchImpl = fetch, cacheFile = NB_CACHE, maxAgeDays, now } = {}) {
   const { verifyFirstSends, NEVERBOUNCE_MAX_PER_RUN } = await import("../../src/shared/boss/lp/bounces.mjs");
   if (!key) console.log("NAMED STOP [NO_NEVERBOUNCE_KEY] no prospect email goes to an unchecked address, and none can be checked until her NeverBounce key is in the vault as NEVERBOUNCE_API_KEY.");
   const check = key ? async (email) => {
@@ -273,13 +273,15 @@ export async function neverBounceCheck(emails, { key = process.env.NEVERBOUNCE_A
   } : null;
   const cache = readJson(cacheFile) ?? {};
   const cap = Number(process.env.NEVERBOUNCE_MAX_PER_RUN ?? NEVERBOUNCE_MAX_PER_RUN);
-  const r = await verifyFirstSends(emails, { check, cache, cap });
+  const r = await verifyFirstSends(emails, { check, cache, cap, maxAgeDays, now });
   if (r.checked) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(r.cache), { mode: 0o600 }); }
   const verdicts = [...r.verdicts].filter(([, v]) => v.mark !== "unverified").map(([email, v]) => ({ email, result: v.mark }));
   const marks = {};
   for (const v of r.verdicts.values()) marks[v.mark] = (marks[v.mark] ?? 0) + 1;
   console.log(`neverbounce: ${emails.length} due, ${r.checked} new check(s) (${Object.entries(marks).map(([k, n]) => `${n} ${k}`).join(", ") || "none due"}).`);
-  return { verdicts, checked: r.checked, marks };
+  // When each kept verdict was really given: a cached answer keeps its first date.
+  const checkedAt = Object.fromEntries(verdicts.map(({ email }) => [email, r.cache[email]?.at]));
+  return { verdicts, checked: r.checked, marks, checkedAt };
 }
 
 /** The due addresses Boss OS has no fresh verdict for → NeverBounce → kept in D1. */
