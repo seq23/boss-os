@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FUND_TEAM_KEYS, bossOsProcessEnv, cleanKey, isCloudRun, isWestPeekKey, typedKey } from "../scripts/lib/vault-env.mjs";
+import { FUND_TEAM_KEYS, bossOsProcessEnv, cleanKey, isCloudRun, isWestPeekKey } from "../scripts/lib/vault-env.mjs";
 
 /**
  * NO WEST PEEK KEY CAN REACH A BOSS OS PROCESS (owner, 22 Oct 2026).
@@ -40,14 +40,9 @@ describe("door 1 — vault:run never hands a Boss OS process a West Peek key", (
     expect(cleanKey("sk-token\r")).toBe("sk-token");
     expect(cleanKey("sk-token\r\n")).toBe("sk-token");
     expect(cleanKey(pem)).toBe(pem);
+    expect(cleanKey("{\n  \"a\": 1\n}\r")).toBe("{\n  \"a\": 1\n}\r");
     const env = bossOsProcessEnv({ ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "sk-token\r", BOSS_PEM: pem }) as Record<string, string>;
     expect(env).toEqual({ ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "sk-token", CLAUDE_CODE_OAUTH_TOKEN: "sk-token", BOSS_PEM: pem });
-  });
-
-  it("the hidden prompt keeps a paste's key and drops its Enter", () => {
-    expect(typedKey("", "sk-token\r")).toEqual({ value: "sk-token", done: true });
-    expect(typedKey("sk-tok", "en")).toEqual({ value: "sk-token", done: false });
-    expect(typedKey("sk-token", "\r")).toEqual({ value: "sk-token", done: true });
   });
 
   it("bossOsProcessEnv strips them and keeps Boss OS's own", () => {

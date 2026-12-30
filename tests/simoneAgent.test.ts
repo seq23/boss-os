@@ -479,6 +479,7 @@ it.each([
 
 it("tells ai-run it is Simone, so the plan's reserve for the agents never holds her back", () => {
   expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_CALLER).toBe("simone");
+  expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_MAX_RUNS).toBe("0");
   expect(childEnvironment({}, "/fixture", "/settings", "/persona", { credit: true }).AI_RUN_CALLER).toBe("simone-api");
 });
 

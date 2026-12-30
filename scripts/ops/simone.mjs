@@ -265,6 +265,7 @@ export function childEnvironment(env, home, settings, promptFile, { credit = fal
     // Her name: ai-run keeps the last 25% of the weekly plan for the agents, and holds back any run that is not one.
     // Without it her own turns were stopped as if they were a background job (18 times, 21-30 Dec 2026).
     AI_RUN_CALLER: "simone",
+    AI_RUN_MAX_RUNS: "0", // no count of her runs a day: the plan, and the paid credit's monthly cap, are her only limits (her words 30 Dec 2026)
     AI_RUN_NO_CREDIT: "1",
     AI_RUN_NO_CLAUDE_FALLBACK: "1",
     AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config${mcpConfig ? ` --mcp-config ${mcpConfig}` : ""} --tools ${(spoken ? ["Bash"] : SIMONE_TOOLS).join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,

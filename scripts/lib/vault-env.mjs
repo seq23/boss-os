@@ -153,12 +153,6 @@ export function cleanKey(value) {
   return /[\r\n]/.test(bare) ? value : bare;
 }
 
-/** What was typed or pasted at the hidden prompt: a paste arrives as one chunk with its Enter inside it. */
-export function typedKey(buffer, chunk) {
-  const end = chunk.search(/[\r\n]/);
-  return end === -1 ? { value: buffer + chunk, done: false } : { value: (buffer + chunk.slice(0, end)).trim(), done: true };
-}
-
 /** The environment a Boss OS process may start with: everything except a West Peek key. */
 export function bossOsProcessEnv(env) {
   const out = {};

@@ -17,7 +17,7 @@ import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { deployTargetWorkerName } from "./deploy-target.mjs";
-import { cleanKey, typedKey } from "../lib/vault-env.mjs";
+import { cleanKey } from "../lib/vault-env.mjs";
 
 const VAULT_DIR = join(homedir(), ".west-peek-os", "vault");
 const VAULT_FILE = join(VAULT_DIR, "secrets.vault");
@@ -179,20 +179,19 @@ async function promptSecret(name) {
     let buf = "";
     const onData = (ch) => {
       const c = ch.toString("utf8");
-      const typed = typedKey(buf, c);
-      if (typed.done) {
+      if (c === "\n" || c === "\r") {
         stdin.setRawMode(wasRaw ?? false);
         stdin.removeListener("data", onData);
         rl.close();
         process.stdout.write("\n");
-        resolve(typed.value);
+        resolve(cleanKey(buf)); // a paste can carry its own Enter; a key of several lines is kept whole
       } else if (c === "\u007f" || c === "\b") {
         buf = buf.slice(0, -1);
       } else if (c === "\u0003") {
         process.stdout.write("\n");
         process.exit(1);
       } else {
-        buf = typed.value;
+        buf += c;
       }
     };
     stdin.on("data", onData);
