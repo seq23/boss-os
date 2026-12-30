@@ -1,5 +1,6 @@
 /** Campaign decisions shared by the Mac runner and its authenticated D1 desk. No contact data. */
 import { DAY_MS, TOUCH_DAYS } from "../outreach/cadence.mjs";
+import { FREEMAIL } from "../outreach/freemail.mjs";
 import { dayOf, startOfDay, wallClock } from "../schedule/clock.mjs";
 export const DAILY_FIRST_CAP = 12;
 export const DAILY_FOLLOWUP_CAP = 15;
@@ -45,7 +46,8 @@ export function blocked(row, status) {
   const domain = lower(row.domain);
   if (contactRules(status).some((s) => lower(row.company) === s || domainMatches(domain, s))) return "skipped";
   // A reply from ANY address at a company ends its sequence, including a forwarded colleague.
-  const matches = (s) => lower(s) === lower(row.contact_email) || domainMatches(domain, emailDomain(s) || lower(s));
+  // A public mail host is not a company: there only the exact address is blocked.
+  const matches = (s) => lower(s) === lower(row.contact_email) || (!FREEMAIL.has(domain) && domainMatches(domain, emailDomain(s) || lower(s)));
   if ((status.suppressed ?? []).some(matches)) return "suppressed";
   if ((status.taken_over ?? []).some(matches)) return "taken_over";
   if ((status.replies ?? []).some((r) => matches(r.email) && !/^(auto_reply|auto-reply|out_of_office|ooo|bounce|dsn|opt_out|unsubscribe)$/i.test(r.kind))) return "replied";

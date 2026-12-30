@@ -233,6 +233,14 @@ describe("sequence limits", () => {
     expect(blocked(prospect(), status({ suppressed: ["office1.example.test"] }))).toBe("suppressed");
     expect(blocked(prospect(2), status({ suppressed: ["someone.else@forwarder.example.test", prospect().contact_email] }))).toBeNull();
   });
+  it("one person's reply at a public mail host blocks them and the address written to, nobody else there", () => {
+    const at = (who: string) => prospect(1, { domain: "gmail.com", contact_email: `${who}@gmail.com` });
+    const addresses = ["jane@gmail.com", "small.office@gmail.com"];
+    for (const seen of [{ taken_over: addresses }, { suppressed: addresses }, { replies: addresses.map((email) => ({ email, kind: "reply" })) }]) {
+      for (const who of ["jane", "small.office"]) expect(blocked(at(who), status(seen))).not.toBeNull();
+      expect(blocked(at("another.person"), status(seen))).toBeNull();
+    }
+  });
   it("research is told to write a spring line, never a holiday one", () => {
     expect(researchPrompt([])).toMatch(/never mentions a holiday/);
   });
