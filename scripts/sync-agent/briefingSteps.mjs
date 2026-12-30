@@ -44,8 +44,9 @@ export function stepsRefusal(envelope) {
   return null;
 }
 
-/** A new claim names its issue kind. During a rolling release an old Worker builds the weekly's
- * fixed personal prompt without that member; recognise that exact owned heading, not task text. */
+/** Keep the Worker claim's wire shape unchanged across a rolling release: recognise the weekly's
+ * exact repo-owned personal-prompt heading (not untrusted task text). An optional explicit kind, when
+ * present, is validated by stepsRefusal, but the Worker does not send a new wire key. */
 export function briefingIssueKind(steps) {
   if (steps?.issue_kind === "weekly") return "weekly";
   if (steps?.issue_kind === "daily") return "daily";

@@ -121,7 +121,7 @@ export async function lastWeeklyNotes(env: Env, forDay: string): Promise<string>
 export interface BriefingSteps {
   reader_md: string; last_issue_md: string;
   personal_prompt: string; grader_prompt: string; repair_prompt: string;
-  question_count: number; repair_until: string; issue_kind: "daily" | "weekly";
+  question_count: number; repair_until: string;
 }
 
 /**
@@ -147,7 +147,6 @@ export async function buildBriefingSteps(env: Env, backendId: string, now: numbe
   ].join("\n");
   const weekly = kind === "weekly";
   return {
-    issue_kind: kind,
     reader_md: readerMd,
     last_issue_md: weekly ? await lastWeeklyNotes(env, forDay) : await lastIssueNotes(env, forDay),
     personal_prompt: weekly ? composeWeeklyPersonalPrompt() : composePersonalPrompt(),

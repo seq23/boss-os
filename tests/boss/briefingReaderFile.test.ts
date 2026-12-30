@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildBriefingSteps, lastIssueNotes, shipByFor, READER_SEATS } from "../../src/worker/boss/duties/briefingReader";
+import { briefingIssueKind } from "../../scripts/sync-agent/briefingSteps.mjs";
 import { composeBriefingPrompt } from "../../src/worker/boss/duties/briefingSpec";
 import { readTodaysDraft } from "../../src/worker/boss/duties/briefingDraft";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
@@ -40,8 +41,10 @@ describe("who may be handed the reader file", () => {
     const claude = await buildBriefingSteps(env as any, "bk_claude_code", NOW);
     expect(claude?.reader_md).toContain(MARK);
     expect(claude?.question_count).toBe(12);
-    expect(claude?.issue_kind).toBe("daily");
-    expect((await buildBriefingSteps(env as any, "bk_claude_code", NOW, "weekly"))?.issue_kind).toBe("weekly");
+    expect(briefingIssueKind(claude)).toBe("daily");
+    expect(briefingIssueKind(await buildBriefingSteps(env as any, "bk_claude_code", NOW, "weekly"))).toBe("weekly");
+    // Wire shape deliberately unchanged so an older deployed Mac never refuses a new claim.
+    expect(claude).not.toHaveProperty("issue_kind");
   });
 
   it("keeps her confidential spans for Claude's seat and strips them for Codex", async () => {
