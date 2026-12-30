@@ -73,7 +73,7 @@ export async function record(testCase, { runAsImpl = runAs } = {}) {
   }
   const run = await runAsImpl(SEAT[testCase.agent], {
     prompt, cwd: work, timeoutMin: 10,
-    env: { ...process.env, AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1", AI_RUN_CLAUDE_ARGS: args.join(" ") },
+    env: { ...process.env, AI_RUN_CALLER: `${testCase.agent}-eval`, AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1", AI_RUN_CLAUDE_ARGS: args.join(" ") },
   });
   if (run.code !== 0) throw new Error(`NAMED STOP [EVAL_NOT_RECORDED] ${testCase.id}: the run ended ${run.code} ${String(run.err).trim().split("\n").pop() ?? ""}`);
   if (!toolless(run.out)) throw new Error(`NAMED STOP [EVAL_HAD_TOOLS] ${testCase.id}: the session did not prove it had no tools; nothing is saved`);
