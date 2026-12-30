@@ -377,7 +377,7 @@
       "sender": "Boss OS (pnp-inbox-test)",
       "owner": "Danielle",
       "from": "Porch & Party <hello@porchandparty901.com>",
-      "to": "Your own test inbox",
+      "to": "You (your own test inbox)",
       "when": "Sundays 2:10 PM Central",
       "runs": "github",
       "trigger": "GitHub Actions job-pnp-inbox-test.yml, dispatched by the Boss OS Worker",
