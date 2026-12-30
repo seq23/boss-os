@@ -20,7 +20,7 @@ const words = fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8");
 function harness(rows = [prospect()], extra = {}) {
   const sender = { status: vi.fn(async () => status()), settings: vi.fn(async () => ({ do_not_contact: [] })), send: vi.fn(async () => ({ ok: true, message_id: "<synthetic-message>" })) };
   const desk = { get: vi.fn(async () => ({ rows })), post: vi.fn(async () => ({ claimed: true })) };
-  return { now: NOW, live: true, sender, desk, template, discover: vi.fn(async () => []), published: vi.fn(async () => true), verify: vi.fn(async () => ({ verdicts: [] })), preview: vi.fn(), report: vi.fn(), recordStop: vi.fn(), ...extra };
+  return { now: NOW, live: true, sender, desk, template, discover: vi.fn(async () => []), published: vi.fn(async () => true), verify: vi.fn(async () => ({ verdicts: [] })), preview: vi.fn(), report: vi.fn(), recordStop: vi.fn(), pause: vi.fn(async (_ms: number) => {}), ...extra };
 }
 
 describe("approved campaign text", () => {
@@ -217,6 +217,15 @@ describe("sequence limits", () => {
     stop.sender.send.mockResolvedValueOnce({ ok: false, reason: "Sending is paused." });
     expect((await runOutreach(stop)).sent).toBe(0);
     expect(stop.sender.send).toHaveBeenCalledTimes(1);
+  });
+  it("waits between sends, and a bounce pause that arrives in the wait stops the next one", async () => {
+    const h = harness([prospect(1), prospect(2), prospect(3)]);
+    expect((await runOutreach(h)).sent).toBe(3);
+    expect(h.pause.mock.calls).toEqual([[90_000], [90_000]]);
+    const held = harness([prospect(1), prospect(2), prospect(3)]);
+    held.pause.mockImplementation(async () => { held.sender.status.mockResolvedValue(status({ stopped: "Paused: bounces." })); });
+    expect((await runOutreach(held)).sent).toBe(1);
+    expect(held.sender.send).toHaveBeenCalledTimes(1);
   });
   it("an opt-out sent from another address still blocks the one we wrote to", () => {
     // The sender lists the address that replied, the address written to and, for a company domain, the domain.

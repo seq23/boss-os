@@ -1435,6 +1435,7 @@ re-pin with `npm run research-tools:install` (a new pin needs a new read of the 
 - Mailbox: sent by the Porch & Party site from its own sending mailbox (setup: p-n-p docs). Until the site has one it reports
   `first_cap` 0 with its reason, and a live weekday run is `NAMED STOP [SENDER_NOT_READY]` with that reason, before any
   research or NeverBounce credit. The site sets the ramp (5, then 10, then 12 a weekday).
+  A live run waits 90 seconds between sends, so a bounce is back before the next one leaves.
 - Pause: the site pauses itself on bounces or a complaint. It is lifted with `npm run pnp:outreach -- --lift-pause`.
   This is not a security boundary: the command uses the same sender token (`PNP_OUTREACH_TOKEN`) the scheduled run
   holds. The run's code never lifts a pause and the command refuses without a terminal, but anything holding that

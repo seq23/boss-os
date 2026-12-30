@@ -11,7 +11,7 @@ import { neverBounceCheck } from "./lp-prospects.mjs";
 import { AGENT_EXECUTORS } from "../sync-agent/runner.mjs";
 import { codexSeatUsable } from "../lib/codex-seat.mjs";
 import { writeMorningSection, morningDir } from "../../src/shared/boss/mail/morning.mjs";
-import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, assertStatus, blocked, chicagoDay, contactRules, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
+import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, SEND_GAP_MS, assertStatus, blocked, chicagoDay, contactRules, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { SYSTEM_SENDER, orgOf } from "../../src/shared/boss/mail/agentReplies.mjs";
 
@@ -193,7 +193,8 @@ export const wordsFingerprint = (t) => createHash("sha256").update(JSON.stringif
  * The dry run researches and previews (read-only proof); it never writes, verifies or sends. */
 export async function runOutreach({ live = false, now = Date.now(), sender, desk, template,
   discover = research, published = publishedCheck, verify = neverBounceCheck, localList = () => null,
-  preview = () => {}, report = () => {}, recordStop = () => {}, log = () => {} }) {
+  preview = () => {}, report = () => {}, recordStop = () => {}, log = () => {},
+  pause = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   let status;
   try { status = assertStatus(await sender.status()); } catch (e) {
     if (live) throw e;
@@ -279,6 +280,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
   preview(previews);
   let sent = 0;
   for (let i = 0; i < plan.length; i++) {
+    if (sent) await pause(SEND_GAP_MS);
     // Re-read immediately before EVERY touch: another job may have booked or a reply arrived.
     status = await withExclusions(assertStatus(await sender.status()), sender, localList);
     if (stopReason(status, now)) break;

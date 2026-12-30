@@ -3,6 +3,9 @@ import { DAY_MS, TOUCH_DAYS } from "../outreach/cadence.mjs";
 import { dayOf, startOfDay, wallClock } from "../schedule/clock.mjs";
 export const DAILY_FIRST_CAP = 12;
 export const DAILY_FOLLOWUP_CAP = 15;
+/** The wait between two sends, so a bounce of the last one is back before the next: the sender reads
+ * its mailbox before every send and pauses on bounces, which it cannot do for mail that left in a burst. */
+export const SEND_GAP_MS = 90_000;
 /** The one season setting in this repo. The same values are in the sending site's
  * functions/_lib/outreach-season.mjs (seq23/p-n-p): change both together.
  * `seasonFrom` is when this season's first emails can start: an older first email never gets this
