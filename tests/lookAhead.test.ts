@@ -177,7 +177,7 @@ describe("the week ahead in the morning email", () => {
   });
 
   // The real script, on the later tick: both emails already sent, so it reaches no network at all.
-  const laterTick = (weekAhead: unknown) => {
+  const laterTick = (weekAhead: { broke: boolean } | null) => {
     const home = mkdtempSync(join(tmpdir(), "your-day-"));
     try {
       const dir = join(home, ".boss-os", "your-day");
