@@ -74,7 +74,7 @@ describe("the who-may table", { timeout: 60_000 }, () => {
   });
 
   it("an outside agent holds no tool that directs work, and only Muse holds the hold and alert tools", () => {
-    const of = (a: string) => TOOL_NAMES.filter((t) => TOOL_AGENTS[t as keyof typeof TOOL_AGENTS].includes(a)).sort();
+    const of = (a: string) => TOOL_NAMES.filter((t) => TOOL_AGENTS[t as keyof typeof TOOL_AGENTS]!.includes(a)).sort();
     const worker = ["claim_task", "complete_task", "create_task", "get_task", "list_inbox", "reply_task", "send_message"];
     expect(of("duet")).toEqual(worker);
     expect(of("dot")).toEqual(worker);
