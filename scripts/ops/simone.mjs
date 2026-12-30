@@ -765,6 +765,7 @@ export function codexAgentArgs(output, socket, { spoken = false } = {}) {
     "-c", `mcp_servers.simone.command=${JSON.stringify(process.execPath)}`,
     "-c", `mcp_servers.simone.args=${JSON.stringify([server, socket])}`,
     "-c", "mcp_servers.simone.required=true", "-c", `mcp_servers.simone.tool_timeout_sec=${Math.ceil(HELPER_CLIENT_TIMEOUT_MS / 1000) + 5}`,
+    "-c", 'mcp_servers.simone.default_tools_approval_mode="approve"',
     "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral",
     "--json", "--output-last-message", output, "--", "-",
   ];
@@ -779,6 +780,20 @@ export function codexWebReceipts(log) {
         typeof event.item.id === "string") receipts.add(event.item.id);
   }
   return [...receipts].map(() => "WebSearch").slice(0, 100);
+}
+
+// The Codex shape of toolsUnreachable: every call to her broker ended with an error and no result. A broker refusal
+// carries a result, so it counts as an answer.
+export function codexToolsUnreachable(log) {
+  let answered = 0, lost = 0;
+  for (const line of log.split("\n")) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.type !== "item.completed" || event.item?.type !== "mcp_tool_call" || event.item.server !== "simone") continue;
+    if (event.item.result) answered += 1;
+    else if (event.item.error) lost += 1;
+  }
+  return lost && !answered ? "TOOLS_UNREACHABLE" : null;
 }
 
 export async function runOnCodex({ home, work, socket, prompt, spoken = false, execImpl = runFile }) {
@@ -825,6 +840,9 @@ export async function runOnCodex({ home, work, socket, prompt, spoken = false, e
   );
   const receipts = codexWebReceipts(launched.stdout);
   if (launched.stop) return { ...stoppedRun(launched.stop), receipts };
+  // Its words are not a finished turn when none of her tools answered: no web receipt keeps it, so the next lane runs.
+  const unreached = codexToolsUnreachable(launched.stdout);
+  if (unreached) return stoppedRun(unreached);
   const text = await readFile(output, "utf8").catch((error) => {
     if (error.code === "ENOENT") return "";
     throw error;
