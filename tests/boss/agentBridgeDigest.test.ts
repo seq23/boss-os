@@ -30,6 +30,8 @@ beforeEach(async () => {
     .map((t) => env.DB.prepare(`DELETE FROM ${t}`)).concat(env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0, training_off_at = NULL"), env.DB.prepare("DELETE FROM tasks")));
   for (const n of ["bridge", "simone", "muse"]) await setSwitch(boss, n, true, NOW);
   await env.DB.prepare("INSERT OR REPLACE INTO brains (slug, title, body_md, updated_at) VALUES ('invented', 'invented', ?, ?)").bind("Public words.\n<!-- confidential -->Zorblat Quimby<!-- /confidential -->", NOW).run();
+  // The crossing check holds everything until the lists name somebody (invented).
+  await env.DB.prepare("INSERT OR REPLACE INTO lps (id, name, created_at, updated_at) VALUES ('invented', 'Vexley Ondrummond', 0, 0)").run();
 });
 afterEach(() => {
   vi.restoreAllMocks();
