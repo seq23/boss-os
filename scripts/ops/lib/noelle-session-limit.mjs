@@ -2,12 +2,16 @@
 // (noelle-lane.mjs), so the two never disagree on what a limit looks like.
 import { detectUsageLimit } from "../../lib/seat-usage-limit.mjs";
 
-/** `claude -p --output-format json`'s result line -> { text, turns, subtype, json }; any other log is plain text. */
+// An errored session's code: Claude's HTTP status when it gives one (`is_error` can be true on a "success" result).
+const resultError = (j) => (j.is_error !== true ? "" : Number.isInteger(j.api_error_status) ? `CLAUDE_API_${j.api_error_status}`
+  : j.subtype === "success" ? "CLAUDE_API_ERROR" : "CLAUDE_RUN_ERROR");
+
+/** `claude -p --output-format json`'s result line -> { text, turns, subtype, json, error }; any other log is plain text. */
 export function runResult(log) {
   const lines = String(log ?? "").split("\n").reverse();
   for (const l of lines) {
     if (!l.trim().startsWith("{")) continue;
-    try { const j = JSON.parse(l); if (typeof j?.result === "string") return { text: j.result, turns: Number(j.num_turns) || 0, subtype: String(j.subtype ?? ""), json: true }; } catch { /* not the result line */ }
+    try { const j = JSON.parse(l); if (typeof j?.result === "string" || (j?.type === "result" && j.is_error === true)) return { text: String(j.result ?? ""), turns: Number(j.num_turns) || 0, subtype: String(j.subtype ?? ""), json: true, error: resultError(j) }; } catch { /* not the result line */ }
   }
   return { text: String(log ?? ""), turns: 0, subtype: "", json: false };
 }
