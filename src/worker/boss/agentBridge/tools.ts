@@ -242,7 +242,7 @@ export async function deliver(env: Env, taskId: string, now: number): Promise<st
   const t = (await taskById(db, taskId))!;
   const status = t.kind === "request" ? "accepted" : "submitted";
   const [done] = await db.batch([
-    db.prepare(`UPDATE agent_bridge_tasks SET status = ?, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, state_at = ?, closed_at = ?
+    db.prepare(`UPDATE agent_bridge_tasks SET status = ?, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, stop_code = NULL, state_at = ?, closed_at = ?
         WHERE id = ? AND status IN ('claimed','checking')`).bind(status, now, status === "accepted" ? now : null, taskId),
     auditIf(db, { at: now, actor: t.assignee, tool: "deliver", task_id: taskId, outcome: status }),
   ]);

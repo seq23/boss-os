@@ -30,12 +30,15 @@ describe("the Worker's scheduled() handler", () => {
       "runBossKendra(",
       "runBossNightly(",
       "runBossSwitchRead(",
+      "runBossAgentBridge(",
     ];
     for (const call of lanes) {
       expect(hourly, `the hourly tick no longer calls ${call}`).toContain(call);
     }
     expect((hourly.match(/hourly\.waitUntil\(/g) ?? []).length).toBe(lanes.length);
     expect(hourly, "the hourly tick no longer records how its lanes went").toContain("hourly.end(");
+    // A failed bridge pass is named in the hourly run record, never only dropped.
+    expect(hourly).toMatch(/runBossAgentBridge\([^\n]*\.catch\(hourly\.failed\("agent bridge"\)\)/);
     // The */5 tick: the mail alarm, the cloud clock, Simone’s and Noelle’s cloud failover, and the work mover (duty clock
     // then drain), and the read back after a stop: one waitUntil each.
     expect(fiveStart).toBeGreaterThan(-1);

@@ -16,7 +16,7 @@ import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
@@ -466,6 +466,11 @@ export default {
       runBossSwitchRead(toBossEnvForCron(env), now.getTime())
         .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
         .catch(hourly.failed("switch read")),
+    );
+    // The Agent Bridge's pass: lapsed claims, clocks, cards and Simone's one run. It does nothing while the bridge
+    // is off, and running it twice changes nothing the second time.
+    hourly.waitUntil(
+      runBossAgentBridge(toBossEnvForCron(env), now.getTime()).catch(hourly.failed("agent bridge")),
     );
     hourly.waitUntil(
       runBossNightly(toBossEnvForCron(env)).catch(hourly.failed("nightly")),

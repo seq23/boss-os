@@ -9,6 +9,8 @@ import { card, deliver, settle, type Task } from "./tools";
 
 export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ skipped?: boolean; attention: string[] }> {
   const db = env.DB;
+  // `bridgeOn` reads a failure as off. A pass that cannot read the switch must fail, so the hourly lane records it.
+  await db.prepare("SELECT value FROM agent_bridge_settings WHERE key = 'bridge'").first();
   if (!(await bridgeOn(db))) return { skipped: true, attention: [] };
   const rows = async (where: string, ...args: unknown[]) => (await db.prepare(`SELECT * FROM agent_bridge_tasks WHERE ${where} LIMIT 100`).bind(...args).all<Task>()).results;
   const note = (tool: string, taskId: string, outcome: string) => auditIf(db, { at: now, actor: "system", tool, task_id: taskId, outcome });
@@ -37,6 +39,12 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
         db.prepare(`UPDATE agent_bridge_tasks SET status = 'claimed', output = NULL, evidence = NULL, evidence_page = NULL, lease_expires_at = ? + paused_lease_ms,
             paused_lease_ms = NULL, stop_code = 'private', state_at = ? WHERE id = ? AND status = 'checking'`).bind(now, now, t.id),
         note("check_refused", t.id, "private"),
+      ]);
+    } else {
+      // No model could read it: nothing crosses, and the wait goes on the record once.
+      await db.batch([
+        db.prepare("UPDATE agent_bridge_tasks SET stop_code = 'unchecked' WHERE id = ? AND status = 'checking' AND stop_code IS NOT 'unchecked'").bind(t.id),
+        note("check_waiting", t.id, "unchecked"),
       ]);
     }
   }

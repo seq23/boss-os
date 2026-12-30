@@ -1852,6 +1852,11 @@
       "kind": "plumbing",
       "call": "runBossStopRead"
     },
+    "agent-bridge-tick": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossAgentBridge"
+    },
     "switch-report": {
       "owner": "Kendra",
       "kind": "plumbing"
