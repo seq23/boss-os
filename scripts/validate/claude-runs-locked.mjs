@@ -345,6 +345,7 @@ export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts
   if (/noelle-fallback|noelle_codex_lane/.test(sh)) out.push("noelle.sh: a second fallback lane beside ai-run's chain");
   if (!/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/.test(lane)) out.push("noelle-lane.mjs: her Claude lane does not scrub keys from her commands (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB), so the API credit's key would reach her session");
   if (!/(^|\s)TMPDIR="\$NTMP"\s/.test(run)) out.push("noelle.sh: her ai-run line does not set TMPDIR to her run folder's tmp ($NTMP)");
+  if (!/(^|\s)AI_RUN_CALLER=noelle\s/.test(run)) out.push("noelle.sh: her ai-run line does not say it is Noelle (AI_RUN_CALLER=noelle), so the plan's reserve for the agents would hold her back");
   if (!/(^|\s)CLAUDE_CODE_TMPDIR="\$NHOME"\s/.test(run)) out.push("noelle.sh: her ai-run line does not set CLAUDE_CODE_TMPDIR to her home (Claude Code would keep her temp in the shared /tmp/claude-<uid>)");
   if (!/^NTMP="\$WORK\/tmp"/m.test(sh)) out.push("noelle.sh: NTMP is not her run folder's tmp");
   if (!/NAMED STOP \[TMPDIR_TOO_LONG\]/.test(sh)) out.push("noelle.sh: no TMPDIR_TOO_LONG stop (a long temp root falls back to the shared /tmp/claude-<uid> without a word)");
@@ -563,6 +564,7 @@ function selfTest() {
     must("noelle.sh with a row that runs on after every lane is out", noelleLaunchProblems(nsh.replace(/^(\s*case "\$RC" in 75\|76\) ).*break ;; esac$/m, "$1;; esac")));
     must("her Claude lane without the key scrub", noelleLaunchProblems(nsh, readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8").replaceAll('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"', "")));
     must("noelle.sh with her TMPDIR back on the Mac's", noelleLaunchProblems(nsh.replaceAll('TMPDIR="$NTMP" ', "")));
+    must("noelle.sh without her name", noelleLaunchProblems(nsh.replace("AI_RUN_CALLER=noelle ", "")));
     must("noelle.sh with Claude Code's temp root back in /tmp", noelleLaunchProblems(nsh.replaceAll('CLAUDE_CODE_TMPDIR="$NHOME" ', "")));
     must("noelle.sh without the TMPDIR_TOO_LONG stop", noelleLaunchProblems(nsh.replace(/NAMED STOP \[TMPDIR_TOO_LONG\]/g, "")));
   }
