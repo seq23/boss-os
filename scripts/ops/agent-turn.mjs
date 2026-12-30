@@ -7,7 +7,7 @@
  * persona, call and playbooks in the prompt, web search and nothing else, and the same reply or release routes.
  *
  * THE LOG OF A PUBLIC REPOSITORY IS PUBLIC. The workflow throws this process's output away; all that is printed is the
- * one line in AGENT_TURN_RESULT, built from fixed status text, never from a message.
+ * one line in AGENT_TURN_RESULT, built from fixed status text and one count, never from a message.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { runAs } from "./lib/ai-run.mjs";
+import { runResult } from "./lib/noelle-session-limit.mjs";
 import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
 import { MAC_ONLY, laneLimits, runAgent, runSimone, simoneLanes } from "./simone.mjs";
 
@@ -43,11 +44,36 @@ export function dispatchedApi(api, turn) {
   };
 }
 
-/** The one line the public log may carry: fixed status text, nothing from the turn itself. */
-export function publicLine(state, code) {
+const PUBLIC_LANES = ["claude_seat"];
+
+/** Which kind of credential the run held, told by its published prefix. No part of the value is ever returned. */
+export function credentialType(env) {
+  const token = env.CLAUDE_CODE_OAUTH_TOKEN ?? "";
+  if (!token) return "none";
+  return token.startsWith("sk-ant-oat") ? "oauth" : token.startsWith("sk-ant-api") ? "api_key" : "unknown";
+}
+
+/** The n of the last "OUTPUT: <n> done" line in a session's answer, or null when it wrote none. */
+export function outputCount(log) {
+  const found = [...runResult(log).text.matchAll(/^OUTPUT:[ \t]*(\d{1,6})[ \t]+done\b/gm)].at(-1);
+  return found ? Number(found[1]) : null;
+}
+
+/**
+ * The one line the public log may carry: fixed status text and one count, nothing else from the turn itself. A failed
+ * turn printed "retry NO_OUTPUT_LINE" for days with nothing to tell a dead seat from a session that wrote no closing
+ * line (30 Dec 2026), so the line also says which lane ran, which kind of credential it held and what it counted.
+ */
+export function publicLine(state, code, facts) {
   const word = ["done", "refused", "idle", "retry"].includes(state) ? state : "retry";
   if (word === "refused" && code === MAC_ONLY) return "NAMED STOP [MAC_ONLY] The turn was handed back to her Mac";
-  return /^[A-Z0-9_]{1,50}$/.test(code ?? "") ? `${word} ${code}` : word;
+  const line = /^[A-Z0-9_]{1,50}$/.test(code ?? "") ? `${word} ${code}` : word;
+  if (!facts) return line;
+  const lane = PUBLIC_LANES.includes(facts.lane) ? facts.lane : "none";
+  const cred = ["oauth", "api_key", "none"].includes(facts.cred) ? facts.cred : "unknown";
+  if (facts.output === undefined) return `${line} lane=${lane} cred=${cred}`;
+  const output = Number.isSafeInteger(facts.output) && facts.output >= 0 ? facts.output : "none";
+  return `${line} lane=${lane} cred=${cred} output=${output}`;
 }
 
 /** The turn the Worker dispatched, or null when the inputs are not one. */
@@ -88,7 +114,7 @@ export function noellePrompt({ rules, persona, call, context }) {
  * search only, no files, no Mac), and replies through the same route her Mac uses. Every end without a sent reply puts
  * the call back; the public log gets a fixed code.
  */
-export async function noelleTurn(env, { api, runAsImpl = runAs } = {}) {
+export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {}) {
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
   if (!env.CLAUDE_CODE_OAUTH_TOKEN) return { state: "retry", code: "NO_SEAT_TOKEN" };
@@ -111,6 +137,7 @@ export async function noelleTurn(env, { api, runAsImpl = runAs } = {}) {
     const settings = join(mkdtempSync(join(tmpdir(), "noelle-walls-")), "settings.json");
     writeFileSync(settings, JSON.stringify({ permissions: { allow: ["WebSearch"] } }), { mode: 0o600 });
     const lockedArgs = `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools WebSearch --max-turns 20`;
+    facts.lane = "claude_seat";
     const run = await runAsImpl("growth.noelle", {
       prompt, cwd: work, network: true, timeoutMin: 30,
       env: {
@@ -132,29 +159,38 @@ export async function noelleTurn(env, { api, runAsImpl = runAs } = {}) {
   }
 }
 
-async function simoneTurn(env) {
+/** One dispatched Simone call on her Claude seat. `facts` collects what the public line says about the launch. */
+export async function simoneTurn(env, facts = {}, { api, lanes } = {}) {
+  facts.output = null;
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
   if (!env.CLAUDE_CODE_OAUTH_TOKEN) return { state: "retry", code: "NO_SEAT_TOKEN" };
-  const api = dispatchedApi(bossMachine(fetch, env, "/simone"), turn);
+  api ??= dispatchedApi(bossMachine(fetch, env, "/simone"), turn);
   const runAsImpl = (key, opts) => runAs(key, { ...opts, env: { ...(opts?.env ?? env), CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } });
   // Her Claude seat only: the other seats are logins on her Mac.
-  const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + GITHUB_NOTE, api, lane, model, { runAsImpl }))
+  lanes ??= simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + GITHUB_NOTE, api, lane, model, { runAsImpl }))
     .filter(({ lane }) => lane === "claude_seat");
   if (!lanes.length) return { state: "retry", code: "NO_CLAUDE_LANE" };
-  return runSimone({ api, lanes, github: true, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, env) });
+  const watched = lanes.map(({ lane, run }) => ({ lane, run: async (call, prompt) => {
+    facts.lane = lane;
+    const tried = await run(call, prompt);
+    facts.output = outputCount(tried?.log);
+    return tried;
+  } }));
+  return runSimone({ api, lanes: watched, github: true, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, env) });
 }
 
 async function main(env = process.env) {
   let result = { state: "retry", code: "AGENT_TURN_UNAVAILABLE" };
+  const facts = { cred: credentialType(env) };
   try {
-    if (env.AGENT_NAME === "noelle") result = await noelleTurn(env);
-    else if (env.AGENT_NAME === "simone") result = await simoneTurn(env);
+    if (env.AGENT_NAME === "noelle") result = await noelleTurn(env, { facts });
+    else if (env.AGENT_NAME === "simone") result = await simoneTurn(env, facts);
     else result = { state: "retry", code: "AGENT_UNKNOWN" };
   } catch {
     // The error's text may carry the turn; the fixed code above is all the public log gets.
   }
-  if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${publicLine(result.state, result.code)}\n`);
+  if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${publicLine(result.state, result.code, facts)}\n`);
   if (result.state === "retry") process.exitCode = 1;
 }
 

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 // @ts-expect-error plain script, no types
-import { MAC_ONLY, dispatchedApi, dispatchedTurn, noelleTurn, publicLine } from "../scripts/ops/agent-turn.mjs";
+import { MAC_ONLY, credentialType, dispatchedApi, dispatchedTurn, noelleTurn, outputCount, publicLine, simoneTurn } from "../scripts/ops/agent-turn.mjs";
 
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const turn = { id: "call_test", lease: 2, turn: "turn-token" };
@@ -91,7 +91,35 @@ describe("the public log", () => {
     });
     expect(run.status).toBe(1);
     expect(run.stdout).toBe("");
-    expect(readFileSync(out, "utf8")).toBe("retry AGENT_TURN_INPUTS\n");
+    expect(readFileSync(out, "utf8")).toBe("retry AGENT_TURN_INPUTS lane=none cred=none output=none\n");
+  });
+
+  it("names the credential's kind and never any part of it", () => {
+    expect(credentialType({ CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-invented" })).toBe("oauth");
+    expect(credentialType({ CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-api03-invented" })).toBe("api_key");
+    expect(credentialType({ CLAUDE_CODE_OAUTH_TOKEN: "something-else" })).toBe("unknown");
+    expect(credentialType({})).toBe("none");
+    expect(publicLine("retry", "RUN_FAILED", { lane: "her lane", cred: "sk-ant-oat01-invented", output: "three" })).toBe("retry RUN_FAILED lane=none cred=unknown output=none");
+    expect(publicLine("done", "REPLY_SENT", { lane: "claude_seat", cred: "oauth" })).toBe("done REPLY_SENT lane=claude_seat cred=oauth");
+  });
+
+  it("counts the last OUTPUT line of a session's answer, and none when it wrote none", () => {
+    expect(outputCount(JSON.stringify({ type: "result", result: "OUTPUT: 1 done\nmore\nOUTPUT: 4 done" }))).toBe(4);
+    expect(outputCount(JSON.stringify({ type: "result", result: "OUTPUT: 0 done" }))).toBe(0);
+    expect(outputCount(JSON.stringify({ type: "result", result: "I looked at the mail." }))).toBeNull();
+    expect(outputCount(undefined)).toBeNull();
+  });
+
+  it.each([
+    ["a session with no closing line", "I looked at the mail.", "retry NO_OUTPUT_LINE lane=claude_seat cred=oauth output=none"],
+    ["a session that counted nothing", "OUTPUT: 0 done", "retry NOTHING_DONE lane=claude_seat cred=oauth output=0"],
+  ])("says why Simone's turn failed: %s", async (_name, answer, line) => {
+    const env = { AGENT_TURN_ID: "tsk_fixture", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-invented-0123456789" };
+    const api = async (_m: string, path: string) => path === "/claim" ? { call: { id: "tsk_fixture", lease: 1, roster: [], message: { body: "TEST", context: "" } } } : { released: true };
+    const lanes = [{ lane: "claude_seat", run: async () => ({ log: JSON.stringify({ type: "result", result: answer }), successful: true, receipts: [] }) }];
+    const facts: Record<string, unknown> = { cred: credentialType(env) };
+    const result = await simoneTurn(env, facts as never, { api, lanes } as never);
+    expect(publicLine(result.state, result.code, facts as never)).toBe(line);
   });
 });
 
@@ -114,8 +142,10 @@ describe("Noelle's GitHub turn", () => {
   it("answers the leased call on the locked Claude seat and replies with the same turn", async () => {
     const b = boss();
     let asked: any;
-    const result = await noelleTurn(env, { api: b.api, runAsImpl: (async (key: string, opts: any) => { asked = { key, ...opts }; return { code: 0, out: "Put the Alpha page up first." }; }) as any });
+    const facts: Record<string, unknown> = {};
+    const result = await noelleTurn(env, { api: b.api, facts, runAsImpl: (async (key: string, opts: any) => { asked = { key, ...opts }; return { code: 0, out: "Put the Alpha page up first." }; }) as any });
     expect(result).toEqual({ state: "done", code: "REPLY_SENT" });
+    expect(facts).toEqual({ lane: "claude_seat" });
     expect(b.calls[0]).toEqual({ path: "/call/claimed", body: { id: "tk_1", lease: 1, turn: "turn-a" } });
     expect(b.calls.at(-1)).toEqual({ path: "/call/reply", body: { task_id: "tk_1", text: "Put the Alpha page up first.", turn: "turn-a" } });
     expect(asked.key).toBe("growth.noelle");
