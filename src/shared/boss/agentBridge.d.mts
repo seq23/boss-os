@@ -13,6 +13,7 @@ export declare const mayUse: (agent: string, tool: string) => boolean;
 export declare const mayTarget: (agent: string, tool: string, to: string) => boolean;
 export declare const mayDirect: (agent: string, delegator: string) => boolean;
 export declare const SIMONE_HAND_OUT: readonly string[];
+export declare const SIMONE_HAND_OUT_TOOLS: readonly string[];
 export declare const SIMONE_BRIDGE_TOOLS: readonly string[];
 export declare const SIMONE_TOOL_PREFIX: "bridge_";
 export declare const SIMONE_SOURCE: "agent_bridge";

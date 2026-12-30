@@ -166,7 +166,7 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -190,14 +190,16 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND ((? IS NULL AND json_extract(input, '$.lane_proof') IS NULL) OR id = ?)
            AND (json_extract(input, '$.source') IS NOT 'simone_stuck' OR (? = 1 AND created_at >= ?))
            AND (json_extract(input, '$.source') IS NOT 'simone_booked' OR ? = 1)
+           AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
          ORDER BY json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
+           json_extract(input, '$.source') = 'agent_bridge',
            json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
-    Number(stuck), simoneDayStart(now), Number(booked),
+    Number(stuck), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
   if (!row) return null;
@@ -242,11 +244,18 @@ const onRecord = (env: Env) => Promise.all([activeRoster(env), constraintsOnReco
 async function simoneCall(env: Env, row: ClaimedTask, now: number, cloud: boolean, [roster, constraints]: Awaited<ReturnType<typeof onRecord>>) {
   const message: SimoneMessage = JSON.parse(row.input);
   if (message.source === "voice") await readVoiceAsk(env, row.id, message, now);
-  // A tech turn carries the request and nothing of hers: no roster, constraints, corrections or brains.
+  // A tech turn carries the request, and a bridge turn its fixed words and ids: nothing of hers, so no roster, constraints, corrections or brains.
   if (message.source === "tech_request") {
     const { source, subject, body, tech, tech_note } = message as SimoneMessage & { tech?: unknown; tech_note?: string };
     return {
       id: row.id, lease: row.attempts, message: { source, subject, body, tech, ...(tech_note ? { tech_note } : {}) } as SimoneMessage, roster: [], constraints: [],
+      rewriteReasons: "", brains: "", brainsPublic: "", receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: undefined,
+    };
+  }
+  if (message.source === "agent_bridge") {
+    const { source, subject, body } = message;
+    return {
+      id: row.id, lease: row.attempts, message: { source, subject, body } as SimoneMessage, roster: [], constraints: [],
       rewriteReasons: "", brains: "", brainsPublic: "", receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: undefined,
     };
   }
@@ -362,7 +371,7 @@ export interface SimoneRelease {
  * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
  * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
  */
-const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
@@ -379,8 +388,10 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
       db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'partial', ? FROM tasks
         WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_partial_${lease}`, now, JSON.stringify(kept.work), id, SIMONE, lease),
       db.prepare(`UPDATE tasks SET input = json_set(input, '$.simone_done',
-          json_insert(COALESCE(json_extract(input, '$.simone_done'), '[]'), '$[#]', json(?)))
-        WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
+          json_insert(COALESCE(json_extract(input, '$.simone_done'), '[]'), '$[#]',
+          json(CASE WHEN json_extract(input, '$.source') IS 'agent_bridge' THEN json_set(?, '$.text', '') ELSE ? END)))
+        WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`)
+        .bind(JSON.stringify(kept), JSON.stringify(kept), id, SIMONE, lease),
     ] : []),
     // A GitHub run found work only her Mac can do: the call waits for her Mac and no GitHub run takes it again.
     ...(code === "MAC_ONLY" ? [db.prepare(`UPDATE tasks SET input = json_set(input, '$.agent_mac_only', 1) WHERE ${held}`).bind(id, SIMONE, lease)] : []),
@@ -400,7 +411,7 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 
 
 /** The turns she files for herself: their stop goes to Updates, never her inbox. */
-const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE;
+const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge";
 const STUCK_STILL_OPEN = "The stopped jobs it held stay open: they are handed to her again, and come to you only after the last try.";
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
@@ -433,6 +444,9 @@ async function tellAttemptsSpent(env: Env, id: string, lease: number, code: stri
     ...(ownTurn(task.source) ? { needsHer: false } : {}),
   });
 }
+
+/** What a finished bridge run stores: what was done is on the Agent Bridge, and agents' words stay there. */
+const BRIDGE_DONE_WORDS = "Bridge turn done. What happened is on the Agent Bridge.";
 
 export async function replySimone(env: Env, result: { id: string; lease: number; text: string; work: string[]; stop?: "ACTION_RESTRICTED" }, now = Date.now()) {
   const said = result.text.trim();
@@ -480,8 +494,10 @@ export async function replySimone(env: Env, result: { id: string; lease: number;
          AND id = (SELECT json_extract(input, '$.mail_id') FROM tasks WHERE ${current})`,
     ).bind(result.id, result.id, SIMONE, result.lease),
     db.prepare(
-      `UPDATE tasks SET status = ?, output = ?, finished_at = ?, error = ? WHERE ${current}`,
-    ).bind(refused ? "cancelled" : "done", JSON.stringify({ text, work: result.work }), now, result.stop ?? null,
+      `UPDATE tasks SET status = ?, output = CASE WHEN json_extract(input, '$.source') IS 'agent_bridge' THEN ? ELSE ? END,
+         finished_at = ?, error = ? WHERE ${current}`,
+    ).bind(refused ? "cancelled" : "done", JSON.stringify({ text: BRIDGE_DONE_WORDS, work: result.work }),
+      JSON.stringify({ text, work: result.work }), now, result.stop ?? null,
       result.id, SIMONE, result.lease),
   ]);
   return Boolean(writes.at(-1)?.meta.changes);
@@ -497,7 +513,7 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   ).bind(request.id, SIMONE, request.lease).first<Pick<ClaimedTask, "input">>();
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
-  if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === BOOKED_SOURCE || message.source === "tech_request") return null;
+  if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === BOOKED_SOURCE || message.source === "tech_request" || message.source === "agent_bridge") return null;
   // A colleague's task is filed as a typed ask, which its tools trust: a spoken ask never becomes one (22 Dec 2026).
   if (message.source === "voice") {
     return { handoffs: [], refused: [VOICE_NO_HANDOFF], unavailable: 0, reply: { text: request.text, work: request.work } };

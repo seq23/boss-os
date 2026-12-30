@@ -59,6 +59,8 @@ export const SIMONE_HAND_OUT = Object.freeze(["delegate_task", "withdraw_task", 
 export const SIMONE_BRIDGE_TOOLS = Object.freeze(toolsOf("simone"));
 export const SIMONE_TOOL_PREFIX = "bridge_";
 export const SIMONE_SOURCE = "agent_bridge";
+/** The four hand-out tools by the names her runs call them. */
+export const SIMONE_HAND_OUT_TOOLS = Object.freeze(SIMONE_HAND_OUT.map((t) => `${SIMONE_TOOL_PREFIX}${t}`));
 
 /** Every authority a task may ask for, by colour. `outward` is an act an outside agent may never be given. */
 export const AUTHORITY = Object.freeze({

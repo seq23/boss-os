@@ -27,6 +27,8 @@ import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
 import { DAILY_FACT_TOOLS, DAILY_HIDDEN_COLUMNS, DAILY_TOOLS } from "../../../shared/boss/simoneDaily.mjs";
 import { BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
+import { SIMONE_SOURCE, SIMONE_TOOL_PREFIX } from "../../../shared/boss/agentBridge.mjs";
+import { simoneBridgeTool } from "../agentBridge/simoneDoor";
 import { GmailSession } from "../outreach/gmail";
 import { brainEditsFromMail, oneBrain } from "../brains/store";
 import { saveNote } from "../growth/playbookNotes";
@@ -304,6 +306,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (sealedRun && !PLACEHOLDER_TOOLS.has(request.tool) && request.tool !== "team_task" && hasPlaceholder(request.task)) {
     return { ok: false, code: "PLACEHOLDER_NOT_HERE" } as const;
   }
+  // THE AGENT BRIDGE (30 Dec 2026). A bridge run holds her bridge tools and nothing else, so it never reaches the
+  // tools below. Any other run reaches only the four that hand work out, after every check above.
+  if (source === SIMONE_SOURCE || request.tool.startsWith(SIMONE_TOOL_PREFIX)) return simoneBridgeTool(env, source, request.tool, request.task, now);
   switch (request.tool) {
     case "github":
     case "browse":

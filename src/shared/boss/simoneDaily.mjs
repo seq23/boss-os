@@ -1,3 +1,5 @@
+import { SIMONE_HAND_OUT_TOOLS } from "./agentBridge.mjs";
+
 /**
  * THE DAILY RUN'S WHOLE REACH (22 Dec 2026). The step that reads mail has no tool, and the daily run gets facts code
  * has checked, never the words. This file is the one list both sides read: the Worker refuses any tool a daily run
@@ -22,6 +24,8 @@ export const DAILY_OTHER_TOOLS = Object.freeze([
   "draft_for_her", "route_search_alert", "noelle_control", "set_noelle_control", "note_for_noelle",
   "pause_failed_duty", "resume_recovered_duty", "change_duty", "model_routing", "retry_team_task",
   "open_card", "assign_card", "reopen_card", "replan_card", "close_card", "stop_run", "restart_run", "overrule_card", "file_repair", "mark_cleared", "cannot_clear", "add_record",
+  // Handing work out on the Agent Bridge: each answers with an id and a state only.
+  ...SIMONE_HAND_OUT_TOOLS,
 ]);
 
 export const DAILY_TOOLS = Object.freeze(new Set([...DAILY_OTHER_TOOLS, ...DAILY_FACT_TOOLS]));

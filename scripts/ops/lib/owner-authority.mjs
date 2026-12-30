@@ -13,6 +13,8 @@ import { READER_FLAGS } from "./sealed-mail.mjs";
 export const JUDGE_TIMEOUT_MS = 60_000;
 /** Fields of a call that carry what would be sent or written: they are not shown to the judge. */
 const CONTENT_FIELDS = new Set(["body", "subject", "html", "text", "patch", "content"]);
+/** Work handed to another agent: the words of the task are content, not something to argue its own case. */
+const HANDED_FIELDS = new Set(["title", "brief", "criteria"]);
 const FIELD_TEXT = 300;
 const CALL_TEXT = 1_500;
 
@@ -25,7 +27,7 @@ function described(tool, task) {
   if (!parsed || typeof parsed !== "object") parsed = { task: String(parsed ?? "") };
   const call = { tool };
   for (const [key, value] of Object.entries(parsed)) {
-    if (CONTENT_FIELDS.has(key) || key === "tool") continue;
+    if (CONTENT_FIELDS.has(key) || key === "tool" || (tool === "bridge_delegate_task" && HANDED_FIELDS.has(key))) continue;
     const said = typeof value === "string" ? value : JSON.stringify(value);
     call[key] = String(said).slice(0, tool === "helper" ? CALL_TEXT : FIELD_TEXT);
   }
