@@ -192,7 +192,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'simone_booked' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
-         ORDER BY json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
+         ORDER BY json_extract(input, '$.state') IS NOT 'refused',
+           json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
            json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(

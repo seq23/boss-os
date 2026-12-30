@@ -5,6 +5,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OUTAGE_HOLD_MS, alertEmail, beat, quietSince, runHeartbeatChecks } from "../../src/worker/boss/agents/heartbeat";
+import { clearSeatRefused, noteSeatRefused, refusedSeats } from "../../src/worker/boss/agents/seatRefused";
 import { runKendraChecks } from "../../src/worker/boss/alarms/kendra";
 import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { setOperatingStop } from "../../src/worker/boss/lib/operatingStop";
@@ -298,11 +299,55 @@ describe("every turn writes a beat", () => {
   });
 
   it("has a subject and banner for every state", () => {
-    for (const state of ["quiet", "stuck", "costly", "outage"] as const) {
+    for (const state of ["refused", "quiet", "stuck", "costly", "outage"] as const) {
       const email = alertEmail("noelle", state, "Noelle is broken.");
       expect(email.subject.startsWith("🔴 STUCK — NEEDS YOU: Noelle ")).toBe(true);
       expect(email.html).toContain("background:#c62828");
     }
+  });
+});
+
+describe("a refused sign-in is told the first time", () => {
+  const token = `olt_${"e".repeat(64)}`;
+  const machine = { authorization: `Bearer ${token}` };
+  beforeEach(async () => {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    await setSetting(E.DB, TOKEN_KEY, [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join(""));
+    await watched(NOW - DAY);
+    await bothBeat(NOW);
+  });
+
+  it("emails on the first refusal, once, though she is still beating, and closes when that side answers", async () => {
+    await noteSeatRefused(E.DB, "simone", "github", "SEAT_TOKEN_REFUSED", NOW);
+    expect((await check(NOW)).told).toEqual(["simone:refused"]);
+    expect(mail.sent[0]!.subject).toContain("Simone cannot sign in to Claude");
+    expect(mail.sent[0]!.plain).toContain("the GitHub secret claude code oauth token");
+    expect(await all("SELECT id FROM tasks WHERE title = 'Simone cannot sign in to Claude' AND status = 'queued'")).toHaveLength(1);
+
+    await noteSeatRefused(E.DB, "simone", "github", "SEAT_TOKEN_REFUSED", NOW + MIN);
+    expect((await check(NOW + HOUR)).told).toEqual([]);
+    expect(mail.sent).toHaveLength(1);
+
+    await clearSeatRefused(E.DB, "simone", "mac"); // her Mac answering proves nothing about GitHub
+    expect((await check(NOW + HOUR)).found).toContain("simone:refused");
+    await clearSeatRefused(E.DB, "simone", "github");
+    expect((await check(NOW + HOUR)).found).not.toContain("simone:refused");
+  });
+
+  it("an ordinary failed turn is not a refused sign-in", async () => {
+    await noteSeatRefused(E.DB, "noelle", "github", "NOELLE_LANE_FAILED her Claude seat gave no answer", NOW);
+    expect(await refusedSeats(E.DB, "noelle")).toEqual([]);
+    expect((await check(NOW)).found).toEqual([]);
+  });
+
+  it("Simone's own release is what records it, and a release that did not take records nothing", async () => {
+    await fileSimoneMessage(E, { source: "boss_inbound_mail", subject: "A venue", body: "Find the hours.", from: "owner@example.test" }, undefined, 1);
+    const call = (await claimSimone(E))!;
+    const release = (lease: number) => apiJson("/api/simone/release", { method: "POST", body: { id: call.id, lease, code: "SEAT_TOKEN_REFUSED" }, headers: machine });
+    await release(call.lease + 5);
+    expect(await refusedSeats(E.DB, "simone")).toEqual([]);
+    expect((await release(call.lease)).status).toBe(200);
+    expect(await refusedSeats(E.DB, "simone")).toEqual([{ lane: "mac", code: "SEAT_TOKEN_REFUSED" }]);
   });
 });
 

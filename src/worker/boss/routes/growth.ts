@@ -16,6 +16,7 @@ import { noelleDataTool } from "../agents/noelleData";
 import { noelleSendTool } from "../agents/noelleSend";
 import { noellePublishTool } from "../agents/noellePublish";
 import { beat } from "../agents/heartbeat";
+import { clearSeatRefused, noteSeatRefused } from "../agents/seatRefused";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
@@ -293,11 +294,18 @@ growthRoutes.post("/noelle/publish", async (c) => {
 });
 growthRoutes.post("/noelle/call/reply", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  return ok(c, await replyCall(c.env, await c.req.json<any>().catch(() => null)));
+  const body = await c.req.json<any>().catch(() => null);
+  const result = await replyCall(c.env, body);
+  // The turn matched or nothing was answered, so it names the side that answered.
+  if (result.replied) await clearSeatRefused(c.env.DB, "noelle", typeof body.turn === "string" ? "github" : "mac");
+  return ok(c, result);
 });
 growthRoutes.post("/noelle/call/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  return ok(c, await releaseCall(c.env, await c.req.json<any>().catch(() => null)));
+  const body = await c.req.json<any>().catch(() => null);
+  const result = await releaseCall(c.env, body);
+  if (result.released) await noteSeatRefused(c.env.DB, "noelle", typeof body.turn === "string" ? "github" : "mac", String(body.stop ?? ""));
+  return ok(c, result);
 });
 
 growthRoutes.get("/backlink-orders", async (c) => {
