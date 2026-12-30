@@ -1,7 +1,8 @@
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/index";
 import { runDuties } from "../../src/worker/boss/index";
+import { BRIEFING_WRITE_UNTIL_MINUTE } from "../../src/shared/boss/briefing/morning.mjs";
 import { row, stubFetch } from "./helpers";
 
 /**
@@ -29,12 +30,21 @@ async function tick(cron: string) {
 
 const dueNow = () => env.DB.prepare(`UPDATE standing_duties SET next_due_at = ?, suspended = 0 WHERE id = 'duty_exec_intel'`).bind(Date.now() - 60_000).run();
 
+/** Today at this Central minute. The briefing starts no new draft after its writing window, so the hour is part of
+ * the case: on the real clock this file failed every day from 11:30 Central (30 Dec 2026). */
+const atCentral = (minute: number) => {
+  const now = Date.now();
+  const [h = 0, m = 0] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  vi.setSystemTime(now + (minute - (h * 60 + m)) * 60_000);
+};
+
 let restore: (() => void) | null = null;
 beforeEach(async () => {
+  atCentral(6 * 60);
   restore = stubFetch(() => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
   await env.DB.prepare(`UPDATE execution_backends SET status = 'enabled', spent_micros = 0, window_started_at = NULL, exhausted_until = NULL, exhausted_reason = NULL WHERE id IN ('bk_codex','bk_claude_code')`).run();
 });
-afterEach(() => { restore?.(); restore = null; });
+afterEach(() => { restore?.(); restore = null; vi.useRealTimers(); });
 
 describe("the briefing duty, due now", () => {
   it("THE DEFECT, AS A FACT: the hourly chores alone no longer touch the duty clock", async () => {
@@ -67,5 +77,17 @@ describe("the briefing duty, due now", () => {
     expect(run.claimed_at).toBeNull(); // parked: the Mac's claim is what starts it
     const pending = await row<any>(`SELECT COUNT(*) AS n FROM boss_task_queue WHERE task_id = ? AND state = 'pending'`, run.task_id);
     expect(pending.n).toBe(0);
+  });
+
+  it("after the writing window its clock still moves on, and no draft is started", async () => {
+    atCentral(BRIEFING_WRITE_UNTIL_MINUTE + 5);
+    await dueNow();
+    const t0 = Date.now();
+    const drafts = async () => (await row<any>(`SELECT COUNT(*) AS n FROM tasks WHERE input LIKE '%"delivers":"executive_reports"%'`)).n;
+    const before = await drafts();
+    await tick("*/5 * * * *");
+    const duty = await row<any>(`SELECT next_due_at FROM standing_duties WHERE id = 'duty_exec_intel'`);
+    expect(duty.next_due_at).toBeGreaterThan(t0);
+    expect(await drafts()).toBe(before);
   });
 });
