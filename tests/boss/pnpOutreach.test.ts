@@ -3,9 +3,9 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
 
-const NOW = Date.parse("2026-11-12T16:20:00Z");
+const NOW = Date.parse("2027-01-14T16:20:00Z");
 const row = (i: number) => ({ company: `Example Building ${i}`, domain: `building${i}.example.test`, contact_first: "Alex", contact_email: `office@building${i}.example.test`, role: "property manager", kind: "lobby", line: "The building has a reception desk.", source_url: "https://example.test/contact", line_source_url: "https://example.test/about" });
-const status = { sent_today: 0, followups_today: 0, corporate_booked: 0, stopped: null, suppressed: [], taken_over: [], replies: [], do_not_contact: [] };
+const status = { sent_today: 0, followups_today: 0, corporate_booked: 0, stopped: null, suppressed: [], taken_over: [], replies: [], first_cap: 12, do_not_contact: [] };
 const post = (body: unknown) => apiJson("/api/pnp-outreach", { method: "POST", body });
 const list = async () => (await apiJson("/api/pnp-outreach")).body.data.rows as any[];
 async function add(i: number) {
@@ -43,6 +43,12 @@ describe("corporate outreach D1 desk", () => {
     expect((await list()).filter((r) => r.first_attempt_at === NOW)).toHaveLength(12);
     expect((await post({ op: "claim", id: rows[0].id, touch: 1, status })).body.data.claimed).toBe(false);
   });
+  it("concurrent claims cannot pass the sender's ramp", async () => {
+    const rows = [];
+    for (let i = 0; i < 9; i++) rows.push(await add(i));
+    const claims = await Promise.all(rows.map((r) => post({ op: "claim", id: r.id, touch: 1, status: { ...status, first_cap: 5 } })));
+    expect(claims.filter((r) => r.body.data.claimed)).toHaveLength(5);
+  });
   it("records the first message receipt and follow-up max 1 in the same sequence", async () => {
     const r = await add(1);
     await post({ op: "claim", id: r.id, touch: 1, status });
@@ -58,7 +64,7 @@ describe("corporate outreach D1 desk", () => {
   it("rejects bookings, season end, exclusions and invalid verdicts even with a wrong caller", async () => {
     const r = await add(1);
     for (const s of [{ ...status, corporate_booked: 4 }, { ...status, do_not_contact: [row(1).company] }, { ...status, taken_over: [row(1).contact_email] }]) expect((await post({ op: "claim", id: r.id, touch: 1, status: s })).body.data.claimed).toBe(false);
-    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-12-07T16:20:00Z"));
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2027-05-17T16:20:00Z"));
     expect((await post({ op: "claim", id: r.id, touch: 1, status })).body.data.claimed).toBe(false);
     vi.mocked(Date.now).mockReturnValue(NOW);
     await post({ op: "import", rows: [row(2)] });

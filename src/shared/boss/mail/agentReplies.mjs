@@ -107,14 +107,15 @@ export function replyCards(replies, { source = "pnp", agent = "Camille", fromAdd
     const when = Number.isFinite(Date.parse(r.at)) ? formatIn(Date.parse(r.at), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }, tz) : null;
     const words = r.text == null ? "" : theirWords(r.text);
     const said = words ? `They wrote: “${words}”` : r.unread
-      ? "Their words could not be read from the stored copy, so open the forwarded copy in your Gmail or ask Simone for it."
+      // Only a reply the mailer handed on has a copy in her Gmail; one read from a sending mailbox has none.
+      ? `Their words could not be read from the stored copy, so ${r.forward_handed_at ? "open the forwarded copy in your Gmail or ask Simone for it" : "ask Simone for it"}.`
       : "Their reply had no words of its own (only the quoted email).";
     return {
       key: replyKey(source, r),
       title: verified ? `${who} answered ${agent}'s email` : `Check first: a reply that says it is from ${org}`,
       body: verified ? said : `The mail server could not confirm it really came from ${org}, so check it before you share anything. ${said}`,
       details: [
-        `${when ? `Received ${when} at ` : "Received at "}${fromAddress}${r.subject ? `, on "${String(r.subject).slice(0, 120)}"` : ""}.`,
+        `${when ? `Received ${when} at ` : "Received at "}${String(r.id ?? "").startsWith("gmail-") ? "the outreach sending mailbox" : fromAddress}${r.subject ? `, on "${String(r.subject).slice(0, 120)}"` : ""}.`,
         `Reply sends from your Gmail: choose ${fromAddress} in the From line.`,
       ],
       buttons: [{ label: "Reply", url: replyUrl(r) }],

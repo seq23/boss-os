@@ -3,6 +3,11 @@ import { DAY_MS, TOUCH_DAYS } from "../outreach/cadence.mjs";
 import { dayOf, startOfDay, wallClock } from "../schedule/clock.mjs";
 export const DAILY_FIRST_CAP = 12;
 export const DAILY_FOLLOWUP_CAP = 15;
+/** The one season setting in this repo. The same values are in the sending site's
+ * functions/_lib/outreach-season.mjs (seq23/p-n-p): change both together.
+ * `seasonFrom` is when this season's first emails can start: an older first email never gets this
+ * season's follow-up. */
+export const SEASON = Object.freeze({ name: "spring 2027", seasonFrom: "2026-12-30", lastSendDay: "2027-05-15", jobsFrom: "2027-03-15", jobsTo: "2027-06-30", goal: 4 });
 export const chicagoDay = (now) => dayOf(now);
 export const weekday = (now) => ![0, 6].includes(wallClock(now).dow);
 /** Central midnight of the day holding `now` (an hour off on clock-change days before 24 Nov 2026). */
@@ -11,9 +16,12 @@ const lower = (s) => String(s ?? "").trim().toLowerCase();
 export const emailDomain = (email) => lower(email).split("@")[1] ?? "";
 const domainMatches = (a, b) => a === b || a.endsWith(`.${b}`);
 
+/** Over for good (full, or past the last sending day), as opposed to a pause a person can lift. */
+export const seasonOver = (status, now) => Number(status.corporate_booked) >= SEASON.goal || chicagoDay(now) > SEASON.lastSendDay;
+
 export function stopReason(status, now) {
-  if (Number(status.corporate_booked) >= 4) return "All 4 business bookings are filled.";
-  if (chicagoDay(now) > "2026-12-05") return "The Christmas outreach season has finished.";
+  if (Number(status.corporate_booked) >= SEASON.goal) return `All ${SEASON.goal} business bookings are filled.`;
+  if (chicagoDay(now) > SEASON.lastSendDay) return `The ${SEASON.name} outreach season has finished.`;
   return status.stopped || null;
 }
 
@@ -42,26 +50,47 @@ export function validProspect(row) {
   return [row.source_url, row.line_source_url].every((s) => { try { const u = new URL(s); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } });
 }
 
-/** Unwrap only the artifact's physical line wrapping; preserve its explicit paragraph breaks. */
+/**
+ * The words come from one private file on the Mac, never from git. Its shape:
+ *   an unindented `Subject: ...` line; the first email from `Hi {First},` to its signature block;
+ *   a `Follow-up:` line; the follow-up from `Hi {First},` to that same signature block (anything after
+ *   it is notes, never sent). Line breaks are sent exactly as written.
+ * `approved` is the date on one unindented `Approved: YYYY-MM-DD` line, else null: a live run sends
+ * nothing without it.
+ */
 export function parseContract(source) {
-  const unwrap = (s) => s.trim().replace(/\s*\n\s*/g, " ").replace(/\\n/g, "\n");
-  const subject = /Subject: (Christmas decor for \{Company\}\?)/.exec(source)?.[1];
-  const body = /\n\s*(Hi \{First\},[\s\S]*?)\n\s*Building-manager variant:/.exec(source)?.[1];
-  const lobby = /Building-manager variant:[\s\S]*?becomes "([\s\S]*?)"/.exec(source)?.[1];
-  // The follow-up is the indented block after its heading; the next unindented section (FOOTER, the
-  // sender's own concern) must never be read into the approved words.
-  const follow = /Follow-up \([\s\S]*?\):[ \t]*\n[ \t]+(Hi \{First\},.*(?:\n[ \t]+\S.*)*)/.exec(source)?.[1];
-  if (!subject || !body || !lobby || !follow) throw new Error("The approved outreach contract is missing or unreadable.");
-  const first = unwrap(body);
-  const middle = first.split("\n\n")[2];
-  if (!middle?.startsWith("Each December")) throw new Error("The approved contract has no December paragraph.");
-  return { subject, party: first, lobby: first.replace(middle, unwrap(lobby)), followup: unwrap(follow) };
+  const bad = (why) => { throw new Error(`The outreach words are missing or unreadable: ${why}.`); };
+  const text = String(source).replace(/\r\n?/g, "\n").replace(/^(?:Approved:.*)$/gm, "");
+  const subjects = [...text.matchAll(/^Subject:[ \t]+(\S.*?)[ \t]*$/gm)];
+  if (subjects.length !== 1) bad("there must be one Subject line");
+  const after = text.slice(subjects[0].index + subjects[0][0].length);
+  const headings = [...after.matchAll(/^Follow-up:[ \t]*$/gm)];
+  if (headings.length !== 1) bad("there must be one Follow-up line");
+  const tidy = (s) => s.trim().replace(/[ \t]+$/gm, "");
+  const first = tidy(after.slice(0, headings[0].index));
+  const rest = tidy(after.slice(headings[0].index + headings[0][0].length));
+  const signature = first.split(/\n{2,}/).at(-1);
+  const signed = rest.indexOf(`\n${signature}`);
+  if (!first.startsWith("Hi {First},") || !rest.startsWith("Hi {First},")) bad("both emails must start with Hi {First},");
+  if (signed < 0) bad("the follow-up must end with the same signature as the first email");
+  const followup = rest.slice(0, signed + 1 + signature.length);
+  const subject = subjects[0][1];
+  for (const part of [subject, first, followup]) if (/\{(?!(?:Company|First|line)\})[^}\n]*\}?/.test(part)) bad("an unknown placeholder");
+  if (!first.includes("{line}")) bad("the first email has no {line}");
+
+  const stamps = [...String(source).matchAll(/^Approved:(.*?)\r?$/gm)].map((m) => m[1].trim());
+  const day = stamps.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(stamps[0]) ? stamps[0] : null;
+  const real = day && !Number.isNaN(Date.parse(`${day}T12:00:00Z`)) && new Date(`${day}T12:00:00Z`).toISOString().startsWith(day);
+  return { subject, party: first, lobby: first, followup, approved: real ? day : null };
 }
 
 export function renderEmail(template, row, followup = false) {
   const fill = (s) => s.replace(/\{(Company|First|line)\}/g, (_, k) => ({ Company: row.company, First: row.contact_first, line: row.line })[k]);
   return { subject: `${followup ? "Re: " : ""}${fill(template.subject)}`, text: fill(followup ? template.followup : template[row.kind]) };
 }
+
+/** Today's first emails: never above ours, and never above the sender's ramp. No answer = none. */
+export const firstCap = (status) => Math.min(DAILY_FIRST_CAP, Number.isInteger(status.first_cap) && status.first_cap > 0 ? status.first_cap : 0);
 
 export function planSends(rows, status, now) {
   if (stopReason(status, now) || !weekday(now)) return [];
@@ -71,17 +100,17 @@ export function planSends(rows, status, now) {
   const usedFollow = rows.filter((r) => r.followup_attempt_at && chicagoDay(r.followup_attempt_at) === chicagoDay(now)).length;
   const first = eligible.filter((r) => r.state === "verified" && !r.first_attempt_at)
     .sort((a, b) => Number(b.kind === "lobby") - Number(a.kind === "lobby"))
-    .slice(0, Math.max(0, DAILY_FIRST_CAP - Math.max(status.sent_today, usedFirst)));
+    .slice(0, Math.max(0, firstCap(status) - Math.max(status.sent_today, usedFirst)));
   // The follow-up goes on day 3 (owner ruling 6 Nov 2026, cadence.mjs). Emails 3 and 4 are not sent:
   // the approved contract holds only one follow-up, so the sequence stays at two emails until she
   // approves more words there (the rule allows four emails at most, never more).
-  const follow = eligible.filter((r) => r.state === "sent1" && r.first_message_id && r.first_sent_at && !r.followup_attempt_at && !r.followup_sent_at && now - r.first_sent_at >= TOUCH_DAYS[1] * DAY_MS)
+  const follow = eligible.filter((r) => r.state === "sent1" && r.first_message_id && r.first_sent_at && chicagoDay(r.first_sent_at) >= SEASON.seasonFrom && !r.followup_attempt_at && !r.followup_sent_at && now - r.first_sent_at >= TOUCH_DAYS[1] * DAY_MS)
     .slice(0, Math.max(0, DAILY_FOLLOWUP_CAP - Math.max(status.followups_today, usedFollow)));
   return [...first.map((row) => ({ row, touch: 1 })), ...follow.map((row) => ({ row, touch: 2 }))];
 }
 
 export function assertStatus(s) {
-  if (!s || ![s.sent_today, s.followups_today, s.corporate_booked].every((n) => Number.isInteger(n) && n >= 0)
+  if (!s || ![s.sent_today, s.followups_today, s.corporate_booked, s.first_cap].every((n) => Number.isInteger(n) && n >= 0)
       || ![s.suppressed, s.taken_over, s.replies].every(Array.isArray) || !(s.stopped === null || typeof s.stopped === "string")) throw new Error("Outreach status could not be read safely.");
   return s;
 }

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
 import { newId } from "../lib/id";
-import { blocked, validProspect, planSends, assertStatus, contactRules, dayStart } from "../../../shared/boss/pnp/outreach.mjs";
+import { blocked, validProspect, planSends, assertStatus, contactRules, dayStart, firstCap, DAILY_FOLLOWUP_CAP } from "../../../shared/boss/pnp/outreach.mjs";
 
 export const pnpOutreach = new Hono<{ Bindings: Env; Variables: Vars }>();
 pnpOutreach.get("/", async (c) => ok(c, { rows: (await c.env.DB.prepare("SELECT * FROM pnp_outreach_prospects ORDER BY found_at, id").all()).results }));
@@ -41,10 +41,11 @@ pnpOutreach.post("/", async (c) => {
     // Conditional writes also prevent two processes claiming the same touch. A lost response is held.
     const q = b.touch === 1
       ? `UPDATE pnp_outreach_prospects SET first_attempt_at=?,updated_at=? WHERE id=? AND state='verified' AND first_attempt_at IS NULL
-          AND (SELECT count(*) FROM pnp_outreach_prospects WHERE first_attempt_at>=?) < 12`
+          AND (SELECT count(*) FROM pnp_outreach_prospects WHERE first_attempt_at>=?) < ?`
       : `UPDATE pnp_outreach_prospects SET followup_attempt_at=?,updated_at=? WHERE id=? AND state='sent1' AND followup_attempt_at IS NULL
-          AND (SELECT count(*) FROM pnp_outreach_prospects WHERE followup_attempt_at>=?) < 15`;
-    const r = await db.prepare(q).bind(now, now, b.id, dayStart(now)).run();
+          AND (SELECT count(*) FROM pnp_outreach_prospects WHERE followup_attempt_at>=?) < ?`;
+    // The cap is bound here too: two claims at once cannot pass today's ramp between them.
+    const r = await db.prepare(q).bind(now, now, b.id, dayStart(now), b.touch === 1 ? firstCap(b.status) : DAILY_FOLLOWUP_CAP).run();
     return ok(c, { claimed: r.meta.changes === 1 });
   }
   if (b.op === "result") {

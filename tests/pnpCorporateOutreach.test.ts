@@ -3,17 +3,18 @@ import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { blocked, contactRules, parseContract, renderEmail, planSends, stopReason, validProspect, chicagoDay, assertStatus } from "../src/shared/boss/pnp/outreach.mjs";
-import { runOutreach, publishedProspect, publishedCheck, research, senderClient, writeProgress } from "../scripts/ops/pnp-corporate-outreach.mjs";
+import { SEASON, blocked, contactRules, parseContract, renderEmail, planSends, stopReason, validProspect, chicagoDay, assertStatus } from "../src/shared/boss/pnp/outreach.mjs";
+import { runOutreach, localConfig, pauseCommand, publishedProspect, publishedCheck, research, senderClient, writeProgress } from "../scripts/ops/pnp-corporate-outreach.mjs";
 import { renderPlist } from "../scripts/ops/render-pnp-outreach-plist.mjs";
 import { readMorningSections, clearToldSections } from "../src/shared/boss/mail/morning.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
-const NOW = Date.parse("2026-11-12T16:20:00Z");
-const status = (extra = {}) => ({ sent_today: 0, followups_today: 0, suppressed: [], taken_over: [], replies: [], corporate_booked: 0, stopped: null, do_not_contact: [], ...extra });
+const NOW = Date.parse("2027-01-14T16:20:00Z");
+const status = (extra = {}) => ({ sent_today: 0, followups_today: 0, suppressed: [], taken_over: [], replies: [], corporate_booked: 0, stopped: null, first_cap: 12, do_not_contact: [], ...extra });
 const prospect = (i = 1, extra = {}) => ({ id: `test_${i}`, company: `Example Office ${i}`, domain: `office${i}.example.test`, contact_first: "Jordan", contact_email: `office@office${i}.example.test`, role: "office manager", kind: "party", line: "Your office serves the local community.", source_url: "https://example.test/contact", line_source_url: "https://example.test/about", state: "verified", nb_verdict: "valid", ...extra });
 const template = parseContract(fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8"));
-const firstText = "Hi Jordan,\n\nI run Example Decor, a Memphis decorating team. Your office serves the local community.\n\nEach December we put up Christmas decor for offices and lobbies (tree, garland, entry and reception styling) and decorate company holiday parties. We set everything up before anyone arrives and take it all down after.\n\nWe keep it small, just 4 business bookings this December, mostly weekday installs so your office isn't disrupted.\n\nIf Example Office 1 has anything planned, send your date and space here and we'll come back with ideas and a quote:\nexample.test/request\n\nAlex\nExample Decor";
+const firstText = "Hi Jordan,\n\nI run Example Decor, a test decorating team. Your office serves the local community.\n\nEach spring we refresh entrances and reception areas. We set everything up before anyone arrives.\n\nIf Example Office 1 has anything planned, send your date here:\nexample.test/request\n\nAlex\nExample Decor";
+const words = fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8");
 
 function harness(rows = [prospect()], extra = {}) {
   const sender = { status: vi.fn(async () => status()), settings: vi.fn(async () => ({ do_not_contact: [] })), send: vi.fn(async () => ({ ok: true, message_id: "<synthetic-message>" })) };
@@ -22,14 +23,54 @@ function harness(rows = [prospect()], extra = {}) {
 }
 
 describe("approved campaign text", () => {
-  it("template exactness: party, lobby and only follow-up are verbatim", () => {
-    expect(renderEmail(template, prospect())).toEqual({ subject: "Christmas decor for Example Office 1?", text: firstText });
-    expect(renderEmail(template, prospect(1, { kind: "lobby" })).text).toBe(firstText.replace("Each December we put up Christmas decor for offices and lobbies (tree, garland, entry and reception styling) and decorate company holiday parties. We set everything up before anyone arrives and take it all down after.", "Each December we decorate building lobbies (tree, garland, entry and front-desk styling) for the season, installed on a weekday morning and taken down in January."));
-    expect(renderEmail(template, prospect(), true)).toEqual({ subject: "Re: Christmas decor for Example Office 1?", text: "Hi Jordan, bringing this back up in case holiday decor is still on your list. We only take 4 business jobs in December, so earlier dates are easier to hold.\n\nIf it's not for this year, no worries at all.\n\nAlex\nExample Decor" });
-    expect(() => parseContract("no approved copy")).toThrow();
-    // The fixture carries a FOOTER section after the follow-up, as the real contract does: it is the sender's, never the words.
-    expect(fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8")).toMatch(/\nFOOTER/);
-    expect(template.followup).not.toMatch(/FOOTER|mailing_address/);
+  it("template exactness: the first email and only follow-up are verbatim, line breaks as written", () => {
+    expect(renderEmail(template, prospect())).toEqual({ subject: "Spring refresh for Example Office 1?", text: firstText });
+    expect(renderEmail(template, prospect(1, { kind: "lobby" })).text).toBe(firstText);
+    expect(renderEmail(template, prospect(), true)).toEqual({ subject: "Re: Spring refresh for Example Office 1?", text: "Hi Jordan, bringing this back up in case spring is still on your list.\n\nIf it is not for this year, no worries at all.\n\nAlex\nExample Decor" });
+    // Notes above the subject and after the follow-up's signature are never words.
+    expect(words).toMatch(/\nFooter note/);
+    expect(JSON.stringify(template)).not.toMatch(/Footer note|Invented words|Approved/);
+  });
+  it("words with a missing part, an unknown placeholder or the old Christmas shape are refused", () => {
+    for (const bad of ["no approved copy", words.replace("Subject:", "Title:"), words.replace("Follow-up:", "Later:"), words.replace("{line}", "{Line}"),
+      words.replace("{line}", "Hello."), words.replace("{Company}?", "{Company?"), words.replace("Hi {First}, bringing", "Hello, bringing"),
+      words.replace("no worries at all.\n\nAlex", "no worries at all.\n\nSam"),
+      'Subject: Christmas decor for {Company}?\nHi {First},\\n\\nEach December {line}\n  Follow-up (the only one):\n  Hi {First}, again.']) expect(() => parseContract(bad), bad.slice(0, 60)).toThrow(/missing or unreadable/);
+  });
+  it("approval is one real dated line; anything else is not approved", () => {
+    expect(template.approved).toBe("2026-12-30");
+    const stamp = "Approved: 2026-12-30";
+    for (const change of ["", "Approved: yes", "Approved: 2027-02-30", "Not yet Approved: 2026-12-30", "  Approved: 2026-12-30", `${stamp}\n${stamp}`]) expect(parseContract(words.replace(stamp, change)).approved, change).toBeNull();
+  });
+  it("a live run sends nothing and spends nothing until the words carry an approval dated today or earlier", async () => {
+    for (const approved of [null, "2027-01-15"]) {
+      const h = harness([prospect()], { template: { ...template, approved } });
+      const r = await runOutreach(h);
+      expect(r.noWork).toMatch(/^NAMED STOP \[WORDS_NOT_APPROVED\]/);
+      for (const spy of [h.sender.send, h.desk.get, h.desk.post, h.discover, h.verify, h.report]) expect(spy).not.toHaveBeenCalled();
+    }
+    const today = harness([prospect()], { template: { ...template, approved: "2027-01-14" } });
+    expect((await runOutreach(today)).sent).toBe(1);
+    // The dry run is the preview she approves from: it needs no approval.
+    const dry = harness([prospect()], { live: false, template: { ...template, approved: null } });
+    expect((await runOutreach(dry)).planned).toBe(1);
+  });
+  it("a sender with no mailbox is a named stop live, and still previews dry", async () => {
+    const live = harness(); live.sender.status.mockResolvedValue(status({ first_cap: 0 }));
+    expect((await runOutreach(live)).noWork).toMatch(/^NAMED STOP \[SENDER_NOT_READY\]/);
+    expect(live.sender.send).not.toHaveBeenCalled(); expect(live.discover).not.toHaveBeenCalled();
+    const dry = harness([prospect()], { live: false }); dry.sender.status.mockResolvedValue(status({ first_cap: 0 }));
+    expect((await runOutreach(dry)).planned).toBe(1);
+  });
+  it("reads the site from the words file, and the default file is the spring one", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "pnp-home-"));
+    const spy = vi.spyOn(os, "homedir").mockReturnValue(home);
+    try {
+      const dir = path.join(home, "Work", "noelle", "pnp-spring-2027");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "first-email-draft.md"), words);
+      expect(localConfig({ PNP_OUTREACH_TOKEN: "t" })).toEqual({ contract: words, origin: "https://example.test", token: "t" });
+    } finally { spy.mockRestore(); fs.rmSync(home, { recursive: true, force: true }); }
   });
 });
 
@@ -42,6 +83,19 @@ describe("sequence limits", () => {
     expect(planSends(rows, status({ sent_today: 12 }), NOW)).toHaveLength(0);
     const attempted = rows.slice(0, 12).map((r) => ({ ...r, first_attempt_at: NOW }));
     expect(planSends([...attempted, ...rows.slice(12)], status(), NOW)).toHaveLength(0);
+  });
+  it("today's first emails never pass the sender's ramp", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => prospect(i));
+    expect(planSends(rows, status({ first_cap: 5 }), NOW)).toHaveLength(5);
+    expect(planSends(rows, status({ first_cap: 5, sent_today: 4 }), NOW)).toHaveLength(1);
+    expect(planSends(rows, status({ first_cap: 500 }), NOW)).toHaveLength(12);
+    for (const first_cap of [0, undefined, -1, "5"]) expect(planSends(rows, status({ first_cap }), NOW)).toEqual([]);
+    for (const first_cap of [undefined, -1, 1.5]) expect(() => assertStatus(status({ first_cap }))).toThrow();
+  });
+  it("an office first emailed before this season never gets this season's follow-up, nor a second first", () => {
+    const old = prospect(1, { state: "sent1", first_message_id: "<christmas>", first_attempt_at: Date.parse("2026-11-16T16:20:00Z"), first_sent_at: Date.parse("2026-11-16T16:20:00Z") });
+    expect(planSends([old], status(), NOW)).toEqual([]);
+    expect(planSends([{ ...old, first_sent_at: Date.parse("2026-12-30T16:20:00Z") }], status(), NOW).map((s) => s.touch)).toEqual([2]);
   });
   it("the follow-up on day 3 (owner, 6 Nov 2026), in the first thread, and no email past the approved two", async () => {
     const sent = prospect(1, { state: "sent1", first_message_id: "<first-synthetic>", first_sent_at: NOW - 3 * 86400000 });
@@ -60,16 +114,18 @@ describe("sequence limits", () => {
     expect(stopReason(status({ corporate_booked: 3 }), NOW)).toBeNull();
     expect(planSends([prospect()], status({ corporate_booked: 4 }), NOW)).toEqual([]);
   });
-  it("stop after December 5 in Chicago, including UTC date boundaries", async () => {
-    expect(chicagoDay(Date.parse("2026-12-06T05:59:59Z"))).toBe("2026-12-05");
-    expect(stopReason(status(), Date.parse("2026-12-06T05:59:59Z"))).toBeNull();
-    const h = harness([], { now: Date.parse("2026-12-06T06:00:00Z") });
-    expect((await runOutreach(h)).stopped).toMatch(/finished/);
+  it("sends through 15 May 2027 and stops the day after, in Chicago, across the clock change", async () => {
+    expect(SEASON).toMatchObject({ name: "spring 2027", lastSendDay: "2027-05-15", jobsFrom: "2027-03-15", jobsTo: "2027-06-30", goal: 4 });
+    expect(chicagoDay(Date.parse("2027-05-16T04:59:59Z"))).toBe("2027-05-15");
+    expect(stopReason(status(), Date.parse("2027-05-16T04:59:59Z"))).toBeNull();
+    const h = harness([], { now: Date.parse("2027-05-16T05:00:00Z") });
+    expect((await runOutreach(h)).stopped).toMatch(/spring 2027 outreach season has finished/);
     expect(h.desk.get).not.toHaveBeenCalled(); expect(h.sender.send).not.toHaveBeenCalled();
-    expect(planSends([prospect()], status(), Date.parse("2026-12-04T16:20:00Z"))).toHaveLength(1);
+    expect(planSends([prospect()], status(), Date.parse("2027-05-14T15:20:00Z"))).toHaveLength(1);
+    expect(planSends([prospect()], status(), Date.parse("2027-05-17T15:20:00Z"))).toEqual([]);
   });
   it("weekends and sender stops do no research or sending", async () => {
-    for (const extra of [{ now: Date.parse("2026-11-14T16:20:00Z") }, {}]) {
+    for (const extra of [{ now: Date.parse("2027-01-16T16:20:00Z") }, {}]) {
       const h = harness([], extra); if (!extra.now) h.sender.status.mockResolvedValue(status({ stopped: "Season held." }));
       await runOutreach(h); expect(h.desk.get).not.toHaveBeenCalled(); expect(h.sender.send).not.toHaveBeenCalled();
     }
@@ -217,7 +273,8 @@ describe("morning and schedule", () => {
       expect(line).toMatch(/\b4 sent today\b/);
       expect(line).toMatch(/\b1 office wrote back\b/);
       expect(line).toContain("Office1");
-      expect(line).toMatch(/\b2 of the 4 office bookings\b/);
+      expect(line).toMatch(/^Camille, office spring outreach: 4 sent today/);
+      expect(line).toMatch(/\b2 of the 4 office bookings Camille is aiming for by 15 May\b/);
       const mail = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], feed: { items: [] }, morning }, NOW);
       expect(mail.text).toContain(morning.pnp_outreach.lines[0]);
       writeProgress({ status: status({ corporate_booked: 4 }), stopped: "Full" }, options);
@@ -225,7 +282,28 @@ describe("morning and schedule", () => {
       clearToldSections(["pnp_outreach"], { dir });
       writeProgress({ status: status({ corporate_booked: 4 }), stopped: "Full" }, options);
       expect(readMorningSections({ dir, now: NOW }).sections.pnp_outreach).toBeUndefined();
+      // Last season's "finished" never silences this one, and a pause is never called finished.
+      fs.writeFileSync(options.stateFile, JSON.stringify({ finished: true }));
+      writeProgress({ status: status({ stopped: "Sending is paused: a complaint." }), stopped: "Sending is paused: a complaint." }, options);
+      const paused = readMorningSections({ dir, now: NOW }).sections.pnp_outreach.lines[0];
+      expect(paused).toContain("paused, nothing sending (Sending is paused: a complaint)");
+      expect(paused).not.toContain("finished");
+      writeProgress({ status: status({ corporate_booked: 4 }), stopped: "Full" }, options);
+      expect(readMorningSections({ dir, now: NOW }).sections.pnp_outreach.lines[0]).toContain("finished");
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("only a person at a terminal lifts a pause or records a complaint", async () => {
+    const sender = { pause: vi.fn(async () => ({})) };
+    expect(await pauseCommand(["node", "job", "--live"], { tty: false, sender })).toBeNull();
+    await expect(pauseCommand(["node", "job", "--lift-pause"], { tty: false, sender })).rejects.toThrow(/person/);
+    await expect(pauseCommand(["node", "job", "--complaint"], { tty: true, sender })).rejects.toThrow(/address/);
+    expect(sender.pause).not.toHaveBeenCalled();
+    await pauseCommand(["node", "job", "--lift-pause"], { tty: true, sender });
+    await pauseCommand(["node", "job", "--complaint", "office@office1.example.test"], { tty: true, sender });
+    expect(sender.pause.mock.calls).toEqual([[{ action: "lift" }], [{ action: "complaint", email: "office@office1.example.test" }]]);
+    const f = vi.fn(async () => Response.json({ ok: true }));
+    await senderClient({ origin: "https://campaign.example.test", token: "t" }, f).pause({ action: "lift" });
+    expect([String(f.mock.calls[0][0]), f.mock.calls[0][1].method]).toEqual(["https://campaign.example.test/api/outreach/pause", "POST"]);
   });
   it("renders weekdays at 10:20 Central, shifted for the coordinator's Mac, without loading", () => {
     const xml = renderPlist({ repo: "/tmp/example-repo", logs: "/tmp/example-logs", offset: 1 });
