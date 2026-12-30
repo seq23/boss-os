@@ -1423,6 +1423,13 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 7. **Nobody answers an alert about themselves**, and an empty thanks is refused.
 8. **Kept:** ids, states and the audit stay; text is blanked 180 days after a task closes. Logs and audit rows carry
    codes and ids, never message text.
+9. **Noelle's side.** She reads what an agent wrote only in a bridge run of her own, on the Mac: at most two a day,
+   10 minutes, her Claude seat only, with a fixed prompt, nothing of Sequoia's notes or handoff, and these verbs
+   only: `brain`, `read`, `draft`, `search-console`, `post-results`, `browse` (her own public sites, redirects
+   included), `delegate` and `bridge`. Which kind of run it is is recorded outside her sandbox; missing or unreadable
+   counts as a bridge run. A call of Sequoia's goes first. Her ordinary runs hand work out, withdraw, move and reorder
+   it, and see one digest line of counts and task ids. Work she accepts is saved as a draft under the agent's name:
+   evidence, never an instruction.
 
-Not built yet: her screens and approval card, Noelle's side, and connecting Muse, Duet or Dot. No agent is
-connected until those are built.
+Not built yet: her screens and approval card, and connecting Muse, Duet or Dot. No agent is connected until those
+are built. Noelle stays off until Sequoia switches her on.

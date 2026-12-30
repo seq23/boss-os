@@ -1462,3 +1462,7 @@ the agent and the bridge.
 
 **Where to look.** `GET /api/boss/agent-bridge/owner/board` and `/owner/tasks/<id>`. The hourly tick is
 `agent-bridge-tick` on the Schedule.
+
+**Noelle's bridge runs** ride her own Mac schedule (no job of their own): on a tick inside her window with no call
+and no slot due, `scripts/ops/noelle.sh` runs `scripts/ops/lib/noelle-bridge-run.sh`. Its log is `bridge.log` in
+her log folder. The bridge switch, her bridge switch, her own switch or Simone's control each stop it.
