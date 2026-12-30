@@ -85,9 +85,9 @@ export const EVIDENCE_KINDS = Object.freeze(["link", "text", "number_with_source
 export const REPLY_KINDS = Object.freeze(["progress", "question", "named_stop"]);
 export const HOLD_ANSWERS = Object.freeze(["change", "withdraw", "disagree"]);
 export const LIFT_REASONS = Object.freeze(["both_agree", "wrong_task"]);
-export const FLAGS = Object.freeze(["stale", "unclaimed", "blocked", "late", "duplicate", "wrong_owner", "done_without_evidence", "map_conflict", "channel_not_approved", "ruling_conflict", "authority_not_granted", "bet_missed_floor", "noelle_quiet", "noelle_overloaded", "noelle_off_playbook", "muse_not_reading"]);
+export const FLAGS = Object.freeze(["stale", "unclaimed", "blocked", "late", "duplicate", "wrong_owner", "done_without_evidence", "map_conflict", "channel_not_approved", "ruling_conflict", "authority_not_granted", "bet_missed_floor", "noelle_quiet", "noelle_overloaded", "noelle_off_playbook", "muse_not_reading", "signin_ended"]);
 /** The flags code compares by itself from the bridge's own rows. The rest need the playbook comparator (Muse's phase). */
-export const CODE_FLAGS = Object.freeze(["stale", "unclaimed", "blocked", "late", "duplicate", "done_without_evidence", "noelle_quiet", "noelle_overloaded", "muse_not_reading"]);
+export const CODE_FLAGS = Object.freeze(["stale", "unclaimed", "blocked", "late", "duplicate", "done_without_evidence", "noelle_quiet", "noelle_overloaded", "muse_not_reading", "signin_ended"]);
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;

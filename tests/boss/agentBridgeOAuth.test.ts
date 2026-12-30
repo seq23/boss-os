@@ -14,6 +14,7 @@ import type { Env } from "../../src/worker/env";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { mintToken, setSwitch } from "../../src/worker/boss/agentBridge/core";
+import { agentBridgeTick } from "../../src/worker/boss/agentBridge/tick";
 import { callTool } from "../../src/worker/boss/agentBridge/tools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { toolsOf } from "../../src/shared/boss/agentBridge.mjs";
@@ -111,6 +112,8 @@ const onSwitch = (name: string, on: boolean) => setSwitch(boss, name, on, Date.n
 const later = (ms: number) => { const at = Date.now() + ms; vi.spyOn(Date, "now").mockReturnValue(at); };
 
 beforeEach(async () => {
+  // The crossing check holds everything until the lists name somebody (invented).
+  await env.DB.prepare("INSERT OR REPLACE INTO lps (id, name, created_at, updated_at) VALUES ('invented', 'Vexley Ondrummond', 0, 0)").run();
   const says: Record<string, object> = { bridge_crossing: { private: false }, bridge_triage: { authority: "research_public", substance: true }, bridge_substance: { substance: true }, bridge_same_task: { same: 0 }, bridge_hold: { same: false } };
   setFirstReadRungs([{ id: "stub", call: async (_p, _s, json) => JSON.stringify(says[json!.name] ?? { private: false }) }]);
   // The privacy check reads the private words first; with none it says "unknown" and a task waits unread.
@@ -411,6 +414,7 @@ describe("tokens", { timeout: 60_000 }, () => {
     expect(second.status, second.text).toBe(200);
     expect(second.body.refresh_token).not.toBe(first.refresh_token);
     expect((await tool(second.body.access_token)).status).toBe(200);
+    later(60_000);
     const reused = await refresh(first.refresh_token);
     expect(reused.status).toBe(400);
     expect(reused.body.error).toBe("invalid_grant");
@@ -498,6 +502,7 @@ describe("nothing secret is written down", { timeout: 60_000 }, () => {
     const code = await link();
     const first = (await exchange(code)).body;
     const second = (await refresh(first.refresh_token)).body;
+    later(60_000);
     const failures = [await refresh(first.refresh_token), await exchange(code), await tool(first.access_token), await exchange(await link(), { code_verifier: "w".repeat(50) })];
     const audit = JSON.stringify((await env.DB.prepare("SELECT * FROM agent_bridge_audit").all()).results);
     const rows = JSON.stringify((await env.DB.prepare("SELECT * FROM agent_bridge_tokens").all()).results);
@@ -508,5 +513,187 @@ describe("nothing secret is written down", { timeout: 60_000 }, () => {
     for (const where of [said.join("\n"), audit, rows, ...failures.map((f) => f.text)]) {
       for (const secret of secrets) expect(where).not.toContain(secret);
     }
+  });
+});
+
+// ---- one good sign-in survives our own failures, and every end of one is told ----
+
+const endedAlerts = async () => (await env.DB.prepare("SELECT id, line, state, closed_why FROM agent_bridge_alerts WHERE flag = 'signin_ended' ORDER BY raised_at").all<{ id: string; line: string; state: string; closed_why: string | null }>()).results;
+const openEnded = async () => (await endedAlerts()).filter((a) => a.state === "open");
+
+/** The store refuses the nth write of a key that starts so, once. */
+function failPut(nth = 1, prefix = "") {
+  const kv = env.OAUTH_KV!;
+  const put = kv.put.bind(kv);
+  let seen = 0;
+  return vi.spyOn(kv, "put").mockImplementation(async (...args: Parameters<typeof put>) => {
+    if (String(args[0]).startsWith(prefix) && ++seen === nth) throw new Error("kv-detail");
+    return put(...args);
+  });
+}
+
+describe("a sign-in ends only when it should", { timeout: 60_000 }, () => {
+  it.each([1, 2])("a store that fails on write %i of a refresh does not use the token up", async (nth) => {
+    const first = await signedIn();
+    const spy = failPut(nth);
+    const failed = await refresh(first.refresh_token);
+    expect(failed.status).toBe(503);
+    expect(failed.text).not.toContain("kv-detail");
+    spy.mockRestore();
+    later(60_000);
+    const again = await refresh(first.refresh_token);
+    expect(again.status, again.text).toBe(200);
+    expect((await tool(again.body.access_token)).status).toBe(200);
+    expect(await liveSignIns()).toHaveLength(1);
+    expect(await openEnded()).toHaveLength(0);
+  });
+
+  it("two refreshes at once keep the sign-in, and only one is given new keys", async () => {
+    const first = await signedIn();
+    const both = await Promise.all([refresh(first.refresh_token), refresh(first.refresh_token)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 503]);
+    const won = both.find((r) => r.status === 200)!;
+    expect((await refresh(first.refresh_token)).status).toBe(503);
+    expect((await tool(won.body.access_token)).status).toBe(200);
+    expect((await refresh(won.body.refresh_token)).status).toBe(200);
+    expect(await liveSignIns()).toHaveLength(1);
+    expect(await openEnded()).toHaveLength(0);
+  });
+
+  it.each([["the token just replaced", 1], ["an older one still", 2]])("a replay of %s ends the sign-in and tells her once", async (_name, turns) => {
+    const first = await signedIn();
+    let held = first as { access_token: string; refresh_token: string };
+    for (let turn = 0; turn < turns; turn += 1) held = (await refresh(held.refresh_token)).body;
+    later(60_000);
+    const replay = await refresh(first.refresh_token);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect((await refresh(first.refresh_token)).status).toBe(400);
+    expect(await liveSignIns()).toHaveLength(0);
+    expect((await tool(held.access_token)).status).toBe(401);
+    const told = await openEnded();
+    expect(told).toHaveLength(1);
+    expect(told[0]!.line).toContain("Connect");
+    const cards = await env.DB.prepare("SELECT COUNT(*) AS n FROM agent_bridge_cards WHERE subject_id = ?").bind(told[0]!.id).first<{ n: number }>();
+    expect(cards?.n).toBe(1);
+  });
+
+  it("an old token from an earlier sign-in cannot end the new one", async () => {
+    const first = await signedIn();
+    await refresh(first.refresh_token);
+    const second = await signedIn();
+    later(60_000);
+    expect((await refresh(first.refresh_token)).status).toBe(400);
+    expect((await tool(second.access_token)).status).toBe(200);
+    expect(await liveSignIns()).toHaveLength(1);
+    expect(await openEnded()).toHaveLength(0);
+  });
+
+  it("the 90 days ending is told, and a new sign-in answers it", async () => {
+    await signedIn();
+    later(91 * 24 * HOUR);
+    await agentBridgeTick(boss, Date.now());
+    expect(await liveSignIns()).toHaveLength(0);
+    expect((await openEnded())[0]?.line).toContain("90 days");
+    await signedIn();
+    expect(await openEnded()).toHaveLength(0);
+    expect((await endedAlerts())[0]?.closed_why).toBe("signed_in");
+  });
+
+  it("ChatGPT revoking its own refresh token ends the row and tells her; a stale one does not end a new sign-in", async () => {
+    const first = await signedIn();
+    const second = await signedIn();
+    expect((await tokenPost({ client_id: clientId, token: first.refresh_token })).status).toBe(200);
+    expect(await liveSignIns()).toHaveLength(1);
+    expect(await openEnded()).toHaveLength(0);
+    expect((await tokenPost({ client_id: clientId, token: second.refresh_token })).status).toBe(200);
+    expect(await liveSignIns()).toHaveLength(0);
+    expect(await openEnded()).toHaveLength(1);
+  });
+
+  it("an approval that fails keeps the working sign-in and says so in a plain sentence", async () => {
+    const held = await signedIn();
+    const cookie = await session();
+    const search = await query();
+    const shown = await ask(search, cookie);
+    const said: string[] = [];
+    vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => { said.push(args.map(String).join(" ")); });
+    const spy = failPut(1, "grant:");
+    const failed = await press(search, shown, cookie);
+    spy.mockRestore();
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get("content-type")).toContain("text/html");
+    expect(failed.text).toContain("Nothing was connected. Try again.");
+    expect(`${failed.text} ${said.join(" ")}`).not.toContain("kv-detail");
+    expect(await liveSignIns()).toHaveLength(1);
+    expect((await tool(held.access_token)).status).toBe(200);
+    expect((await refresh(held.refresh_token)).status).toBe(200);
+  });
+});
+
+describe("what she can read and press", { timeout: 60_000 }, () => {
+  const DOT = "/api/boss/agent-bridge/oauth/dot";
+  const look = (cookie: string, on?: Env) => go(DOT, { headers: { cookie } }, on);
+  const end = (cookie: string, headers: Record<string, string> = {}) => go(DOT, {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, cookie, ...headers }, body: "",
+  });
+
+  it("the lockout says how long to wait", async () => {
+    const cookie = await session();
+    const search = await query();
+    let res = await ask(search, cookie);
+    for (let tries = 0; tries < 30 && res.status !== 429; tries += 1) res = await press(search, res, cookie, { passcode: "not-it" });
+    expect(res.status).toBe(429);
+    expect(res.text).toContain("Try again in");
+  });
+
+  it("metadata offers only the login the token route takes", async () => {
+    expect((await go(AS)).body.token_endpoint_auth_methods_supported).toEqual(["none"]);
+  });
+
+  it("the approval page says who receives it and where to end it", async () => {
+    const shown = await ask(await query(), await session());
+    expect(shown.text).toContain("What Dot reads here is sent to OpenAI.");
+    expect(shown.text).toContain("boss.sequoiataylor.com/api/boss/agent-bridge/oauth/dot");
+    expect(shown.text).toContain('href="dot"');
+  });
+
+  it("Disconnect Dot ends every key Dot has, with the switches on or off", async () => {
+    const held = await signedIn();
+    const fixed = await mintToken(env.DB, "dot", Date.now());
+    const cookie = await session();
+    await onSwitch("dot", false);
+    const shown = await look(cookie);
+    expect(shown.status).toBe(200);
+    expect(shown.text).toContain("Dot is connected.");
+    expect(shown.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const done = await end(cookie);
+    expect(done.status, done.text).toBe(200);
+    expect(done.text).toContain("Dot is disconnected.");
+    expect(done.text).toContain("Dot is not connected.");
+    await onSwitch("dot", true);
+    expect((await tool(held.access_token)).status).toBe(401);
+    expect((await tool(fixed.token)).status).toBe(401);
+    expect((await refresh(held.refresh_token)).status).toBeGreaterThanOrEqual(400);
+    expect((await env.OAUTH_KV!.list({ prefix: "grant:" })).keys).toHaveLength(0);
+    const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM agent_bridge_audit WHERE tool = 'oauth_disconnect'").first<{ n: number }>();
+    expect(audit?.n).toBe(1);
+    expect(await openEnded()).toHaveLength(0);
+  });
+
+  it("the disconnect page needs her session and her own press, and says when it could not", async () => {
+    const held = await signedIn();
+    const cookie = await session();
+    expect((await look("")).status).toBe(401);
+    expect((await end("")).status).toBe(401);
+    expect((await end(cookie, { origin: "https://other.invalid" })).status).toBe(403);
+    expect((await tool(held.access_token)).status).toBe(200);
+    expect(await liveSignIns()).toHaveLength(1);
+    vi.spyOn(env.DB, "batch").mockRejectedValueOnce(new Error("d1-detail"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failed = await end(cookie);
+    expect(failed.status).toBe(503);
+    expect(failed.text).toContain("Dot may still be connected.");
+    expect(failed.text).not.toContain("d1-detail");
   });
 });

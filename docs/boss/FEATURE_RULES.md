@@ -1427,10 +1427,15 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
    `@cloudflare/workers-oauth-provider`). One client, entered by her, on a chatgpt.com address only; nothing
    registers itself; S256 only; the exact redirect; a token works for the bridge's own address and nowhere else.
    Only her signed-in session can allow it, and she types her passcode again. An access token lasts an hour and
-   the sign-in 90 days, then she allows it again. A refresh token works once: an old one presented again ends the
-   whole sign-in, so a lost answer also means linking again. A new Allow ends the one before. A read-only consent
-   cannot write. Revoke, disconnect and switching off work on the next call, also in the middle of a claimed task;
-   a switch or store that cannot be read refuses.
+   the sign-in 90 days, then she allows it again. A refresh token works once: an old one presented again ends that
+   sign-in. The same one twice within 30 seconds is two runs at once: the second gets nothing and nothing ends. A
+   refresh that fails on our side does not use the token up, so trying again works; an answer lost on the way and
+   retried later does end the sign-in. When a sign-in ends on its own (a used key again, the 90 days, ChatGPT
+   revoking it) she gets one alert and card. A new Allow ends the one before, and an Allow that fails leaves it
+   working. **She ends Dot's access on her own page**, `/api/boss/agent-bridge/oauth/dot`, signed in: it works with
+   the switches on or off, and the approval page names it and says that OpenAI receives what Dot reads. A read-only
+   consent cannot write. Revoke, disconnect and switching off work on the next call, also in the middle of a claimed
+   task; a switch or store that cannot be read refuses.
 
 Not built yet: her screens and approval card, Noelle's side, and connecting Muse, Duet or Dot. No agent is
 connected until those are built.
