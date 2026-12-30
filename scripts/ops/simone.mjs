@@ -860,6 +860,7 @@ export function codexAgentArgs(output, socket, { spoken = false } = {}) {
     "-c", `mcp_servers.simone.command=${JSON.stringify(process.execPath)}`,
     "-c", `mcp_servers.simone.args=${JSON.stringify([server, socket])}`,
     "-c", "mcp_servers.simone.required=true", "-c", `mcp_servers.simone.tool_timeout_sec=${Math.ceil(HELPER_CLIENT_TIMEOUT_MS / 1000) + 5}`,
+    "-c", 'mcp_servers.simone.default_tools_approval_mode="approve"',
     "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral",
     "--json", "--output-last-message", output, "--", "-",
   ];
@@ -874,6 +875,22 @@ export function codexWebReceipts(log) {
         typeof event.item.id === "string") receipts.add(event.item.id);
   }
   return [...receipts].map(() => "WebSearch").slice(0, 100);
+}
+
+// The Codex shape of toolsUnreachable: not one call to her broker was answered. A call Codex cancelled has an error and
+// no result; a broker whose socket is gone still returns a result (the tool server's "tools are unavailable" text) with
+// status failed. A broker refusal is failed too, so its JSON answer is what counts it (brokerAnswer, as the Claude lane).
+export function codexToolsUnreachable(log) {
+  let answered = 0, lost = 0;
+  for (const line of log.split("\n")) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.type !== "item.completed" || event.item?.type !== "mcp_tool_call" || event.item.server !== "simone") continue;
+    const { result, error, status } = event.item;
+    if (result && (status !== "failed" || result.content?.some((block) => block.type === "text" && brokerAnswer(block.text)))) answered += 1;
+    else if (result || error) lost += 1;
+  }
+  return lost && !answered ? "TOOLS_UNREACHABLE" : null;
 }
 
 export async function runOnCodex({ home, work, socket, prompt, spoken = false, execImpl = runFile }) {
@@ -920,6 +937,9 @@ export async function runOnCodex({ home, work, socket, prompt, spoken = false, e
   );
   const receipts = codexWebReceipts(launched.stdout);
   if (launched.stop) return { ...stoppedRun(launched.stop), receipts };
+  // Its words are not a finished turn when none of her tools answered: no web receipt keeps it, so the next lane runs.
+  const unreached = codexToolsUnreachable(launched.stdout);
+  if (unreached) return stoppedRun(unreached);
   const text = await readFile(output, "utf8").catch((error) => {
     if (error.code === "ENOENT") return "";
     throw error;

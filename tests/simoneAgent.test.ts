@@ -192,6 +192,8 @@ it("opens a fresh Codex fallback with its own broker, cached search and isolated
   expect(args.some((arg) => arg.includes('filesystem.":minimal"'))).toBe(false);
   expect(args).toContain("permissions.simone.network.enabled=false");
   expect(args).toContain("mcp_servers.simone.required=true");
+  // exec has nobody to ask: without this every call to her broker is cancelled (30 Dec 2026).
+  expect(args).toContain('mcp_servers.simone.default_tools_approval_mode="approve"');
   expect(args.some((arg) => arg.startsWith("mcp_servers.simone.args=") && arg.includes('"/fixture/tools.sock"'))).toBe(true);
   expect(args.flatMap((arg, i) => arg === "--disable" ? [args[i + 1]] : [])).toEqual(["shell_tool", "apps"]);
   expect(args.slice(-2)).toEqual(["--", "-"]);

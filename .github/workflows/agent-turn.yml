@@ -80,7 +80,8 @@ jobs:
           BOSS_AGENT_HOME: ${{ github.workspace }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BOSS_OPEN_LOOPS_TOKEN: ${{ secrets.BOSS_OPEN_LOOPS_TOKEN }}
-        # The log of a public repository is public: the turn's output is thrown away and one fixed line is printed.
+        # The log of a public repository is public: the turn's output is thrown away and one redacted status line is
+        # printed (state, stop code, lane, credential type and OUTPUT count).
         run: |
           rc=0
           node scripts/ops/agent-turn.mjs > /dev/null 2>&1 || rc=$?

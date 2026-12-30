@@ -26,6 +26,8 @@ export const SIMONE_TOOLS: readonly string[];
 export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string, options?: { credit?: boolean; spoken?: boolean; mcpConfig?: string | null }): NodeJS.ProcessEnv;
 export function claudeMcpConfig(socket: string): { mcpServers: { simone: { command: string; args: string[]; timeout: number; alwaysLoad: boolean } } };
 export function toolsUnreachable(log: string): "TOOLS_UNREACHABLE" | null;
+/** The Codex shape of toolsUnreachable: every call to her broker in the log was cancelled or failed with no result. */
+export function codexToolsUnreachable(log: string): "TOOLS_UNREACHABLE" | null;
 export function claudeStreamLimit(log: string): boolean;
 export function isCodexUsageLimit(stdout: string, stderr?: string): boolean;
 export function launcherStop(result: {

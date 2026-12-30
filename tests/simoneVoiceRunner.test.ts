@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { codexAgentArgs, runAgent, runOnCodex, runSimone, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
 
@@ -81,6 +82,50 @@ it("turns Codex's web search off for a spoken ask", async () => {
   }) as never }).catch(() => {});
   rmSync(home, { recursive: true, force: true });
   expect(seen.at(-1)).toContain('web_search="disabled"');
+});
+
+/** A Codex run whose calls to her broker printed `events`; it exits 0 and writes its words either way. */
+const codexRun = async (events: object[]) => {
+  const home = mkdtempSync("/tmp/sv-");
+  const stdout = [{ type: "item.completed", item: { id: "w1", type: "web_search", action: { type: "search" } } }, ...events].map((e) => JSON.stringify(e)).join("\n");
+  const outcome = await runOnCodex({ home, work: home, socket: "/s", prompt: "p", execImpl: ((_file: string, args: string[]) => {
+    if (args[0] === "login") return Promise.resolve({ stdout: "Logged in using ChatGPT", stderr: "" });
+    writeFileSync(join(home, "codex-result"), "done");
+    return Object.assign(Promise.resolve({ stdout, stderr: "" }), { child: { stdin: { on() {}, end() {} } } });
+  }) as never });
+  rmSync(home, { recursive: true, force: true });
+  return outcome;
+};
+const toolCall = (answered: boolean) => ({ type: "item.completed", item: { type: "mcp_tool_call", server: "simone", tool: "run_tool",
+  result: answered ? { content: [{ type: "text", text: '{"ok":false,"code":"TEST_REFUSED"}' }] } : null,
+  error: answered ? null : { message: "MCP tool call cancelled: interactive approval is unavailable in exec mode" },
+  status: "failed" } });
+
+it("a Codex run whose every broker call was cancelled is stopped, and the next lane gets the work", async () => {
+  expect(await codexRun([toolCall(false), toolCall(false)])).toMatchObject({ successful: false, stop: "TOOLS_UNREACHABLE" });
+  const launched: string[] = [];
+  const api = async (_method: string, path: string) => path === "/claim" ? { call: call("boss") } : { released: true };
+  await runSimone({ api, lanes: [
+    { lane: "codex_seat", run: async () => { launched.push("codex_seat"); return codexRun([toolCall(false)]); } },
+    { lane: "agy_claude", run: async () => { launched.push("agy_claude"); return { log: "", successful: true, receipts: [], stop: null }; } },
+  ] });
+  expect(launched).toEqual(["codex_seat", "agy_claude"]);
+});
+
+// The exact item Codex logs when her broker's socket is gone: the tool server still returns a result.
+const unavailable = { type: "item.completed", item: { type: "mcp_tool_call", server: "simone", status: "failed",
+  result: { content: [{ type: "text", text: "Simone's tools are unavailable." }], structured_content: null }, error: null } };
+
+it("a Codex run whose broker socket was gone is stopped, though Codex logs a result", async () => {
+  expect(await codexRun([unavailable, unavailable])).toMatchObject({ successful: false, stop: "TOOLS_UNREACHABLE" });
+});
+
+it("a Codex run whose broker answered, even with a refusal, is a finished turn", async () => {
+  const ok = { type: "item.completed", item: { type: "mcp_tool_call", server: "simone", status: "completed",
+    result: { content: [{ type: "text", text: '{"ok":true}' }], structured_content: null }, error: null } };
+  for (const events of [[toolCall(true)], [toolCall(false), toolCall(true)], [unavailable, toolCall(true)], [ok], []]) {
+    expect(await codexRun(events)).toMatchObject({ successful: true, stop: null, receipts: ["WebSearch"] });
+  }
 });
 
 it("tells Simone the words were spoken and unproven", () => {
