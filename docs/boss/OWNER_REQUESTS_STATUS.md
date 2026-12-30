@@ -32,10 +32,10 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `map:unit:memphis-senior-outreach` | Memphis senior homes community emails (paused) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:youtube-channels` | YouTube channels (the collective under the cryptoclearr account) (paused) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:agent:noelle` | Noelle (off) | approved-decision | **parked** | 2026-12-11 | — | — | sequoia | `src/shared/boss/business-map.json` |
-| `map:unit:pnp-office-outreach` | Porch & Party office outreach (paused) | approved-decision | **parked** | 2026-12-11 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:ket` | KET (micro-drama app) (parked until 2027-02-01) | approved-decision | **parked** | 2026-12-18 | 2027-02-01 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:unit:guides-provider-outreach` | Industry Guides provider outreach (paused) | approved-decision | **parked** | 2026-12-22 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:kmp-wordpress-posts` | KeepMyProof WordPress.com posts (paused) | approved-decision | **parked** | 2026-12-22 | — | — | — | `src/shared/boss/business-map.json` |
+| `map:unit:pnp-office-outreach` | Porch & Party office outreach (paused) | approved-decision | **parked** | 2026-12-30 | — | — | — | `src/shared/boss/business-map.json` |
 | `full-agents:ruling` | Full agents roster (Simone and Noelle) | approved-decision | **applied** | 2026-11-25 | — | — | — | `src/shared/boss/full-agents.json` |
 | `full-agents:limit:noelle:signed_in_browser:0` | Noelle limit: Reddit replies: she presses Post herself | approved-decision | **applied** | 2026-11-29 | — | — | — | `src/shared/boss/full-agents.json` |
 | `map:business:friends` | Friends-and-family businesses she helps (Hicks, Horse, WHA, DetoxDenver, WPP-llm, the creator studios) (live) | approved-decision | **applied** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |

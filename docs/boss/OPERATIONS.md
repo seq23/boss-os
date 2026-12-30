@@ -1420,3 +1420,13 @@ corrects the same thing twice. Rules: `src/shared/boss/rewriteReasons/reasons.mj
 
 Simone's research tools (`research_last30days`, `video_notes`) are in `docs/boss/SIMONE_COS_TOOLS.md`; install or
 re-pin with `npm run research-tools:install` (a new pin needs a new read of the tool's code).
+
+## Porch & Party office outreach (`npm run pnp:outreach`)
+
+- Season: `SEASON` in `src/shared/boss/pnp/outreach.mjs` (spring 2027: sends to 15 May 2027, four paid business bookings).
+- Words: `~/Work/noelle/pnp-spring-2027/first-email-draft.md` on the Mac, never in git. A live run is `NAMED STOP [WORDS_NOT_APPROVED]`
+  until that file has one unindented line `Approved: YYYY-MM-DD` (today or earlier), written only on the owner's yes.
+- Mailbox: sent by the Porch & Party site from its own sending mailbox (setup: p-n-p docs). Until the site has one it reports
+  `first_cap` 0 and a live run is `NAMED STOP [SENDER_NOT_READY]`. The site sets the ramp (5, then 10, then 12 a weekday).
+- Pause: the site pauses itself on bounces or a complaint. Only a person at a terminal lifts it: `npm run pnp:outreach -- --lift-pause`.
+  A complaint that arrived in words is recorded with `npm run pnp:outreach -- --complaint <email>`, which pauses sending.

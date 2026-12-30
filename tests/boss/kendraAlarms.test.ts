@@ -48,7 +48,7 @@ describe("A: the P&P outreach replay", () => {
     expect(r.floors.opened).toContain("duty_pnp_corporate_outreach");
     const a = await alarm("output:duty_pnp_corporate_outreach");
     expect(a).toMatchObject({ kind: "output_floor", owner: "emp_continuity", status: "open", hers: 0 });
-    expect(a.text).toBe("Office Christmas outreach ran but produced 0 emails sent (needs 1), 2 runs in a row.");
+    expect(a.text).toBe("Office spring outreach ran but produced 0 emails sent (needs 1), 2 runs in a row.");
     expect(await herAlarms(E.DB)).toEqual([]);                                                          // Kendra's, not her Today
 
     await ran("duty_pnp_corporate_outreach", "pnp-corporate-outreach.mjs", "ok", 0, t0 + 72 * H);      // Thu 5 Nov, 0 sent
