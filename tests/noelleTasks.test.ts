@@ -230,7 +230,7 @@ describe("where a source sits decides free lanes, fail closed (never its words)"
   it("through the broker: the lane it proved reaches noelle.mjs; a forged place is private", async () => {
     const calls: Array<Record<string, unknown>> = [];
     const deps = {
-      inbox: join(home, "inbox"), count: () => 0, bump: () => {}, control: async () => ({ state: "run", caps: {} }),
+      inbox: join(home, "inbox"), count: () => 0, bump: () => {}, source: () => "ordinary", control: async () => ({ state: "run", caps: {} }),
       sourceLane: (o: Record<string, unknown>) => sourceLane(o, { env, home }),
       run: async (_c: string, args: string[], o: Record<string, unknown>) => { calls.push({ args, ...o }); return { code: 0, out: "OK" }; },
     };

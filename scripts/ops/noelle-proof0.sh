@@ -15,7 +15,7 @@ source "$REPO/scripts/ops/lib/flock.sh"; source "$REPO/scripts/ops/lib/claude-lo
 hold_lock "$LOG_DIR/.lock.flock" || { echo "PROOF0 WAIT a Noelle run holds her lock"; exit 2; }
 WORK="$RUNS/proof0-$(date +%Y%m%d%H%M%S)"; mkdir -p "$WORK"
 RUN_ID="noelle-proof0-TEST"
-SETTINGS="$(noelle_prepare "$REPO" "$NHOME" "$WORK" "$RUN_ID")" || { echo "PROOF0 FAIL no-settings"; exit 1; }
+SETTINGS="$(noelle_prepare "$REPO" "$NHOME" "$WORK" "$RUN_ID" ordinary)" || { echo "PROOF0 FAIL no-settings"; exit 1; }
 CLAUDE_LOCK="$(claude_lock_args "$SETTINGS")" || exit 1
 SOCK="$HOME/.boss-os/noelle/broker.sock"
 /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \

@@ -12,7 +12,9 @@
 #                   runs outside the sandbox.
 #   guard/          her guard's state (PR count, reviewers, the compaction mark), out of her reach
 #
-#   noelle_prepare <repo> <noelle-home> <run-folder> <run-id>   prints the settings path; non-zero on any failure
+#   noelle_prepare <repo> <noelle-home> <run-folder> <run-id> <source>   prints the settings path; non-zero on any failure
+#   <source> is "ordinary" for her own work; anything else, or nothing, is an Agent Bridge run (design 10): narrowed
+#   settings (lib/noelle-bridge-settings.mjs) and the broker's green list.
 #   noelle_her_repos <repo> [sep]   her business repos (the guard's HER_REPOS), joined by sep (default a space)
 #   noelle_git_ignores_node_modules   yes when HER git (her gitconfig only) ignores a node_modules symlink under a
 #                   repo's "node_modules/" rule, tried for real in a scratch repo; NO on any failure (never a guess)
@@ -24,7 +26,8 @@ noelle_her_repos() {
 }
 
 noelle_prepare() {
-  local repo="$1" nhome="$2" work="$3" run_id="$4"
+  local repo="$1" nhome="$2" work="$3" run_id="$4" source="${5:-agent_bridge}" settings
+  [ "$source" = ordinary ] || source=agent_bridge
   local lock="$HOME/.boss-os/noelle" runs="$HOME/.boss-os/noelle/runs" run
   [ "$nhome" = "$HOME/Work/noelle" ] || { echo "NAMED STOP [NOELLE_HOME_MOVED] her sandbox is written for ~/Work/noelle, not $nhome" >&2; return 6; }
   case "$work" in "$runs"/*) run="${work#"$runs"/}" ;; *) echo "NAMED STOP [RUN_FOLDER] $work is not under $runs" >&2; return 6 ;; esac
@@ -34,7 +37,16 @@ noelle_prepare() {
   sed -e "s#__HOME__#$HOME#g" -e "s#__REPO__#$repo#g" -e "s#__RUN__#$run#g" "$repo/scripts/ops/noelle-permissions.json" > "$lock/settings.json.tmp" || return 6
   node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!s.sandbox||s.sandbox.enabled!==true) process.exit(1)' "$lock/settings.json.tmp" \
     || { echo "NAMED STOP [NO_SANDBOX] her settings carry no sandbox; she never runs without it" >&2; return 6; }
-  mv "$lock/settings.json.tmp" "$lock/settings.json" && chmod 644 "$lock/settings.json" || return 6
+  settings="$lock/settings.json"
+  if [ "$source" = ordinary ]; then
+    mv "$lock/settings.json.tmp" "$settings" || return 6
+  else
+    settings="$lock/bridge-settings.json"
+    node "$repo/scripts/ops/lib/noelle-bridge-settings.mjs" "$lock/settings.json.tmp" "$run" > "$settings" \
+      || { echo "NAMED STOP [NO_SANDBOX] her bridge settings could not be narrowed; she never runs without them" >&2; return 6; }
+    rm -f "$lock/settings.json.tmp"
+  fi
+  chmod 644 "$settings" || return 6
 
   cat > "$lock/gitconfig" <<EOF || return 6
 # Noelle's git config, written by scripts/ops/lib/noelle-sandbox.sh every run. No other config loads in her run.
@@ -60,9 +72,9 @@ EOF
   sed -e "s#__SOCK__#$lock/broker.sock#g" "$repo/scripts/ops/noelle-broker-client.mjs" > "$lock/bin/noelle-tool.tmp" || return 6
   mv "$lock/bin/noelle-tool.tmp" "$lock/bin/noelle-tool" && cp "$lock/bin/noelle-tool" "$lock/bin/land-after" || return 6
   chmod 755 "$lock/bin/noelle-tool" "$lock/bin/land-after" || return 6
-  printf '{"prs":0,"reviewers":0,"run":"%s"}' "$run_id" > "$lock/guard/run.json" || return 6
+  printf '{"prs":0,"reviewers":0,"run":"%s","source":"%s"}' "$run_id" "$source" > "$lock/guard/run.json" || return 6
   rm -f "$lock/guard/compacted" "$lock/guard/open-pr.lock"
-  printf '%s' "$lock/settings.json"
+  printf '%s' "$settings"
 }
 
 noelle_git_ignores_node_modules() {

@@ -176,7 +176,7 @@ describe("abuse: a refused call stays refused on the retry", () => {
       const work = join(home, ".boss-os/noelle/runs/2026-11-28-1632");
       mkdirSync(work, { recursive: true });
       if (end) writeFileSync(join(work, "end.json"), JSON.stringify(end));
-      const r = spawnSync("bash", ["-c", `source "${join(__dirname, "../scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" ${RUN}`, "x", join(__dirname, ".."), work],
+      const r = spawnSync("bash", ["-c", `source "${join(__dirname, "../scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" ${RUN} ordinary`, "x", join(__dirname, ".."), work],
         { encoding: "utf8", env: { ...process.env, HOME: home } });
       expect(r.status).toBe(0);
       return readFileSync(r.stdout.trim(), "utf8").replaceAll(home, "<home>");

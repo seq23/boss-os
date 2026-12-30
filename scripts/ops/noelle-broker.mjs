@@ -109,6 +109,18 @@ const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
  * REPO_BUSINESS, noelle-guard.mjs) is refused, and nothing runs. An unreadable issue
  * file refuses too (fail closed). The receipt reaches the verb as NOELLE_PLAYBOOK, so the act is stored with it.
  */
+/**
+ * A BRIDGE RUN'S VERBS (Agent Bridge design 10, the only run that reads what an outside agent wrote). Exact names from
+ * VERBS; anything not listed is refused, so a new verb is refused until it is added here. Her model tasks (read, draft)
+ * take only the private lanes in such a run, and browse only reaches her own public domains.
+ */
+export const BRIDGE_VERBS = Object.freeze(["brain", "read", "draft", "search-console", "post-results", "browse"]);
+
+/** The run's source as noelle_prepare recorded it on the guard side. Missing or unread counts as a bridge run. */
+export function readSource(guardDir) {
+  try { return JSON.parse(readFileSync(join(guardDir, "run.json"), "utf8")).source === "ordinary" ? "ordinary" : "agent_bridge"; } catch { return "agent_bridge"; }
+}
+
 export const RECEIPT_VERBS = Object.freeze(["notice", "ledger", "bet", "backlinks", "open-pr", "threads-post"]);
 const RECEIPT_RE = VERSION_RE;
 
@@ -210,6 +222,11 @@ export function plan(verb, args, { repo = REPO } = {}) {
  * Returns {code, out}.
  */
 export async function handle(raw, deps) {
+  // First, before any other look at the request: in a bridge run a verb off the list is refused whatever its arguments.
+  const bridge = deps.source?.() !== "ordinary";
+  if (bridge && Array.isArray(raw?.argv) && !BRIDGE_VERBS.includes(raw.argv[0])) {
+    return { code: 2, out: stopLine("BRIDGE_VERB", `${String(raw.argv[0]).slice(0, 60)} is not allowed while you work on bridge items; only ${BRIDGE_VERBS.join(", ")}. Leave it for your own run.`) };
+  }
   const receipt = raw && Array.isArray(raw.argv) && raw.argv.every((a) => typeof a === "string") ? checkReceipt(raw, (deps.issued ?? (() => null))(), deps.mode ?? NOELLE_MODE) : { argv: raw?.argv, version: null };
   if (receipt.refusal) return { code: 2, out: receipt.refusal };
   const req = receipt.version ? { ...raw, argv: receipt.argv } : raw;
@@ -243,12 +260,12 @@ export async function handle(raw, deps) {
       // (noelle-ship.mjs land). Under the vault for the machine account's token.
       return await deps.run("npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-ship.mjs", "land", given[4].slice("seq23/".length), given[0], given[2]], { cwd: deps.repo ?? REPO, fileRoots: null });
     }
-    const [cmd, argv, cwd] = plan(verb, args, deps);
+    const [cmd, argv, cwd] = plan(verb, bridge && spec.via === "browse" ? [...args, "--own-only"] : args, deps);
     // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path
     // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed). After a
     // calendar read in this run, every later source is private: calendar details never reach a free lane.
     if (verb === "data" && given[0] === "calendar_agenda") deps.calendarRead = true;
-    const lane = !spec.lane ? null : deps.calendarRead ? { lane: "private" } : (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") });
+    const lane = !spec.lane ? null : bridge || deps.calendarRead ? { lane: "private" } : (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") });
     return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(spec.via === "helper" || spec.slow ? { timeout: HELPER_VERB_TIMEOUT_MS } : {}), ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });
@@ -278,7 +295,9 @@ export function serve(sock, env = process.env) {
   let cached = null;
   const run = (cmd, args, { cwd, fileRoots, sourceLane: lane, playbook, timeout }) => spawnVerb(cmd, args, { cwd, ...(timeout ? { timeout } : {}), env: cleanEnv(env, { ...(fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}), ...(lane ? { NOELLE_SOURCE_LANE: lane } : {}), ...(playbook ? { NOELLE_PLAYBOOK: playbook } : {}) }) });
   const guardDir = env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
+  const source = readSource(guardDir); // read once, as this run starts: another run's record never widens it
   const deps = {
+    source: () => source,
     inbox, repo: REPO, home: env.HOME ?? homedir(), run, issued: () => readIssued(guardDir),
     count: (verb) => verb ? (counts.get(verb) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0),
     bump: (verb) => { counts.set(verb, (counts.get(verb) ?? 0) + 1); },
