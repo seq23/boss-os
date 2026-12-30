@@ -1424,6 +1424,18 @@
         "evidence": "Per-outcome proof receipts"
       }
     },
+    "morning-lander": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Open green pull requests"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "A reviewer verdict on each pull request"
+      }
+    },
     "pr-watch": {
       "owner": "Danielle",
       "kind": "plumbing"
@@ -2830,6 +2842,30 @@
       "output": {
         "floor": 0,
         "reason": "Runs only when a land left a DUE line in HANDOFF; a day with none is quiet."
+      },
+      "macWindow": "HEAVY"
+    },
+    {
+      "id": "morning-lander",
+      "kind": "always",
+      "name": "Morning lander",
+      "what": "Each morning a fresh reviewer reads every open, green, finished change in her repos and lands the ones that pass, before 06:50. Changes held on purpose, money, store, launch and outreach are left and listed.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 05:30"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.morning-lander"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A morning with nothing ready to land is quiet; anything left is listed in the morning email."
       },
       "macWindow": "HEAVY"
     },
