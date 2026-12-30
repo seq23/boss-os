@@ -32,3 +32,21 @@ it("keeps her memory copy behind the machine token, apart per source, and out of
   expect(settings.some((r) => r.key.startsWith("memory_copy:"))).toBe(false);
   expect((await apiJson("/api/system/settings/memory_copy:simone:mac", { method: "PUT", body: { value: "{}" } })).status).toBe(400);
 });
+
+it("files one card a day when the Mac says her copy failed, and never keeps a key in it", async () => {
+  const token = "olt_" + "c".repeat(64);
+  await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const post = (body: unknown, auth = true) => apiJson("/api/simone/memory-copy/failed", {
+    // No session cookie: the Mac has only the machine token, so the door must let this path through.
+    method: "POST", headers: { cookie: "", ...(auth ? { authorization: `Bearer ${token}` } : {}) }, body,
+  });
+  expect((await post({ why: "tasks: fetch failed" }, false)).status).toBe(401);
+  expect((await post({})).status).toBe(400);
+  const first: any = await post({ why: "tasks: fetch failed" });
+  expect(first.status).toBe(200);
+  const second: any = await post({ why: `tasks: refused sk-ant-api03-${"a".repeat(90)}` });
+  expect(second.body.data.taskId).toBe(first.body.data.taskId);
+  const cards = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?").bind(first.body.data.taskId).all();
+  expect(cards.results).toHaveLength(1);
+  expect(JSON.stringify(cards.results)).toContain("tasks: fetch failed");
+});

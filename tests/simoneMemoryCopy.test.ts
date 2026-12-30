@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BODY_MAX_BYTES, copyProblems, FILES_MAX, fitCopy, LEFT_OUT_MAX, mergedCopy, NOTES_KEPT, pickFiles, settingKey } from "../src/shared/boss/simone/memoryCopy.mjs";
-import { pullMemoryCopy, pushMemoryCopy } from "../scripts/ops/lib/simone-memory-copy.mjs";
+import { BODY_MAX_BYTES, copyProblems, FILES_MAX, fitCopy, LEFT_OUT_MAX, mergedCopy, NOTES_KEPT, pickFiles, settingKey, sheetIndex } from "../src/shared/boss/simone/memoryCopy.mjs";
+import { pullMemoryCopy, pushMemoryCopy, reportCopy } from "../scripts/ops/lib/simone-memory-copy.mjs";
+import { runSimone, simoneMemory } from "../scripts/ops/simone.mjs";
 import { sendKey } from "../scripts/ops/lib/send-once.mjs";
 import { errandMail, postErrandMail, resendDuplicate } from "../scripts/ops/notify.mjs";
 
@@ -96,7 +97,99 @@ describe("Simone's memory copy (16 Dec 2026: the original stays on the Mac, a co
     // The line counts every file left behind; the list it sends is short and says how many more.
     expect(body.left_out.length).toBe(LEFT_OUT_MAX + 1);
     expect(body.left_out).toContain("café.md (its name can't be copied)");
-    expect(lines).toContain(`tasks: copied ${body.files.length} files, ${1001 - body.files.length} left on the Mac only`);
+    const sheets = body.files.filter((f: any) => !f.path.startsWith("_index-"));
+    expect(lines).toContain(`tasks: copied ${sheets.length} files, ${1001 - sheets.length} left on the Mac only, line 1 of 1001 of 1001 sheets`);
+    // A sheet that did not fit is still known: its line 1 goes in the index, which travels first.
+    expect(body.files[0].path).toBe("_index-1.md");
+    expect(body.files[0].text).toContain('sheet-0000-with-a-long-enough-name-to-weigh-something.md\t"quoted"\n');
+  });
+
+  it("lists the open sheets first in the index, then the newest", () => {
+    const index = sheetIndex([
+      { path: "old-done.md", line: "STATUS: PASS 1", mtime: 1 },
+      { path: "old-open.md", line: "STATUS: review 2", mtime: 2 },
+      { path: "new-done.md", line: "STATUS: PASS 3", mtime: 3 },
+    ]);
+    expect(index.files[0]!.text.split("\n").filter(Boolean).map((row) => row.split("\t")[0])).toEqual(["old-open.md", "new-done.md", "old-done.md"]);
+  });
+
+  it("keeps a key on line 1 of a sheet out of the index", async () => {
+    const home = macHome();
+    const puts: any[] = [];
+    await pushMemoryCopy(async (_m: string, _p: string, body: any) => void puts.push(body), {
+      home, stampFile: join(home, ".boss-os/stamp.json"), hasCredential: (t: string) => t.includes("SECRET-VALUE"),
+    });
+    writeFileSync(join(home, "Work/tasks/token.md"), "key SECRET-VALUE-123\n");
+    puts.length = 0;
+    await pushMemoryCopy(async (_m: string, _p: string, body: any) => void puts.push(body), {
+      home, stampFile: join(home, ".boss-os/stamp.json"), hasCredential: (t: string) => t.includes("SECRET-VALUE"),
+    });
+    const sent = JSON.stringify(puts);
+    expect(sent).toContain("line 1 holds what looks like a key");
+    expect(sent).not.toContain("SECRET-VALUE-123");
+  });
+
+  it("tries a dropped connection again before it calls the copy failed", async () => {
+    const home = macHome();
+    let tries = 0;
+    const api = async (_m: string, _p: string, body: any) => {
+      if (body.group === "tasks" && (tries += 1) === 1) throw new Error("fetch failed");
+      return {};
+    };
+    const lines = await pushMemoryCopy(api, { home, stampFile: join(home, ".boss-os/stamp.json"), waits: [0, 0] });
+    expect(tries).toBe(2);
+    expect(lines.join("\n")).toMatch(/tasks: copied 1 files/);
+  });
+
+  it("tells Simone a copy failed, keeps the alarm until Boss OS takes it, and says when it is good again", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "simone-alarm-")), "alarm.json");
+    const posts: any[] = [];
+    let up = false;
+    const api = async (method: string, path: string, body: any) => {
+      if (!up) throw new Error("fetch failed");
+      posts.push({ method, path, body });
+      return {};
+    };
+    await expect(reportCopy(api, new Error("tasks: fetch failed"), { file })).rejects.toThrow("fetch failed");
+    expect(posts).toEqual([]);
+    up = true;
+    const said: string[] = [];
+    await reportCopy(api, null, { file, say: (l: string) => said.push(l) });
+    expect(posts).toEqual([{ method: "POST", path: "/memory-copy/failed", body: { why: "tasks: fetch failed" } }]);
+    expect(said).toEqual(["good again after a failed copy"]);
+    await reportCopy(api, null, { file, say: (l: string) => said.push(l) });
+    expect(posts).toHaveLength(1);
+    expect(said).toHaveLength(1);
+  });
+
+  it("a cloud run reads the task sheets and the handoff the Mac copied", async () => {
+    const home = macHome();
+    writeFileSync(join(home, "Work/tasks/pr-watch.md"), "STATUS: building\nOnly the sheet says: kestrel\n");
+    const puts: Record<string, any> = {};
+    await pushMemoryCopy(async (_m: string, _p: string, body: any) => void (puts[body.group] = body), { home, stampFile: join(home, ".boss-os/stamp.json") });
+    const cloud = mkdtempSync(join(tmpdir(), "simone-cloud-"));
+    await pullMemoryCopy(async (_m: string, path: string) => puts[path.split("group=")[1]!], { dest: cloud });
+    const memory = JSON.stringify(await simoneMemory(join(cloud, "Work/simone")));
+    expect(memory).toContain("Only the sheet says: kestrel");
+    expect(memory).toContain("The home handoff.");
+    expect(memory).toContain("pr-watch.md\\tSTATUS: building");
+  });
+
+  it("a cloud turn with no copy to read gives the call back instead of answering", async () => {
+    const calls: string[] = [];
+    const api = async (_m: string, path: string) => {
+      calls.push(path);
+      if (path === "/claim") return { call: { id: "tsk_fixture", lease: 1, roster: [], message: { body: "TEST", context: "" } } };
+      return path.startsWith("/memory-copy") ? { files: [] } : { released: true };
+    };
+    const run = vi.fn(async () => ({ log: "", successful: false, stop: "CLAUDE_LIMIT" }));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runSimone({ api, lanes: [{ lane: "claude_seat", run }], cloudHome: mkdtempSync(join(tmpdir(), "simone-none-")) } as never).catch(() => null);
+    const said = err.mock.calls.map((c) => String(c[0])).join("\n");
+    err.mockRestore();
+    expect(said).toContain("MEMORY_UNREAD");
+    expect(run).not.toHaveBeenCalled();
+    expect(calls).toContain("/release");
   });
 
   it("cuts a copy that grows when sent until it fits, dropping the last in order first", () => {
@@ -117,14 +210,14 @@ describe("Simone's memory copy (16 Dec 2026: the original stays on the Mac, a co
       return {};
     };
     const said: string[] = [];
-    const err: any = await pushMemoryCopy(api, { home, stampFile, say: (l: string) => said.push(l) }).then(() => null, (e) => e);
+    const err: any = await pushMemoryCopy(api, { home, stampFile, waits: [0, 0], say: (l: string) => said.push(l) }).then(() => null, (e) => e);
     expect(err.message).toBe("tasks: 400 refused");
     expect(puts.sort()).toEqual(["handoff", "rules", "simone"]);
     expect(said.join("\n")).toMatch(/handoff: copied 1 files/); // the run's log still counts what did copy
     expect(Object.keys(JSON.parse(readFileSync(stampFile, "utf8"))).sort()).toEqual(["handoff:mac", "rules:mac", "simone:mac"]);
     // The refused group is tried again next run; the kept ones are not posted again.
     puts.length = 0;
-    await expect(pushMemoryCopy(api, { home, stampFile })).rejects.toThrow("tasks: 400 refused");
+    await expect(pushMemoryCopy(api, { home, stampFile, waits: [0, 0] })).rejects.toThrow("tasks: 400 refused");
     expect(puts).toEqual([]);
   });
 

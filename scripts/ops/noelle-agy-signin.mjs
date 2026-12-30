@@ -104,7 +104,7 @@ if (!process.argv.includes("--check")) {
 }
 const c = agyChecks({ ...lane, cd });
 console.log(`keychain inside the walls: ${KEYCHAIN_CANARY} ${c.keychain.status === 0 ? "FOUND" : c.keychain.status === 44 ? "not found" : `unknown (exit ${c.keychain.status})`}`);
-console.log(`agy inside the walls: ${c.signin.status === 0 && !/sign in/i.test(c.signin.out) ? "signed in" : "not signed in"}`);
+console.log(`agy inside the walls: ${c.signin.status === 0 && !/sign in/i.test(c.signin.out) ? "signed in" : /sign in/i.test(c.signin.out) ? "not signed in" : "not known (agy usage did not answer)"}`);
 const gate = agyGate(c);
 if (gate) fail(gate.code, gate.why);
 say(`OUTPUT her agy lane holds: the Keychain is shut and agy is signed in from ${lane.home}`);

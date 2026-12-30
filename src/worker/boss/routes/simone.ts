@@ -28,7 +28,7 @@ export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
   "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/tech-done", "/api/simone/reply", "/api/simone/wake",
-  "/api/simone/memory-copy", "/api/simone/names",
+  "/api/simone/memory-copy", "/api/simone/memory-copy/failed", "/api/simone/names",
 ]);
 
 export function readSimoneText(body: { text?: unknown } | null) {
@@ -261,6 +261,22 @@ simone.put("/memory-copy",
     return ok(c, { kept: b.files!.length, at });
   },
 );
+
+/** The Mac's copy failed: on Simone's list that day, once a day (the key), so a broken copy is never only a log line. */
+simone.post("/memory-copy/failed", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const b = await c.req.json<{ why?: unknown }>().catch(() => null);
+  if (typeof b?.why !== "string" || !b.why.trim()) throw badRequest("Say why the copy failed.");
+  const why = containsCredential(b.why, c.env) ? "(the reason held what looks like a key; read the Mac's log)" : b.why.trim().slice(0, 300);
+  const taskId = await fileSimoneMessage(c.env, {
+    source: "simone_daily",
+    agent_mac_only: 1, // the log and her files are on the Mac: a cloud turn cannot look
+    subject: "Your memory copy off the Mac failed",
+    body: `NAMED STOP [MEMORY_COPY_FAILED]: the copy of her task sheets and handoff for a sleeping Mac did not go through: ${why}. ` +
+      "Read ~/Library/Logs/simone-commands on the Mac, fix the cause, and close this only when the log shows a copy that succeeded.",
+  }, `memory-copy-failed:${new Date().toISOString().slice(0, 10)}`);
+  return ok(c, { taskId });
+});
 
 simone.get("/memory-copy", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");

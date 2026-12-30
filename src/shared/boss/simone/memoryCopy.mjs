@@ -62,6 +62,37 @@ export function copyProblems(body) {
   return out;
 }
 
+/*
+ * LINE 1 OF EVERY TASK SHEET (30 Dec 2026). The sheets outgrew the copy (some 2,000 of them, 8 MB; 1,718 left on the
+ * Mac), so a run off the Mac could not know what most of the work was. The `tasks` group now also carries an index made
+ * only for the copy (never written on the Mac): the name and line 1 of every sheet, open ones first, then newest.
+ */
+export const INDEX_PREFIX = "_index-";
+export const INDEX_MAX_BYTES = 450_000;
+export const LINE_MAX = 160;
+const PART_MAX_BYTES = 150_000;
+const isOpen = (line) => /^STATUS:\s*(building|review|landing)\b/i.test(line);
+
+/** `sheets` are `{ path, line, mtime }`. Returns the index files, how many sheets they list and their size. */
+export function sheetIndex(sheets) {
+  const ranked = [...sheets].sort((a, b) => Number(isOpen(b.line)) - Number(isOpen(a.line))
+    || (b.mtime ?? 0) - (a.mtime ?? 0) || a.path.localeCompare(b.path));
+  const parts = [[]];
+  let size = 0, total = 0, listed = 0;
+  for (const { path, line } of ranked) {
+    const row = `${path}\t${String(line).slice(0, LINE_MAX)}\n`;
+    const n = bytes(JSON.stringify(row));
+    if (total + n > INDEX_MAX_BYTES) break;
+    if (size + n > PART_MAX_BYTES) { parts.push([]); size = 0; }
+    parts.at(-1).push(row);
+    size += n;
+    total += n;
+    listed += 1;
+  }
+  const files = listed ? parts.map((rows, i) => ({ path: `${INDEX_PREFIX}${i + 1}.md`, text: rows.join("") })) : [];
+  return { files, listed, bytes: total };
+}
+
 /** Which files go first when a copy can't hold them all: the named ones, then the newest, then the smallest. */
 export const copyOrder = (group) => {
   const named = MEMORY_GROUPS[group].files;
@@ -94,7 +125,7 @@ export function fitCopy(group, source, ranked, leftOut) {
  * copyOrder, and stops before the group's caps. Returns `{ take, left_out }`; left_out names every file not copied
  * and why.
  */
-export function pickFiles(group, listing) {
+export function pickFiles(group, listing, reserved = { files: 0, bytes: 0 }) {
   const g = MEMORY_GROUPS[group];
   if (!g) throw new Error(`unknown group ${group}`);
   const take = [];
@@ -108,11 +139,12 @@ export function pickFiles(group, listing) {
   const oldNotes = new Set(notes.slice(0, Math.max(0, notes.length - NOTES_KEPT)));
   let total = 0;
   for (const f of [...wanted].sort(copyOrder(group))) {
+    if (f.path.startsWith(INDEX_PREFIX)) { leftOut.push(`${f.path} (that name is the index's)`); continue; }
     if (!SAFE_PATH.test(f.path)) { leftOut.push(`${f.path} (its name can't be copied)`); continue; }
     if (oldNotes.has(f.path)) { leftOut.push(`${f.path} (an older note; kept on the Mac only)`); continue; }
     if (f.size > FILE_MAX_BYTES) { leftOut.push(`${f.path} (over ${FILE_MAX_BYTES} bytes)`); continue; }
-    if (take.length >= FILES_MAX) { leftOut.push(`${f.path} (past the copy's ${FILES_MAX}-file limit)`); continue; }
-    if (total + f.size > GROUP_MAX_BYTES * 0.9) { leftOut.push(`${f.path} (the group's copy is full)`); continue; }
+    if (take.length >= FILES_MAX - reserved.files) { leftOut.push(`${f.path} (past the copy's ${FILES_MAX}-file limit)`); continue; }
+    if (total + f.size > GROUP_MAX_BYTES * 0.9 - reserved.bytes) { leftOut.push(`${f.path} (the group's copy is full)`); continue; }
     total += f.size;
     take.push(f.path);
   }
