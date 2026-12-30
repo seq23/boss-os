@@ -55,6 +55,7 @@ export function profile(config) {
   const bindings = [
     ...lists.flatMap((l) => (l ?? []).map((b) => b.binding)),
     ...(config.durable_objects?.bindings ?? []).map((b) => b.name),
+    ...(config.ratelimits ?? []).map((b) => b.name),
     ...[config.ai, config.browser, config.assets].map((b) => b?.binding).filter(Boolean),
   ];
   return { bindings: new Set(bindings), vars: new Set(Object.keys(config.vars ?? {})) };

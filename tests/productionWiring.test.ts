@@ -20,6 +20,12 @@ describe("production wiring", () => {
     expect(repoProblems({ ...repo, production }).join("\n")).toContain("binding WP_OS_KV");
   });
 
+  it("reads a rate-limit binding, and refuses one missing from [env.production]", () => {
+    expect(repo.production.bindings).toContain("BRIDGE_BAD_TOKEN");
+    const production = { ...repo.production, bindings: new Set([...repo.production.bindings].filter((b) => b !== "BRIDGE_BAD_TOKEN")) };
+    expect(repoProblems({ ...repo, production }).join("\n")).toContain("binding BRIDGE_BAD_TOKEN");
+  });
+
   it("refuses a var missing from production and an Env name wired nowhere", () => {
     const local = { ...repo.local, vars: new Set([...repo.local.vars, "NEW_VAR"]) };
     const problems = repoProblems({ ...repo, local, declared: [...repo.declared, "NEW_API_KEY"] }).join("\n");
