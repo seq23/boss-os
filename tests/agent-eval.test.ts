@@ -84,7 +84,7 @@ describe("recording holds no tools and saves nothing it cannot prove", () => {
       return { code, out: `${init(tools)}\n${done}\n`, err: "boom" };
     };
     await expect(record(testCase(), { runAsImpl: run(0, []) })).resolves.toBe("hi\nOUTPUT: 1 done");
-    expect(calls[0]).toMatchObject({ seat: "growth.noelle", env: { AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1" } });
+    expect(calls[0]).toMatchObject({ seat: "growth.noelle", env: { AI_RUN_CALLER: "noelle-eval", AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1" } });
     expect(calls[0]!.env.AI_RUN_CLAUDE_ARGS).toContain("--tools= ");
     await expect(record(testCase(), { runAsImpl: run(0, ["Bash"]) })).rejects.toThrow("EVAL_HAD_TOOLS");
     await expect(record(testCase(), { runAsImpl: run(1, []) })).rejects.toThrow("EVAL_NOT_RECORDED");

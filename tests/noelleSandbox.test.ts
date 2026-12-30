@@ -131,6 +131,7 @@ describe("N1 (model plan, 4 Dec 2026): her whole chain through walled lanes, the
     expect(noelleLaunchProblems(sh.replace("NOELLE_SETTINGS=", "AI_RUN_NO_CREDIT=1 NOELLE_SETTINGS=")).join("\n")).toMatch(/sets AI_RUN_NO_CREDIT/);
     expect(noelleLaunchProblems(sh.replace("NOELLE_SETTINGS=", 'AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK" NOELLE_SETTINGS=')).join("\n")).toMatch(/sets AI_RUN_CLAUDE_ARGS/);
     expect(noelleLaunchProblems(sh.replace('AI_RUN_AGY_BIN="$LANES/agy.mjs" ', "")).join("\n")).toMatch(/AI_RUN_AGY_BIN/);
+    expect(noelleLaunchProblems(sh.replace("AI_RUN_CALLER=noelle ", "")).join("\n")).toMatch(/does not say it is Noelle/);
     expect(noelleLaunchProblems(sh, "export const nothing = 1;").join("\n")).toMatch(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB/);
     expect(noelleLaunchProblems("#!/bin/bash\n")).toEqual(["noelle.sh: her ai-run line is gone (nothing checked is not a pass)"]);
   });
