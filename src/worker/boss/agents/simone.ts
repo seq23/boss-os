@@ -35,7 +35,7 @@ const CHIEF = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') E
 export interface SimoneMessage {
   /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
   /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
-  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked";
+  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked" | "agent_bridge";
   tech?: import("./simoneTech").TechRequest;
   /** One digest per filed id: the same id with other words is refused. */
   tech_digest?: string;
