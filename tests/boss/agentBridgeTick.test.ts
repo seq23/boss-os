@@ -20,6 +20,8 @@ const model = (answer: () => Promise<string>) => setFirstReadRungs([{ id: "stub"
 beforeEach(async () => {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   model(async () => JSON.stringify({ private: false }));
+  // The crossing check holds everything until the lists name somebody (invented).
+  await env.DB.prepare("INSERT OR REPLACE INTO lps (id, name, created_at, updated_at) VALUES ('invented', 'Vexley Ondrummond', 0, 0)").run();
   await env.DB.batch(["agent_bridge_tasks", "agent_bridge_cards", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_settings"]
     .map((t) => env.DB.prepare(`DELETE FROM ${t}`))
     .concat(env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0"), env.DB.prepare("DELETE FROM tasks WHERE json_extract(input, '$.source') = 'agent_bridge'")));
