@@ -196,6 +196,7 @@ test.describe.serial("Outside agents", () => {
     await turnOn(page, "bridge", "muse");
     await page.goto(BOARD);
     await expect(page.getByTestId("bridge-board")).toContainText("Nothing is with an outside agent.");
+    await expect(page.getByTestId("bridge-noelle-off")).toHaveText("Noelle is off. Nothing waits for her.");
     await shot(page, "board-empty-320");
 
     seed(Array.from({ length: 50 }, (_, i) => taskSql(`task_many_${i}`, { title: `${i + 1}. ${LONG}`, status: "open", approval: "approved", assignee: "muse" })).join(" "));

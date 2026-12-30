@@ -6,6 +6,8 @@ const PRIVATE_SUFFIX = /(^|\.)(localhost|local|internal|lan|home|corp|arpa|test|
 
 /** Boss OS's own host: never evidence, and never fetched. */
 export const OWN_HOSTS = ["boss.sequoiataylor.com"];
+/** This Worker on workers.dev (its name is boss-os), its environments and version addresses included. */
+const OWN_WORKER = /(^|-)boss-os(-[a-z0-9]+)*\.[a-z0-9-]+\.workers\.dev$/;
 
 /** A public https hostname: never an IP, a local name, a login in the address or our own Worker. */
 export function publicLink(value: string, own: string[] = []): URL | null {
@@ -14,7 +16,7 @@ export function publicLink(value: string, own: string[] = []): URL | null {
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
   if (!host.includes(".") || host.startsWith("[") || /^[\d.]+$/.test(host) || PRIVATE_SUFFIX.test(host)) return null;
-  if (own.includes(host)) return null;
+  if (own.includes(host) || OWN_WORKER.test(host)) return null;
   return url;
 }
 

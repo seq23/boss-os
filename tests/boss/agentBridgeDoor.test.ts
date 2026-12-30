@@ -24,7 +24,9 @@ import { api, apiJson } from "./helpers";
 const NOW = Date.UTC(2026, 11, 30, 15, 0, 5);
 const DOOR = "/api/agent-bridge";
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The crossing check holds everything until the lists name somebody (invented).
+  await env.DB.prepare("INSERT OR REPLACE INTO lps (id, name, created_at, updated_at) VALUES ('invented', 'Vexley Ondrummond', 0, 0)").run();
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   setFirstReadRungs([{ id: "stub", call: async () => JSON.stringify({ private: false }) }]);
 });

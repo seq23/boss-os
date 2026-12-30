@@ -5,13 +5,15 @@ import { fileSimoneMessage } from "../agents/simone";
 import { DAY, HOUR, LIMITS, SIMONE_SOURCE, unclaimedMs, workingDayAfter } from "../../../shared/boss/agentBridge.mjs";
 import { agentOn, agentRow, auditIf, bridgeOn, within } from "./core";
 import { crossing } from "./checks";
-import { card, deliver, messageVerdict, settle, type Task } from "./tools";
+import { card, deliver, messageVerdict, publicOnly, settle, type Task } from "./tools";
 import { syncCards, unrecommended } from "./cards";
 
 export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ skipped?: boolean; attention: string[] }> {
   const db = env.DB;
   // `bridgeOn` reads a failure as off. A pass that cannot read the switch must fail, so the hourly lane records it.
   await db.prepare("SELECT value FROM agent_bridge_settings WHERE key = 'bridge'").first();
+  // Switching the bridge off must not keep old outside text for good.
+  await dropOldText(db, now);
   if (!(await bridgeOn(db))) return { skipped: true, attention: [] };
   const rows = async (where: string, ...args: unknown[]) => (await db.prepare(`SELECT * FROM agent_bridge_tasks WHERE ${where} LIMIT 100`).bind(...args).all<Task>()).results;
   const note = (tool: string, taskId: string, outcome: string) => auditIf(db, { at: now, actor: "system", tool, task_id: taskId, outcome });
@@ -33,7 +35,7 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   for (const t of await rows("status = 'triage' AND approval = 'unread'")) await settle(env, t.id, now);
 
   for (const t of await rows("status = 'checking'")) {
-    const c = await crossing(env, `${t.output ?? ""}\n${t.evidence ?? ""}`);
+    const c = await crossing(env, `${t.output ?? ""}\n${t.evidence ?? ""}`, await publicOnly(db, [t.sender, t.delegator].filter((x) => x !== t.assignee)));
     if (c === "ok") {
       await db.prepare("UPDATE agent_bridge_tasks SET cleared = json_set(cleared, '$.output', output, '$.evidence', evidence) WHERE id = ? AND status = 'checking' AND output IS ? AND evidence IS ?")
         .bind(t.id, t.output, t.evidence).run();
@@ -97,16 +99,20 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
 
   if (attention.length && (await agentOn(env, "simone"))) await fileRun(env, attention, now);
 
-  // Old text goes; the row, its ids and its states stay.
-  const old = now - LIMITS.keepBodiesDays * DAY;
-  await db.prepare(`UPDATE agent_bridge_tasks SET title = '', brief = '', criteria = '', output = NULL, evidence = NULL, evidence_page = NULL, hold_reason = NULL,
-      hold_decided = NULL, return_reason = NULL, blocked_reason = NULL, purged_at = ? WHERE closed_at < ? AND purged_at IS NULL`).bind(now, old).run();
-  await db.prepare("UPDATE agent_bridge_messages SET body = '' WHERE created_at < ? AND body <> '' AND (task_id IS NULL OR task_id IN (SELECT id FROM agent_bridge_tasks WHERE purged_at IS NOT NULL))").bind(old).run();
-  await db.prepare("UPDATE agent_bridge_alerts SET line = NULL WHERE closed_at < ?").bind(old).run();
-  await db.prepare("DELETE FROM agent_bridge_idempotency WHERE created_at < ?").bind(old).run();
   // Last, so a card that cannot be written fails this pass loudly without holding up anything above.
   await syncCards(env, now);
   return { attention };
+}
+
+/** Old text goes; the row, its ids and its states stay. */
+async function dropOldText(db: D1Database, now: number): Promise<void> {
+  const old = now - LIMITS.keepBodiesDays * DAY;
+  await db.prepare(`UPDATE agent_bridge_tasks SET title = '', brief = '', criteria = '', output = NULL, evidence = NULL, evidence_page = NULL, hold_reason = NULL,
+      hold_decided = NULL, return_reason = NULL, blocked_reason = NULL, cleared = '{}', purged_at = ? WHERE closed_at < ? AND purged_at IS NULL`).bind(now, old).run();
+  await db.prepare("UPDATE agent_bridge_history SET words = '{}' WHERE words <> '{}' AND (at < ? OR task_id IN (SELECT id FROM agent_bridge_tasks WHERE purged_at IS NOT NULL))").bind(old).run();
+  await db.prepare("UPDATE agent_bridge_messages SET body = '' WHERE created_at < ? AND body <> '' AND (task_id IS NULL OR task_id IN (SELECT id FROM agent_bridge_tasks WHERE purged_at IS NOT NULL))").bind(old).run();
+  await db.prepare("UPDATE agent_bridge_alerts SET line = NULL WHERE closed_at < ?").bind(old).run();
+  await db.prepare("DELETE FROM agent_bridge_idempotency WHERE created_at < ?").bind(old).run();
 }
 
 /** One bridge run waiting at a time, at most four a day, told only fixed words and ids. */
@@ -114,11 +120,14 @@ async function fileRun(env: Env, attention: string[], now: number): Promise<void
   const day = new Date(now).toISOString().slice(0, 10);
   const open = await env.DB.prepare("SELECT 1 AS x FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = ? AND status IN ('queued','running') LIMIT 1")
     .bind(SIMONE_SOURCE).first();
-  if (open || !(await within(env.DB, "simone", "run", day, LIMITS.simoneRunsPerDay))) return;
   const ask = attention.some((a) => a.startsWith("recommend "))
     ? " For each 'recommend' line, send Sequoia one short message with bridge_send_message on that task: what you would choose and why."
     : "";
-  const text = `Agent Bridge: these need you. Use only your bridge tools; start with bridge_list_inbox.${ask}\n${attention.slice(0, 20).join("\n")}`;
+  const text = `Agent Bridge: these need you. Use only your bridge tools; start with bridge_list_inbox.${ask}\n${[...attention].sort().slice(0, 20).join("\n")}`;
+  // The same list is told once a day: a run that changed nothing is not worth a second one.
+  const told = await env.DB.prepare("SELECT 1 AS x FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = ? AND json_extract(input, '$.body') = ? AND created_at >= ? LIMIT 1")
+    .bind(SIMONE_SOURCE, text, Date.parse(day)).first();
+  if (open || told || !(await within(env.DB, "simone", "run", day, LIMITS.simoneRunsPerDay))) return;
   await fileSimoneMessage(env, { source: "agent_bridge", subject: "Agent Bridge", body: text }, `agent_bridge:${day}:${Math.floor(now / HOUR)}`, now);
 }
 

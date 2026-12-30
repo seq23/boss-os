@@ -23,6 +23,8 @@ const OWNER = "/api/agent-bridge/owner";
 
 beforeEach(async () => {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
+  // The crossing check holds everything until the lists name somebody (invented).
+  await env.DB.prepare("INSERT OR REPLACE INTO lps (id, name, created_at, updated_at) VALUES ('invented', 'Vexley Ondrummond', 0, 0)").run();
   const says: Record<string, unknown> = {
     bridge_crossing: { private: false }, bridge_triage: { authority: "research_public", substance: true },
     bridge_substance: { substance: true }, bridge_same_task: { same: 0 },
