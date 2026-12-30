@@ -7,7 +7,7 @@
  * persona, call and playbooks in the prompt, web search and nothing else, and the same reply or release routes.
  *
  * THE LOG OF A PUBLIC REPOSITORY IS PUBLIC. The workflow throws this process's output away; all that is printed is the
- * one line in AGENT_TURN_RESULT, built from a fixed state word and a fixed stop code, never from a message.
+ * one line in AGENT_TURN_RESULT, built from fixed status text, never from a message.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,13 +17,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { runAs } from "./lib/ai-run.mjs";
 import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
-import { laneLimits, runAgent, runSimone, simoneLanes } from "./simone.mjs";
+import { MAC_ONLY, laneLimits, runAgent, runSimone, simoneLanes } from "./simone.mjs";
 
-export const MAC_ONLY = "MAC_ONLY";
+export { MAC_ONLY };
 
 const GITHUB_NOTE = `
 
-This run is on GitHub, not her Mac. If the work needs her Mac (Chrome, keychain, Mac files, Mac-only commands), say what is left and end your reply with a final line ${MAC_ONLY}`;
+This run is on GitHub, not her Mac. If the work needs her Mac (Chrome, keychain, Mac files, Mac-only commands), say what is left and close with NAMED STOP [${MAC_ONLY}] followed by a short reason.`;
 
 /**
  * The runner's view of the Boss API for one dispatched turn: its claim is the lease the Worker already holds, and a
@@ -36,16 +36,17 @@ export function dispatchedApi(api, turn) {
     if (path === "/reply" && typeof body?.text === "string" && body.text.split("\n").some((l) => l.trim() === MAC_ONLY)) {
       const text = body.text.split("\n").filter((l) => l.trim() !== MAC_ONLY).join("\n").trim().slice(0, 4000);
       const work = (Array.isArray(body.work) ? body.work : []).filter((w) => typeof w === "string" && w.trim()).map((w) => w.slice(0, 200)).slice(0, 100);
-      await api("POST", "/release", { id: body.id, lease: body.lease, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
-      return { replied: true };
+      const result = await api("POST", "/release", { id: body.id, lease: body.lease, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
+      return { replied: result?.released === true };
     }
     return api(method, path, body);
   };
 }
 
-/** The one line the public log may carry: a state word and a stop code, nothing from the turn itself. */
+/** The one line the public log may carry: fixed status text, nothing from the turn itself. */
 export function publicLine(state, code) {
   const word = ["done", "refused", "idle", "retry"].includes(state) ? state : "retry";
+  if (word === "refused" && code === MAC_ONLY) return "NAMED STOP [MAC_ONLY] The turn was handed back to her Mac";
   return /^[A-Z0-9_]{1,50}$/.test(code ?? "") ? `${word} ${code}` : word;
 }
 
@@ -141,7 +142,7 @@ async function simoneTurn(env) {
   const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + GITHUB_NOTE, api, lane, model, { runAsImpl }))
     .filter(({ lane }) => lane === "claude_seat");
   if (!lanes.length) return { state: "retry", code: "NO_CLAUDE_LANE" };
-  return runSimone({ api, lanes, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, env) });
+  return runSimone({ api, lanes, github: true, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, env) });
 }
 
 async function main(env = process.env) {

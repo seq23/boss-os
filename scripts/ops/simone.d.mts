@@ -54,16 +54,19 @@ interface SimoneAttempt {
   stop?: string | null;
 }
 
+export const MAC_ONLY: "MAC_ONLY";
+
 export function runSimone(options: {
   api: (method: string, path: string, body?: unknown) => Promise<{ call?: SimoneCall; replied?: boolean; refused?: boolean; released?: boolean }>;
   run?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   lanes?: { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
   hasCredential?: (text: string) => boolean;
+  github?: boolean;
   landTech?: (call: SimoneCall, pr: number, head: string | null) => Promise<string | null>;
   readSecond?: (ask: any) => Promise<any>;
   limits?: { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void } | null;
-}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string; code?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
 
 export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void): { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
 export const AGY_PRINT_TIMEOUT_S: number;
