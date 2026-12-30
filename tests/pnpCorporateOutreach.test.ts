@@ -282,14 +282,15 @@ describe("morning and schedule", () => {
       clearToldSections(["pnp_outreach"], { dir });
       writeProgress({ status: status({ corporate_booked: 4 }), stopped: "Full" }, options);
       expect(readMorningSections({ dir, now: NOW }).sections.pnp_outreach).toBeUndefined();
-      // Last season's "finished" never silences this one, and a pause is never called finished.
+      // Last season's "finished" never silences this one.
       fs.writeFileSync(options.stateFile, JSON.stringify({ finished: true }));
+      writeProgress({ status: status({ corporate_booked: 4 }), stopped: "Full" }, options);
+      expect(readMorningSections({ dir, now: NOW }).sections.pnp_outreach.lines[0]).toContain("finished");
+      // A pause is never called finished.
       writeProgress({ status: status({ stopped: "Sending is paused: a complaint." }), stopped: "Sending is paused: a complaint." }, options);
       const paused = readMorningSections({ dir, now: NOW }).sections.pnp_outreach.lines[0];
       expect(paused).toContain("paused, nothing sending (Sending is paused: a complaint)");
       expect(paused).not.toContain("finished");
-      writeProgress({ status: status({ corporate_booked: 4 }), stopped: "Full" }, options);
-      expect(readMorningSections({ dir, now: NOW }).sections.pnp_outreach.lines[0]).toContain("finished");
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
   it("only a person at a terminal lifts a pause or records a complaint", async () => {
