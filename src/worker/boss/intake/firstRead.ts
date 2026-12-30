@@ -23,7 +23,7 @@ import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { cappedClaudeApi } from "../router/claudeApi";
 import { FREE_LANES, readFreeLane, type FreeLane, type WorkerReadingCredentials } from "../router/freeModel";
-import { API_LANE, MAC_LANES_FIRST_WHY, chainFor } from "../../../shared/models/chains.mjs";
+import { API_LANE, FREE_FALLBACK, MAC_LANES_FIRST_WHY, PRIVATE_KINDS, chainFor } from "../../../shared/models/chains.mjs";
 import { macSeen } from "../queue/freeRung";
 import { BRAIN_SLUGS, brainBlock, brainsFor, resolveBrainSlug, topicBrainsOf } from "../../../shared/boss/brains/brain.mjs";
 import { simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
@@ -387,6 +387,8 @@ export async function logReplyDecision(env: Env, input: { mailId: string; what: 
  * name unless the caller says what the text is: `herMail` (her email, 25 Dec 2026) puts them AFTER the capped API, with
  * every name masked before the text leaves and put back in the answer; `preview` (a subject and the first 800
  * characters, to sort it: Invitations 5) keeps them in chain order, unmasked. Anything else gets none (fails closed).
+ * A kind in PRIVATE_KINDS (`private_free`) is the other way round: its Workers AI lanes (no training) read it as it is,
+ * and every other lane in it is skipped, so a wrong chains file reads nothing.
  * Pure but for the credential read.
  */
 export const FREE_LANE_OFF = "no free lane for this read (rule private-data-routes)";
@@ -395,29 +397,35 @@ export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KI
   const afterPaid: Rung[] = [];
   const skipped: string[] = [];
   let unreached = false;
+  const privateKind = PRIVATE_KINDS.includes(kind);
+  const freeRung = (label: string, lane: FreeLane, masked: boolean): Rung => ({
+    id: label,
+    call: async (prompt, _signal, json = BRIEF_JSON) => {
+      const ask = { instruction: "Do what the text below asks, in the shape it asks for.", source: prompt };
+      // A mask that throws fails this lane: nothing unmasked leaves.
+      const sent = masked ? (await import("../../../shared/boss/mail/maskNames.mjs")).maskNames(ask) : { ...ask, restore: (t: string) => t };
+      const r = await readFreeLane(lane, { worker: "simone", instruction: sent.instruction, source: sent.source, maxOutputTokens: 1500, json, kind }, env as unknown as WorkerReadingCredentials);
+      if (r.status !== "ok") throw new Error(`${lane}: ${r.status}${"why" in r && r.why ? ` (${r.why})` : ""}`);
+      return sent.restore(r.text);
+    },
+  });
   for (const step of chainFor(kind)) {
     const label = step.modelId ? `${step.lane}:${step.modelId}` : step.lane;
     if (step.where === "mac") { unreached = true; skipped.push(`${label}: skipped, Mac only`); continue; }
     const free = (FREE_LANES as readonly string[]).includes(step.lane);
+    if (privateKind) {
+      if (free && FREE_FALLBACK[0]!.includes(step.lane)) rungs.push(freeRung(label, step.lane as FreeLane, false));
+      else skipped.push(`${label}: skipped, a private read is Workers AI only`);
+      continue;
+    }
     if (free && opts.preview !== true && opts.herMail !== true) { skipped.push(`${label}: skipped, ${FREE_LANE_OFF}`); continue; }
     if (step.lane !== API_LANE && !free) { unreached = true; skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
     if (unreached && opts.macDown !== true) { skipped.push(`${label}: skipped, ${MAC_LANES_FIRST_WHY}`); continue; }
     if (free) {
       // With her Mac down its plan lanes are out: a preview is sorted here before the capped API, her mail only after
       // it and only masked. With the Mac up the read ends on MAC_LANES_FIRST above.
-      const lane = step.lane as FreeLane;
       const masked = opts.preview !== true;
-      (masked ? afterPaid : rungs).push({
-        id: label,
-        call: async (prompt, _signal, json = BRIEF_JSON) => {
-          const ask = { instruction: "Do what the text below asks, in the shape it asks for.", source: prompt };
-          // A mask that throws fails this lane: nothing unmasked leaves.
-          const sent = masked ? (await import("../../../shared/boss/mail/maskNames.mjs")).maskNames(ask) : { ...ask, restore: (t: string) => t };
-          const r = await readFreeLane(lane, { worker: "simone", instruction: sent.instruction, source: sent.source, maxOutputTokens: 1500, json, kind }, env as unknown as WorkerReadingCredentials);
-          if (r.status !== "ok") throw new Error(`${lane}: ${r.status}${"why" in r && r.why ? ` (${r.why})` : ""}`);
-          return sent.restore(r.text);
-        },
-      });
+      (masked ? afterPaid : rungs).push(freeRung(label, step.lane as FreeLane, masked));
       continue;
     }
     const api = cappedClaudeApi(env, { db: env.DB, caller, kind });
