@@ -76,7 +76,7 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   }
   await db.prepare(`UPDATE agent_bridge_alerts SET state = 'closed', closed_at = ?, closed_why = 'task_ended' WHERE state = 'open' AND task_id IN
       (SELECT id FROM agent_bridge_tasks WHERE status IN ('accepted','refused','withdrawn'))`).bind(now).run();
-  const { results: alerts } = await db.prepare("SELECT id FROM agent_bridge_alerts WHERE state = 'open' AND answers = '{}' AND sent_to LIKE '%\"simone\"%' LIMIT 20").all<{ id: string }>();
+  const { results: alerts } = await db.prepare("SELECT id FROM agent_bridge_alerts WHERE state = 'open' AND answers = '{}' AND EXISTS (SELECT 1 FROM json_each(sent_to) WHERE value = 'simone') LIMIT 20").all<{ id: string }>();
   attention.push(...alerts.map((a) => `alert ${a.id}`));
 
   if (attention.length && (await agentOn(env, "simone"))) await fileRun(env, attention, now);

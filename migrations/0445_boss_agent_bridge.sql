@@ -167,4 +167,4 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
   ('agent_bridge_cards', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Which task or alert waits for Sequoia. Ids and fixed words only.')
 ON CONFLICT(entity) DO NOTHING;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0445_agent_bridge');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0445_boss_agent_bridge');

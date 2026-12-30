@@ -331,7 +331,7 @@ async function inbox(env: Env, who: string, now: number): Promise<Result> {
   const messages = await db.prepare(`SELECT id, task_id, sender, kind, body, created_at FROM agent_bridge_messages
       WHERE recipient = ? AND verdict = 'ok' AND created_at > ? ORDER BY created_at DESC LIMIT 20`).bind(who, now - 14 * DAY)
     .all<{ id: string; task_id: string | null; sender: string; kind: string; body: string; created_at: number }>();
-  const alerts = await db.prepare("SELECT id, flag, task_id, subject, line FROM agent_bridge_alerts WHERE state = 'open' AND sent_to LIKE ? LIMIT 20").bind(`%"${who}"%`).all<Alert>();
+  const alerts = await db.prepare("SELECT id, flag, task_id, subject, line FROM agent_bridge_alerts WHERE state = 'open' AND EXISTS (SELECT 1 FROM json_each(sent_to) WHERE value = ?) LIMIT 20").bind(who).all<Alert>();
   await db.prepare("UPDATE agent_bridge_agents SET last_read_at = ? WHERE id = ?").bind(now, who).run();
   const mark = `AGENT_TEXT_${crypto.randomUUID().replace(/-/g, "")}`;
   return {
