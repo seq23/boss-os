@@ -40,7 +40,7 @@ export const TOOL_AGENTS = Object.freeze({
   reassign_task: LEADS,
   answer_hold: LEADS,
   triage: Object.freeze(["simone"]),
-  lift_hold: Object.freeze(["simone"]),
+  lift_hold: Object.freeze(["sequoia", "simone"]),
   reorder_task: Object.freeze(["simone"]),
 });
 export const TOOL_NAMES = Object.freeze(Object.keys(TOOL_AGENTS));
