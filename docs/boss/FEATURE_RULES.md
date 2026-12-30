@@ -329,7 +329,9 @@ keeps its "Open it" link and none is cut for room (the Monday list it replaces h
 proving, check and paused-business rows and anything already said higher up are left out. A source that could not be read
 is said in one line; everything read and nothing to say leaves the section out; a section that breaks says so and the
 email still goes, and that run ends failed with `NAMED STOP [WEEK_AHEAD_NOT_BUILT]` (a Monday run that sent it logs
-`week ahead: N lines`, a count only) (`src/shared/boss/mail/lookAhead.mjs`; pinned by `tests/lookAhead.test.ts`).
+`week ahead: N lines`, a count only) (`src/shared/boss/mail/lookAhead.mjs`; pinned by `tests/lookAhead.test.ts`). The
+day's sent marker keeps what that email lacked, so every later tick that day ends failed by the same name, never ok, until
+a run sends a whole one.
 
 **Simone's weekly powers check** (27 Dec 2026). Once a week, on the Updates page, never an
 email: when each power of each full agent was last really used, read only from the log of tool calls and job records.

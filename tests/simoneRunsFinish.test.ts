@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeStreamLimit, isCodexUsageLimit, launcherStop, runOnCodex, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { claudeStreamLimit, isCodexUsageLimit, launcherStop, runOnCodex, runSimone, salvageHandoff, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -175,6 +175,10 @@ describe("a stop after real work keeps that work; an empty run is released as em
     ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
     ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
     ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
+    ["Claude refusing the call inside a success result", async () => ({ log: jsonl(result("API Error: 401", { is_error: true, api_error_status: 401 })), successful: false, stop: "RUN_EXIT_1" }), "CLAUDE_API_401"],
+    ["an API error with no status", async () => ({ log: jsonl(result("API Error: Connection error.", { is_error: true })), successful: true }), "CLAUDE_API_ERROR"],
+    ["an errored session that gave no result text", async () => ({ log: jsonl({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["boom"] }), successful: true }), "CLAUDE_RUN_ERROR"],
+    ["a launcher that failed after a result with no closing line", async () => ({ log: jsonl(result("half a sentence")), successful: false, stop: "RUN_EXIT_1" }), "RUN_EXIT_1"],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
     it(`${label} is released as an empty run, never as done`, async () => {
@@ -362,4 +366,14 @@ describe("Claude stream-json usage limit, Codex fallback diagnostics, and launch
     expect(runWithCodes(7, 1)).toBe(1);
     expect(runWithCodes(0, 3)).toBe(3);
   });
+});
+
+describe("every prompt asks for the line the code reads", () => {
+  for (const source of ["simone_stuck", "simone_booked", "simone_daily"]) {
+    it(`${source} is told how the reply must end`, () => {
+      const prompt = simonePrompt({ id: "tsk_fixture", lease: 1, roster, message: { source, body: "Clear the stuck card.", context: "" } } as SimoneCall);
+      expect(prompt).toContain("OUTPUT: <number> done");
+      expect(prompt).toContain("NAMED STOP [CODE]");
+    });
+  }
 });

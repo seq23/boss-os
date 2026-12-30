@@ -1643,8 +1643,27 @@ export function buildDay(data, now = Date.now()) {
 export function sayWeekAhead(report, out = console, proc = process) {
   if (!report) return;
   if (!report.broke) { out.log(`your-day: week ahead: ${report.lines} lines`); return; }
-  out.error("NAMED STOP [WEEK_AHEAD_NOT_BUILT] the email went without the week ahead; this log says why above");
+  out.error(`NAMED STOP [WEEK_AHEAD_NOT_BUILT] the email went without the week ahead; ${report.earlier ? "the log of the run that sent it" : "this log"} says why${report.earlier ? "" : " above"}`);
   proc.exitCode = 1;
+}
+
+/**
+ * THE DAY'S SENT MARKER KEEPS WHAT THE SEND LACKED (30 Dec 2026: a red Monday run was hidden by the next
+ * tick's "already sent" ending ok). A broken week ahead is written into the marker, and every later run that
+ * finds it stays failed until a run sends an email that is not missing it.
+ */
+export function markSent(marker, now, weekAhead) {
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
+  fs.writeFileSync(marker, [new Date(now).toISOString(), ...(weekAhead?.broke ? ["WEEK_AHEAD_NOT_BUILT"] : [])].join("\n"));
+}
+
+/** The later tick's answer. A marker that cannot be read throws: the run fails, never ok. */
+export function alreadySent(marker, day, out = console, proc = process) {
+  const kept = fs.readFileSync(marker, "utf8").split("\n");
+  out.log(`your-day: already sent for ${day}`);
+  out.log(owedLines(1, "emails sent"));
+  out.log(outputLine(1, "emails sent"));
+  if (kept.includes("WEEK_AHEAD_NOT_BUILT")) sayWeekAhead({ broke: true, earlier: true }, out, proc);
 }
 
 /**
@@ -2000,7 +2019,7 @@ async function main() {
     if (brief.stop) { console.error(brief.stop); process.exitCode = 1; }
   }
   // The count is the day's morning email: a later tick that finds it sent says 1, the floor's "it went".
-  if (!DRY && !PREVIEW && !FORCE && fs.existsSync(marker)) { console.log(`your-day: already sent for ${day}`); console.log(owedLines(1, "emails sent")); console.log(outputLine(1, "emails sent")); return; }
+  if (!DRY && !PREVIEW && !FORCE && fs.existsSync(marker)) { alreadySent(marker, day); return; }
 
   const api = await session();
   // Wait for Camille's briefing (lands about 07:10), sending the moment it does; 07:45 at the latest.
@@ -2081,8 +2100,7 @@ async function main() {
   await api.post("/morning/sections/told", { sections: TOLD_ONCE }).catch((e) => console.error(`your-day: the told sections not marked in Boss OS (${e.message})`));
   for (const id of email.yoursTold ?? []) await api.post(`/waiting-on/${id}`, { told_at: now }).catch((e) => console.error(`your-day: "yours this week" not marked told (${e.message})`));
   try { fs.writeFileSync(toldFile, JSON.stringify(email.memory)); } catch (e) { console.error(`your-day: what was told was not kept (${e.message})`); }
-  fs.mkdirSync(SENT_DIR, { recursive: true });
-  fs.writeFileSync(marker, new Date(now).toISOString());
+  markSent(marker, now, email.weekAhead);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

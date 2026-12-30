@@ -4,7 +4,11 @@ import { lookAheadSection, LOOK_AHEAD_TITLE } from "../src/shared/boss/mail/look
 import { isPausedBusiness, mapEntries } from "../src/shared/boss/businessMap.mjs";
 import { HER } from "../src/shared/boss/openLoops/openLoops.mjs";
 import { readFileSync } from "node:fs";
-import { buildDay, sayWeekAhead } from "../scripts/ops/your-day.mjs";
+import { buildDay, markSent, sayWeekAhead } from "../scripts/ops/your-day.mjs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * THE WEEK AHEAD, FROM SIMONE (27 Dec 2026): one section of Monday's morning email. What it must never do:
@@ -170,5 +174,44 @@ describe("the week ahead in the morning email", () => {
     expect(run(base, at("2027-03-16T12:00:00Z"))).toEqual({ said: [], exitCode: undefined });
     // The send path says it, after the email has gone.
     expect(readFileSync("scripts/ops/your-day.mjs", "utf8")).toMatch(/outputLine\(1, "emails sent"\)\);\n  sayWeekAhead\(email\.weekAhead\);/);
+  });
+
+  // The real script, on the later tick: both emails already sent, so it reaches no network at all.
+  const laterTick = (weekAhead: { broke: boolean } | null) => {
+    const home = mkdtempSync(join(tmpdir(), "your-day-"));
+    try {
+      const dir = join(home, ".boss-os", "your-day");
+      // Today and tomorrow in Central time, so a run across midnight reads the same.
+      for (const t of [Date.now(), Date.now() + 86_400_000]) {
+        const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(t);
+        markSent(join(dir, `sent-${day}`), t, weekAhead);
+        markSent(join(dir, `brief-${day}`), t, null);
+      }
+      const r = spawnSync(process.execPath, ["scripts/ops/your-day.mjs"], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, HOME: home, BOSS_PASSCODE: "test-only", BOSS_OS_ORIGIN: "http://127.0.0.1:9" },
+      });
+      return { status: r.status, out: r.stdout, err: r.stderr };
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+
+  it("a later tick stays failed by name when the sent email lacked the week ahead", () => {
+    const tick = laterTick({ broke: true });
+    expect(tick.out).toContain("your-day: already sent for ");
+    expect(tick.err).toContain("NAMED STOP [WEEK_AHEAD_NOT_BUILT] the email went without the week ahead; the log of the run that sent it says why");
+    expect(tick.status).toBe(1);
+  });
+
+  it("a later tick ends ok when the sent email was whole", () => {
+    for (const weekAhead of [{ broke: false, lines: 3 }, null]) {
+      const tick = laterTick(weekAhead);
+      expect(tick.out).toContain("your-day: already sent for ");
+      expect(tick.err).toBe("");
+      expect(tick.status).toBe(0);
+    }
+    // The send path writes what the send lacked into the marker.
+    expect(readFileSync("scripts/ops/your-day.mjs", "utf8")).toMatch(/\n  markSent\(marker, now, email\.weekAhead\);\n\}/);
   });
 });

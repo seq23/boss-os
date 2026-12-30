@@ -473,7 +473,13 @@ export function runVerdict({ text, subtype }) {
 export function endVerdict({ log, lanesOut = false, stop = null }) {
   const result = runResult(log);
   const notice = lanesOut ? "" : sessionLimit(log);
-  if (!lanesOut && !notice && result.json) return { ...runVerdict(result), turns: result.turns };
+  if (!lanesOut && !notice && result.json) {
+    const verdict = runVerdict(result);
+    // A missing closing line is only the symptom when Claude or the launcher already said why the session ended.
+    const cause = verdict.code === "NO_OUTPUT_LINE" ? result.error || stop : null;
+    if (!cause) return { ...verdict, turns: result.turns };
+    return { ...verdict, code: cause, line: `NAMED STOP [${cause}] the session ended before its closing line`, turns: result.turns, reply: "", skipped: [] };
+  }
   if (!lanesOut && !notice && !stop && result.text.trim()) return { ...runVerdict({ text: result.text, subtype: "" }), turns: 0 };
   const code = lanesOut ? "ALL_LANES_OUT" : notice ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
   const last = String(log ?? "").split("\n").filter((l) => /NAMED STOP \[/.test(l)).pop()?.replace(/^.*?NAMED STOP /, "") ?? "";

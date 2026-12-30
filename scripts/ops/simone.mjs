@@ -75,6 +75,9 @@ const SCHEDULE_USE = 'Use schedule_work to book your own follow-up work (a later
  * Her hands turns (simoneStuck.mjs): stopped work, and a follow-up she booked. Each is told only about the tools the
  * Worker lets it hold: offering it mail or calendar would be a claim the Worker refuses.
  */
+// The code reads the reply's last line. A turn that never asked for it failed as NO_OUTPUT_LINE every time.
+const HANDS_CLOSING = "The very last line of the reply is exactly `OUTPUT: <number> done` (what you acted on or proved with a receipt), `OUTPUT: 0 done` when you checked and nothing needed changing, or `NAMED STOP [CODE] <why>` when you could do nothing. A reply without that line is recorded as a failed run.";
+
 function handsPrompt(call) {
   const booked = call.message.source === BOOKED_SOURCE;
   return [
@@ -106,6 +109,7 @@ function handsPrompt(call) {
     booked
       ? "Finish with a short plain reply: what you did and the receipt, or what still stops it. Never claim something works unless a record or a page you read shows it. Do not email the owner just because this ran."
       : "Finish with a short plain reply: for each job id, what you did and the receipt, or what still stops it. Never claim a job ran unless a record shows it did.",
+    HANDS_CLOSING,
   ].filter(Boolean).join("\n\n");
 }
 
