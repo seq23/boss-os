@@ -19,7 +19,7 @@ import { containsCredential } from "../../src/shared/boss/service/secretLines.mj
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runResult } from "./lib/noelle-session-limit.mjs";
 import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
-import { MAC_ONLY, laneLimits, runAgent, runSimone, simoneLanes } from "./simone.mjs";
+import { MAC_ONLY, laneLimits, launcherStop, runAgent, runSimone, simoneLanes } from "./simone.mjs";
 
 export { MAC_ONLY };
 
@@ -136,7 +136,6 @@ export function noellePrompt({ rules, persona, call, context }) {
 export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {}) {
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
-  if (!env.CLAUDE_CODE_OAUTH_TOKEN) return { state: "retry", code: "NO_SEAT_TOKEN" };
   api ??= bossMachine(fetch, env, "/growth/noelle");
   const { call } = await api("POST", "/call/claimed", { id: turn.id, lease: turn.lease, turn: turn.turn });
   if (!call) return { state: "idle", code: "NOELLE_CALL_GONE" };
@@ -148,6 +147,8 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {
       return { state: "retry", code };
     }
   };
+  // Claimed first, so a missing secret reaches Boss OS's alarm and not only this log.
+  if (!env.CLAUDE_CODE_OAUTH_TOKEN) return await release("retry", "NO_SEAT_TOKEN", "the GitHub secret is empty");
   try {
     const context = await api("GET", "/context");
     const prompt = noellePrompt({ rules: readFileSync(RULES_FILE, "utf8"), persona: noellePersona(env.HOME ?? homedir()), call, context });
@@ -167,6 +168,7 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {
       },
     });
     const text = String(run?.out ?? "").trim();
+    if (launcherStop({ ...run, log: run?.out }) === "SEAT_TOKEN_REFUSED") return await release("retry", "SEAT_TOKEN_REFUSED", "Claude refused the plan token");
     if (run?.code !== 0 || run.timedOut || run.unavailable || !text) return await release("retry", "NOELLE_LANE_FAILED", "her Claude seat gave no answer");
     if (text.split("\n").some((line) => line.trim() === MAC_ONLY)) return await release("refused", "MAC_ONLY", "her call needs her Mac");
     if (containsCredential(text, env)) return await release("refused", "SECRET_OUTPUT", "a credential was found in her answer");
@@ -183,8 +185,12 @@ export async function simoneTurn(env, facts = {}, { api, lanes } = {}) {
   facts.output = null;
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
-  if (!env.CLAUDE_CODE_OAUTH_TOKEN) return { state: "retry", code: "NO_SEAT_TOKEN" };
   api ??= dispatchedApi(bossMachine(fetch, env, "/simone"), turn);
+  if (!env.CLAUDE_CODE_OAUTH_TOKEN) {
+    const { call } = await api("POST", "/claim", {});
+    if (call) await api("POST", "/release", { id: call.id, lease: call.lease, code: "NO_SEAT_TOKEN" });
+    return { state: "retry", code: "NO_SEAT_TOKEN" };
+  }
   const runAsImpl = (key, opts) => runAs(key, { ...opts, env: { ...(opts?.env ?? env), CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } });
   // Her Claude seat only: the other seats are logins on her Mac.
   lanes ??= simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + GITHUB_NOTE, api, lane, model, { runAsImpl }))

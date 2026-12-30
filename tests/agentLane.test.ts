@@ -179,10 +179,18 @@ describe("Noelle's GitHub turn", () => {
     expect(b.paths()).toEqual(["/call/claimed"]);
   });
 
-  it("claims nothing without her seat token", async () => {
+  it("tells Boss OS when her seat token is missing, and reads nothing else", async () => {
     const b = boss();
     expect(await noelleTurn({ ...env, CLAUDE_CODE_OAUTH_TOKEN: "" }, { api: b.api })).toEqual({ state: "retry", code: "NO_SEAT_TOKEN" });
-    expect(b.paths()).toEqual([]);
+    expect(b.paths()).toEqual(["/call/claimed", "/call/release"]);
+    expect(String(b.calls.at(-1)!.body.stop)).toContain("NO_SEAT_TOKEN");
+  });
+
+  it("names a refused token to Boss OS, not a plain failed seat", async () => {
+    const b = boss();
+    const refused = async () => ({ code: 1, out: "NAMED STOP [SEAT_TOKEN_REFUSED] Claude refused the plan token" });
+    expect(await noelleTurn(env, { api: b.api, runAsImpl: refused as any })).toEqual({ state: "retry", code: "SEAT_TOKEN_REFUSED" });
+    expect(String(b.calls.at(-1)!.body.stop)).toContain("SEAT_TOKEN_REFUSED");
   });
 
   it.each([

@@ -1388,3 +1388,9 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
 6. The operating stop holds the check. An assistant that is switched off (Noelle today) is never counted quiet. Neither stop counts toward quiet when it ends.
 7. An outage reaches the developer the same day (27 Dec 2026). A morning email that did not go, or a duty that has not run, still unsettled after 3 hours (`OUTAGE_HOLD_MS`) is emailed by the Worker itself, not by the Mac, once per notice. It is settled when the morning email goes or the duty runs well.
 8. The GitHub lane for a sleeping Mac is proven every week (27 Dec 2026), in `agents/laneProof.ts`, run by the same hourly check. Proof is a Simone turn a GitHub run finished in the last 7 days. With none, one drill turn is filed that only the dispatch may claim; no reply in 3 hours, a failed dispatch or no credential is a `NAMED STOP [LANE_PROOF_MISSED]` turn for Simone, once a week. A state that cannot be read is "not checked", never a pass. It emails nobody. Test: `tests/boss/laneProof.test.ts`.
+9. A refused Claude sign-in (the launcher's `SEAT_TOKEN_REFUSED`, an empty secret, a signed-out Mac, a 401 or 403) is
+   alerted the first time, not after a quiet day (30 Dec 2026: a stale GitHub secret failed every turn for two days
+   and nothing said so). The next hourly check opens Simone's card, first in her queue, and emails the developer,
+   since only she can set a secret; one alert per block, never within 12 hours of the last (item 3); it closes when a
+   turn on the same side (GitHub or her Mac) answers.
+

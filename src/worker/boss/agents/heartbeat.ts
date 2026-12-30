@@ -13,6 +13,7 @@
  */
 import type { Env } from "../env";
 import { getSetting, setSetting } from "../lib/settings";
+import { refusedSeats } from "./seatRefused";
 import { logEvent } from "../lib/log";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
@@ -28,7 +29,7 @@ import { sweepTech, techOwed, type TechOwed } from "./simoneTechRun";
 import { heldNotices } from "./stuckWork";
 
 export type AgentKey = "simone" | "noelle";
-export type BeatState = "quiet" | "stuck" | "costly" | "outage";
+export type BeatState = "refused" | "quiet" | "stuck" | "costly" | "outage";
 
 export const AGENTS = {
   simone: {
@@ -166,9 +167,22 @@ async function outage(env: Env, agent: AgentKey, now: number): Promise<string | 
   return `Not yet cleared by ${AGENTS[agent].name}: ${list}.`;
 }
 
-const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { quiet, stuck, costly, outage };
+/** A sign-in that was refused: nothing that side owes gets done until a person fixes it. */
+async function refused(env: Env, agent: AgentKey): Promise<string | null> {
+  const seats = await refusedSeats(env.DB, agent);
+  if (!seats.length) return null;
+  const where = { github: "on GitHub, which signs in with the secret CLAUDE_CODE_OAUTH_TOKEN", mac: "on her Mac, which uses its own Claude login" };
+  return `${seats.map((s) => `${AGENTS[agent].name}'s turn was refused at sign-in ${where[s.lane]} (${s.code}).`).join(" ")} No turn there runs until it is fixed.`;
+}
+
+const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { refused, quiet, stuck, costly, outage };
 
 const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> = {
+  refused: {
+    subject: "cannot sign in to Claude",
+    act: "Set a fresh token: the GitHub secret CLAUDE_CODE_OAUTH_TOKEN for GitHub turns, or sign Claude back in on the Mac. Only you can.",
+    doing: "Boss OS closes this once a turn on that side answers.",
+  },
   quiet: {
     subject: "has gone quiet",
     act: "Check that the Mac is on, awake and online. Her job runs there.",
@@ -286,11 +300,11 @@ export async function runHeartbeatChecks(env: Env, now = Date.now(), fetchImpl: 
         out.found.push(id);
         await raiseAlarm(env, { key, kind: "output_floor", text: broke, repair: false }, now);
         const block: Told = told.open ? told : { open: true, sent: false, card: false, at: told.at };
-        if (agent === "noelle" && !block.card) {
+        if ((agent === "noelle" || state === "refused") && !block.card) {
           // Simone first. A card that will not open never holds the email back.
           try {
             await admitTask(env, {
-              title: `Noelle ${WORDS[state].subject}`, lane: "ops", employee_id: "emp_chief",
+              title: `${AGENTS[agent].name} ${WORDS[state].subject}`, lane: "ops", employee_id: "emp_chief",
               input: { source: "heartbeat", agent, state, text: broke },
             });
             block.card = true;
