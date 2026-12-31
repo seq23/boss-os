@@ -21,6 +21,10 @@ const PauseLinks = ({ ids }: { ids: string[] }) => (
   </ul>
 );
 
+/** Simone and Noelle also work away from the bridge. Their switch here is only for bridge tasks, and every line says so. */
+const OURS = ["simone", "noelle"];
+export const switchState = (id: string, on: boolean) => (OURS.includes(id) ? `Bridge tasks ${on ? "on" : "off"}` : on ? "On" : "Off");
+
 function words(target: string, name: string, on: boolean) {
   if (target === "bridge") {
     return on
@@ -30,6 +34,12 @@ function words(target: string, name: string, on: boolean) {
           does: "The bridge closes for every agent. Unfinished tasks go back in line and late work is refused. Work already started may go on in the other companies' apps.",
           links: ["muse", "duet", "dot"],
         };
+  }
+  if (OURS.includes(target)) {
+    const own = target === "noelle" && on ? " This does not start Noelle: she takes them only while she is on herself." : " Nothing else about her changes.";
+    return on
+      ? { ask: `Turn bridge tasks on for ${name}`, does: `${name} can take bridge tasks while the bridge is on.${own}`, links: [] as string[] }
+      : { ask: `Turn bridge tasks off for ${name}`, does: `${name} takes no more bridge tasks. Unfinished ones go back in line and late work is refused.${own}`, links: [] as string[] };
   }
   return on
     ? { ask: `Turn ${name} on`, does: `${name} can take tasks again while the bridge is on.`, links: [] as string[] }
@@ -115,7 +125,7 @@ export function BridgeSwitches() {
           <SwitchButton target="bridge" name="the bridge" isOn={board.on} onChanged={load} />
           {board.agents.map((a) => (
             <div key={a.id}>
-              <p className="bridge-line">{a.name} is <strong>{a.on ? "on" : "off"}</strong>.</p>
+              <p className="bridge-line">{a.name}: <strong>{switchState(a.id, a.on)}</strong></p>
               <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={load} />
             </div>
           ))}

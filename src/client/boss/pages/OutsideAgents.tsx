@@ -8,7 +8,7 @@ import type { BridgeAgentLine, BridgeBoard, BridgeNeed, BridgeRow, BridgeTask } 
 import { ApiError, api } from "../api";
 import { go } from "../nav";
 import { Empty, Loading } from "../components/Shell";
-import { SwitchButton } from "../components/BridgeSwitches";
+import { SwitchButton, switchState } from "../components/BridgeSwitches";
 import { WrittenBlock } from "../components/BridgeCard";
 
 const BOARD = "?tab=agents&view=outside";
@@ -72,7 +72,7 @@ function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void 
   const w = a.week;
   return (
     <article className="bridge-card" data-testid={`bridge-agent-${a.id}`}>
-      <h3>{a.name} <span className={`pill ${a.on ? "state-good" : "state-quiet"}`}>{a.on ? "On" : "Off"}</span></h3>
+      <h3>{a.name} <span className={`pill ${a.on ? "state-good" : "state-quiet"}`}>{switchState(a.id, a.on)}</span></h3>
       <p>{a.last_looked ? `Last looked ${a.last_looked}.` : "Has not looked yet."} {a.open} unfinished.</p>
       {a.key_note && <p className="bridge-failed">{a.key_note}</p>}
       <p className="bridge-row-meta">

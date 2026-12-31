@@ -133,7 +133,7 @@ export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
   return {
     on: await bridgeOn(db),
     headline: headline(needsYou.length, moving.length, stuck.length, museRead, now),
-    noelle_off: noelle.on ? null : `Noelle is off. ${noelle.open === 0 ? "Nothing waits" : noelle.open === 1 ? "1 item waits" : `${noelle.open} items wait`} for her.`,
+    noelle_off: noelle.on ? null : `Noelle is not taking bridge tasks. ${noelle.open === 0 ? "Nothing waits" : noelle.open === 1 ? "1 item waits" : `${noelle.open} items wait`} for her.`,
     needs_you: needsYou,
     stuck: stuck.map((t) => row(t, now)),
     moving: moving.map((t) => row(t, now)),

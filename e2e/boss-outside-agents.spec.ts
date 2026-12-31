@@ -107,7 +107,7 @@ test.describe.serial("Outside agents", () => {
         await expect(page.getByTestId("bridge-group-Stuck")).toContainText("Price check for the fall kit");
         await expect(page.getByTestId("bridge-group-Moving")).toContainText("Three caption ideas");
         await expect(page.getByTestId("bridge-group-Done this week")).toContainText("porch themes");
-        await expect(page.getByTestId("bridge-noelle-off")).toContainText("Noelle is off.");
+        await expect(page.getByTestId("bridge-noelle-off")).toContainText("Noelle is not taking bridge tasks.");
         await expect(board).not.toContainText("task_need");
         await expectOnlyWords(page);
         await expectNoSidewaysScroll(page);
@@ -196,7 +196,7 @@ test.describe.serial("Outside agents", () => {
     await turnOn(page, "bridge", "muse");
     await page.goto(BOARD);
     await expect(page.getByTestId("bridge-board")).toContainText("Nothing is with an outside agent.");
-    await expect(page.getByTestId("bridge-noelle-off")).toHaveText("Noelle is off. Nothing waits for her.");
+    await expect(page.getByTestId("bridge-noelle-off")).toHaveText("Noelle is not taking bridge tasks. Nothing waits for her.");
     await shot(page, "board-empty-320");
 
     seed(Array.from({ length: 50 }, (_, i) => taskSql(`task_many_${i}`, { title: `${i + 1}. ${LONG}`, status: "open", approval: "approved", assignee: "muse" })).join(" "));
@@ -293,9 +293,21 @@ test.describe.serial("Outside agents", () => {
     await muse.getByTestId("bridge-switch-muse").getByRole("button", { name: /^Yes, / }).click();
     await expect.poll(() => queryLocalD1<{ enabled: number }>("SELECT enabled FROM agent_bridge_agents WHERE id = 'muse'")[0]!.enabled).toBe(0);
 
+    // Simone and Noelle work away from the bridge too: their switch never reads as turning them on or off.
+    for (const [id, name] of [["simone", "Simone"], ["noelle", "Noelle"]] as const) {
+      const box = page.getByTestId(`bridge-agent-${id}`);
+      await expect(box).toContainText("Bridge tasks off");
+      await expect(box.getByRole("button")).toHaveText(`Turn bridge tasks on for ${name}`);
+    }
+    await page.getByTestId("bridge-switch-noelle").getByRole("button").click();
+    await expect(page.getByTestId("bridge-switch-noelle")).toContainText("This does not start Noelle");
+    await shot(page, "noelle-switch-390");
+    await page.getByTestId("bridge-switch-noelle").getByRole("button", { name: "Keep it as it is" }).click();
+
     await tab(page, "On and off");
     const switches = page.getByTestId("bridge-switches");
     await switches.locator("summary").click();
+    await expect(switches).toContainText("Simone: Bridge tasks off");
     await switches.getByTestId("bridge-switch-bridge").getByRole("button").first().click();
     await expect(switches).toContainText("may go on");
     await shot(page, "stop-confirm-390");
