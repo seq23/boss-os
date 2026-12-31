@@ -1126,7 +1126,8 @@ async function runPhase(claim) {
     return;
   }
   if (!out) {
-    const why = timedOut ? `the ${phase} phase hit its ${PHASE_TIMEOUT_MIN[phase]}-minute wall and was stopped` : `claude exited ${rc} and wrote no ${phase}.json`;
+    const model = servedBy === "codex" ? "Codex" : "Claude";
+    const why = timedOut ? `the ${phase} phase on ${model} hit its ${PHASE_TIMEOUT_MIN[phase]}-minute wall and was stopped` : `${model} exited ${rc} and wrote no ${phase}.json`;
     const behind = stateBehind({ phase, dir, repo, repoPath, buildPath, branch });
     // A build whose PR already exists needs no more model turns: the result is on GitHub.
     if (phase === "build" && behind.pr && behind.pr.state === "OPEN") {
