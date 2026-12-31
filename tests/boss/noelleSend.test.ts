@@ -3,6 +3,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { noelleSendTool } from "../../src/worker/boss/agents/noelleSend";
 import { outreachHash } from "../../src/worker/boss/agents/gatedSend";
+import { tryWaitingSend, waitingSendsOf } from "../../src/worker/boss/agents/waitingSend";
 import { handleRequest } from "../../src/worker/index";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { setSetting } from "../../src/worker/boss/lib/settings";
@@ -156,6 +157,25 @@ describe("Noelle's business email", () => {
     expect(await filed()).toEqual([]);
     expect((await post(`Bearer ${TOKEN}`)).status).toBe(200);
     expect(await filed()).toHaveLength(1);
+  });
+
+  it("waits when no plan can read the checks, stays waiting while she is paused, and tells her run where it stands", async () => {
+    const out = await send({}, await passed({}, { verdict: "UNKNOWN" }));
+    expect(out).toMatchObject({ ok: false, code: "WAITING_FOR_A_PLAN", waiting: true });
+    await env.DB.prepare(`UPDATE boss_commands SET result = json_set(result, '$.next_try', 0) WHERE id = ?`).bind(out.receipt).run();
+    const job = async () => (await apiJson("/api/commands/tick", { method: "POST", body: { send_checks: true } })).body.data.send_checks;
+    await control("paused");
+    expect(await job()).toEqual([]);
+    expect(await tryWaitingSend(env, out.receipt, (await passed()) as never)).toMatchObject({ outcome: "SENDER_PAUSED" });
+    expect((await rows(`id = '${out.receipt}'`))[0]!.state).toBe("waiting_check");
+    expect(await waitingSendsOf(env, "noelle")).toMatchObject([{ state: "waiting_check", recipient: TO, subject: WORDS.subject }]);
+    expect(await waitingSendsOf(env, "simone")).toEqual([]);
+    await setSetting(env.DB, TOKEN_KEY, await sha256(TOKEN));
+    const ctx: any = await (await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/growth/noelle/context", {
+      headers: { authorization: `Bearer ${TOKEN}` },
+    }), { WP_OS_DB: env.DB, WP_OS_DOCUMENTS: env.VAULT, WP_OS_KV: env.SESSIONS, WP_OS_ENV: "local",
+      BOSS_PASSCODE: env.BOSS_PASSCODE, BOSS_SESSION_SECRET: env.SESSION_SECRET, ASSETS: { fetch: async () => new Response("spa") } } as any)).json();
+    expect((ctx.data ?? ctx).sends).toMatchObject([{ state: "waiting_check", recipient: TO }]);
   });
 
   it("takes a reply to her own inbox: she is told, nothing is run or sent back, and they are not emailed again", async () => {

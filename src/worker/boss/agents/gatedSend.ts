@@ -28,6 +28,7 @@ import { randomToken } from "../outreach/lists";
 import { hasPlaceholder } from "./mailNames";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { isSuppressed, normaliseEmail } from "../outreach/suppression";
+import { getSetting, setSetting } from "../lib/settings";
 import { effectivePostalAddress } from "../outreach/engine";
 import { canSpamFooter, companyLines, unsubscribeUrl } from "../outreach/compose";
 import { businessByKey } from "../outreach/catalog";
@@ -58,6 +59,7 @@ export const SEND_WAIT_MS = 24 * 3_600_000;
 /** The first retry of a waiting email; `waitingSend.ts` doubles it from here. */
 export const SEND_RETRY_MS = 10 * 60_000;
 /** Every state in which an email to someone is still on its way: a second one is not taken. */
+const HELD_KEY = "send_hold:";
 const ON_ITS_WAY = `'shown','outbox','waiting_check','checking'`;
 const NONE_ON_ITS_WAY = `NOT EXISTS (SELECT 1 FROM boss_commands WHERE kind = 'email' AND state IN (${ON_ITS_WAY})
   AND json_extract(spec,'$.business') = ? AND lower(json_extract(spec,'$.to')) = ?)`;
@@ -262,11 +264,7 @@ export async function sendOutreach(
   const waitForAPlan = async (said: string) => {
     const reason = "The send check could not be read, so this email has not gone. It is stored and tried again by itself for up to 24 hours.";
     // Words a retry already held stay held: they are not stored to try their luck again.
-    const held = await env.DB.prepare(
-      `SELECT 1 AS done FROM boss_commands WHERE kind = 'email' AND state = 'failed'
-         AND json_extract(spec,'$.words_sha') = ? AND json_extract(result,'$.held') = 1 LIMIT 1`,
-    ).bind(hash).first();
-    if (held) return refuse("WORDS_WERE_HELD", "The send gates already held these exact words. Change them before sending again.");
+    if (await getSetting(env.DB, `${HELD_KEY}${hash}`)) return refuse("WORDS_WERE_HELD", "The send gates already held these exact words. Change them before sending again.");
     const id = `cmd_${(await sha256Hex(`send_check:${input.taskId}:${to}:${now}`)).slice(0, 32)}`;
     const expires = now + SEND_WAIT_MS;
     const stored = await env.DB.prepare(
@@ -298,6 +296,8 @@ export async function sendOutreach(
     if (runGates && input.gate.verdict === "UNKNOWN") {
       return waiting ? refuse("WAITING_FOR_A_PLAN", `The send check could not be read.${said}`) : waitForAPlan(said);
     }
+    // A HOLD is remembered by the hash of the words alone, so those words are never stored to wait.
+    if (runGates && input.gate.verdict === "HOLD") await setSetting(env.DB, `${HELD_KEY}${hash}`, String(now));
     if (runGates && input.gate.verdict !== "PASS") return refuse("GATES_NOT_PASSED", `The send gates did not pass it.${said}`);
     if (verifyAddress && input.gate.address_valid !== true) {
       return refuse("ADDRESS_NOT_VERIFIED", `NeverBounce did not say this address is good.${said}`);

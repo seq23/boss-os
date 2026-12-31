@@ -13,7 +13,7 @@ export const DAILY_FACT_TOOLS = Object.freeze(["gmail", "search_workspace_mail",
 /** Everything else a daily run may call. */
 export const DAILY_OTHER_TOOLS = Object.freeze([
   // Records.
-  "morning", "invitations", "errands", "meeting_prep", "kdp", "kdp_watch", "kdp_publish_attempts", "mail_tail",
+  "morning", "invitations", "errands", "email_sends", "meeting_prep", "kdp", "kdp_watch", "kdp_publish_attempts", "mail_tail",
   "duties", "commitments", "team", "scorecard", "operations", "team_task", "google_accounts", "read_brain",
   "list_open_asks", "calendar_free_busy", "calendar_busy", "calendar_agenda",
   // Her documents and public pages.
@@ -34,6 +34,7 @@ export const DAILY_TOOLS = Object.freeze(new Set([...DAILY_OTHER_TOOLS, ...DAILY
 export const DAILY_HIDDEN_COLUMNS = Object.freeze({
   invitations: Object.freeze(["title"]),
   meeting_prep: Object.freeze(["attendee", "title"]),
+  email_sends: Object.freeze(["recipient", "subject", "why"]),
   mail_tail: Object.freeze(["subject"]),
   kdp_watch: Object.freeze(["determination", "next_action"]),
 });

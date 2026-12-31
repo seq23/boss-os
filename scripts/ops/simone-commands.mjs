@@ -208,7 +208,10 @@ async function main() {
   leaveCommandCount(null); // unread until this tick has counted; simone.mjs says the job's one OWED line
   await flushSentMail(fetch, undefined, { errandKey: process.env.BOSS_OS_MAIL_KEY });
   const api = await bossApi();
-  const work = await api.post("/commands/tick", { send_checks: await planRoom() });
+  const room = await planRoom();
+  const work = await api.post("/commands/tick", { send_checks: room });
+  // One line every tick, so the log shows the waiting emails were looked at (or why not).
+  console.log(`SEND_CHECKS plan_room=${room ? "yes" : "no"} offered=${work.send_checks ? work.send_checks.length : "unknown"}`);
   for (const id of work.send_checks_stopped ?? []) console.error(`NAMED STOP [SEND_CHECK_EXPIRED] ${id}: no plan read its send check in 24 hours, so it did not go.`);
   let did = 0;
   let missed = 0; // waiting work this tick did not get to do and did not hand on either

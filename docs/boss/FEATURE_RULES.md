@@ -1227,6 +1227,18 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
    the subject, their words, and a warning when the mail could not be proven theirs). Nothing they wrote is run, nothing
    is sent back, their address is marked replied, and neither assistant emails it again (`THEY_REPLIED`). A reply
    from any other address is kept in the mail history and is not announced.
+7. **No room to check: it waits.** Her words, 30 Dec 2026: "or wait until credits back". When the gates answer
+   UNKNOWN (nobody could read the words), the exact email is stored once and tried again by itself
+   (`src/worker/boss/agents/waitingSend.ts`, run by the errand mail job `com.seq.boss-simone-commands`), and the asker
+   gets `WAITING_FOR_A_PLAN`. A gate that answered HOLD is final for those words and nothing is stored.
+   - The job tries one waiting email a turn, only when a gate lane is not noted as out of room, 10 minutes after the
+     first try and then doubling to 2 hours; a day over the daily cap moves to the next day. No paid credit is used.
+   - Every check in items 2 to 4 runs again at send time on the same words. A send that would need her tap is filed
+     for it; a wait never counts as her yes.
+   - It waits 24 hours. Then the row stops as failed with the reason (`NAMED STOP [SEND_CHECK_EXPIRED]`) and is kept.
+     Nothing is sent late and nothing is deleted. The same ask made again after that starts over.
+   - Both assistants read their waiting emails (Simone in her record, `email_sends`; Noelle in her context), and
+     Simone's page lists them as waiting with the reason.
 
 ## Simone: posting to social media
 
@@ -1304,6 +1316,8 @@ Her words, 25 Dec 2026: "i wnat my full agnts to be albe to publish and send". N
 3. **One daily cap** for both assistants' own sends.
 4. **No copy of each send** goes to her: she is emailed only when she must act (a held draft). A send that went without
    her tap shows on Decided for you, under Noelle.
+5. **No room to check: it waits**, exactly as in item 7 of "Simone: sending business email". While Noelle is paused
+   or stopped her waiting email is not sent, and it still stops after 24 hours.
 
 ## Noelle: posting to social media
 

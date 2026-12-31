@@ -60,7 +60,7 @@ export async function tryWaitingSend(env: Env, id: string, gate: GateAnswer | nu
   };
   const stop = async (code: string, why: string) => {
     await env.DB.prepare(`UPDATE boss_commands SET state = 'failed', result = ?, updated_at = ? WHERE id = ? AND state = 'checking'`)
-      .bind(JSON.stringify({ ...result, why, stop: code, held: code === "GATES_NOT_PASSED" }), now, id).run();
+      .bind(JSON.stringify({ ...result, why, stop: code }), now, id).run();
   };
 
   if (!Object.hasOwn(ASSISTANT_SENDERS, sender)) {
@@ -103,6 +103,16 @@ export async function tryWaitingSend(env: Env, id: string, gate: GateAnswer | nu
     await stop(out.code, out.reason);
   }
   return { code: out.code, check: null };
+}
+
+/** One assistant's emails that are waiting for a plan, or stopped in the last week: what her own run reads. */
+export async function waitingSendsOf(env: Env, sender: AssistantKey, now = Date.now()) {
+  return (await env.DB.prepare(
+    `SELECT state, json_extract(spec,'$.business') AS business, json_extract(spec,'$.to') AS recipient,
+       json_extract(result,'$.draft_subject') AS subject, json_extract(result,'$.why') AS why, json_extract(spec,'$.expires') AS expires
+       FROM boss_commands WHERE kind = 'email' AND json_extract(spec,'$.sender') = ? AND state IN ('waiting_check','checking','failed')
+        AND updated_at >= ? ORDER BY updated_at DESC LIMIT 20`,
+  ).bind(sender, now - 7 * 86_400_000).all()).results ?? [];
 }
 
 /** The checks the Mac should run now, one email each. */
