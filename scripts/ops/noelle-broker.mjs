@@ -30,7 +30,7 @@ import { createServer } from "node:net";
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sourceLane } from "./lib/noelle-tasks.mjs";
 import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
@@ -71,6 +71,9 @@ export const VERBS = Object.freeze({
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },
+  // The Agent Bridge (design 10): delegate <agent> <task file> and bridge <tool> <input file>. Who may call what is the Worker (noelleRun.ts).
+  delegate: { n: [2], files: [1], via: "noelle" },
+  bridge: { n: [2], files: [1], via: "noelle" },
   "threads-post": { n: [0], via: "noelle" },
   // Her model tasks (lib/noelle-tasks.mjs): read <task> <business> <instruction> <source file>, draft the same.
   read: { n: [4], files: [3], via: "noelle", lane: true },
@@ -100,6 +103,18 @@ export const VERBS = Object.freeze({
 export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  job <${JOB_ACTIONS.join("|")}> <${Object.keys(NOELLE_JOBS).join("|")}> ["why"]  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
 
 const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
+
+/**
+ * A BRIDGE RUN'S VERBS (Agent Bridge design 10, the only run that reads what an outside agent wrote). Exact names from
+ * VERBS; anything not listed is refused, so a new verb is refused until it is added here. Her model tasks (read, draft)
+ * take only the private lanes in such a run, and browse only reaches her own public domains.
+ */
+export const BRIDGE_VERBS = Object.freeze(["brain", "read", "draft", "search-console", "post-results", "browse", "delegate", "bridge"]);
+
+/** The run's source as noelle_prepare recorded it on the guard side. Missing or unread counts as a bridge run. */
+export function readSource(guardDir) {
+  try { return JSON.parse(readFileSync(join(guardDir, "run.json"), "utf8")).source === "ordinary" ? "ordinary" : "agent_bridge"; } catch { return "agent_bridge"; }
+}
 
 /**
  * VERSION RECEIPTS (Noelle phase 3, step 4): every outward verb carries the playbook version her session was handed,
@@ -180,6 +195,8 @@ export const cleanEnv = (env, extra = {}) => ({
   ...(env.NOELLE_RUN_ID ? { NOELLE_RUN_ID: env.NOELLE_RUN_ID } : {}), ...(env.NOELLE_GUARD_DIR ? { NOELLE_GUARD_DIR: env.NOELLE_GUARD_DIR } : {}),
   // The call she is answering, when she is answering one: noelle-ship reads the task id there.
   ...(env.NOELLE_CALL_DIR ? { NOELLE_CALL_DIR: env.NOELLE_CALL_DIR } : {}),
+  // The bridge run she is in, filed by the Worker for the launcher; she never names it.
+  ...(env.NOELLE_BRIDGE_RUN ? { NOELLE_BRIDGE_RUN: env.NOELLE_BRIDGE_RUN } : {}),
   ...extra,
 });
 
@@ -210,6 +227,13 @@ export function plan(verb, args, { repo = REPO } = {}) {
  * Returns {code, out}.
  */
 export async function handle(raw, deps) {
+  // Before anything: a request without this run's secret is not from this run.
+  if (deps.key !== undefined && !sameKey(raw?.key, deps.key)) return { code: 2, out: stopLine("BROKER_KEY", "this request does not carry this run's secret, so it is not from this run; nothing was done") };
+  // First, before any other look at the request: in a bridge run a verb off the list is refused whatever its arguments.
+  const bridge = deps.source?.() !== "ordinary";
+  if (bridge && Array.isArray(raw?.argv) && !BRIDGE_VERBS.includes(raw.argv[0])) {
+    return { code: 2, out: stopLine("BRIDGE_VERB", `${String(raw.argv[0]).slice(0, 60)} is not allowed while you work on bridge items; only ${BRIDGE_VERBS.join(", ")}. Leave it for your own run.`) };
+  }
   const receipt = raw && Array.isArray(raw.argv) && raw.argv.every((a) => typeof a === "string") ? checkReceipt(raw, (deps.issued ?? (() => null))(), deps.mode ?? NOELLE_MODE) : { argv: raw?.argv, version: null };
   if (receipt.refusal) return { code: 2, out: receipt.refusal };
   const req = receipt.version ? { ...raw, argv: receipt.argv } : raw;
@@ -243,12 +267,12 @@ export async function handle(raw, deps) {
       // (noelle-ship.mjs land). Under the vault for the machine account's token.
       return await deps.run("npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-ship.mjs", "land", given[4].slice("seq23/".length), given[0], given[2]], { cwd: deps.repo ?? REPO, fileRoots: null });
     }
-    const [cmd, argv, cwd] = plan(verb, args, deps);
+    const [cmd, argv, cwd] = plan(verb, bridge && spec.via === "browse" ? [...args, "--own-only"] : args, deps);
     // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path
     // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed). After a
     // calendar read in this run, every later source is private: calendar details never reach a free lane.
     if (verb === "data" && given[0] === "calendar_agenda") deps.calendarRead = true;
-    const lane = !spec.lane ? null : deps.calendarRead ? { lane: "private" } : (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") });
+    const lane = !spec.lane ? null : bridge || deps.calendarRead ? { lane: "private" } : (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") });
     return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(spec.via === "helper" || spec.slow ? { timeout: HELPER_VERB_TIMEOUT_MS } : {}), ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });
@@ -270,7 +294,23 @@ export function parseControl(out) {
   return { state: m[1], caps };
 }
 
+const sameKey = (given, key) => typeof given === "string" && Buffer.byteLength(given) === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key));
+
+/**
+ * This run's secret (Agent Bridge review 2), written into the run's own folder, which only this run's sandbox reads. A
+ * process an earlier run left behind holds another run's secret, or none.
+ */
+function newKey(file) {
+  if (!file) throw new Error(stopLine("BROKER_KEY", "no file was named for this run's secret, so the broker does not start"));
+  const key = randomBytes(32).toString("hex");
+  rmSync(file, { force: true });
+  writeFileSync(file, key, { flag: "wx", mode: 0o600 });
+  return key;
+}
+
 export function serve(sock, env = process.env) {
+  const keyFile = env.NOELLE_BROKER_KEY_FILE;
+  const key = newKey(keyFile);
   const inbox = join(dirname(sock), "inbox");
   mkdirSync(inbox, { recursive: true, mode: 0o700 });
   const logFile = env.NOELLE_BROKER_LOG ?? join(homedir(), "Library", "Logs", "noelle", "broker.log");
@@ -278,7 +318,10 @@ export function serve(sock, env = process.env) {
   let cached = null;
   const run = (cmd, args, { cwd, fileRoots, sourceLane: lane, playbook, timeout }) => spawnVerb(cmd, args, { cwd, ...(timeout ? { timeout } : {}), env: cleanEnv(env, { ...(fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}), ...(lane ? { NOELLE_SOURCE_LANE: lane } : {}), ...(playbook ? { NOELLE_PLAYBOOK: playbook } : {}) }) });
   const guardDir = env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
+  const source = readSource(guardDir); // read once, as this run starts: another run's record never widens it
   const deps = {
+    key, keyFile,
+    source: () => source,
     inbox, repo: REPO, home: env.HOME ?? homedir(), run, issued: () => readIssued(guardDir),
     count: (verb) => verb ? (counts.get(verb) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0),
     bump: (verb) => { counts.set(verb, (counts.get(verb) ?? 0) + 1); },
@@ -316,7 +359,7 @@ export function listen(sock, deps, onDone = () => {}) {
   });
   server.listen(sock, () => { chmodSync(sock, 0o600); console.log(`BROKER listening ${sock}`); });
   if (deps.exitOnSignal !== false) {
-    const stop = () => { server.close(); try { unlinkSync(sock); } catch { /* gone */ } process.exit(0); };
+    const stop = () => { server.close(); if (deps.keyFile) rmSync(deps.keyFile, { force: true }); try { unlinkSync(sock); } catch { /* gone */ } process.exit(0); };
     process.on("SIGTERM", stop); process.on("SIGINT", stop);
   }
   return server;

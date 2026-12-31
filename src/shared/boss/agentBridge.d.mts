@@ -14,6 +14,8 @@ export declare const mayTarget: (agent: string, tool: string, to: string) => boo
 export declare const mayDirect: (agent: string, delegator: string) => boolean;
 export declare const SIMONE_HAND_OUT: readonly string[];
 export declare const SIMONE_HAND_OUT_TOOLS: readonly string[];
+export declare const NOELLE_HAND_OUT: readonly string[];
+export declare const NOELLE_STOP_CODES: readonly string[];
 export declare const SIMONE_BRIDGE_TOOLS: readonly string[];
 export declare const SIMONE_TOOL_PREFIX: "bridge_";
 export declare const SIMONE_SOURCE: "agent_bridge";
@@ -33,10 +35,11 @@ export declare const DAY: number;
 export declare const LIMITS: Readonly<{
   perMinute: number; perDay: number; writesPerDay: number; reservePerDay: number; bodyBytes: number; openTasks: number;
   threadMessages: number; tokenDays: number; liveTokens: number; approvalDays: number; depth: number; lapses: number;
-  returns: number; keepBodiesDays: number; simoneRunsPerDay: number; pollHours: number;
+  returns: number; keepBodiesDays: number; simoneRunsPerDay: number; noelleRunsPerDay: number; pollHours: number;
 }>;
 export declare const NEVER_DO: string;
 export declare const leaseMs: (pollHours: number) => number;
 export declare const unclaimedMs: (pollHours: number) => number;
 export declare function workingDayAfter(from: number): number;
 export declare const NEVER_BUSINESSES: readonly string[];
+export declare const TOOL_SHAPES: Readonly<Record<string, string>>;

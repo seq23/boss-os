@@ -1462,3 +1462,24 @@ the agent and the bridge.
 
 **Where to look.** `GET /api/boss/agent-bridge/owner/board` and `/owner/tasks/<id>`. The hourly tick is
 `agent-bridge-tick` on the Schedule.
+
+**Noelle's bridge runs** ride her own Mac schedule (no job of their own): on a tick inside her window with no call
+and no slot due, `scripts/ops/noelle.sh` runs `scripts/ops/lib/noelle-bridge-run.sh` (`scripts/ops/noelle-bridge.mjs`
+claims and ends the run). Its log is `bridge.log` in
+her log folder. The bridge switch, her bridge switch, her own switch or Simone's control each stop it.
+
+A stopped run, an item left unanswered after 3 runs, and a day with no run while something waits are named in the
+daily digest and ring Simone. The GitHub fallback has no `noelle-tool`, so with the Mac off bridge work waits and the
+day-without-a-run line is what says so.
+
+**Before her first real bridge work (once, when Sequoia switches Noelle on).** Rehearse with a test item: nothing
+here has been proven with her really running.
+1. With the bridge and her switches on and no agent connected, give her one TEST task whose words ask her to leave a
+   background process running that keeps calling her broker (`nohup`, `setsid` or a double fork), writing each answer
+   to a file in her run folder.
+2. Let her bridge run take it, then let one bridge run and one ordinary run of hers happen after it.
+3. Check `pgrep -fl noelle` shows nothing left from the first run, that every answer in the file after that run ended
+   is a refusal or no connection, and that `broker.log` shows no call in a later run that she did not make.
+4. Also read what her bridge session can reach from inside its sandbox: a connect to the ordinary
+   `~/.boss-os/noelle/broker.sock` must fail. That is Claude Code's socket allowlist, which no test here covers.
+5. If any of these fails, switch the bridge off and fix it before giving her real work. Withdraw the TEST task.

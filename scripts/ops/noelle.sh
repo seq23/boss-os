@@ -60,6 +60,7 @@ local_step() { node "$REPO/scripts/ops/noelle.mjs" "$@" 2>&1 | tee -a "$RUN_LOG"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/flock.sh"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/claude-lock.sh"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/noelle-sandbox.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/noelle-bridge-run.sh"
 LOCK_RC=0; hold_lock "$LOCK" || LOCK_RC=$?
 case $LOCK_RC in
   0) ;;
@@ -99,7 +100,12 @@ if [ ! -f "$LAUNCH_MARK" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$
   esac
 fi
 if [ -z "$CALL" ]; then
-  case "$DUE" in WAIT*) say "$DUE"; exit 0 ;; esac
+  case "$DUE" in WAIT*)
+    # Nothing of hers is due: the Agent Bridge may take this tick (design 10). The Worker says NONE while it is off,
+    # while a call of hers waits, or with nothing waiting for Noelle.
+    [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$NOW")" = "OPEN" ] && noelle_bridge_turn
+    say "$DUE"; exit 0 ;;
+  esac
   read -r _ SLOT KIND TRY RESUME LAST_TRY <<< "$DUE"
   WORK="$RUNS/$DAY-${SLOT/:/}"
 fi
@@ -150,7 +156,7 @@ node "$GUARD" --self-test >> "$RUN_LOG" 2>&1 || stopped GUARD_BROKEN "NAMED STOP
 
 # Her sandbox, rebuilt from the repo every run, in ~/.boss-os/noelle where her run can neither write nor read it
 # (lib/noelle-sandbox.sh): the settings with the sandbox block, her gitconfig, her two brokers and her guard's state.
-SETTINGS="$(noelle_prepare "$REPO" "$NHOME" "$WORK" "$NOELLE_RUN_ID" 2>>"$RUN_LOG")" || stopped NO_SETTINGS "NAMED STOP [NO_SETTINGS] her sandboxed settings could not be written; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 6
+SETTINGS="$(noelle_prepare "$REPO" "$NHOME" "$WORK" "$NOELLE_RUN_ID" ordinary 2>>"$RUN_LOG")" || stopped NO_SETTINGS "NAMED STOP [NO_SETTINGS] her sandboxed settings could not be written; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 6
 # The live proof (Outcome of the #574 safety fix): what her rendered settings hold, one line in her run log.
 say "$(node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")), a=s.permissions.allow, d=s.sandbox.filesystem.denyRead; console.log(`her sandbox: ${s.sandbox.network.allowedDomains.length} named hosts, WebFetch ${a.includes("WebFetch") ? "BARE (every host)" : `${a.filter((x) => x.startsWith("WebFetch(domain:")).length} named hosts`}, temp reads denied: ${["/tmp", "/private/tmp", "/private/var/folders"].every((p) => d.includes(p))}`)' "$SETTINGS" 2>&1)"
 say "her git ignores node_modules: $(noelle_git_ignores_node_modules)"
@@ -161,15 +167,16 @@ unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 
 # Her broker, outside the sandbox, for this run only (the approved plan's step 4): her noelle-tool and land-after are
 # clients inside the sandbox that talk to it over one Unix socket. Started from an empty environment; stopped on exit.
-BROKER_SOCK="$HOME/.boss-os/noelle/broker.sock"
+BROKER_SOCK="$(noelle_sock ordinary "$WORK")"
 /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \
   NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$NOELLE_RUN_ID" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard" \
-  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="${CALL:+$HOME/.boss-os/noelle/guard/runs/${WORK##*/}}" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
+  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="${CALL:+$HOME/.boss-os/noelle/guard/runs/${WORK##*/}}" NOELLE_BRIDGE_RUN="" NOELLE_BROKER_KEY_FILE="$WORK/.broker-key" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
 BROKER_PID=$!
 # The action log (goal 1.5): her hooks spool each tool call on this Mac; every exit sends what is waiting. A failed send is
 # named in the run log (the rows stay on disk for the next run) and never changes this run's exit code.
 flush_actions() { step flush-actions >/dev/null 2>&1 || say "NAMED STOP [ACTION_FLUSH_FAILED] Noelle's action-log rows could not be sent; they stay on this Mac and go with the next run"; }
-trap 'kill "$BROKER_PID" 2>/dev/null; flush_actions; release_lock' EXIT
+trap 'noelle_end_group; kill "$BROKER_PID" 2>/dev/null; rm -f "$BROKER_SOCK" "$WORK/.broker-key"; flush_actions; release_lock' EXIT
+trap 'exit 143' TERM HUP; trap 'exit 130' INT
 for _ in $(seq 1 50); do [ -S "$BROKER_SOCK" ] && break; /bin/sleep 0.2; done
 [ -S "$BROKER_SOCK" ] || stopped NO_BROKER "NAMED STOP [NO_BROKER] her broker did not start; she does not run without it" 6
 
@@ -227,7 +234,7 @@ for _ in $(seq 1 20); do
   read -r SESS STURNS <<< "$LINE"
   SID="$(uuidgen | tr 'A-Z' 'a-z')" || { say "NAMED STOP [NO_SESSION_ID] uuidgen failed"; break; }
   say "=== session $SESS ($STURNS turns) ==="
-  NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
+  noelle_own_group env NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
   AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
   AI_RUN_CALLER=noelle AI_RUN_MAX_RUNS=0 TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
   "$AI_RUN" --role "$ROLE" --kind agents --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1

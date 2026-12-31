@@ -97,7 +97,7 @@ describe("the broker carries browse without the vault", () => {
   it("is a verb run as plain node, with no page or signed-in run count of its own", async () => {
     expect(VERBS.browse).toMatchObject({ via: "browse" });
     for (const argv of [["browse", "a-player-mode", "https://x.com/"], ["job", "status", "com.seq.yt-comparison-flow"]]) {
-      const r = await handle({ argv } as any, { control: async () => ({ state: "run", caps: {} }), count: (v?: string) => (v ? 100 : 100), bump() {}, run: async () => ({ code: 0, out: "ran" }) } as any);
+      const r = await handle({ argv } as any, { source: () => "ordinary", control: async () => ({ state: "run", caps: {} }), count: (v?: string) => (v ? 100 : 100), bump() {}, run: async () => ({ code: 0, out: "ran" }) } as any);
       expect(r.out).toBe("ran");
     }
   });
