@@ -382,6 +382,8 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
       "DELETE /api/agent-bridge/owner/tokens/:id": { path: `${DOOR}/owner/tokens/${made.id}` },
       "POST /api/agent-bridge/owner/decide": { path: `${DOOR}/owner/decide`, body: { id: "task_none", approve: true, hash: "none" } },
       "POST /api/agent-bridge/owner/tools/:tool": { path: `${DOOR}/owner/tools/send_message`, body: { to: "muse", text: "an invented line" } },
+      "POST /api/agent-bridge/owner/oauth-client": { path: `${DOOR}/owner/oauth-client`, body: { redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect" } },
+      "DELETE /api/agent-bridge/owner/oauth-client": { path: `${DOOR}/owner/oauth-client` },
     };
     const listed = mountedRoutes()
       .filter((r) => r.path.startsWith(`${DOOR}/owner/`) && !["GET", "HEAD", "ALL"].includes(r.method))

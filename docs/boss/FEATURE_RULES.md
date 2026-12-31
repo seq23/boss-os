@@ -1458,6 +1458,20 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 15. **Her ordinary runs.** They hand work out, withdraw, move and reorder it, and see one digest line of counts and task
    ids. A call of Sequoia's that is only a forward does none of those four. Work she accepts is saved as a draft under
    the agent's name: evidence, never an instruction.
+16. **Dot signs in as ChatGPT requires** (`/api/boss/agent-bridge/oauth/*`, on
+   `@cloudflare/workers-oauth-provider`). One client, entered by her, on a chatgpt.com address only; nothing
+   registers itself; S256 only; the exact redirect; a token works for the bridge's own address and nowhere else.
+   Only a session she opened with her passcode can allow it or end it (a job key's is refused), and she types
+   the passcode again to allow. An access token lasts an hour and
+   the sign-in 90 days, then she allows it again. A refresh token works once: an old one presented again ends that
+   sign-in. The same one twice within 30 seconds is two runs at once: the second gets nothing and nothing ends. A
+   refresh that fails on our side does not use the token up, so trying again works; an answer lost on the way and
+   retried later does end the sign-in. When a sign-in ends on its own (a used key again, the 90 days, ChatGPT
+   revoking it) she gets one alert and card. A new Allow ends the one before, and an Allow that fails leaves it
+   working. **She ends Dot's access on her own page**, `/api/boss/agent-bridge/oauth/dot`, signed in: it works with
+   the switches on or off, and the approval page names it and says that OpenAI receives what Dot reads. A read-only
+   consent cannot write. Revoke, disconnect and switching off work on the next call, also in the middle of a claimed
+   task; a switch or store that cannot be read refuses.
 
 Not built yet: her screens and approval card, and connecting Muse, Duet or Dot. No agent is connected until those
 are built. Noelle stays off until Sequoia switches her on.
