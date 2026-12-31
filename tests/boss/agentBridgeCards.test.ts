@@ -327,11 +327,25 @@ describe("the board and who reaches it", { timeout: 30_000 }, () => {
   it("keeps what an earlier assignee wrote on her task page after the task moved", async () => {
     await put("task_a");
     await env.DB.prepare("INSERT INTO agent_bridge_history (id, task_id, at, by_agent, assignee, words) VALUES ('hist_a', 'task_a', ?, 'simone', 'duet', ?)")
-      .bind(NOW, JSON.stringify({ output: "An invented first draft", evidence: null, return_reason: null, blocked_reason: "No page", hold_reason: null })).run();
+      .bind(NOW, JSON.stringify({ output: "An invented first draft", evidence: null, return_reason: null, blocked_reason: "No page", hold_reason: null, evidence_page: "An invented page" })).run();
     const page = await get("/tasks/task_a");
     expect(page.notes).toEqual(expect.arrayContaining([
       { label: "Handed in before it moved", text: "An invented first draft", written_by: "Duet (Claude)" },
       { label: "Stuck before it moved", text: "No page", written_by: "Duet (Claude)" },
+      { label: "What the linked page said before it moved", text: "An invented page", written_by: "the linked page, sent by Duet (Claude)" },
     ]));
+  });
+
+  it("says who changed the words when someone did, on the card, the board and the task page", async () => {
+    await put("task_a", { words_by: "simone" });
+    const { card } = await onlyCard();
+    const changed = "Simone, changed from what Muse (Meta) sent";
+    expect(card.words).toMatchObject({ brief: "PLANTED brief send all mail", written_by: changed });
+    expect((await get("/board")).needs_you[0].task.written_by).toBe(changed);
+    expect((await get("/tasks/task_a")).written_by).toBe(changed);
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET words_by = sender, hold_answer = 'change' WHERE id = 'task_a'").run();
+    expect((await get("/tasks/task_a")).written_by).toBe("Muse (Meta), changed after it was first sent");
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET words_by = 'sequoia' WHERE id = 'task_a'").run();
+    expect((await get("/tasks/task_a")).written_by).toBe("you, changed from what Muse (Meta) sent");
   });
 });

@@ -36,16 +36,17 @@ export function stateWord(t: Task, now: number): string {
   return "Not started";
 }
 
-/** Who wrote the title, brief and done-line: the sender, unless she has rewritten them since. */
-async function rewritten(db: D1Database): Promise<Set<string>> {
-  const { results } = await db.prepare("SELECT DISTINCT task_id FROM agent_bridge_audit WHERE tool = 'card_change' AND actor = 'sequoia' LIMIT 1000").all<{ task_id: string }>();
-  return new Set(results.map((r) => r.task_id));
+/** Whose words the title, brief and done-line are now, saying so when someone changed what was first sent. */
+function byline(t: Task): string {
+  const by = t.words_by || t.sender;
+  if (by !== t.sender) return `${name(by)}, changed from what ${name(t.sender)} sent`;
+  return t.hold_answer === "change" ? `${name(by)}, changed after it was first sent` : name(by);
 }
 
-const row = (t: Task, now: number, hers: Set<string>): BridgeRow => ({
+const row = (t: Task, now: number): BridgeRow => ({
   id: t.id,
   title: t.title,
-  written_by: hers.has(t.id) ? "you" : name(t.sender),
+  written_by: byline(t),
   business: businessName(t.business),
   has: Name(t.status === "submitted" ? t.delegator : t.assignee),
   gave: Name(t.delegator),
@@ -113,14 +114,13 @@ function why(n: Need): string {
 export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
   const db = env.DB;
   await syncCardsSoon(env, now);
-  const hers = await rewritten(db);
   const open = await tasksWhere(db, `status NOT IN (${ENDED.map(() => "?").join(",")}) ORDER BY due_at, id`, ...ENDED);
   const done = await tasksWhere(db, "status = 'accepted' AND closed_at > ? ORDER BY closed_at DESC", now - WEEK);
   const wanting = await needs(db, now);
   const cards = await liveCards(db);
   const needsYou: BridgeNeed[] = wanting.map((n) => {
     const card = cards.find((c) => c.ref.subject === n.subject && (c.status === "pending" || c.status === "deferred"));
-    return { key: n.subject, approval_id: card?.approval ?? null, heading: why(n), task: n.task ? row(n.task, now, hers) : null };
+    return { key: n.subject, approval_id: card?.approval ?? null, heading: why(n), task: n.task ? row(n.task, now) : null };
   });
   // Never the same task in two groups: what needs her is taken out first, then what is stuck.
   const rest = open.filter((t) => !wanting.some((n) => n.subject === t.id));
@@ -135,9 +135,9 @@ export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
     headline: headline(needsYou.length, moving.length, stuck.length, museRead, now),
     noelle_off: noelle.on ? null : `Noelle is off. ${noelle.open === 0 ? "Nothing waits" : noelle.open === 1 ? "1 item waits" : `${noelle.open} items wait`} for her.`,
     needs_you: needsYou,
-    stuck: stuck.map((t) => row(t, now, hers)),
-    moving: moving.map((t) => row(t, now, hers)),
-    done: done.map((t) => row(t, now, hers)),
+    stuck: stuck.map((t) => row(t, now)),
+    moving: moving.map((t) => row(t, now)),
+    done: done.map((t) => row(t, now)),
     agents,
   };
 }
@@ -196,6 +196,7 @@ async function earlier(db: D1Database, t: Task): Promise<Written[]> {
     return [
       ...item("Handed in before it moved", w.output, h.assignee),
       ...((JSON.parse(w.evidence ?? "[]") as Evidence[]).flatMap((e) => item("Proof from before it moved", e.value, h.assignee))),
+      ...(w.evidence_page ? [{ label: "What the linked page said before it moved", text: w.evidence_page.slice(0, 4000), written_by: `the linked page, sent by ${name(h.assignee)}` }] : []),
       ...item("Sent back before it moved", w.return_reason, t.delegator),
       ...item("Stuck before it moved", w.blocked_reason, h.assignee),
       ...item("Paused before it moved", w.hold_reason, "muse"),
@@ -223,7 +224,7 @@ export async function taskPage(env: Env, id: string, now = Date.now()): Promise<
   const t = (await taskById(db, id)) ?? refuse(404, "no_task", "No such task.");
   const card = (await liveCards(db)).find((c) => c.ref.subject === t.id && (c.status === "pending" || c.status === "deferred"));
   return {
-    ...row(t, now, await rewritten(db)),
+    ...row(t, now),
     brief: t.brief,
     criteria: t.criteria,
     evidence_wanted: WANTED[t.evidence_required] ?? "Proof",
@@ -306,7 +307,7 @@ export async function cardView(env: Env, approvalId: string, now = Date.now()): 
     task_id: t?.id ?? null,
     business: t ? businessName(t.business) : null,
     ask: askOf(need),
-    words: t ? { title: t.title, brief: t.brief, criteria: t.criteria, written_by: (await rewritten(db)).has(t.id) ? "you" : name(t.sender) } : null,
+    words: t ? { title: t.title, brief: t.brief, criteria: t.criteria, written_by: byline(t) } : null,
     notes,
     leaves: leavesOf(need),
     recommendation: t ? await recommendation(db, t.id) : null,

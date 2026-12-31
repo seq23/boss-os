@@ -1434,7 +1434,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 
 **Her screens.** Team, Agents, "Outside agents": groups Needs you, Stuck, Moving and Done this week, never the same
 task in two. A task page shows the brief, what done means, the proof and the history as sentences. Words an agent wrote
-are labelled with who wrote them, shown as plain text, and stay on the bridge's own tables and screens. The approval
+are labelled with who wrote them (and say when someone changed what was first sent), shown as plain text, and stay on the bridge's own tables and screens. The approval
 card (in Approvals and Decide, never part of a bulk tap) has Approve, Change and No, says what leaves Boss OS, and
 refuses a tap on words that changed or a task already settled. A read that fails says it could not check. Switches: the
 whole bridge and one per agent, on the board and on On and off, each asked twice.
