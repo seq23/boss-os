@@ -1,4 +1,4 @@
--- 0450: the owner's tap on the Agent Bridge (a passkey on her own device). Additive only.
+-- 0451: the owner's tap on the Agent Bridge (a passkey on her own device). Additive only.
 -- With no passkey row, every write that approves, mints or turns something on is refused.
 
 -- A passkey is never deleted: a replaced one keeps its row with retired_at set.
@@ -30,4 +30,4 @@ CREATE TABLE IF NOT EXISTS agent_bridge_taps (
 -- them as her yes, and the next approval of anything above green is a tap.
 ALTER TABLE agent_bridge_tasks ADD COLUMN her_tap_needed INTEGER NOT NULL DEFAULT 0;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0450_boss_agent_bridge_owner_tap');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0451_boss_agent_bridge_owner_tap');
