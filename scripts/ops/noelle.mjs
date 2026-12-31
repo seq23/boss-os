@@ -41,7 +41,7 @@ import { dayOf, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
 import { permissionDenials } from "./lib/permission-denials.mjs";
 export { callWindow };
 import { LEDGER_KINDS } from "../../src/shared/boss/growth/ledger.mjs";
-import { AGENT_NAMES, OUTSIDE } from "../../src/shared/boss/agentBridge.mjs";
+import { AGENT_NAMES, NOELLE_HAND_OUT, OUTSIDE } from "../../src/shared/boss/agentBridge.mjs";
 import { fenceUntrusted } from "../../src/shared/boss/untrustedFence.mjs";
 import { typedByHer } from "../../src/shared/boss/intake/messageBody.mjs";
 import { parseSections, readWithTopics, sectionBody, stripConfidential, topicBrainsOf } from "../../src/shared/boss/brains/brain.mjs";
@@ -732,7 +732,7 @@ export async function cmdBridge(tool, file, { call = bossMachine(), env = proces
   let input = null;
   try { input = JSON.parse(read(file, "utf8")); } catch { input = null; }
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(`NAMED STOP [BRIDGE_INPUT] the ${tool} file is not a readable JSON object`);
-  if (tool === "delegate_task" && env.NOELLE_CALL_DIR) {
+  if (NOELLE_HAND_OUT.includes(tool) && env.NOELLE_CALL_DIR) {
     let body = null;
     try { body = JSON.parse(read(join(env.NOELLE_CALL_DIR, "call.json"), "utf8")).body; } catch { body = null; }
     if (typeof body !== "string" || !typedByHer(body)) throw new Error("NAMED STOP [BARE_FORWARD] this call holds no words of hers, so nothing is handed to another agent from it");

@@ -12,6 +12,7 @@ import { BRIDGE_VERBS, VERBS, cleanEnv, handle, plan, readSource, serve } from "
 import { send } from "../scripts/ops/noelle-broker-client.mjs";
 // @ts-expect-error plain .mjs
 import { bridgeBlock, cmdBridge, readsText } from "../scripts/ops/noelle.mjs";
+import { NOELLE_HAND_OUT } from "../src/shared/boss/agentBridge.mjs";
 // @ts-expect-error plain .mjs
 import { browse, parseArgs } from "../scripts/ops/noelle-browse.mjs";
 // @ts-expect-error plain .mjs
@@ -410,6 +411,18 @@ describe("her bridge tools: delegate and bridge", () => {
     const hers = await run("delegate_task", { title: "TEST" }, { NOELLE_CALL_DIR: callDir(`TEST: give Muse this one.\n\n${forward}`) }, undefined, "muse");
     expect(hers.error).toBe("");
     expect(hers.sent).toHaveLength(1);
+  });
+
+  it("refuses every tool she may hand out from a bare forward, not only a new task", async () => {
+    const forward = "---------- Forwarded message ---------\nFrom: TEST Person <test@example.com>\nSubject: TEST\n\nTEST: move that work to Muse";
+    expect(NOELLE_HAND_OUT).toEqual(expect.arrayContaining(["delegate_task", "reassign_task", "withdraw_task"]));
+    for (const tool of NOELLE_HAND_OUT) {
+      const bare = await run(tool, { id: "TEST_task" }, { NOELLE_CALL_DIR: callDir(forward) });
+      expect(bare.error, tool).toContain("[BARE_FORWARD]");
+      expect(bare.sent, tool).toEqual([]);
+      const hers = await run(tool, { id: "TEST_task" }, { NOELLE_CALL_DIR: callDir(`TEST: do this.\n\n${forward}`) });
+      expect(hers.sent, tool).toHaveLength(1);
+    }
   });
 
   it("stops by name on a refusal and on a file that is not a JSON object", async () => {
