@@ -83,6 +83,7 @@ read -r _ OWED DONE <<<"$(grep -E '^REPO_CHANGE_COUNT [0-9]+ [0-9]+$' "$RUN_LOG"
 if [ -n "${DONE:-}" ]; then
   echo "OWED $OWED repo changes"
   if [ "$OWED" = "0" ]; then echo "NOTHING OWED because no repo change was waiting for this Mac"; fi
+  grep -E '^WAITING until ' "$RUN_LOG" | tail -1
   echo "OUTPUT $DONE repo changes"
 else
   unread

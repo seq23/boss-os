@@ -11,6 +11,7 @@ import type { AddressInfo } from "node:net";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { workLines } from "../src/shared/boss/supervision/owed.mjs";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -80,9 +81,13 @@ describe("the runner's post-land step", () => {
     const first = await tick(home, 75, "FAILED to find the page; the proof is not due until tomorrow");
     expect(first.paths, first.out).toEqual(["not-tested"]);
     expect(first.sent[0]!.body).toMatchObject({ merge_sha: "abc1234", rc: 75 });
+    // The job's own report: put off with a time, never work left with nothing to restart it.
+    expect(first.out).toMatch(/^REPO_CHANGE_COUNT 1 0$/m);
+    expect(workLines(first.out)).toMatchObject({ wait_until: Date.UTC(2030, 0, 1), wait_for: "the next check after going live" });
 
     const later = await tick(home, 0, "seen live");
     expect(later.paths, later.out).toEqual(["land"]);
+    expect(workLines(later.out).wait_until).toBeNull();
     expect(readFileSync(path.join(home, "prompt.txt"), "utf8")).toContain("YES — merged as abc1234 on a previous tick.");
   }, 60_000);
 
@@ -90,5 +95,6 @@ describe("the runner's post-land step", () => {
     const run = await tick(temp(), 1, "not tested yet, pending");
     expect(run.paths, run.out).toEqual(["rework"]);
     expect(run.sent[0]!.body).toMatchObject({ merge_sha: "abc1234", rc: 1 });
+    expect(workLines(run.out).wait_until).toBeNull();
   }, 60_000);
 });

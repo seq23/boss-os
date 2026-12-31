@@ -864,7 +864,14 @@ async function fail(row, tag, why, log, words) {
 const owedPhases = new Set();
 const donePhases = new Set();
 let setAside = 0; // release() and fail() calls: a phase that made one did not get its work done
-const countLine = () => console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
+const recheckAt = []; // when each check that could not look runs again
+const countLine = () => {
+  console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
+  // Only when every phase left is such a check: work that really stopped must never read as waiting.
+  if (recheckAt.length && owedPhases.size - donePhases.size === recheckAt.length) {
+    console.log(`WAITING until ${new Date(Math.min(...recheckAt)).toISOString()} for the next check after going live`);
+  }
+};
 
 async function release(row, reason, log) {
   setAside += 1;
@@ -1302,8 +1309,9 @@ async function runPhase(claim) {
         await release(row, `post-land check not tested, and Boss OS did not record it: ${detail}`, log);
         return;
       }
-      setAside += 1;
       const gaveUp = r.data?.not_proven === true;
+      // Given up is this phase's last word (Today shows NOT PROVEN), so nothing is left to restart.
+      if (!gaveUp) { setAside += 1; recheckAt.push(Number(r.data?.next_check_at)); }
       const line = gaveUp
         ? `NOT PROVEN: ${repo} is live, but its check after going live could not run in ${r.data.times_not_tested} tries, so it is not tested. It no longer runs by itself. ${row.pr_url}`
         : r.data?.times_not_tested === 1 ? `${repo} is live, but its check after going live is not tested yet. It runs again by itself; nothing to do.` : null;
