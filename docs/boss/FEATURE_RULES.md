@@ -1420,7 +1420,9 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
    else is left blank. Work that is not public is hidden from an agent until its training is confirmed off.
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
-   again.
+   again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
+   there. Jobs hold the passcode too, so no agent is connected until approvals and new keys also need a tap only
+   she can make. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
    she sees them.
@@ -1431,6 +1433,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 9. **Nobody answers an alert about themselves**, and an empty thanks is refused.
 10. **Kept:** ids, states and the audit stay; text is blanked 180 days after a task closes, bridge on or off. Logs and audit rows carry
    codes and ids, never message text.
+11. **Once.** A reply or message sent with an idempotency key is stored once, even when the run died after writing.
 
 Not built yet: her screens and approval card, Noelle's side, and connecting Muse, Duet or Dot. No agent is
 connected until those are built.

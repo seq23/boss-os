@@ -359,3 +359,32 @@ describe("a yes, a hold and an act that no second route gets round", { timeout: 
     expect((await call("simone", "claim_task", { id: made.id, idempotency_key: "invented-key-0002" })).title).toContain("invented summary");
   });
 });
+
+describe("a rerun of a call that died after writing", { timeout: 30_000 }, () => {
+  /** As if the run was killed before it could keep its answer, and the key has gone stale. */
+  const died = () => env.DB.prepare("UPDATE agent_bridge_idempotency SET response = '', created_at = ?").bind(NOW - HOUR).run();
+  const counted = async () => (await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM agent_bridge_messages) AS messages,
+    (SELECT COUNT(*) FROM agent_bridge_audit WHERE message_id IS NOT NULL) AS logged`).first())!;
+
+  it("stores a reply or a message once, whichever kind it is, and answers it the same way", async () => {
+    const task = await file("muse", { to: "simone" });
+    await callTool(boss, "simone", "claim_task", { id: task.id }, NOW);
+    for (const [who, tool, args] of [
+      ["simone", "reply_task", { id: task.id, kind: "progress", text: "an invented step is done", idempotency_key: "k-progress" }],
+      ["muse", "send_message", { to: "simone", text: "an invented line", idempotency_key: "k-message" }],
+      // Last: it takes the task out of "claimed", so only the stored reply can answer the rerun.
+      ["simone", "reply_task", { id: task.id, kind: "named_stop", text: "an invented login is missing", idempotency_key: "k-stop" }],
+    ] as const) {
+      const first = await callTool(boss, who, tool, args, NOW);
+      const before = await counted();
+      await died();
+      expect(await callTool(boss, who, tool, args, NOW)).toEqual(first);
+      expect(await counted()).toEqual(before);
+    }
+    expect((await row(task.id)).status).toBe("blocked");
+    // Without a key each call is its own message, so the three above were not held back for some other reason.
+    const before = await counted();
+    for (let i = 0; i < 2; i++) await callTool(boss, "muse", "send_message", { to: "simone", text: "an invented line" }, NOW);
+    expect((before as { messages: number }).messages + 2).toBe(((await counted()) as { messages: number }).messages);
+  });
+});
