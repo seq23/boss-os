@@ -145,7 +145,7 @@ export function toMorning(section, add) {
 // `touches` ("money" or "outreach") is said by the job that opens the fix, which knows; her morning
 // email's "Stopped" line reads it rather than guessing from the title (23 Nov 2026).
 export async function fixJob(api, { title, prompt, touches = null }) {
-  try { await api.post("/tasks", { title: String(title).slice(0, 160), lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: "self_repair", prompt: `seq23/boss-os — ${prompt}`, ...(touches ? { touches } : {}) } }); return null; }
+  try { await api.post("/tasks", { title: String(title).slice(0, 160), lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: "self_repair", repair_target: "seq23/boss-os", prompt: `seq23/boss-os — ${prompt}`, ...(touches ? { touches } : {}) } }); return null; }
   catch (e) { return String(e?.message ?? e); }
 }
 

@@ -991,6 +991,14 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    repairs; the row says why, and it is asked afresh once posting is on. A switch that cannot be read does not
    count as on. The morning email counts a held row as waiting on posting, never as making version B. Pinned by `tests/scorecard.test.ts`.
 
+## A repair goes where its opener says
+
+30 Dec 2026. A repair card quotes what broke, and those words name other repositories. An opener that quotes
+names its repository in `input.repair_target` ("seq23/<name>"); intake trusts it only on a repair Boss OS
+opened itself, and no name in the text moves it (`repairTargetOf`). A repair about a failed change takes its
+target from that change's record (`repairTargetFor`), never from the alarm's words. Pinned by
+`tests/boss/repairTarget.test.ts`.
+
 ## Open Loops: everything approved but not finished
 
 Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/boss/openLoops.test.ts`:
