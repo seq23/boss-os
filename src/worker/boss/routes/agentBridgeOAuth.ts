@@ -125,9 +125,9 @@ ${problem ? `<p role="alert">${escape(problem)}</p>` : ""}
 }
 
 /** A failure of ours is a plain sentence: what broke never reaches the page or the log. */
-const broke = (what: string) => {
+const broke = (what: string, next = "Go back to ChatGPT and press Connect again.") => {
   console.warn("agent-bridge oauth page failed");
-  return page(503, "Something went wrong", `<p role="alert">${what} Try again.</p>`);
+  return page(503, "Something went wrong", `<p role="alert">${what} Try again.</p><p>${next}</p>`);
 };
 
 /** The library's refusals: back to the client only where it says that is safe, else said here. */
@@ -199,12 +199,13 @@ const own = (c: Context<App>) => OWN_HOSTS.includes(new URL(c.req.url).hostname)
 const day = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(at);
 const notHere = () => page(404, "Not here", "<p>Open this page on Boss OS itself.</p>");
 const signInToEnd = () => signInFirst("open this page again", "Nothing was changed.");
+const AGAIN_HERE = `<a href="dot">Open Disconnect Dot</a>`;
 
 async function dotPage(env: Env, done = ""): Promise<Response> {
   const keys = await dotKeys(env.DB, Date.now());
   const ended = await endedLine(env.DB);
   const state = keys[0]
-    ? `<section><p><strong>Dot is connected.</strong> Since ${day(keys[0].created_at)}, until ${day(keys[0].expires_at)}.</p>
+    ? `<section><p><strong>Dot is allowed in.</strong> Since ${day(keys[0].created_at)}, until ${day(keys[0].expires_at)}.</p>
 <form method="post" action="dot"><button class="go">Disconnect Dot</button></form>
 <p class="soft">Dot stops at once. Connecting again takes your passcode.</p></section>`
     : `<section><p><strong>Dot is not connected.</strong></p>${ended ? `<p>${escape(ended)}</p>` : ""}</section>`;
@@ -216,7 +217,7 @@ agentBridgeOAuth.get("/oauth/dot", async (c) => {
     if (!own(c)) return notHere();
     if (!(await herSession(c))) return signInToEnd();
     return await dotPage(c.env);
-  } catch { return broke("Nothing was changed."); }
+  } catch { return broke("Nothing was changed.", AGAIN_HERE); }
 });
 
 agentBridgeOAuth.post("/oauth/dot", async (c) => {
@@ -226,7 +227,7 @@ agentBridgeOAuth.post("/oauth/dot", async (c) => {
     if (!(await herSession(c))) return signInToEnd();
     await disconnectDot(c.env, Date.now());
     return await dotPage(c.env, "Dot is disconnected.");
-  } catch { return broke("Dot may still be connected."); }
+  } catch { return broke("Dot may still be connected.", AGAIN_HERE); }
 });
 
 // ---- the token endpoint: ChatGPT's server, never a browser ----

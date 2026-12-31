@@ -554,6 +554,10 @@ describe("a sign-in ends only when it should", { timeout: 60_000 }, () => {
     expect(both.map((r) => r.status).sort()).toEqual([200, 503]);
     const won = both.find((r) => r.status === 200)!;
     expect((await refresh(first.refresh_token)).status).toBe(503);
+    const [signIn] = await liveSignIns();
+    const rows = (await env.DB.prepare("SELECT * FROM agent_bridge_audit WHERE tool = 'oauth_refresh_refused'").all<{ outcome: string }>()).results;
+    expect(rows.map((r) => r.outcome)).toEqual([signIn!.id, signIn!.id]);
+    expect(JSON.stringify(rows)).not.toContain(first.refresh_token);
     expect((await tool(won.body.access_token)).status).toBe(200);
     expect((await refresh(won.body.refresh_token)).status).toBe(200);
     expect(await liveSignIns()).toHaveLength(1);
@@ -624,6 +628,7 @@ describe("a sign-in ends only when it should", { timeout: 60_000 }, () => {
     expect(failed.status).toBe(503);
     expect(failed.headers.get("content-type")).toContain("text/html");
     expect(failed.text).toContain("Nothing was connected. Try again.");
+    expect(failed.text).toContain("Go back to ChatGPT and press Connect again.");
     expect(`${failed.text} ${said.join(" ")}`).not.toContain("kv-detail");
     expect(await liveSignIns()).toHaveLength(1);
     expect((await tool(held.access_token)).status).toBe(200);
@@ -665,9 +670,12 @@ describe("what she can read and press", { timeout: 60_000 }, () => {
     await onSwitch("dot", false);
     const shown = await look(cookie);
     expect(shown.status).toBe(200);
-    expect(shown.text).toContain("Dot is connected.");
+    expect(shown.text).toContain("Dot is allowed in.");
     expect(shown.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const grants = async () => (await env.OAUTH_KV!.list({ prefix: "grant:" })).keys;
+    expect(await grants()).toHaveLength(1);
     const done = await end(cookie);
+    expect(await grants()).toHaveLength(0);
     expect(done.status, done.text).toBe(200);
     expect(done.text).toContain("Dot is disconnected.");
     expect(done.text).toContain("Dot is not connected.");
@@ -675,10 +683,18 @@ describe("what she can read and press", { timeout: 60_000 }, () => {
     expect((await tool(held.access_token)).status).toBe(401);
     expect((await tool(fixed.token)).status).toBe(401);
     expect((await refresh(held.refresh_token)).status).toBeGreaterThanOrEqual(400);
-    expect((await env.OAUTH_KV!.list({ prefix: "grant:" })).keys).toHaveLength(0);
     const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM agent_bridge_audit WHERE tool = 'oauth_disconnect'").first<{ n: number }>();
     expect(audit?.n).toBe(1);
     expect(await openEnded()).toHaveLength(0);
+  });
+
+  it("after Allow, before ChatGPT collects its code, the page does not say connected", async () => {
+    const cookie = await session();
+    const search = await query();
+    expect((await press(search, await ask(search, cookie), cookie)).status).toBe(302);
+    const shown = await look(cookie);
+    expect(shown.text).toContain("Dot is allowed in.");
+    expect(shown.text).not.toContain("Dot is connected");
   });
 
   it("the disconnect page needs her session and her own press, and says when it could not", async () => {
@@ -694,6 +710,7 @@ describe("what she can read and press", { timeout: 60_000 }, () => {
     const failed = await end(cookie);
     expect(failed.status).toBe(503);
     expect(failed.text).toContain("Dot may still be connected.");
+    expect(failed.text).toContain('<a href="dot">Open Disconnect Dot</a>');
     expect(failed.text).not.toContain("d1-detail");
   });
 });

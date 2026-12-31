@@ -60,7 +60,10 @@ export function oauthServer(env: Env, claim?: Claim) {
       const taken = await env.DB.prepare("INSERT OR IGNORE INTO agent_bridge_usage (agent, kind, window, count) VALUES ('dot', ?, ?, ?)")
         .bind(kind, claim.hash, now).run();
       // Not OAuthError: for invalid_grant the library would drop the grant.
-      if (!taken.meta.changes) throw new Busy();
+      if (!taken.meta.changes) {
+        if (grantType === "refresh_token") await refusedInWindow(env.DB, id, now);
+        throw new Busy();
+      }
       claim.taken = kind;
       return undefined;
     },
@@ -73,6 +76,10 @@ export function oauthServer(env: Env, claim?: Claim) {
 export const giveBack = (db: D1Database, claim: Claim) => db
   .prepare("DELETE FROM agent_bridge_usage WHERE agent = 'dot' AND kind = ? AND window = ?").bind(claim.taken ?? "", claim.hash).run();
 
+/** A second use moments later ends nothing, so it is written down: it may not have been ChatGPT. */
+const refusedInWindow = (db: D1Database, signIn: string, now: number) =>
+  audit(db, { at: now, actor: "dot", tool: "oauth_refresh_refused", outcome: signIn }).run();
+
 /**
  * A value already exchanged: null when it never was, "busy" for the same refresh token moments later, and otherwise
  * someone holds a copy, so the sign-in it belonged to ends and she is told.
@@ -82,7 +89,10 @@ export async function usedAgain(db: D1Database, hash: string, now: number): Prom
     .bind(hash).first<{ kind: string; at: number }>();
   if (!used) return null;
   const [type, id = ""] = used.kind.split(":");
-  if (type === "refresh" && now - used.at < REFRESH_GRACE_MS) return "busy";
+  if (type === "refresh" && now - used.at < REFRESH_GRACE_MS) {
+    await refusedInWindow(db, id, now);
+    return "busy";
+  }
   if (await signInLive(db, id, now)) {
     await db.batch([
       db.prepare("UPDATE agent_bridge_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(now, id),
