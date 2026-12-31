@@ -5,7 +5,7 @@ import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
 import { world } from "./routes/world";
 import { requireSession, readSession, signIn, signOut, setSessionCookie, readDevice, setDeviceCookie } from "./auth";
-import { errorBody, ok } from "./lib/http";
+import { AppError, errorBody, ok } from "./lib/http";
 import { logEvent } from "./lib/log";
 import { approvals, runExpirySweep } from "./routes/approvals";
 import { employees } from "./routes/employees";
@@ -187,6 +187,19 @@ app.use("/api/*", async (c, next) => {
   if (referralMachineRequest(c.req.method, c.req.path, c.req.header("authorization"))) return next();
   // `await`, not a bare return: a refusal handed back un-awaited is reported by workerd as an unhandled rejection before hono catches it, which fails the run under vitest 4 (the plugin).
   return await requireSession(c, next);
+});
+
+/*
+ * Jobs sign in with the job key, and nothing a job holds may decide for her on the Agent Bridge. Every write
+ * under /owner needs a session opened with the passcode, so a route added there later is refused by default.
+ * A session with no mark (opened before this) is refused too.
+ */
+app.use("/api/agent-bridge/owner/*", async (c, next) => {
+  const reads = c.req.method === "GET" || c.req.method === "HEAD";
+  if (!reads && c.get("session")?.by !== "passcode") {
+    throw new AppError(403, "Sign in with your passcode to do this", "Lock Boss OS and unlock it with your passcode. A job key can only read here.");
+  }
+  await next();
 });
 
 app.route("/api/today", today);
@@ -591,6 +604,9 @@ export type CronOutcome =
 
 /** Every route the app serves, for the test that tries the Siri key on each one. */
 export const bossRoutes = () => app.routes;
+
+/** Every mounted route, for the test that walks the owner writes. */
+export const mountedRoutes = () => app.routes;
 
 export default {
   fetch: app.fetch,

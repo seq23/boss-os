@@ -232,11 +232,14 @@ function jobKeyOf(env: Env): string | null {
   return null;
 }
 
-async function openSession(env: Env): Promise<string> {
+/** How a session was opened: jobs sign in with the job key, and some writes are only hers. */
+export type OpenedBy = "passcode" | "job_key";
+
+async function openSession(env: Env, by: OpenedBy): Promise<string> {
   const token = newId("ses") + newId("k").slice(2);
   await env.SESSIONS.put(
     `session:${token}`,
-    JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env) }),
+    JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env), by }),
     { expirationTtl: TTL_SECONDS },
   );
   return token;
@@ -263,7 +266,7 @@ export async function signIn(env: Env, attempt: Attempt, caller = "unknown"): Pr
   const jobKey = attempt.jobKey ? jobKeyOf(env) : null;
   if (jobKey) {
     if (safeEqual(await sha256Hex(attempt.jobKey), await sha256Hex(jobKey))) {
-      return { token: await openSession(env), device: null };
+      return { token: await openSession(env, "job_key"), device: null };
     }
     const { shared } = await counted(() => takeTry(env.DB, net, now));
     await warnIfFull(env, shared, now);
@@ -284,7 +287,7 @@ export async function signIn(env: Env, attempt: Attempt, caller = "unknown"): Pr
   await counted(() => signedIn(env.DB, { from: device ?? net, net }, caller !== "unknown", shared, now));
 
   // The same device keeps its id, so signing in again never gives it a second count of its own.
-  return { token: await openSession(env), device: env.SESSION_SECRET ? (attempt.device ?? newId("dev")) : null };
+  return { token: await openSession(env, "passcode"), device: env.SESSION_SECRET ? (attempt.device ?? newId("dev")) : null };
 }
 
 /*
@@ -340,12 +343,12 @@ export async function signOut(c: any, env: Env) {
 export async function readSession(
   env: Env,
   token: string | undefined,
-): Promise<{ id: string; issuedAt: number } | null> {
+): Promise<{ id: string; issuedAt: number; by?: OpenedBy } | null> {
   if (!token) return null;
   const raw = await env.SESSIONS.get(`session:${token}`);
   if (!raw) return null;
 
-  let parsed: { id: string; issuedAt: number; fp?: string };
+  let parsed: { id: string; issuedAt: number; fp?: string; by?: OpenedBy };
   try {
     parsed = JSON.parse(raw);
   } catch {
@@ -358,7 +361,7 @@ export async function readSession(
     await env.SESSIONS.delete(`session:${token}`);
     return null;
   }
-  return { id: parsed.id, issuedAt: parsed.issuedAt };
+  return { id: parsed.id, issuedAt: parsed.issuedAt, by: parsed.by };
 }
 
 /** Gate for every /api route except /api/auth/*. */

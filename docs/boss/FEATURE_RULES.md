@@ -1420,7 +1420,9 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
    else is left blank. Work that is not public is hidden from an agent until its training is confirmed off.
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
-   again.
+   again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
+   there. Jobs hold the passcode too, so no agent is connected until approvals and new keys also need a tap only
+   she can make. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
    she sees them.
@@ -1431,10 +1433,12 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 9. **Nobody answers an alert about themselves**, and an empty thanks is refused.
 10. **Kept:** ids, states and the audit stay; text is blanked 180 days after a task closes, bridge on or off. Logs and audit rows carry
    codes and ids, never message text.
-9. **Dot signs in as ChatGPT requires** (`/api/boss/agent-bridge/oauth/*`, on
+11. **Once.** A reply or message sent with an idempotency key is stored once, even when the run died after writing.
+12. **Dot signs in as ChatGPT requires** (`/api/boss/agent-bridge/oauth/*`, on
    `@cloudflare/workers-oauth-provider`). One client, entered by her, on a chatgpt.com address only; nothing
    registers itself; S256 only; the exact redirect; a token works for the bridge's own address and nowhere else.
-   Only her signed-in session can allow it, and she types her passcode again. An access token lasts an hour and
+   Only a session she opened with her passcode can allow it or end it (a job key's is refused), and she types
+   the passcode again to allow. An access token lasts an hour and
    the sign-in 90 days, then she allows it again. A refresh token works once: an old one presented again ends that
    sign-in. The same one twice within 30 seconds is two runs at once: the second gets nothing and nothing ends. A
    refresh that fails on our side does not use the token up, so trying again works; an answer lost on the way and

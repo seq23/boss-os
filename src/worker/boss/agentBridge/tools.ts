@@ -128,6 +128,17 @@ const message = (db: D1Database, m: { task_id?: string | null; thread: string; f
 const TALK = ["message", "progress", "question"];
 
 /**
+ * The id a message will be stored under, and the verdict it already has if it is there. With an idempotency key
+ * the id is made from the whole call, so a run that died after writing is found and never stored a second time.
+ */
+async function messageFor(db: D1Database, who: string, tool: string, a: Args): Promise<{ id: string; stored: string | null }> {
+  if (!a.idempotency_key) return { id: newId("msg"), stored: null };
+  const id = `msg_${(await sha256(`${who}\n${tool}\n${JSON.stringify(a)}`)).slice(0, 32)}`;
+  const row = await db.prepare("SELECT verdict FROM agent_bridge_messages WHERE id = ?").bind(id).first<{ verdict: string }>();
+  return { id, stored: row?.verdict ?? null };
+}
+
+/**
  * What may be done with words from one agent to another: deliver, hold for a model, or refuse. Words from or to an
  * outside agent pass the crossing check first; a message also has to say something. The door and the hourly pass both ask here.
  */
@@ -370,6 +381,9 @@ async function reply(env: Env, who: string, a: Args, now: number): Promise<Resul
   const db = env.DB;
   const t = await mine(env, who, a.id);
   if (t.assignee !== who) refuse(403, "not_assignee", "only its assignee replies on a task");
+  const { id: messageId, stored } = await messageFor(db, who, "reply_task", a);
+  // Its whole batch ran the first time, the task change included.
+  if (stored) return { id: t.id, message_id: messageId, delivery: stored };
   const followUp = t.kind === "request" && t.status === "accepted" && a.kind === "question";
   if (!followUp && (t.status !== "claimed" || t.lease_holder !== who || (t.lease_expires_at ?? 0) <= now)) refuse(409, "not_your_claim", "claim the task first");
   const to = followUp ? t.sender : t.delegator === who ? t.sender : t.delegator;
@@ -377,7 +391,6 @@ async function reply(env: Env, who: string, a: Args, now: number): Promise<Resul
     .bind(t.thread_id, who, followUp ? t.state_at : t.created_at).first<{ n: number }>();
   if (a.kind !== "named_stop" && (count?.n ?? Infinity) >= (followUp ? 1 : LIMITS.threadMessages)) refuse(429, "thread_limit", "that is every message this task allows", 3600);
   const verdict = await verdictFor(env, who, to, a.text, a.kind);
-  const messageId = newId("msg");
   const said = { task_id: t.id, thread: t.thread_id, from: who, to, kind: a.kind, body: a.text, verdict };
   const logged = { at: now, actor: who, tool: "reply_task", task_id: t.id, message_id: messageId, outcome: verdict };
   const after = [message(db, said, now, messageId, true), auditIf(db, logged)];
@@ -410,17 +423,21 @@ async function send(env: Env, who: string, a: Args, now: number): Promise<Result
     if (!alert || !(JSON.parse(alert.sent_to) as string[]).includes(who) || !a.mark) refuse(404, "no_alert", "that alert is not yours to answer");
   }
   const thread = t?.thread_id ?? alert?.id ?? [who, a.to].sort().join("+");
-  const count = await db.prepare("SELECT COUNT(*) AS n FROM agent_bridge_messages WHERE thread_id = ? AND sender = ? AND created_at >= ?")
-    .bind(thread, who, t?.state_at ?? now - DAY).first<{ n: number }>();
-  if (isOutside(who) && (count?.n ?? Infinity) >= LIMITS.threadMessages) refuse(429, "thread_limit", "that is every message this thread allows", 3600);
-  const verdict = await verdictFor(env, who, a.to, a.text, "message");
-  // An answer closes an alert, so one no model has read yet is not taken: she says it again.
-  if (alert && verdict !== "ok") refuse(503, "not_checked", "the answer could not be checked; try again later", 3600);
-  const messageId = newId("msg");
-  await db.batch([
-    message(db, { task_id: t?.id, thread, from: who, to: a.to, kind: "message", body: a.text, verdict }, now, messageId),
-    audit(db, { at: now, actor: who, tool: "send_message", task_id: t?.id, message_id: messageId, outcome: verdict }),
-  ]);
+  const { id: messageId, stored } = await messageFor(db, who, "send_message", a);
+  let verdict = stored;
+  // A message already stored still goes on to the alert below: the first run may have died before it.
+  if (!verdict) {
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM agent_bridge_messages WHERE thread_id = ? AND sender = ? AND created_at >= ?")
+      .bind(thread, who, t?.state_at ?? now - DAY).first<{ n: number }>();
+    if (isOutside(who) && (count?.n ?? Infinity) >= LIMITS.threadMessages) refuse(429, "thread_limit", "that is every message this thread allows", 3600);
+    verdict = await verdictFor(env, who, a.to, a.text, "message");
+    // An answer closes an alert, so one no model has read yet is not taken: she says it again.
+    if (alert && verdict !== "ok") refuse(503, "not_checked", "the answer could not be checked; try again later", 3600);
+    await db.batch([
+      message(db, { task_id: t?.id, thread, from: who, to: a.to, kind: "message", body: a.text, verdict }, now, messageId),
+      audit(db, { at: now, actor: who, tool: "send_message", task_id: t?.id, message_id: messageId, outcome: verdict }),
+    ]);
+  }
   if (alert && alert.state === "open") {
     const answers = { ...(JSON.parse(alert.answers) as Record<string, string>), [who]: a.mark as string };
     const noelle = await agentOn(env, "noelle");
