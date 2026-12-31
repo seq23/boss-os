@@ -372,6 +372,8 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
       "POST /api/agent-bridge/owner/taps": null,
       "POST /api/agent-bridge/owner/passkeys/options": null,
       "POST /api/agent-bridge/owner/passkeys": null,
+      "POST /api/agent-bridge/owner/oauth-client": [`${OWNER}/oauth-client`, { redirect_uri: "https://dot.invalid/cb" }],
+      "DELETE /api/agent-bridge/owner/oauth-client": null,
     };
     const listed = mountedRoutes()
       .filter((r) => r.path.startsWith(`${OWNER}/`) && !["GET", "HEAD", "ALL"].includes(r.method))
@@ -384,24 +386,12 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
       expect([route, res.status, res.error]).toEqual([route, 403, NEEDS]);
     }
     // A route nobody has written yet, and a truthy value that is not `false`, need the tap too.
+    // Disconnecting never needs the tap.
+    expect((await send(me, "DELETE", `${OWNER}/oauth-client`)).status).toBe(200);
     for (const [path, body] of [[`${OWNER}/anything-new`, {}], [`${OWNER}/switch`, { target: "duet", on: "false" }], [`${OWNER}/decide`, { id: "t", approve: 0, hash: "h" }]] as const) {
       expect([path, (await send(me, "POST", path, body)).error]).toEqual([path, NEEDS]);
     }
     expect(await state()).toBe(before);
-  });
-
-  it("Dot's sign-in page: allow needs the tap, deny does not (the hook for its route)", async () => {
-    const path = `${DOOR}/oauth/authorize`;
-    const form = (o: Record<string, string>) => new URLSearchParams(o);
-    expect((await send(me, "POST", path, form({ client_id: "c", decision: "allow" }))).error).toBe(NEEDS);
-    expect((await send(me, "POST", path, form({ client_id: "c", decision: "deny" }))).error).not.toBe(NEEDS);
-    // The tap may ride in the form; it and the passcode are not part of what it is bound to.
-    const header = await tap(me, phone, "POST", path, { client_id: "c", decision: "allow" });
-    const res = await send(me, "POST", path, form({ client_id: "c", decision: "allow", passcode: "invented", tap: header }));
-    expect([res.error === NEEDS, res.error === REFUSED]).toEqual([false, false]);
-    // For another app, the same kind of tap is refused.
-    const again = await tap(me, phone, "POST", path, { client_id: "c", decision: "allow" });
-    expect((await send(me, "POST", path, form({ client_id: "other", decision: "allow", tap: again }))).error).toBe(REFUSED);
   });
 });
 

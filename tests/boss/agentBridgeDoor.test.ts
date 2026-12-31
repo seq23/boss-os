@@ -414,6 +414,8 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
       "POST /api/agent-bridge/owner/taps": { path: `${DOOR}/owner/taps`, body: { method: "POST", path: `${DOOR}/owner/switch`, body: { target: "duet", on: false } } },
       "POST /api/agent-bridge/owner/passkeys/options": { path: `${DOOR}/owner/passkeys/options`, body: {} },
       "POST /api/agent-bridge/owner/passkeys": { path: `${DOOR}/owner/passkeys`, body: { response: {} } },
+      "POST /api/agent-bridge/owner/oauth-client": { path: `${DOOR}/owner/oauth-client`, body: { redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect" } },
+      "DELETE /api/agent-bridge/owner/oauth-client": { path: `${DOOR}/owner/oauth-client` },
     };
     const listed = mountedRoutes()
       .filter((r) => r.path.startsWith(`${DOOR}/owner/`) && !["GET", "HEAD", "ALL"].includes(r.method))

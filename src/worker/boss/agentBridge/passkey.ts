@@ -22,7 +22,7 @@ export const RP_ID = "boss.sequoiataylor.com";
 export const ORIGIN = `https://${RP_ID}`;
 export { TAP_HEADER };
 export const OWNER_PATH = "/api/agent-bridge/owner";
-/** The sign-in page an agent's "Allow" is pressed on (#1282). Guarded before it exists, so it starts closed. */
+/** The sign-in page "Allow" is pressed on (#1282): its route asks for the tap bound to this path. */
 export const AUTHORIZE_PATH = "/api/agent-bridge/oauth/authorize";
 const TAP_MS = 2 * 60_000;
 const REGISTER_MS = 5 * 60_000;
@@ -203,7 +203,6 @@ const field = (body: unknown, name: string) => (body && typeof body === "object"
 
 /** Writes that only turn something off, refuse or read. Every other write needs the tap, including ones added later. */
 export function tapFree(method: string, path: string, body: unknown): boolean {
-  if (path === AUTHORIZE_PATH) return field(body, "decision") === "deny";
   const p = path.slice(OWNER_PATH.length);
   if (method === "DELETE") return /^\/(tokens\/[^/]+|oauth-client(\/[^/]+)?)$/.test(p);
   if (method !== "POST") return false;
@@ -218,21 +217,14 @@ export function tapFree(method: string, path: string, body: unknown): boolean {
 export async function tapGuard(c: Context<{ Bindings: Env; Variables: Vars }>, next: Next) {
   const { method, path } = c.req;
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
+  const raw = await c.req.text();
   let body: unknown = null;
-  let tap = c.req.header(TAP_HEADER);
-  if (path === AUTHORIZE_PATH) {
-    // A form post: the tap may ride in a field. The passcode and the tap are not part of what is bound.
-    const { tap: inForm, passcode: _passcode, ...rest } = await c.req.parseBody();
-    body = rest;
-    if (!tap && typeof inForm === "string") tap = inForm;
-  } else {
-    const raw = await c.req.text();
-    try {
-      body = raw ? JSON.parse(raw) : null;
-    } catch {
-      body = raw;
-    }
+  try {
+    body = raw ? JSON.parse(raw) : null;
+  } catch {
+    body = raw;
   }
+  const tap = c.req.header(TAP_HEADER);
   if (!tapFree(method, path, body)) await requireTap(c.env, tap, { method, path, body }, Date.now());
   await next();
 }

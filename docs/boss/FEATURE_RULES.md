@@ -1457,22 +1457,37 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 15. **Her ordinary runs.** They hand work out, withdraw, move and reorder it, and see one digest line of counts and task
    ids. A call of Sequoia's that is only a forward does none of those four. Work she accepts is saved as a draft under
    the agent's name: evidence, never an instruction.
+16. **Dot signs in as ChatGPT requires** (`/api/boss/agent-bridge/oauth/*`, on
+   `@cloudflare/workers-oauth-provider`). One client, entered by her, on a chatgpt.com address only; nothing
+   registers itself; S256 only; the exact redirect; a token works for the bridge's own address and nowhere else.
+   Only a session she opened with her passcode can allow it or end it (a job key's is refused), and she types
+   the passcode again to allow. An access token lasts an hour and
+   the sign-in 90 days, then she allows it again. A refresh token works once: an old one presented again ends that
+   sign-in. The same one twice within 30 seconds is two runs at once: the second gets nothing and nothing ends. A
+   refresh that fails on our side does not use the token up, so trying again works; an answer lost on the way and
+   retried later does end the sign-in. When a sign-in ends on its own (a used key again, the 90 days, ChatGPT
+   revoking it) she gets one alert and card. A new Allow ends the one before, and an Allow that fails leaves it
+   working. **She ends Dot's access on her own page**, `/api/boss/agent-bridge/oauth/dot`, signed in: it works with
+   the switches on or off, and the approval page names it and says that OpenAI receives what Dot reads. A read-only
+   consent cannot write. Revoke, disconnect and switching off work on the next call, also in the middle of a claimed
+   task; a switch or store that cannot be read refuses.
 
-16. **Her tap, and only hers.** Jobs hold the passcode too, so signing in is not enough: approving bridge work (on
+17. **Her tap, and only hers.** Jobs hold the passcode too, so signing in is not enough: approving bridge work (on
     the bridge or the general approval screen), making a new key, turning the bridge or any agent's switch on, and
-    saving another passkey each need her passkey with Face ID, Touch ID or the device code. One tap is for one exact
+    Allow on Dot's sign-in page, entering Dot's sign-in client, and saving another passkey each need her passkey
+    with Face ID, Touch ID or the device code. One tap is for one exact
     request (the task and the words she was shown, or the switch and its value), is used once and lasts two minutes.
     Turning things off, refusing, revoking and disconnecting never need it. Words handed to the bridge by a job
     are never counted as her yes.
-17. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
+18. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
     (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once. A passkey saved with a setup code starts the bridge over:
     earlier passkeys and keys stop working and every switch is off, which is also the way back from a lost phone. A
     new passkey is shown on the Settings screen and emailed to her. What this cannot stop: someone who can deploy code
     or write the database (a Cloudflare token that can edit this Worker), or who controls her Mac and gets her to
     touch Touch ID for something she did not see.
-18. **A restore only tightens.** It never brings back a passkey, a tap or a live key, or turns a switch on; a task
+19. **A restore only tightens.** It never brings back a passkey, a tap or a live key, or turns a switch on; a task
     that was not refused goes back to unread and needs her tap again.
 
-Not built yet: her bridge screens and approval card, the tap on Dot's sign-in page, and connecting Muse, Duet or Dot.
+Not built yet: her bridge screens and approval card, and connecting Muse, Duet or Dot.
 No agent is connected until those are built. She has not saved a passkey, so approvals, new keys and switches stay
 off. Noelle stays off until Sequoia switches her on.

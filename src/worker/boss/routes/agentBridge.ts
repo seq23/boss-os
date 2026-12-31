@@ -18,6 +18,7 @@ import {
 import { OWN_HOSTS } from "../agentBridge/evidence";
 import { passkeyState, register, registerOptions, TAP_HEADER, tapOptions } from "../agentBridge/passkey";
 import { AppError } from "../lib/http";
+import { oauthCaller, RESOURCE_METADATA, TOOL_SCOPES } from "../agentBridge/oauth";
 import { approvalHash, callTool, decide, SHAPES, taskById, view } from "../agentBridge/tools";
 import { AGENTS, LIMITS, NEVER_DO, OUTSIDE, READ_ONLY_TOOLS, TOOL_NAMES, mayUse, toolsOf } from "../../../shared/boss/agentBridge.mjs";
 
@@ -68,7 +69,10 @@ const refusalBody = (e: BridgeError) => ({ ok: false, code: e.code, error: e.mes
 function refusal(c: Ctx, e: unknown): Response {
   const r = asRefusal(e);
   if (r.retryAfter) c.header("Retry-After", String(r.retryAfter));
-  if (r.status === 401) c.header("WWW-Authenticate", 'Bearer realm="agent-bridge"');
+  // Where a client that signs in (Dot) starts: the metadata document, and the scopes to ask for.
+  const where = `resource_metadata="${RESOURCE_METADATA}", scope="${TOOL_SCOPES.join(" ")}"`;
+  if (r.status === 401) c.header("WWW-Authenticate", `Bearer realm="agent-bridge", ${where}`);
+  if (r.code === "insufficient_scope") c.header("WWW-Authenticate", `Bearer error="insufficient_scope", ${where}`);
   return c.json(refusalBody(r), r.status);
 }
 
@@ -118,21 +122,31 @@ async function door(c: Ctx, cost: (body: unknown) => Cost): Promise<{ agent: Age
   if (origin !== undefined && !OWN_HOSTS.some((h) => origin === `https://${h}`)) refuse(403, "bad_origin", "calls from a web page are refused");
   const text = await readBody(c.req.raw);
   const token = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
-  const agent = (await tokenAgent(env.DB, token, now)) ?? (await badToken(env, c.req.header("cf-connecting-ip") ?? "unknown"));
+  // A bridge token, or else Dot's OAuth sign-in (agentBridge/oauth.ts), which carries the scopes she allowed.
+  const held = await tokenAgent(env.DB, token, now);
+  const signedIn = held ? null : await oauthCaller(env, token, now);
+  const agent = held ?? signedIn?.agent ?? (await badToken(env, c.req.header("cf-connecting-ip") ?? "unknown"));
   if (!(await agentOn(env, agent))) refuse(503, "agent_off", "this agent is switched off", 3600);
   let body: unknown;
   let unreadable = false;
   if (text) {
     try { body = JSON.parse(text); } catch { unreadable = true; }
   }
-  const { write, reserved } = cost(body);
+  const spent = cost(body);
   // Counted before the body is judged, so nonsense with a good token is still limited.
-  await spendLimits(env.DB, agent, write, reserved, now);
+  await spendLimits(env.DB, agent, spent.write, spent.reserved, now);
+  // A tool call needs the scope she allowed; connecting and listing tools (READ) need only the sign-in.
+  if (signedIn && spent !== READ && !signedIn.scope.includes(spent.write ? "bridge.write" : "bridge.read")) refuse(403, "insufficient_scope", "this sign-in was not allowed to do that");
   if (unreadable) refuse(400, "bad_json", "the body is not JSON");
   return { agent, body, now };
 }
 
 // ─── MCP (stateless streamable HTTP) ─────────────────────────────────────────
+const signsIn = (scope: string) => {
+  const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
+  return { securitySchemes, _meta: { securitySchemes } };
+};
+
 async function mcp(c: Ctx, agent: Agent, body: unknown): Promise<Response> {
   // One message a request: a batch would be many calls counted as one.
   if (body === undefined || Array.isArray(body)) refuse(400, "one_message", "send one JSON-RPC message per request");
@@ -141,6 +155,8 @@ async function mcp(c: Ctx, agent: Agent, body: unknown): Promise<Response> {
     tools: toolsOf(agent).map((name) => ({
       name, description: DESCRIPTIONS[name] ?? name, inputSchema: schemaOf(name),
       ...(readOnly(name) ? { annotations: { readOnlyHint: true } } : {}),
+      // ChatGPT reads how to sign in from each tool (developers.openai.com/apps-sdk/build/auth).
+      ...(agent === "dot" ? signsIn(readOnly(name) ? "bridge.read" : "bridge.write") : {}),
     })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => {

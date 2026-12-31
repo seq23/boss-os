@@ -1452,13 +1452,43 @@ agent. `"target"` can also be one agent (`muse`, `duet`, `dot`, `noelle`, `simon
 the bridge off.
 
 **Revoke a token.** `DELETE /api/boss/agent-bridge/owner/tokens/<token id>`. It stops working on the next call,
-also in the middle of a claimed task; the claim runs out by itself.
+also in the middle of a claimed task; the claim runs out by itself. Dot's sign-in is one of these, with an id that
+starts `sig_`.
 
-**Connect an outside agent** (her call, after the screens exist, never before): the written legal call for that
-vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or card and no
-business mailbox; then `POST /api/boss/agent-bridge/owner/tokens` with `{"agent":"muse"}`. The token is shown
-once, in that answer only: paste it into the agent's secure prompt, never into a chat, file or log. Then switch on
-the agent and the bridge.
+**Disconnect Dot (no API call):** open `https://boss.sequoiataylor.com/api/boss/agent-bridge/oauth/dot` while signed
+in to Boss OS and press **Disconnect Dot**. Every key Dot has stops at once, with the switches on or off, and
+connecting again takes her passcode. In ChatGPT, also remove the connection (Settings, then Plugins). To remove the
+client too, so ChatGPT cannot start again: `DELETE /api/boss/agent-bridge/owner/oauth-client`.
+
+**Before connecting any outside agent** (her call, after the screens exist, never before): the written legal call
+for that vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or
+card and no business mailbox.
+
+**Her passkey (before anything can be switched on).** Add the Worker secret `BRIDGE_PASSKEY_SETUP_CODE` (20
+characters or more, only she does this) in Cloudflare, then on her phone: Boss OS, Settings, Agent Bridge passkey,
+enter the code, Face ID. From then on every step below that switches something on, makes a key, enters Dot's client
+or approves work needs that passkey tap on a Boss OS screen; a bare API call or a job's session is refused. Switching
+off, refusing, revoking and disconnecting need no tap. A lost phone: save a new code and register again (the bridge
+starts over: old keys stop and every switch is off).
+
+**Connect Muse or Duet** (a token she pastes): `POST /api/boss/agent-bridge/owner/tokens` with `{"agent":"muse"}`
+or `{"agent":"duet"}`. The token is shown once, in that answer only: paste it into the agent's secure prompt, never
+into a chat, file or log. Then switch on the agent and the bridge.
+
+**Connect Dot** (ChatGPT signs in; there is nothing secret to paste):
+
+1. Switch on the bridge and `dot` first: while either is off, every sign-in address answers that it is switched off
+   and ChatGPT cannot add the server.
+2. In ChatGPT, start adding the server `https://boss.sequoiataylor.com/api/boss/agent-bridge/mcp` with OAuth and
+   your own client. ChatGPT shows the exact callback address it will use.
+3. `POST /api/boss/agent-bridge/owner/oauth-client` with `{"redirect_uri":"<that address>"}`. The answer is the
+   client id; there is no client secret.
+4. Sign in to Boss OS in the same browser, give ChatGPT the client id and press Connect. Read the Boss OS page,
+   type the passcode and tap Allow.
+
+To connect again (after 90 days, a disconnect, or an alert that the sign-in ended), press Connect in ChatGPT and
+allow it again. To stop
+Dot only, switch `dot` off; switching it back on lets the same sign-in work until it expires or is revoked.
 
 **Where to look.** `GET /api/boss/agent-bridge/owner/board` and `/owner/tasks/<id>`. The hourly tick is
 `agent-bridge-tick` on the Schedule.

@@ -8,6 +8,8 @@ export interface Env extends WorkerReadingCredentials {
   WP_OS_DOCUMENTS?: R2Bucket;
   /** KV — ephemeral/config/cache only. Never institutional truth. */
   WP_OS_KV?: KVNamespace;
+  /** Dot's Agent Bridge sign-in (boss/agentBridge/oauth.ts). */
+  OAUTH_KV?: KVNamespace;
   /** Static React client assets (SPA). */
   ASSETS: Fetcher;
   /** local | preview | production */
