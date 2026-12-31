@@ -389,7 +389,7 @@ describe("Simone's business email", () => {
     ["they asked not to be mailed", "RECIPIENT_SUPPRESSED", () => env.DB.prepare(`INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url, mx_verified_at, state, unsub_token, created_at, updated_at)
       VALUES ('p1', ?, ?, 'example.invalid', 's', 'test', 'u', 1, 'suppressed', 't1', 1, 1)`).bind(BIZ, TO).run()],
     ["they replied", "THEY_REPLIED", () => env.DB.prepare(`INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url, mx_verified_at, state, unsub_token, created_at, updated_at)
-      VALUES ('p1', ?, ?, 'example.invalid', 's', 'simone_own_send', 'u', 1, 'replied', 't1', 1, 1)`).bind(BIZ, TO).run()],
+      VALUES ('p1', ?, ?, 'example.invalid', 's', 'simone_send', 'u', 1, 'replied', 't1', 1, 1)`).bind(BIZ, TO).run()],
     ["the work was cancelled", "TASK_CANCELLED", () => env.DB.prepare(`UPDATE tasks SET status = 'cancelled' WHERE id = ?`).bind(call.id).run()],
     ["another email to them went first", "ANOTHER_EMAIL_WENT", () => sentBefore(1, TO)],
     ["the stored words were changed", "WORDS_CHANGED", () => env.DB.prepare(`UPDATE boss_commands SET result = json_set(result, '$.draft_body', 'Other words.') WHERE state = 'checking' OR state = 'waiting_check'`).run()],
