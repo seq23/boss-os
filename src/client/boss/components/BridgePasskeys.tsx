@@ -51,7 +51,7 @@ export function BridgePasskeys() {
     await read();
     setNote(done.emailed
       ? "Saved. An email is on its way to you about it."
-      : "Saved. The email about it has not gone yet; it is tried again within the hour.");
+      : "Saved. The email is tried again within the hour.");
   });
 
   async function copy(text: string) {
@@ -77,11 +77,11 @@ export function BridgePasskeys() {
         <button className="btn" type="button" disabled={busy} onClick={() => setMade(newCode())}>Make me a code</button>
         {made && <button className="btn" type="button" onClick={() => void copy(made)}>Copy code</button>}
       </div>
-      <label className="row-sub" htmlFor="passkey-code">Setup code</label>
+      <label className="field"><span>Setup code</span>
       <input
         id="passkey-code" type="password" autoComplete="off" value={code}
-        onChange={(e) => setCode(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}
-      />
+        onChange={(e) => setCode(e.target.value)}
+      /></label>
       <div className="btn-row">
         <button className="btn btn-primary" type="button" disabled={busy || !code.trim()} onClick={() => void prepare(code.trim())}>{label}</button>
       </div>
