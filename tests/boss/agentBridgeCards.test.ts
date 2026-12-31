@@ -139,6 +139,20 @@ describe("a yes or no", { timeout: 30_000 }, () => {
     expect((await task("task_a")).status).toBe("triage");
   });
 
+  // The task's own record can move on with the words (read again, not yet on a new card): the card she is
+  // looking at must still refuse, so her yes never lands on words the screen did not show her.
+  it("refuses an old card even when the task has already recorded the new words", async () => {
+    await put("task_a");
+    const { card } = await onlyCard();
+    const t = await task("task_a");
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Something else', approval_hash = ? WHERE id = 'task_a'")
+      .bind(await approvalHash({ ...t, brief: "Something else" })).run();
+    const late = await tap(card, "yes");
+    expect([late.status, late.body.code]).toEqual([409, "changed"]);
+    expect((await task("task_a")).status).toBe("triage");
+    expect(await answers("task_a")).toBe(0);
+  });
+
   it("her rewrite is approved in her words", async () => {
     await put("task_a");
     const { card } = await onlyCard();
