@@ -234,6 +234,26 @@ test.describe.serial("Outside agents", () => {
     expect(bar.y, "the second card's buttons sit over its heading").toBeGreaterThanOrEqual(top.y + top.height);
   });
 
+  test("Disconnect Dot shows only when its page exists", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await unlock(page);
+    seed("");
+    const asked = page.waitForResponse((r) => r.url().endsWith("/agent-bridge/oauth/dot"));
+    await page.goto(BOARD);
+    const dot = page.getByTestId("bridge-agent-dot");
+    await expect(dot).toBeVisible();
+    const there = (await asked).ok();
+    await expect(dot.getByRole("link", { name: "Disconnect Dot" })).toHaveCount(there ? 1 : 0);
+
+    await page.route("**/api/boss/agent-bridge/oauth/dot", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>Dot</p>" }));
+    await page.reload();
+    const link = dot.getByRole("link", { name: "Disconnect Dot" });
+    await expect(link).toHaveAttribute("href", "/api/boss/agent-bridge/oauth/dot");
+    await shot(page, "disconnect-dot-390");
+    await link.click();
+    await expect(page.getByText("Dot", { exact: true })).toBeVisible();
+  });
+
   test("one agent off, then Stop everything, each confirmed first", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await unlock(page);

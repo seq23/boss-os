@@ -1437,6 +1437,6 @@ task in two. A task page shows the brief, what done means, the proof and the his
 are labelled with who wrote them (and say when someone changed what was first sent), shown as plain text, and stay on the bridge's own tables and screens. The approval
 card (in Approvals and Decide, never part of a bulk tap) has Approve, Change and No, says what leaves Boss OS, and
 refuses a tap on words that changed or a task already settled. A read that fails says it could not check. Switches: the
-whole bridge and one per agent, on the board and on On and off, each asked twice.
+whole bridge and one per agent, on the board and on On and off, each asked twice. Dot's box also links to "Disconnect Dot", only when that page exists.
 
 Not built yet: Noelle's side, and connecting Muse, Duet or Dot. No agent is connected until those are built.

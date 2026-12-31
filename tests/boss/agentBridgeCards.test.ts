@@ -264,6 +264,17 @@ describe("the other cards", { timeout: 30_000 }, () => {
   });
 });
 
+describe("a sign-in that ended", { timeout: 30_000 }, () => {
+  it("names what happened on its card", async () => {
+    await env.DB.prepare(`INSERT INTO agent_bridge_alerts (id, key, flag, subject, line, sent_to, state, raised_at)
+        VALUES ('alert_signin', 'signin:dot', 'signin_ended', 'dot', 'Dot is signed out.', '["sequoia"]', 'open', ?)`).bind(NOW).run();
+    await env.DB.prepare("INSERT INTO agent_bridge_cards (subject_id, kind, created_at) VALUES ('alert_signin', 'alert', ?)").bind(NOW).run();
+    const { card } = await onlyCard();
+    expect(card.heading).toContain("its sign-in ended");
+    expect(card.heading).not.toContain("something needs a look");
+  });
+});
+
 describe("the board and who reaches it", { timeout: 30_000 }, () => {
   it("never shows a task in two groups", async () => {
     await put("task_need");

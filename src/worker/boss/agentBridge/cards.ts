@@ -16,6 +16,7 @@ export const FLAG_WORDS: Record<string, string> = {
   channel_not_approved: "it uses a channel that is not approved", ruling_conflict: "it goes against one of your rulings",
   authority_not_granted: "it needs a permission it does not have", bet_missed_floor: "a bet missed its floor", noelle_quiet: "Noelle has gone quiet",
   noelle_overloaded: "Noelle has too much", noelle_off_playbook: "Noelle left the playbook", muse_not_reading: "Muse has not looked lately",
+  signin_ended: "its sign-in ended",
 };
 
 export const agentName = (id: string | null): string => (AGENT_NAMES as Record<string, string>)[id ?? ""] ?? "an unknown agent";

@@ -60,6 +60,14 @@ function NeedsYou({ needs }: { needs: BridgeNeed[] }) {
   );
 }
 
+/** Ending Dot's sign-in has its own page, served by the sign-in code. The link shows only when that page answers. */
+const DOT_PAGE = "/api/boss/agent-bridge/oauth/dot";
+function DisconnectDot() {
+  const [there, setThere] = useState(false);
+  useEffect(() => { fetch(DOT_PAGE, { method: "HEAD" }).then((r) => setThere(r.ok)).catch(() => setThere(false)); }, []);
+  return there ? <p><a href={DOT_PAGE}>Disconnect Dot</a></p> : null;
+}
+
 function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {
   const w = a.week;
   return (
@@ -72,6 +80,7 @@ function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void 
         {w.hours_to_first_claim === null ? "" : ` ${w.hours_to_first_claim} hours to first pick-up.`}
       </p>
       <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={onChanged} />
+      {a.id === "dot" && <DisconnectDot />}
     </article>
   );
 }
