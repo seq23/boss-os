@@ -41,7 +41,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PHASE_MODELS, PHASE_MAX_TURNS, PHASE_TIMEOUT_MIN, ASK_POLICY, TASK_KIND, EXECUTOR_SCRIPT,
-  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS,
+  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS, postLandVerdict,
   REGISTERED_REPOS, isRepair, planWaitsForOwner, openLoopRepairStale, loopIdOfTask, namesPostLandStep, redChecksAction, reworkKind,
 } from "../../src/shared/boss/repoChange/lane.mjs";
 import { GRID_OWNER } from "../../src/shared/boss/grid.mjs";
@@ -864,7 +864,17 @@ async function fail(row, tag, why, log, words) {
 const owedPhases = new Set();
 const donePhases = new Set();
 let setAside = 0; // release() and fail() calls: a phase that made one did not get its work done
-const countLine = () => console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
+const recheckAt = new Map(); // `id:phase` of each check that could not look yet, and when it runs again (NaN: not told)
+const countLine = () => {
+  console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
+  // Only when every phase left is itself such a check, by name and never by number: work that really stopped must
+  // never read as waiting.
+  const left = [...owedPhases].filter((key) => !donePhases.has(key));
+  const times = left.map((key) => recheckAt.get(key));
+  if (left.length && times.every((at) => Number.isFinite(at))) {
+    console.log(`WAITING until ${new Date(Math.min(...times)).toISOString()} for the next check after going live`);
+  }
+};
 
 async function release(row, reason, log) {
   setAside += 1;
@@ -1288,7 +1298,36 @@ async function runPhase(claim) {
       await failOut("POST_LAND_STEP_DIFFERS", `${repo} landed as ${out.merge_sha}; the post-land step run was \`${postLand.command}\` and the recorded one is \`${wanted}\`. Only the recorded step counts.`, log);
       return;
     }
-    if (postLand && Number(postLand.rc) !== 0) {
+    /*
+     * NOT TESTED IS NOT FAILED. Exit 75 means the step could not look yet: no rework, no stop, no DONE
+     * email. The merge is kept on disk so the next claim runs only the step (ALREADY_LANDED).
+     */
+    if (postLand && postLandVerdict(postLand.rc) === "not_tested") {
+      writeFileSync(join(dir, "landed-post-land-failed.json"), JSON.stringify(out));
+      markReported();
+      const detail = `\`${postLand.command}\` exited ${postLand.rc} (not tested) after ${repo} landed as ${out.merge_sha}. Output: ${String(postLand.output_tail ?? "").slice(0, 1500)}`;
+      const r = await api(`/${row.id}/not-tested`, { device_id: DEVICE, merge_sha: out.merge_sha, rc: Number(postLand.rc), detail, run_log: log });
+      if (!r.ok) {
+        say(`NAMED STOP [NOT_TESTED_NOT_RECORDED] ${r.status} ${r.error ?? ""} — ${detail.slice(0, 200)}`);
+        await release(row, `post-land check not tested, and Boss OS did not record it: ${detail}`, log);
+        return;
+      }
+      const gaveUp = r.data?.not_proven === true;
+      // Given up is this phase's last word (Today shows NOT PROVEN), so nothing is left to restart.
+      // A change landed from the CI watch was never on the claimable list, so it is counted as owed here.
+      const nextAt = r.data?.next_check_at ? new Date(r.data.next_check_at).getTime() : NaN;
+      if (!gaveUp) { setAside += 1; owedPhases.add(`${row.id}:land`); recheckAt.set(`${row.id}:land`, nextAt); }
+      const line = gaveUp
+        ? `NOT PROVEN: ${repo} is merged, but its check after going live could not run in ${r.data.times_not_tested} tries, so it is not tested. It no longer runs by itself. ${row.pr_url}`
+        : r.data?.times_not_tested === 1 ? `${repo} is merged, but its check after going live is not tested yet. It runs again by itself; nothing to do.` : null;
+      if (line) {
+        try { addMorningLines("notices", { lines: [line] }); }
+        catch (e) { say(`NAMED STOP [MORNING_LINE_NOT_WRITTEN] ${e?.message ?? e}`); }
+      }
+      say(`${gaveUp ? "NOT PROVEN" : "NOT TESTED"} for ${row.id}: ${gaveUp ? "no more checks" : Number.isFinite(nextAt) ? `runs again after ${new Date(nextAt).toISOString()}` : "runs again on a later tick (Boss OS gave no time)"}; no rework used. ${detail.slice(0, 200)}`);
+      return;
+    }
+    if (postLand && postLandVerdict(postLand.rc) === "failed") {
       /*
        * HER EMPLOYEE'S REWORK, NOT HER EMAIL (21 Sep 2026, rc_m32h8ze2a4hk37pc). The step that
        * failed is the employee's own script against the change she just landed: the fix is hers to
@@ -1300,7 +1339,7 @@ async function runPhase(claim) {
       const attempt = `\`${postLand.command}\` exited ${postLand.rc} after ${repo} landed as ${out.merge_sha}. Output: ${tail}`;
       const reworks = Number(row.rework_count ?? 0);
       if (reworks < MAX_REWORKS) {
-        const r = await api(`/${row.id}/rework`, { device_id: DEVICE, merge_sha: out.merge_sha, reason: attempt, run_log: log });
+        const r = await api(`/${row.id}/rework`, { device_id: DEVICE, merge_sha: out.merge_sha, rc: Number(postLand.rc), reason: attempt, run_log: log });
         if (r.ok) {
           markReported();
           // The next build starts clean: the old worktree (on the merged branch) and this land's
@@ -1562,6 +1601,7 @@ async function tick(basePath, overnight) {
     const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
     if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
     const before = setAside;
+    recheckAt.delete(`${item.id}:${item.phase}`); // it is running now: only this run's own word can put it off again
     await runPhase(claim.data);
     if (setAside === before) donePhases.add(`${item.id}:${item.phase}`);
     countLine();
