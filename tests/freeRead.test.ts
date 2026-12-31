@@ -3,13 +3,13 @@
  * classifier call scripts/ops/free-read.mjs. Every status but "ok" exits 3 with a NAMED STOP and prints no
  * answer, so a caller can only read it as "unknown", never a verdict, a pass or "nothing found".
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freeRead, freeReadArgs } from "../scripts/ops/free-read.mjs";
-import { readAnyModel } from "../scripts/ops/lib/any-model.mjs";
+import { PRODUCTION_LANES, readAnyModel } from "../scripts/ops/lib/any-model.mjs";
 
 const job = { worker: "danielle", instruction: "Answer with a verdict line.", source: "the output", maxOutputTokens: 64 };
 
@@ -106,6 +106,21 @@ describe("freeRead", () => {
     expect(asked).toEqual(["workers_ai_cf2"]);
     expect(r).toMatchObject({ code: 3, out: "" });
     expect(r.err).toContain("NAMED STOP [FREE_READER_UNAVAILABLE]");
+  });
+
+  // The lane runner itself, not a stand-in: the walk's own `onlyLanes` setting reached the free lane's strict input check
+  // and every real read ended "refused" (seen on the first real run, 30 Dec 2026).
+  it("--only-lane reaches the real Cloudflare lane: one call to the second account, its answer printed", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ success: true, result: { response: "a sound verdict" } }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const secondAccount = "2".repeat(32);
+      const readChain = (input: any, env: any) => readAnyModel(input, env, undefined, { lanes: PRODUCTION_LANES, log: () => {}, mac: true, ledger: { call: async () => {} } } as any);
+      const r = await freeRead(gate, { env: { CF2_ACCOUNT_ID: secondAccount, CF2_WORKERS_AI_TOKEN: "t" }, readChain });
+      expect(r).toMatchObject({ code: 0, out: "a sound verdict" });
+      expect(fetch.mock.calls.map(([u]) => String(u).includes(secondAccount))).toEqual([true]);
+      expect(String(fetch.mock.calls[0]?.[1]?.body)).not.toContain("Quintero");
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("bad flags are named", () => {
