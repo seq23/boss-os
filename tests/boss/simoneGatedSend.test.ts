@@ -6,6 +6,8 @@ import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { outreachHash } from "../../src/worker/boss/agents/gatedSend";
 import { tryWaitingSend } from "../../src/worker/boss/agents/waitingSend";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
+import { setSetting } from "../../src/worker/boss/lib/settings";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { api, apiJson } from "./helpers";
 
 const BIZ = "keepmyproof";
@@ -371,6 +373,21 @@ describe("Simone's business email", () => {
     // The task that asked it asks once more: it went already.
     expect(await send({}, await passed())).toMatchObject({ ok: false, code: "DUPLICATE_RECIPIENT_IN_TASK" });
     expect((await tick()).own_sends).toEqual([]);
+  });
+
+  it("is not held up by the other sender's email waiting first while she is paused", async () => {
+    const id = await waitingOne();
+    await set(id, "result.next_try", 1);
+    // Noelle's, due before Simone's: the job takes one a tick, so asking for hers would starve Simone's.
+    await env.DB.prepare(`INSERT INTO boss_commands (id, kind, state, spec, result, created_at, updated_at)
+      SELECT 'noelle_waiting', kind, state, json_set(spec,'$.sender','noelle','$.to','other@example.invalid'), json_set(result,'$.next_try',0), created_at, updated_at
+        FROM boss_commands WHERE id = ?`).bind(id).run();
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "paused" }));
+    try {
+      expect((await job()).send_checks).toMatchObject([{ id }]);
+    } finally {
+      await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+    }
   });
 
   it("asks for nothing while no plan has room, and backs off each time the check stays unread", async () => {
