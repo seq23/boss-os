@@ -21,7 +21,7 @@ export const GATES_TIMEOUT_MS = 30 * 60_000;
 const CHECK_LANES = ["claude", "codex"];
 
 /**
- * IS A PLAN LANE WORTH TRYING (30 Dec 2026). `~/bin/ai-run` notes a spent lane as "<until, seconds>\t<why>"
+ * IS A PLAN LANE WORTH TRYING (30 Dec 2026). The lane runner in ~/bin notes a spent lane as "<until, seconds>\t<why>"
  * in this folder. False only when every lane's note says it is still spent, so a waiting email is not
  * checked against a spent plan. No note, or one that cannot be read, is worth a try: the check itself
  * answers UNKNOWN if the lane turns out spent, and the email goes on waiting.
