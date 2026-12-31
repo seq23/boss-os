@@ -484,6 +484,7 @@ function waitingFor(row: CommandRow): string {
   if (s === "needs_time") return "the day and time";
   if (s === "needs_address" || s === "bounced" || s === "none") return "the right email address";
   if (s === "queued" || s === "drafting") return "my own work, which comes to you as soon as it's done";
+  if (s === "waiting_check" || s === "checking") return "nothing from you (it is waiting for the send check)";
   return "nothing from you";
 }
 
@@ -601,6 +602,11 @@ export async function macWork(env: Env, now = Date.now()) {
   for (const r of await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'outbox'
     AND NOT (coalesce(json_extract(spec, '$.from_mailbox'), '-') = ? AND json_extract(spec, '$.held_for') IS NULL) ORDER BY created_at LIMIT 10`, holdFrom)) {
     const spec = j(r.spec); const result = j(r.result);
+    // An email that waited for its check and then could not be carried (Noelle paused, say) is not sent late.
+    if (spec.expires && spec.expires <= now) {
+      await save(env, r.id, { state: "failed", result: { ...result, why: "It passed the check but no send was recorded within 24 hours of writing it, so it is not tried again." } }, now);
+      continue;
+    }
     if (await isSuppressed(env.DB, spec.to)) {
       await save(env, r.id, { state: "failed", result: { ...result, why: "They asked not to be mailed, or their address bounced." } }, now);
       await owe(env, r.id, { subject: "An email did not go", happened: `${spec.to} asked not to be mailed, or the address bounced, so the queued email was not sent.` });

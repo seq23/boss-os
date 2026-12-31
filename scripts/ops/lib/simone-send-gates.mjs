@@ -17,6 +17,23 @@ import { liveBrainMd } from "../noelle-weekly.mjs";
 /** Four model reads, each with one retry: longer than this and nothing is sent. */
 export const GATES_TIMEOUT_MS = 30 * 60_000;
 
+/** The plan lanes the gates read on (seq-bin pov-gates.mjs). */
+const CHECK_LANES = ["claude", "codex"];
+
+/**
+ * IS A PLAN LANE WORTH TRYING (30 Dec 2026). `~/bin/ai-run` notes a spent lane as "<until, seconds>\t<why>"
+ * in this folder. False only when every lane's note says it is still spent, so a waiting email is not
+ * checked against a spent plan. No note, or one that cannot be read, is worth a try: the check itself
+ * answers UNKNOWN if the lane turns out spent, and the email goes on waiting.
+ */
+export async function planRoom({ dir = process.env.AI_RUN_COOLDOWN_DIR || join(homedir(), ".boss-os", "lane-cooldown"), now = Date.now() } = {}) {
+  for (const lane of CHECK_LANES) {
+    const note = await readFile(join(dir, lane), "utf8").catch(() => "");
+    if (!(Number(note.split("\t")[0]) * 1000 > now)) return true;
+  }
+  return false;
+}
+
 /** One run of the send gates on one post -> { verdict, why }. A PASS needs both the record and exit 0. */
 export async function runSendGates(post, { bin = join(homedir(), "bin", "pov-gates.mjs"), spawnImpl = spawn, timeoutMs = GATES_TIMEOUT_MS } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "simone-gates-"));

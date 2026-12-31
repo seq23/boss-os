@@ -38,6 +38,7 @@ import { neverBounceCheck } from "./lp-prospects.mjs";
 import { eachItem } from "../../src/shared/boss/duties/stall.mjs";
 import { PRODUCT_REPOS, ACCESS_CODE_SHAPE, errandText, errandProblems, followUpProblems, refreshErrandSignature, OWNER_TZ } from "../../src/shared/boss/commands/parse.mjs";
 import { leaveCommandCount } from "./lib/simone-count.mjs";
+import { outreachGate, planRoom } from "./lib/simone-send-gates.mjs";
 
 /*
  * TIME-2-READ'S CODE TABLE (seq23/dailystory, supabase/migrations/20261025120000_access_codes.sql).
@@ -186,11 +187,29 @@ export async function runOwnSends(sends, api, { fetchImpl = fetch } = {}) {
   return { did, failures };
 }
 
+/**
+ * THE CHECKS FOR AN EMAIL WAITING FOR A PLAN (30 Dec 2026, "or wait until credits back"). The Worker hands
+ * over the stored words only when a plan has room here; this runs the checks a fresh send gets and posts the
+ * answer back. The Worker decides what it means: it runs every other check again and sends nothing from
+ * here. Nothing of the email is printed.
+ */
+export async function runSendChecks(checks, api, { gate = outreachGate } = {}) {
+  let did = 0;
+  for (const c of checks ?? []) {
+    const answer = await gate(c.check).catch(() => ({ sha256: c.check?.sha256, verdict: "UNKNOWN", address_valid: false, why: "the check could not be run" }));
+    const r = await api.post(`/commands/${c.id}/checked`, { gate: answer });
+    console.log(`SEND_CHECK ${c.id}: ${r.outcome}`);
+    did++;
+  }
+  return did;
+}
+
 async function main() {
   leaveCommandCount(null); // unread until this tick has counted; simone.mjs says the job's one OWED line
   await flushSentMail(fetch, undefined, { errandKey: process.env.BOSS_OS_MAIL_KEY });
   const api = await bossApi();
-  const work = await api.post("/commands/tick");
+  const work = await api.post("/commands/tick", { send_checks: await planRoom() });
+  for (const id of work.send_checks_stopped ?? []) console.error(`NAMED STOP [SEND_CHECK_EXPIRED] ${id}: no plan read its send check in 24 hours, so it did not go.`);
   let did = 0;
   let missed = 0; // waiting work this tick did not get to do and did not hand on either
   const failures = [];
@@ -333,6 +352,9 @@ async function main() {
 
   // This tick's done replies, after the checks above.
   if (again !== work) await sendCampaignNotices(again.campaign_notices);
+
+  // Last: one check can take 30 minutes, and nothing else this tick owes waits for it.
+  did += await runSendChecks(work.send_checks, api);
 
   if (failures.length) console.error(`${failures.length} command(s) failed and went to Danielle as jobs: ${failures.join(", ")}`);
   leaveCommandCount({ owed: did + failures.length + missed, done: did });

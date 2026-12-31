@@ -15,6 +15,11 @@
  *
  * Anything it cannot establish sends nothing: no business on the map, no address on file, no PASS for
  * exactly these words, no NeverBounce "valid" for a new recipient.
+ *
+ * WAITING FOR A PLAN (30 Dec 2026, "or wait until credits back"). Gates that answer UNKNOWN (nobody could
+ * read the words) do not throw the email away: the exact words are stored as 'waiting_check' and
+ * `waitingSend.ts` tries them again. A retry is this same function, so every check runs again. A HELD
+ * answer is never stored.
  */
 import type { Env } from "../env";
 import { showHeldDraft } from "../commands/run";
@@ -48,6 +53,24 @@ export const PARTNER_BUSINESSES = ["west-peek", "west-peek-ventures"];
 /** Her own-mailbox sends are stored as kind 'email' marked own_send: boss_commands allows no kind of their own. */
 const OWN_SEND = `kind = 'email' AND json_extract(spec,'$.own_send') = 1`;
 
+/** How long an email waits for a plan before it stops and goes back to whoever wrote it. */
+export const SEND_WAIT_MS = 24 * 3_600_000;
+/** The first retry of a waiting email; `waitingSend.ts` doubles it from here. */
+export const SEND_RETRY_MS = 10 * 60_000;
+/** Every state in which an email to someone is still on its way: a second one is not taken. */
+const ON_ITS_WAY = `'shown','outbox','waiting_check','checking'`;
+const NONE_ON_ITS_WAY = `NOT EXISTS (SELECT 1 FROM boss_commands WHERE kind = 'email' AND state IN (${ON_ITS_WAY})
+  AND json_extract(spec,'$.business') = ? AND lower(json_extract(spec,'$.to')) = ?)`;
+
+/** A stored email being tried again: its own row, what had gone to them when it was written, and its exact words. */
+export interface Waited {
+  id: string;
+  prior: number;
+  sha: string;
+  expires: number;
+  since: number;
+}
+
 /** The address is real words a person wrote; the gate is judged over exactly these. */
 export function outreachHash(business: string, to: string, subject: string, body: string): Promise<string> {
   return sha256Hex(JSON.stringify([business, to, subject, body]));
@@ -80,11 +103,13 @@ export async function sendOutreach(
     args: Record<string, unknown> | null;
     gate: GateAnswer | null;
     sender?: AssistantKey;
+    waiting?: Waited;
   },
   now = Date.now(),
 ) {
   const refuse = (code: string, reason: string) => ({ ok: false as const, code, reason });
   const args = input.args;
+  const waiting = input.waiting;
   const who = ASSISTANT_SENDERS[input.sender ?? "simone"];
   const entry = findEntry(String(args?.business ?? ""));
   if (!entry || (entry.kind !== "business" && entry.kind !== "unit")) {
@@ -94,8 +119,9 @@ export async function sendOutreach(
     return refuse("BUSINESS_NOT_LIVE", `${entry.label} is ${entry.status} (${reasonOf(entry)}).`);
   }
 
+  // An email that waited counts on the day it was released, not the day it was written.
   const sent = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM boss_commands WHERE ${OWN_SEND} AND created_at >= ?`,
+    `SELECT COUNT(*) AS n FROM boss_commands WHERE ${OWN_SEND} AND coalesce(json_extract(spec,'$.queued_at'), created_at) >= ?`,
   ).bind(startOfDay(now)).first<{ n: number }>();
   const valid = validateSimoneOwnSend(
     { to: args?.to, subject: args?.subject, body: args?.body },
@@ -133,30 +159,55 @@ export async function sendOutreach(
   }
   const type = already > 0 ? "follow_up" : "intro";
 
-  const waiting = await env.DB.prepare(
-    `SELECT id, state FROM boss_commands WHERE kind = 'email' AND state IN ('shown','outbox')
+  const pending = await env.DB.prepare(
+    `SELECT id, state FROM boss_commands WHERE kind = 'email' AND state IN (${ON_ITS_WAY}) AND id <> ?
        AND json_extract(spec,'$.business') = ? AND lower(json_extract(spec,'$.to')) = ? LIMIT 1`,
-  ).bind(entry.key, to).first<{ id: string; state: string }>();
-  if (waiting) {
-    const why = waiting.state === "shown" ? "A draft to them is already waiting for her tap." : "An email to them is already queued and has not gone yet.";
-    return { ...refuse("ALREADY_WAITING", why), receipt: waiting.id };
+  ).bind(waiting?.id ?? "", entry.key, to).first<{ id: string; state: string }>();
+  if (pending) {
+    const why = pending.state === "shown" ? "A draft to them is already waiting for her tap."
+      : pending.state === "outbox" ? "An email to them is already queued and has not gone yet."
+        : "An email to them is already waiting for the send check and has not gone yet.";
+    return { ...refuse("ALREADY_WAITING", why), receipt: pending.id };
   }
+  if (waiting && already !== waiting.prior) {
+    return refuse("ANOTHER_EMAIL_WENT", "Another email to them went while this one waited, so these words are out of date.");
+  }
+  const hash = await outreachHash(entry.key, to, subject, body);
+  if (waiting && hash !== waiting.sha) return refuse("WORDS_CHANGED", "The stored words are not the words that were written.");
+  // A released row has its own id, so the id of a second ask in the same task no longer collides with it.
+  const askedInTask = !waiting && await env.DB.prepare(
+    `SELECT 1 AS done FROM boss_commands WHERE kind = 'email' AND state IN ('sent','outbox')
+       AND json_extract(spec,'$.task_id') = ? AND lower(json_extract(spec,'$.to')) = ? LIMIT 1`,
+  ).bind(input.taskId, to).first();
+  if (askedInTask) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
 
   const recipientName = typeof args?.recipient_name === "string" ? args.recipient_name.trim().slice(0, 80) : "";
 
+  /** Move a stored email on. Only a row this attempt still holds moves, so a cancel wins. */
+  const release = async (state: "shown" | "outbox", spec: object, result: object) => {
+    const moved = await env.DB.prepare(
+      `UPDATE boss_commands SET state = ?, spec = ?, result = ?, updated_at = ? WHERE id = ? AND state = 'checking'`,
+    ).bind(state, JSON.stringify({ ...spec, task_id: input.taskId, sender: who.key, title: `Email to ${recipientName || to} (${entry.label})`, waited_since: waiting!.since }), JSON.stringify(result), now, waiting!.id).run();
+    return moved.meta.changes > 0;
+  };
+  const gone = () => refuse("NO_LONGER_WAITING", "It was stopped while it was being checked, so nothing was sent.");
+
   /** File the words as a draft that only her tap sends. */
   const holdForHer = async (code: string, reason: string, text: string, unsubscribe_url: string) => {
-    const id = `cmd_${(await sha256Hex(`send_outreach:${input.taskId}:${to}`)).slice(0, 32)}`;
-    const filed = await env.DB.prepare(
-      `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
-       VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
-    ).bind(
-      id, input.mailId,
-      JSON.stringify({ from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim() }),
-      JSON.stringify({ draft_subject: subject, draft_text: text, shown_at: now }),
-      now, now,
-    ).run();
-    if (filed.meta.changes) await showHeldDraft(env, id, reason, now);
+    const id = waiting?.id ?? `cmd_${(await sha256Hex(`send_outreach:${input.taskId}:${to}`)).slice(0, 32)}`;
+    const spec = { from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim() };
+    const result = { draft_subject: subject, draft_text: text, shown_at: now };
+    let filed: boolean;
+    if (waiting) {
+      filed = await release("shown", spec, result);
+      if (!filed) return gone();
+    } else {
+      filed = (await env.DB.prepare(
+        `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+         VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+      ).bind(id, input.mailId, JSON.stringify(spec), JSON.stringify(result), now, now).run()).meta.changes > 0;
+    }
+    if (filed) await showHeldDraft(env, id, reason, now);
     return { ok: false as const, code, reason, receipt: id, requires_tap: true };
   };
 
@@ -206,7 +257,30 @@ export async function sendOutreach(
   const brain = typeof entry.brain === "string" ? entry.brain : null;
   const runGates = Boolean(buyer && brain);
   const verifyAddress = type === "intro";
-  const hash = await outreachHash(entry.key, to, subject, body);
+
+  /** Nobody could read the words: keep exactly these, once, and say so. */
+  const waitForAPlan = async (said: string) => {
+    const reason = "The send check could not be read, so this email has not gone. It is stored and tried again by itself for up to 24 hours.";
+    // Words a retry already held stay held: they are not stored to try their luck again.
+    const held = await env.DB.prepare(
+      `SELECT 1 AS done FROM boss_commands WHERE kind = 'email' AND state = 'failed'
+         AND json_extract(spec,'$.words_sha') = ? AND json_extract(result,'$.held') = 1 LIMIT 1`,
+    ).bind(hash).first();
+    if (held) return refuse("WORDS_WERE_HELD", "The send gates already held these exact words. Change them before sending again.");
+    const id = `cmd_${(await sha256Hex(`send_check:${input.taskId}:${to}:${now}`)).slice(0, 32)}`;
+    const expires = now + SEND_WAIT_MS;
+    const stored = await env.DB.prepare(
+      `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+       SELECT ?, ?, 'email', 'waiting_check', ?, ?, ?, ? WHERE ${NONE_ON_ITS_WAY} RETURNING id`,
+    ).bind(
+      id, input.mailId,
+      JSON.stringify({ from_mailbox: who.mailbox, to, recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, task_id: input.taskId, sender: who.key, prior: already, words_sha: hash, title: `Email to ${recipientName || to} (${entry.label})`, expires }),
+      JSON.stringify({ draft_subject: subject, draft_body: body, why: `${reason}${said}`, next_try: now + SEND_RETRY_MS, attempts: 1 }),
+      now, now, entry.key, to,
+    ).first<{ id: string }>();
+    if (!stored) return refuse("ALREADY_WAITING", "An email to them is already on its way.");
+    return { ...refuse("WAITING_FOR_A_PLAN", reason), receipt: id, waiting: true as const, until: expires };
+  };
 
   if (!input.gate && (runGates || verifyAddress)) {
     return {
@@ -221,6 +295,9 @@ export async function sendOutreach(
   if (runGates || verifyAddress) {
     const said = typeof input.gate?.why === "string" ? ` ${input.gate.why.slice(0, 600)}` : "";
     if (input.gate?.sha256 !== hash) return refuse("GATES_NOT_PASSED", "The check was made on different words. Send it again.");
+    if (runGates && input.gate.verdict === "UNKNOWN") {
+      return waiting ? refuse("WAITING_FOR_A_PLAN", `The send check could not be read.${said}`) : waitForAPlan(said);
+    }
     if (runGates && input.gate.verdict !== "PASS") return refuse("GATES_NOT_PASSED", `The send gates did not pass it.${said}`);
     if (verifyAddress && input.gate.address_valid !== true) {
       return refuse("ADDRESS_NOT_VERIFIED", `NeverBounce did not say this address is good.${said}`);
@@ -243,18 +320,20 @@ export async function sendOutreach(
     return holdForHer("FIRST_OF_KIND", `The first ${kind} for ${entry.label} waits for her yes. It passed the gates and is filed for her tap.`, text, link);
   }
 
-  const id = `cmd_${(await sha256Hex(`${who.source}:${input.taskId}:${to}`)).slice(0, 32)}`;
+  const id = waiting?.id ?? `cmd_${(await sha256Hex(`${who.source}:${input.taskId}:${to}`)).slice(0, 32)}`;
+  const spec = { own_send: true, from_mailbox: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, business_label: entry.label, outreach_type: type, gated_sha256: hash, unsubscribe_url: link, task_id: input.taskId, recipient_name: recipientName };
+  const result = { draft_subject: subject, draft_text: text };
   // The Worker's mailboxes cannot send as an assistant: the row waits in 'outbox' for the Mac's next mail run.
-  const inserted = await env.DB.prepare(
-    `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
-     VALUES (?, ?, 'email', 'outbox', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
-  ).bind(
-    id, input.mailId,
-    JSON.stringify({ own_send: true, from_mailbox: valid.from, reply_to: valid.replyTo, to, subject, business: entry.key, business_label: entry.label, outreach_type: type, gated_sha256: hash, unsubscribe_url: link, task_id: input.taskId, recipient_name: recipientName }),
-    JSON.stringify({ draft_subject: subject, draft_text: text }),
-    now, now,
-  ).first<{ id: string }>();
-  if (!inserted) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
+  if (waiting) {
+    // `expires` goes with it: a released email that the mail run cannot carry still stops in time.
+    if (!await release("outbox", { ...spec, queued_at: now, expires: waiting.expires }, result)) return gone();
+  } else {
+    const inserted = await env.DB.prepare(
+      `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+       SELECT ?, ?, 'email', 'outbox', ?, ?, ?, ? WHERE ${NONE_ON_ITS_WAY} ON CONFLICT(id) DO NOTHING RETURNING id`,
+    ).bind(id, input.mailId, JSON.stringify(spec), JSON.stringify(result), now, now, entry.key, to).first<{ id: string }>();
+    if (!inserted) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
+  }
   return {
     ok: true as const, receipt: id, queued: true as const, from: valid.from, to, business: entry.key, outreach_type: type,
     note: `Passed the gates. Not sent yet: it goes from the ${who.name} mailbox on the next mail run.`,

@@ -9,3 +9,4 @@ export declare function outreachGate(
   check: any,
   opts?: { gates?: any; verify?: any; brain?: any; env?: Record<string, string | undefined> },
 ): Promise<any>;
+export declare function planRoom(opts?: { dir?: string; now?: number }): Promise<boolean>;
