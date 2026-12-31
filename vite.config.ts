@@ -11,7 +11,7 @@ export default defineConfig({
     rollupOptions: {
       // Dot's sign-in page is served by the Worker, so its one script keeps a fixed name.
       input: {
-        main: fileURLToPath(new URL("./src/client/index.html", import.meta.url)),
+        index: fileURLToPath(new URL("./src/client/index.html", import.meta.url)),
         "bridge-tap": fileURLToPath(new URL("./src/client/boss/bridgeTapPage.ts", import.meta.url)),
       },
       output: { entryFileNames: (chunk) => (chunk.name === "bridge-tap" ? "bridge-tap.js" : "assets/[name]-[hash].js") },

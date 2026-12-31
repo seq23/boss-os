@@ -2,6 +2,7 @@
  * The screen's side of the owner tap: a refusal that asks for her passkey becomes one prompt and one retry of the
  * same request. The server's checks are in tests/boss/agentBridgeTap.test.ts.
  */
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/client/boss/api";
 import { wireAllow, type TapForm } from "../src/client/boss/bridgeTapPage";
@@ -132,5 +133,21 @@ describe("Allow on Dot's sign-in page", () => {
     await page.press(page.allow);
     expect(page.said.at(-1)).toContain("Nothing was connected.");
     expect(page.posted).toEqual([]);
+  });
+});
+
+describe("the app's service worker and the sign-in page script", () => {
+  it("leaves /bridge-tap.js to the network: its name never changes, so a cached copy would outlive a deploy", () => {
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const self = { location: { origin: "https://boss.invalid" }, addEventListener: (type: string, on: (event: unknown) => void) => { listeners[type] = on; } };
+    const caches = { match: async () => new Response("cached"), open: async () => ({ put: async () => {} }) };
+    new Function("self", "caches", readFileSync(new URL("../src/client/public/sw.js", import.meta.url), "utf8"))(self, caches);
+    const answersFor = (path: string) => {
+      let answered = false;
+      listeners.fetch!({ request: { url: `https://boss.invalid${path}`, mode: "no-cors" }, respondWith: () => { answered = true; } });
+      return answered;
+    };
+    expect(answersFor("/assets/App-invented.js")).toBe(true);
+    expect(answersFor("/bridge-tap.js")).toBe(false);
   });
 });
