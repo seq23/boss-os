@@ -338,18 +338,26 @@ export async function retryRow(
    * if the row moved (the batch is one transaction). `guard` is a caller's own walls, checked in the
    * same statement, so a hold written after the read still wins. null = nothing was changed.
    */
+  const retryDetail = {
+    repo_change_id: row.id, resumed_at: phase, previous_failure: row.failure, reason: input.reason,
+    mail_id: input.mailId ?? null, by: input.by, pre_approved_phrase: row.pre_approved_phrase,
+    follow_up: followUp ? followUp.slice(0, 2000) : null,
+  };
   const [moved] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE repo_changes SET phase = ?, instruction = ?, failure = NULL, claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, ${clear} updated_at = ?
         WHERE id = ? AND phase = 'failed' AND updated_at = ?${input.guard ? ` AND ${input.guard.sql}` : ""}`,
     ).bind(phase, instruction, input.now, row.id, row.updated_at, ...(input.guard?.binds ?? [])),
+    // Publish the retry timestamp with the phase change. A build claim can read it as soon as the row is runnable.
+    env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail)
+      SELECT ?, ?, ?, 'repo_change_retried', ? WHERE changes() = 1`)
+      .bind(newId("tev"), row.task_id, input.now, JSON.stringify(retryDetail)),
     env.DB.prepare(
       `UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?
         AND EXISTS (SELECT 1 FROM repo_changes WHERE id = ? AND phase = ? AND updated_at = ?)`,
     ).bind(row.task_id, row.id, phase, input.now),
   ]);
   if (!moved?.meta?.changes) return null;
-  await taskEvent(env, row.task_id, "repo_change_retried", { repo_change_id: row.id, resumed_at: phase, previous_failure: row.failure, reason: input.reason, mail_id: input.mailId ?? null, by: input.by, pre_approved_phrase: row.pre_approved_phrase, follow_up: followUp ? followUp.slice(0, 2000) : null });
   await audit(env.DB, { actor: "boss", lane: "ops", entityType: "repo_change", entityId: row.id, action: "retried", detail: { task_id: row.task_id, resumed_at: phase, previous_failure: row.failure, reason: input.reason, by: input.by } });
   return { phase };
 }

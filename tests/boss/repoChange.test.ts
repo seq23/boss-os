@@ -729,7 +729,7 @@ describe("retry is her door for a failed row", () => {
     const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}. Your call.` });
     const rc = await row<any>(`SELECT id, task_id FROM repo_changes WHERE task_id = ?`, res.taskId);
     expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {} })).status).toBe(409);
-    await claim(rc.id);
+    expect((await claim(rc.id)).body.data.retried_at).toBeNull();
     await apiJson(`/api/repo-changes/${rc.id}/failed`, { method: "POST", body: { failure: "NAMED STOP [PHASE_DID_NOT_COMPLETE] claude exited 1", notified_message_id: "re_f" } });
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, rc.task_id)).status).toBe("failed");
     const r = await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { reason: "the lane handed the CLI an API key; fixed" } });
@@ -740,7 +740,13 @@ describe("retry is her door for a failed row", () => {
     expect(after.pre_approved_phrase).toBe("your call");
     expect(after.instruction).toContain("Your call");
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, rc.task_id)).status).toBe("queued");
-    expect((await claim(rc.id)).status).toBe(201);
+    const retryEvent = await row<{ ts: number }>(`SELECT MAX(ts) AS ts FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'`, rc.task_id);
+    const retried = await claim(rc.id);
+    expect(retried.status).toBe(201);
+    expect(retried.body.data.retried_at).toBe(retryEvent!.ts);
+    const other = await freshDanielleMail({ subject: "#danielle separate change", body: `Update hicks-consulting-canonical from ${FOLDER}.` });
+    const otherChange = await row<{ id: string }>(`SELECT id FROM repo_changes WHERE task_id = ?`, other.taskId);
+    expect((await claim(otherChange!.id)).body.data.retried_at).toBeNull();
   });
 });
 

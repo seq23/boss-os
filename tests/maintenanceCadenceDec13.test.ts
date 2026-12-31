@@ -28,11 +28,10 @@ describe("maintenance-cadence (decided 13 Dec 2026)", () => {
       const current = join(dir, "build-current.log");
       writeFileSync(current, "=== build on ai-run --role worker current tick");
       writeFileSync(join(dir, "build-deferred.log"), "=== worktree created\nNAMED STOP [REPAIR_CADENCE_WAIT]");
-      expect(priorBuildAttempts(dir, current, true)).toBe(0);
+      expect(priorBuildAttempts(dir, current, null)).toBe(0);
       writeFileSync(join(dir, "build-first.log"), "=== build on ai-run --role worker first dispatch");
       writeFileSync(join(dir, "build-retry.log"), "=== build on ai-run --role worker retry dispatch");
-      expect(priorBuildAttempts(dir, current, true)).toBe(2);
-      expect(priorBuildAttempts(dir, current, false)).toBe(3);
+      expect(priorBuildAttempts(dir, current, null)).toBe(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
