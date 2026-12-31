@@ -12,7 +12,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
-import worker from "../../src/worker/boss/index";
+import worker, { mountedRoutes } from "../../src/worker/boss/index";
 import { mintToken, revokeToken, setSwitch } from "../../src/worker/boss/agentBridge/core";
 import { callTool } from "../../src/worker/boss/agentBridge/tools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
@@ -354,4 +354,69 @@ describe("/.well-known", () => {
       expect(res.headers.get("content-type")).toContain("application/json");
     }
   }, 20_000);
+});
+
+describe("a session opened with a job key never decides for her", { timeout: 30_000 }, () => {
+  const KEY = "invented-job-key-".padEnd(48, "k");
+  const boss = () => ({ ...env, BOSS_JOB_KEY: KEY }) as unknown as BossEnv;
+  /** The real sign-in, then the cookie it set. */
+  const signIn = async (body: Record<string, string>) => {
+    const res = await call("/api/auth/unlock", { body }, boss());
+    expect(res.status).toBe(200);
+    return { cookie: /boss_session=[^;]+/.exec(res.headers.get("set-cookie") ?? "")![0] };
+  };
+  const her = () => signIn({ passcode: boss().BOSS_PASSCODE! });
+  const job = () => signIn({ jobKey: KEY });
+  const as = (headers: Record<string, string>, method: string, path: string, body?: unknown) => call(path, { method, headers, body }, boss());
+  const everything = async () => JSON.stringify((await env.DB.batch([
+    "agent_bridge_settings", "agent_bridge_agents", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
+  ].map((t) => env.DB.prepare(`SELECT * FROM ${t} ORDER BY 1`)))).map((r) => r.results));
+
+  it("refuses every owner write with 403 and changes nothing, on every route there is", async () => {
+    await open("muse");
+    const made = await mintToken(env.DB, "muse", NOW);
+    /** One real request per owner write. A new route fails the first check until it is walked here. */
+    const walk: Record<string, { path: string; body?: unknown }> = {
+      "POST /api/agent-bridge/owner/switch": { path: `${DOOR}/owner/switch`, body: { target: "duet", on: true } },
+      "POST /api/agent-bridge/owner/tokens": { path: `${DOOR}/owner/tokens`, body: { agent: "duet" } },
+      "DELETE /api/agent-bridge/owner/tokens/:id": { path: `${DOOR}/owner/tokens/${made.id}` },
+      "POST /api/agent-bridge/owner/decide": { path: `${DOOR}/owner/decide`, body: { id: "task_none", approve: true, hash: "none" } },
+      "POST /api/agent-bridge/owner/tools/:tool": { path: `${DOOR}/owner/tools/send_message`, body: { to: "muse", text: "an invented line" } },
+    };
+    const listed = mountedRoutes()
+      .filter((r) => r.path.startsWith(`${DOOR}/owner/`) && !["GET", "HEAD", "ALL"].includes(r.method))
+      .map((r) => `${r.method} ${r.path}`);
+    expect([...new Set(listed)].sort()).toEqual(Object.keys(walk).sort());
+
+    const theJob = await job();
+    const before = await everything();
+    for (const [route, { path, body }] of Object.entries(walk)) {
+      const res = await as(theJob, route.split(" ")[0]!, path, body);
+      expect([route, res.status]).toEqual([route, 403]);
+    }
+    expect(await everything()).toBe(before);
+    // A path nobody has written yet is refused before it is looked for.
+    expect((await as(theJob, "POST", `${DOOR}/owner/anything-new`, {})).status).toBe(403);
+    // Reads stay.
+    expect((await as(theJob, "GET", `${DOOR}/owner/board`)).status).toBe(200);
+
+    // The same requests from her get past the refusal, so the 403s above were about how the job signed in.
+    const herself = await her();
+    for (const [route, { path, body }] of Object.entries(walk)) {
+      const res = await as(herself, route.split(" ")[0]!, path, body);
+      expect([route, res.status === 403]).toEqual([route, false]);
+    }
+    expect(await everything()).not.toBe(before);
+  });
+
+  it("refuses a session that carries no mark of how it was opened", async () => {
+    const { cookie } = await her();
+    const key = `session:${cookie.split("=")[1]}`;
+    const stored = (await env.SESSIONS.get<{ by?: string }>(key, "json"))!;
+    expect(stored.by).toBe("passcode");
+    delete stored.by;
+    await env.SESSIONS.put(key, JSON.stringify(stored));
+    expect((await as({ cookie }, "POST", `${DOOR}/owner/switch`, { target: "bridge", on: true })).status).toBe(403);
+    expect(await env.DB.prepare("SELECT value FROM agent_bridge_settings WHERE key = 'bridge'").first()).toBeNull();
+  });
 });

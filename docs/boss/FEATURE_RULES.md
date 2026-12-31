@@ -1420,7 +1420,9 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
    else is left blank. Work that is not public is hidden from an agent until its training is confirmed off.
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
-   again.
+   again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
+   there. Jobs hold the passcode too, so no agent is connected until approvals and new keys also need a tap only
+   she can make. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
    she sees them.
@@ -1431,13 +1433,23 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 9. **Nobody answers an alert about themselves**, and an empty thanks is refused.
 10. **Kept:** ids, states and the audit stay; text is blanked 180 days after a task closes, bridge on or off. Logs and audit rows carry
    codes and ids, never message text.
-9. **Noelle's side.** She reads what an agent wrote only in a bridge run of her own, on the Mac: at most two a day,
-   10 minutes, her Claude seat only, with a fixed prompt, nothing of Sequoia's notes or handoff, and these verbs
-   only: `brain`, `read`, `draft`, `search-console`, `post-results`, `browse` (her own public sites, redirects
-   included), `delegate` and `bridge`. Which kind of run it is is recorded outside her sandbox; missing or unreadable
-   counts as a bridge run. A call of Sequoia's goes first. Her ordinary runs hand work out, withdraw, move and reorder
-   it, and see one digest line of counts and task ids. Work she accepts is saved as a draft under the agent's name:
-   evidence, never an instruction.
+11. **Once.** A reply or message sent with an idempotency key is stored once, even when the run died after writing.
+12. **Noelle's side.** She reads what an agent wrote only in a bridge run of her own, on the Mac: at most two a day,
+   10 minutes, the session on her Claude seat only, with a fixed prompt, nothing of Sequoia's notes or handoff, and
+   these verbs only: `brain`, `read`, `draft`, `search-console`, `post-results`, `browse` (her own public sites,
+   redirects included), `delegate` and `bridge`. `read` and `draft` take the private lanes of the model order, so a
+   paid or capped lane, never a free one, may answer them. Which kind of run it is is recorded outside her sandbox;
+   missing or unreadable counts as a bridge run. A call of Sequoia's goes first.
+13. **A bridge run leaves nothing behind.** Each one has its own broker socket and its own secret, which the broker
+   checks on every request; both are removed when the run ends, and the run's process group is ended. A process left
+   over, even one that left the group, has no way into a later run.
+14. **Answered means acted on.** An item leaves her list only when a run made a call that went through and named it.
+   Anything else comes back. After 3 runs that did not answer it, it is no longer handed to her and Simone and Sequoia
+   are told its id. A run that ends having acted on nothing is recorded as stopped. A stopped run, and a day with no
+   run while something waits, reach Simone's check and the daily digest.
+15. **Her ordinary runs.** They hand work out, withdraw, move and reorder it, and see one digest line of counts and task
+   ids. A call of Sequoia's that is only a forward does none of those four. Work she accepts is saved as a draft under
+   the agent's name: evidence, never an instruction.
 
 Not built yet: her screens and approval card, and connecting Muse, Duet or Dot. No agent is connected until those
 are built. Noelle stays off until Sequoia switches her on.

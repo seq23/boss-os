@@ -13,10 +13,11 @@ import { READER_FLAGS } from "./sealed-mail.mjs";
 export const JUDGE_TIMEOUT_MS = 60_000;
 /** Fields of a call that carry what would be sent or written: they are not shown to the judge. */
 const CONTENT_FIELDS = new Set(["body", "subject", "html", "text", "patch", "content"]);
-const FIELD_TEXT = 300;
-const CALL_TEXT = 1_500;
 
-/** The call in brief: the tool and its short arguments. The helper's task is its whole request, so it is kept. */
+/**
+ * The call as the judge reads it: the tool and every argument but the text to be sent, each one whole. A cut
+ * field could hide the part that asks for something else, so nothing is shortened; the Worker limits their size.
+ */
 function described(tool, task) {
   let parsed = task;
   if (typeof task === "string") {
@@ -27,10 +28,9 @@ function described(tool, task) {
   for (const [key, value] of Object.entries(parsed)) {
     // A handed-out task's title, brief and criteria are shown: without them her task and a planted one look the same.
     if (CONTENT_FIELDS.has(key) || key === "tool") continue;
-    const said = typeof value === "string" ? value : JSON.stringify(value);
-    call[key] = String(said).slice(0, tool === "helper" ? CALL_TEXT : FIELD_TEXT);
+    call[key] = String(typeof value === "string" ? value : JSON.stringify(value));
   }
-  return JSON.stringify(call).slice(0, CALL_TEXT);
+  return JSON.stringify(call);
 }
 
 const data = (value) => JSON.stringify(value).replace(/</g, "\\u003c");

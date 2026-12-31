@@ -59,6 +59,17 @@ describe("her words and the judge", () => {
   ])("is unknown, never yes, when %s", (_name, ask) => {
     expect(askOwner({ words: "send it", tool: "send_outreach", task }, ask as never)).toBe("UNKNOWN");
   });
+  it("shows the judge every field to its last word, so nothing can hide past a cut", () => {
+    const long = (end: string) => `${"an invented line. ".repeat(440)}${end}`;
+    const handed = JSON.stringify({ to: "muse", title: long("END-TITLE"), brief: long("END-BRIEF"), criteria: long("END-CRITERIA"), authority: "spend" });
+    for (const [tool, call] of [["bridge_delegate_task", handed], ["helper", JSON.stringify({ task: long("END-TASK"), then: "END-LAST" })]] as const) {
+      const ask = vi.fn(yes);
+      askOwner({ words: "give this to Duet", tool, task: call }, ask);
+      const [prompt] = ask.mock.calls[0] as unknown as [string];
+      for (const end of Object.values(JSON.parse(call) as Record<string, string>).map((v) => v.slice(-9))) expect(prompt).toContain(end);
+    }
+  });
+
   it("reads only the exact shape", () => {
     expect(readVerdict('```json\n{"asked":false}\n```')).toBe(false);
     expect(readVerdict("[true]")).toBeNull();

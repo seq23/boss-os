@@ -17,7 +17,7 @@ export async function api(path: string, init?: ApiInit): Promise<Response> {
   // exercise the real session check rather than a shape the gate would refuse.
   await env.SESSIONS.put(
     `session:${token}`,
-    JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any) }),
+    JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any), by: "passcode" }),
   );
 
   const hasBody = init?.body !== undefined;

@@ -107,4 +107,4 @@ export interface TaskMessage {
   fromRequest?: boolean;
 }
 
-export type Vars = { session: { id: string; issuedAt: number } };
+export type Vars = { session: { id: string; issuedAt: number; by?: "passcode" | "job_key" } };
