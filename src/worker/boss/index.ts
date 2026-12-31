@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
 import { world } from "./routes/world";
-import { requireSession, readSession, signIn, signOut, setSessionCookie, readDevice, setDeviceCookie } from "./auth";
+import { requireSession, readSession, signIn, signOut, setSessionCookie, readDevice, setDeviceCookie, openedByHer, HERS_ONLY } from "./auth";
 import { AppError, errorBody, ok } from "./lib/http";
 import { logEvent } from "./lib/log";
 import { approvals, runExpirySweep } from "./routes/approvals";
@@ -61,6 +61,7 @@ import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
 import { agentBridge, BRIDGE_DOOR } from "./routes/agentBridge";
+import { agentBridgeOAuth, OAUTH_OPEN } from "./routes/agentBridgeOAuth";
 import { simoneVoice, SIMONE_VOICE_PATH } from "./routes/simoneVoice";
 import { agentActions, AGENT_ACTIONS_MACHINE_PATHS } from "./routes/agentActions";
 import { simoneTech, TECH_DOOR_PATH } from "./agents/simoneTech";
@@ -168,6 +169,8 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === OPEN_LOOPS_INTAKE && c.req.method === "POST") return next();
   // The Agent Bridge's door checks its own agent token (routes/agentBridge.ts): exact method and path only.
   if (BRIDGE_DOOR.has(`${c.req.method} ${c.req.path}`)) return next();
+  // Dot's sign-in pages: the consent page checks her session and passcode itself, the token endpoint the client.
+  if (OAUTH_OPEN.has(`${c.req.method} ${c.req.path}`)) return next();
   // Talk to Simone by voice: this one post checks its own write-only Siri key, and that key opens nothing else.
   if (c.req.path === SIMONE_VOICE_PATH && c.req.method === "POST") return next();
   // The search loop's read of AI answer misses checks the same machine token itself: growth/aiAnswers.ts.
@@ -193,8 +196,8 @@ app.use("/api/*", async (c, next) => {
  */
 app.use("/api/agent-bridge/owner/*", async (c, next) => {
   const reads = c.req.method === "GET" || c.req.method === "HEAD";
-  if (!reads && c.get("session")?.by !== "passcode") {
-    throw new AppError(403, "Sign in with your passcode to do this", "Lock Boss OS and unlock it with your passcode. A job key can only read here.");
+  if (!reads && !openedByHer(c.get("session"))) {
+    throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
   }
   await next();
 });
@@ -207,6 +210,7 @@ app.route("/api/tasks", tasks);
 app.route("/api/intake", intake);
 app.route("/api/simone", simone);
 app.route("/api/agent-bridge", agentBridge);
+app.route("/api/agent-bridge", agentBridgeOAuth);
 app.route(SIMONE_VOICE_PATH, simoneVoice);
 app.route("/api/agent-actions", agentActions);
 app.route("/api/models", models);
