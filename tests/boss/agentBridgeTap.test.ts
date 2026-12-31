@@ -299,7 +299,10 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
     expect((await env.DB.prepare("SELECT enabled FROM agent_bridge_agents WHERE id = 'duet'").first<{ enabled: number }>())!.enabled).toBe(1);
   });
 
-  it("the same tap a second time is refused", async () => {
+  // A synced passkey (iCloud Keychain) always reports a count of 0, so only the spent challenge stops a replay.
+  it("the same tap a second time is refused, from a passkey that keeps no count", async () => {
+    await env.DB.prepare("UPDATE agent_bridge_passkeys SET counter = 0").run();
+    phone.synced = true;
     const header = await tap(me, phone, "POST", `${OWNER}/switch`, SWITCH_ON);
     expect((await flip(header)).status).toBe(200);
     expect((await flip(header)).error).toBe(REFUSED);

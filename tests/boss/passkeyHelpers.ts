@@ -41,7 +41,7 @@ function der(raw: Uint8Array): Uint8Array {
   return join(new Uint8Array([0x30, both.length]), both);
 }
 
-export interface Phone { id: string; keys: CryptoKeyPair; count: number }
+export interface Phone { id: string; keys: CryptoKeyPair; count: number; synced?: boolean }
 
 export async function newPhone(): Promise<Phone> {
   return { id: b64(crypto.getRandomValues(new Uint8Array(16))), keys: await pair(), count: 0 };
@@ -54,7 +54,7 @@ const clientData = (type: string, challenge: string, spoil: Spoil) =>
 async function authData(phone: Phone, spoil: Spoil, attached?: Uint8Array) {
   const flags = 0x01 | (spoil.verified === false ? 0 : 0x04) | 0x08 | 0x10 | (attached ? 0x40 : 0);
   const count = new Uint8Array(4);
-  new DataView(count.buffer).setUint32(0, ++phone.count);
+  new DataView(count.buffer).setUint32(0, phone.synced ? 0 : ++phone.count);
   return join(await sha256(utf8(spoil.rpId ?? RP_ID)), new Uint8Array([flags]), count, attached ?? new Uint8Array());
 }
 
