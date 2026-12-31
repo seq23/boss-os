@@ -146,7 +146,7 @@ describe("a yes or no", { timeout: 30_000 }, () => {
     const { card } = await onlyCard();
     const t = await task("task_a");
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Something else', approval_hash = ? WHERE id = 'task_a'")
-      .bind(await approvalHash({ ...t, brief: "Something else" })).run();
+      .bind(await approvalHash({ ...(t as unknown as Parameters<typeof approvalHash>[0]), brief: "Something else" })).run();
     const late = await tap(card, "yes");
     expect([late.status, late.body.code]).toEqual([409, "changed"]);
     expect((await task("task_a")).status).toBe("triage");
