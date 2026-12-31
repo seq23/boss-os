@@ -357,6 +357,24 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
     for (const junk of ["x", asHeader({}), asHeader(null)]) expect((await flip(junk)).status).toBe(403);
   });
 
+  it("a database that cannot be read refuses the tap and writes nothing", async () => {
+    const header = await tap(me, phone, "POST", `${OWNER}/switch`, SWITCH_ON);
+    const before = await state();
+    const unread = new Proxy(env.DB, {
+      get(db, key) {
+        if (key === "prepare") return (query: string) => {
+          if (/agent_bridge_(taps|passkeys)/.test(query)) throw new Error("not read");
+          return db.prepare(query);
+        };
+        const value = Reflect.get(db, key);
+        return typeof value === "function" ? value.bind(db) : value;
+      },
+    });
+    const res = await send(me, "POST", `${OWNER}/switch`, SWITCH_ON, { "x-bridge-tap": header }, { ...env, DB: unread } as unknown as BossEnv);
+    expect(res.status).toBe(500);
+    expect(await state()).toBe(before);
+  });
+
   it("a job key is refused even holding a good tap", async () => {
     const header = await tap(me, phone, "POST", `${OWNER}/switch`, SWITCH_ON);
     const res = await tapped(await job(), header, "POST", `${OWNER}/switch`, SWITCH_ON);
