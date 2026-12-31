@@ -11,6 +11,9 @@ import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
 import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleMayRun, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
+import { claimBridgeRun, endBridgeRun, noelleBridgeTool } from "../agentBridge/noelleRun";
+import { BridgeError } from "../agentBridge/core";
+import { noelleDigest } from "../agentBridge/digest";
 import { noelleCardTool } from "../agents/noelleCards";
 import { noelleDataTool } from "../agents/noelleData";
 import { noelleSendTool } from "../agents/noelleSend";
@@ -97,7 +100,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/call/words", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/claimed", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/card", "/api/growth/noelle/control","/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan", "/api/growth/noelle/data", "/api/growth/noelle/send", "/api/growth/noelle/publish"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/call/words", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/claimed", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/card", "/api/growth/noelle/control","/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan", "/api/growth/noelle/data", "/api/growth/noelle/send", "/api/growth/noelle/publish", "/api/growth/noelle/bridge/claim", "/api/growth/noelle/bridge/tool", "/api/growth/noelle/bridge/end"]);
 /** Matches both exact NOELLE_PATHS and parameterized machine routes (PATCH /api/growth/noelle/plan/:id/state). */
 export const isNoellePath = (path: string) =>
   NOELLE_PATHS.has(path) || /^\/api\/growth\/noelle\/plan\/[^/]+\/state$/.test(path);
@@ -130,7 +133,10 @@ export async function readBacklinkOrders(db: D1Database, now = Date.now(), map: 
 growthRoutes.get("/noelle/context", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   if (await operatingStopped(c.env.DB)) throw new AppError(409, "Boss OS operations are paused by the owner.");
-  return ok(c, await noelleContext(c.env));
+  const ctx = await noelleContext(c.env);
+  // Absent while the bridge is off, so her prompt is then exactly what it was.
+  const bridge = await noelleDigest(c.env);
+  return ok(c, bridge ? { ...ctx, bridge } : ctx);
 });
 growthRoutes.post("/noelle/done", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
@@ -245,6 +251,23 @@ growthRoutes.post("/noelle/message", async (c) => {
   const r = await admitTask(c.env, { title: `Noelle: ${subject}`, lane: "ops", employee_id: "emp_growth", input: { source: "boss_page", subject, body: text } });
   const w = wallClock(Date.now());
   return ok(c, { task_id: r.task_id, line: callAckLine(`${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`) }, 201);
+});
+
+// Noelle's bridge runs (agentBridge/noelleRun.ts). Only her Mac runs one: the GitHub turn holds no tool to act with.
+growthRoutes.post("/noelle/bridge/claim", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  return ok(c, await claimBridgeRun(c.env));
+});
+growthRoutes.post("/noelle/bridge/tool", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => ({}));
+  return ok(c, await noelleBridgeTool(c.env, typeof body?.run_id === "string" && body.run_id ? body.run_id : null, String(body?.tool ?? ""), body?.input ?? {}));
+});
+growthRoutes.post("/noelle/bridge/end", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return ok(c, await endBridgeRun(c.env, String(body?.run_id ?? ""), body?.state, body?.code)); }
+  catch (e) { if (e instanceof BridgeError) throw new AppError(e.status, e.message); throw e; }
 });
 
 // A #noelle call (growth/noelle.ts claimCall): her Mac claims one waiting email, replies once, or releases it.

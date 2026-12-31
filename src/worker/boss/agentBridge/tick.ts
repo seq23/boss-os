@@ -6,6 +6,7 @@ import { DAY, HOUR, LIMITS, SIMONE_SOURCE, unclaimedMs, workingDayAfter } from "
 import { agentOn, agentRow, auditIf, bridgeOn, within } from "./core";
 import { crossing } from "./checks";
 import { card, deliver, messageVerdict, publicOnly, settle, type Task } from "./tools";
+import { noelleRunTrouble } from "./noelleRun";
 
 export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ skipped?: boolean; attention: string[] }> {
   const db = env.DB;
@@ -93,6 +94,11 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
       (SELECT id FROM agent_bridge_tasks WHERE status IN ('accepted','refused','withdrawn'))`).bind(now).run();
   const { results: alerts } = await db.prepare("SELECT id FROM agent_bridge_alerts WHERE state = 'open' AND answers = '{}' AND EXISTS (SELECT 1 FROM json_each(sent_to) WHERE value = 'simone') LIMIT 20").all<{ id: string }>();
   attention.push(...alerts.map((a) => `alert ${a.id}`));
+  // Noelle's own runs: what she has had her tries at, a run that stopped, and no run at all while something waits.
+  const run = await noelleRunTrouble(env, now);
+  attention.push(...run.givenUp.map((i) => `noelle_unanswered ${i.kind} ${i.id}`));
+  if (run.stopped) attention.push(`noelle_run_stopped ${run.stopped.code}`);
+  if (run.idle) attention.push("noelle_no_run");
 
   if (attention.length && (await agentOn(env, "simone"))) await fileRun(env, attention, now);
 

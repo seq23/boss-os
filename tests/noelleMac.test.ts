@@ -306,7 +306,7 @@ describe("her sandbox, as noelle_prepare writes it", () => {
   const prep = () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-prep-"));
     const work = join(home, ".boss-os/noelle/runs/2026-11-25-1000");
-    const r = spawnSync("bash", ["-c", `source "${join(__dirname, "../scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1`, "x", join(__dirname, ".."), work],
+    const r = spawnSync("bash", ["-c", `source "${join(__dirname, "../scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1 ordinary`, "x", join(__dirname, ".."), work],
       { encoding: "utf8", env: { ...process.env, HOME: home } });
     return { home, work, r };
   };
@@ -329,7 +329,7 @@ describe("her sandbox, as noelle_prepare writes it", () => {
   it("refuses a run folder outside her runs, and a moved home", () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-prep-"));
     const lib = join(__dirname, "../scripts/ops/lib/noelle-sandbox.sh");
-    const go = (nh: string, w: string) => spawnSync("bash", ["-c", `source "${lib}"; noelle_prepare "$1" "$2" "$3" id`, "x", join(__dirname, ".."), nh, w], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    const go = (nh: string, w: string) => spawnSync("bash", ["-c", `source "${lib}"; noelle_prepare "$1" "$2" "$3" id ordinary`, "x", join(__dirname, ".."), nh, w], { encoding: "utf8", env: { ...process.env, HOME: home } });
     expect(go(join(home, "Work/noelle"), join(home, "GitHub/boss-os")).stderr).toMatch(/NAMED STOP \[RUN_FOLDER\]/);
     expect(go(join(home, "elsewhere"), join(home, ".boss-os/noelle/runs/x")).stderr).toMatch(/NAMED STOP \[NOELLE_HOME_MOVED\]/);
   });
