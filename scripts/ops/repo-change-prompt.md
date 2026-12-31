@@ -133,7 +133,8 @@ A repair Boss OS opened itself: {{REPAIR}}
    whose text names a step and carries no command — a stop before anything is built. If nothing
    runs after land, omit the field and do not describe a step in prose. (21 Sep 2026: a plan said
    "After land: loop/channel_about.py pushed from the Mac", recorded nothing, and the row failed
-   after the merge on `undefined exited undefined`.)
+   after the merge on `undefined exited undefined`.) A step whose proof may not be due yet must exit
+   75 when it could not look, never 1.
 8. **Say it in plain English for an owner who is not technical** — `in_plain`, read by her email
    and checked word by word before it goes (src/shared/boss/repoChange/repairReport.mjs):
    `change` (what you will change, in her words: "the morning email", not a file),
@@ -277,7 +278,9 @@ The PR's checks are recorded green and her approval is on the record. Land it an
    API response id) under `post_land`. The runner refuses a `post_land` whose command differs
    from the recorded one or whose `rc` is not an integer. A background notification or tool timeout is not the command exiting. Keep the original bounded command alive and collect its actual exit; never kill it and substitute a shorter watch (Kendra checks hourly). If the step needs a credential the
    runbook says only she holds, run it anyway and report its own named stop as the output — the
-   runner tells her with the exact line. **A post-land step that fails is NOT a block.** Write
+   runner tells her with the exact line. `rc` is the command's own exit code, never one you choose from
+   its words. Exit 75 means it could not look yet: the runner records "not tested" and runs it again
+   later, with no rework. **A post-land step that fails is NOT a block.** Write
    `merge_sha` and `post_land` with its non-zero `rc` and `output_tail` exactly as below; the runner
    hands the failure back to you as a rework (your own fix PR on a fresh branch), and she is never
    written to about a step you can fix yourself. Once `{{LAND}}` has landed the PR, `blocked` is

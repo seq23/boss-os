@@ -15,7 +15,8 @@ import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail"
 import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/simone";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
-import { repoNamedIn, canEnterBuild, canLand, claimablePhase, parseRepoChange, tokenIn, changeToken, readReply, needsPreview, isForced, APPROVED_DEFAULTS_TEXT, systemRepoChange } from "../../src/shared/boss/repoChange/lane.mjs";
+import { repoNamedIn, canEnterBuild, canLand, claimablePhase, parseRepoChange, tokenIn, changeToken, readReply, needsPreview, isForced, APPROVED_DEFAULTS_TEXT, systemRepoChange, MAX_NOT_TESTED } from "../../src/shared/boss/repoChange/lane.mjs";
+import { notProvenChanges } from "../../src/worker/boss/repoChange/answer";
 import { CHAINS } from "../../src/shared/models/chains.mjs";
 import { doorFor } from "../../src/shared/boss/mail/noticeGate.mjs";
 
@@ -939,6 +940,50 @@ describe("a retry is a resume of her original instruction, never a new one", () 
     // A rework is only ever from land: a failed row cannot be reworked.
     const fromFailed = await apiJson(`/api/repo-changes/${rc.id}/rework`, { method: "POST", body: { device_id: DEVICE, merge_sha: "c3d4e5f", reason: "x" } });
     expect(fromFailed.status).toBe(409);
+  });
+});
+
+describe("a post-land check that is not due yet is not tested, never failed", () => {
+  it("the Worker records it, spends no rework, holds the claim until the next check, and refuses it as a rework", async () => {
+    const task = await insertTask();
+    const id = `rc_${task}`;
+    const now = Date.now();
+    await env.DB.prepare(`INSERT INTO repo_changes
+      (id, task_id, instruction, origin, phase, plan_text, answered_at, answers_text, publish_ready, pr_url, pr_number, checks_green_at, post_land_command, created_at, updated_at)
+      VALUES (?, ?, 'Invented change.', 'owner', 'land', '# Plan', ?, 'approved', 1, 'https://github.com/seq23/how-we-know/pull/1', 1, ?, 'bin/prove-live', ?, ?)`)
+      .bind(id, task, now, now, now, now).run();
+    const post = (path: string, body: Record<string, unknown>) => apiJson(`/api/repo-changes/${id}/${path}`, { method: "POST", body: { device_id: DEVICE, ...body } });
+    expect((await claim(id)).status).toBe(201);
+
+    expect((await post("rework", { merge_sha: "abc1234", rc: 75, reason: "not due" })).status).toBe(409);
+    expect((await post("not-tested", { merge_sha: "abc1234", rc: 1, detail: "broke" })).status).toBe(400);
+    const res = await post("not-tested", { merge_sha: "abc1234", rc: 75, detail: "`bin/prove-live` exited 75" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.times_not_tested).toBe(1);
+
+    const held = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
+    expect(held).toMatchObject({ phase: "land", rework_count: 0, claimed_at: null, failure: null, proof_note: "`bin/prove-live` exited 75" });
+    expect(held.proof_check_at).toBeGreaterThan(now);
+    expect(claimablePhase(held)).toBeNull();
+    expect(canLand(held, held.proof_check_at + 1).ok).toBe(true);
+    const early = await claim(id);
+    expect(early.status).toBe(409);
+    expect(JSON.stringify(early.body)).toMatch(/not tested yet/);
+
+    await env.DB.prepare(`UPDATE repo_changes SET proof_check_at = ? WHERE id = ?`).bind(Date.now() - 1, id).run();
+    expect((await claim(id)).body.data.phase).toBe("land");
+    expect((await notProvenChanges(env.DB)).map((c) => c.id)).not.toContain(id);
+
+    // The last allowed run: no next check, never claimable again, and NOT PROVEN where she looks.
+    await env.DB.prepare(`UPDATE repo_changes SET proof_not_tested_count = ? WHERE id = ?`).bind(MAX_NOT_TESTED - 1, id).run();
+    const last = await post("not-tested", { merge_sha: "abc1234", rc: 75, detail: "still not due" });
+    expect(last.body.data).toMatchObject({ times_not_tested: MAX_NOT_TESTED, not_proven: true, next_check_at: null });
+    const parked = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
+    expect(parked).toMatchObject({ phase: "land", rework_count: 0, failure: null, proof_check_at: null });
+    expect(claimablePhase(parked)).toBeNull();
+    expect(JSON.stringify((await claim(id)).body)).toMatch(/NOT PROVEN/);
+    expect(["done", "failed"]).not.toContain((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status);
+    expect(JSON.stringify((await apiJson("/api/today")).body)).toContain("NOT PROVEN: the package change is live");
   });
 });
 

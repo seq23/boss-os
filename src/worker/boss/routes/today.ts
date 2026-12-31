@@ -50,6 +50,7 @@ import {
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
+import { notProvenChanges } from "../repoChange/answer";
 import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
 import { PAGE_PATH, todayLoopCounts, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { UNCLAIMED_ALLOWED_MS } from "../backends/claimDeadline";
@@ -1176,6 +1177,9 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
   if (A) {
     for (const a of await herAlarms(env.DB)) {
       alerts.push({ severity: "high", text: a.text, source_type: "tasks", source_id: a.alarm_key });
+    }
+    for (const c of await notProvenChanges(env.DB)) {
+      alerts.push({ severity: "high", text: c.text, source_type: "tasks", source_id: c.id });
     }
   }
   /*

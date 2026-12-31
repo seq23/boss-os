@@ -8,7 +8,7 @@
  */
 import type { Env } from "../env";
 import schedule from "../../../shared/boss/schedule/manifest.json";
-import { claimIsLive, CLAIM_LEASE_MS } from "../../../shared/boss/repoChange/lane.mjs";
+import { claimIsLive, CLAIM_LEASE_MS, MAX_NOT_TESTED } from "../../../shared/boss/repoChange/lane.mjs";
 import { CENTRAL, dayOf, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { proofVerdict } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { jobFamily } from "../../../shared/boss/mail/morningMemory.mjs";
@@ -144,10 +144,12 @@ function lookup(db: D1Database) {
 type Lookup = ReturnType<typeof lookup>;
 
 type OpenRepair = RepoChangeRow & { title: string; task_input: string | null; task_status: string };
+// A change parked NOT PROVEN is not open work: a repeat of its fault must be built, not folded into a row that never runs.
 const openRepairs = async (db: D1Database) => (await db.prepare(
   `SELECT rc.*, t.title, t.input AS task_input, t.status AS task_status FROM repo_changes rc JOIN tasks t ON t.id = rc.task_id
-   WHERE rc.origin = 'repair' AND rc.phase NOT IN ('done','failed') ORDER BY rc.created_at, rc.id`,
-).all<OpenRepair>()).results;
+   WHERE rc.origin = 'repair' AND rc.phase NOT IN ('done','failed') AND NOT (rc.phase = 'land' AND rc.proof_not_tested_count >= ?)
+   ORDER BY rc.created_at, rc.id`,
+).bind(MAX_NOT_TESTED).all<OpenRepair>()).results;
 
 // ─── Is the fault still there? ──────────────────────────────────────────────
 

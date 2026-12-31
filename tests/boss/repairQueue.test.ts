@@ -5,10 +5,11 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { all, apiJson, insertTask, row, uid } from "./helpers";
-import { closeRepair, faultFixed, foldRepeat, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
+import { closeRepair, faultFixed, foldRepeat, openRepeat, orderRepairs, REPAIR_RESERVED_EVENT, sweepRepairs } from "../../src/worker/boss/repoChange/repairQueue";
 import { jobItems, superviseJobs } from "../../src/worker/boss/agents/supervision";
 import { raiseAlarm, REFILE_AFTER_MS, refileFolded } from "../../src/worker/boss/alarms/kendra";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
+import { MAX_NOT_TESTED } from "../../src/shared/boss/repoChange/lane.mjs";
 
 const SUNDAY = Date.parse("2026-12-13T18:00:00Z");
 const MONDAY = Date.parse("2026-12-14T18:00:00Z");
@@ -635,5 +636,17 @@ describe("a folded fault is not lost with the repair that took it in", () => {
       spy.mockRestore();
     }
     expect(await linked(r.late)).toBe(r.task);
+  });
+});
+
+describe("a change parked NOT PROVEN is not open work", () => {
+  it("a repeat of its fault is filed again, while one still waiting for its check takes the repeat in", async () => {
+    const it_ = { title: "Repair the parked thing", input: { origin: "repair", duty_id: "duty_parked_fixture" } };
+    const parked = await repair({ title: it_.title, input: { duty_id: "duty_parked_fixture" }, phase: "land" });
+    const set = (n: number) => env.DB.prepare("UPDATE repo_changes SET proof_not_tested_count = ? WHERE id = ?").bind(n, parked.id).run();
+    await set(MAX_NOT_TESTED - 1);
+    expect(await openRepeat(env.DB, it_)).toBe(parked.task);
+    await set(MAX_NOT_TESTED);
+    expect(await openRepeat(env.DB, it_)).toBeNull();
   });
 });
