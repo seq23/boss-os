@@ -440,7 +440,7 @@ const SNAPSHOT_TABLES = [
   "agent_bridge_agents", "agent_bridge_settings", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
   "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards", "agent_bridge_history",
   "agent_bridge_runs",
-  // Her passkeys and the open challenges (0450): snapshotted, never restored (NEVER_RESTORED).
+  // Her passkeys and the open challenges (0451): snapshotted, never restored (NEVER_RESTORED).
   "agent_bridge_passkeys", "agent_bridge_taps",
 ] as const;
 
