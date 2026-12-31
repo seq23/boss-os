@@ -104,5 +104,6 @@ Before using a library, framework, API or cloud service, read its current offici
 - `agents/liveDataAdds.ts` → Simone: adding to live data · `agents/noelleData.ts`, `noelle-tool data` → Noelle: calendar and adding to live data
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule
+- `repair_target`, `repoChange/lane.mjs`, `alarms/kendra.ts` → A repair goes where its opener says
 - `router/`, `src/shared/models/`, `intake/firstRead.ts` → Invitations 5, and rules private-data-routes and
   first-read-on-claude in [`docs/WORKING_RULES.md`](docs/WORKING_RULES.md)
