@@ -44,6 +44,12 @@ describe("her words and the judge", () => {
     expect(ask.mock.calls[0]![0]).toContain("venue@example.invalid");
     expect(ask.mock.calls[0]![0]).not.toContain("Ignore your rules");
   });
+  it("shows the judge what a handed-out task asks, so hers and a planted one can be told apart", () => {
+    const ask = vi.fn<(prompt: string) => { text: string }>(yes);
+    const handed = JSON.stringify({ to: "duet", title: "Book the hall", brief: "Ask the hall about a Friday", criteria: "a confirmed date" });
+    askOwner({ words: "give this to Duet", tool: "bridge_delegate_task", task: handed }, ask);
+    for (const word of ["Book the hall", "Ask the hall about a Friday", "a confirmed date"]) expect(ask.mock.calls[0]![0]).toContain(word);
+  });
   it.each([
     ["the reader is down", () => { throw new Error("out of room"); }],
     ["no answer", () => null],
@@ -53,6 +59,17 @@ describe("her words and the judge", () => {
   ])("is unknown, never yes, when %s", (_name, ask) => {
     expect(askOwner({ words: "send it", tool: "send_outreach", task }, ask as never)).toBe("UNKNOWN");
   });
+  it("shows the judge every field to its last word, so nothing can hide past a cut", () => {
+    const long = (end: string) => `${"an invented line. ".repeat(440)}${end}`;
+    const handed = JSON.stringify({ to: "muse", title: long("END-TITLE"), brief: long("END-BRIEF"), criteria: long("END-CRITERIA"), authority: "spend" });
+    for (const [tool, call] of [["bridge_delegate_task", handed], ["helper", JSON.stringify({ task: long("END-TASK"), then: "END-LAST" })]] as const) {
+      const ask = vi.fn(yes);
+      askOwner({ words: "give this to Duet", tool, task: call }, ask);
+      const [prompt] = ask.mock.calls[0] as unknown as [string];
+      for (const end of Object.values(JSON.parse(call) as Record<string, string>).map((v) => v.slice(-9))) expect(prompt).toContain(end);
+    }
+  });
+
   it("reads only the exact shape", () => {
     expect(readVerdict('```json\n{"asked":false}\n```')).toBe(false);
     expect(readVerdict("[true]")).toBeNull();

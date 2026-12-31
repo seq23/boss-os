@@ -48,7 +48,7 @@ async function run(lanes: Record<string, Lane>, call = report(), finished = true
 it("tells the Worker this runner holds the repair walls, and hands back only the PR number its broker recorded", async () => {
   const { result, sent } = await run({ claude_seat: { pr: 9, log: '{"type":"result","result":"DONE, landed and emailed"}' } });
   expect(result).toMatchObject({ state: "done" });
-  expect(sent).toEqual([["/claim", { tech: true, stuck: true, booked: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
+  expect(sent).toEqual([["/claim", { tech: true, stuck: true, booked: true, bridge: true }], ["/tech-done", { id: "tsk_tech", lease: 1, pr: 9 }]]);
 });
 
 it("sends a run with no pull request to be judged without one, never as a reply", async () => {

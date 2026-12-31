@@ -15,6 +15,7 @@
 import type { Env } from "./env";
 import { useSettings } from "../shared/boss/settings/ownerAddresses.mjs";
 import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage, runSwitchRead as runBossSwitchRead, runStopRead as runBossStopRead } from "./boss/index";
+import { agentBridgeTick as runBossAgentBridge } from "./boss/agentBridge/tick";
 import { OPERATIONS_ENABLED, operatingStopped } from "./boss/lib/operatingStop";
 import type { Env as BossEnv, TaskMessage } from "./boss/env";
 import { handleTask, handleDeadLetter } from "./boss/queue/consumer";
@@ -84,6 +85,7 @@ export function toBossEnv(env: Env): BossEnv {
      */
     AI: env.AI,
     BROWSER: env.BROWSER,
+    BRIDGE_BAD_TOKEN: env.BRIDGE_BAD_TOKEN,
     /*
      * THE LIVE LINE IS v21. Owner's decision, 6 Sep 2026: the build in ~/GitHub/boss-os is v21;
      * the v20 build in REPO_OPERATOR_ARCHIVE/deprecated-repos/ is deprecated. The two were
@@ -369,4 +371,4 @@ export async function drainBossTasks(
   return { ran, failed, dead, ...(reaped ? { reaped } : {}) };
 }
 
-export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead };
+export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge };

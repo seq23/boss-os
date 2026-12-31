@@ -7,6 +7,8 @@ export interface Env extends WorkerReadingCredentials {
   TASKS: Queue<TaskMessage>;
   ASSETS: Fetcher;
 
+  /** Counts refused Agent Bridge tokens (routes/agentBridge.ts), so a flood never writes to D1. */
+  BRIDGE_BAD_TOKEN?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   BOSS_OS_VERSION: string;
   DEFAULT_PROVIDER: string;
 
@@ -105,4 +107,4 @@ export interface TaskMessage {
   fromRequest?: boolean;
 }
 
-export type Vars = { session: { id: string; issuedAt: number } };
+export type Vars = { session: { id: string; issuedAt: number; by?: "passcode" | "job_key" } };

@@ -74,6 +74,8 @@ export interface Env extends WorkerReadingCredentials {
   // Cloudflare's own headless browser, as a binding rather than an HTTP client — so browser tasks
   // need no egress exemption and no third-party credential.
   BROWSER?: Fetcher;
+  /** The rate-limit binding for refused Agent Bridge tokens (wrangler.toml). */
+  BRIDGE_BAD_TOKEN?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 
   // ── Boss OS (ported subsystems, mounted at /api/boss) ──
   // Boss OS is single-user and unlocks with a passcode rather than Cloudflare Access, because it

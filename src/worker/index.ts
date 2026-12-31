@@ -16,7 +16,7 @@ import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
@@ -139,6 +139,11 @@ export async function handleRequest(
     return res;
   }
 
+  // An agent asking how to sign in gets a JSON "no such thing", never the app's HTML page.
+  if (url.pathname.startsWith("/.well-known/")) {
+    return json({ error: "not_found" }, { status: 404 });
+  }
+
   if (!url.pathname.startsWith("/api/")) {
     if (typeof env.ASSETS === "undefined") {
       return json({ error: "assets binding unavailable" }, { status: 503 });
@@ -179,7 +184,9 @@ export async function handleRequest(
      */
     const drainsOnRead = request.method === "GET" &&
       (url.pathname === "/api/boss/wealth/outreach/rewrites" || url.pathname.startsWith("/api/boss/research/firm-scans"));
-    if (ctx && ((request.method !== "GET" && request.method !== "HEAD") || drainsOnRead)) {
+    // An outside agent's call at the Agent Bridge's door queues nothing and may not make her work run.
+    const bridgeDoor = url.pathname === "/api/boss/agent-bridge/mcp" || url.pathname.startsWith("/api/boss/agent-bridge/v1/");
+    if (ctx && !bridgeDoor && ((request.method !== "GET" && request.method !== "HEAD") || drainsOnRead)) {
       ctx.waitUntil(
         drainBossTasks(env, new Date(), 25, { fromRequest: true }).catch((err) => {
           console.error("boss task drain (on request) failed", err);
@@ -459,6 +466,11 @@ export default {
       runBossSwitchRead(toBossEnvForCron(env), now.getTime())
         .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
         .catch(hourly.failed("switch read")),
+    );
+    // The Agent Bridge's pass: lapsed claims, clocks, cards and Simone's one run. It does nothing while the bridge
+    // is off, and running it twice changes nothing the second time.
+    hourly.waitUntil(
+      runBossAgentBridge(toBossEnvForCron(env), now.getTime()).catch(hourly.failed("agent bridge")),
     );
     hourly.waitUntil(
       runBossNightly(toBossEnvForCron(env)).catch(hourly.failed("nightly")),

@@ -13,6 +13,7 @@ import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.
 import { createSimoneBrowser, normalUrl, urlsInText } from "./simone-browser.mjs";
 import { accountFor } from "./agent-accounts.mjs";
 import { HANDS_SOURCES } from "../../../src/shared/boss/simoneStuck.mjs";
+import { SIMONE_BRIDGE_TOOLS, SIMONE_SOURCE, SIMONE_TOOL_PREFIX } from "../../../src/shared/boss/agentBridge.mjs";
 import sites from "../../../src/shared/boss/maps/sites.json" with { type: "json" };
 import { RESEARCH_TOOLS, createSimoneResearch } from "./simone-research.mjs";
 import { HELPER_TIMEOUT_MS, runHelper } from "./helper.mjs";
@@ -117,6 +118,8 @@ export async function readBrokerageGoogle(path, recheck, ctx = macContext()) {
 
 /** The model supplies a tool name and optional task id. Only the trusted parent attaches the lease. */
 /** `options.readDraft` and `options.github` (the broker's run and repository checks) are for tests; production uses the real ones. */
+const BRIDGE_RUN_TOOLS = new Set(SIMONE_BRIDGE_TOOLS.map((t) => `${SIMONE_TOOL_PREFIX}${t}`));
+
 export async function listenForSimoneTools(path, call, api, hasCredential, runConnector = spawnSync, options = {}) {
   const receipts = [];
   let mailMaterial;
@@ -165,6 +168,10 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
       try {
         const { tool, task } = JSON.parse(input);
         if (typeof tool !== "string") throw new Error("Missing tool name");
+        if (call?.message?.source === SIMONE_SOURCE && !BRIDGE_RUN_TOOLS.has(tool)) {
+          client.end(JSON.stringify({ ok: false, code: "BRIDGE_RUN_CANNOT_DO_THIS" }));
+          return;
+        }
         if (tech && !techToolAllowed(tech.repo, tool, task)) {
           client.end(JSON.stringify({ ok: false, code: "TECH_CANNOT_DO_THIS" }));
           return;

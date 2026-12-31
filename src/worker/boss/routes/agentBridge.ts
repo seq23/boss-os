@@ -1,0 +1,299 @@
+// The Agent Bridge's two sides (docs/boss/FEATURE_RULES.md "The Agent Bridge").
+//
+// THE DOOR (`/mcp` and `/v1/*`) is how an outside agent gets in. It is skipped at the session gate by exact
+// method and path (BRIDGE_DOOR), so every handler here that is not under `/owner/` MUST await `door()` itself;
+// scripts/validate/agent-bridge-door.mjs fails the build when one does not.
+// The checks run in this order: bridge switch, web-page origin, body size, token, agent switch, rate.
+//
+// HER SIDE (`/owner/*`) is behind the ordinary Boss OS session like any other route.
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import type { Env, Vars } from "../env";
+import {
+  agentOn, bridgeOn, BridgeError, mintToken, refuse, revokeToken, setSwitch, spendLimits, tokenAgent, type Agent,
+} from "../agentBridge/core";
+import { OWN_HOSTS } from "../agentBridge/evidence";
+import { approvalHash, callTool, decide, SHAPES, taskById, view } from "../agentBridge/tools";
+import { AGENTS, LIMITS, NEVER_DO, OUTSIDE, READ_ONLY_TOOLS, TOOL_NAMES, mayUse, toolsOf } from "../../../shared/boss/agentBridge.mjs";
+
+type App = { Bindings: Env; Variables: Vars };
+type Ctx = Context<App>;
+
+const BASE = "/api/agent-bridge";
+const OUTSIDE_TOOLS = TOOL_NAMES.filter((t) => OUTSIDE.some((a) => mayUse(a, t)));
+
+/** The only requests that skip the session gate, each by its exact method and path. Never a prefix. */
+export const BRIDGE_DOOR: ReadonlySet<string> = new Set([
+  `POST ${BASE}/mcp`, `GET ${BASE}/mcp`, `DELETE ${BASE}/mcp`, `GET ${BASE}/v1/openapi.json`,
+  ...OUTSIDE_TOOLS.map((t) => `POST ${BASE}/v1/${t}`),
+]);
+
+const DESCRIPTIONS: Record<string, string> = {
+  create_task: "Ask Noelle or Simone for work.",
+  delegate_task: "Give an agent a task.",
+  send_message: "Send a short message to an agent, optionally on a task.",
+  list_inbox: "Read what is waiting for you. Read only.",
+  get_task: "Read one task you are on. Read only.",
+  read_board: "Read the open tasks. Read only.",
+  claim_task: "Take a task before working on it. The claim is a lease that runs out.",
+  reply_task: "Say progress, ask a question, or stop with a reason (named_stop gives the task back).",
+  complete_task: "Hand in the finished work with its evidence.",
+  accept_task: "Accept handed-in work.",
+  return_task: "Return handed-in work with the reason.",
+  withdraw_task: "Withdraw a task.",
+  reassign_task: "Move a task to another agent.",
+  hold_task: "Hold a task with the reason.",
+  clear_hold: "Clear your own hold.",
+  answer_hold: "Answer a hold on your task.",
+  lift_hold: "Lift a hold, naming why.",
+  triage: "Approve or refuse a task that waits for triage.",
+  reorder_task: "Change a task's rank.",
+  raise_alert: "Raise a flag about a task or an agent.",
+};
+const schemaOf = (tool: string) => z.toJSONSchema(SHAPES[tool]!) as { type: "object"; [key: string]: unknown };
+const readOnly = (tool: string) => (READ_ONLY_TOOLS as readonly string[]).includes(tool);
+
+/** A refusal in words the caller may see. Anything unexpected is "unavailable": nothing of it goes out or into a log. */
+function asRefusal(e: unknown): BridgeError {
+  if (e instanceof BridgeError) return e;
+  console.error("agent_bridge_unavailable", e instanceof Error ? e.name : typeof e);
+  return new BridgeError(503, "unavailable", "the bridge cannot answer right now", 600);
+}
+const refusalBody = (e: BridgeError) => ({ ok: false, code: e.code, error: e.message, ...(e.retryAfter ? { retry_after: e.retryAfter } : {}) });
+function refusal(c: Ctx, e: unknown): Response {
+  const r = asRefusal(e);
+  if (r.retryAfter) c.header("Retry-After", String(r.retryAfter));
+  if (r.status === 401) c.header("WWW-Authenticate", 'Bearer realm="agent-bridge"');
+  return c.json(refusalBody(r), r.status);
+}
+
+/** The body as text, never more than the limit read: a caller's Content-Length is not believed. */
+async function readBody(request: Request): Promise<string> {
+  const tooBig = () => refuse(413, "too_large", `a call is at most ${LIMITS.bodyBytes} bytes`);
+  if (Number(request.headers.get("content-length") ?? 0) > LIMITS.bodyBytes) tooBig();
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > LIMITS.bodyBytes) {
+      await reader.cancel();
+      tooBig();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/** A refused token is counted by the rate-limit binding, never in D1. */
+async function badToken(env: Env, caller: string): Promise<never> {
+  const slow = await env.BRIDGE_BAD_TOKEN?.limit({ key: caller }).then((r) => !r.success, () => false);
+  if (slow) refuse(429, "bad_token_limit", "too many refused tokens", 60);
+  return refuse(401, "bad_token", "a current agent token is needed");
+}
+
+interface Cost { write: boolean; reserved: boolean }
+const READ: Cost = { write: false, reserved: false };
+/** Finishing, and stopping with a reason, keep a reserve when the day's writes are used. */
+function costOf(tool: unknown, args: unknown): Cost {
+  const name = typeof tool === "string" ? tool : "";
+  const stop = name === "reply_task" && (args as { kind?: unknown } | null | undefined)?.kind === "named_stop";
+  return { write: !readOnly(name), reserved: name === "complete_task" || stop };
+}
+
+/** Every door request passes this, or gets nothing. */
+async function door(c: Ctx, cost: (body: unknown) => Cost): Promise<{ agent: Agent; body: unknown; now: number }> {
+  const env = c.env;
+  const now = Date.now();
+  if (!(await bridgeOn(env.DB))) refuse(503, "bridge_off", "the bridge is switched off", 3600);
+  const origin = c.req.header("origin");
+  if (origin !== undefined && !OWN_HOSTS.some((h) => origin === `https://${h}`)) refuse(403, "bad_origin", "calls from a web page are refused");
+  const text = await readBody(c.req.raw);
+  const token = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
+  const agent = (await tokenAgent(env.DB, token, now)) ?? (await badToken(env, c.req.header("cf-connecting-ip") ?? "unknown"));
+  if (!(await agentOn(env, agent))) refuse(503, "agent_off", "this agent is switched off", 3600);
+  let body: unknown;
+  let unreadable = false;
+  if (text) {
+    try { body = JSON.parse(text); } catch { unreadable = true; }
+  }
+  const { write, reserved } = cost(body);
+  // Counted before the body is judged, so nonsense with a good token is still limited.
+  await spendLimits(env.DB, agent, write, reserved, now);
+  if (unreadable) refuse(400, "bad_json", "the body is not JSON");
+  return { agent, body, now };
+}
+
+// ─── MCP (stateless streamable HTTP) ─────────────────────────────────────────
+async function mcp(c: Ctx, agent: Agent, body: unknown): Promise<Response> {
+  // One message a request: a batch would be many calls counted as one.
+  if (body === undefined || Array.isArray(body)) refuse(400, "one_message", "send one JSON-RPC message per request");
+  const server = new Server({ name: "boss-os-agent-bridge", version: "1" }, { capabilities: { tools: {} }, instructions: NEVER_DO });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: toolsOf(agent).map((name) => ({
+      name, description: DESCRIPTIONS[name] ?? name, inputSchema: schemaOf(name),
+      ...(readOnly(name) ? { annotations: { readOnlyHint: true } } : {}),
+    })),
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    try {
+      const out = await callTool(c.env, agent, req.params.name, req.params.arguments, Date.now());
+      return { content: [{ type: "text" as const, text: JSON.stringify(out) }] };
+    } catch (e) {
+      return { content: [{ type: "text" as const, text: JSON.stringify(refusalBody(asRefusal(e))) }], isError: true };
+    }
+  });
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  await server.connect(transport);
+  return transport.handleRequest(c.req.raw, { parsedBody: body });
+}
+
+export const agentBridge = new Hono<App>();
+
+agentBridge.post("/mcp", async (c) => {
+  try {
+    const { agent, body } = await door(c, (b) => {
+      const m = b as { method?: unknown; params?: { name?: unknown; arguments?: unknown } } | undefined;
+      return m?.method === "tools/call" ? costOf(m.params?.name, m.params?.arguments) : READ;
+    });
+    return await mcp(c, agent, body);
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+
+// No stream and no session to end: after the door, both are "method not allowed".
+agentBridge.get("/mcp", async (c) => {
+  try {
+    await door(c, () => READ);
+    c.header("Allow", "POST");
+    return c.json({ ok: false, code: "post_only", error: "send JSON-RPC by POST" }, 405);
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+agentBridge.delete("/mcp", async (c) => {
+  try {
+    await door(c, () => READ);
+    c.header("Allow", "POST");
+    return c.json({ ok: false, code: "post_only", error: "there is no session to end" }, 405);
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+
+// ─── REST, from the same shapes ──────────────────────────────────────────────
+agentBridge.get("/v1/openapi.json", async (c) => {
+  try {
+    const { agent } = await door(c, () => READ);
+    return c.json({
+      openapi: "3.1.0",
+      info: { title: "Boss OS Agent Bridge", version: "1", description: NEVER_DO },
+      servers: [{ url: `https://${OWN_HOSTS[0]}/api/boss/agent-bridge` }],
+      components: { securitySchemes: { token: { type: "http", scheme: "bearer" } } },
+      security: [{ token: [] }],
+      paths: Object.fromEntries(toolsOf(agent).map((name) => [`/v1/${name}`, {
+        post: {
+          operationId: name, summary: DESCRIPTIONS[name] ?? name,
+          requestBody: { required: true, content: { "application/json": { schema: schemaOf(name) } } },
+          responses: { "200": { description: "done" }, default: { description: "refused, with a code and when to retry" } },
+        },
+      }])),
+    });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+agentBridge.post("/v1/:tool", async (c) => {
+  try {
+    const tool = c.req.param("tool");
+    const { agent, body, now } = await door(c, (b) => costOf(tool, b));
+    return c.json({ ok: true, data: await callTool(c.env, agent, tool, body, now) });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+
+// ─── Her side: session-gated, never in BRIDGE_DOOR ───────────────────────────
+async function input<T>(c: Ctx, shape: z.ZodType<T>): Promise<T> {
+  const parsed = shape.safeParse(await c.req.json().catch(() => null));
+  return parsed.success ? parsed.data : refuse(400, "bad_input", "that request is not the right shape");
+}
+
+/** Switches, tokens (never their values or hashes) and the open tasks by id and state: no agent's words. */
+agentBridge.get("/owner/board", async (c) => {
+  try {
+    const db = c.env.DB;
+    const [agents, tokens, tasks] = await db.batch([
+      db.prepare("SELECT id, enabled, poll_hours, training_off_at, last_read_at FROM agent_bridge_agents ORDER BY id"),
+      db.prepare("SELECT id, agent_id, created_at, expires_at, revoked_at FROM agent_bridge_tokens ORDER BY created_at DESC LIMIT 50"),
+      db.prepare(`SELECT id, status, approval, authority, business, sender, assignee, delegator, due_at, stop_code FROM agent_bridge_tasks
+          WHERE status NOT IN ('accepted','refused','withdrawn') ORDER BY rank DESC, due_at LIMIT 200`),
+    ]);
+    return c.json({ ok: true, data: { bridge: await bridgeOn(db), agents: agents!.results, tokens: tokens!.results, tasks: tasks!.results } });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+/** One task with its words, each marked as data, and the hash a yes must name. */
+agentBridge.get("/owner/tasks/:id", async (c) => {
+  try {
+    const t = (await taskById(c.env.DB, c.req.param("id"))) ?? refuse(404, "no_task", "no such task");
+    // What an earlier assignee wrote is hers alone: no agent tool reads this table.
+    const { results } = await c.env.DB.prepare("SELECT at, by_agent, assignee, words FROM agent_bridge_history WHERE task_id = ? ORDER BY at, id").bind(t.id).all<{ at: number; by_agent: string; assignee: string; words: string }>();
+    const history = results.map((h) => ({ at: h.at, by: h.by_agent, assignee: h.assignee, words: JSON.parse(h.words) as Record<string, string | null> }));
+    return c.json({ ok: true, data: { ...view(t, "sequoia"), approval_hash: await approvalHash(t), history } });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+agentBridge.post("/owner/switch", async (c) => {
+  try {
+    const { target, on } = await input(c, z.strictObject({ target: z.enum(["bridge", ...AGENTS.filter((a) => a !== "sequoia")]), on: z.boolean() }));
+    await setSwitch(c.env, target, on, Date.now());
+    return c.json({ ok: true, data: { target, on } });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+/** The token is in this one answer and nowhere else. */
+agentBridge.post("/owner/tokens", async (c) => {
+  try {
+    const { agent } = await input(c, z.strictObject({ agent: z.string().max(20) }));
+    c.header("Cache-Control", "no-store");
+    return c.json({ ok: true, data: await mintToken(c.env.DB, agent, Date.now()) });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+agentBridge.delete("/owner/tokens/:id", async (c) => {
+  try {
+    if (!(await revokeToken(c.env.DB, c.req.param("id"), Date.now()))) refuse(404, "no_token", "no live token with that id");
+    return c.json({ ok: true, data: { revoked: true } });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+agentBridge.post("/owner/decide", async (c) => {
+  try {
+    const { id, approve, hash } = await input(c, z.strictObject({ id: z.string().max(64), approve: z.boolean(), hash: z.string().max(64) }));
+    return c.json({ ok: true, data: await decide(c.env, id, approve, hash, Date.now()) });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+/** Her own tasks and withdrawals go through the same rules as anyone's (create_task, withdraw_task, …). */
+agentBridge.post("/owner/tools/:tool", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null);
+    return c.json({ ok: true, data: await callTool(c.env, "sequoia", c.req.param("tool"), body, Date.now()) });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});

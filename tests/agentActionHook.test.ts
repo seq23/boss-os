@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import REGISTRY from "../src/shared/boss/agents/agentTools.json";
+import { SIMONE_BRIDGE_TOOLS, SIMONE_TOOL_PREFIX } from "../src/shared/boss/agentBridge.mjs";
 import { decideBuiltin, decideNamed, makeRow, permissionNames, rowProblem } from "../src/shared/boss/agents/actionCheck.mjs";
 // @ts-expect-error plain .mjs
 import { runHook } from "../scripts/ops/agent-action-hook.mjs";
@@ -37,6 +38,9 @@ describe("the registry covers every tool Simone can call, and nothing else", () 
     const cardList = cards.slice(cards.indexOf("SIMONE_CARD_TOOLS = ["), cards.indexOf("] as const", cards.indexOf("SIMONE_CARD_TOOLS = [")));
     const lit = new Set<string>([
       ...[...src.matchAll(/request\.tool [!=]== "(\w+)"/g), ...src.matchAll(/\bcase "(\w+)":/g), ...cardList.matchAll(/"(\w+)"/g), ...table.matchAll(/^  ([a-z_0-9]+):/gm)].map((m) => m[1] as string)]);
+    // Her bridge tools are no literals there: one prefix sends them through the bridge's own door.
+    expect(src).toContain("simoneBridgeTool(");
+    for (const t of SIMONE_BRIDGE_TOOLS) lit.add(`${SIMONE_TOOL_PREFIX}${t}`);
     const reg = Object.keys(REGISTRY.named.simone);
     expect(lit.size).toBeGreaterThan(40);
     expect(reg.filter((t) => !lit.has(t))).toEqual([]);

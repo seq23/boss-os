@@ -34,6 +34,36 @@
       "note": "Resumes after West Peek OS leak fix (Open Loops, Fri 11 Dec 2026)"
     },
     {
+      "id": "map:agent:muse",
+      "kind": "approved-decision",
+      "item": "Muse (off)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-12-30",
+      "owner": "sequoia",
+      "note": "Waits on: the Agent Bridge screens, that vendor's legal call, then she connects it"
+    },
+    {
+      "id": "map:agent:duet",
+      "kind": "approved-decision",
+      "item": "Duet (off)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-12-30",
+      "owner": "sequoia",
+      "note": "Waits on: the Agent Bridge screens, that vendor's legal call, then she connects it"
+    },
+    {
+      "id": "map:agent:dot",
+      "kind": "approved-decision",
+      "item": "Dot (off)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-12-30",
+      "owner": "sequoia",
+      "note": "Waits on: the Agent Bridge screens, that vendor's legal call, then she connects it"
+    },
+    {
       "id": "map:switch:security-redo",
       "kind": "approved-decision",
       "item": "Security redo items (vault clean-out, per-job key limits, token clicks for her) (off)",

@@ -1,3 +1,5 @@
+import { SIMONE_HAND_OUT_TOOLS } from "./agentBridge.mjs";
+
 /**
  * HER HANDS TURNS: the stopped-work turn (27 Dec 2026), and a follow-up Simone booked herself (simoneSchedule.ts).
  * Their own sources, so they have the helper and the browser without giving the daily run either. Neither holds a mail,
@@ -25,6 +27,8 @@ export const HANDS_TOOLS = Object.freeze(new Set([
   // Acting on stopped work.
   "pause_failed_duty", "resume_recovered_duty", "retry_team_task", "assign_card", "reopen_card", "replan_card", "close_card",
   "stop_run", "restart_run", "file_repair", "mark_cleared", "cannot_clear",
+  // Handing work out on the Agent Bridge: each answers with an id and a state only.
+  ...SIMONE_HAND_OUT_TOOLS,
 ]));
 
 /** What a turn is told about running a stopped repo change again (repoChange/agentRestart.ts). */

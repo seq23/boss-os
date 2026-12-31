@@ -1441,3 +1441,24 @@ re-pin with `npm run research-tools:install` (a new pin needs a new read of the 
   holds. The run's code never lifts a pause and the command refuses without a terminal, but anything holding that
   token can lift one.
   A complaint that arrived in words is recorded with `npm run pnp:outreach -- --complaint <email>`, which pauses sending.
+
+## The Agent Bridge: connect, revoke, stop
+
+The rules are in [`FEATURE_RULES.md`](FEATURE_RULES.md) "The Agent Bridge". It ships switched off and there is no
+screen for it yet, so nothing is connected today. Every owner route below needs her signed-in session.
+
+**Stop it.** `POST /api/boss/agent-bridge/owner/switch` with `{"target":"bridge","on":false}` closes it for every
+agent. `"target"` can also be one agent (`muse`, `duet`, `dot`, `noelle`, `simone`). The operating stop also turns
+the bridge off.
+
+**Revoke a token.** `DELETE /api/boss/agent-bridge/owner/tokens/<token id>`. It stops working on the next call,
+also in the middle of a claimed task; the claim runs out by itself.
+
+**Connect an outside agent** (her call, after the screens exist, never before): the written legal call for that
+vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or card and no
+business mailbox; then `POST /api/boss/agent-bridge/owner/tokens` with `{"agent":"muse"}`. The token is shown
+once, in that answer only: paste it into the agent's secure prompt, never into a chat, file or log. Then switch on
+the agent and the bridge.
+
+**Where to look.** `GET /api/boss/agent-bridge/owner/board` and `/owner/tasks/<id>`. The hourly tick is
+`agent-bridge-tick` on the Schedule.

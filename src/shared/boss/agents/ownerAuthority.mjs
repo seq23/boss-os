@@ -5,10 +5,14 @@
  * (scripts/ops/lib/owner-authority.mjs).
  */
 
+import { SIMONE_HAND_OUT_TOOLS } from "../agentBridge.mjs";
+
 export const OWNER_ASKED = "OWNER_ASKED";
 
 /** Every call of these tools reaches outside, or can (the helper is full-powered), or starts Noelle's sending again. */
-const ALWAYS = new Set(["send_outreach", "publish_post", "create_invite", "queue_errand", "helper", "set_noelle_control"]);
+const ALWAYS = new Set(["send_outreach", "publish_post", "create_invite", "queue_errand", "helper", "set_noelle_control",
+  // Work handed to another agent on the Agent Bridge.
+  ...SIMONE_HAND_OUT_TOOLS]);
 
 /**
  * These reach outside for some actions only; the listed actions read and change nothing. `ship` is not gated here:

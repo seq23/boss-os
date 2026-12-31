@@ -127,6 +127,17 @@ describe("refuses wrong owner or role", () => {
     const wposKitOwner = ctx.roster.map((r, i) => (i === 0 ? { ...r, owner: { seat: "emp_wren", name: "Wren", title: "Chief of Staff" } } : r));
     expect(ownerAndRoleProblems({ ...ctx, roster: wposKitOwner }).join("\n")).toContain("not an active Boss OS seat");
   });
+
+  it("lets only the Agent Bridge's own outside agents stand on the map without a Boss OS seat", () => {
+    const ctx = loadReal();
+
+    const stranger = clone(ctx.businessMap);
+    stranger.agents.push({ name: "Odessa", role: "Outside work agent", status: "off", system: "ChatGPT" });
+    expect(ownerAndRoleProblems({ ...ctx, businessMap: stranger })).toContain("business-map agent Odessa: not found among active Boss OS employee seats");
+
+    const seated = { ...ctx.seats, active: [...ctx.seats.active, { ...ctx.seats.active[0]!, id: "emp_dot", name: "Dot", role: "Outside work agent" }] };
+    expect(ownerAndRoleProblems({ ...ctx, seats: seated }).join("\n")).toContain("an outside agent of the Agent Bridge but also an active Boss OS seat (emp_dot)");
+  });
 });
 
 describe("refuses wrong company or business names", () => {
