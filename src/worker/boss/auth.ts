@@ -235,6 +235,13 @@ function jobKeyOf(env: Env): string | null {
 /** How a session was opened: jobs sign in with the job key, and some writes are only hers. */
 export type OpenedBy = "passcode" | "job_key";
 
+/** The one rule for what only she decides: a session opened with her passcode. No mark is refused too. */
+export const openedByHer = (session: { by?: OpenedBy } | null | undefined) => session?.by === "passcode";
+export const HERS_ONLY = {
+  message: "Sign in with your passcode to do this",
+  hint: "Lock Boss OS and unlock it with your passcode. A job key can only read here.",
+};
+
 async function openSession(env: Env, by: OpenedBy): Promise<string> {
   const token = newId("ses") + newId("k").slice(2);
   await env.SESSIONS.put(

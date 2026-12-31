@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
 import { world } from "./routes/world";
-import { requireSession, readSession, signIn, signOut, setSessionCookie, readDevice, setDeviceCookie } from "./auth";
+import { requireSession, readSession, signIn, signOut, setSessionCookie, readDevice, setDeviceCookie, openedByHer, HERS_ONLY } from "./auth";
 import { AppError, errorBody, ok } from "./lib/http";
 import { logEvent } from "./lib/log";
 import { approvals, runExpirySweep } from "./routes/approvals";
@@ -196,8 +196,8 @@ app.use("/api/*", async (c, next) => {
  */
 app.use("/api/agent-bridge/owner/*", async (c, next) => {
   const reads = c.req.method === "GET" || c.req.method === "HEAD";
-  if (!reads && c.get("session")?.by !== "passcode") {
-    throw new AppError(403, "Sign in with your passcode to do this", "Lock Boss OS and unlock it with your passcode. A job key can only read here.");
+  if (!reads && !openedByHer(c.get("session"))) {
+    throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
   }
   await next();
 });

@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { AuthorizationError } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "../env";
-import { readDevice, readSession, signIn } from "../auth";
+import { HERS_ONLY, openedByHer, readDevice, readSession, signIn } from "../auth";
 import { AppError, ok } from "../lib/http";
 import { BridgeError, sha256 } from "../agentBridge/core";
 import {
@@ -25,7 +25,7 @@ const FORM_BYTES = 8192;
 export const agentBridgeOAuth = new Hono<App>();
 
 const here = async (c: Context<App>) => OWN_HOSTS.includes(new URL(c.req.url).hostname) && (await signInOpen(c.env));
-const herSession = async (c: Context<App>) => Boolean(await readSession(c.env, getCookie(c, "boss_session")));
+const sessionOf = (c: Context<App>) => readSession(c.env, getCookie(c, "boss_session"));
 
 /** The two root documents (and the path form of the first), or null: the app then answers its JSON 404. */
 export async function wellKnown(request: Request, env: Env): Promise<Response | null> {
@@ -86,6 +86,8 @@ function page(status: number, title: string, body: string, extra?: Headers): Res
 const off = () => page(503, "Dot's sign-in is switched off", "<p>Nothing was connected. It works only while the Agent Bridge and Dot are both switched on.</p>");
 const signInFirst = (then = "press Connect again in ChatGPT", done = "Nothing was connected.") =>
   page(401, "Sign in to Boss OS first", `<p>${done} <a href="/">Open Boss OS</a> in this browser, sign in, then ${then}.</p>`);
+// Signed in, but not by her: the same rule and words as every owner write (index.ts), as a page.
+const notHers = (done: string) => page(403, HERS_ONLY.message, `<p>${done} ${HERS_ONLY.hint}</p><p><a href="/">Open Boss OS</a></p>`);
 const refused = (status: number, why: string) => page(status, "That sign-in request was refused", `<p>Nothing was connected. ${escape(why)}</p><p>Go back to ChatGPT and press Connect again.</p>`);
 
 const CAN: Record<string, string[]> = {
@@ -147,7 +149,7 @@ const redirect = (to: string, extra: Headers) => {
 agentBridgeOAuth.get("/oauth/authorize", async (c) => {
   try {
     if (!(await here(c))) return off();
-    if (!(await herSession(c))) return signInFirst();
+    if (!(await sessionOf(c))) return signInFirst();
     return await consent(c, new URL(c.req.url).search);
   } catch (error) { return authError(error); }
 });
@@ -156,7 +158,9 @@ agentBridgeOAuth.post("/oauth/authorize", async (c) => {
   try {
     if (!(await here(c))) return off();
     if (c.req.header("origin") !== ORIGIN) return refused(403, "The form did not come from this page.");
-    if (!(await herSession(c))) return signInFirst();
+    const session = await sessionOf(c);
+    if (!session) return signInFirst();
+    if (!openedByHer(session)) return notHers("Nothing was connected.");
     const form = await formOf(c.req.raw);
     if (!form || form.get("identity") !== "dot") return refused(400, "The form was not the one this page sends.");
     const api = oauthServer(c.env).getOAuthApi(c.env);
@@ -215,7 +219,7 @@ async function dotPage(env: Env, done = ""): Promise<Response> {
 agentBridgeOAuth.get("/oauth/dot", async (c) => {
   try {
     if (!own(c)) return notHere();
-    if (!(await herSession(c))) return signInToEnd();
+    if (!(await sessionOf(c))) return signInToEnd();
     return await dotPage(c.env);
   } catch { return broke("Nothing was changed.", AGAIN_HERE); }
 });
@@ -224,7 +228,9 @@ agentBridgeOAuth.post("/oauth/dot", async (c) => {
   try {
     if (!own(c)) return notHere();
     if (c.req.header("origin") !== ORIGIN) return page(403, "That was refused", "<p>Nothing was changed. The press did not come from this page.</p>");
-    if (!(await herSession(c))) return signInToEnd();
+    const session = await sessionOf(c);
+    if (!session) return signInToEnd();
+    if (!openedByHer(session)) return notHers("Nothing was changed.");
     await disconnectDot(c.env, Date.now());
     return await dotPage(c.env, "Dot is disconnected.");
   } catch { return broke("Dot may still be connected.", AGAIN_HERE); }

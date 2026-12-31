@@ -50,9 +50,9 @@ async function go(path: string, init: RequestInit = {}, on: Env = outer(), host 
 }
 type Answer = Awaited<ReturnType<typeof go>>;
 
-async function session(): Promise<string> {
+async function session(by?: string): Promise<string> {
   const token = `ses_${crypto.randomUUID()}`;
-  await env.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as never) }));
+  await env.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as never), by: by ?? "passcode" }));
   return `boss_session=${token}`;
 }
 
@@ -661,6 +661,38 @@ describe("what she can read and press", { timeout: 60_000 }, () => {
     expect(shown.text).toContain("What Dot reads here is sent to OpenAI.");
     expect(shown.text).toContain("boss.sequoiataylor.com/api/boss/agent-bridge/oauth/dot");
     expect(shown.text).toContain('href="dot"');
+  });
+
+  it("a session a job key opened can neither allow Dot nor end it, and neither can one with no mark", async () => {
+    await signedIn();
+    const [before] = await liveSignIns();
+    const grants = async () => (await env.OAUTH_KV!.list({ prefix: "grant:" })).keys;
+    const KEY = "invented-job-key-".padEnd(48, "k");
+    const on = outer({ BOSS_JOB_KEY: KEY });
+    // The real sign-in a job makes, then the cookie it set.
+    const unlocked = await go("/api/boss/auth/unlock", { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ jobKey: KEY }) }, on);
+    expect(unlocked.status, unlocked.text).toBe(200);
+    const job = /boss_session=[^;]+/.exec(unlocked.headers.get("set-cookie") ?? "")![0];
+    const unmarked = await session();
+    const key = `session:${unmarked.split("=")[1]}`;
+    const stored = (await env.SESSIONS.get<{ by?: string }>(key, "json"))!;
+    delete stored.by;
+    await env.SESSIONS.put(key, JSON.stringify(stored));
+
+    let form = { search: "", shown: undefined as unknown as Answer };
+    for (const cookie of [job, unmarked]) {
+      const search = await query();
+      form = { search, shown: await ask(search, cookie, on) };
+      for (const res of [await end(cookie), await press(search, form.shown, cookie), await press(search, form.shown, cookie, { decision: "deny" })]) {
+        expect(res.status, res.text).toBe(403);
+        expect(res.text).toContain("Sign in with your passcode to do this");
+        expect(res.text).toContain('<a href="/">Open Boss OS</a>');
+      }
+      expect(await liveSignIns()).toEqual([before]);
+      expect(await grants()).toHaveLength(1);
+    }
+    // Hers, on the same form, gets through: the refusals above were about how the session was opened.
+    expect((await press(form.search, form.shown, await session())).status).toBe(302);
   });
 
   it("Disconnect Dot ends every key Dot has, with the switches on or off", async () => {
