@@ -370,8 +370,10 @@ describe("an item is answered only when the run really acted on it", { timeout: 
 
   it("a seat limit, a pause or a setup fault is not a try", async () => {
     await task();
-    for (const [n, code] of ["AGENT_LIMIT", "SEAT_NOT_READY", "SETUP_FAILED", "PAUSED"].entries()) await idle(NOW + n * DAY, "stopped", code);
-    expect((await started(NOW + 5 * DAY)).items).toHaveLength(1);
+    // Three times each, so any one of them counted as a try would use all the tries.
+    const codes = ["AGENT_LIMIT", "SEAT_NOT_READY", "SETUP_FAILED", "PAUSED"].flatMap((c) => [c, c, c]);
+    for (const [n, code] of codes.entries()) await idle(NOW + n * DAY, "stopped", code);
+    expect((await started(NOW + codes.length * DAY)).items).toHaveLength(1);
   });
 });
 
@@ -410,7 +412,7 @@ describe("words not yet checked", { timeout: 60_000 }, () => {
       const out = await noelleBridgeTool(boss, run.id, tool, input, NOW);
       expect([tool, out.ok]).toEqual([tool, true]);
       expect(JSON.stringify(out)).not.toMatch(/AN UNCHECKED QUESTION/);
-      if (tool === "get_task") expect((out as { result: { output: unknown } }).result.output).toBeNull();
+      if (tool === "get_task") expect((out as unknown as { result: { output: unknown } }).result.output).toBeNull();
     }
   });
 });

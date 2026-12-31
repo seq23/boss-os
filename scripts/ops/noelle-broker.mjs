@@ -105,14 +105,6 @@ export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !=
 const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
 
 /**
- * VERSION RECEIPTS (Noelle phase 3, step 4): every outward verb carries the playbook version her session was handed,
- * as its last two arguments `--playbook pb:<business>:<12 hex>`. The broker checks it against the versions issued at
- * this wake (guard/playbooks.json, written outside her sandbox by noelle.mjs plan): missing, malformed, not issued,
- * held on the map, or for another business than the one acted on (open-pr: the repo is that business's in
- * REPO_BUSINESS, noelle-guard.mjs) is refused, and nothing runs. An unreadable issue
- * file refuses too (fail closed). The receipt reaches the verb as NOELLE_PLAYBOOK, so the act is stored with it.
- */
-/**
  * A BRIDGE RUN'S VERBS (Agent Bridge design 10, the only run that reads what an outside agent wrote). Exact names from
  * VERBS; anything not listed is refused, so a new verb is refused until it is added here. Her model tasks (read, draft)
  * take only the private lanes in such a run, and browse only reaches her own public domains.
@@ -124,6 +116,14 @@ export function readSource(guardDir) {
   try { return JSON.parse(readFileSync(join(guardDir, "run.json"), "utf8")).source === "ordinary" ? "ordinary" : "agent_bridge"; } catch { return "agent_bridge"; }
 }
 
+/**
+ * VERSION RECEIPTS (Noelle phase 3, step 4): every outward verb carries the playbook version her session was handed,
+ * as its last two arguments `--playbook pb:<business>:<12 hex>`. The broker checks it against the versions issued at
+ * this wake (guard/playbooks.json, written outside her sandbox by noelle.mjs plan): missing, malformed, not issued,
+ * held on the map, or for another business than the one acted on (open-pr: the repo is that business's in
+ * REPO_BUSINESS, noelle-guard.mjs) is refused, and nothing runs. An unreadable issue
+ * file refuses too (fail closed). The receipt reaches the verb as NOELLE_PLAYBOOK, so the act is stored with it.
+ */
 export const RECEIPT_VERBS = Object.freeze(["notice", "ledger", "bet", "backlinks", "open-pr", "threads-post"]);
 const RECEIPT_RE = VERSION_RE;
 

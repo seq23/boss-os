@@ -7,7 +7,9 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BRIDGE_CHARTER, bridgePrompt, claimBridge, endBridge } from "../scripts/ops/noelle-bridge.mjs";
 import { mayUse, TOOL_AGENTS } from "../src/shared/boss/agentBridge.mjs";
+// @ts-expect-error plain .mjs
 import { serve } from "../scripts/ops/noelle-broker.mjs";
+// @ts-expect-error plain .mjs
 import { send } from "../scripts/ops/noelle-broker-client.mjs";
 
 const REPO = join(__dirname, "..");
@@ -104,6 +106,11 @@ describe("the shell turn", () => {
     '  "$STUB_NODE" "$HOME/detach.mjs" marked "$HOME"',
     '  env -i "$STUB_NODE" "$HOME/detach.mjs" gone "$HOME"',
     '  for n in grouped marked gone; do for i in $(seq 1 100); do [ -s "$HOME/left.$n.pid" ] && break; sleep 0.1; done; done',
+    'fi',
+    // A broker that dies without tidying: what the run held is noted first.
+    'if [ -n "${STUB_KILL_BROKER:-}" ]; then',
+    '  find "$HOME/.boss-os/noelle" -name "*.sock" -o -name .broker-key > "$HOME/held.log"',
+    '  pkill -9 -f "noelle-broker.mjs serve $HOME/"',
     'fi',
     'if [ -n "${STUB_HANG:-}" ]; then echo $$ > "$HOME/session.pid"; exec sleep 30; fi',
     'exit "${STUB_RC:-0}"',
@@ -209,6 +216,15 @@ describe("the shell turn", () => {
 
   it("leaves no socket and no secret behind", () => {
     turn();
+    const left = spawnSync("find", [join(home, ".boss-os/noelle"), "-name", "*.sock", "-o", "-name", ".broker-key"], { encoding: "utf8" }).stdout;
+    expect(left).toBe("");
+  }, 90_000);
+
+  it("clears the socket and secret of a broker that died without tidying", () => {
+    turn({ env: { STUB_KILL_BROKER: "1" } });
+    const held = readFileSync(join(home, "held.log"), "utf8");
+    expect(held).toMatch(/\.sock$/m);
+    expect(held).toMatch(/\/\.broker-key$/m);
     const left = spawnSync("find", [join(home, ".boss-os/noelle"), "-name", "*.sock", "-o", "-name", ".broker-key"], { encoding: "utf8" }).stdout;
     expect(left).toBe("");
   }, 90_000);

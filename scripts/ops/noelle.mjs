@@ -704,7 +704,6 @@ export async function cmdBet(file, api = bossMachine(), env = process.env) {
   console.log(`OUTPUT bet ${body.action === "judge" ? `${res.id} judged ${res.verdict}` : `${res.id} opened, judged on or after ${res.judge_day}`}`);
 }
 
-/** `backlinks <business> <file.json>`: her link requests to the backlink network, [{ topic, draft, why }]. */
 /** The outside agents a bridge answer names in fields the Worker fills from the token, never from an agent's words. */
 function agentsIn(value, found = new Set()) {
   if (value && typeof value === "object") {
@@ -771,6 +770,7 @@ async function keepDraft(id, { call, env, print }) {
   }
 }
 
+/** `backlinks <business> <file.json>`: her link requests to the backlink network, [{ topic, draft, why }]. */
 async function cmdBacklinks(business, file) {
   let requests = null;
   // This runs outside her sandbox (her broker), so the file must really be hers: resolved through any link, it
