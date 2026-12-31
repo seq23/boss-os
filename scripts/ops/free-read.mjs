@@ -18,11 +18,6 @@
  *                       seat and last the capped API, so a spent free allowance falls through to the next lane
  *                       instead of ending the read (4 Dec 2026: 10 of seq-bin's 47 unchecked outcomes on 3 Dec
  *                       were FREE_ALLOWANCE_EXHAUSTED). An unknown kind is refused (exit 2), never read on another.
- *   --only-lane         workers_ai_cf2 and nothing else (30 Dec 2026, seq-bin's send checks when her Claude plan and
- *                       her other plan seats cannot answer; her words: "idk id rather try codex or antigravity or
- *                       cloudflare"): one read on the second, free Cloudflare account with names masked
- *                       (maskNames.mjs) and put back in the answer. No other lane, no main account (it can bill
- *                       overage), no paid API. Not with --kind.
  *
  * stdout carries the answer and nothing else. Exit 0 ok · 2 bad arguments or empty source · 3 the read ended
  * without a usable answer, with one NAMED STOP on stderr: FREE_READER_UNAVAILABLE (no lane answered),
@@ -35,10 +30,6 @@ import { fileURLToPath } from "node:url";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
 import { normalizeKind } from "../../src/shared/models/chains.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
-import { MASKED } from "../../src/shared/boss/mail/maskNames.mjs";
-
-/** The one lane --only-lane may name: free, and on the account that cannot bill. */
-export const ONLY_LANE = "workers_ai_cf2";
 
 const STOPS = Object.freeze({
   unavailable: "FREE_READER_UNAVAILABLE",
@@ -60,19 +51,14 @@ export function freeReadArgs(argv) {
   const rawKind = at("--kind");
   const kind = rawKind === null ? null : normalizeKind(rawKind);
   if (rawKind !== null && !kind) return { error: `--kind ${rawKind} is not a kind in chains.json` };
-  const onlyLane = argv.includes("--only-lane") ? at("--only-lane") ?? "" : null;
-  if (onlyLane !== null && onlyLane !== ONLY_LANE) return { error: `--only-lane takes ${ONLY_LANE} and nothing else` };
-  if (onlyLane && kind) return { error: "--only-lane and --kind cannot be used together" };
-  return { worker, instructionFile, maxOutputTokens, require: at("--require"), kind, onlyLane };
+  return { worker, instructionFile, maxOutputTokens, require: at("--require"), kind };
 }
 
 /** One read: { code, out, err }. `read` is injectable for tests; the real one is the shared client. */
-export async function freeRead({ worker, instruction, source, maxOutputTokens, require = null, kind = null, onlyLane = null }, { env = process.env, read = readWorkerSource, readChain = readAnyModel } = {}) {
+export async function freeRead({ worker, instruction, source, maxOutputTokens, require = null, kind = null }, { env = process.env, read = readWorkerSource, readChain = readAnyModel } = {}) {
   if (!instruction.trim() || !source.trim()) return { code: 2, out: "", err: "NAMED STOP [FREE_READ_EMPTY] the instruction and the source must both have text" };
-  // One lane is the model order's "agents" kind cut down to it, so the masking and the skip rules stay any-model's.
-  const chain = onlyLane ? { kind: "agents", onlyLanes: [onlyLane], private: MASKED } : kind ? { kind } : null;
-  const result = await (chain ? readChain : read)({
-    worker, instruction, source, maxOutputTokens, ...chain,
+  const result = await (kind ? readChain : read)({
+    worker, instruction, source, maxOutputTokens, ...(kind ? { kind } : {}),
     ...(require ? { accept: (text) => text.includes(require) } : {}),
   }, env);
   if (result.status === "ok") return { code: 0, out: result.text, err: `free reader: ${result.provider}` };

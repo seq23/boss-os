@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
+import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, PRODUCTION_LANES, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { CHAINS, chainFor, stepUpFor } from "../src/shared/models/chains.mjs";
 import { onMac, planSeatEnv } from "../scripts/ops/lib/seat-env.mjs";
 
@@ -389,5 +389,20 @@ describe("a private read never reaches a free lane (rule private-data-routes, he
       expect(f.calls.filter((c: string) => /^(gemini_free|workers_ai_cf2|workers_ai_main|openrouter_free)/.test(c)), String(kind)).toEqual([]);
       expect(lines.some((l) => l.endsWith("skipped (private text never goes to a free lane)")), String(kind)).toBe(true);
     }
+  });
+});
+
+// The lane runner itself, not a stand-in: the walk's own `onlyLanes` setting reached the free lane's strict input check,
+// so a read limited to free lanes was always refused (seen on a real call, 30 Dec 2026).
+describe("a read limited to one free lane reaches it", () => {
+  it("makes one call to the second Cloudflare account and returns its answer", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ success: true, result: { response: "a sound verdict" } }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const secondAccount = "2".repeat(32);
+      const r = await readAnyModel({ ...input, kind: "agents", onlyLanes: ["workers_ai_cf2"] }, { CF2_ACCOUNT_ID: secondAccount, CF2_WORKERS_AI_TOKEN: "t" }, undefined, { lanes: PRODUCTION_LANES, log: () => {}, mac: true, ledger: { call: async () => {} } } as any);
+      expect(r).toMatchObject({ status: "ok", text: "a sound verdict" });
+      expect(fetch.mock.calls.map(([u]) => String(u).includes(secondAccount))).toEqual([true]);
+    } finally { vi.unstubAllGlobals(); }
   });
 });
