@@ -94,7 +94,7 @@ describe("the broker's send verb", () => {
     const calls: { args: string[]; o: any }[] = [];
     const r = await handle({ argv: [verb, "/x/task.json"], files: { "0": b64(JSON.stringify(TASK)) } }, {
       inbox: dir, repo: "/repo", home: "/home/x", issued: () => ({}), mode: { weekly: false, receipts: true },
-      count: () => 0, bump: () => {}, control: async () => ({ state, caps: {} }),
+      count: () => 0, bump: () => {}, source: () => "ordinary", control: async () => ({ state, caps: {} }),
       run: async (_cmd: string, args: string[], o: any) => { calls.push({ args, o }); return { code: 0, out: "OUTPUT ok" }; },
     });
     return { r, calls };

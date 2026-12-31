@@ -463,7 +463,7 @@ describe("her broker wrapper, as noelle_prepare writes it", () => {
   const prep = () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-prep-"));
     const work = join(home, ".boss-os/noelle/runs/2026-11-25-1000");
-    const r = spawnSync("bash", ["-c", `source "${join(REPO, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1`, "x", REPO, work],
+    const r = spawnSync("bash", ["-c", `source "${join(REPO, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1 ordinary`, "x", REPO, work],
       { encoding: "utf8", env: { ...process.env, HOME: home } });
     expect(r.status).toBe(0);
     return { home, tool: join(home, ".boss-os/noelle/bin/noelle-tool") };

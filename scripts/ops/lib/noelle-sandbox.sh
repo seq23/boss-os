@@ -12,7 +12,9 @@
 #                   runs outside the sandbox.
 #   guard/          her guard's state (PR count, reviewers, the compaction mark), out of her reach
 #
-#   noelle_prepare <repo> <noelle-home> <run-folder> <run-id>   prints the settings path; non-zero on any failure
+#   noelle_prepare <repo> <noelle-home> <run-folder> <run-id> <source>   prints the settings path; non-zero on any failure
+#   <source> is "ordinary" for her own work; anything else, or nothing, is an Agent Bridge run (design 10): narrowed
+#   settings (lib/noelle-bridge-settings.mjs) and the broker's green list.
 #   noelle_her_repos <repo> [sep]   her business repos (the guard's HER_REPOS), joined by sep (default a space)
 #   noelle_git_ignores_node_modules   yes when HER git (her gitconfig only) ignores a node_modules symlink under a
 #                   repo's "node_modules/" rule, tried for real in a scratch repo; NO on any failure (never a guess)
@@ -23,9 +25,50 @@ noelle_her_repos() {
   NOELLE_GUARD_FILE="$1/scripts/ops/noelle-guard.mjs" NOELLE_SEP="${2:- }" node -e 'import(process.env.NOELLE_GUARD_FILE).then((m) => console.log(m.HER_REPOS.join(process.env.NOELLE_SEP)))' </dev/null
 }
 
+# Her broker's socket: broker.sock for her own runs. A bridge run gets its own, named from its run folder, and its sandbox
+# may dial that one only, so nothing an earlier run left behind can reach a later broker (Agent Bridge review 2).
+noelle_sock() { # <source> <run folder>
+  if [ "$1" = ordinary ]; then printf '%s/broker.sock' "$HOME/.boss-os/noelle"
+  else printf '%s/b-%s.sock' "$HOME/.boss-os/noelle" "$(printf '%s' "${2##*/}" | shasum | cut -c1-10)"; fi
+}
+
+# Her session runs in its own process group, so ending the run ends everything left in that group. Waited on, not run in
+# the foreground, so a TERM from launchd reaches the caller's trap at once.
+noelle_own_group() { # <command...>
+  local rc
+  set -m
+  "$@" </dev/null &
+  NOELLE_GROUP=$!
+  set +m
+  wait "$NOELLE_GROUP"; rc=$?
+  noelle_end_group
+  return "$rc"
+}
+
+noelle_end_group() {
+  [ -n "${NOELLE_GROUP:-}" ] || return 0
+  if kill -TERM -- "-$NOELLE_GROUP" 2>/dev/null; then
+    for _ in $(seq 1 20); do kill -0 -- "-$NOELLE_GROUP" 2>/dev/null || break; /bin/sleep 0.1; done
+    kill -KILL -- "-$NOELLE_GROUP" 2>/dev/null
+  fi
+  NOELLE_GROUP=""
+}
+
+# Claude gives each command of hers a process group of its own, which the group above misses: end whatever else still
+# carries this run's id. One that cleared its environment is left; the sandbox, its socket and its secret hold it.
+noelle_end_marked() { # <NOELLE_RUN_ID>
+  local mine pid pgid rest
+  mine="$(ps -o pgid= -p $$ | tr -d ' ')"
+  [ -n "$mine" ] || return 0
+  ps axeww -o pid=,pgid=,command= 2>/dev/null | while read -r pid pgid rest; do
+    if [ "$pgid" != "$mine" ] && [[ "$rest " == *" NOELLE_RUN_ID=$1 "* ]]; then kill -KILL "$pid" 2>/dev/null; fi
+  done
+}
+
 noelle_prepare() {
-  local repo="$1" nhome="$2" work="$3" run_id="$4"
-  local lock="$HOME/.boss-os/noelle" runs="$HOME/.boss-os/noelle/runs" run
+  local repo="$1" nhome="$2" work="$3" run_id="$4" source="${5:-agent_bridge}" settings
+  [ "$source" = ordinary ] || source=agent_bridge
+  local lock="$HOME/.boss-os/noelle" runs="$HOME/.boss-os/noelle/runs" run sock
   [ "$nhome" = "$HOME/Work/noelle" ] || { echo "NAMED STOP [NOELLE_HOME_MOVED] her sandbox is written for ~/Work/noelle, not $nhome" >&2; return 6; }
   case "$work" in "$runs"/*) run="${work#"$runs"/}" ;; *) echo "NAMED STOP [RUN_FOLDER] $work is not under $runs" >&2; return 6 ;; esac
   [[ "$run" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "NAMED STOP [RUN_FOLDER] run folder name '$run'" >&2; return 6; }
@@ -34,7 +77,16 @@ noelle_prepare() {
   sed -e "s#__HOME__#$HOME#g" -e "s#__REPO__#$repo#g" -e "s#__RUN__#$run#g" "$repo/scripts/ops/noelle-permissions.json" > "$lock/settings.json.tmp" || return 6
   node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!s.sandbox||s.sandbox.enabled!==true) process.exit(1)' "$lock/settings.json.tmp" \
     || { echo "NAMED STOP [NO_SANDBOX] her settings carry no sandbox; she never runs without it" >&2; return 6; }
-  mv "$lock/settings.json.tmp" "$lock/settings.json" && chmod 644 "$lock/settings.json" || return 6
+  settings="$lock/settings.json"
+  if [ "$source" = ordinary ]; then
+    mv "$lock/settings.json.tmp" "$settings" || return 6
+  else
+    settings="$lock/bridge-settings.json"
+    node "$repo/scripts/ops/lib/noelle-bridge-settings.mjs" "$lock/settings.json.tmp" "$run" "$(noelle_sock "$source" "$work")" > "$settings" \
+      || { echo "NAMED STOP [NO_SANDBOX] her bridge settings could not be narrowed; she never runs without them" >&2; return 6; }
+    rm -f "$lock/settings.json.tmp"
+  fi
+  chmod 644 "$settings" || return 6
 
   cat > "$lock/gitconfig" <<EOF || return 6
 # Noelle's git config, written by scripts/ops/lib/noelle-sandbox.sh every run. No other config loads in her run.
@@ -57,12 +109,13 @@ EOF
   # Her broker client, INSIDE her sandbox (29 Nov 2026, the approved plan's step 4): one file, run as noelle-tool or
   # land-after, that sends {argv, files} over the broker's socket (scripts/ops/noelle-broker.mjs, started by noelle.sh).
   # Copied, not linked: her sandbox cannot read this repo. Nothing she types runs outside the sandbox any more.
-  sed -e "s#__SOCK__#$lock/broker.sock#g" "$repo/scripts/ops/noelle-broker-client.mjs" > "$lock/bin/noelle-tool.tmp" || return 6
+  sock="$(noelle_sock "$source" "$work")" || return 6
+  sed -e "s#__SOCK__#$sock#g" -e "s#__KEYFILE__#$work/.broker-key#g" "$repo/scripts/ops/noelle-broker-client.mjs" > "$lock/bin/noelle-tool.tmp" || return 6
   mv "$lock/bin/noelle-tool.tmp" "$lock/bin/noelle-tool" && cp "$lock/bin/noelle-tool" "$lock/bin/land-after" || return 6
   chmod 755 "$lock/bin/noelle-tool" "$lock/bin/land-after" || return 6
-  printf '{"prs":0,"reviewers":0,"run":"%s"}' "$run_id" > "$lock/guard/run.json" || return 6
+  printf '{"prs":0,"reviewers":0,"run":"%s","source":"%s"}' "$run_id" "$source" > "$lock/guard/run.json" || return 6
   rm -f "$lock/guard/compacted" "$lock/guard/open-pr.lock"
-  printf '%s' "$lock/settings.json"
+  printf '%s' "$settings"
 }
 
 noelle_git_ignores_node_modules() {

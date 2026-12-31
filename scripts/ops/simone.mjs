@@ -27,7 +27,7 @@ import { writeRunFile } from "./lib/noelle-runfile.mjs";
 import { clip, latestNote, memoryFile } from "./lib/noelle-memory.mjs";
 import { readAssignments, routingInstructions } from "../../src/shared/boss/intake/simoneRouting.mjs";
 import { stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
-import { AUTHORITIES } from "../../src/shared/boss/agentBridge.mjs";
+import { TOOL_SHAPES } from "../../src/shared/boss/agentBridge.mjs";
 import { BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, REPO_RESTART_WORDS, STUCK_SOURCE } from "../../src/shared/boss/simoneStuck.mjs";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../../src/shared/boss/simoneBudget.mjs";
@@ -74,24 +74,7 @@ export function techNote(log) {
 /** The four hand-out tools an ordinary run of hers holds. Each answers with a task id and a state only. */
 const HAND_OUT_USE = "Agent Bridge, to give work to Noelle, Muse, Duet or Dot, only when Sequoia asked: bridge_delegate_task {to, business, title, brief, due (ISO date-time), criteria, authority, sensitivity: public|internal, evidence_required: link|text|number_with_source}, bridge_withdraw_task {id}, bridge_reassign_task {id, to}, bridge_reorder_task {id, rank}. Each answers with a task id and a state, never an agent's words.";
 
-const BRIDGE_SHAPES = [
-  "bridge_list_inbox {}",
-  "bridge_read_board {}",
-  "bridge_get_task {id}",
-  'bridge_send_message {to, text, task_id?, alert_id?, mark?: "changed"|"disagree", idempotency_key?}',
-  `bridge_delegate_task {to, business, title, brief, due (ISO date-time), criteria, authority (one of ${AUTHORITIES.join(", ")}), sensitivity: "public"|"internal", evidence_required: "link"|"text"|"number_with_source", parent_id?}`,
-  "bridge_claim_task {id}",
-  'bridge_reply_task {id, kind: "progress"|"question"|"named_stop", text}',
-  "bridge_complete_task {id, output, evidence: [{kind, value, source?}]}",
-  "bridge_accept_task {id}",
-  "bridge_return_task {id, reason}",
-  "bridge_withdraw_task {id}",
-  "bridge_reassign_task {id, to}",
-  'bridge_answer_hold {id, answer: "change"|"withdraw"|"disagree", title?, brief?, criteria?}',
-  "bridge_triage {id, approve: true|false}",
-  'bridge_lift_hold {id, reason: "both_agree"|"wrong_task"}',
-  "bridge_reorder_task {id, rank: -1000 to 1000}",
-];
+const BRIDGE_SHAPES = Object.entries(TOOL_SHAPES).map(([tool, takes]) => `bridge_${tool} ${takes}`);
 
 /** Her Agent Bridge turn: her bridge tools and nothing of hers that an outside agent's words could use. */
 function bridgePrompt(call) {
