@@ -538,6 +538,12 @@ describe("a fault is fixed only by a record from after it failed", () => {
     expect(await change(r.id)).toMatchObject({ phase: "build" });
   });
 
+  it("nothing is folded into a repair that gave up on its live check while the fault was being filed", async () => {
+    const r = await repair();
+    await env.DB.prepare(`UPDATE repo_changes SET phase = 'land', proof_not_tested_count = 12 WHERE id = ?`).bind(r.id).run();
+    expect(await foldRepeat(env as any, r.task, { title: "Another", input: {} }, Date.now())).toBe(false);
+  });
+
   it("nothing is folded into a repair that has closed", async () => {
     const r = await repair();
     const read = (await row<any>("SELECT * FROM repo_changes WHERE id = ?", r.id))!;

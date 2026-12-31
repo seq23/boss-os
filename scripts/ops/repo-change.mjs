@@ -864,12 +864,15 @@ async function fail(row, tag, why, log, words) {
 const owedPhases = new Set();
 const donePhases = new Set();
 let setAside = 0; // release() and fail() calls: a phase that made one did not get its work done
-const recheckAt = []; // when each check that could not look runs again
+const recheckAt = new Map(); // `id:phase` of each check that could not look yet, and when it runs again (NaN: not told)
 const countLine = () => {
   console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
-  // Only when every phase left is such a check: work that really stopped must never read as waiting.
-  if (recheckAt.length && owedPhases.size - donePhases.size === recheckAt.length) {
-    console.log(`WAITING until ${new Date(Math.min(...recheckAt)).toISOString()} for the next check after going live`);
+  // Only when every phase left is itself such a check, by name and never by number: work that really stopped must
+  // never read as waiting.
+  const left = [...owedPhases].filter((key) => !donePhases.has(key));
+  const times = left.map((key) => recheckAt.get(key));
+  if (left.length && times.every((at) => Number.isFinite(at))) {
+    console.log(`WAITING until ${new Date(Math.min(...times)).toISOString()} for the next check after going live`);
   }
 };
 
@@ -1311,15 +1314,17 @@ async function runPhase(claim) {
       }
       const gaveUp = r.data?.not_proven === true;
       // Given up is this phase's last word (Today shows NOT PROVEN), so nothing is left to restart.
-      if (!gaveUp) { setAside += 1; recheckAt.push(Number(r.data?.next_check_at)); }
+      // A change landed from the CI watch was never on the claimable list, so it is counted as owed here.
+      const nextAt = r.data?.next_check_at ? new Date(r.data.next_check_at).getTime() : NaN;
+      if (!gaveUp) { setAside += 1; owedPhases.add(`${row.id}:land`); recheckAt.set(`${row.id}:land`, nextAt); }
       const line = gaveUp
-        ? `NOT PROVEN: ${repo} is live, but its check after going live could not run in ${r.data.times_not_tested} tries, so it is not tested. It no longer runs by itself. ${row.pr_url}`
-        : r.data?.times_not_tested === 1 ? `${repo} is live, but its check after going live is not tested yet. It runs again by itself; nothing to do.` : null;
+        ? `NOT PROVEN: ${repo} is merged, but its check after going live could not run in ${r.data.times_not_tested} tries, so it is not tested. It no longer runs by itself. ${row.pr_url}`
+        : r.data?.times_not_tested === 1 ? `${repo} is merged, but its check after going live is not tested yet. It runs again by itself; nothing to do.` : null;
       if (line) {
         try { addMorningLines("notices", { lines: [line] }); }
         catch (e) { say(`NAMED STOP [MORNING_LINE_NOT_WRITTEN] ${e?.message ?? e}`); }
       }
-      say(`${gaveUp ? "NOT PROVEN" : "NOT TESTED"} for ${row.id}: ${gaveUp ? "no more checks" : `runs again after ${new Date(Number(r.data?.next_check_at)).toISOString()}`}; no rework used. ${detail.slice(0, 200)}`);
+      say(`${gaveUp ? "NOT PROVEN" : "NOT TESTED"} for ${row.id}: ${gaveUp ? "no more checks" : Number.isFinite(nextAt) ? `runs again after ${new Date(nextAt).toISOString()}` : "runs again on a later tick (Boss OS gave no time)"}; no rework used. ${detail.slice(0, 200)}`);
       return;
     }
     if (postLand && postLandVerdict(postLand.rc) === "failed") {
@@ -1596,6 +1601,7 @@ async function tick(basePath, overnight) {
     const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
     if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
     const before = setAside;
+    recheckAt.delete(`${item.id}:${item.phase}`); // it is running now: only this run's own word can put it off again
     await runPhase(claim.data);
     if (setAside === before) donePhases.add(`${item.id}:${item.phase}`);
     countLine();

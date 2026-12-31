@@ -357,7 +357,7 @@ export async function openRepeat(db: D1Database, it: { title: string; input: Inp
 }
 
 /**
- * Records on the kept repair that it now holds this fault too. False when the repair closed meanwhile, and the fault
+ * Records on the kept repair that it now holds this fault too. False when the repair closed or gave up meanwhile, and the fault
  * is filed as its own. Read after the write: a close that ran first shows here, one that runs later sees the fold.
  */
 export async function foldRepeat(env: Env, kept: string, it: { title: string; input: Input }, now: number): Promise<boolean> {
@@ -367,7 +367,8 @@ export async function foldRepeat(env: Env, kept: string, it: { title: string; in
   await taskEvent(env, kept, REPEAT_EVENT, { at: "admission", ...ref, title: failing?.title ?? it.title,
     failed_at: (failing?.status === "failed" ? failing.finished_at : null) ?? now });
   return Boolean(await env.DB.prepare(`SELECT 1 AS n FROM repo_changes rc JOIN tasks t ON t.id = rc.task_id
-    WHERE rc.task_id = ? AND rc.phase NOT IN ('done','failed') AND t.status <> 'cancelled'`).bind(kept).first());
+    WHERE rc.task_id = ? AND rc.phase NOT IN ('done','failed') AND t.status <> 'cancelled'
+      AND NOT (rc.phase = 'land' AND rc.proof_not_tested_count >= ?)`).bind(kept, MAX_NOT_TESTED).first());
 }
 
 // ─── Order ──────────────────────────────────────────────────────────────────

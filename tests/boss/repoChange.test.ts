@@ -16,7 +16,7 @@ import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/s
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
 import { repoNamedIn, canEnterBuild, canLand, claimablePhase, parseRepoChange, tokenIn, changeToken, readReply, needsPreview, isForced, APPROVED_DEFAULTS_TEXT, systemRepoChange, MAX_NOT_TESTED } from "../../src/shared/boss/repoChange/lane.mjs";
-import { notProvenChanges } from "../../src/worker/boss/repoChange/answer";
+import { describePhase, notProvenChanges } from "../../src/worker/boss/repoChange/answer";
 import { CHAINS } from "../../src/shared/models/chains.mjs";
 import { doorFor } from "../../src/shared/boss/mail/noticeGate.mjs";
 
@@ -983,7 +983,12 @@ describe("a post-land check that is not due yet is not tested, never failed", ()
     expect(claimablePhase(parked)).toBeNull();
     expect(JSON.stringify((await claim(id)).body)).toMatch(/NOT PROVEN/);
     expect(["done", "failed"]).not.toContain((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status);
-    expect(JSON.stringify((await apiJson("/api/today")).body)).toContain("NOT PROVEN: the package change is live");
+    expect(JSON.stringify((await apiJson("/api/today")).body)).toContain("NOT PROVEN: the package change is merged");
+
+    // Closed by hand is never a proof record.
+    expect((await apiJson(`/api/repo-changes/${id}/supersede`, { method: "POST", body: { reason: "closed by hand" } })).status).toBe(200);
+    expect(describePhase(await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id))).toBe("merged and closed by hand; its live check was never run");
+    expect(describePhase({ phase: "done" })).toBe("landed and proven live");
   });
 });
 
