@@ -27,5 +27,7 @@ export default defineConfig({
      * 17 files to 26, so concurrency is capped here rather than left to the default (CPU count).
      */
     maxWorkers: 4,
+    // The sign-in library imports cloudflare:workers; inlined, so the alias above reaches it under Node.
+    server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
   },
 });

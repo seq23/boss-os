@@ -5,6 +5,7 @@ import { fileSimoneMessage } from "../agents/simone";
 import { DAY, HOUR, LIMITS, SIMONE_SOURCE, unclaimedMs, workingDayAfter } from "../../../shared/boss/agentBridge.mjs";
 import { agentOn, agentRow, auditIf, bridgeOn, within } from "./core";
 import { crossing } from "./checks";
+import { endExpired } from "./oauth";
 import { card, deliver, messageVerdict, publicOnly, settle, type Task } from "./tools";
 import { noelleRunTrouble } from "./noelleRun";
 import { syncCards, unrecommended } from "./cards";
@@ -78,6 +79,8 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   for (const t of await rows("status = 'blocked'")) attention.push(`blocked ${t.id}`);
   for (const t of await rows("status IN ('triage','open','claimed','returned','blocked','held') AND due_at <= ?", now)) await card(db, t.id, "due", now);
   for (const t of await rows("status = 'triage' AND approval = 'needs_simone'")) attention.push(`triage ${t.id}`);
+
+  await endExpired(db, now);
 
   // Muse reading late, and alerts whose subject has ended.
   if (await agentOn(env, "muse")) {
