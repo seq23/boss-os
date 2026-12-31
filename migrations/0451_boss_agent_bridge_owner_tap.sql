@@ -30,4 +30,9 @@ CREATE TABLE IF NOT EXISTS agent_bridge_taps (
 -- them as her yes, and the next approval of anything above green is a tap.
 ALTER TABLE agent_bridge_tasks ADD COLUMN her_tap_needed INTEGER NOT NULL DEFAULT 0;
 
+INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VALUES
+  ('agent_bridge_passkeys', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Public halves of her passkeys, hashes of used setup codes and times. No private key, no message text, never sent to a model.'),
+  ('agent_bridge_taps', 'agent_bridge', 'CLOUD_SYNC', 'LOCAL_ONLY', 'Single-use challenges and a hash of the action each is for. Minutes long. No message text, never sent to a model.')
+ON CONFLICT(entity) DO NOTHING;
+
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0451_boss_agent_bridge_owner_tap');
