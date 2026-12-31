@@ -32,10 +32,12 @@ import { REPOS } from "./lib/noelle-reads.mjs";
 import { fencePageText } from "./lib/page-fence.mjs";
 import { launchRepaired } from "./lib/playwright-repair.mjs";
 import { webProblem } from "./lib/noelle-weblist.mjs";
+import { ownProblem, followOwn } from "./lib/noelle-bridge-web.mjs";
 
 export const SCROLL_MAX = 20;
 export const TEXT_MAX = 60_000;
 export const PAGE_TIMEOUT_MS = 30_000;
+export const MAX_HOPS = 5;
 export const USAGE = "usage: noelle-tool browse <business> <url> [--screenshot] [--scroll N]";
 
 const stop = (code, why) => ({ refusal: `NAMED STOP [${code}] ${why}\nOUTPUT 0` });
@@ -47,16 +49,19 @@ export function parseArgs(args) {
   if (!Object.hasOwn(REPOS, business)) return stop("BROWSE_BUSINESS", `"${String(business).slice(0, 60)}" is not one of your businesses (${Object.keys(REPOS).join(", ")})`);
   let screenshot = false;
   let scroll = 0;
+  let ownOnly = false; // a bridge run: the broker adds it
   for (let i = 0; i < flags.length; i++) {
-    if (flags[i] === "--screenshot" && !screenshot) screenshot = true;
+    if (flags[i] === "--own-only") ownOnly = true;
+    else if (flags[i] === "--screenshot" && !screenshot) screenshot = true;
     else if (flags[i] === "--scroll" && i + 1 < flags.length && /^[0-9]{1,2}$/.test(flags[i + 1])) {
       scroll = Number(flags[++i]);
       if (scroll > SCROLL_MAX) return stop("BROWSE_ARGS", `--scroll is at most ${SCROLL_MAX}`);
     } else return stop("BROWSE_ARGS", USAGE);
   }
-  const bad = urlProblem(url) ?? offList(url);
+  if (ownOnly && screenshot) return stop("BROWSE_ARGS", "no screenshot while you work on bridge items; read the text");
+  const bad = urlProblem(url) ?? (ownOnly ? ownProblem(url) : offList(url));
   if (bad) return bad;
-  return { business, url: new URL(url).href, screenshot, scroll };
+  return { business, url: new URL(url).href, screenshot, scroll, ownOnly };
 }
 
 /** Her web reading list, judged as her guard judges WebFetch. null when the host is on it, else { refusal }. */
@@ -158,6 +163,7 @@ export async function browse(args, deps = {}) {
   const chromium = deps.chromium ?? (await import("playwright")).chromium;
   let browser = null;
   let refused = null; // the first refusal seen while the page loads
+  let next = null; // a bridge run's redirect, already judged, to go to next
   try {
     browser = await launchRepaired(chromium, { headless: true }, deps.installBrowser ? { install: deps.installBrowser } : {});
     const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block", permissions: [], viewport: { width: 1280, height: 900 } });
@@ -178,14 +184,24 @@ export async function browse(args, deps = {}) {
         return route.abort();
       }
       if (top && isLoginUrl(url.href)) { refused ??= stop("BROWSE_LOGIN", "the page sent the browser to a sign-in; nothing behind a sign-in is read").refusal; return route.abort(); }
-      const off = top ? offList(url.href) : null;
+      const off = top ? (want.ownOnly ? ownProblem(url.href) : offList(url.href)) : null;
       if (off) { refused ??= off.refusal; return route.abort(); }
+      // A bridge run never lets the browser follow a redirect itself: a followed one reaches its server before any check.
+      if (top && want.ownOnly) return followOwn(route, url, { moved: (to) => { next = to; }, refuse: (r) => { refused ??= r; } });
       return route.continue();
     });
     let status = 0;
     try {
-      const res = await page.goto(want.url, { waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS });
-      status = res?.status() ?? 0;
+      let address = want.url;
+      for (let hop = 0; ; hop++) {
+        next = null;
+        let res = null;
+        try { res = await page.goto(address, { waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS }); }
+        catch (e) { if (!next) throw e; }
+        if (!next) { status = res?.status() ?? 0; break; }
+        if (hop >= MAX_HOPS) return { code: 3, out: stop("BROWSE_UNREAD", "the page redirected too many times; say you couldn't read it, never guess").refusal };
+        address = next;
+      }
     } catch (e) {
       if (refused) return { code: 2, out: refused };
       return { code: 3, out: stop("BROWSE_UNREAD", `the page did not load (${String(e?.message ?? e).split("\n")[0].slice(0, 160)}); say you couldn't read it, never guess`).refusal };
@@ -198,7 +214,7 @@ export async function browse(args, deps = {}) {
     if (refused) return { code: 2, out: refused };
     if (isLoginUrl(page.url())) return { code: 2, out: stop("BROWSE_LOGIN", "the page ended on a sign-in; nothing behind a sign-in is read").refusal };
     // A server redirect never reaches the route handler, so the address the page ended on is judged again.
-    const ended = offList(page.url());
+    const ended = want.ownOnly ? ownProblem(page.url()) : offList(page.url());
     if (ended) return { code: 2, out: ended.refusal };
     if ((await page.locator("input[type=password]:visible").count()) > 0) {
       return { code: 2, out: stop("BROWSE_LOGIN", "the page asks for a password (a sign-in wall); nothing behind a sign-in is read").refusal };

@@ -18,7 +18,7 @@ const job = JOBS.find((j: { name: string }) => j.name === "noelle");
 function rendered() {
   const home = mkdtempSync(join(tmpdir(), "noelle-sbx-"));
   const work = join(home, ".boss-os/noelle/runs/2026-11-28-1000");
-  const r = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1`, "x", ROOT, work],
+  const r = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1 ordinary`, "x", ROOT, work],
     { encoding: "utf8", env: { ...process.env, HOME: home } });
   expect(r.status, r.stderr).toBe(0);
   return JSON.parse(readFileSync(r.stdout, "utf8"));

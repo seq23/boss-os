@@ -101,7 +101,7 @@ describe("job: only her named jobs, never a free launchctl", () => {
 
 describe("the broker carries job under her switch", () => {
   const deps = (state: string, calls: unknown[]) => ({
-    control: async () => ({ state, caps: {} }), count: () => 0, bump() {},
+    source: () => "ordinary", control: async () => ({ state, caps: {} }), count: () => 0, bump() {},
     run: async (cmd: string, args: string[]) => { calls.push([cmd, args]); return { code: 0, out: "ran" }; },
   });
   it("is plain node with no vault, and nothing runs while she is off or the switch is unread", async () => {

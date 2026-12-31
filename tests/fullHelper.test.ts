@@ -149,7 +149,7 @@ describe("Noelle: noelle-tool helper <task file>", () => {
       calls, inbox: mkdtempSync(join(tmpdir(), "noelle-helper-")), repo: "/repo", home: "/home/x", issued: () => null,
       count: (v?: string) => (v ? (counts.get(v) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0)),
       bump: (v: string) => { counts.set(v, (counts.get(v) ?? 0) + 1); },
-      control: async () => ({ state: "run", caps: {} }),
+      source: () => "ordinary", control: async () => ({ state: "run", caps: {} }),
       run: async (cmd: string, args: string[], o: { timeout?: number }) => { calls.push({ cmd, args, timeout: o.timeout, task: readFileSync(String(args[2]), "utf8") }); return { code: 0, out: "answer" }; },
     };
   }
