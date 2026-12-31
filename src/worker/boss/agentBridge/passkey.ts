@@ -11,6 +11,7 @@ import {
 } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import type { Context, Next } from "hono";
+import { NEEDS_TAP_HINT, TAP_HEADER } from "../../../shared/boss/bridgeTap";
 import type { Env, Vars } from "../env";
 import { AppError } from "../lib/http";
 import { audit } from "./core";
@@ -19,7 +20,7 @@ import { sendPasskeyNotices } from "./passkeyNotice";
 /** Fixed, never read from a request: a tap made for any other site is refused. */
 export const RP_ID = "boss.sequoiataylor.com";
 export const ORIGIN = `https://${RP_ID}`;
-export const TAP_HEADER = "x-bridge-tap";
+export { TAP_HEADER };
 export const OWNER_PATH = "/api/agent-bridge/owner";
 /** The sign-in page an agent's "Allow" is pressed on (#1282). Guarded before it exists, so it starts closed. */
 export const AUTHORIZE_PATH = "/api/agent-bridge/oauth/authorize";
@@ -31,8 +32,8 @@ export interface Action { method: string; path: string; body: unknown }
 interface Key { id: string; public_key: string; counter: number; transports: string | null }
 
 const REFUSALS = {
-  no_passkey: ["No passkey is set up yet, so this stays off", "Set one up on the Agent Bridge page on your phone."],
-  tap_needed: ["This needs your passkey", "Do it from the Agent Bridge page, on your own phone or computer."],
+  no_passkey: ["No passkey is set up yet, so this stays off", "Set one up on your phone, in Settings, under Agent Bridge passkey."],
+  tap_needed: ["This needs your passkey", NEEDS_TAP_HINT],
   tap_refused: ["That tap did not match this action or has expired", "Try again."],
   no_code: ["No setup code is set", `Add the Worker secret BRIDGE_PASSKEY_SETUP_CODE (${MIN_CODE} characters or more) in Cloudflare first.`],
   wrong_code: ["That setup code is not right", "Type the code exactly as you saved it in Cloudflare."],
