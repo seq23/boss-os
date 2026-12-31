@@ -217,9 +217,9 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
    *
    * Every door passes through here — mail, Team → New task, the API — so the shape is one shape.
    */
-  const { parseRepoChange, systemRepoChange, repairOriginOf, REPO_CHANGE_SEAT } = await import("../../../shared/boss/repoChange/lane.mjs");
+  const { parseRepoChange, systemRepoChange, repairOriginOf, repairTargetOf, REPO_CHANGE_SEAT } = await import("../../../shared/boss/repoChange/lane.mjs");
   const repoChange = employeeHint === REPO_CHANGE_SEAT && !(input.repo_change && typeof input.repo_change === "object")
-    ? parseRepoChange([b.title, input.body as string | undefined, input.prompt as string | undefined].filter(Boolean).join("\n"), { buildAsk: input.build_ask === true })
+    ? parseRepoChange([b.title, input.body as string | undefined, input.prompt as string | undefined].filter(Boolean).join("\n"), { buildAsk: input.build_ask === true, target: repairTargetOf(input) })
     : null;
   if (repoChange && "excluded" in repoChange) {
     throw badRequest(

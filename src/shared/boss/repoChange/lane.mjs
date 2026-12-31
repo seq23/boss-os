@@ -317,6 +317,49 @@ export function repoNamedIn(text) {
 }
 
 /**
+ * ─── A REPAIR NAMES ITS OWN REPOSITORY (30 Dec 2026) ────────────────────────
+ *
+ * A repair quotes what broke: alarm words, a failed task's error, a task title, an email subject. Those
+ * name sites ("seq23/approvalprep#299"), and `parseRepoChange` took the first grid repo named anywhere over
+ * the `seq23/boss-os` address the repair starts with, so Boss OS faults were filed on site repositories and
+ * stopped as WRONG_REPOSITORY. An opener now says where its repair goes in `input.repair_target`
+ * ("seq23/<name>"). Trusted only on a repair Boss OS opened itself (`repairOriginOf`), never on mail, and
+ * the named exclusions still win. Null = none declared, and the words are read as before.
+ */
+export function repairTargetOf(input) {
+  const target = input?.repair_target;
+  if (target === undefined || target === null || typeof input.mail_id === "string" || repairOriginOf(input).origin !== "repair") return null;
+  const m = new RegExp(`^${GRID_OWNER}/([A-Za-z0-9][A-Za-z0-9._-]{1,99})$`).exec(String(target));
+  if (!m) return { excluded: { repo: String(target).slice(0, 100), why: `a repair target is written ${GRID_OWNER}/<name>` } };
+  const repo = m[1];
+  if (isExcluded(repo)) return { excluded: { repo, why: whyExcluded(repo) ?? "out of scope by the grid" } };
+  return { repo, github_repo: `${GRID_OWNER}/${repo}` };
+}
+
+/**
+ * Where the repair of a failed repo change goes, from what that change recorded. A stop that says the fix is
+ * elsewhere ("FIX_BELONGS_IN_SEQ_BIN") goes there, when it names Boss OS, seq-bin or a grid repo; "filed on the
+ * wrong repository" goes to Boss OS, which did the filing; any other failure stays on the repository it was on;
+ * nothing known is Boss OS's own.
+ */
+export function repairTargetFor({ error = null, githubRepo = null } = {}) {
+  const e = String(error ?? "");
+  const code = /\[FIX_(?:BELONGS|IS)_IN_([A-Z0-9_]+)\]/.exec(e)?.[1];
+  const named = code?.toLowerCase().replace(/_/g, "-");
+  if (named && [SYSTEM_REPO.name, "seq-bin", ...gridRepoNames()].includes(named)) return `${GRID_OWNER}/${named}`;
+  if (/\[[A-Z_]*WRONG_REPO[A-Z_]*\]/.test(e)) return SYSTEM_REPO.github_repo;
+  return githubRepo || SYSTEM_REPO.github_repo;
+}
+
+/** Where the repair of one failed task goes: from its own record, never from the names its error quotes. */
+export function failedRepairTarget(task) {
+  let input = task?.input;
+  if (typeof input === "string") { try { input = JSON.parse(input); } catch { input = null; } }
+  return repairTargetFor({ error: task?.error, githubRepo: input?.repo_change?.github_repo });
+}
+
+/**
+ * `opts.target` (from `repairTargetOf`): the repository a repair declared; no name in the text moves it.
  * `opts.buildAsk`: Simone's triage gave this ask to Danielle as a build (22 Oct 2026). A build that
  * names no repository and no folder is still a repo change — the plan phase finds the repository
  * among the grid and the registered repos, and says which. Without the flag the old rule holds: no
@@ -325,14 +368,16 @@ export function repoNamedIn(text) {
 export function parseRepoChange(text, opts = {}) {
   const t = String(text ?? "").trim();
   if (!t) return null;
-  const gridRepo = repoIn(t);
+  const target = opts?.target ?? null;
+  if (target?.excluded) return { excluded: target.excluded };
+  const gridRepo = target ? (gridRepoNames().includes(target.repo) ? target.repo : null) : repoIn(t);
   const folder = driveFolderIn(t);
-  if (!gridRepo) {
+  if (!target && !gridRepo) {
     const excluded = excludedRepoIn(t);
     if (excluded) return { excluded };
   }
   // R24 (docs/SERVICE_RULES.md): a repo she names by its GitHub address registers at the door.
-  const registered = gridRepo ? null : (registeredRepoIn(t) ?? registeredByNameIn(t) ?? repoNamedIn(t));
+  const registered = gridRepo ? null : (target ?? registeredRepoIn(t) ?? registeredByNameIn(t) ?? repoNamedIn(t));
   // Once a build was selected, resolve the product name with the same aliases as the old mail door.
   const productRepo = opts?.buildAsk && !gridRepo && !registered ? PRODUCT_REPOS.find((product) => product.re.test(t)) : null;
   const repo = gridRepo ?? registered?.repo ?? productRepo?.github_repo.split("/")[1] ?? null;
