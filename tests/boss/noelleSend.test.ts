@@ -166,7 +166,7 @@ describe("Noelle's business email", () => {
     const job = async () => (await apiJson("/api/commands/tick", { method: "POST", body: { send_checks: true } })).body.data.send_checks;
     await control("paused");
     expect(await job()).toEqual([]);
-    expect(await tryWaitingSend(env, out.receipt, (await passed()) as never)).toMatchObject({ outcome: "SENDER_PAUSED" });
+    expect(await tryWaitingSend(env, out.receipt, (await passed()) as never)).toMatchObject({ code: "SENDER_PAUSED" });
     expect((await rows(`id = '${out.receipt}'`))[0]!.state).toBe("waiting_check");
     expect(await waitingSendsOf(env, "noelle")).toMatchObject([{ state: "waiting_check", recipient: TO, subject: WORDS.subject }]);
     expect(await waitingSendsOf(env, "simone")).toEqual([]);

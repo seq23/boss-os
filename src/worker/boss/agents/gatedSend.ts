@@ -296,8 +296,8 @@ export async function sendOutreach(
     if (runGates && input.gate.verdict === "UNKNOWN") {
       return waiting ? refuse("WAITING_FOR_A_PLAN", `The send check could not be read.${said}`) : waitForAPlan(said);
     }
-    // A HOLD is remembered by the hash of the words alone, so those words are never stored to wait.
-    if (runGates && input.gate.verdict === "HOLD") await setSetting(env.DB, `${HELD_KEY}${hash}`, String(now));
+    // "HELD" is the gates' word for a hold (pov-gates sendGates). Only the hash is kept, so those words are never stored to wait.
+    if (runGates && input.gate.verdict === "HELD") await setSetting(env.DB, `${HELD_KEY}${hash}`, String(now));
     if (runGates && input.gate.verdict !== "PASS") return refuse("GATES_NOT_PASSED", `The send gates did not pass it.${said}`);
     if (verifyAddress && input.gate.address_valid !== true) {
       return refuse("ADDRESS_NOT_VERIFIED", `NeverBounce did not say this address is good.${said}`);
