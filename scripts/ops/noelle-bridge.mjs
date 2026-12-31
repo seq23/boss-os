@@ -21,7 +21,7 @@ export const BRIDGE_CHARTER = "Sequoia's ruling, 30 Dec 2026: Noelle is the boss
 const ID = /^[A-Za-z0-9_-]+$/;
 const KINDS = new Set(["to_do", "returned", "in_hand", "to_review", "hold", "blocked", "unclaimed", "due_today", "question", "alert"]);
 const NOTHING = new Set(["off", "owner_call_waits", "nothing_hers", "day_spent_or_running"]);
-export const STOP_CODES = Object.freeze(["AGENT_LIMIT", "SEAT_NOT_READY", "SESSION_FAILED", "SETUP_FAILED", "PAUSED", "RUN_LOST"]);
+export const STOP_CODES = Object.freeze(["AGENT_LIMIT", "SEAT_NOT_READY", "SESSION_FAILED", "SETUP_FAILED", "PAUSED", "RUN_LOST", "NOTHING_DONE"]);
 
 /** The whole system prompt of a bridge run: fixed text, her charter paragraph, and our own item kinds and ids. */
 export function bridgePrompt(items) {

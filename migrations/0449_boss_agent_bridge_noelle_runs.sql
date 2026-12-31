@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS agent_bridge_runs (
   stop_code  TEXT,
   item_keys  TEXT NOT NULL,
   task_ids   TEXT NOT NULL,
+  acted      TEXT NOT NULL DEFAULT '[]',
   claimed_at INTEGER NOT NULL,
   ended_at   INTEGER
 );

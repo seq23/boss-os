@@ -65,7 +65,7 @@ export const SIMONE_HAND_OUT_TOOLS = Object.freeze(SIMONE_HAND_OUT.map((t) => `$
 /** What Noelle's runs outside the bridge may call: the hand-out tools she holds. They answer with an id and a state. */
 export const NOELLE_HAND_OUT = Object.freeze(SIMONE_HAND_OUT.filter((tool) => mayUse("noelle", tool)));
 /** The only codes a stopped bridge run of hers records. */
-export const NOELLE_STOP_CODES = Object.freeze(["AGENT_LIMIT", "SEAT_NOT_READY", "SESSION_FAILED", "SETUP_FAILED", "PAUSED", "RUN_LOST"]);
+export const NOELLE_STOP_CODES = Object.freeze(["AGENT_LIMIT", "SEAT_NOT_READY", "SESSION_FAILED", "SETUP_FAILED", "PAUSED", "RUN_LOST", "NOTHING_DONE"]);
 
 /** Every authority a task may ask for, by colour. `outward` is an act an outside agent may never be given. */
 export const AUTHORITY = Object.freeze({

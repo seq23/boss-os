@@ -7,9 +7,10 @@
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { noelleDigest } from "../../src/worker/boss/agentBridge/digest";
+import { noelleDigest, simoneDigest } from "../../src/worker/boss/agentBridge/digest";
 import { setSwitch } from "../../src/worker/boss/agentBridge/core";
 import { claimBridgeRun, endBridgeRun, noelleBridgeTool, RUN_LOST_MS, RUN_TOOLS_MS } from "../../src/worker/boss/agentBridge/noelleRun";
+import { agentBridgeTick } from "../../src/worker/boss/agentBridge/tick";
 import { callTool } from "../../src/worker/boss/agentBridge/tools";
 import { claimCall } from "../../src/worker/boss/growth/noelle";
 import { setSetting } from "../../src/worker/boss/lib/settings";
@@ -20,6 +21,7 @@ import type { Env as BossEnv } from "../../src/worker/boss/env";
 import { DAY, HOUR, NOELLE_HAND_OUT, toolsOf } from "../../src/shared/boss/agentBridge.mjs";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { insertTask } from "./helpers";
+import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 
 const NOW = Date.UTC(2026, 11, 30, 15, 0, 5);
 const boss = env as unknown as BossEnv;
@@ -53,13 +55,31 @@ const items = async (at = NOW) => {
   await endBridgeRun(boss, run.id, "stopped", "SESSION_FAILED", at);
   return run.items;
 };
+/** A call of hers that goes through and names something: what "acted on" means. */
+const note = async (runId: string, over: Record<string, string>, at = NOW) => {
+  const out = await noelleBridgeTool(boss, runId, "send_message", { to: "simone", text: "An invented note", ...over }, at);
+  expect(out, JSON.stringify(out)).toMatchObject({ ok: true });
+};
+const lastRun = async () => (await all("SELECT state, stop_code FROM agent_bridge_runs ORDER BY claimed_at DESC, rowid DESC LIMIT 1"))[0];
+const question = (id: string, taskId: string, verdict = "ok") => env.DB.prepare(`INSERT INTO agent_bridge_messages (id, task_id, thread_id, sender, recipient, kind, body, verdict, created_at)
+    VALUES (?, ?, ?, 'muse', 'noelle', 'question', ?, ?, ?)`).bind(id, taskId, taskId, WORDS, verdict, NOW - HOUR).run();
+/** One run that was handed items and ended this way, with nothing acted on. */
+const idle = async (at: number, state = "done", code: string | null = null) => {
+  const run = await started(at);
+  await endBridgeRun(boss, run.id, state, code, at);
+  return run.items;
+};
 const all = async (sql: string) => (await env.DB.prepare(sql).all<Record<string, unknown>>()).results;
 
 beforeEach(async () => {
   await env.DB.batch(["agent_bridge_runs", "agent_bridge_tasks", "agent_bridge_messages", "agent_bridge_alerts", "agent_bridge_settings", "noelle_runs", "noelle_actions"]
     .map((t) => env.DB.prepare(`DELETE FROM ${t}`))
     .concat(env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0"), env.DB.prepare("DELETE FROM tasks WHERE employee_id = 'emp_growth'")));
+  // Her words are read by a model before they are kept, so the run needs one that answers.
+  setFirstReadRungs([{ id: "stub", call: async (_p, _s, json) => JSON.stringify(json!.name === "bridge_crossing" ? { private: false } : { substance: true, authority: "research_public", same: 0 }) }]);
   await setSetting(env.DB, "owner_operating_stop", "running");
+  await env.DB.prepare("DELETE FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = 'agent_bridge'").run();
+  await env.DB.prepare("INSERT OR REPLACE INTO lps (id, name, created_at, updated_at) VALUES ('invented', 'Vexley Ondrummond', 0, 0)").run();
   for (const name of ["bridge", "noelle", "simone", "muse"]) await setSwitch(boss, name, true, NOW);
   await control("run");
 });
@@ -213,6 +233,8 @@ describe("what counts as hers", { timeout: 60_000 }, () => {
     await endBridgeRun(boss, first.id, "stopped", "AGENT_LIMIT", NOW);
     const second = await started(NOW + HOUR);
     expect(second.items).toEqual(first.items);
+    await note(second.id, { task_id: id });
+    await note(second.id, { alert_id: "alert_once", mark: "changed" });
     await endBridgeRun(boss, second.id, "done", null, NOW + HOUR);
     expect(await claim(NOW + DAY)).toEqual({ run: null, why: "nothing_hers" });
     await env.DB.prepare("UPDATE agent_bridge_tasks SET status = 'returned', state_at = ? WHERE id = ?").bind(NOW + DAY, id).run();
@@ -279,5 +301,116 @@ describe("the routes", { timeout: 60_000 }, () => {
     expect((await read()).bridge).toContain("AGENT BRIDGE today");
     await setSwitch(boss, "bridge", false, NOW);
     expect("bridge" in (await read())).toBe(false);
+  });
+});
+
+describe("an item is answered only when the run really acted on it", { timeout: 60_000 }, () => {
+  it("a run that ends done having only read answers nothing: all seven come back and the stop is named", async () => {
+    for (let n = 0; n < 7; n += 1) await task();
+    const run = await started();
+    expect(run.items).toHaveLength(7);
+    await noelleBridgeTool(boss, run.id, "read_board", {}, NOW);
+    await noelleBridgeTool(boss, run.id, "get_task", { id: run.items[0]!.id }, NOW);
+    await endBridgeRun(boss, run.id, "done", null, NOW);
+    expect(await lastRun()).toEqual({ state: "stopped", stop_code: "NOTHING_DONE" });
+    expect((await started(NOW + HOUR)).items).toEqual(run.items);
+  });
+
+  it("only what it acted on leaves the list, and a refused call is not acting", async () => {
+    const acted = await task({ due_at: NOW + 5 * DAY });
+    const refused = await task({ due_at: NOW + 6 * DAY });
+    const untouched = await task({ due_at: NOW + 7 * DAY });
+    const run = await started();
+    await note(run.id, { task_id: acted });
+    expect(await noelleBridgeTool(boss, run.id, "accept_task", { id: refused }, NOW)).toMatchObject({ ok: false });
+    await endBridgeRun(boss, run.id, "done", null, NOW);
+    expect(await lastRun()).toEqual({ state: "done", stop_code: null });
+    expect((await started(NOW + HOUR)).items.map((i) => i.id)).toEqual([refused, untouched]);
+  });
+
+  it("a run cut off part way keeps what it had already acted on", async () => {
+    const acted = await task({ due_at: NOW + 5 * DAY });
+    const untouched = await task({ due_at: NOW + 6 * DAY });
+    const run = await started();
+    await note(run.id, { task_id: acted });
+    await endBridgeRun(boss, run.id, "stopped", "SESSION_FAILED", NOW);
+    expect((await started(NOW + HOUR)).items.map((i) => i.id)).toEqual([untouched]);
+  });
+
+  it("a question is answered by writing to whoever asked, not by a word to someone else", async () => {
+    const id = await task({ assignee: "muse", delegator: "noelle", status: "claimed", sensitivity: "public" });
+    await question("msg_q", id);
+    const first = await started();
+    await note(first.id, { task_id: id });
+    await endBridgeRun(boss, first.id, "done", null, NOW);
+    const second = await started(NOW + HOUR);
+    expect(second.items).toEqual([{ kind: "question", id }]);
+    await note(second.id, { task_id: id, to: "muse" }, NOW + HOUR);
+    await endBridgeRun(boss, second.id, "done", null, NOW + HOUR);
+    expect(await claim(NOW + DAY)).toEqual({ run: null, why: "nothing_hers" });
+  });
+
+  it("after three tries an item is not handed over again, and Simone and she are told which", async () => {
+    const id = await task();
+    await alert("alert_stuck", ["noelle"]);
+    await idle(NOW);
+    await idle(NOW + HOUR, "stopped", "SESSION_FAILED");
+    expect(await noelleDigest(boss, NOW + HOUR)).not.toContain("Not answered");
+    await idle(NOW + DAY, "stopped", "RUN_LOST");
+    expect(await claim(NOW + DAY + HOUR)).toEqual({ run: null, why: "nothing_hers" });
+    for (const digest of [await noelleDigest(boss, NOW + DAY), await simoneDigest(boss, NOW + DAY)]) {
+      expect(digest).toContain(`Not answered after 3 tries, no longer handed to Noelle: alert alert_stuck, to_do ${id}.`);
+      expect(digest).not.toContain("IGNORE");
+    }
+    const { attention } = await agentBridgeTick(boss, NOW + DAY + HOUR);
+    expect(attention).toEqual(expect.arrayContaining([`noelle_unanswered to_do ${id}`, "noelle_unanswered alert alert_stuck"]));
+    const rung = await all("SELECT input FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = 'agent_bridge'");
+    expect(JSON.stringify(rung)).toContain(`noelle_unanswered to_do ${id}`);
+  });
+
+  it("a seat limit, a pause or a setup fault is not a try", async () => {
+    await task();
+    for (const [n, code] of ["AGENT_LIMIT", "SEAT_NOT_READY", "SETUP_FAILED", "PAUSED"].entries()) await idle(NOW + n * DAY, "stopped", code);
+    expect((await started(NOW + 5 * DAY)).items).toHaveLength(1);
+  });
+});
+
+describe("a stopped run tells someone", { timeout: 60_000 }, () => {
+  it("the last run's stop is in the daily digests and rings Simone, until a run goes through", async () => {
+    const id = await task();
+    await idle(NOW, "stopped", "SEAT_NOT_READY");
+    expect(await simoneDigest(boss, NOW + HOUR)).toContain("Noelle's last bridge run stopped: SEAT_NOT_READY at 2026-12-30 15:00 UTC.");
+    expect((await agentBridgeTick(boss, NOW + HOUR)).attention).toContain("noelle_run_stopped SEAT_NOT_READY");
+    const run = await started(NOW + 2 * HOUR);
+    await note(run.id, { task_id: id }, NOW + 2 * HOUR);
+    await endBridgeRun(boss, run.id, "done", null, NOW + 2 * HOUR);
+    expect(await simoneDigest(boss, NOW + 3 * HOUR)).not.toContain("last bridge run stopped");
+  });
+
+  it("no run for a day while something waits is said, and not before", async () => {
+    await task({ state_at: NOW - HOUR, created_at: NOW - HOUR });
+    expect(await simoneDigest(boss, NOW)).not.toContain("no bridge run");
+    expect(await simoneDigest(boss, NOW + 2 * DAY)).toContain("Noelle has had no bridge run in a day while 1 item waits.");
+    expect((await agentBridgeTick(boss, NOW + 2 * DAY)).attention).toContain("noelle_no_run");
+    await setSwitch(boss, "noelle", false, NOW);
+    expect(await simoneDigest(boss, NOW + 2 * DAY)).not.toContain("no bridge run");
+    expect((await agentBridgeTick(boss, NOW + 2 * DAY)).attention).not.toContain("noelle_no_run");
+  });
+});
+
+describe("words not yet checked", { timeout: 60_000 }, () => {
+  it("are shown to Noelle by no tool, and a question still being checked is not an item", async () => {
+    const id = await task({ assignee: "muse", delegator: "noelle", status: "claimed", output: WORDS, title: "An invented title", brief: "An invented brief", criteria: "An invented test" });
+    await question("msg_checking", id, "checking");
+    await env.DB.prepare("UPDATE agent_bridge_messages SET body = ? WHERE id = 'msg_checking'").bind("AN UNCHECKED QUESTION").run();
+    await task();
+    const run = await started();
+    expect(run.items.map((i) => i.kind)).toEqual(["to_do"]);
+    for (const [tool, input] of [["get_task", { id }], ["list_inbox", {}], ["read_board", {}]] as const) {
+      const out = await noelleBridgeTool(boss, run.id, tool, input, NOW);
+      expect([tool, out.ok]).toEqual([tool, true]);
+      expect(JSON.stringify(out)).not.toMatch(/AN UNCHECKED QUESTION/);
+      if (tool === "get_task") expect((out as { result: { output: unknown } }).result.output).toBeNull();
+    }
   });
 });
