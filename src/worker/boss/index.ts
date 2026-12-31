@@ -200,8 +200,8 @@ app.use("/api/agent-bridge/owner/*", async (c, next) => {
   await next();
 });
 // The passcode is not enough: a job or helper may hold it. A write that approves, mints or loosens needs a tap
-// on her own device (agentBridge/passkey.ts). The sign-in page an outside app opens is skipped at the session
-// gate, so it is guarded here by name.
+// on her own device (agentBridge/passkey.ts). The sign-in page an outside app opens (#1282) takes no session,
+// so it is guarded here by name as well.
 app.use("/api/agent-bridge/owner/*", tapGuard);
 app.use("/api/agent-bridge/oauth/authorize", tapGuard);
 
