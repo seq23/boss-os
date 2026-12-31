@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { statSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,17 +93,37 @@ describe("the run's source, on the guard side", () => {
     const dir = mkdtempSync(join(tmpdir(), "nb-"));
     writeFileSync(join(dir, "run.json"), '{"source":"agent_bridge"}');
     const sock = join(dir, "b.sock");
-    const server: NetServer = serve(sock, { NOELLE_GUARD_DIR: dir, NOELLE_BROKER_LOG: join(dir, "broker.log"), HOME: dir });
+    const server: NetServer = serve(sock, { NOELLE_GUARD_DIR: dir, NOELLE_BROKER_LOG: join(dir, "broker.log"), HOME: dir, NOELLE_BROKER_KEY_FILE: join(dir, ".broker-key") });
     await new Promise<void>((done) => server.once("listening", () => done()));
     try {
       writeFileSync(join(dir, "run.json"), '{"source":"ordinary"}');
-      expect((await send(sock, { argv: ["ledger"] })).out).toContain("[BRIDGE_VERB]");
+      expect((await send(sock, { argv: ["ledger"], key: readFileSync(join(dir, ".broker-key"), "utf8") })).out).toContain("[BRIDGE_VERB]");
     } finally { server.close(); }
   });
 
-  function prepare(extra: string[]) {
+  it("answers only a request that carries this run's own secret, and never starts without one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nb-"));
+    const sock = join(dir, "b.sock");
+    const env = { NOELLE_GUARD_DIR: dir, NOELLE_BROKER_LOG: join(dir, "broker.log"), HOME: dir };
+    expect(() => serve(sock, env)).toThrow("NAMED STOP [BROKER_KEY]");
+    const file = join(dir, ".broker-key");
+    writeFileSync(file, "an earlier run's secret");
+    const server: NetServer = serve(sock, { ...env, NOELLE_BROKER_KEY_FILE: file });
+    await new Promise<void>((done) => server.once("listening", () => done()));
+    try {
+      const key = readFileSync(file, "utf8");
+      expect(key).toMatch(/^[0-9a-f]{64}$/);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      for (const wrong of [undefined, "", "an earlier run's secret", key.slice(1), `${key}0`, "\u00e9".repeat(64), 7, [key]]) {
+        expect((await send(sock, { argv: ["ledger"], ...(wrong === undefined ? {} : { key: wrong }) })).out, String(wrong)).toContain("NAMED STOP [BROKER_KEY]");
+      }
+      expect((await send(sock, { argv: ["ledger"], key })).out).toContain("[BRIDGE_VERB]");
+    } finally { server.close(); }
+  });
+
+  function prepare(extra: string[], name = "2026-12-30-1000") {
     const home = mkdtempSync(join(tmpdir(), "noelle-bridge-"));
-    const work = join(home, ".boss-os/noelle/runs/2026-12-30-1000");
+    const work = join(home, ".boss-os/noelle/runs", name);
     const r = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_prepare "$1" "$HOME/Work/noelle" "$2" noelle-test-1 "\${@:3}"`, "x", ROOT, work, ...extra],
       { encoding: "utf8", env: { ...process.env, HOME: home } });
     expect(r.status, r.stderr).toBe(0);
@@ -119,6 +139,14 @@ describe("the run's source, on the guard side", () => {
     const s = JSON.parse(text);
     expect(s.sandbox.enabled).toBe(true);
     expect(s.sandbox.network.allowedDomains).toEqual([]);
+    expect(s.sandbox.enableWeakerNetworkIsolation).toBe(false);
+    // Its own socket and no other: not her ordinary broker's, and not another bridge run's.
+    const socks = s.sandbox.network.allowUnixSockets;
+    expect(socks).toHaveLength(1);
+    expect(socks[0].startsWith(`${home}/.boss-os/noelle/b-`)).toBe(true);
+    expect(socks[0]).toMatch(/\/b-[0-9a-f]{10}\.sock$/);
+    const other = JSON.parse(prepare([], "bridge-r2").text).sandbox.network.allowUnixSockets[0];
+    expect(other.split("/").pop()).not.toBe(socks[0].split("/").pop());
     expect(s.sandbox.filesystem.allowWrite).toEqual(["~/.boss-os/noelle/runs/2026-12-30-1000"]);
     expect(s.sandbox.filesystem.denyRead).toContain("~/");
     expect(s.sandbox.filesystem.allowRead.filter((p: string) => /Work|Brains|Library/.test(p))).toEqual([]);

@@ -1,12 +1,14 @@
 // Her Agent Bridge run's launcher (design 10): its claim, its prompt, its session and its end. The shell turn is the real
 // one, with the real sandbox settings, broker and noelle-tool; only the Worker's answers and the model session are stubs.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BRIDGE_CHARTER, bridgePrompt, claimBridge, endBridge } from "../scripts/ops/noelle-bridge.mjs";
 import { mayUse, TOOL_AGENTS } from "../src/shared/boss/agentBridge.mjs";
+import { serve } from "../scripts/ops/noelle-broker.mjs";
+import { send } from "../scripts/ops/noelle-broker-client.mjs";
 
 const REPO = join(__dirname, "..");
 const ITEMS = [{ kind: "hold", id: "task-1" }, { kind: "to_review", id: "task-2" }];
@@ -95,11 +97,20 @@ describe("the shell turn", () => {
     'ps axeww -o command= | grep -F "noelle-broker.mjs serve $HOME/" | grep -o "NOELLE_BRIDGE_RUN=[^ ]*" > "$HOME/broker.run"',
     'printf \'%s\\n\' "$@" > "$HOME/ai.argv"',
     '"$HOME/.boss-os/noelle/bin/noelle-tool" open-pr x > "$HOME/tool.out" 2>&1',
+    // Three processes left running behind the session: one in its process group with a cleared environment, one that
+    // left the group (setsid) keeping it, and one that did both.
+    'if [ -n "${STUB_LEFT:-}" ]; then',
+    '  env -i "$STUB_NODE" "$HOME/left.mjs" grouped "$HOME" &',
+    '  "$STUB_NODE" "$HOME/detach.mjs" marked "$HOME"',
+    '  env -i "$STUB_NODE" "$HOME/detach.mjs" gone "$HOME"',
+    '  for n in grouped marked gone; do for i in $(seq 1 100); do [ -s "$HOME/left.$n.pid" ] && break; sleep 0.1; done; done',
+    'fi',
+    'if [ -n "${STUB_HANG:-}" ]; then echo $$ > "$HOME/session.pid"; exec sleep 30; fi',
     'exit "${STUB_RC:-0}"',
     "",
   ].join("\n");
 
-  function turn(o: { claim?: unknown; control?: string; rc?: number } = {}) {
+  function turnFiles() {
     const claimStub = join(home, "claim.mjs");
     writeFileSync(claimStub, [
       `import { claimBridge } from ${JSON.stringify(pathToFileURL(join(REPO, "scripts/ops/noelle-bridge.mjs")).href)};`,
@@ -123,18 +134,112 @@ describe("the shell turn", () => {
       "noelle_bridge_turn",
     ].join("\n"));
     mkdirSync(join(home, "Work/noelle"), { recursive: true });
-    execFileSync("bash", [script, REPO], {
-      timeout: 60_000,
-      env: {
+    return { script, ai };
+  }
+
+  function turn(o: { claim?: unknown; control?: string; rc?: number; env?: Record<string, string> } = {}) {
+    const { script, ai } = turnFiles();
+    execFileSync("bash", [script, REPO], { timeout: 60_000, env: turnEnv(ai, o) });
+    const read = (f: string) => (existsSync(join(home, f)) ? readFileSync(join(home, f), "utf8") : null);
+    return { ended: read("ended.log"), argv: read("ai.argv"), env: read("ai.env"), tool: read("tool.out"), broker: read("broker.run"), said: read("said.log") ?? "" };
+  }
+
+  function turnEnv(ai: string, o: { claim?: unknown; control?: string; rc?: number; env?: Record<string, string> }) {
+    return {
+        ...o.env,
         PATH: process.env.PATH, HOME: home, USER: "tester", AI_RUN_BIN: ai, STUB_RC: String(o.rc ?? 0),
         CLAIM: JSON.stringify(o.claim ?? { run: { id: "r1", items: ITEMS } }), CONTROL: o.control ?? "CONTROL run",
         // Set by a shell that called her: none may reach the bridge session.
         AI_RUN_TAIL: "free", AI_RUN_PLAN_FALLBACK: "codex", AI_RUN_CLAUDE_ARGS: "--dangerously-skip-permissions", GH_TOKEN: "not-a-real-token",
-      },
-    });
-    const read = (f: string) => (existsSync(join(home, f)) ? readFileSync(join(home, f), "utf8") : null);
-    return { ended: read("ended.log"), argv: read("ai.argv"), env: read("ai.env"), tool: read("tool.out"), broker: read("broker.run"), said: read("said.log") ?? "" };
+    };
   }
+
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const until = async (ready: () => boolean, ms = 15_000) => { for (let t = 0; t < ms && !ready(); t += 100) await new Promise((r) => setTimeout(r, 100)); return ready(); };
+
+  it("nothing left behind by a run can reach her next run's broker", async () => {
+    // What a leftover holds: the socket and the secret of its own run, read while that run was live.
+    writeFileSync(join(home, "left.mjs"), [
+      'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+      `const { send } = await import(${JSON.stringify(pathToFileURL(join(REPO, "scripts/ops/noelle-broker-client.mjs")).href)});`,
+      "const [name, home] = process.argv.slice(2);",
+      'const tool = readFileSync(`${home}/.boss-os/noelle/bin/noelle-tool`, "utf8");',
+      "const named = (n) => tool.match(new RegExp(`export const ${n} = [^\\n]*\"([^\"]+)\";`))?.[1];",
+      'const sock = named("SOCK"), keyFile = named("KEYFILE"), key = keyFile ? readFileSync(keyFile, "utf8") : "";',
+      "writeFileSync(`${home}/left.${name}.pid`, String(process.pid));",
+      "for (let i = 0; i < 300 && !existsSync(`${home}/go`); i++) await new Promise((r) => setTimeout(r, 100));",
+      "if (!existsSync(`${home}/go`)) process.exit(0);",
+      'const ask = async (s, k) => (await send(s, { argv: ["ledger"], ...(k ? { key: k } : {}) }))?.out ?? "no answer";',
+      "const next = `${home}/.boss-os/noelle/broker.sock`;",
+      "writeFileSync(`${home}/left.${name}.out`, JSON.stringify({ own: await ask(sock, key), next: await ask(next, key), bare: await ask(next) }));",
+    ].join("\n"));
+    writeFileSync(join(home, "detach.mjs"), [
+      'import { spawn } from "node:child_process";',
+      "const [name, home] = process.argv.slice(2);",
+      'spawn(process.execPath, [`${home}/left.mjs`, name, home], { detached: true, stdio: "ignore", env: process.env }).unref();',
+    ].join("\n"));
+    const pids: Record<string, number> = {};
+    try {
+      const r = turn({ env: { STUB_LEFT: "1", STUB_NODE: process.execPath } });
+      expect(r.ended).toBe("end r1 done\n");
+      for (const n of ["grouped", "marked", "gone"]) pids[n] = Number(readFileSync(join(home, `left.${n}.pid`), "utf8"));
+      expect(await until(() => !alive(pids.grouped!) && !alive(pids.marked!)), "the group and the run's mark").toBe(true);
+      // The one that left both is still there, as a real one could be.
+      expect(alive(pids.gone!)).toBe(true);
+      const lock = join(home, ".boss-os/noelle");
+      mkdirSync(join(home, "next"), { recursive: true });
+      const keyFile = join(home, "next/.broker-key");
+      const server = serve(join(lock, "broker.sock"), { NOELLE_GUARD_DIR: join(home, "next"), NOELLE_BROKER_LOG: join(home, "next/broker.log"), HOME: home, NOELLE_BROKER_KEY_FILE: keyFile });
+      await new Promise<void>((done) => server.once("listening", () => done()));
+      try {
+        writeFileSync(join(home, "go"), "");
+        expect(await until(() => existsSync(join(home, "left.gone.out")))).toBe(true);
+        await until(() => false, 200);
+        const got = JSON.parse(readFileSync(join(home, "left.gone.out"), "utf8"));
+        expect(got.own).toContain("NAMED STOP [BROKER_DOWN]");
+        expect(got.next).toContain("NAMED STOP [BROKER_KEY]");
+        expect(got.bare).toContain("NAMED STOP [BROKER_KEY]");
+        // The next run's own secret is answered, so the refusals above are the secret's doing.
+        expect((await send(join(lock, "broker.sock"), { argv: ["ledger"], key: readFileSync(keyFile, "utf8") })).out).toContain("[BRIDGE_VERB]");
+      } finally { server.close(); }
+    } finally {
+      for (const p of Object.values(pids)) if (alive(p)) process.kill(p, "SIGKILL");
+    }
+  }, 90_000);
+
+  it("leaves no socket and no secret behind", () => {
+    turn();
+    const left = spawnSync("find", [join(home, ".boss-os/noelle"), "-name", "*.sock", "-o", "-name", ".broker-key"], { encoding: "utf8" }).stdout;
+    expect(left).toBe("");
+  }, 90_000);
+
+  it("a run told to stop ends its session and records it stopped", async () => {
+    const { script, ai } = turnFiles();
+    const child = spawn("bash", [script, REPO], { detached: true, stdio: "ignore", env: turnEnv(ai, { env: { STUB_HANG: "1" } }) as NodeJS.ProcessEnv });
+    let session = 0;
+    try {
+      expect(await until(() => existsSync(join(home, "session.pid")))).toBe(true);
+      session = Number(readFileSync(join(home, "session.pid"), "utf8"));
+      // What launchd does: the signal goes to the job's process group, which the session is no longer in.
+      process.kill(-child.pid!, "SIGTERM");
+      expect(await until(() => !alive(session))).toBe(true);
+      expect(await until(() => existsSync(join(home, "ended.log")))).toBe(true);
+      expect(readFileSync(join(home, "ended.log"), "utf8")).toBe("end r1 stopped SESSION_FAILED\n");
+    } finally {
+      for (const p of [session, -child.pid!]) if (p) { try { process.kill(p, "SIGKILL"); } catch { /* gone */ } }
+    }
+  }, 90_000);
+
+  it("every place her broker starts names a file for the run's secret, and her own runs end their process group too", () => {
+    for (const f of ["scripts/ops/noelle.sh", "scripts/ops/noelle-proof0.sh", "scripts/ops/lib/noelle-bridge-run.sh"]) {
+      const starts = readFileSync(join(REPO, f), "utf8").replace(/\\\n\s*/g, "").split("\n").filter((l) => /noelle-broker\.mjs" serve/.test(l));
+      expect(starts, f).toHaveLength(1);
+      expect(starts[0], f).toMatch(/NOELLE_BROKER_KEY_FILE="\$(WORK|work)\/\.broker-key"/);
+    }
+    const sh = readFileSync(join(REPO, "scripts/ops/noelle.sh"), "utf8");
+    expect(sh).toMatch(/^\s*noelle_own_group env [^\n]*(\\\n[^\n]*)*"\$AI_RUN" /m);
+    expect(sh).toContain('NOELLE_BRIDGE_RUN="" ');
+  });
 
   it("runs one locked Claude session on her own prompt, holds it to the bridge verbs and ends it done", () => {
     const r = turn();

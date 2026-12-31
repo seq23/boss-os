@@ -6,7 +6,7 @@
  * action-log or reply hooks (a bridge run is recorded in the bridge tables only). Built from the ordinary file, so a
  * deny added there holds here too.
  *
- *   node scripts/ops/lib/noelle-bridge-settings.mjs <rendered settings.json> <run-folder name>   prints the narrowed one
+ *   node scripts/ops/lib/noelle-bridge-settings.mjs <rendered settings.json> <run-folder name> <socket>   prints the narrowed one
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,8 +14,9 @@ import { fileURLToPath } from "node:url";
 /** The hooks that stay: her guard and the Mac's command guard. Everything else records or reads her ordinary work. */
 const KEPT_HOOKS = ["noelle-guard.mjs", "command-guard.mjs"];
 
-export function bridgeSettings(base, run) {
+export function bridgeSettings(base, run, sock) {
   if (!/^[A-Za-z0-9._-]+$/.test(String(run ?? ""))) throw new Error("a run folder name is needed");
+  if (!/\/\.boss-os\/noelle\/b-[0-9a-f]{10}\.sock$/.test(String(sock ?? ""))) throw new Error("this run's own broker socket is needed");
   const sandbox = base?.sandbox;
   const paths = sandbox?.filesystem;
   if (sandbox?.enabled !== true || !Array.isArray(paths?.denyRead) || !paths.denyRead.includes("~/")) throw new Error("her ordinary settings carry no sandbox to narrow");
@@ -43,7 +44,10 @@ export function bridgeSettings(base, run) {
         denyRead: paths.denyRead,
         allowRead: [runDir, "~/.boss-os/noelle/gitconfig", "~/.boss-os/noelle/gitignore", "~/.boss-os/noelle/bin"],
       },
-      network: { allowedDomains: [], allowUnixSockets: sandbox.network?.allowUnixSockets ?? [] },
+      // This run's own socket only, never her ordinary broker's.
+      network: { allowedDomains: [], allowUnixSockets: [sock] },
+      // Her ordinary runs open the system trust service for gh's TLS checks; a bridge run has no network, so it stays shut.
+      enableWeakerNetworkIsolation: false,
     },
     hooks,
     env: {
@@ -59,6 +63,6 @@ export function bridgeSettings(base, run) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const [file, run] = process.argv.slice(2);
-  process.stdout.write(`${JSON.stringify(bridgeSettings(JSON.parse(readFileSync(file, "utf8")), run), null, 2)}\n`);
+  const [file, run, sock] = process.argv.slice(2);
+  process.stdout.write(`${JSON.stringify(bridgeSettings(JSON.parse(readFileSync(file, "utf8")), run, sock), null, 2)}\n`);
 }

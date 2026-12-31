@@ -11,6 +11,8 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 export const SOCK = process.env.NOELLE_BROKER_SOCK_FIXED ?? "__SOCK__";
+/** This run's secret, in its own run folder: the broker answers no request without it. */
+export const KEYFILE = "__KEYFILE__";
 export const FILE_ARGS = Object.freeze({ "open-pr": [3], backlinks: [1], bet: [0], "brain-write": [2], "reply-draft": [0], delegate: [1], bridge: [1], read: [3], draft: [3], web: [1], helper: [0], card: [1], data: [1], send: [0], publish: [0] });
 // The verbs whose source's PLACE the broker proves (where it sits decides free lanes): sent as an absolute path.
 const PLACED = new Set(["read", "draft"]);
@@ -44,7 +46,9 @@ export function send(sock, req) {
 const me = basename(process.argv[1] ?? "");
 if (me === "noelle-tool" || me === "land-after") {
   const argv = me === "land-after" ? ["land-after", ...process.argv.slice(2)] : process.argv.slice(2);
-  const res = await send(SOCK, request(argv));
+  let key = "";
+  try { key = readFileSync(KEYFILE, "utf8"); } catch { /* the broker refuses, naming it */ }
+  const res = await send(SOCK, { ...request(argv), key });
   if (!res) { console.log("NAMED STOP [BROKER_NO_ANSWER] the broker gave no answer; nothing was done\nOUTPUT 0"); process.exit(3); }
   if (res.out) process.stdout.write(res.out.endsWith("\n") ? res.out : `${res.out}\n`);
   process.exit(Number.isInteger(res.code) ? res.code : 3);

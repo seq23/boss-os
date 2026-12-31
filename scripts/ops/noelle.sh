@@ -167,15 +167,16 @@ unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 
 # Her broker, outside the sandbox, for this run only (the approved plan's step 4): her noelle-tool and land-after are
 # clients inside the sandbox that talk to it over one Unix socket. Started from an empty environment; stopped on exit.
-BROKER_SOCK="$HOME/.boss-os/noelle/broker.sock"
+BROKER_SOCK="$(noelle_sock ordinary "$WORK")"
 /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \
   NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$NOELLE_RUN_ID" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard" \
-  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="${CALL:+$HOME/.boss-os/noelle/guard/runs/${WORK##*/}}" NOELLE_BRIDGE_RUN="${BRIDGE_RUN:-}" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
+  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="${CALL:+$HOME/.boss-os/noelle/guard/runs/${WORK##*/}}" NOELLE_BRIDGE_RUN="" NOELLE_BROKER_KEY_FILE="$WORK/.broker-key" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
 BROKER_PID=$!
 # The action log (goal 1.5): her hooks spool each tool call on this Mac; every exit sends what is waiting. A failed send is
 # named in the run log (the rows stay on disk for the next run) and never changes this run's exit code.
 flush_actions() { step flush-actions >/dev/null 2>&1 || say "NAMED STOP [ACTION_FLUSH_FAILED] Noelle's action-log rows could not be sent; they stay on this Mac and go with the next run"; }
-trap 'kill "$BROKER_PID" 2>/dev/null; flush_actions; release_lock' EXIT
+trap 'noelle_end_group; kill "$BROKER_PID" 2>/dev/null; rm -f "$BROKER_SOCK" "$WORK/.broker-key"; flush_actions; release_lock' EXIT
+trap 'exit 143' TERM HUP; trap 'exit 130' INT
 for _ in $(seq 1 50); do [ -S "$BROKER_SOCK" ] && break; /bin/sleep 0.2; done
 [ -S "$BROKER_SOCK" ] || stopped NO_BROKER "NAMED STOP [NO_BROKER] her broker did not start; she does not run without it" 6
 
@@ -233,7 +234,7 @@ for _ in $(seq 1 20); do
   read -r SESS STURNS <<< "$LINE"
   SID="$(uuidgen | tr 'A-Z' 'a-z')" || { say "NAMED STOP [NO_SESSION_ID] uuidgen failed"; break; }
   say "=== session $SESS ($STURNS turns) ==="
-  NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
+  noelle_own_group env NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
   AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
   AI_RUN_CALLER=noelle AI_RUN_MAX_RUNS=0 TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
   "$AI_RUN" --role "$ROLE" --kind agents --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1

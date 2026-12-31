@@ -18,15 +18,21 @@ noelle_bridge_turn() { (
   esac
   { [[ "$rid" =~ ^[A-Za-z0-9_-]+$ ]] && [ "$work" = "$RUNS/bridge-$rid" ]; } || { say "the Agent Bridge claim named no run folder of hers: $claim"; exit 0; }
 
-  ending="stopped SESSION_FAILED"; broker=""
+  ending="stopped SESSION_FAILED"; broker=""; sock=""
   bridge_close() {
+    # Nothing of this run outlives it: its process group, anything else carrying its id, its broker, socket and secret.
+    noelle_end_group
+    [ -z "${NOELLE_RUN_ID:-}" ] || noelle_end_marked "$NOELLE_RUN_ID"
     [ -z "$broker" ] || kill "$broker" 2>/dev/null
+    [ -z "$sock" ] || rm -f "$sock" "$work/.broker-key"
     local out
     # shellcheck disable=SC2086 # two words at most, both from the fixed list above
     out="$(bridge_step end "$rid" $ending)"
     case "$out" in "ENDED "*) say "Agent Bridge run $rid: $ending" ;; *) say "Agent Bridge run $rid could not be ended (Boss OS marks it lost after 30 minutes): $out" ;; esac
   }
+  NOELLE_RUN_ID=""
   trap bridge_close EXIT
+  trap 'exit 143' TERM HUP; trap 'exit 130' INT
   bridge_stop() { ending="stopped $1"; say "NAMED STOP [$1] Agent Bridge run $rid: $2"; exit 0; }
 
   ctl="$(bridge_control "$work")"
@@ -51,10 +57,10 @@ noelle_bridge_turn() { (
   [ "${#cc_root}" -le 44 ] || bridge_stop SETUP_FAILED "$cc_root is past 44 bytes, so her temp would be the shared /tmp"
   unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 
-  sock="$HOME/.boss-os/noelle/broker.sock"
+  sock="$(noelle_sock agent_bridge "$work")" || bridge_stop SETUP_FAILED "her broker socket could not be named"
   /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \
     NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$NOELLE_RUN_ID" NOELLE_GUARD_DIR="$NOELLE_GUARD_DIR" \
-    NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="" NOELLE_BRIDGE_RUN="$rid" "$(command -v node)" "$REPO/scripts/ops/noelle-broker.mjs" serve "$sock" >> "$RUN_LOG" 2>&1 &
+    NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_CALL_DIR="" NOELLE_BRIDGE_RUN="$rid" NOELLE_BROKER_KEY_FILE="$work/.broker-key" "$(command -v node)" "$REPO/scripts/ops/noelle-broker.mjs" serve "$sock" >> "$RUN_LOG" 2>&1 &
   broker=$!
   for _ in $(seq 1 50); do [ -S "$sock" ] && break; /bin/sleep 0.2; done
   [ -S "$sock" ] || bridge_stop SETUP_FAILED "her broker did not start"
@@ -64,7 +70,7 @@ noelle_bridge_turn() { (
   kick="Work the items named at the end of your system prompt, then reply with the task ids and what you did."
   say "=== Noelle Agent Bridge run $rid ==="
   # AI_RUN_NO_CREDIT with no plan fallback leaves the brain role one lane: her Claude seat. No free or API lane.
-  env -u AI_RUN_TAIL -u AI_RUN_PLAN_FALLBACK -u AI_RUN_CLAUDE_ARGS \
+  noelle_own_group env -u AI_RUN_TAIL -u AI_RUN_PLAN_FALLBACK -u AI_RUN_CLAUDE_ARGS \
     NOELLE_SETTINGS="$settings" NOELLE_CLAUDE_ARGS="$lockargs --strict-mcp-config --session-id $sid --max-turns 15 --append-system-prompt-file $keep/bridge/prompt.md" \
     AI_RUN_CLAUDE_BIN="$lanes/claude.mjs" AI_RUN_AGY_BIN="$lanes/agy.mjs" AI_RUN_CODEX_BIN="$lanes/codex.mjs" \
     AI_RUN_CALLER=noelle AI_RUN_MAX_RUNS=0 AI_RUN_MAX_SECS=600 AI_RUN_NO_CREDIT=1 AI_RUN_CLAUDE_MODEL="$MODEL" \

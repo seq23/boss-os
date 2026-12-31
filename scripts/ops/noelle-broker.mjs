@@ -30,7 +30,7 @@ import { createServer } from "node:net";
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sourceLane } from "./lib/noelle-tasks.mjs";
 import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
@@ -227,6 +227,8 @@ export function plan(verb, args, { repo = REPO } = {}) {
  * Returns {code, out}.
  */
 export async function handle(raw, deps) {
+  // Before anything: a request without this run's secret is not from this run.
+  if (deps.key !== undefined && !sameKey(raw?.key, deps.key)) return { code: 2, out: stopLine("BROKER_KEY", "this request does not carry this run's secret, so it is not from this run; nothing was done") };
   // First, before any other look at the request: in a bridge run a verb off the list is refused whatever its arguments.
   const bridge = deps.source?.() !== "ordinary";
   if (bridge && Array.isArray(raw?.argv) && !BRIDGE_VERBS.includes(raw.argv[0])) {
@@ -292,7 +294,23 @@ export function parseControl(out) {
   return { state: m[1], caps };
 }
 
+const sameKey = (given, key) => typeof given === "string" && Buffer.byteLength(given) === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key));
+
+/**
+ * This run's secret (Agent Bridge review 2), written into the run's own folder, which only this run's sandbox reads. A
+ * process an earlier run left behind holds another run's secret, or none.
+ */
+function newKey(file) {
+  if (!file) throw new Error(stopLine("BROKER_KEY", "no file was named for this run's secret, so the broker does not start"));
+  const key = randomBytes(32).toString("hex");
+  rmSync(file, { force: true });
+  writeFileSync(file, key, { flag: "wx", mode: 0o600 });
+  return key;
+}
+
 export function serve(sock, env = process.env) {
+  const keyFile = env.NOELLE_BROKER_KEY_FILE;
+  const key = newKey(keyFile);
   const inbox = join(dirname(sock), "inbox");
   mkdirSync(inbox, { recursive: true, mode: 0o700 });
   const logFile = env.NOELLE_BROKER_LOG ?? join(homedir(), "Library", "Logs", "noelle", "broker.log");
@@ -302,6 +320,7 @@ export function serve(sock, env = process.env) {
   const guardDir = env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
   const source = readSource(guardDir); // read once, as this run starts: another run's record never widens it
   const deps = {
+    key, keyFile,
     source: () => source,
     inbox, repo: REPO, home: env.HOME ?? homedir(), run, issued: () => readIssued(guardDir),
     count: (verb) => verb ? (counts.get(verb) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0),
@@ -340,7 +359,7 @@ export function listen(sock, deps, onDone = () => {}) {
   });
   server.listen(sock, () => { chmodSync(sock, 0o600); console.log(`BROKER listening ${sock}`); });
   if (deps.exitOnSignal !== false) {
-    const stop = () => { server.close(); try { unlinkSync(sock); } catch { /* gone */ } process.exit(0); };
+    const stop = () => { server.close(); if (deps.keyFile) rmSync(deps.keyFile, { force: true }); try { unlinkSync(sock); } catch { /* gone */ } process.exit(0); };
     process.on("SIGTERM", stop); process.on("SIGINT", stop);
   }
   return server;

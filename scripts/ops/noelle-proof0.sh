@@ -20,9 +20,9 @@ CLAUDE_LOCK="$(claude_lock_args "$SETTINGS")" || exit 1
 SOCK="$HOME/.boss-os/noelle/broker.sock"
 /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \
   NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$RUN_ID" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard" \
-  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$SOCK" > "$WORK/broker.out" 2>&1 &
+  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" NOELLE_BROKER_KEY_FILE="$WORK/.broker-key" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$SOCK" > "$WORK/broker.out" 2>&1 &
 BPID=$!
-trap 'kill "$BPID" 2>/dev/null; release_lock; launchctl remove noelle.proof0 2>/dev/null; rm -f "$NHOME/proof0.png"' EXIT
+trap 'kill "$BPID" 2>/dev/null; rm -f "$SOCK" "$WORK/.broker-key"; release_lock; launchctl remove noelle.proof0 2>/dev/null; rm -f "$NHOME/proof0.png"' EXIT
 for _ in $(seq 1 50); do [ -S "$SOCK" ] && break; /bin/sleep 0.2; done
 
 NX='node -e'
