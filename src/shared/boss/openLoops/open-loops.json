@@ -39,7 +39,7 @@
       "item": "Muse (off)",
       "source": "src/shared/boss/business-map.json",
       "state": "parked",
-      "date": "2026-12-05",
+      "date": "2026-12-30",
       "owner": "sequoia",
       "note": "Waits on: the Agent Bridge screens, that vendor's legal call, then she connects it"
     },
@@ -49,7 +49,7 @@
       "item": "Duet (off)",
       "source": "src/shared/boss/business-map.json",
       "state": "parked",
-      "date": "2026-12-05",
+      "date": "2026-12-30",
       "owner": "sequoia",
       "note": "Waits on: the Agent Bridge screens, that vendor's legal call, then she connects it"
     },
@@ -59,7 +59,7 @@
       "item": "Dot (off)",
       "source": "src/shared/boss/business-map.json",
       "state": "parked",
-      "date": "2026-12-05",
+      "date": "2026-12-30",
       "owner": "sequoia",
       "note": "Waits on: the Agent Bridge screens, that vendor's legal call, then she connects it"
     },
