@@ -17,6 +17,8 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_PASSCODE: string;
   /** What scheduled jobs sign in with (auth.ts). Unset: they sign in with the passcode. */
   BOSS_JOB_KEY?: string;
+  /** She sets this once, by hand, to save the first Agent Bridge passkey (agentBridge/passkey.ts). Never in a vault. */
+  BRIDGE_PASSKEY_SETUP_CODE?: string;
   SESSION_SECRET: string;
   /** WHO MAY INSTRUCT BOSS OS: the owner's addresses, comma list. Absent = nobody (settings/ownerAddresses.mjs). */
   BOSS_EXTRA_OWNER_SENDERS?: string;

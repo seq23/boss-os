@@ -357,6 +357,8 @@
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@cloudflare/puppeteer": "^3.0.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@streamparser/json": "^0.0.26",
     "compromise": "^14.22.0",
     "entities": "^4.5.0",

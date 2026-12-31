@@ -4,6 +4,7 @@ import type { Env } from "../env";
 import { fileSimoneMessage } from "../agents/simone";
 import { DAY, HOUR, LIMITS, SIMONE_SOURCE, unclaimedMs, workingDayAfter } from "../../../shared/boss/agentBridge.mjs";
 import { agentOn, agentRow, auditIf, bridgeOn, within } from "./core";
+import { sendPasskeyNotices } from "./passkeyNotice";
 import { crossing } from "./checks";
 import { card, deliver, messageVerdict, publicOnly, settle, type Task } from "./tools";
 
@@ -13,6 +14,8 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   await db.prepare("SELECT value FROM agent_bridge_settings WHERE key = 'bridge'").first();
   // Switching the bridge off must not keep old outside text for good.
   await dropOldText(db, now);
+  // She hears of a new passkey even while the bridge is off; an unsent notice is tried again each pass.
+  await sendPasskeyNotices(env, now);
   if (!(await bridgeOn(db))) return { skipped: true, attention: [] };
   const rows = async (where: string, ...args: unknown[]) => (await db.prepare(`SELECT * FROM agent_bridge_tasks WHERE ${where} LIMIT 100`).bind(...args).all<Task>()).results;
   const note = (tool: string, taskId: string, outcome: string) => auditIf(db, { at: now, actor: "system", tool, task_id: taskId, outcome });
