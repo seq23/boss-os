@@ -22,6 +22,18 @@ describe("maintenance-cadence (decided 13 Dec 2026)", () => {
     expect(sr).toMatch(/PARALLEL="\$\{SR_PARALLEL:-1\}"/);
   });
 
+  it("71 waiting ticks count as 0 build attempts (rc_ma7542kdkjfac71t)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rc-wait-"));
+    try {
+      const current = join(dir, "build-current.log");
+      writeFileSync(current, "=== build on ai-run --role worker current tick");
+      for (let i = 0; i < 71; i++) writeFileSync(join(dir, `build-${i}.log`), "=== worktree created\nNAMED STOP [REPAIR_CADENCE_WAIT]");
+      expect(priorBuildAttempts(dir, current, true)).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("counts repair model dispatches and leaves deferred preflight logs out of the attempt guard", () => {
     const dir = mkdtempSync(join(tmpdir(), "rc-cadence-"));
     try {

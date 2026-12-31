@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import SCHEDULE from "../src/shared/boss/schedule/manifest.json";
 import { buildDay, notReportedRepairs } from "../scripts/ops/your-day.mjs";
-import { sectionsNotReported, morningEmailSlot, MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
+import { sectionsNotReported, morningEmailSlot, heldSections, MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 
 /**
  * A SECTION THAT DID NOT REPORT IN IS SAID AND REPAIRED (rule 0, 1 Nov 2026). A Mac job whose post
@@ -69,13 +70,13 @@ describe("morning sections that did not report in", () => {
     const late = Date.parse("2026-11-21T19:47:08Z");
     for (const now of [slot, late]) {
       const prospects = { ...fresh("prospects"), at: "2026-11-20T15:31:12.590Z" };
-      const result = sectionsNotReported({ prospects }, { weekday: "Saturday", now });
+      const result = sectionsNotReported({ prospects }, { weekday: "Saturday", now, held: new Set() });
       expect(result.sections.prospects).toEqual(prospects);
       expect(notReportedRepairs(result.missing, []).map((repair) => repair.title))
         .not.toContain('The morning section "prospects" did not report in');
 
       const old = { ...prospects, at: "2026-11-19T15:31:12.590Z" };
-      const missing = sectionsNotReported({ prospects: old }, { weekday: "Saturday", now });
+      const missing = sectionsNotReported({ prospects: old }, { weekday: "Saturday", now, held: new Set() });
       expect(missing.sections.prospects).toBeUndefined();
       expect(missing.missing.map((section) => section.name)).toContain("prospects");
     }
@@ -92,5 +93,45 @@ describe("morning sections that did not report in", () => {
   it("a weekly section is expected only on its day", () => {
     expect(sectionsNotReported({}, { weekday: "Monday", now: NOW }).missing.map((m) => m.name)).toContain("scorecard");
     expect(sectionsNotReported({}, { weekday: "Tuesday", now: NOW }).missing.map((m) => m.name)).not.toContain("scorecard");
+  });
+
+  describe("a section whose every job is held on the Schedule (rc_maewa6s74kdn8h1e)", () => {
+    const rows = (SCHEDULE as any).rows as Array<{ id: string; paused?: string }>;
+    const heldIds = new Set(rows.filter((r) => typeof r.paused === "string" && r.paused.trim()).map((r) => r.id));
+    const names = (weekday: string, extra: object = {}) =>
+      sectionsNotReported({}, { weekday, now: NOW, ...extra }).missing.map((m) => m.name);
+    const without = (id: string) => ({ ...SCHEDULE, rows: rows.map((r) => (r.id === id ? { ...r, paused: undefined } : r)) });
+
+    it("a held job's section is not reported missing, and no repair opens for it", () => {
+      for (const [section, id, day] of [["prospects", "prospects", "Saturday"], ["archive", "archive-audit", "Saturday"], ["hours", "hours-measure", "Monday"]] as const) {
+        if (!heldIds.has(id)) continue;
+        expect(names(day)).not.toContain(section);
+        expect(notReportedRepairs(sectionsNotReported({}, { weekday: day, now: NOW }).missing, []).map((r) => r.title)).not.toContain(`The morning section "${section}" did not report in`);
+        expect(names(day, { held: heldSections(undefined, without(id) as any) })).toContain(section);
+      }
+      expect(names("Saturday")).toContain("lp");
+      expect(names("Saturday")).toContain("risk");
+    });
+
+    it("one live job keeps the section expected; an unknown row holds nothing", () => {
+      const specs = [{ name: "x", label: "X", expect: ["Monday"], jobs: ["prospects", "lp-daily"] }, { name: "y", label: "Y", expect: ["Monday"], jobs: ["no-such-row"] }];
+      expect([...heldSections(specs as any, { rows: [{ id: "prospects", paused: "held" }, { id: "lp-daily" }] } as any)]).toEqual([]);
+      expect([...heldSections(specs as any, { rows: [{ id: "prospects", paused: "held" }, { id: "lp-daily", paused: "held" }] } as any)]).toEqual(["x"]);
+    });
+
+    it("a held section's stale copy is dropped; its fresh copy is kept", () => {
+      const held = new Set(["prospects"]);
+      const stale = { ...fresh("prospects"), at: new Date(NOW - 72 * 3_600_000).toISOString() };
+      expect(sectionsNotReported({ prospects: stale }, { weekday: "Saturday", now: NOW, held }).sections.prospects).toBeUndefined();
+      expect(sectionsNotReported({ prospects: fresh("prospects") }, { weekday: "Saturday", now: NOW, held }).sections.prospects).toBeDefined();
+    });
+
+    it("every expected section names its jobs, and each is a real Schedule row", () => {
+      const ids = new Set(rows.map((r) => r.id));
+      for (const s of MORNING_SECTION_SPECS.filter((x) => x.expect)) {
+        expect(Array.isArray((s as any).jobs), s.name).toBe(true);
+        for (const id of (s as any).jobs) expect(ids.has(id), `${s.name} -> ${id}`).toBe(true);
+      }
+    });
   });
 });
