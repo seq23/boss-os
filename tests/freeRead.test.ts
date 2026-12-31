@@ -85,7 +85,7 @@ describe("freeRead", () => {
     const asked: string[] = [];
     const lanes = Object.fromEntries(["claude_seat", "codex_seat", "agy_claude", "agy_gemini", "gemini_free", "workers_ai_main", "workers_ai_cf2", "claude_api"]
       .map((lane) => [lane, async (_step: unknown, input: any) => { asked.push(lane); return run(lane, input); }]));
-    const readChain = (input: any, env: any) => readAnyModel(input, env, undefined, { lanes, log: () => {}, mac: true, ledger: { call: async () => {} } });
+    const readChain = (input: any, env: any) => readAnyModel(input, env, undefined, { lanes, log: () => {}, mac: true, ledger: { call: async () => {} } } as any);
     return { asked, readChain };
   };
 
