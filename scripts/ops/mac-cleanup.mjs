@@ -6,7 +6,8 @@
  * duty_mac_cleanup.
  *
  * What it removes, and only this:
- *   · git worktrees under ~/GitHub older than 24 h, with no uncommitted tracked change, whose HEAD is
+ *   · git worktrees under ~/GitHub older than 24 h (never a Boss OS job's wt-rc_* one: a repair waits days for its
+ *     Monday or Thursday build, and those have their own 14-day rule below), with no uncommitted tracked change, whose HEAD is
  *     on a remote branch (`git worktree remove`). A worktree anything touched in the last 24 h is
  *     never touched; one with unpushed commits is LISTED, never removed.
  *   · `npm cache clean --force`, `pip3 cache purge`, `brew cleanup -s`, only under PACKAGE_CACHE_GB free (28 Dec 2026:
@@ -74,11 +75,13 @@ export const forbidden = (p) => NEVER.some((n) => path.resolve(p) === n || path.
  * Which worktrees go (pure). Each: { path, main, touched_at, dirty, on_remote, unpushed }.
  * `remove`: older than 24 h, clean, HEAD on a remote branch, nothing unpushed. `list`: unpushed work.
  */
+export const isJobWorktree = (p, home = HOME) => path.dirname(path.resolve(p)) === path.join(home, ".boss-os", "repo-change") && /^wt-rc_[a-z0-9]+$/.test(path.basename(p));
+
 export function pickWorktrees(trees, now = Date.now()) {
   const remove = [];
   const list = [];
   for (const t of trees) {
-    if (t.main || forbidden(t.path)) continue;
+    if (t.main || forbidden(t.path) || isJobWorktree(t.path)) continue;
     if (now - Number(t.touched_at ?? now) < DAY) continue; // an agent may be in it
     if (t.unpushed > 0) { list.push(t); continue; }
     if (t.dirty || !t.on_remote) continue;
@@ -242,10 +245,9 @@ export function pickStrays(cands, procs, now = Date.now(), home = HOME) {
  */
 export function pickAbandonedWorktrees(dirs, procs, now = Date.now(), home = HOME) {
   if (!Array.isArray(procs)) return [];
-  const root = path.join(home, ".boss-os", "repo-change");
   return dirs.filter((d) => {
     const name = path.basename(d.path);
-    if (path.dirname(path.resolve(d.path)) !== root || !/^wt-rc_[a-z0-9]+$/.test(name)) return false;
+    if (!isJobWorktree(d.path, home)) return false;
     if (!Number.isFinite(d.touched_at) || now - d.touched_at < ABANDONED_AGE) return false;
     return !procs.some((l) => l.includes(path.resolve(d.path)) || l.includes(name.slice(3)));
   });

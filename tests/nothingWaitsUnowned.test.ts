@@ -67,6 +67,12 @@ describe("Kendra keeps the Mac's disk from filling up", () => {
     expect(forbidden(path.join(os.homedir(), "Documents", "x"))).toBe(true);
     expect(pickWorktrees([t({ path: path.join(os.homedir(), "Desktop", "wt") })], NOW).remove).toEqual([]);
   });
+  it("leaves a Boss OS job's wt-rc_ worktree to the 14-day rule: a repair waits days for its build (21 Dec 2026)", () => {
+    const job = path.join(os.homedir(), ".boss-os", "repo-change", "wt-rc_ma8yh9hzbmytpzk1");
+    const { remove, list } = pickWorktrees([t({ path: job }), t({ path: job + "x", unpushed: 2 }), t({ path: "/Users/x/GitHub/other-wt" })], NOW);
+    expect(remove.map((x: any) => x.path)).toEqual(["/Users/x/GitHub/other-wt"]);
+    expect(list).toEqual([]);
+  });
   it("deletes a render only when it is old AND published; keeps sidecars; keeps the newest browser", () => {
     const files = [{ name: "01-deep-sea-final.mp4", mtime: NOW - 20 * DAY }, { name: "01-deep-sea-final.mp4.render.json", mtime: NOW - 20 * DAY }, { name: "whales-final.mp4", mtime: NOW - 20 * DAY }, { name: "deep-sea-final.mp4", mtime: NOW - 3 * DAY }];
     expect(pickRenders(files, ["deep-sea"], NOW).map((f: any) => f.name)).toEqual(["01-deep-sea-final.mp4"]);

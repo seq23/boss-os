@@ -28,6 +28,7 @@
     "restore:local": "node scripts/backup/restore.mjs",
     "test": "vitest run && vitest run --config vitest.boss.config.ts",
     "landing:times": "node scripts/ops/landing-times.mjs",
+    "repo-change:retry": "node scripts/vault/vault.mjs run -- node scripts/ops/repo-change-retry.mjs",
     "duty:run-now": "node scripts/vault/vault.mjs run -- node scripts/ops/duty-run-now.mjs",
     "proof:ai-answers": "node scripts/vault/vault.mjs run -- node scripts/ops/ai-visibility-report.mjs proof",
     "test:boss": "vitest run --config vitest.boss.config.ts",
