@@ -360,3 +360,40 @@ describe("the board and who reaches it", { timeout: 30_000 }, () => {
     expect((await get("/tasks/task_a")).written_by).toBe("you, changed from what Muse (Meta) sent");
   });
 });
+
+describe("a session opened with a job key never answers a card", { timeout: 30_000 }, () => {
+  const KEY = "invented-job-key-".padEnd(48, "k");
+  const send = async (path: string, cookie: string | null, body: unknown) => {
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request(`https://boss.test${path}`, {
+      method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body),
+    }), { ...boss, BOSS_JOB_KEY: KEY } as BossEnv, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  };
+
+  it("is refused on the card, on the ordinary approvals route and on the switch, with a plain sentence", async () => {
+    await put("task_a");
+    const { card } = await onlyCard();
+    const signedIn = await send("/api/auth/unlock", null, { jobKey: KEY });
+    const cookie = /boss_session=[^;]+/.exec(signedIn.headers.get("set-cookie") ?? "")![0];
+    for (const [path, body] of [
+      [`${OWNER}/cards/${card.approval_id}`, { choice: "yes", hash: card.hash }],
+      [`/api/approvals/${card.approval_id}/decide`, { decision: "approved" }],
+      [`/api/approvals/${card.approval_id}/decide`, { decision: "rejected" }],
+      [`${OWNER}/switch`, { target: "duet", on: false }],
+    ] as const) {
+      const res = await send(path, cookie, body);
+      expect([path, res.status]).toEqual([path, 403]);
+      expect((await res.json<any>()).error).toBe("Sign in with your passcode to do this");
+    }
+    expect((await task("task_a")).approval).toBe("needs_sequoia");
+    expect(await cards()).toEqual([expect.objectContaining({ id: card.approval_id, status: "pending" })]);
+    // Only bridge cards are held on that route: an id that is not one goes on to be looked for.
+    expect((await send("/api/approvals/none/decide", cookie, { decision: "approved" })).status).toBe(404);
+    // Her own session still answers it there.
+    const hers = await apiJson<any>(`/api/approvals/${card.approval_id}/decide`, { method: "POST", body: { decision: "approved" } });
+    expect(hers.status).toBe(200);
+    expect((await task("task_a")).approval).toBe("approved");
+  });
+});

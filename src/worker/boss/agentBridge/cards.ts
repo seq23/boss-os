@@ -62,6 +62,9 @@ export async function liveCards(db: D1Database): Promise<LiveCard[]> {
   return results.map((r) => ({ judgement: r.judgement, approval: r.approval, ref: JSON.parse(r.detail) as Ref, status: r.status, decided_at: r.decided_at }));
 }
 
+export const isBridgeCard = async (db: D1Database, approvalId: string): Promise<boolean> =>
+  !!(await db.prepare("SELECT 1 FROM judgement_calls WHERE approval_id = ? AND resume_kind = ?").bind(approvalId, RESUME_KIND).first());
+
 /** Simone's word to her on a task: her latest checked message to Sequoia, shown on the card and the task page only. */
 export async function recommendation(db: D1Database, taskId: string): Promise<string | null> {
   const r = await db.prepare("SELECT body FROM agent_bridge_messages WHERE task_id = ? AND sender = 'simone' AND recipient = 'sequoia' AND verdict = 'ok' AND body <> '' ORDER BY created_at DESC, id DESC LIMIT 1")

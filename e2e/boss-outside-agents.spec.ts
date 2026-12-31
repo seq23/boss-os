@@ -216,12 +216,11 @@ test.describe.serial("Outside agents", () => {
     await page.goto("/boss?tab=inbox");
     await expect(page.getByTestId("bridge-card")).toHaveCount(2);
     for (const card of await page.getByTestId("bridge-card").all()) await expect(card.getByRole("checkbox")).toHaveCount(0);
+    // The bar counts the cards with their own tick box and no others, and only shows for more than one.
     const all = page.getByRole("checkbox", { name: "Select all" });
-    if (await all.count()) {
-      await all.check();
-      for (const card of await page.getByTestId("bridge-card").all()) await expect(card.getByRole("checkbox")).toHaveCount(0);
-      await expect(page.getByTestId("bulk-bar")).not.toContainText("Select all 2 ");
-    }
+    const ticks = (await page.getByRole("checkbox").count()) - (await all.count());
+    if (ticks > 1) await expect(page.getByTestId("bulk-bar")).toContainText(`Select all ${ticks}`);
+    else await expect(page.getByTestId("bulk-bar")).toHaveCount(0);
     await expectNoSidewaysScroll(page);
     await shot(page, "inbox-390");
 
@@ -232,6 +231,31 @@ test.describe.serial("Outside agents", () => {
     const top = (await heading.boundingBox())!;
     const bar = (await second.getByTestId("bridge-card-actions").boundingBox())!;
     expect(bar.y, "the second card's buttons sit over its heading").toBeGreaterThanOrEqual(top.y + top.height);
+  });
+
+  test("a refused tap or switch says why in plain words", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await unlock(page);
+    seed(taskSql("task_one"));
+    await turnOn(page, "bridge", "muse");
+    // The answer a session without her passcode gets (tests/boss/agentBridgeCards.test.ts proves the server side).
+    const refusal = '{"ok":false,"error":"Sign in with your passcode to do this","hint":"x"}';
+    const refuse = (r: import("@playwright/test").Route) =>
+      r.request().method() === "POST" ? r.fulfill({ status: 403, contentType: "application/json", body: refusal }) : r.fallback();
+    await page.route("**/api/boss/agent-bridge/owner/cards/*", refuse);
+    await page.route("**/api/boss/agent-bridge/owner/switch", refuse);
+    await page.goto(BOARD);
+    await page.getByTestId("bridge-need").getByRole("button", { name: "Decide", exact: true }).click();
+    await page.getByTestId("bridge-card-actions").getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(page.getByTestId("bridge-card")).toContainText("Sign in with your passcode to do this");
+    await shot(page, "refused-card-390");
+    await page.goto(BOARD);
+    const muse = page.getByTestId("bridge-switch-muse");
+    await muse.getByRole("button").first().click();
+    await muse.getByRole("button", { name: /^Yes, / }).click();
+    await expect(muse).toContainText("Sign in with your passcode to do this");
+    await expect(muse).not.toContainText("Couldn't tell");
+    await shot(page, "refused-switch-390");
   });
 
   test("Disconnect Dot shows only when its page exists", async ({ page }) => {

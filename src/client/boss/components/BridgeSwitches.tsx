@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { BridgeBoard } from "@shared/boss/agentBridgeScreens";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 
 const APPS: Record<string, { app: string; url: string }> = {
   muse: { app: "Meta AI", url: "https://www.meta.ai" },
@@ -60,7 +60,9 @@ export function SwitchButton({ target, name, isOn, onChanged }: { target: string
       setAsking(false);
       onChanged();
     } catch (e) {
-      setFailed(`Couldn't tell whether that switch moved. ${e instanceof Error ? e.message : ""}`.trim());
+      // A refusal says why in its own words. Only a lost answer is "couldn't tell".
+      const refused = e instanceof ApiError && e.status !== undefined && e.status < 500;
+      setFailed(refused ? e.message : `Couldn't tell whether that switch moved. ${e instanceof Error ? e.message : ""}`.trim());
       onChanged();
     } finally {
       sending.current = false;

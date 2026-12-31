@@ -384,7 +384,7 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
       "POST /api/agent-bridge/owner/switch": { path: `${DOOR}/owner/switch`, body: { target: "duet", on: true } },
       "POST /api/agent-bridge/owner/tokens": { path: `${DOOR}/owner/tokens`, body: { agent: "duet" } },
       "DELETE /api/agent-bridge/owner/tokens/:id": { path: `${DOOR}/owner/tokens/${made.id}` },
-      "POST /api/agent-bridge/owner/decide": { path: `${DOOR}/owner/decide`, body: { id: "task_none", approve: true, hash: "none" } },
+      "POST /api/agent-bridge/owner/cards/:approval": { path: `${DOOR}/owner/cards/none`, body: { choice: "yes", hash: "none" } },
       "POST /api/agent-bridge/owner/tools/:tool": { path: `${DOOR}/owner/tools/send_message`, body: { to: "muse", text: "an invented line" } },
     };
     const listed = mountedRoutes()

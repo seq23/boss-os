@@ -61,6 +61,7 @@ import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
 import { agentBridge, BRIDGE_DOOR } from "./routes/agentBridge";
+import { isBridgeCard } from "./agentBridge/cards";
 import { simoneVoice, SIMONE_VOICE_PATH } from "./routes/simoneVoice";
 import { agentActions, AGENT_ACTIONS_MACHINE_PATHS } from "./routes/agentActions";
 import { simoneTech, TECH_DOOR_PATH } from "./agents/simoneTech";
@@ -191,11 +192,16 @@ app.use("/api/*", async (c, next) => {
  * under /owner needs a session opened with the passcode, so a route added there later is refused by default.
  * A session with no mark (opened before this) is refused too.
  */
+const passcodeOnly = () =>
+  new AppError(403, "Sign in with your passcode to do this", "Lock Boss OS and unlock it with your passcode. A job key can only read here.");
 app.use("/api/agent-bridge/owner/*", async (c, next) => {
   const reads = c.req.method === "GET" || c.req.method === "HEAD";
-  if (!reads && c.get("session")?.by !== "passcode") {
-    throw new AppError(403, "Sign in with your passcode to do this", "Lock Boss OS and unlock it with your passcode. A job key can only read here.");
-  }
+  if (!reads && c.get("session")?.by !== "passcode") throw passcodeOnly();
+  await next();
+});
+/* A bridge card can also be answered through the ordinary approvals route, so the same rule holds there. */
+app.use("/api/approvals/:id/decide", async (c, next) => {
+  if (c.get("session")?.by !== "passcode" && (await isBridgeCard(c.env.DB, c.req.param("id")))) throw passcodeOnly();
   await next();
 });
 

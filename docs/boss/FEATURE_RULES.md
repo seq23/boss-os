@@ -1421,7 +1421,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
    again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
-   there. Jobs hold the passcode too, so no agent is connected until approvals and new keys also need a tap only
+   there, and it cannot answer a bridge card on the ordinary approvals route either. Jobs hold the passcode too, so no agent is connected until approvals and new keys also need a tap only
    she can make. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
