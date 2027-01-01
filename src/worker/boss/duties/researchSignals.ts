@@ -57,6 +57,18 @@ export function readSignals(raw: unknown, sources: unknown, forDay: string): { s
   return { signals, refused };
 }
 
+/** What was sent lately, for the writer's LAST_ISSUE.md, so the same development is not sent twice under a new link. */
+export async function recentSignalLines(env: Env, forDay: string): Promise<string[]> {
+  const since = Date.parse(`${forDay}T12:00:00Z`) - SIGNAL_REPEAT_DAYS * 86_400_000;
+  try {
+    const { results } = await env.DB.prepare(
+      `SELECT json_extract(input, '$.signal.title') AS title, json_extract(input, '$.signal.department') AS department FROM tasks
+        WHERE created_at >= ? AND json_valid(input) AND json_extract(input, '$.signal.title') IS NOT NULL ORDER BY created_at DESC LIMIT 40`,
+    ).bind(since).all<{ title: string; department: string }>();
+    return (results ?? []).map((r) => `- Signal already sent to ${r.department}: ${text(r.title, 140)}`);
+  } catch { return []; }
+}
+
 /** What the department's owner is asked. */
 export function signalPrompt(s: ResearchSignal, forDay: string, heldFor: string | null): string {
   return [

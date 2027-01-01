@@ -69,6 +69,7 @@ Write two sections into delivers.json's \`sections\` array, immediately AFTER th
 Then add one top-level key to delivers.json, \`signals\`: work for her team, never shown in the issue. Most days it is [].
    - A signal is ONE dated development from today's issue that a department below should act on, or decide about, because of a LIVE business in READER.md. A headline that is only interesting is not a signal. At most ${MAX_SIGNALS}, strongest first.
    - Each: { "title": what changed, in plain words; "business": its name as READER.md lists it; "department": an id below; "why": the consequence for that business; "against": the best reason to ignore it; "action": one thing that department could do; "confidence": high, medium or low; "review_by": YYYY-MM-DD; "source": its 1-based number in \`sources\` }.
+   - It is read by other seats than yours: name no person, client, investor, deal size or figure from READER.md. The news and the business's name are enough.
    - Never one for a paused, parked or off business, a personal securities trade, or something LAST_ISSUE.md says was already sent.
    - The departments: ${DEPARTMENTS.map((d) => `${d.id} (${d.result.toLowerCase()})`).join("; ")}.
 
