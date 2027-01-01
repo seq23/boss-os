@@ -22,7 +22,7 @@
     "codex_seat":      { "company": "openai",     "where": "mac",      "pay": "plan",  "credential": "codex-seat-her", "floor": "any", "how": "codex exec on her ChatGPT seat" },
     "gemini_free":     { "company": "google",     "where": "anywhere", "pay": "free",  "credential": "gemini-free", "floor": "masked", "how": "Google AI Studio free tier, the pooled keys below rotated on 429" },
     "workers_ai_cf2":  { "company": "cloudflare", "where": "anywhere", "pay": "free",  "credential": "workers-ai", "floor": "masked", "how": "Workers AI on the second Cloudflare account (no Workers Paid, stops itself at the daily allowance)" },
-    "workers_ai_main": { "company": "cloudflare", "where": "anywhere", "pay": "overage", "credential": "workers-ai", "floor": "masked", "how": "Workers AI on the main account (Workers Paid): free allowance, then overage capped at $10 a month" },
+    "workers_ai_main": { "company": "cloudflare", "where": "anywhere", "pay": "overage", "credential": "workers-ai", "floor": "masked", "how": "Workers AI on the main account (Workers Paid): free allowance, then billed; off once Cloudflare heads past her monthly budget" },
     "openrouter_free": { "company": "openrouter", "where": "anywhere", "pay": "free",  "credential": "openrouter-free", "floor": "masked", "how": "OpenRouter :free models, max_price 0" },
     "claude_api":      { "company": "anthropic",  "where": "anywhere", "pay": "capped", "credential": "claude-api-her", "floor": "any", "how": "Anthropic API on the two-key pool (claudeApiPool): every use is written to the Boss OS ledger under its key; each key refuses at its own stopCents" }
   },

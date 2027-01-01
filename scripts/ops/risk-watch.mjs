@@ -10,10 +10,11 @@
  *   openrouter     balance never below $0, and any new spend since the last run (every model call is
  *                  meant to be $0 — AI cost posture, 11 Oct 2026)
  *   cloudflare     Workers / account subscriptions and their price (needs Billing Read on the token)
- *   cloudflare-usage  this month's Workers requests, D1 rows read/written and D1 storage, projected to
- *                  the month's end, against what the Workers Paid plan includes (GraphQL analytics)
- *   cloudflare-overage  AI Search ingestion (Search for Agents) and Workers AI overage this month, projected to the
- *                  month's end against her $25 of usage; a Decide card the day it crosses (5 Dec 2026)
+ *   cloudflare-usage  this bill month's Workers requests, D1 rows read/written and D1 storage, projected to
+ *                  the bill month's end, against what the Workers Paid plan includes (GraphQL analytics)
+ *   cloudflare-overage  ONE number: every per-use Cloudflare charge on both accounts this bill month (from the
+ *                  12th), used and projected, with the $5 plan, against her $30 (1 Jan 2027); a charge that could
+ *                  not be read is named, never $0; a Decide card the day it reaches $30
  *   github         this month's metered use, what included discounts cover, and what is due (the Mac's
  *                  `gh` sign-in; the billing API needs its `user` scope, which only she can grant)
  *   stripe         every live Stripe key in the vault: a failed payout in 30 days, or payouts switched off
@@ -50,11 +51,11 @@ import {
 } from "./lib/duty-kit.mjs";
 import { gmailSearchLink } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
-import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { registrable } from "../../src/shared/boss/maps/chain.mjs";
-import { CLOUDFLARE_OVERAGE_CAP_CENTS, WORKERS_AI_FREE_NEURONS_PER_DAY, workersAiOverageCents } from "../../src/shared/models/ledger.mjs";
+import { CLOUDFLARE_BUDGET_CENTS, CLOUDFLARE_OVERAGE_CAP_CENTS, CLOUDFLARE_PLAN_CENTS, cloudflareCycle } from "../../src/shared/models/ledger.mjs";
 import { macLedger } from "./lib/model-ledger.mjs";
-import { liveDailyRate, projectAiSearchCents, readInstances as readAiSearchInstances, readUsage as readAiSearchUsage, usd as usdCents } from "./lib/ai-search-usage.mjs";
+import { usd as usdCents } from "./lib/ai-search-usage.mjs";
+import { NEVER_READ, readCloudflareMonth } from "./lib/cloudflare-month.mjs";
 import { countsLine, mailboxReading, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
 
 const DRY = process.argv.includes("--dry");
@@ -185,7 +186,7 @@ export function cloudflareUsageReading(mtd, { daysDone, daysInMonth }) {
     if (!Number.isFinite(v)) return { key: "cloudflare-usage", state: "stop", line: `Cloudflare use: ${label} was not in the analytics answer.` };
     const projected = k === "storageBytes" ? v : (v / Math.max(1, daysDone)) * daysInMonth;
     const share = projected / included;
-    const words = k === "storageBytes" ? `${(v / 1e9).toFixed(2)} GB of ${included / 1e9} GB` : `${big(projected)} of ${big(included)} expected this month`;
+    const words = k === "storageBytes" ? `${(v / 1e9).toFixed(2)} GB of ${included / 1e9} GB` : `${big(projected)} of ${big(included)} expected this bill month`;
     parts.push(`${label} ${words}`);
     if (share >= NEAR_CAP) near.push(`${label} at ${Math.round(share * 100)}% of what the plan includes`);
   }
@@ -194,65 +195,81 @@ export function cloudflareUsageReading(mtd, { daysDone, daysInMonth }) {
     : { key: "cloudflare-usage", state: "ok", line: `Cloudflare use is inside its plan: ${parts.join(", ")}.` };
 }
 
-/**
- * Workers AI is billed per UTC day per account: 10,000 neurons free, then $0.011 per 1,000 (Cloudflare pricing).
- * Her ruling 1 Jan 2027 (replacing $10 of overage): $30 a month for everything Cloudflare, so $25 of usage past the
- * $5 plan is fine; past it she is told that day. The rule lives in src/shared/models/ledger.mjs; Boss OS's model
- * ledger holds the counts (POST /model-ledger/cloudflare-usage), turns the main account's lane off past $25 and
- * writes the one Notices line. This reading is the same verdict, per account. Pure.
- */
-export const WORKERS_AI_FREE_NEURONS = WORKERS_AI_FREE_NEURONS_PER_DAY;
-export const WORKERS_AI_MONTH_LIMIT_USD = CLOUDFLARE_OVERAGE_CAP_CENTS / 100;
-
-/** { main: {day: neurons} | null, cf2: … | null } (complete UTC days this month) → one reading. Pure. */
-export function workersAiReading(byAccount) {
-  const key = "workers-ai";
-  const read = Object.entries(byAccount ?? {}).filter(([, d]) => d && typeof d === "object");
-  if (!read.length) return { key, state: "stop", line: "Workers AI use: no account's neuron counts could be read." };
-  const name = (a) => (a === "main" ? "main account" : "second account");
-  const cents = Object.fromEntries(read.map(([a, d]) => [a, workersAiOverageCents(d)]));
-  const total = Object.values(cents).reduce((x, c) => x + c, 0);
-  const parts = read.map(([a, d]) => `${name(a)} ${big(Object.values(d).reduce((x, n) => x + Number(n || 0), 0))} neurons, $${(cents[a] / 100).toFixed(2)} over`);
-  const unread = Object.entries(byAccount ?? {}).filter(([, d]) => !d || typeof d !== "object").map(([a]) => `${name(a)} not read`);
-  const money = `$${(total / 100).toFixed(2)}`;
-  if (total >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", cents: total, line: `Workers AI is at ${money} past the free neurons this month, at or past her $${WORKERS_AI_MONTH_LIMIT_USD} limit (${[...parts, ...unread].join("; ")}); the main account's lane is off until the 1st.` };
-  return { key, state: "ok", cents: total, line: `Workers AI is at ${money} past the free neurons this month, inside her $${WORKERS_AI_MONTH_LIMIT_USD} (${[...parts, ...unread].join("; ")}).` };
-}
+/** Her budget in words, from the one constant. */
+const BUDGET = `$${CLOUDFLARE_BUDGET_CENTS / 100}`;
+const PLAN = `$${CLOUDFLARE_PLAN_CENTS / 100}`;
+export const CLOUDFLARE_CARD_TITLE = `Cloudflare is heading past your ${BUDGET} this month`;
+/** The title under her 30 Nov ruling: a card carried from before 1 Jan 2027 is still settled by the same reading. */
+const OLD_CARD_TITLES = ["Cloudflare is heading past your $10 this month"];
 
 /**
- * THE WHOLE CLOUDFLARE OVERAGE, PROJECTED (5 Dec 2026). Her $25 of usage a month ($30 less the $5 plan) is for all of Cloudflare's per-use charges,
- * and since 1 Dec AI Search's ingestion is the biggest (Search for Agents re-reading her sites daily: about $11-12
- * expected for December). AI Search: the month's tokens so far plus, for each day left, what the sites still on
- * re-read a day (their last 7 days); Workers AI: its overage so far, at the same pace for the rest of the month. At
- * $25 or more it alerts the day the projection crosses. Pure.
- * aiSearchTokens, aiSearchRate: number | null (null = not read); workersAiCents: number | null.
+ * ONE MONTH, ONE NUMBER (her ruling 1 Jan 2027: $30 a month for everything on Cloudflare, agents and storage
+ * included, the $5 plan inside it; domain names are separate). `month` is readCloudflareMonth's answer for both
+ * accounts. At $30, used or projected, she is told that day and Boss OS turns off only its own extra AI lane
+ * (src/worker/boss/router/modelLedger.ts). A charge that could not be read is named and the line is never ok then;
+ * what no saved key reads at all is named every time. Pure.
  */
-export function cloudflareOverageReading({ aiSearchTokens, aiSearchRate, aiSearchWhy = null, workersAiCents, daysDone, daysInMonth }) {
+export function cloudflareMonthReading(month, cycle) {
   const key = "cloudflare-overage";
-  if (!Number.isFinite(aiSearchTokens) || !Number.isFinite(aiSearchRate)) return { key, state: "stop", line: `Cloudflare's month cannot be projected: AI Search use was not read (${aiSearchWhy ?? "no answer"}).` };
-  const ai = projectAiSearchCents(aiSearchTokens, aiSearchRate, daysDone, daysInMonth);
-  const wai = Number.isFinite(workersAiCents) ? workersAiCents : null;
-  const waiProjected = wai === null ? 0 : (wai / Math.max(1, daysDone)) * daysInMonth;
-  const projected = ai.projectedCents + waiProjected;
-  const soFar = ai.soFarCents + (wai ?? 0);
-  const parts = `AI Search (Search for Agents re-reading the sites) about ${usdCents(ai.projectedCents)}, Workers AI ${wai === null ? "not read" : `about ${usdCents(waiProjected)}`}; ${usdCents(soFar)} so far after ${daysDone} ${daysDone === 1 ? "day" : "days"}`;
-  if (projected >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", line: `Cloudflare is heading for about ${usdCents(projected)} past its $5 plan this month, over the $${WORKERS_AI_MONTH_LIMIT_USD} your $30 budget leaves: ${parts}.` };
-  return { key, state: "ok", line: `Cloudflare is heading for about ${usdCents(projected)} past its $5 plan this month, inside the $${WORKERS_AI_MONTH_LIMIT_USD} your $30 budget leaves: ${parts}.` };
+  const total = (cents) => usdCents(CLOUDFLARE_PLAN_CENTS + cents);
+  const when = `this bill month (${cycle.label})`;
+  const used = total(month.usedCents), projected = total(month.projectedCents);
+  const [top] = Object.entries(month.byProduct ?? {}).filter(([, c]) => c.projectedCents >= 1).sort((a, b) => b[1].projectedCents - a[1].projectedCents);
+  const mostly = top ? `, mostly ${top[0]}` : "";
+  const unread = month.unread ?? [];
+  const notRead = unread.length ? ` NOT READ, so not in that figure: ${unread.join(", ")}${month.why?.length ? ` (${month.why.join("; ")})` : ""}.` : "";
+  const never = ` No saved key reads ${NEVER_READ}; these are Cloudflare's usage figures, not its bill.`;
+  const atLeast = unread.length ? "at least " : "";
+  if (Math.max(month.usedCents, month.projectedCents) >= CLOUDFLARE_OVERAGE_CAP_CENTS) {
+    return { key, state: "alert", line: `Cloudflare is heading for ${atLeast}about ${projected} ${when}, at or over your ${BUDGET} (the ${PLAN} plan included); ${used} used so far${mostly}.${notRead}${never}` };
+  }
+  if (unread.length) return { key, state: "stop", line: `Cloudflare's month is not fully read: at least ${used} of your ${BUDGET} used ${when}, the ${PLAN} plan included${mostly}.${notRead}${never}` };
+  return { key, state: "ok", line: `Cloudflare: ${used} of your ${BUDGET} used ${when}, the ${PLAN} plan included, heading for about ${projected}${mostly}.${never}` };
 }
 
-/** One account's neurons per UTC day from Cloudflare's GraphQL analytics, or null with the reason. */
-export async function readNeurons(accountId, token, since, until, fetchImpl = fetch) {
-  if (!accountId || !token) return { byDay: null, why: "no account id or token" };
-  const q = `{viewer{accounts(filter:{accountTag:"${accountId}"}){ai:aiInferenceAdaptiveGroups(limit:10000,filter:{date_geq:"${since}",date_leq:"${until}"}){sum{totalNeurons} dimensions{date}}}}}`;
-  try {
-    const r = await fetchImpl("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ query: q }) });
-    const j = await r.json().catch(() => null);
-    const rows = j?.data?.viewer?.accounts?.[0]?.ai;
-    if (!r.ok || !Array.isArray(rows)) return { byDay: null, why: `analytics refused (${r.status} ${String(j?.errors?.[0]?.message ?? "").slice(0, 80)})` };
-    return { byDay: rows.reduce((m, x) => ({ ...m, [x.dimensions.date]: (m[x.dimensions.date] ?? 0) + Number(x?.sum?.totalNeurons ?? 0) }), {}), why: null };
-  } catch (e) {
-    return { byDay: null, why: `unreachable (${String(e?.message ?? e).slice(0, 80)})` };
+/**
+ * The main account's rows (readCloudflareMonth) → what the plan includes is counted in: complete days of the bill
+ * month (its first day: today so far), D1 storage at each database's latest size. A dataset not read stays
+ * undefined, so the reading says so instead of counting 0. Pure.
+ */
+export function cloudflareIncludedUse(rows, cycle) {
+  const counted = (list) => list?.filter((r) => !cycle.daysDone || r.dimensions.date < cycle.today);
+  const add = (list, field) => list?.reduce((n, r) => n + Number(r.sum?.[field] ?? 0), 0);
+  const latest = new Map();
+  for (const r of rows?.d1Store ?? []) {
+    const had = latest.get(r.dimensions.databaseId), bytes = Number(r.max?.databaseSizeBytes ?? 0);
+    if (!had || r.dimensions.date > had.date || (r.dimensions.date === had.date && bytes > had.bytes)) latest.set(r.dimensions.databaseId, { date: r.dimensions.date, bytes });
   }
+  return {
+    requests: add(counted(rows?.workers), "requests"),
+    rowsRead: add(counted(rows?.d1), "rowsRead"),
+    rowsWritten: add(counted(rows?.d1), "rowsWritten"),
+    storageBytes: rows?.d1Store ? [...latest.values()].reduce((n, d) => n + d.bytes, 0) : undefined,
+  };
+}
+
+/**
+ * Both accounts' bill month, read once (read-only keys) and given to Boss OS, which turns its own extra AI lane
+ * off at $30. A post that fails is said in the line: the lane then goes off after 2 days without a reading, never
+ * stays on. --dry posts nothing.
+ */
+export async function readCloudflareUsage(now, { env = process.env, fetchImpl = fetch, boss = bossApi, dry = DRY } = {}) {
+  const cycle = cloudflareCycle(now);
+  const month = await readCloudflareMonth({
+    main: { id: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_ANALYTICS_READ_TOKEN, aiSearchToken: env.CLOUDFLARE_AI_SEARCH_TOKEN },
+    cf2: { id: env.CF2_ACCOUNT_ID, token: env.CF2_WORKERS_AI_TOKEN },
+  }, cycle, fetchImpl);
+  const reading = cloudflareMonthReading(month, cycle);
+  if (!dry) {
+    try {
+      const api = await boss();
+      await api.post("/model-ledger/cloudflare-month", { cycle: cycle.first, usedCents: month.usedCents, projectedCents: month.projectedCents, unread: month.unread });
+    } catch {
+      reading.line += " Boss OS was not given this reading; its extra AI lane goes off if that lasts 2 days.";
+    }
+  }
+  const included = cloudflareUsageReading(cloudflareIncludedUse(month.raw.main, cycle), { daysDone: Math.max(1, cycle.daysDone), daysInMonth: cycle.days });
+  return [included, reading];
 }
 
 /** One Stripe account's payouts (last 30 days) and account record → one reading. Pure. */
@@ -362,73 +379,6 @@ function readGithub(run = execFileSync) {
     }
     return { key: "github", state: "stop", line: `GitHub's bill could not be read (${why.trim().split("\n").pop().slice(0, 120)}).` };
   }
-}
-
-/** Days of the month already complete in Central, and the month's length. Pure. */
-export function monthProgress(now) {
-  const day = dayOf(now);
-  const [y, m, d] = day.split("-").map(Number);
-  return { first: `${y}-${String(m).padStart(2, "0")}-01`, yesterday: new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10), daysDone: Math.max(1, d - 1), daysInMonth: new Date(Date.UTC(y, m, 0)).getUTCDate() };
-}
-
-async function readCloudflareUsage(now) {
-  const token = process.env.CLOUDFLARE_API_TOKEN, acct = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!token || !acct) return { key: "cloudflare-usage", state: "stop", line: "Cloudflare use: no token or account id in the vault run. Missing key: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID" };
-  const h = { authorization: `Bearer ${token}` };
-  const p = monthProgress(now);
-  // On the 1st nothing is complete yet: last month's last day stands in, so the read is never empty.
-  const since = p.yesterday < p.first ? p.yesterday : p.first;
-  const q = `{viewer{accounts(filter:{accountTag:"${acct}"}){w:workersInvocationsAdaptive(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{requests}} d:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{rowsRead rowsWritten}}}}}`;
-  try {
-    const g = await fetch("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ query: q }) });
-    const gj = await g.json();
-    const a = gj?.data?.viewer?.accounts?.[0];
-    if (!g.ok || !a) return { key: "cloudflare-usage", state: "stop", line: `Cloudflare use: analytics refused (${g.status} ${String(gj?.errors?.[0]?.message ?? "").slice(0, 100)}).` };
-    const total = (rows, f) => (rows ?? []).reduce((n, r) => n + Number(r?.sum?.[f] ?? 0), 0);
-    const dbs = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database?per_page=1000`, { headers: h }).then((r) => r.json());
-    if (!Array.isArray(dbs?.result)) return { key: "cloudflare-usage", state: "stop", line: "Cloudflare use: the D1 database list could not be read." };
-    const mtd = { requests: total(a.w, "requests"), rowsRead: total(a.d, "rowsRead"), rowsWritten: total(a.d, "rowsWritten"), storageBytes: dbs.result.reduce((n, d) => n + Number(d?.file_size ?? 0), 0) };
-    const workersAi = await readWorkersAi(since, p.yesterday);
-    return [cloudflareUsageReading(mtd, { daysDone: since === p.first ? p.daysDone : 1, daysInMonth: p.daysInMonth }), workersAi, await readOverage(p, workersAi)];
-  } catch (e) {
-    return { key: "cloudflare-usage", state: "stop", line: `Cloudflare use: unreachable (${String(e?.message ?? e).slice(0, 100)}).` };
-  }
-}
-
-/**
- * Both Cloudflare accounts' Workers AI neurons (main, then the second account), each posted to Boss OS's model
- * ledger, which meters the main account's lane against her $25 of usage and writes the Notices line. A post that fails is
- * said in the line: the lane then stays off after 2 days without a reading, never on.
- */
-async function readWorkersAi(since, until) {
-  const env = process.env;
-  const accounts = {
-    main: await readNeurons(env.CLOUDFLARE_ACCOUNT_ID, env.CLOUDFLARE_API_TOKEN, since, until),
-    cf2: await readNeurons(env.CF2_ACCOUNT_ID, env.CF2_WORKERS_AI_TOKEN, since, until),
-  };
-  const reading = workersAiReading(Object.fromEntries(Object.entries(accounts).map(([a, r]) => [a, r.byDay])));
-  const notPosted = [];
-  let api = null;
-  try { api = await bossApi(); } catch { api = null; }
-  for (const [account, r] of Object.entries(accounts)) {
-    if (!r.byDay || !Object.keys(r.byDay).length) continue;
-    try { if (!api) throw new Error("no Boss OS"); await api.post("/model-ledger/cloudflare-usage", { account, neuronsByDay: r.byDay }); } catch { notPosted.push(account); }
-  }
-  const why = Object.entries(accounts).filter(([, r]) => r.why).map(([a, r]) => `${a}: ${r.why}`);
-  const tail = [why.length ? `not read: ${why.join("; ")}` : "", notPosted.length ? `not given to Boss OS: ${notPosted.join(", ")}` : ""].filter(Boolean).join("; ");
-  return tail ? { ...reading, line: `${reading.line.replace(/\.$/, "")} (${tail}).` } : reading;
-}
-
-/** AI Search ingestion this month (every instance) with Workers AI → the projected month. On the 1st nothing is complete: no projection. */
-async function readOverage(p, workersAi) {
-  if (p.yesterday < p.first) return { key: "cloudflare-overage", state: "ok", line: "Cloudflare's month is projected from the 2nd, once a day of it is complete." };
-  const acct = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_AI_SEARCH_TOKEN;
-  const weekStart = new Date(Date.parse(`${p.yesterday}T00:00:00Z`) - 6 * DAY).toISOString().slice(0, 10);
-  const inst = await readAiSearchInstances(acct, token);
-  const use = inst.instances ? await readAiSearchUsage(acct, token, weekStart < p.first ? weekStart : p.first, p.yesterday) : { ingest: null, why: inst.why };
-  const aiSearchTokens = use.ingest ? use.ingest.filter((r) => r.date >= p.first).reduce((n, r) => n + r.tokens, 0) : null;
-  const aiSearchRate = use.ingest ? liveDailyRate(inst.instances, use.ingest, p.yesterday) : null;
-  return cloudflareOverageReading({ aiSearchTokens, aiSearchRate, aiSearchWhy: use.why, workersAiCents: workersAi?.state === "stop" ? null : workersAi?.cents ?? null, daysDone: p.daysDone, daysInMonth: p.daysInMonth });
 }
 
 /** Every live Stripe key in the vault, one reading per account (two keys on one account read once). */
@@ -669,7 +619,7 @@ export function settledTitles(states = {}, notices = [], cards = {}) {
   return [
     ...[...LET_GO].flatMap((d) => [`Renew ${d}?`, expiredTitle(d)]),
     ...calledOff(notices, cards),
-    ...(ok("cloudflare-overage") ? ["Cloudflare is heading past your $30 this month"] : []),
+    ...(ok("cloudflare-overage") ? [CLOUDFLARE_CARD_TITLE, ...OLD_CARD_TITLES] : []),
     ...(ok("cloudflare-usage") ? ["Cloudflare use is near what the plan includes"] : []),
     ...(ok("github") ? ["GitHub will charge for this month's use"] : []),
     ...Object.keys(states ?? {}).filter((k) => k.startsWith("renewal:") && ok(k)).map((k) => `Renew ${k.slice("renewal:".length)}?`),
@@ -731,7 +681,7 @@ export function planRisk(moved, { github = null } = {}) {
       continue;
     }
     if (key === "cloudflare-overage") {
-      out.decide.push({ title: "Cloudflare is heading past your $30 this month", body: `${r.line} Keep it as it is, or pause Search for Agents on a site (a paused site is off agent search).`, buttons: [{ label: "Open AI Search in Cloudflare", url: "https://dash.cloudflare.com/?to=/:account/ai/ai-search" }], priority: 1 });
+      out.decide.push({ title: CLOUDFLARE_CARD_TITLE, body: `${r.line} Boss OS turns off only its own extra AI lane; your sites, files and databases are never stopped.`, buttons: [{ label: "Open Cloudflare billing", url: "https://dash.cloudflare.com/?to=/:account/billing" }], priority: 1 });
       continue;
     }
     if (key.startsWith("stripe:")) {
