@@ -52,7 +52,7 @@ alarms.post("/alert", async (c) => {
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
   if (!b || !text(b.subject)) throw badRequest("An alert says what happened", "Send { kind, subject }.");
   const now = Date.now();
-  const card = await raiseAlertCard(c.env, { kind: text(b.kind), subject: b.subject as string, sender: text(b.sender), key: text(b.key), test: b.test === true }, now);
+  const card = await raiseAlertCard(c.env, { kind: text(b.kind), subject: b.subject as string, sender: text(b.sender), key: text(b.key), test: b.test === "email" ? "email" : b.test === true }, now);
   // The card is kept whatever the ring does; the hourly pass rings again.
   const rung = await ringForAlerts(c.env, now).catch((e: unknown) => {
     console.error(`alarms: Simone was not rung for an alert (${e instanceof Error ? e.message : String(e)})`);

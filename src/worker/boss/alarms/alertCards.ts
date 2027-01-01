@@ -59,6 +59,9 @@ export function deadlineFor(urgency: "urgent" | "site" | "normal" | "record", no
   return today > now ? today : zonedTime(y, m, d + 1, 6, undefined, 30);
 }
 
+/** The one TEST that is meant to reach her: it proves her email leaves after Simone's turn. */
+const TEST_EMAIL = " · TEST of her email, nothing is broken: use cannot_clear with needs her_decision, so she gets this one TEST";
+
 /** The seat a mail sender's name belongs to ("Noelle" is emp_growth). An unknown name is the boss's card. */
 function seatOf(sender: string | null): string | null {
   const name = (sender ?? "").trim().toLowerCase();
@@ -71,8 +74,8 @@ export interface AlertInput {
   sender?: string | null;
   /** What makes two raises the same alert. Without one, the subject does. */
   key?: string | null;
-  /** A marked test: its card says TEST and never joins a real one. */
-  test?: boolean;
+  /** A marked test: its card says TEST and never joins a real one. "email" asks Simone to send her that one TEST email. */
+  test?: boolean | "email";
 }
 
 /** One line of text from an untrusted caller: no control characters, cut to size. */
@@ -86,12 +89,12 @@ const RETURNED = "id, owner, boss, opened_at, deadline_at";
 export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
   if (NOT_ALERTS.includes(input.kind ?? "")) return null;
   const kind = alertKind(input.kind) as keyof typeof ALERT_KINDS;
-  const test = input.test === true;
+  const test = input.test === true || input.test === "email";
   const subject = `${test ? "TEST " : ""}${line(input.subject, 160)}`;
   // A night-shift ref holds two slugs of up to 80 each, so a key has room for both.
   const key = line(input.key, 200) || line(input.subject, 160);
   const dedupe = key;
-  const flag = test ? 1 : 0;
+  const flag = input.test === "email" ? 2 : test ? 1 : 0;
   const sender = line(input.sender, 40) || null;
   const owner = alertOwner(kind, { senderSeat: seatOf(sender) });
   const { urgency, uncapped } = ALERT_KINDS[kind]!;
@@ -164,7 +167,7 @@ export async function ringForAlerts(env: Env, now: number): Promise<{ rung: stri
     "Alerts that are yours now. Each line is a record made by code: an id, a kind, its owner, whether it is past its deadline and, when the sender gave one, the ref of the record it is about.",
     "A card may hold more than one ref: clearing it clears them all, so check each. For each: look at what the records say. If it needs a fix, file_repair with its id. When it is settled, mark_cleared with its id and what you saw. If only she can act, cannot_clear. A card you cannot settle stays open and comes back to you tomorrow.",
     "",
-    ...due.map((c) => `${c.id}${recordRef(c.dedupe, c.subject, !!c.test) ? ` · ref ${recordRef(c.dedupe, c.subject, !!c.test)}` : ""}${alsoHolds(c.lines)} · ${c.kind} · owner ${c.owner} · ${c.deadline_at <= now ? "past its deadline" : "open"}${c.seen > 1 ? ` · raised ${c.seen} times` : ""}${c.test ? " · TEST alert, nothing is broken: close it" : ""} · ${ALERT_KINDS[alertKind(c.kind)]!.what}`),
+    ...due.map((c) => `${c.id}${recordRef(c.dedupe, c.subject, !!c.test) ? ` · ref ${recordRef(c.dedupe, c.subject, !!c.test)}` : ""}${alsoHolds(c.lines)} · ${c.kind} · owner ${c.owner} · ${c.deadline_at <= now ? "past its deadline" : "open"}${c.seen > 1 ? ` · raised ${c.seen} times` : ""}${c.test ? (c.test === 2 ? TEST_EMAIL : " · TEST alert, nothing is broken: close it") : ""} · ${ALERT_KINDS[alertKind(c.kind)]!.what}`),
   ].join("\n");
   await fileSimoneMessage(env, { source: STUCK_SOURCE as "simone_stuck", unit: "alerts", stuck: ids, subject: "Alerts to clear", body },
     `simone-alerts:${now}`, now);
