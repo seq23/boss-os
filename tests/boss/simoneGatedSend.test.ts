@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { outreachHash } from "../../src/worker/boss/agents/gatedSend";
-import { setCommandFetch } from "../../src/worker/boss/commands/google";
+import { sendOne, setCommandFetch } from "../../src/worker/boss/commands/google";
+import { sendApprovedEmail } from "../../src/worker/boss/commands/run";
 import { api, apiJson } from "./helpers";
 
 const BIZ = "keepmyproof";
@@ -299,5 +300,74 @@ describe("Simone's business email", () => {
     await sentBefore(1, "someone-else@example.invalid", "intro", "porch-and-party");
     expect(await send(pp, await passed(pp))).toMatchObject({ ok: false, code: "NO_BUYER_ON_MAP", requires_tap: true });
     expect(gmail).toHaveLength(0);
+  });
+});
+
+/** The two send rules of her 1 Jan plan: nothing goes from spry.vc, and LP and brokerage mail waits for her yes. */
+describe("what can never go, and what waits for her yes", () => {
+  let calls: string[] = [];
+
+  beforeEach(async () => {
+    calls = [];
+    (env as any).GSC_SERVICE_ACCOUNT_JSON = await fakeGoogleKey();
+    setCommandFetch((async (url: unknown) => {
+      calls.push(String(url));
+      return String(url).includes("/messages/send") ? Response.json({ id: "sent-1" }) : Response.json({ access_token: "t" });
+    }) as typeof fetch);
+    await apiJson("/api/intake/simone", { method: "POST", body: { text: "TEST: draft a note and hold it" } });
+    call = (await claimSimone(env))!;
+  });
+  afterEach(() => { setCommandFetch(null); delete (env as any).GSC_SERVICE_ACCOUNT_JSON; });
+
+  const FROM_SPRY = "someone@spry.vc";
+  const sends = () => calls.filter((u) => u.includes("/messages/send"));
+  const row = (id: string) => env.DB.prepare("SELECT state, tap_token, result FROM boss_commands WHERE id = ?")
+    .bind(id).first<{ state: string; tap_token: string; result: string }>();
+  const herYes = async (id: string) => (await api(`/api/auth/tap/${(await row(id))!.tap_token}?do=send`, { method: "POST" })).text();
+
+  it("refuses a TEST send with a spry.vc From at the send gate, before Google is called at all", async () => {
+    const out = await sendOne(env, { from: FROM_SPRY, to: TO, subject: "TEST", text: "TEST" });
+    expect(out).toEqual({ ok: false, why: `${FROM_SPRY} is not a mailbox Simone may send from` });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a held TEST row from spry.vc even after her tap", async () => {
+    await env.DB.prepare(`INSERT INTO boss_commands (id, kind, state, spec, result, tap_token, created_at, updated_at)
+      VALUES ('cmd_spry', 'email', 'shown', ?, ?, 'cmdTestSprySendRefusedAtGate', ?, ?)`)
+      .bind(JSON.stringify({ from_mailbox: FROM_SPRY, to: TO }), JSON.stringify({ draft_subject: "TEST", draft_text: "TEST" }),
+        Date.now(), Date.now()).run();
+    await herYes("cmd_spry");
+    const after = (await row("cmd_spry"))!;
+    expect(after.state).not.toBe("sent");
+    expect(JSON.parse(after.result).send_error).toContain("is not a mailbox Simone may send from");
+    expect(calls).toEqual([]);
+  });
+
+  it("holds a TEST LP draft with no yes, and queues it on her yes", async () => {
+    await address();
+    await env.DB.prepare(`INSERT INTO people (id, lane, full_name, email, created_at, updated_at)
+      VALUES ('p9', (SELECT id FROM lanes LIMIT 1), 'Invented Person', ?, 1, 1)`).bind("lp-test@example.invalid").run();
+    await env.DB.prepare(`INSERT INTO lps (id, name, person_id, created_at, updated_at) VALUES ('l9', 'Invented LP', 'p9', 1, 1)`).run();
+    await sentBefore(1, "someone-else@example.invalid");
+    const lp = { to: "lp-test@example.invalid", subject: "TEST LP note" };
+    const out = await send(lp, await passed(lp));
+    expect(out).toMatchObject({ ok: false, code: "LP_RECIPIENT", requires_tap: true });
+    expect(await sendApprovedEmail(env, out.receipt)).toEqual({ sent: false, line: "Not sent: it was never approved." });
+    expect((await tick()).own_sends).toEqual([]);
+    expect(sends()).toEqual([]);
+    await herYes(out.receipt);
+    expect((await tick()).own_sends).toMatchObject([{ id: out.receipt, to: lp.to }]);
+  });
+
+  it("puts a Send she can press on a TEST draft for her: not sent with no yes, sent on her tap", async () => {
+    const out = await simoneTool(env, { id: call.id, lease: call.lease, tool: "draft_for_her",
+      task: JSON.stringify({ to: TO, subject: "TEST brokerage note", body: "TEST: an invented note about a secondary sale." }) }) as any;
+    expect(out).toMatchObject({ ok: true, state: "shown", requires_tap: true });
+    expect(await sendApprovedEmail(env, out.receipt)).toEqual({ sent: false, line: "Not sent: it was never approved." });
+    await tick();
+    expect(sends()).toEqual([]);
+    await herYes(out.receipt);
+    expect((await row(out.receipt))!.state).toBe("sent");
+    expect(sends()).toHaveLength(1);
   });
 });

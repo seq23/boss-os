@@ -10,7 +10,7 @@
  *
  * Commands: init | import <path> | set <NAME> | set-many (JSON on stdin) | status | run -- <cmd...> | remove <NAME> | doctor | sync:cloudflare
  */
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir, platform } from "node:os";
@@ -18,13 +18,13 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { deployTargetWorkerName } from "./deploy-target.mjs";
 import { cleanKey } from "../lib/vault-env.mjs";
+import { openVault, sealVault } from "../lib/vault-format.mjs";
 
 const VAULT_DIR = join(homedir(), ".west-peek-os", "vault");
 const VAULT_FILE = join(VAULT_DIR, "secrets.vault");
 const MANIFEST_FILE = join(VAULT_DIR, "manifest.json");
 const KEYCHAIN_SERVICE = "west-peek-os-vault";
 const KEYCHAIN_ACCOUNT = "master-key";
-const AAD = Buffer.from("west-peek-os-vault:v1", "utf8");
 
 function fail(msg) {
   console.error(`VAULT GATE: ${msg}`);
@@ -84,31 +84,11 @@ function loadMasterKey() {
   }
 }
 
-function encrypt(key, obj) {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, nonce);
-  cipher.setAAD(AAD);
-  const ct = Buffer.concat([cipher.update(JSON.stringify(obj), "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return Buffer.concat([nonce, tag, ct]).toString("base64");
-}
-
 function decrypt(key, payloadB64) {
-  const raw = Buffer.from(payloadB64, "base64");
-  if (raw.length < 28) fail("Vault payload is corrupt (too short).");
-  const nonce = raw.subarray(0, 12);
-  const tag = raw.subarray(12, 28);
-  const ct = raw.subarray(28);
-  const decipher = createDecipheriv("aes-256-gcm", key, nonce);
-  decipher.setAAD(AAD);
-  decipher.setAuthTag(tag);
   try {
-    const pt = Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
-    const obj = JSON.parse(pt);
-    if (typeof obj !== "object" || obj === null || Array.isArray(obj)) fail("Vault payload shape invalid.");
-    return obj;
-  } catch {
-    fail("Vault decryption failed (wrong key or tampered payload). Fail closed.");
+    return openVault(key, payloadB64);
+  } catch (e) {
+    fail(e.message);
   }
 }
 
@@ -120,7 +100,7 @@ function readVault(key) {
 
 function writeVault(key, secrets) {
   ensureDir();
-  writeFileSync(VAULT_FILE, encrypt(key, secrets) + "\n", { mode: 0o600 });
+  writeFileSync(VAULT_FILE, sealVault(key, secrets) + "\n", { mode: 0o600 });
   chmodSync(VAULT_FILE, 0o600);
   const names = Object.keys(secrets).sort();
   writeFileSync(
@@ -317,7 +297,7 @@ async function main() {
       if (key) {
         try {
           const probe = { __doctor_probe__: randomBytes(8).toString("hex") };
-          const round = decrypt(key, encrypt(key, probe));
+          const round = decrypt(key, sealVault(key, probe));
           if (round.__doctor_probe__ !== probe.__doctor_probe__) problems.push("encryption round-trip mismatch");
         } catch {
           problems.push("encryption round-trip failed");

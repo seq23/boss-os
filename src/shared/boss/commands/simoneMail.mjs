@@ -9,6 +9,9 @@
  *  - `draft_for_her`: files a word-for-word draft for Sequoia's tap (Send / Change / Try again in
  *    Decide, or Gmail Drafts for personal Gmail). NEVER sends without her tap.
  */
+
+import { DEFAULT_MAILBOX } from "./parse.mjs";
+
 export const SIMONE_OWN_MAILBOX = "simone@sequoiataylor.com";
 export const SIMONE_OWN_SEND_DAILY_CAP = 5;
 export const NOELLE_OWN_MAILBOX = "noelle@sequoiataylor.com";
@@ -108,7 +111,7 @@ export function simoneSendDecision({ to, subject, taskId, recipientName = null, 
  */
 export function validateDraftForHer(input) {
   const channel = input?.channel === "gmail_draft" ? "gmail_draft" : "decide";
-  const from = String(input?.from ?? (channel === "gmail_draft" ? "personal_gmail" : "sequoia@sequoiataylor.com")).trim().toLowerCase();
+  const from = String(input?.from ?? (channel === "gmail_draft" ? "personal_gmail" : DEFAULT_MAILBOX)).trim().toLowerCase();
   const to = String(input?.to ?? "").trim().toLowerCase();
   const subject = String(input?.subject ?? "").trim();
   const body = String(input?.body ?? "").trim();

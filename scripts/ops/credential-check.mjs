@@ -39,6 +39,7 @@ import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
 import { claudeSeat } from "./lib/any-model.mjs";
 import { lockedArgs, refusals, resultText } from "./lib/claude-lock.mjs";
 import { probeLanes } from "./lib/lane-probes.mjs";
+import { isTrainingProbe, NOT_READABLE_HERE, probeTraining } from "./lib/training-setting.mjs";
 import { gmailProfile, ownerGmail, personalGrant } from "./lib/toni-mail.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -467,7 +468,7 @@ async function main() {
     for (const p of rows) console.log(`${p.id}: ${p.state} — ${p.detail}`);
     process.exit(rows.some((p) => p.state === "dead") ? 5 : 0);
   }
-  const probes = [...(await probeGoogle()), ...(await probeCalendars()), probeConnector(), await probePersonalGrant(), probeSeat(), ...(await probeLanes())];
+  const probes = [...(await probeGoogle()), ...(await probeCalendars()), probeConnector(), await probePersonalGrant(), probeSeat(), ...(await probeLanes()), ...probeTraining()];
 
   /*
    * RULE 0. A prober that examined nothing must not exit 0 looking pleased — it would leave every
@@ -525,7 +526,7 @@ async function main() {
 
 /** The logins this run set out to check: its own probes plus the ones only the Worker can, each once. */
 export function loginsOwed(probes, applied = []) {
-  return new Set([...probes, ...applied.filter((a) => a?.id)].map((p) => p.id)).size;
+  return new Set([...probes, ...applied.filter((a) => a?.id)].filter((p) => !isTrainingProbe(p)).map((p) => p.id)).size;
 }
 
 /**
@@ -536,13 +537,24 @@ export function loginsOwed(probes, applied = []) {
  */
 export function outputLines(probes, applied = []) {
   const ids = new Set(probes.map((p) => p.id));
-  const all = [...probes, ...applied.filter((a) => a && !ids.has(a.id))];
+  const every = [...probes, ...applied.filter((a) => a && !ids.has(a.id))];
+  const all = every.filter((p) => !isTrainingProbe(p));
+  const training = every.filter(isTrainingProbe);
   const answered = all.filter((p) => p.state === "live" || p.state === "dead");
   const unsure = all.filter((p) => !(p.state === "live" || p.state === "dead"));
   return [
     ...(unsure.length ? [`NOTE [NOT_CHECKED] ${unsure.length} login(s) gave no answer, so they are not counted as checked: ${unsure.map((p) => p.id).join(", ")}.`] : []),
+    ...(training.length ? [trainingLine(training)] : []),
     `OUTPUT ${answered.length} logins checked`,
   ];
+}
+
+/** The training setting is not a login: its own line, and an unread one is named, never counted as off. */
+function trainingLine(rows) {
+  const named = (state) => rows.filter((p) => p.state === state).map((p) => p.id);
+  const on = named("dead");
+  const unread = named("unknown");
+  return `NOTE [TRAINING_SETTING] off on ${named("live").length}; ON: ${on.join(", ") || "none"}; could not be read: ${[...unread, ...NOT_READABLE_HERE].join(", ")}.`;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

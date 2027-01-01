@@ -7,7 +7,7 @@ import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
 import { herWords, ownWords } from "../../../shared/boss/intake/messageBody.mjs";
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
-import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, verifiedBookingChannels } from "../commands/run";
+import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, showHeldDraft, verifiedBookingChannels } from "../commands/run";
 import { calendarAgenda, calendarFreeBusy, calendarReadWindow, cancelCalendarBlock, clashes, dateOnly, editCalendarBlock, mailboxAllowed, newBlockPeriod,
   OFFSET_TIMESTAMP, putOnCalendar, type CalendarBlockPeriod, type CalendarBlockVersion } from "../commands/google";
 import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
@@ -1201,15 +1201,16 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const cmdId = `cmd_${idHash.slice(0, 32)}`;
     const kind = validated.channel === "gmail_draft" ? "gmail_draft" : "email";
     const state = validated.channel === "gmail_draft" ? "draft_pending_allow" : "shown";
-    const tapToken = `tap_${(await sha256Hex(`tap:${cmdId}:${now}`)).slice(0, 24)}`;
-    await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, tap_token, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+    const filed = await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
       .bind(
         cmdId, message.mail_id ?? null, kind, state,
         JSON.stringify({ from_mailbox: validated.from, to: validated.to, recipient_name: validated.recipientName, channel: validated.channel }),
         JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now, requires_google_allow: validated.requiresGoogleAllow }),
-        tapToken, now, now,
+        now, now,
       ).run();
+    // Her Send lives on the card in her email: the one held-draft path mints the link the tap route reads.
+    if (kind === "email" && filed.meta.changes) await showHeldDraft(env, cmdId, "Simone drafted this for you.", now);
     return {
       ok: true, receipt: cmdId, state, channel: validated.channel,
       requires_tap: true, requires_google_allow: validated.requiresGoogleAllow,
