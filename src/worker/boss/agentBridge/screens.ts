@@ -5,7 +5,7 @@ import { decideApproval } from "../approvals/decide";
 import { AGENTS, DAY, ENDED, HOUR } from "../../../shared/boss/agentBridge.mjs";
 import type { BridgeAgentLine, BridgeBoard, BridgeCardView, BridgeNeed, BridgeRow, BridgeTask, CardChoice, Written } from "../../../shared/boss/agentBridgeScreens";
 import { agentOn, agentRow, bridgeOn, BridgeError, isOutside, refuse } from "./core";
-import { apply, current, needs, openAlerts, rewrite, STALE, type Alert, type Need, type Ref } from "./cardActions";
+import { afterFlag, apply, current, goApproves, needs, rewrite, STALE, type Alert, type Need, type Ref } from "./cardActions";
 import { agentName, businessName, centralTime, FLAG_WORDS, liveCards, recommendation, RESUME_KIND, syncCardsSoon, words } from "./cards";
 import { taskById, type Task } from "./tools";
 import type { Evidence } from "./evidence";
@@ -68,13 +68,14 @@ function headline(needYou: number, moving: number, stuck: number, museRead: numb
 async function agentLines(env: Env, open: Task[], now: number): Promise<BridgeAgentLine[]> {
   const db = env.DB;
   const since = now - WEEK;
-  const [accepted, returned, claims, keys] = await db.batch<Record<string, number | string | null>>([
+  const [accepted, returned, claims, keys, switches] = await db.batch<Record<string, number | string | null>>([
     db.prepare("SELECT assignee, due_at, closed_at FROM agent_bridge_tasks WHERE status = 'accepted' AND closed_at > ? LIMIT 2000").bind(since),
     db.prepare(`SELECT t.assignee, COUNT(*) AS n FROM agent_bridge_audit a JOIN agent_bridge_tasks t ON t.id = a.task_id
         WHERE a.tool = 'return_task' AND a.outcome = 'ok' AND a.at > ? GROUP BY t.assignee`).bind(since),
     db.prepare(`SELECT t.assignee, a.actor, MIN(a.at) - t.created_at AS wait, MIN(a.at) AS first FROM agent_bridge_audit a JOIN agent_bridge_tasks t ON t.id = a.task_id
         WHERE a.tool = 'claim_task' AND a.outcome = 'ok' GROUP BY t.id HAVING first > ? LIMIT 2000`).bind(since),
     db.prepare("SELECT agent_id, MAX(expires_at) AS until FROM agent_bridge_tokens WHERE revoked_at IS NULL AND expires_at > ? GROUP BY agent_id").bind(now),
+    db.prepare("SELECT id, enabled FROM agent_bridge_agents"),
   ]);
   const lines: BridgeAgentLine[] = [];
   for (const id of AGENTS.filter((a: string) => a !== "sequoia")) {
@@ -85,7 +86,7 @@ async function agentLines(env: Env, open: Task[], now: number): Promise<BridgeAg
     lines.push({
       id,
       name: agentName(id),
-      on: await agentOn(env, id),
+      on: switches!.results.find((s) => s.id === id)?.enabled === 1,
       last_looked: lastRead === null ? null : centralTime(lastRead),
       key_note: !isOutside(id) ? null : until === undefined ? "No connection key, so it cannot connect." : until - now <= KEY_WARNING ? `Its connection key runs out ${centralTime(until)}.` : null,
       open: open.filter((t) => t.assignee === id).length,
@@ -133,7 +134,8 @@ export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
   return {
     on: await bridgeOn(db),
     headline: headline(needsYou.length, moving.length, stuck.length, museRead, now),
-    noelle_off: noelle.on ? null : `Noelle is not taking bridge tasks. ${noelle.open === 0 ? "Nothing waits" : noelle.open === 1 ? "1 item waits" : `${noelle.open} items wait`} for her.`,
+    // Her switch shows as set; Noelle may still be stood down with it on, and this line says she takes nothing.
+    noelle_off: (await agentOn(env, "noelle")) ? null : `Noelle is not taking bridge tasks. ${noelle.open === 0 ? "Nothing waits" : noelle.open === 1 ? "1 item waits" : `${noelle.open} items wait`} for her.`,
     needs_you: needsYou,
     stuck: stuck.map((t) => row(t, now)),
     moving: moving.map((t) => row(t, now)),
@@ -182,22 +184,30 @@ async function reasons(db: D1Database, t: Task): Promise<Written[]> {
       out.push({ label: `${agentName(t.delegator)}'s answer`, text: answer?.body ?? (t.hold_answer ? "No reason was given." : "No answer yet."), written_by: answer ? name(t.delegator) : "Boss OS" });
     }
   }
-  if (t.return_reason) out.push({ label: "Why it was sent back", text: t.return_reason, written_by: name(t.delegator) });
+  if (t.return_reason) out.push({ label: "Why it was sent back", text: t.return_reason, written_by: name(await returnedBy(db, t, Number.MAX_SAFE_INTEGER)) });
   if (t.blocked_reason) out.push({ label: "Why it is stuck", text: t.blocked_reason, written_by: name(t.assignee) });
   return out;
 }
 
+/** Who actually sent it back: she or the lead may, so the delegator is only the fallback. */
+async function returnedBy(db: D1Database, t: Task, until: number): Promise<string> {
+  const row = await db.prepare("SELECT actor FROM agent_bridge_audit WHERE task_id = ? AND tool = 'return_task' AND outcome = 'ok' AND at <= ? ORDER BY id DESC LIMIT 1")
+    .bind(t.id, until).first<{ actor: string }>();
+  return row?.actor ?? t.delegator;
+}
+
 /** What an earlier assignee wrote before the task moved: kept for her alone, so it is on her task page. */
 async function earlier(db: D1Database, t: Task): Promise<Written[]> {
-  const { results } = await db.prepare("SELECT assignee, words FROM agent_bridge_history WHERE task_id = ? ORDER BY at, id LIMIT 20").bind(t.id).all<{ assignee: string; words: string }>();
-  return results.flatMap((h) => {
+  const { results } = await db.prepare("SELECT at, assignee, words FROM agent_bridge_history WHERE task_id = ? ORDER BY at, id LIMIT 20").bind(t.id).all<{ at: number; assignee: string; words: string }>();
+  const sentBack = await Promise.all(results.map((h) => returnedBy(db, t, h.at)));
+  return results.flatMap((h, i) => {
     const w = JSON.parse(h.words) as Record<string, string | null>;
     const item = (label: string, text: string | null | undefined, by: string): Written[] => (text ? [{ label, text, written_by: name(by) }] : []);
     return [
       ...item("Handed in before it moved", w.output, h.assignee),
       ...((JSON.parse(w.evidence ?? "[]") as Evidence[]).flatMap((e) => item("Proof from before it moved", e.value, h.assignee))),
       ...(w.evidence_page ? [{ label: "What the linked page said before it moved", text: w.evidence_page.slice(0, 4000), written_by: `the linked page, sent by ${name(h.assignee)}` }] : []),
-      ...item("Sent back before it moved", w.return_reason, t.delegator),
+      ...item("Sent back before it moved", w.return_reason, sentBack[i]!),
       ...item("Stuck before it moved", w.blocked_reason, h.assignee),
       ...item("Paused before it moved", w.hold_reason, "muse"),
     ];
@@ -249,8 +259,8 @@ function choicesFor(n: Need): BridgeCardView["choices"] {
     ...(no ? [{ id: "no" as const, label: no }] : []),
   ];
   if (n.kind === "approve") return pick("Approve", "No", true);
-  if (n.kind === "hold") return pick("Go ahead", "Drop", true);
-  if (n.kind === "alert") return n.task ? pick("Keep going", "Drop") : pick("Noted");
+  if (n.kind === "hold") return pick(goApproves(n.task!) ? "Approve and go ahead" : "Go ahead", "Drop", true);
+  if (n.kind === "alert") return n.task ? pick(afterFlag(n.task) === "the task carries on" ? "Keep going" : "Keep it", "Drop") : pick("Noted");
   if (n.kind === "blocked") return pick("Try again", "Drop");
   return pick("Give one more day", "Drop");
 }
@@ -272,8 +282,18 @@ function leavesOf(n: Need): string {
   if (n.kind === "approve") return outsideLine(t);
   const stays = "Nothing leaves Boss OS.";
   const sees = isOutside(t.assignee) ? `${agentName(t.assignee)} sees the task again in ${COMPANY[t.assignee]}'s app. Nothing else leaves Boss OS.` : `${stays} Nothing is sent.`;
-  if (n.kind === "hold") return `The pause is lifted. ${sees}`;
-  if (n.kind === "alert") return `${stays} The flag closes and the task carries on.`;
+  if (n.kind === "hold") {
+    // A task paused before its yes: going ahead is that yes, and the card says so before she taps.
+    if (goApproves(t)) {
+      const first = "This task is not approved yet. Going ahead is your yes to it";
+      return isOutside(t.assignee)
+        ? `${first}, so ${agentName(t.assignee)} can start work on it in ${COMPANY[t.assignee]}'s app. ${agentName(t.assignee)} may already have read its words. Nothing else leaves Boss OS.`
+        : `${first}. Nothing more leaves Boss OS. Nothing is sent.`;
+    }
+    if (t.prior_status === "triage" && t.approval === "unread") return "The pause is lifted and it goes back to be checked. Nothing is sent.";
+    return `The pause is lifted. ${sees}`;
+  }
+  if (n.kind === "alert") return `${stays} The flag closes and ${afterFlag(t)}.`;
   if (n.kind === "blocked") return `It goes back on the list. ${sees}`;
   return `${stays} The due time moves one day.`;
 }

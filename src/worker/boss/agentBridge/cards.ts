@@ -59,16 +59,25 @@ export async function liveCards(db: D1Database): Promise<LiveCard[]> {
   const { results } = await db.prepare(`SELECT j.id AS judgement, j.approval_id AS approval, j.resume_detail AS detail, a.status, a.decided_at
       FROM judgement_calls j JOIN approvals a ON a.id = j.approval_id WHERE j.resume_kind = ? AND j.state = 'awaiting' ORDER BY j.created_at`)
     .bind(RESUME_KIND).all<{ judgement: string; approval: string; detail: string; status: string; decided_at: number | null }>();
-  return results.map((r) => ({ judgement: r.judgement, approval: r.approval, ref: JSON.parse(r.detail) as Ref, status: r.status, decided_at: r.decided_at }));
+  // A row with no card detail was never written by this code: it is skipped, never a reason to stop all the cards.
+  return results.flatMap((r) => {
+    const ref = JSON.parse(r.detail ?? "{}") as Partial<Ref>;
+    return ref.subject ? [{ judgement: r.judgement, approval: r.approval, ref: ref as Ref, status: r.status, decided_at: r.decided_at }] : [];
+  });
 }
 
 export const isBridgeCard = async (db: D1Database, approvalId: string): Promise<boolean> =>
   !!(await db.prepare("SELECT 1 FROM judgement_calls WHERE approval_id = ? AND resume_kind = ?").bind(approvalId, RESUME_KIND).first());
 
+/** When the task's words or its doer last changed. Advice written before that was about something else. */
+const changedAt = (task: string) => `COALESCE((SELECT MAX(at) FROM agent_bridge_audit WHERE task_id = ${task} AND outcome = 'ok'
+    AND tool IN ('create_task', 'delegate_task', 'reassign_task', 'card_change', 'answer_hold')), 0)`;
+
 /** Simone's word to her on a task: her latest checked message to Sequoia, shown on the card and the task page only. */
 export async function recommendation(db: D1Database, taskId: string): Promise<string | null> {
-  const r = await db.prepare("SELECT body FROM agent_bridge_messages WHERE task_id = ? AND sender = 'simone' AND recipient = 'sequoia' AND verdict = 'ok' AND body <> '' ORDER BY created_at DESC, id DESC LIMIT 1")
-    .bind(taskId).first<{ body: string }>();
+  const r = await db.prepare(`SELECT body FROM agent_bridge_messages WHERE task_id = ? AND sender = 'simone' AND recipient = 'sequoia' AND verdict = 'ok' AND body <> ''
+      AND created_at >= ${changedAt("?")} ORDER BY created_at DESC, id DESC LIMIT 1`)
+    .bind(taskId, taskId).first<{ body: string }>();
   return r?.body ?? null;
 }
 
@@ -76,7 +85,7 @@ export async function recommendation(db: D1Database, taskId: string): Promise<st
 export async function unrecommended(db: D1Database, now: number): Promise<string[]> {
   const { results } = await db.prepare(`SELECT DISTINCT t.id FROM agent_bridge_cards c JOIN agent_bridge_tasks t ON t.id = c.subject_id
       WHERE c.kind LIKE 'raised:%' AND c.created_at > ? AND NOT EXISTS (SELECT 1 FROM agent_bridge_messages m
-        WHERE m.task_id = t.id AND m.sender = 'simone' AND m.recipient = 'sequoia' AND m.verdict = 'ok') LIMIT 10`)
+        WHERE m.task_id = t.id AND m.sender = 'simone' AND m.recipient = 'sequoia' AND m.verdict = 'ok' AND m.created_at >= ${changedAt("t.id")}) LIMIT 10`)
     .bind(now - 2 * HOUR).all<{ id: string }>();
   return results.map((r) => r.id);
 }

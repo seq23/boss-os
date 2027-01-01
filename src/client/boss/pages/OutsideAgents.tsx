@@ -65,7 +65,7 @@ const DOT_PAGE = "/api/boss/agent-bridge/oauth/dot";
 function DisconnectDot() {
   const [there, setThere] = useState(false);
   useEffect(() => { fetch(DOT_PAGE, { method: "HEAD" }).then((r) => setThere(r.ok)).catch(() => setThere(false)); }, []);
-  return there ? <p><a href={DOT_PAGE}>Disconnect Dot</a></p> : null;
+  return there ? <ul className="bridge-links"><li><a href={DOT_PAGE}>Disconnect Dot</a></li></ul> : null;
 }
 
 function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {

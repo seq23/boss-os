@@ -60,7 +60,6 @@ const KIND_LABEL: Record<string, string> = {
   agent_creation: "New employees",
   backend_run: "Runs to accept",
   manual: "Decisions",
-  agent_bridge_task: "Outside agents",
 };
 
 function groupOf(a: any, judgement: any | undefined): { key: string; label: string } {

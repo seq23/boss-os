@@ -2,8 +2,8 @@
 // Every write is guarded on the row she was shown, so a stale or second tap changes nothing and says why.
 import type { Env } from "../env";
 import type { ResumeHandler } from "../approvals/resume";
-import { DAY, ENDED } from "../../../shared/boss/agentBridge.mjs";
-import { auditIf, BridgeError, refuse, sha256 } from "./core";
+import { AGENT_NAMES, DAY, ENDED } from "../../../shared/boss/agentBridge.mjs";
+import { agentOn, auditIf, bridgeOn, BridgeError, refuse, sha256 } from "./core";
 import { approvalHash, decide, settle, taskById, type Task } from "./tools";
 
 export type CardKind = "approve" | "hold" | "alert" | "blocked" | "due";
@@ -28,14 +28,21 @@ export function kindFor(t: Task | null, alert: Alert | null, now: number): CardK
 
 export async function cardHash(kind: CardKind, t: Task | null, alert: Alert | null): Promise<string> {
   const words = t ? await approvalHash(t) : "";
+  // Who does it, who gave it and whose it is are on every card, so a moved task gets a new one.
+  const who = t ? [t.assignee, t.delegator, t.business] : [];
   const more = kind === "hold" ? [t!.hold_reason, t!.hold_answer, t!.held_at]
     : kind === "alert" ? [alert!.id]
     : kind === "blocked" ? [t!.blocked_reason, t!.state_at] : [];
-  return sha256(JSON.stringify([kind, words, ...more]));
+  return sha256(JSON.stringify([kind, words, who, ...more]));
 }
 
+/** Open flags that were addressed to her. One sent only to the leads is theirs, and makes no card. */
 export const openAlerts = async (db: D1Database): Promise<Alert[]> =>
-  (await db.prepare("SELECT id, flag, task_id, subject, line, raised_at FROM agent_bridge_alerts WHERE state = 'open' ORDER BY raised_at, id LIMIT 500").all<Alert>()).results;
+  (await db.prepare(`SELECT id, flag, task_id, subject, line, raised_at FROM agent_bridge_alerts WHERE state = 'open'
+      AND EXISTS (SELECT 1 FROM json_each(sent_to) WHERE value = 'sequoia') ORDER BY raised_at, id LIMIT 500`).all<Alert>()).results;
+
+/** A paused task that never had a yes: letting it go on is that yes. */
+export const goApproves = (t: Task): boolean => t.prior_status === "triage" && (t.approval === "needs_sequoia" || t.approval === "needs_simone");
 
 /** Every task and lone alert that needs her now, one entry each. */
 export async function needs(db: D1Database, now: number): Promise<Need[]> {
@@ -70,8 +77,8 @@ const decided = (db: D1Database, subject: string, kind: CardKind, choice: string
 /** One guarded change to a task, audited as hers. False when the row had already moved. */
 async function change(db: D1Database, t: Task, tool: string, now: number, set: string, args: unknown[]): Promise<boolean> {
   const [done] = await db.batch([
-    db.prepare(`UPDATE agent_bridge_tasks SET ${set} WHERE id = ? AND status = ? AND state_at = ? AND title = ? AND brief = ? AND criteria = ?`)
-      .bind(...args, t.id, t.status, t.state_at, t.title, t.brief, t.criteria),
+    db.prepare(`UPDATE agent_bridge_tasks SET ${set} WHERE id = ? AND status = ? AND state_at = ? AND assignee = ? AND title = ? AND brief = ? AND criteria = ?`)
+      .bind(...args, t.id, t.status, t.state_at, t.assignee, t.title, t.brief, t.criteria),
     auditIf(db, { at: now, actor: "sequoia", tool, task_id: t.id, outcome: "ok" }),
   ]);
   return done!.meta.changes > 0;
@@ -82,6 +89,20 @@ const drop = (db: D1Database, t: Task, now: number) => change(db, t, "card_drop"
 
 const closeAlert = (db: D1Database, id: string, now: number) =>
   db.prepare("UPDATE agent_bridge_alerts SET state = 'closed', closed_at = ?, closed_why = 'sequoia' WHERE id = ? AND state = 'open'").bind(now, id).run();
+
+/** When a task she has just approved can actually be started: a switch that is off holds it. */
+async function startLine(env: Env, t: Task): Promise<string> {
+  if (!(await bridgeOn(env.DB))) return "It can start when the bridge is on.";
+  if (!(await agentOn(env, t.assignee))) return `It can start when ${(AGENT_NAMES as Record<string, string>)[t.assignee] ?? "that agent"} is on.`;
+  return "It can be started now.";
+}
+
+/** Closing a flag changes nothing about the task, so the words say where the task stands. */
+export const afterFlag = (t: Task): string => t.status === "blocked" ? "the task is still stuck"
+  : t.status === "held" ? "the task is still paused"
+  : t.status === "held_check" ? "the task is still held back"
+  : t.status === "triage" ? "the task is still waiting"
+  : "the task carries on";
 
 /** Her tap. `yes` is the first button on the card; false is the last. Returns one sentence about what happened. */
 export async function apply(env: Env, ref: Ref, yes: boolean, now: number): Promise<string> {
@@ -96,12 +117,12 @@ export async function apply(env: Env, ref: Ref, yes: boolean, now: number): Prom
   };
   if (kind === "approve") {
     try {
-      await decide(env, t!.id, yes, await approvalHash(t!), now);
+      await decide(env, t!.id, yes, await approvalHash(t!), now, t!.assignee);
     } catch (e) {
       if (e instanceof BridgeError) return STALE;
       throw e;
     }
-    return done(true, yes ? "approve" : "no", yes ? "Approved. It can be started now. Nothing was sent." : "Refused. Nobody will work on it.");
+    return done(true, yes ? "approve" : "no", yes ? `Approved. ${await startLine(env, t!)} Nothing was sent.` : "Refused. Nobody will work on it.");
   }
   if (kind === "alert") {
     if (!t) {
@@ -110,17 +131,20 @@ export async function apply(env: Env, ref: Ref, yes: boolean, now: number): Prom
     }
     if (!yes && !(await drop(db, t, now))) return STALE;
     await closeAlert(db, alert!.id, now);
-    return done(true, yes ? "keep" : "drop", yes ? "The flag is closed and the task carries on." : "Dropped. Nobody will work on it.");
+    return done(true, yes ? "keep" : "drop", yes ? `The flag is closed and ${afterFlag(t)}.` : "Dropped. Nobody will work on it.");
   }
   if (!yes) return done(await drop(db, t!, now), "drop", "Dropped. Nobody will work on it.");
   if (kind === "hold") {
     // Her go-ahead also approves a task that was still waiting for a yes; the words are the ones this card showed.
-    const waiting = t!.prior_status === "triage" && (t!.approval === "needs_sequoia" || t!.approval === "needs_simone");
+    const waiting = goApproves(t!);
+    const said = waiting ? `Approved, and the pause is lifted. ${await startLine(env, t!)} Nothing was sent.`
+      : t!.prior_status === "triage" && t!.approval === "unread" ? "The pause is lifted. It goes back to be checked. Nothing was sent."
+      : "The pause is lifted. Nothing was sent.";
     return done(await change(db, t!, "card_go", now,
       `status = ${waiting ? "'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?" : "prior_status"},
        prior_status = NULL, held_at = NULL, hold_decided = hold_reason, hold_answer = NULL,
        lease_expires_at = CASE WHEN paused_lease_ms IS NULL THEN NULL ELSE ? + paused_lease_ms END, paused_lease_ms = NULL, state_at = ?`,
-      waiting ? [now, now, now] : [now, now]), "go", "The pause is lifted. Nothing was sent.");
+      waiting ? [now, now, now] : [now, now]), "go", said);
   }
   if (kind === "blocked") {
     return done(await change(db, t!, "card_retry", now,
@@ -145,8 +169,8 @@ export async function rewrite(env: Env, ref: Ref, words: { title: string; brief:
   await decided(db, ref.subject, ref.kind, "change", now).run();
   await settle(env, t.id, now);
   await db.batch([
-    db.prepare("UPDATE agent_bridge_tasks SET status = 'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?, state_at = ? WHERE id = ? AND status = 'triage' AND approval IN ('needs_sequoia', 'needs_simone') AND title = ? AND brief = ? AND criteria = ?")
-      .bind(now, now, t.id, words.title, words.brief, words.criteria),
+    db.prepare("UPDATE agent_bridge_tasks SET status = 'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?, state_at = ? WHERE id = ? AND status = 'triage' AND approval IN ('needs_sequoia', 'needs_simone') AND assignee = ? AND title = ? AND brief = ? AND criteria = ?")
+      .bind(now, now, t.id, t.assignee, words.title, words.brief, words.criteria),
     auditIf(db, { at: now, actor: "sequoia", tool: "card_approve_words", task_id: t.id, outcome: "ok" }),
   ]);
   const after = (await taskById(db, t.id))!;
@@ -154,6 +178,7 @@ export async function rewrite(env: Env, ref: Ref, words: { title: string; brief:
   if (after.status === "triage") return "Saved. It could not be checked just now, so it is not approved. It will be read again within the hour.";
   if (after.status === "held_check") return "Saved, but not approved: the new words look private, so no outside agent is shown them.";
   if (after.stop_code === "private") return "Saved, but refused: the new words look private, and this request came from an outside agent.";
+  if (after.stop_code === "empty") return "Saved, but refused: the new words do not say what is to be done.";
   return "Saved, but refused: the new words ask for something the bridge never does.";
 }
 

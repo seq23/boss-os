@@ -137,7 +137,7 @@ test.describe.serial("Outside agents", () => {
   test("two taps act once, and the card says nothing was sent", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await unlock(page);
-    seed(taskSql("task_twice"));
+    seed(taskSql("task_twice", { assignee: "muse" }));
     await turnOn(page, "bridge", "muse");
     await page.goto(BOARD);
     await page.getByTestId("bridge-need").getByRole("button", { name: "Decide", exact: true }).click();
@@ -216,6 +216,8 @@ test.describe.serial("Outside agents", () => {
     await page.goto("/boss?tab=inbox");
     await expect(page.getByTestId("bridge-card")).toHaveCount(2);
     for (const card of await page.getByTestId("bridge-card").all()) await expect(card.getByRole("checkbox")).toHaveCount(0);
+    // The group is named in words, never by its code name.
+    await expect(page.getByText(/agent_bridge_task/i)).toHaveCount(0);
     // The bar counts the cards with their own tick box and no others, and only shows for more than one.
     const all = page.getByRole("checkbox", { name: "Select all" });
     const ticks = (await page.getByRole("checkbox").count()) - (await all.count());
@@ -274,6 +276,8 @@ test.describe.serial("Outside agents", () => {
     const link = dot.getByRole("link", { name: "Disconnect Dot" });
     await expect(link).toHaveAttribute("href", "/api/boss/agent-bridge/oauth/dot");
     await shot(page, "disconnect-dot-390");
+    // Big enough for a thumb, like the other links on these screens.
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await link.click();
     await expect(page.getByText("Dot", { exact: true })).toBeVisible();
   });
