@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 // @ts-expect-error -- .mjs runner has no declaration file
 import { priorBuildAttempts, supersedeChange } from "../scripts/ops/repo-change.mjs";
 
-it("counts only dispatched builds since the most recent retry", () => {
+it("counts only builds that reached a model, however many ticks waited", () => {
   const dir = mkdtempSync(join(tmpdir(), "repo-change-attempts-"));
   const dispatch = "=== build on ai-run --role worker started\nOut of plan usage";
   try {
@@ -14,16 +14,10 @@ it("counts only dispatched builds since the most recent retry", () => {
     for (let i = 0; i < 71; i++) {
       writeFileSync(join(dir, `build-wait-${i}.log`), "NAMED STOP [REPAIR_CADENCE_WAIT]");
     }
-    expect(priorBuildAttempts(dir, current, null)).toBe(0);
+    expect(priorBuildAttempts(dir, current)).toBe(0);
     writeFileSync(join(dir, "build-2026-12-19T16-20-03-000Z.log"), dispatch);
     writeFileSync(join(dir, "build-2026-12-19T16-40-03-000Z.log"), dispatch);
-    expect(priorBuildAttempts(dir, current, null)).toBe(2);
-    const retry = Date.parse("2026-12-19T16:40:03.000Z");
-    expect(priorBuildAttempts(dir, current, retry)).toBe(0);
-    writeFileSync(join(dir, "build-2026-12-19T17-00-03-000Z.log"), dispatch);
-    expect(priorBuildAttempts(dir, current, retry)).toBe(1);
-    writeFileSync(join(dir, "build-unknown.log"), dispatch);
-    expect(priorBuildAttempts(dir, current, retry)).toBe(2);
+    expect(priorBuildAttempts(dir, current)).toBe(2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

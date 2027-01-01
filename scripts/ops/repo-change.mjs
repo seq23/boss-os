@@ -505,16 +505,13 @@ export function transcriptLines(line) {
  */
 export const MAX_CONTINUATIONS = 3;
 export const MAX_BUILD_ATTEMPTS = Number(process.env.REPO_CHANGE_MAX_BUILD_ATTEMPTS) || 2;
-// The Side Business Review stop counted 71 deferred ticks as builds. Count dispatches only,
-// and keep the older logs as history when a recorded retry starts a fresh budget.
-export function priorBuildAttempts(dir, currentLog, retriedAt) {
+// Deferred ticks leave build logs too, and the Side Business Review stop counted 71 of them as builds.
+// Only a model dispatch is an attempt.
+export function priorBuildAttempts(dir, currentLog) {
   return readdirSync(dir).filter((name) => {
     const path = join(dir, name);
-    if (!name.startsWith("build-") || !name.endsWith(".log") || path === currentLog) return false;
-    if (!/^=== build on ai-run --role worker /m.test(readFileSync(path, "utf8"))) return false;
-    const stamp = /^build-(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.log$/.exec(name);
-    const started = stamp ? Date.parse(`${stamp[1]}:${stamp[2]}:${stamp[3]}.${stamp[4]}Z`) : NaN;
-    return !Number.isFinite(retriedAt) || !Number.isFinite(started) || started > retriedAt;
+    return name.startsWith("build-") && name.endsWith(".log") && path !== currentLog
+      && /^=== build on ai-run --role worker /m.test(readFileSync(path, "utf8"));
   }).length;
 }
 
@@ -1064,7 +1061,7 @@ async function runPhase(claim) {
   const repairBuild = phase === "build" && isRepair(row) && !unreported;
   // Cap repeated initial builds; deferred ticks do not spend an attempt.
   const priorBuilds = phase === "build" && !unreported && Number(row.rework_count ?? 0) === 0
-    ? priorBuildAttempts(dir, log, claim.retried_at)
+    ? priorBuildAttempts(dir, log)
     : 0;
   const attemptLimit = repairBuild ? 2 : MAX_BUILD_ATTEMPTS;
   if (priorBuilds >= attemptLimit) {
