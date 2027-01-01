@@ -49,7 +49,7 @@ Scripts a job may run on the model's request, as `npm run <name> -- <args>` in t
 - `build` — `vite build`
 - `alarm:watch` — `node scripts/vault/vault.mjs run -- node scripts/ops/alarm-watch.mjs` (read-only: `-- <alarm key> [--sha <merge sha>]`; first waits for production to carry the fix, then blocks until the alarm key reads closed; exit 2 NAMED STOP at the deadline, FIX_NOT_DEPLOYED or ALARM_NOT_CLOSED)
 - `backup:vault-drill` — `node scripts/vault/vault.mjs run -- node scripts/backup/vault-drill.mjs` (read-only against production: restores the newest complete Boss OS nightly copy from R2 into a scratch SQLite built from production's schema and counts every table back; prints `OUTPUT vault copy <day> restored: …`; exit 1 NAMED STOP VAULT_DRILL_FAILED, 2 VAULT_DRILL_UNREAD)
-- `repo-change:retry` — `node scripts/vault/vault.mjs run -- node scripts/ops/repo-change-retry.mjs` (`-- <change id> [--same-stop]`; waits up to 15 minutes for ~/.boss-os/runtime to carry main's HEAD, then retries the failed change through the existing retry door; exit 1 NAMED STOP RUNTIME_NOT_UPDATED, RETRY_REFUSED or RETRY_NOT_TAKEN)
+- `repo-change:retry` — `node scripts/vault/vault.mjs run -- node scripts/ops/repo-change-retry.mjs` (`-- <change id>`, one change and no options; waits up to 15 minutes for ~/.boss-os/runtime to contain main's HEAD, then retries that failed change through her existing retry door, which lifts a hold; others the same stop failed are listed, never retried; exit 1 NAMED STOP RUNTIME_NOT_UPDATED, RETRY_UNREAD, RETRY_REFUSED or RETRY_NOT_TAKEN)
 - `migrate:local` — `wrangler d1 migrations apply WP_OS_DB --local`
 - `test` — `vitest run && vitest run --config vitest.boss.config.ts`
 - `test:boss` — `vitest run --config vitest.boss.config.ts`
