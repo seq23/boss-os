@@ -21,7 +21,7 @@ describe("what a free lane is handed", () => {
     const read = reader();
     const got = await draftOf(mail, { read });
     expect(got.draft).toEqual({ lane: "gemini_free", text: "TEST draft words.", needs_tools: false });
-    const [lane, input] = read.mock.calls[0];
+    const [lane, input] = read.mock.calls[0]!;
     expect(lane).toBe("gemini_free");
     // These fields and no other: there is nowhere for a tool to be.
     expect(Object.keys(input).sort()).toEqual(["instruction", "json", "maxOutputTokens", "source", "worker"]);
@@ -69,7 +69,7 @@ describe("what a free lane is handed", () => {
     expect((await draftOf(mail, { read, hasCredential: (t: string) => t.includes("thank you") })).why).toMatch(/credential/);
     expect(read).not.toHaveBeenCalled();
     await draftOf({ ...mail, body: "Say hello. <!-- confidential -->HIDDEN-SPAN<!-- /confidential -->" }, { read });
-    expect(String(read.mock.calls[0][1].source)).not.toContain("HIDDEN-SPAN");
+    expect(String(read.mock.calls[0]![1].source)).not.toContain("HIDDEN-SPAN");
   });
 
   it("gives no draft when the lane gives nothing usable, and never throws", async () => {
@@ -113,7 +113,7 @@ describe("a turn with the lanes that have tools out", () => {
     const result = await t.go();
     expect(result).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_free" });
     expect(t.posts.map((p) => p.path)).toEqual(["/claim", "/release"]);
-    expect(t.posts[1].body).toEqual({ id: "tsk_free", lease: 1, code: "CLAUDE_LIMIT", draft: { lane: "gemini_free", text: "TEST draft words.", needs_tools: true } });
+    expect(t.posts[1]!.body).toEqual({ id: "tsk_free", lease: 1, code: "CLAUDE_LIMIT", draft: { lane: "gemini_free", text: "TEST draft words.", needs_tools: true } });
     // One draft is enough: the other free lanes are not asked. A tool is waiting, so the capped API was tried.
     expect(t.read).toHaveBeenCalledTimes(1);
     expect(t.ran).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "claude_api"]);
@@ -122,15 +122,15 @@ describe("a turn with the lanes that have tools out", () => {
   it("is not a run that produced nothing: two of those would fail the item", async () => {
     const t = turn({ out: "RUN_FAILED" });
     expect(await t.go()).toEqual({ state: "retry", code: "RUN_FAILED", id: "tsk_free" });
-    expect(t.posts[1].body).not.toHaveProperty("zero");
-    expect(t.posts[1].body.draft.lane).toBe("gemini_free");
+    expect(t.posts[1]!.body).not.toHaveProperty("zero");
+    expect(t.posts[1]!.body.draft.lane).toBe("gemini_free");
   });
 
   it("asks the next free lane when one is down", async () => {
     const read = vi.fn(async (lane: string) => (lane === "gemini_free" ? { status: "unavailable", why: "no key" } : answer()) as never);
     const t = turn({ read: read as never });
     await t.go();
-    expect(t.posts[1].body.draft.lane).toBe("workers_ai_cf2");
+    expect(t.posts[1]!.body.draft.lane).toBe("workers_ai_cf2");
   });
 
   it("does not pay the capped API for a draft that needs no tool, and pays it when one does", async () => {
