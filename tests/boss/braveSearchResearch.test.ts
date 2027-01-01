@@ -196,6 +196,7 @@ describe("the free research ask has its long numbers blanked (rule private-data-
 
   async function run(engine: "google" | "brave") {
     await env.DB.exec("DELETE FROM task_events WHERE task_id LIKE 'tsk_synmask%';");
+    await env.DB.prepare("INSERT OR IGNORE INTO tasks (id, lane, title, status, created_at) VALUES (?, 'ops', 'Synthetic research', 'running', 0)").bind(`tsk_synmask_${engine}`).run();
     const sent: string[] = [];
     restore = stubFetch(async (req) => {
       if (req.url.startsWith(GEMINI_HOST)) { sent.push(await req.text()); return geminiAnswer("Example Family Office is listed."); }
