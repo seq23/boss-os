@@ -100,7 +100,8 @@ export function dayWords(ms, tz = null) {
 
 /**
  * The report itself: { subject, whatBroke, whatWeDid, status, text }. `live` true once it landed
- * and was proven; false while it is still being worked on.
+ * and was proven; "unproven" once it landed with no check of the live site; false while it is still
+ * being worked on.
  */
 export function repairReport({ kind, whatBroke = null, whatWeDid = null, live, at = Date.now(), who = "Danielle", facts = null }) {
   const stock = STOCK[kind] ?? STOCK_DEFAULT;
@@ -109,8 +110,11 @@ export function repairReport({ kind, whatBroke = null, whatWeDid = null, live, a
   const grounded = (x) => (facts == null || ungroundedClaims(x, facts).length === 0 ? x : null);
   const broke = grounded(plainSentence(whatBroke)) ?? stock.broke;
   const did = grounded(plainSentence(whatWeDid)) ?? stock.did;
-  const status = live ? `Live since ${dayWords(at)}. Nothing needed from you.` : `Still working on it, as of ${dayWords(at)}. Nothing needed from you.`;
-  const subject = live ? "Fixed: something that had stopped working" : "Fixing: something that had stopped working";
+  const unproven = live === "unproven";
+  const status = unproven ? `Made ${dayWords(at)}, not yet proven live. Nothing needed from you.`
+    : live ? `Live since ${dayWords(at)}. Nothing needed from you.` : `Still working on it, as of ${dayWords(at)}. Nothing needed from you.`;
+  const subject = unproven ? "Made a fix, not yet proven: something that had stopped working"
+    : live ? "Fixed: something that had stopped working" : "Fixing: something that had stopped working";
   const text = [`What broke: ${broke}`, `What we did: ${did}`, `Status: ${status}`, "", `— ${who}`].join("\n");
   return { subject, whatBroke: broke, whatWeDid: did, status, text };
 }

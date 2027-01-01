@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, MAX_NOT_TESTED, proofGivenUp, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
+import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, MAX_NOT_TESTED, proofGivenUp, liveCheckRecorded, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
 import { logReplyDecision } from "../intake/firstRead";
 import { blockReplyDoor } from "../../../shared/boss/service/waits.mjs";
 import { businessOfRepo, correctionIn } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -399,7 +399,7 @@ export async function notProvenChanges(db: D1Database): Promise<{ id: string; te
   return results.map((r) => ({ id: r.id, text: `NOT PROVEN: the ${r.repo ?? "package"} change is merged, but its check after going live could not run in ${r.proof_not_tested_count} tries, so it is not tested. Ask Claude to check it and close the change${r.pr_url ? `: ${r.pr_url}` : "."}` }));
 }
 
-export function describePhase(row: { phase: string; pr_url?: string | null; preview_url?: string | null; proof_check_at?: number | null; proof_not_tested_count?: number | null; superseded_at?: number | null }): string {
+export function describePhase(row: { phase: string; live_proof_json?: string | null; pr_url?: string | null; preview_url?: string | null; proof_check_at?: number | null; proof_not_tested_count?: number | null; superseded_at?: number | null }): string {
   if (proofGivenUp(row)) return "merged; NOT PROVEN: its post-land check was never able to run";
   switch (row.phase) {
     case "plan": return "waiting for the Mac to write the plan";
@@ -411,11 +411,16 @@ export function describePhase(row: { phase: string; pr_url?: string | null; prev
     case "land": return row.proof_check_at ? "merged; its post-land check is not tested yet and will run again" : "green and waiting for the Mac to land it";
     case "done":
       // Closed by hand is never proof: only a change that finished on its own passed its live check.
-      if (!row.superseded_at) return "landed and proven live";
+      if (!row.superseded_at) return liveCheckRecorded(parsed(row.live_proof_json)) ? "landed and proven live" : "landed, not yet proven: no live check was recorded";
       return row.proof_check_at || row.proof_not_tested_count ? "merged and closed by hand; its live check was never run" : "closed; the work was done another way";
     case "failed": return "stopped with a named reason";
     default: return row.phase;
   }
+}
+
+/** The recorded live check, or nothing: a value that cannot be read is no proof. */
+function parsed(json: string | null | undefined): unknown {
+  try { return json ? JSON.parse(json) : null; } catch { return null; }
 }
 
 export function safeList(json: string | null | undefined): unknown[] {
