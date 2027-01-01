@@ -124,6 +124,16 @@ describe("the public log", () => {
     expect(outputCount(undefined)).toBeNull();
   });
 
+  it("hands Simone's runner the shared lane state, so a sign-in known to be out is not launched", async () => {
+    const env = { AGENT_TURN_ID: "tsk_fixture", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "t" };
+    const api = async (_m: string, path: string) => path === "/claim" ? { call: { id: "tsk_fixture", lease: 1, roster: [], message: { body: "TEST", context: "" } } } : { released: true, replied: true };
+    const ran: string[] = [];
+    const lanes = ["claude_seat", "codex_seat"].map((lane) => ({ lane, run: async () => { ran.push(lane); return { log: "", successful: true, receipts: ["x"] }; } }));
+    const store = { stopOf: async (lane: string) => (lane === "claude_seat" ? "SEAT_TOKEN_REFUSED" : null), mark: async () => {}, clear: async () => {} };
+    await simoneTurn(env, {}, { api, lanes, store } as never);
+    expect(ran).toEqual(["codex_seat"]);
+  });
+
   it.each([
     ["a session with no closing line", "I looked at the mail.", "retry NO_OUTPUT_LINE lane=claude_seat cred=oauth output=none"],
     ["a session that counted nothing", "OUTPUT: 0 done", "retry NOTHING_DONE lane=claude_seat cred=oauth output=0"],
@@ -184,6 +194,18 @@ describe("Noelle's GitHub turn", () => {
     expect(await noelleTurn({ ...env, CLAUDE_CODE_OAUTH_TOKEN: "" }, { api: b.api })).toEqual({ state: "retry", code: "NO_SEAT_TOKEN" });
     expect(b.paths()).toEqual(["/call/claimed", "/call/release"]);
     expect(String(b.calls.at(-1)!.body.stop)).toContain("NO_SEAT_TOKEN");
+  });
+
+  it.each([
+    ["a refused token marks her seat", { code: 1, out: "NAMED STOP [SEAT_TOKEN_REFUSED] Claude refused the plan token" }, [["claude_seat", "SEAT_TOKEN_REFUSED"]], []],
+    ["an answer clears it", { code: 0, out: "Put the Alpha page up first." }, [], ["claude_seat"]],
+    ["a run that timed out does neither mark it dead nor clear it", { code: 1, out: "", timedOut: true }, [["claude_seat", "RUN_TIMED_OUT"]], []],
+    ["an empty answer clears nothing", { code: 0, out: "" }, [], []],
+  ])("writes what the turn learned about the sign-in: %s", async (_name, ran, marked, cleared) => {
+    const learned = { marked: [] as string[][], cleared: [] as string[] };
+    const store = { mark: async (lane: string, stop: string) => { learned.marked.push([lane, stop]); }, clear: async (lane: string) => { learned.cleared.push(lane); } };
+    await noelleTurn(env, { api: boss().api, runAsImpl: (async () => ran) as any, store } as never);
+    expect(learned).toEqual({ marked, cleared });
   });
 
   it("names a refused token to Boss OS, not a plain failed seat", async () => {

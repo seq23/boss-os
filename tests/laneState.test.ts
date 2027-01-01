@@ -94,6 +94,20 @@ describe("what never marks a sign-in dead", () => {
   });
 });
 
+describe("a limited run says when it ends", () => {
+  it("the run's own reset time replaces the two-hour guess", async () => {
+    const db = table(now);
+    const resets = T0 + 5 * 3_600_000;
+    const log = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: resets / 1000 } });
+    const lanes = [
+      { lane: "claude_seat", run: async () => ({ log, successful: false, stop: "CLAUDE_LIMIT" }) },
+      { lane: "codex_seat", run: async () => answered },
+    ];
+    await runSimone({ api: claim, lanes, limits: laneStore({ api: db.api, place: "mac", now }) } as never);
+    expect(db.rows.get("plan:claude")).toMatchObject({ state: "limit", until: resets });
+  });
+});
+
 describe("dead is per place", () => {
   it("a sign-in dead in the cloud container is still used on her Mac", async () => {
     const db = table(now);
@@ -181,7 +195,7 @@ describe("the daily probe writes, the hourly re-check clears", () => {
   const setUp = async () => {
     const db = table(now);
     await turn(db, "mac", { claude_seat: "SEAT_TOKEN_REFUSED" });
-    const stamps: { held: Record<string, unknown>; read(): Record<string, unknown>; write(v: Record<string, unknown>): void } = { held: {}, read() { return this.held; }, write(v) { this.held = v; } };
+    const stamps: Record<string, number> = {};
     let works = false;
     const probe = vi.fn(async () => (works ? { id: "cred_claude_seat", state: "live" } : { id: "cred_claude_seat", state: "dead", refused: true }));
     const run = (vaultAt: number) => recheck({ store: laneStore({ api: db.api, place: "mac", now }), vaultAt, stamps, now: t, checks: { claude: probe } });
@@ -216,7 +230,7 @@ describe("the daily probe writes, the hourly re-check clears", () => {
 
   it("says it could not read the state, never that nothing is dead", async () => {
     const store = laneStore({ api: async () => { throw new Error("down"); }, place: "mac", now });
-    expect(await recheck({ store, vaultAt: 0, stamps: { read: () => ({}), write: () => {} }, now: t, checks: {} })).toBeNull();
+    expect(await recheck({ store, vaultAt: 0, stamps: {}, now: t, checks: {} })).toBeNull();
   });
 });
 
