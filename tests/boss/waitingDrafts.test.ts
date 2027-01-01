@@ -17,8 +17,8 @@ const worker = () => ({ ...env, TASKS: { send: async () => {} } } as unknown as 
 async function ask(id: string, over: { draft?: boolean; age?: number; status?: string } = {}) {
   const input = { source: "boss_inbound_mail", agent: "simone", subject: "TEST ask",
     ...(over.draft === false ? {} : { simone_draft: { lane: "gemini", text: "TEST draft words", needs_tools: false } }) };
-  await E.DB.prepare(`INSERT INTO tasks (id, employee_id, kind, status, input, created_at) VALUES (?, 'emp_chief', 'message', ?, ?, ?)`)
-    .bind(id, over.status ?? "queued", JSON.stringify(input), NOW - (over.age ?? DRAFT_WAIT_MS)).run();
+  await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at) VALUES (?, 'ops', 'emp_chief', 'TEST ask', ?, ?, ?)`)
+    .bind(id, JSON.stringify(input), over.status ?? "queued", NOW - (over.age ?? DRAFT_WAIT_MS)).run();
 }
 const cards = () => all<{ id: string; dedupe: string }>("SELECT id, dedupe FROM alert_cards WHERE kind = 'draft-waiting' ORDER BY rowid");
 const hers = async () => (await herAlarms(E.DB)).filter((a) => a.alarm_key === "mail:draft-waiting").map((a) => a.text);
@@ -44,7 +44,7 @@ describe("an emailed ask left with only a draft", () => {
     expect(await watchWaitingDrafts(E, NOW)).toEqual({ waiting: 1 });
     expect((await cards()).map((c) => c.dedupe)).toEqual(["mail-task:tsk_old1"]);
     expect(await hers()).toEqual(["1 ask you emailed has waited more than a day with only a draft that was not sent. It is not done yet."]);
-    await closeAlertCard(E, (await cards())[0]!.id, "TEST", NOW);
+    await closeAlertCard(E, (await cards())[0]!.id, "TEST", "TEST closed", NOW);
     await watchWaitingDrafts(E, NOW + 60_000);
     expect(await cards()).toHaveLength(1);
     expect(await hers()).toHaveLength(1);
