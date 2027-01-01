@@ -291,7 +291,7 @@ agentBridgeOAuth.post("/owner/oauth-client", async (c) => {
     return ok(c, { client_id: await setClient(c.env, redirectUri, Date.now()) });
   } catch (error) {
     if (!(error instanceof BridgeError)) throw error;
-    return c.json({ ok: false, error: { message: error.message, code: error.code } }, error.status);
+    return c.json({ ok: false, error: error.message, code: error.code }, error.status);
   }
 });
 

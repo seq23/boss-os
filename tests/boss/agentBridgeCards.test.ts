@@ -305,6 +305,19 @@ describe("the board and who reaches it", { timeout: 30_000 }, () => {
     const note = (id: string) => board.agents.find((a: any) => a.id === id).key_note;
     expect(note("muse")).toBe("No connection key, so it cannot connect.");
     expect([note("noelle"), note("simone")]).toEqual([null, null]);
+    expect(note("dot")).toBe("Not signed in, so it cannot connect.");
+  });
+
+  it("gives the address to paste, and each live key by its date and id, never its value or a sign-in", async () => {
+    const { id, token } = await mintToken(env.DB, "duet", NOW);
+    await env.DB.prepare("INSERT INTO agent_bridge_tokens (id, agent_id, hash, created_at, expires_at) VALUES ('sig_invented', 'dot', 'x', ?, ?)").bind(NOW, NOW + 30 * DAY).run();
+    const board = await get("/board");
+    const line = (agent: string) => board.agents.find((a: any) => a.id === agent);
+    expect(board.address).toBe("https://boss.sequoiataylor.com/api/boss/agent-bridge/mcp");
+    expect(line("duet").keys).toEqual([{ id, ends: expect.stringMatching(/\d/) }]);
+    expect(line("dot").keys).toEqual([]);
+    expect(line("dot").key_note).toBeNull();
+    expect(JSON.stringify(board)).not.toContain(token);
   });
 
   it("a read that fails is an error, never an empty board", async () => {

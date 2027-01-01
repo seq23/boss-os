@@ -10,6 +10,7 @@ import { go } from "../nav";
 import { Empty, Loading } from "../components/Shell";
 import { SwitchButton, switchState } from "../components/BridgeSwitches";
 import { WrittenBlock } from "../components/BridgeCard";
+import { CopyLine, DotSetup, KeyBox } from "../components/BridgeConnect";
 
 const BOARD = "?tab=agents&view=outside";
 const openTask = (id: string) => go(`${BOARD}&bt=${encodeURIComponent(id)}`);
@@ -80,7 +81,8 @@ function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void 
         {w.hours_to_first_claim === null ? "" : ` ${w.hours_to_first_claim} hours to first pick-up.`}
       </p>
       <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={onChanged} />
-      {a.id === "dot" && <DisconnectDot />}
+      {a.id === "dot" && <><DotSetup /><DisconnectDot /></>}
+      {(a.id === "muse" || a.id === "duet") && <KeyBox a={a} onChanged={onChanged} />}
     </article>
   );
 }
@@ -111,6 +113,7 @@ function Board() {
       {nothing && <Empty title="Nothing is with an outside agent." hint=" Nothing is waiting, moving or finished this week." />}
       <p className="eyebrow">Agents and switches</p>
       <SwitchButton target="bridge" name="the bridge" isOn={board.on} onChanged={load} />
+      <div className="bridge-card"><CopyLine label="Bridge address" value={board.address} button="Copy address" testid="bridge-address" /></div>
       {board.agents.map((a) => <AgentBox key={a.id} a={a} onChanged={load} />)}
     </div>
   );

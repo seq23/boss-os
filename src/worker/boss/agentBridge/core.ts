@@ -61,7 +61,7 @@ export async function mintToken(db: D1Database, agent: string, now: number): Pro
       .bind(id, agent, await sha256(token), now, expires, agent, now, LIMITS.liveTokens),
     auditIf(db, { at: now, actor: "sequoia", tool: "mint_token", outcome: agent }),
   ]);
-  if (!made!.meta.changes) refuse(409, "token_limit", `two live tokens already; revoke one first`);
+  if (!made!.meta.changes) refuse(409, "token_limit", "Two keys are already live. Remove one first");
   return { id, token, expires_at: expires };
 }
 

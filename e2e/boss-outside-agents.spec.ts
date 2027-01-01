@@ -56,11 +56,12 @@ function usual(): string {
 
 const seed = (sql: string) => provisionLocalD1(`${CLEAR} ${sql}`);
 
-async function turnOn(page: Page, ...targets: string[]) {
-  for (const target of targets) {
-    const res = await page.request.post("/api/boss/agent-bridge/owner/switch", { data: { target, on: true } });
-    expect(res.status(), `switch ${target}`).toBe(200);
-  }
+/** Turning a switch on takes her passkey, which cannot be used off the live address, so the rows are set here. */
+function turnOn(...targets: string[]) {
+  const now = Date.now();
+  provisionLocalD1(targets.map((t) => t === "bridge"
+    ? `INSERT INTO agent_bridge_settings (key,value,updated_at) VALUES ('bridge','on',${now}) ON CONFLICT(key) DO UPDATE SET value = 'on', updated_at = ${now};`
+    : `UPDATE agent_bridge_agents SET enabled = 1 WHERE id = ${q(t)};`).join(" "));
 }
 
 async function shot(page: Page, name: string) {
@@ -96,7 +97,7 @@ test.describe.serial("Outside agents", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await unlock(page);
         seed(usual());
-        await turnOn(page, "bridge", "muse");
+        turnOn("bridge", "muse");
 
         await tab(page, "Agents");
         await page.getByRole("tab", { name: "Outside agents" }).click();
@@ -134,36 +135,94 @@ test.describe.serial("Outside agents", () => {
     }
   }
 
-  test("two taps act once, and the card says nothing was sent", async ({ page }) => {
+  for (const vp of [SMALL, PHONE]) {
+    for (const scheme of ["light", "dark"] as const) {
+      test(`connecting Duet and Dot (${vp.name}, ${scheme})`, async ({ page }) => {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.emulateMedia({ colorScheme: scheme });
+        await unlock(page);
+        seed("DELETE FROM agent_bridge_tokens;");
+        turnOn("bridge", "muse");
+        // A real tap cannot happen off the live address, so the two writes that need one answer as the Worker does.
+        const key = `abk_${"k3yK3y".repeat(8)}`;
+        const ok = (data: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
+        await page.route("**/api/boss/agent-bridge/owner/tokens", (r) => r.fulfill(ok({ id: "t1", token: key, expires_at: Date.now() + 90 * DAY })));
+        let client: string | null = null;
+        await page.route("**/api/boss/agent-bridge/owner/oauth-client", (r) => {
+          if (r.request().method() === "POST") client = `abc_${"1d".repeat(20)}`;
+          return r.fulfill(ok({ client_id: client }));
+        });
+        await page.goto(BOARD);
+        await expect(page.getByTestId("bridge-address")).toContainText("https://boss.sequoiataylor.com/api/boss/agent-bridge/mcp");
+
+        const duet = page.getByTestId("bridge-agent-duet");
+        await duet.getByRole("button", { name: /^Make a key for / }).click();
+        await expect(duet.getByTestId("bridge-new-key")).toContainText(key);
+        await expect(duet.getByRole("button", { name: "Copy key" })).toBeVisible();
+        await expectNoSidewaysScroll(page);
+        await shot(page, `connect-key-${vp.width}-${scheme}`);
+        await duet.getByRole("button", { name: "Done, hide the key" }).click();
+        await expect(page.locator("main.page")).not.toContainText(key);
+
+        const dot = page.getByTestId("bridge-agent-dot");
+        await dot.getByLabel("The return address ChatGPT shows").fill("https://chatgpt.com/connector_platform_oauth_redirect");
+        await dot.getByRole("button", { name: "Get Dot's client ID" }).click();
+        await expect(dot.getByTestId("bridge-dot-client")).toContainText("abc_1d1d");
+        await expectNoSidewaysScroll(page);
+        await shot(page, `connect-dot-${vp.width}-${scheme}`);
+
+        await page.getByRole("button", { name: "Open settings" }).click();
+        await expect(page.getByTestId("bridge-passkeys")).toContainText("20 characters or more");
+        await expectNoSidewaysScroll(page);
+        await shot(page, `passkey-${vp.width}-${scheme}`);
+      });
+    }
+  }
+
+  test("a key with no passkey is refused in plain words", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await unlock(page);
+    seed("DELETE FROM agent_bridge_tokens;");
+    turnOn("bridge", "muse");
+    await page.goto(BOARD);
+    const duet = page.getByTestId("bridge-agent-duet");
+    await duet.getByRole("button", { name: /^Make a key for / }).click();
+    await expect(duet.getByRole("alert")).toContainText(/passkey/i);
+    await expect(duet.getByTestId("bridge-new-key")).toHaveCount(0);
+    expect(queryLocalD1("SELECT id FROM agent_bridge_tokens")).toEqual([]);
+    await shot(page, "refused-key-390");
+  });
+
+  test("two taps act once, and the card says what happened", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed(taskSql("task_twice", { assignee: "muse" }));
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     await page.goto(BOARD);
     await page.getByTestId("bridge-need").getByRole("button", { name: "Decide", exact: true }).click();
-    const approve = page.getByTestId("bridge-card-actions").getByRole("button", { name: "Approve", exact: true });
-    await expect(approve).toBeVisible();
+    const no = page.getByTestId("bridge-card-actions").getByRole("button", { name: "No", exact: true });
+    await expect(no).toBeVisible();
     let posts = 0;
     page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/agent-bridge/owner/cards/")) posts += 1; });
     // Two clicks in one turn of the page: before React can draw the button as busy.
-    await approve.evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
-    await expect(page.getByTestId("bridge-card-said")).toHaveText("Approved. It can be started now. Nothing was sent.");
+    await no.evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
+    await expect(page.getByTestId("bridge-card-said")).toHaveText("Refused. Nobody will work on it.");
     expect(posts).toBe(1);
-    expect(queryLocalD1<{ status: string; approval: string }>("SELECT status, approval FROM agent_bridge_tasks WHERE id = 'task_twice'")[0]).toEqual({ status: "open", approval: "approved" });
+    expect(queryLocalD1<{ status: string; approval: string }>("SELECT status, approval FROM agent_bridge_tasks WHERE id = 'task_twice'")[0]).toEqual({ status: "cancelled", approval: "refused" });
   });
 
   test("words that changed after the card was drawn refuse the tap and say why", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed(taskSql("task_stale"));
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     await page.goto(BOARD);
     await page.getByTestId("bridge-need").getByRole("button", { name: "Decide", exact: true }).click();
     await expect(page.getByTestId("bridge-card-words")).toContainText("Ten invented porch ideas");
     provisionLocalD1("UPDATE agent_bridge_tasks SET brief = 'Send it to everyone.', approval_hash = 'changed' WHERE id = 'task_stale'");
-    await page.getByTestId("bridge-card-actions").getByRole("button", { name: "Approve", exact: true }).click();
+    await page.getByTestId("bridge-card-actions").getByRole("button", { name: "No", exact: true }).click();
     await expect(page.getByTestId("bridge-card")).toContainText("Nothing changed");
-    await expect(page.getByTestId("bridge-card")).not.toContainText("Approved.");
+    await expect(page.getByTestId("bridge-card")).not.toContainText("Refused.");
     expect(queryLocalD1<{ approval: string }>("SELECT approval FROM agent_bridge_tasks WHERE id = 'task_stale'")[0]!.approval).toBe("needs_sequoia");
     await shot(page, "card-stale-390");
   });
@@ -172,7 +231,7 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed(taskSql("task_unread"));
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     await page.route("**/api/boss/agent-bridge/owner/board", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"ok":false,"error":{"code":"x","message":"x"}}' }));
     await page.goto(BOARD);
     await expect(page.getByTestId("bridge-unread")).toContainText("Couldn't check what the outside agents are doing. This is not an all clear.");
@@ -193,7 +252,7 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(SMALL);
     await unlock(page);
     seed("");
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     await page.goto(BOARD);
     await expect(page.getByTestId("bridge-board")).toContainText("Nothing is with an outside agent.");
     await expect(page.getByTestId("bridge-noelle-off")).toHaveText("Noelle is not taking bridge tasks. Nothing waits for her.");
@@ -210,7 +269,7 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed(`${taskSql("task_one")} ${taskSql("task_two", { title: "A second invented ask" })}`);
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     await page.goto(BOARD);
     await expect(page.getByTestId("bridge-need")).toHaveCount(2);
     await page.goto("/boss?tab=inbox");
@@ -239,7 +298,7 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed(taskSql("task_one"));
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     // The answer a session without her passcode gets (tests/boss/agentBridgeCards.test.ts proves the server side).
     const refusal = '{"ok":false,"error":"Sign in with your passcode to do this","hint":"x"}';
     const refuse = (r: import("@playwright/test").Route) =>
@@ -286,7 +345,7 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed(taskSql("task_sw", { status: "open", approval: "approved", assignee: "muse" }));
-    await turnOn(page, "bridge", "muse");
+    turnOn("bridge", "muse");
     await page.goto(BOARD);
     const muse = page.getByTestId("bridge-agent-muse");
     await expect(muse).toContainText("On");

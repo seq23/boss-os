@@ -460,6 +460,11 @@ export const api = {
   bridgeTap: (approval: string, tap: { choice: CardChoice; hash: string; edit?: { title: string; brief: string; criteria: string } }) =>
     call<{ said: string }>(`/agent-bridge/owner/cards/${encodeURIComponent(approval)}`, post("", tap)),
   bridgeSwitch: (target: string, on: boolean) => call<unknown>("/agent-bridge/owner/switch", post("", { target, on })),
+  bridgeKey: (agent: string) => call<{ token: string }>("/agent-bridge/owner/tokens", post("", { agent })),
+  bridgeRemoveKey: (id: string) => call<unknown>(`/agent-bridge/owner/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  bridgeDotClient: () => call<{ client_id: string | null }>("/agent-bridge/owner/oauth-client"),
+  bridgeSetDotClient: (redirect_uri: string) => call<{ client_id: string }>("/agent-bridge/owner/oauth-client", post("", { redirect_uri })),
+  bridgeRemoveDotClient: () => call<unknown>("/agent-bridge/owner/oauth-client", { method: "DELETE" }),
   /**
    * THE DUTY LANE'S SCREEN DOOR. `preview: true` drafts without filing; without it the draft is
    * filed exactly as the mail door files it — a duty_drafts row and a duty_created card in the

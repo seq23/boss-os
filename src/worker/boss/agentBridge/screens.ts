@@ -9,6 +9,7 @@ import { afterFlag, apply, current, goApproves, needs, rewrite, STALE, type Aler
 import { agentName, businessName, centralTime, FLAG_WORDS, liveCards, recommendation, RESUME_KIND, syncCardsSoon, words } from "./cards";
 import { taskById, type Task } from "./tools";
 import type { Evidence } from "./evidence";
+import { RESOURCE } from "./oauth";
 
 const WEEK = 7 * DAY;
 const KEY_WARNING = 14 * DAY;
@@ -74,21 +75,26 @@ async function agentLines(env: Env, open: Task[], now: number): Promise<BridgeAg
         WHERE a.tool = 'return_task' AND a.outcome = 'ok' AND a.at > ? GROUP BY t.assignee`).bind(since),
     db.prepare(`SELECT t.assignee, a.actor, MIN(a.at) - t.created_at AS wait, MIN(a.at) AS first FROM agent_bridge_audit a JOIN agent_bridge_tasks t ON t.id = a.task_id
         WHERE a.tool = 'claim_task' AND a.outcome = 'ok' GROUP BY t.id HAVING first > ? LIMIT 2000`).bind(since),
-    db.prepare("SELECT agent_id, MAX(expires_at) AS until FROM agent_bridge_tokens WHERE revoked_at IS NULL AND expires_at > ? GROUP BY agent_id").bind(now),
+    db.prepare("SELECT agent_id, id, expires_at FROM agent_bridge_tokens WHERE revoked_at IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 100").bind(now),
     db.prepare("SELECT id, enabled FROM agent_bridge_agents"),
   ]);
   const lines: BridgeAgentLine[] = [];
   for (const id of AGENTS.filter((a: string) => a !== "sequoia")) {
     const mine = accepted!.results.filter((t) => t.assignee === id);
     const waits = claims!.results.filter((c) => c.actor === id).map((c) => Number(c.wait));
-    const until = keys!.results.find((k) => k.agent_id === id)?.until as number | undefined;
+    const live = keys!.results.filter((k) => k.agent_id === id);
+    const until = live.length ? Math.max(...live.map((k) => Number(k.expires_at))) : undefined;
     const lastRead = (await agentRow(db, id)).last_read_at;
     lines.push({
       id,
       name: agentName(id),
       on: switches!.results.find((s) => s.id === id)?.enabled === 1,
       last_looked: lastRead === null ? null : centralTime(lastRead),
-      key_note: !isOutside(id) ? null : until === undefined ? "No connection key, so it cannot connect." : until - now <= KEY_WARNING ? `Its connection key runs out ${centralTime(until)}.` : null,
+      key_note: !isOutside(id) ? null
+        : until === undefined ? (id === "dot" ? "Not signed in, so it cannot connect." : "No connection key, so it cannot connect.")
+        : until - now <= KEY_WARNING ? `Its ${id === "dot" ? "sign-in" : "connection key"} runs out ${centralTime(until)}.` : null,
+      // Dot signs in instead of holding a key: its sign-in is ended on Disconnect Dot, never listed here.
+      keys: id === "dot" ? [] : live.map((k) => ({ id: String(k.id), ends: centralTime(Number(k.expires_at)) })),
       open: open.filter((t) => t.assignee === id).length,
       week: {
         accepted: mine.length,
@@ -133,6 +139,7 @@ export async function board(env: Env, now = Date.now()): Promise<BridgeBoard> {
   const museRead = (await agentRow(db, "muse")).last_read_at;
   return {
     on: await bridgeOn(db),
+    address: RESOURCE,
     headline: headline(needsYou.length, moving.length, stuck.length, museRead, now),
     // Her switch shows as set; Noelle may still be stood down with it on, and this line says she takes nothing.
     noelle_off: (await agentOn(env, "noelle")) ? null : `Noelle is not taking bridge tasks. ${noelle.open === 0 ? "Nothing waits" : noelle.open === 1 ? "1 item waits" : `${noelle.open} items wait`} for her.`,

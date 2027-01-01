@@ -9,10 +9,14 @@ export interface BridgeNeed {
 }
 export interface BridgeAgentLine {
   id: string; name: string; on: boolean; last_looked: string | null; key_note: string | null; open: number;
+  /** Live keys, never their values. Dot signs in instead, so its list stays empty. */
+  keys: { id: string; ends: string }[];
   week: { accepted: number; returned: number; late: number; hours_to_first_claim: number | null };
 }
 export interface BridgeBoard {
   on: boolean; headline: string; noelle_off: string | null;
+  /** What she pastes into an outside app. */
+  address: string;
   needs_you: BridgeNeed[]; stuck: BridgeRow[]; moving: BridgeRow[]; done: BridgeRow[];
   agents: BridgeAgentLine[];
 }

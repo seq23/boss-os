@@ -2338,6 +2338,8 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 
 .bridge-switch { margin: 0 0 12px; }
 .bridge-switch .btn { min-height: 44px; }
+.bridge-value code { overflow-wrap: anywhere; user-select: all; }
+.bridge-card .btn + .bridge-confirm, .bridge-card [data-testid^="bridge-keys-"] { margin-top: 8px; }
 .bridge-confirm { border: 1px solid var(--line); border-radius: 3px; padding: 12px; }
 .bridge-confirm p { margin: 0 0 8px; }
 .bridge-pair { display: flex; flex-wrap: wrap; gap: 8px; }
