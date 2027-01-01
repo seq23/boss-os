@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { waitingSendsOf } from "../agents/waitingSend";
 import type { Env, Vars } from "../env";
 import { AppError, ok, badRequest } from "../lib/http";
 import { operatingStopped } from "../lib/operatingStop";
@@ -136,7 +137,9 @@ growthRoutes.get("/noelle/context", async (c) => {
   const ctx = await noelleContext(c.env);
   // Absent while the bridge is off, so her prompt is then exactly what it was.
   const bridge = await noelleDigest(c.env);
-  return ok(c, bridge ? { ...ctx, bridge } : ctx);
+  // Her emails waiting for a plan. Null is "could not be read", never "none".
+  const sends = await waitingSendsOf(c.env, "noelle").catch(() => null);
+  return ok(c, { ...ctx, sends, ...(bridge ? { bridge } : {}) });
 });
 growthRoutes.post("/noelle/done", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
