@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOverdue, morningSection, remindersDue, repairsDue, type Loop } from "../src/shared/boss/openLoops/openLoops.mjs";
+import { isOverdue, morningSection, remindersDue, lapsed, type Loop } from "../src/shared/boss/openLoops/openLoops.mjs";
 // @ts-expect-error untyped mjs helper (matches tests/oneStuckItem.test.ts)
 import { stallBanners } from "../src/shared/boss/duties/stall.mjs";
 import { isFault } from "../src/shared/boss/mail/morningVerdict.mjs";
@@ -46,7 +46,7 @@ describe("morning email red list rebuild (olp_m9t9hcj9vjb8tgea, 14 Dec 2026)", (
         due_date: null,
       }));
       expect(backlog.filter((l) => isOverdue(l, TODAY))).toHaveLength(0);
-      expect(repairsDue(backlog, TODAY)).toHaveLength(0);
+      expect(backlog.filter((l) => lapsed(l, TODAY))).toHaveLength(0);
       expect(remindersDue(backlog, TODAY)).toHaveLength(0);
     });
 

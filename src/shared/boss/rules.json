@@ -1676,6 +1676,30 @@
    ]
   },
   {
+   "id": "open-loops-safety-net",
+   "checkpoint": "always",
+   "short": "No tracked item sits silent: 1 day untouched goes to Simone, 3 days shows FAILED, 2 unanswered nudges make it her decision (31 Dec 2026).",
+   "rule": "Nothing tracked can sit silent (her words 31 Dec 2026: \"there needs to be a safety net for these thins in case u didn get ot it hat day\"). An item a day past its day and untouched goes to Simone, who does it or starts a builder. Three days past, it reads FAILED on her view and in the morning email. A wait on someone else carries a nudge date: passed means a nudge, and two nudges with no answer make it her decision (chase it, drop it, or decide without them).",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/boss/openLoops/openLoops.mjs",
+     "marker": "export function netDue"
+    }
+   ]
+  },
+  {
+   "id": "friday-big-thing",
+   "checkpoint": "always",
+   "short": "One big thing each Friday, as her row: she picks from the list and directs, Claude builds; never listed as Claude's (31 Dec 2026).",
+   "rule": "One big thing per week, on Friday (her words 31 Dec 2026: \"one big thing per week on fri\"). It is always her row: she directs and Claude builds; it is never listed as Claude's. Fri 1 Jan 2027 is Noelle growth. Each later Friday she picks one of KET, the YouTube overhauls, The Table/brokerage, or the LP fundraising system. Open Loops holds the list; after each pick that row moves to the next Friday with the pick struck.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "no-pay-for-friends",
    "checkpoint": "reply",
    "rule": "Never suggest she pays for a friend's or client's work.",

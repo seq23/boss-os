@@ -12,9 +12,9 @@ import { runOpenLoopsDaily } from "../../src/worker/boss/routes/openLoops";
  *      ("outcome reached"); only the machine token or a session gets through the intake's door;
  *   2. her row waiting on an open step is hidden from the main list (counted as waiting), and shows
  *      once that step is closed;
- *   3. an overdue row Danielle can do opens ONE silent repair (never a second on the next tick); one
- *      that needs her (her row, her account, a step only she holds, or nothing written) opens no job
- *      and writes ONE reminder per slot (owner, 2 Nov 2026), a row on the Updates page since 7 Nov 2026.
+ *   3. the safety net (owner, 31 Dec 2026): a team row a day past its day goes to Simone, three days reads
+ *      FAILED, an unanswered wait becomes her decision; her own overdue row writes ONE reminder per slot
+ *      (owner, 2 Nov 2026), a row on the Updates page since 7 Nov 2026.
  */
 const raw = async (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
   const ctx = createExecutionContext();
@@ -81,9 +81,11 @@ describe("Open Loops", () => {
       ...Array.from({ length: 7 }, (_, i) => row(`olp_h${i}`, { title: `Her synthetic row ${i}` }))], "2026-11-10", { origin: "https://boss.test" });
     expect(sec.lines.filter((l: any) => /Sign the synthetic store papers/.test(l.text))).toHaveLength(1);
     expect(sec.lines[0]!.links[0]!.url).toContain("loop=olp_b"); // the oldest date
-    expect(sec.lines).toHaveLength(5);
-    expect(JSON.stringify(sec.lines)).not.toMatch(/A team row|The team has|more of yours/);
-    expect(sec.title).toBe("Your open loops: 8, 8 overdue");
+    // Five of hers; the team row five days past its date follows as FAILED (31 Dec 2026), never among hers.
+    const [hers, failed] = [sec.lines.slice(0, 5), sec.lines.slice(5)];
+    expect(JSON.stringify(hers)).not.toMatch(/A team row|The team has|more of yours|FAILED/);
+    expect(failed.map((l: any) => l.text)).toEqual(["FAILED: A team row (due Thu Nov 5). Nobody finished it."]);
+    expect(sec.title).toBe("Your open loops: 8, 8 overdue, 1 failed");
   });
 
   it("a row about the system's own work is never hers: not filed under her name, and never in her section (13 Nov 2026)", async () => {
@@ -129,8 +131,8 @@ describe("Open Loops", () => {
     expect(visibleLoops(d.loops).shown.map((l: any) => l.id)).toContain(hers.id);
   });
 
-  it("an overdue row Danielle can do is one silent repair; one that needs her is a reminder (on the Updates page) and no job (2 Nov 2026)", async () => {
-    // Doable: a team row with a written step and nothing only she holds, four days late.
+  it("a late team row goes to Simone, never a repair task; a row that needs her is a reminder on the Updates page", async () => {
+    // A team row with a written step, four days late.
     const team = await create({ title: "Fix the sitemap build", next_step: "Fix the sitemap script and run it again.", owner: "claude", next_date: "2026-11-06", due_date: "2026-11-06" });
     // Needs her: a named-stop row about her Play account, one day late (team-owned, still hers).
     const play = await create({ title: "KeepMyProof on Google Play", next_step: "Finish the Google Play ID check.", owner: "codex", next_date: "2026-11-09", due_date: "2026-11-09" });
@@ -141,12 +143,13 @@ describe("Open Loops", () => {
     await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
 
     const first = await runOpenLoopsDaily(env as any, NOW);
-    expect(first).toMatchObject({ ran: true, repairs: [team.id] });
+    // Only the four-day row is handed: the one-day rows were edited after NOW, so they are not "untouched" yet.
+    expect(first).toMatchObject({ ran: true, handed: [team.id], failed: 1 });
     expect([...(first.reminders ?? [])].sort()).toEqual([play.id, mine.id, blank.id].sort());
     const sec = await env.DB.prepare(`SELECT body FROM morning_sections WHERE section = 'open_loops'`).first<{ body: string }>();
     expect(JSON.parse(sec!.body).lines.map((l: any) => l.text).join("\n")).toContain("Pay for the accounts");
 
-    // The reminder is three plain parts on the Updates page (needs_her 0: never emailed, 7 Nov 2026); no job was opened for it.
+    // The reminder is three plain parts on the Updates page (needs_her 0: never emailed, 7 Nov 2026).
     const notes = await env.DB.prepare(`SELECT task_id, subject, body, needs_her FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).all<any>();
     expect(notes.results.length).toBeGreaterThan(0);
     expect(notes.results.every((n: any) => n.needs_her === 0)).toBe(true);
@@ -155,31 +158,147 @@ describe("Open Loops", () => {
     expect(playNote.body).toMatch(/What is waiting: .*\nWhy it is yours: .*\nWhat clears it: Finish the Google Play ID check\./);
     expect(notes.results.map((n: any) => n.task_id)).not.toContain(team.id);
     const tasks = await env.DB.prepare(`SELECT title FROM tasks WHERE title LIKE 'Open loop overdue:%'`).all<{ title: string }>();
-    expect(tasks.results.map((t) => t.title)).toEqual([`Open loop overdue: Fix the sitemap build [${team.id}]`]);
+    expect(tasks.results).toEqual([]);
 
-    // The next day: no second repair, no second reminder. Three days on: reminder 2.
+    // The next day: no second reminder. Three days on: reminder 2.
     await env.DB.prepare(`DELETE FROM morning_sections`).run();
-    expect(await runOpenLoopsDaily(env as any, NOW + 86_400_000)).toMatchObject({ repairs: [], reminders: [] });
+    expect(await runOpenLoopsDaily(env as any, NOW + 86_400_000)).toMatchObject({ reminders: [] });
     await env.DB.prepare(`DELETE FROM morning_sections`).run();
     expect((await runOpenLoopsDaily(env as any, NOW + 3 * 86_400_000)).reminders).toHaveLength(3);
-    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE title LIKE 'Open loop overdue:%'`).first<{ n: number }>())!.n).toBe(1);
   });
   /*
-   * 17 Nov 2026: the real row ("Unsaved edits in ~/GitHub/boss-os") failed at the cloud router on every
-   * model; and a row naming an excluded repo threw out of the pass, losing every later repair and reminder.
+   * THE SAFETY NET (owner, 31 Dec 2026: "there needs to be a safety net for these thins in case u didn get ot it hat day").
    */
-  it("the unsaved-edits repair is parked for her Mac as a boss-os repo change; an excluded repo never loses the rest of the pass (17 Nov 2026)", async () => {
-    const step = (dir: string) => `1 changed file in ${dir}, the oldest from 2026-11-01. Look at them, then save them to GitHub in a pull request or discard them on purpose. The nightly check never touches them itself.`;
-    const excluded = await create({ title: "Unsaved edits in ~/GitHub/founder-dilution-dashboard (1 file, oldest 2026-11-01)", next_step: step("~/GitHub/founder-dilution-dashboard"), finish_line: "saved to GitHub or discarded on purpose", owner: "claude", next_date: "2026-11-05", due_date: "2026-11-05" });
-    const boss = await create({ title: "Unsaved edits in ~/GitHub/boss-os (1 file, oldest 2026-11-01)", next_step: step("~/GitHub/boss-os"), finish_line: "saved to GitHub or discarded on purpose", owner: "claude", next_date: "2026-11-06", due_date: "2026-11-06" });
-    const mine = await create({ title: "Pay for the accounts", owner: "sequoia", next_date: "2026-11-09", due_date: "2026-11-09" });
-    await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
+  const DAY = 86_400_000;
+  const dated = async (title: string, day: string, more: Record<string, unknown> = {}) => {
+    const row = await create({ title, next_step: "Run the script again.", next_date: day, due_date: day, ...more });
+    await touched(row.id, NOW - 5 * DAY);
+    return row;
+  };
+  const touched = (id: string, at: number) => env.DB.prepare(`UPDATE owner_open_loops SET updated_at = ? WHERE id = ?`).bind(at, id).run();
+  const row = (id: string) => env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first<any>();
+  const netTasks = async () => (await env.DB.prepare(`SELECT title, input FROM tasks WHERE title LIKE 'Open Loops safety net:%' ORDER BY created_at`).all<any>()).results;
+  const runOn = async (days: number) => {
+    await env.DB.prepare(`DELETE FROM morning_sections`).run();
+    return runOpenLoopsDaily(env as any, NOW + days * DAY);
+  };
 
-    const res = await runOpenLoopsDaily(env as any, NOW);
-    expect(res).toMatchObject({ ran: true, repairs: [boss.id], not_admitted: [excluded.id], reminders: [mine.id] });
-    const t = await env.DB.prepare(`SELECT id FROM tasks WHERE title = ?`).bind(`Open loop overdue: ${boss.title} [${boss.id}]`).first<{ id: string }>();
-    const rc = await env.DB.prepare(`SELECT repo, github_repo, origin, repair_kind FROM repo_changes WHERE task_id = ?`).bind(t!.id).first<any>();
-    expect(rc).toMatchObject({ repo: "boss-os", github_repo: "seq23/boss-os", origin: "repair", repair_kind: "open_loop_overdue" });
+  it("one day past and untouched goes to Simone's work list; three days reads FAILED and the morning email names it", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    const today = await dated("Due today", "2026-11-10");
+    const one = await dated("One day late", "2026-11-09");
+    const edited = await dated("One day late, edited today", "2026-11-09");
+    await touched(edited.id, NOW - 3_600_000);
+    const two = await dated("Two days late", "2026-11-08");
+    const three = await dated("Three days late", "2026-11-07");
+    // A work row with only a suggested day: never FAILED (14 Dec), but Simone still gets it.
+    const suggested = await dated("Suggested day only", "2026-11-01", { due_date: null });
+
+    const ran = await runOn(0);
+    expect(ran).toMatchObject({ ran: true, failed: 1 });
+    expect([...ran.handed!].sort()).toEqual([one.id, two.id, three.id, suggested.id].sort());
+    const filed = await netTasks();
+    expect(filed).toHaveLength(1);
+    const input = JSON.parse(filed[0].input);
+    expect(input).toMatchObject({ source: "simone_booked", unit: "follow-up", agent: "simone" });
+    expect(input.body).toContain(three.id);
+    expect(input.body).not.toContain(today.id);
+    expect((await row(one.id)).repair_for).toBe("net:2026-11-10");
+
+    const { groupOf, todayLoopCounts } = await import("../../src/shared/boss/openLoops/openLoops.mjs");
+    const loops = (await env.DB.prepare(`SELECT * FROM owner_open_loops`).all<any>()).results;
+    const byId = new Map(loops.map((l: any) => [l.id, l]));
+    const groups = Object.fromEntries(loops.map((l: any) => [l.title, groupOf(l, byId, "2026-11-10")]));
+    expect(groups).toMatchObject({ "Two days late": "work", "Three days late": "broken", "Suggested day only": "work" });
+    expect(todayLoopCounts(loops.filter((l: any) => l.id === three.id), "2026-11-10")).toEqual({ open: 1, yours: 0 });
+
+    const sec = JSON.parse((await env.DB.prepare(`SELECT body FROM morning_sections WHERE section = 'open_loops'`).first<{ body: string }>())!.body);
+    expect(sec.title).toBe("Your open loops: 0, none overdue, 1 failed");
+    expect(sec.lines.map((l: any) => l.text)).toEqual(["FAILED: Three days late (due Sat Nov 7). Nobody finished it."]);
+  });
+
+  it("a check that never ran reads FAILED too; her own row and a parked one never do", async () => {
+    const { lapsed } = await import("../../src/shared/boss/openLoops/openLoops.mjs");
+    const base = { status: "open", owner: "claude", business: "spry", next_date: "2026-11-01", due_date: null } as const;
+    expect(lapsed({ ...base, section: "proving" }, "2026-11-10")).toBe(true);
+    expect(lapsed({ ...base, section: "not_finished", is_check: 1 }, "2026-11-10")).toBe(true);
+    expect(lapsed({ ...base, section: "parked" }, "2026-11-10")).toBe(false);
+    expect(lapsed({ ...base, section: "proving", owner: "sequoia" }, "2026-11-10")).toBe(false);
+    expect(lapsed({ ...base, section: "not_finished" }, "2026-11-10")).toBe(false);
+  });
+
+  it("a wait is nudged twice and then becomes her decision; a moved day starts over", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    const wait = await dated("Scooter to send the list", "2026-11-09", { section: "parked" });
+    const moved = await dated("The vendor to reply", "2026-11-09", { section: "parked" });
+
+    expect([...(await runOn(0)).nudged!].sort()).toEqual([wait.id, moved.id].sort());
+    expect(JSON.parse((await netTasks())[0].input).body).toContain("nudge 1, was waiting until 2026-11-09");
+    // Nothing for three days, then the second nudge.
+    expect((await runOn(2)).nudged).toEqual([]);
+    // An answer: the day moved on, so the next miss starts at nudge 1 again.
+    // Saved the way the message tells Simone to (`loop move --due`), through the real route.
+    expect((await apiJson(`/api/open-loops/${moved.id}`, { method: "PUT", body: { due_date: "2026-11-12" } })).status).toBe(200);
+    expect(JSON.parse((await netTasks())[0].input).body).toContain("`loop move <id> --due <day>");
+    const second = await runOn(3);
+    expect([...second.nudged!].sort()).toEqual([wait.id, moved.id].sort());
+    expect((await row(wait.id)).repair_for).toBe("nudge:2026-11-13#2");
+    expect((await row(moved.id)).repair_for).toBe("nudge:2026-11-13#1");
+    expect((await runOn(5)).decided).toEqual([]);
+
+    const third = await runOn(6);
+    expect(third.decided).toEqual([wait.id]);
+    const now = await row(wait.id);
+    expect(now).toMatchObject({ section: "decide", owner: "sequoia", status: "open" });
+    expect(now.next_step).toMatch(/^Simone was asked to nudge twice and no answer was recorded: chase it, drop it, or decide without them\. Was: Run the script again\./);
+    const sec = JSON.parse((await env.DB.prepare(`SELECT body FROM morning_sections WHERE section = 'open_loops'`).first<{ body: string }>())!.body);
+    expect(sec.title).toContain("Your open loops: 1");
+  });
+
+  it("when Simone's list cannot be written, nothing is marked as handed and the section still goes out", async () => {
+    const late = await dated("Late and unfiled", "2026-11-07");
+    const db = new Proxy(env.DB, { get: (d, k) => k === "prepare"
+      ? (sql: string) => { if (sql.includes("INSERT INTO tasks")) throw new Error("tasks is down"); return d.prepare(sql); }
+      : typeof (d as any)[k] === "function" ? (d as any)[k].bind(d) : (d as any)[k] });
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    await env.DB.prepare(`DELETE FROM morning_sections`).run();
+    const ran = await runOpenLoopsDaily({ ...(env as any), DB: db }, NOW);
+    expect(ran).toMatchObject({ ran: true, handed: [], not_handed: "tasks is down", failed: 1 });
+    expect((await row(late.id)).repair_for).toBeNull();
+    expect((await runOn(1)).handed).toEqual([late.id]);
+  });
+
+  it("a late row re-planned with both days stops reading FAILED, and a check with a later hard day is not late", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    const late = await dated("Late, then re-planned", "2026-11-05");
+    await apiJson(`/api/open-loops/${late.id}`, { method: "PUT", body: { next_date: "2026-11-20", due_date: "2026-11-20" } });
+    await touched(late.id, NOW - 5 * DAY);
+    const check = await dated("Check, hard day ahead", "2026-11-05", { due_date: "2026-11-20", is_check: true });
+    const ran = await runOn(0);
+    expect(ran.handed).not.toContain(late.id);
+    expect(ran.handed).not.toContain(check.id);
+    expect(ran.failed).toBe(0);
+  });
+
+  it("a second run the same day hands nothing more, so no row is marked that Simone never got", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    const first = await dated("Late and handed", "2026-11-08");
+    expect((await runOn(0)).handed).toEqual([first.id]);
+    const second = await dated("Late, seen on the second run", "2026-11-08");
+    expect((await runOn(0)).handed).toEqual([]);
+    expect((await row(second.id)).repair_for).toBeNull();
+  });
+
+  it("ten rows a day, the never-handed first", async () => {
+    const { netDue } = await import("../../src/shared/boss/openLoops/openLoops.mjs");
+    const { dayIdInZone } = await import("../../src/shared/boss/timezone");
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      id: "olp_" + String(i).padStart(2, "0"), status: "open" as const, section: "not_finished" as const, owner: "claude", business: "spry",
+      due_date: "2026-11-01", next_date: "2026-11-01", updated_at: 0, repair_for: i < 10 ? "net:2026-11-09" : null,
+    }));
+    const { hand } = netDue(rows, "2026-11-10", { dayOf: dayIdInZone });
+    expect(hand).toHaveLength(10);
+    expect(hand.slice(0, 2).map((h) => h.loop.id)).toEqual(["olp_10", "olp_11"]);
   });
   it("landed, waiting on proof: a proving row needs its PR, is never open, overdue or chased, and comes back on request (27 Nov 2026)", async () => {
     const { isOverdue, visibleLoops, morningSection } = await import("../../src/shared/boss/openLoops/openLoops.mjs");
@@ -199,7 +318,7 @@ describe("Open Loops", () => {
     expect(morningSection(loops, "2026-11-10", { origin: "https://boss.test" }).title).toBe("Your open loops: 0, none overdue");
     await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
     const ran = await runOpenLoopsDaily(env as any, NOW);
-    expect(ran).toMatchObject({ ran: true, shown: 0, overdue: 0, repairs: [], reminders: [] });
+    expect(ran).toMatchObject({ ran: true, shown: 0, overdue: 0, handed: [], reminders: [] });
     // "Bring back": it is on the main list again (and late), its PR kept for the record.
     const back = await apiJson(`/api/open-loops/${row.id}`, { method: "PUT", body: { section: "not_finished" } });
     expect(back.body.data.loop).toMatchObject({ section: "not_finished", proof_pr: "seq23/seq-bin#198" });
@@ -221,7 +340,7 @@ describe("Open Loops", () => {
     }
     expect(morningSection(loops, "2026-11-10", { origin: "https://boss.test" }).title).toBe("Your open loops: 0, none overdue");
     await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
-    expect(await runOpenLoopsDaily(env as any, NOW)).toMatchObject({ ran: true, shown: 0, overdue: 0, repairs: [], reminders: [] });
+    expect(await runOpenLoopsDaily(env as any, NOW)).toMatchObject({ ran: true, shown: 0, overdue: 0, handed: [], reminders: [] });
     const back = await apiJson(`/api/open-loops/${row.id}`, { method: "PUT", body: { section: "not_finished" } });
     expect(back.body.data.loop).toMatchObject({ section: "not_finished" });
     expect(visibleLoops((await list()).loops).shown.map((l: any) => l.id)).toContain(row.id);
