@@ -14,6 +14,7 @@ import { BUSINESSES } from "../src/worker/boss/outreach/catalog";
 import { composeEmail } from "../src/worker/boss/outreach/compose";
 import { govOutbox } from "../scripts/ops/errand-reminders.mjs";
 import { errandMail, errandPayloadProblems } from "../scripts/ops/notify.mjs";
+// @ts-expect-error -- plain ESM Mac runner with no type file
 import { senderClient } from "../scripts/ops/pnp-corporate-outreach.mjs";
 
 const LINE = "Sent by an AI assistant for Example Co.";
@@ -50,9 +51,9 @@ describe("one line, last, never doubled", () => {
 
 describe("the gate", () => {
   it("passes only partner-approved or partner-typed mail without the line", () => {
-    for (const approval of ["partner", "typed"]) expect(aiLineProblem({ text: "Hi", approval })).toBeNull();
+    for (const approval of ["partner", "typed"]) expect(aiLineProblem({ text: "Hi", approval: approval as "partner" | "typed" })).toBeNull();
     for (const approval of [undefined, null, "", "yes", "approved"]) {
-      expect(aiLineProblem({ text: `Hi\n\n${LINE}`, approval: approval as never }), String(approval)).toContain("HELD (APPROVAL_UNREADABLE)");
+      expect(aiLineProblem({ text: `Hi\n\n${LINE}`, approval: approval as "none" | undefined }), String(approval)).toContain("HELD (APPROVAL_UNREADABLE)");
     }
     expect(aiLineProblem({ text: "Hi", approval: "none" })).toContain("REFUSED (NO_AI_LINE)");
     expect(aiLineProblem({ text: `Hi\n\n${LINE}`, approval: "none" })).toBeNull();
@@ -129,7 +130,7 @@ describe("the Mac's lanes", () => {
   it("never posts a corporate email that has no line, and gives the claim back", async () => {
     const calls: string[] = [];
     const client = senderClient({ origin: "https://example.invalid", token: "t" }, (async (u: URL) => { calls.push(u.pathname); return Response.json({ ok: true }); }) as never);
-    const held = await client.send({ to: "a@example.invalid", subject: "s", text: "Hello" });
+    const held: unknown = await client.send({ to: "a@example.invalid", subject: "s", text: "Hello" });
     expect(held).toMatchObject({ ok: false, unsent: true, reason: expect.stringContaining("NO_AI_LINE") });
     expect(calls).toEqual([]);
     await client.send({ to: "a@example.invalid", subject: "s", text: `Hello\n\n${aiLineFor("Porch & Party")}` });
