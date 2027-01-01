@@ -60,6 +60,8 @@ export const BUSINESS_DOMAINS = [
   "sequoiataylor.com", "joinwestpeek.com", "westpeek.ventures", "events.westpeek.live", "porchandparty901.com",
   "mail.approvalprep.com", "mail.aplayermode.com", "time-2-read.com", "time2read.com", "time2read.app", "theindustryguides.com", "aplayermode.com", "approvalprep.com",
   "weddingplannerfree.com", "weddingchecklistpdf.com", "mail.weddingchecklistpdf.com", "github.com",
+  // Spare domains that only send cold email, so a main domain is never the one a filter marks (her ruling 1 Jan 2027).
+  "afterinjuryhelp.com",
 ];
 export function addressProblems(manifest) {
   const text = JSON.stringify(manifest.rows);
