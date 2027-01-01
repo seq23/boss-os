@@ -7,7 +7,7 @@
  * reaches the mail sender; a notice that needs her still does. Synthetic data.
  */
 import { describe, expect, it } from "vitest";
-import { sendNotice, ON_PAGE, WITH_SIMONE, alarmNoticeEmail } from "../scripts/ops/task-notices.mjs";
+import { sendNotice, ON_PAGE, WITH_SIMONE, alarmNoticeEmail, logHeldForSimone } from "../scripts/ops/task-notices.mjs";
 import { needsHer, startedBySystem } from "../src/shared/boss/mail/noticeGate.mjs";
 import { reminderEmail } from "../src/shared/boss/openLoops/openLoops.mjs";
 
@@ -198,4 +198,11 @@ describe("a reply to an ask said by voice", () => {
     expect(await sendNotice(notice, { fetchImpl: (async () => { throw new Error("sent"); }) as never, to: "o@example.com", task: other as never }))
       .toBe("The original Simone mail task could not be read");
   });
+});
+
+it("logs the count held for Simone and stays quiet when none are held", () => {
+  const lines: string[] = [];
+  logHeldForSimone({ held_for_simone: 2 }, (line: string) => lines.push(line));
+  logHeldForSimone({ held_for_simone: 0 }, (line: string) => lines.push(line));
+  expect(lines).toEqual(["2 notice(s) with Simone: she has not tried it yet"]);
 });

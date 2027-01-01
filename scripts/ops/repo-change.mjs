@@ -1288,7 +1288,7 @@ async function runPhase(claim) {
      */
     const wanted = row.post_land_command ? String(row.post_land_command).trim() : null;
     const postLand = wanted && out.post_land && typeof out.post_land === "object" && typeof out.post_land.command === "string" ? out.post_land : null;
-    if (wanted && (!postLand || !Number.isInteger(Number(postLand.rc)))) {
+    if (wanted && (!postLand || !(typeof postLand.rc === "number" ? Number.isInteger(postLand.rc) : typeof postLand.rc === "string" && /^-?\d+$/.test(postLand.rc) && Number.isSafeInteger(Number(postLand.rc))))) {
       writeFileSync(join(dir, "landed-post-land-failed.json"), JSON.stringify(out));
       await failOut("POST_LAND_STEP_NOT_RUN", `${repo} landed as ${out.merge_sha}, and the recorded post-land step \`${wanted}\` was not run (the land phase reported ${out.post_land ? JSON.stringify(out.post_land).slice(0, 200) : "no post_land"}). The merge stands; reply "try again" and only the step runs.`, log);
       return;

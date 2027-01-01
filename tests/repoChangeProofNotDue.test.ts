@@ -31,7 +31,7 @@ const stoppedRow = { ...claimRow, id: "rc_stopped", task_id: "tsk_stopped", pr_n
  * One tick of the real runner on a land claim whose post-land step exits `rc`. Returns what it posted. With
  * `besideAStop` that change lands from the CI watch (never on the claimable list) and the second change then stops.
  */
-async function tick(home: string, rc: number, output: string, { besideAStop = false, nextCheckAt = Date.UTC(2030, 0, 1) as unknown } = {}) {
+async function tick(home: string, rc: unknown, output: string, { besideAStop = false, nextCheckAt = Date.UTC(2030, 0, 1) as unknown } = {}) {
   const bin = path.join(home, "bin");
   const work = path.join(home, "work", claimRow.id);
   mkdirSync(bin, { recursive: true });
@@ -88,6 +88,11 @@ async function tick(home: string, rc: number, output: string, { besideAStop = fa
 const temp = () => { const d = mkdtempSync(path.join(tmpdir(), "rc-notdue-")); dirs.push(d); return d; };
 
 describe("the runner's post-land step", () => {
+  it.each([null, "", "  ", false])("does not accept missing or invalid exit code %s as proof", async (rc) => {
+    const run = await tick(temp(), rc, "no exit code");
+    expect(run.out).toContain("POST_LAND_STEP_NOT_RUN");
+    expect(run.paths).not.toContain("done");
+  });
   it("a check that exits 75 is recorded as not tested, spends no rework, and only the step runs on the next claim", async () => {
     const home = temp();
     // The words say FAILED on purpose: the exit code decides, not the words.

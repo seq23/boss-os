@@ -398,11 +398,16 @@ async function resolveFromVault(name) {
   return Boolean(res?.ok);
 }
 
+export function logHeldForSimone(data, log = say) {
+  if (data?.held_for_simone > 0) log(`${data.held_for_simone} notice(s) with Simone: she has not tried it yet`);
+}
+
 async function main() {
   await unlock();
   const pending = await api("/pending");
   if (!pending.ok) stop(6, "PENDING_REFUSED", `Boss OS refused the pending list (${pending.status}): ${pending.error ?? ""}`);
 
+  logHeldForSimone(pending.data);
   const items = pending.data?.items ?? [];
   const gaveUp = pending.data?.gave_up ?? 0;
   const heldNow = pending.data?.held ?? 0;
