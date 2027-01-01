@@ -35,8 +35,10 @@ export function verdictLine({ decide = 0, owed = 0, other = 0, payments = 0, fau
 }
 
 /** A fault in plain words: no link, no pull request, no repo path, one short line. */
-export function plainFault(text) {
-  const t = String(text ?? "")
+export function plainFault(fault) {
+  // `{ whole }` is a line of our own fixed words (the outside grader's): cut, it would lose the last agent's cause.
+  const whole = fault?.whole;
+  const t = String(whole ?? fault ?? "")
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\b[\w.-]+\/[\w.-]+#\d+\b/g, "")
     .replace(/\(?\s*(?:PR|pull request)\s*#?\d+\s*\)?/gi, "")
@@ -47,7 +49,7 @@ export function plainFault(text) {
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([.,;:])/g, "$1")
     .trim();
-  return t.length > 320 ? `${t.slice(0, 317).replace(/\s+\S*$/, "")}…` : t;
+  return !whole && t.length > 320 ? `${t.slice(0, 317).replace(/\s+\S*$/, "")}…` : t;
 }
 
 /** A check that could not run: its structural key says so (never read off its words). */

@@ -21,7 +21,7 @@ vi.mock("../../src/worker/boss/commands/google", async (original) => ({
 
 import { fileGraderTest, graderEvidence, graderRegression, graderReport, graderStats } from "../../src/worker/boss/agents/graderDoor";
 import { judgeJobs } from "../../src/worker/boss/agents/supervision";
-import { claimSimone, fileSimoneMessage, finishSimoneHandoff, handoffSimone, releaseSimone } from "../../src/worker/boss/agents/simone";
+import { CARD_NO_HANDOFF, claimSimone, fileSimoneMessage, finishSimoneHandoff, handoffSimone, releaseSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { acceptMail, grade, GRADER_ADDRESS, type Grade, type Run } from "../../src/grader/grade";
@@ -200,8 +200,43 @@ describe("the door", { timeout: 60_000 }, () => {
     const card = { key: "grader:simone:on:2027-01-02", text: "Regression: an invented line." };
     await graderRegression(boss, card, NOW);
     await graderRegression(boss, card, NOW);
-    const { results } = await env.DB.prepare("SELECT json_extract(input, '$.body') AS body FROM tasks WHERE json_extract(input, '$.source') = 'tell_simone'").all<{ body: string }>();
+    const { results } = await env.DB.prepare("SELECT json_extract(input, '$.body') AS body FROM tasks WHERE json_extract(input, '$.source') = 'grader_regression'").all<{ body: string }>();
     expect(results).toHaveLength(1);
     expect(results[0]!.body).toMatch(/^Filed by the outside grader \(code\), not by Sequoia\./);
+  });
+
+  it("works the regression card, but never reads it as her word", async () => {
+    await graderRegression(boss, { key: "grader:simone:on:2027-01-02", text: "Regression: an invented line." }, NOW);
+    const call = (await claimSimone(boss, NOW))!;
+    expect(call.message.source).toBe("grader_regression");
+    expect(await use(call, "send_outreach", "{}")).toMatchObject({ ok: false, code: "SEND_NOT_AUTHORIZED" });
+    expect((await use(call, "schedule_work", "{}")).code).not.toBe("SCHEDULE_NOT_AUTHORIZED");
+    const assignments = [{ employee: "emp_knowledge", words: "an invented line", delivery: "ordinary" }];
+    expect(await finishSimoneHandoff(boss, { id: call.id, lease: call.lease, assignments, text: "Looked.", work: [] })).toEqual({ replied: true, refused: true });
+    const row = await env.DB.prepare("SELECT status, output FROM tasks WHERE id = ?").bind(call.id).first<{ status: string; output: string }>();
+    expect(row!.status).toBe("cancelled");
+    expect(row!.output).toContain(CARD_NO_HANDOFF);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?").bind(call.id).first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it("gives up on a regression card after a few failed tries", async () => {
+    await graderRegression(boss, { key: "grader:simone:on:2027-01-02", text: "Regression: an invented line." }, NOW);
+    let tries = 0;
+    for (let call = await claimSimone(boss, NOW); call && tries < 12; call = await claimSimone(boss, NOW)) {
+      tries += 1;
+      await releaseSimone(boss, call.id, call.lease, "REPLY_UNAVAILABLE", {}, NOW);
+    }
+    expect(tries).toBeLessThan(12);
+    const row = await env.DB.prepare("SELECT status FROM tasks WHERE json_extract(input, '$.source') = 'grader_regression'").first<{ status: string }>();
+    expect(row!.status).toBe("failed");
+  });
+
+  it("never runs a TEST from an earlier day, and closes it when the next one is filed", async () => {
+    await fileGraderTest(boss, TEST, NOW);
+    const nextDay = NOW + 86_400_000;
+    expect(await claimSimone(boss, nextDay)).toBeNull();
+    await fileGraderTest(boss, { ...TEST, day: "2027-01-05", nonce: "n2" }, nextDay);
+    const { results } = await env.DB.prepare("SELECT status FROM tasks WHERE json_extract(input, '$.source') = 'capability_test' ORDER BY created_at").all<{ status: string }>();
+    expect(results.map((r) => r.status)).toEqual(["cancelled", "queued"]);
   });
 });

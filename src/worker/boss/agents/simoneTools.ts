@@ -165,6 +165,7 @@ const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
  */
 async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: readonly unknown[]) {
   const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
+    message.source === "grader_regression" || // filed by code: it may work, and it is never her word for a send
     HANDS_SOURCES.includes(message.source) || // simoneTool has already held it to HANDS_TOOLS
     message.source === "tech_request" || // simoneTool has already held it to its own repo
     (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail

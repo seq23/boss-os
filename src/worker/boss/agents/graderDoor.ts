@@ -17,7 +17,7 @@ import { putMorningSection } from "../mail/morningSection";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import { getSetting } from "../lib/settings";
 import { writeRun } from "./runRecord";
-import { fileSimoneMessage, simoneTaskId } from "./simone";
+import { fileSimoneMessage, simoneDayStart, simoneTaskId } from "./simone";
 import { SIMONE } from "./simoneAuthority";
 
 export const GRADER_JOB = "boss-os-grader";
@@ -56,6 +56,11 @@ export async function fileGraderTest(env: Env, test: GraderTest, now = Date.now(
   if (test.agent !== "simone") return { filed: false };
   const fixture = `${FIXTURES}${test.day}/simone.eml`;
   await env.VAULT.put(fixture, fixtureMail(test.day, test.broken ? null : test.word));
+  // A TEST from an earlier day is never run (claimSimone): closed here, so it never counts as overdue work.
+  await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', error = 'TEST_DAY_PASSED', finished_at = ?
+      WHERE employee_id = ? AND status IN ('queued', 'running') AND created_at < ?
+        AND json_valid(input) AND json_extract(input, '$.source') = 'capability_test'`)
+    .bind(now, SIMONE, simoneDayStart(now)).run();
   // Only the last two weeks of TEST fixtures are kept.
   await env.VAULT.delete(`${FIXTURES}${dayBefore(test.day, 14)}/simone.eml`);
   const id = await fileSimoneMessage(env, {
@@ -123,7 +128,7 @@ export async function graderReport(env: Env, run: Report, now = Date.now()): Pro
 
 export async function graderRegression(env: Env, card: { key: string; text: string }, now = Date.now()): Promise<void> {
   await fileSimoneMessage(env, {
-    source: "tell_simone",
+    source: "grader_regression",
     subject: card.text.slice(0, 180),
     body: `Filed by the outside grader (code), not by Sequoia.\n${card.text}`,
   }, `grader-regression:${card.key}`, now);
