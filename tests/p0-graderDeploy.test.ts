@@ -52,11 +52,12 @@ describe("the grader's Schedule row", () => {
     expect(live.match(/\[\[services\]\]/g)).toHaveLength(1);
   });
 
-  it("names the cron the Worker really has, and a start day so never running is flagged", () => {
+  // A grader that never started has no run to watch: her morning email says "could not check"
+  // (tests/morningMemory.test.ts). Once it has run, the run-record watch flags it going quiet.
+  it("names the cron the Worker really has, and keeps the forced drill", () => {
     const toml = readFileSync(new URL("../workers/grader/wrangler.toml", import.meta.url), "utf8");
-    const row = schedule.rows.find((r) => r.id === "boss-os-grader") as unknown as { since: string; trigger: { crons: string[] } };
+    const row = schedule.rows.find((r) => r.id === "boss-os-grader") as unknown as { trigger: { crons: string[] } };
     expect(toml).toContain(`crons = ${JSON.stringify(row.trigger.crons)}`);
-    expect(Number.isFinite(Date.parse(row.since))).toBe(true);
     expect(toml).toMatch(/FORCE_RED = "\d{4}-\d{2}-\d{2}:simone"/);
   });
 });
