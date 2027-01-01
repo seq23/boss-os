@@ -19,7 +19,9 @@ const SPLIT = `(?:${SEP}|${WS}{0,4}[\\/\\u2044\\u2215_,]${WS}{0,4}|%20|%2[CDF]|%
 const YEAR = "(?:19|20)\\d{2}";
 const MONTH = "(?:0?[1-9]|1[0-2])";
 const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
-const UNITS = "(?:shares?|units|options|warrants|RSUs?|USD|EUR|GBP|CAD|AUD|CHF|JPY|dollars|euros|pounds)(?!\\p{L})|[$€£](?!\\s?\\d)";
+// A currency code or sign with a figure after it (or a blanked-out amount) opens the next amount, not this one's.
+const OPENS_AMOUNT = "\\s{0,2}[-−(]?\\s?[\\d\\u0001]";
+const UNITS = `(?:shares?|units|options|warrants|RSUs?|dollars|euros|pounds)(?!\\p{L})|(?:(?:USD|EUR|GBP|CAD|AUD|CHF|JPY)(?!\\p{L})|[$€£])(?!${OPENS_AMOUNT})`;
 
 // A phone in the 3-3-4 form, dashed, dotted or spaced.
 const PHONES = [
@@ -100,14 +102,15 @@ const LABELLED = new RegExp(`(?=\\d)(?<=${LABEL}${FILL})${NOT_A_DATE}${AFTER_LAB
 // With no "number" word the gap is looser, so only a plain unbroken number counts (a phone or an amount is
 // not blanked by it), and a "shares" or units word beside it still wins.
 const COUNTED = "(?<!\\p{L})(?:shares?|units|options|warrants|RSUs?)";
-const FAR = "(?<!socials?)(?!\\p{L})[^\\d\\n]{0,40}" + `(?<!${COUNTED} {0,3})` + "(?:(?<!\\p{L})is(?!\\p{L})|[:=#])[\\s\"'([]{0,6}";
+const FAR = "(?<!socials?)(?= {0,4}\\(| {1,4}(?:at|with|for|in)(?!\\p{L}))[^\\d\\n]{0,40}" + `(?<!${COUNTED} {0,3})` + "(?:(?<!\\p{L})is(?!\\p{L})|[:=#])[\\s\"'([]{0,6}";
 const LABELLED_FAR = new RegExp(`(?=\\d)(?<=${LABEL}${FAR})(?<!\\d)\\d{6,17}(?![\\p{N}\\p{L}_]|[ .,\\p{Pd}\\/]\\d|\\s?(?:${UNITS}))`, "giu");
 const SAID_AFTER = /(?<!\d)(?:\d{5}-\d{4}|\d{6,17})(?= {0,4}(?:is (?:my|the|our|your|his|her) (?:\p{L}{1,20} ){0,3}|\((?:(?:my|the|our|your|his|her) )?(?:(?:bank|checking|savings) )?)(?:account|acct|ssn|social security|itin|ein(?!\p{L})|tax id))/giu;
 
 // After a label with no "number" word, an amount (two decimals, a currency or units word) and a phone are not
 // the account: "balance in account: 125000.50", "account is 901-555-0142".
 const SAYS_NUMBER = /(?:(?<!\p{L})(?:numbers?|num|nbr|no)(?!\p{L})|#)[^\n\d]{0,50}$/iu;
-const AMOUNT_TAIL = new RegExp(`\\.\\d{1,2}(?!\\d)|\\s{0,2}(?:${UNITS})`, "iyu");
+const CENTS_TAIL = /\.\d{1,2}(?!\d)/iyu;
+const UNITS_TAIL = new RegExp(`\\s{0,2}(?:${UNITS})`, "iyu");
 const PHONE_HERE = new RegExp(PHONES.join("|"), "yu");
 
 /** Does `rule`, sticky, match at `at`? */
@@ -150,7 +153,10 @@ function numberSpans(plain) {
   for (const match of plain.matchAll(CARD_GROUPS)) if (!onlyYears(match[0])) add(match);
   for (const match of plain.matchAll(LABELLED)) {
     if (digits(match[0]) < 6) continue;
-    const amountOrPhone = startsAt(AMOUNT_TAIL, plain, match.index + match[0].length) || startsAt(PHONE_HERE, plain, match.index);
+    const end = match.index + match[0].length;
+    // A currency or units word makes an amount only of a short number: eight digits or more is still the account.
+    const amount = startsAt(CENTS_TAIL, plain, end) || (digits(match[0]) < 8 && startsAt(UNITS_TAIL, plain, end));
+    const amountOrPhone = amount || startsAt(PHONE_HERE, plain, match.index);
     if (!amountOrPhone || SAYS_NUMBER.test(plain.slice(Math.max(0, match.index - 60), match.index))) add(match);
   }
   for (const link of plain.matchAll(LINK)) for (const match of link[0].matchAll(IN_LINK)) add(match, link.index);

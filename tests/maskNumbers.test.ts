@@ -132,6 +132,15 @@ describe("shapes split, labelled or linked", () => {
     ["account behind crosses", "Account Number: XXXX1234567", `Account Number: XXXX${OUT}`],
     ["nine digits in five and four said to be an SSN", "12345-6789 is my SSN", `${OUT} is my SSN`],
     ["SSN with mixed marks", "123.45 6789", OUT],
+    ["SSN before a dollar amount", "Jane Doe 123456789 $1,250.00", `Jane Doe ${OUT} $1,250.00`],
+    ["wired account before a dollar amount", "Wire to 1234567890 $5,000.00", `Wire to ${OUT} $5,000.00`],
+    ["checking account before a dollar amount", "Checking 12345678 $125.00", `Checking ${OUT} $125.00`],
+    ["labelled account before a currency code", "Account 12345678 USD", `Account ${OUT} USD`],
+    ["labelled ten-digit account before a currency code", "Acct 1234567890 EUR", `Acct ${OUT} EUR`],
+    ["labelled SSN before a currency code", "SSN 123456789 USD", `SSN ${OUT} USD`],
+    ["routing number before a currency code", "Routing 121000021 USD", `Routing ${OUT} USD`],
+    ["SSN before a signed amount", "Jane Doe 123456789 $-1,250.00", `Jane Doe ${OUT} $-1,250.00`],
+    ["SSN before an amount led by its currency code", "Jane Doe 123456789 USD 1,250.00", `Jane Doe ${OUT} USD 1,250.00`],
   ])("blanks a %s", (_shape, text, want) => {
     expect(blankNumbers(`Ref ${text} ok`)).toBe(`Ref ${want} ok`);
   });
@@ -153,6 +162,9 @@ describe("shapes split, labelled or linked", () => {
     "TX 70212 862-555-0142", "78701-1234 901-555-0142", "2027-01-15 901-555-0142", "02/15/2027 901 555 0142",
     "+1 901 555 0142 2027-01-15", "balance in account: 125000.50", "account 250000 USD", "account is 901-555-0142",
     "card: 901.555.0142",
+    // A label does not reach past other words to a number of its own.
+    "Account: Acme Corp, Invoice #: 482913", "Accounts receivable: 250000", "Account balance: 1234567",
+    "Account information: 1234567",
   ])("keeps the row %s", (text) => {
     expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
   });
