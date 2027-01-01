@@ -21,6 +21,8 @@ export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions",
  * every table added by a migration belongs here.
  */
 const SNAPSHOT_TABLES = [
+  // Alert cards (migration 0453): what is open, whose it is and what was closed why. Losing them would re-open nothing and drop the work.
+  "alert_cards",
   // On and off (migration 0432): the last read of where each job runs. A cache the next read rebuilds.
   "switch_reads",
   "switch_wants",

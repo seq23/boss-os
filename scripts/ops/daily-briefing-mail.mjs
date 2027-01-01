@@ -254,7 +254,7 @@ export async function sendOnce(msg, key, fetchImpl = fetch) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let res;
       try {
-        res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { idempotencyKey: key, plain: msg.plain ?? null });
+        res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { idempotencyKey: key, plain: msg.plain ?? null, alert: "daily-email" });
       } catch (e) {
         last = String(e?.message ?? e);
         continue;

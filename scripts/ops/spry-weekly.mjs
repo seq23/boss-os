@@ -113,7 +113,7 @@ async function main() {
     console.error("NAMED STOP [EMPTY_EDITION] not one Spry Labs report arrived, so the weekly was not sent; the team has the repair and the next run tries again.");
     process.exit(7);
   }
-  if (!(await sendAs("Camille", { subject: laid.subject, text: laid.text, html: laid.html, prelaid: laid }))) {
+  if (!(await sendAs("Camille", { subject: laid.subject, text: laid.text, html: laid.html, prelaid: laid, alert: "weekly-report" }))) {
     console.error("NAMED STOP [NO_MAIL_SENT] the Spry Labs weekly could not be sent; not recorded, so the next run tries again.");
     process.exit(8);
   }

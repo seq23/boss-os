@@ -123,7 +123,17 @@ export function doorFor(notice) {
   const v = notice?.needs_her;
   if (PAGE_KINDS.includes(k) || v === 0 || v === false || v === "0") return "page";
   if (k === "simone_result" || /^done(#|$)/.test(k) || OWNER_ONLY_KINDS.includes(k)) return "email";
-  return String(notice?.tried ?? "").trim() ? "email" : "simone";
+  return hasTried(notice?.tried) ? "email" : "simone";
+}
+
+/** Her recorded turn, as stuckWork's putToHer writes it. A record that cannot be read is no turn. Pure. */
+function hasTried(tried) {
+  try {
+    const record = JSON.parse(String(tried));
+    return record !== null && typeof record === "object" && !Array.isArray(record);
+  } catch {
+    return false;
+  }
 }
 
 /** How many days of updates the page shows and the morning email counts. */
