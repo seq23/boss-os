@@ -28,7 +28,7 @@ export const switchState = (id: string, on: boolean) => (OURS.includes(id) ? `Br
 function words(target: string, name: string, on: boolean) {
   if (target === "bridge") {
     return on
-      ? { ask: "Start the bridge", does: "The bridge opens again. Each agent still needs its own switch on.", links: [] as string[] }
+      ? { ask: "Start the bridge", does: "The bridge opens. Each agent still needs its own switch on.", links: [] as string[] }
       : {
           ask: "Stop everything",
           does: "The bridge closes for every agent. Unfinished tasks go back in line and late work is refused. Work already started may go on in the other companies' apps.",
@@ -42,7 +42,7 @@ function words(target: string, name: string, on: boolean) {
       : { ask: `Turn bridge tasks off for ${name}`, does: `${name} takes no more bridge tasks. Unfinished ones go back in line and late work is refused.${own}`, links: [] as string[] };
   }
   return on
-    ? { ask: `Turn ${name} on`, does: `${name} can take tasks again while the bridge is on.`, links: [] as string[] }
+    ? { ask: `Turn ${name} on`, does: `${name} can take tasks while the bridge is on.`, links: [] as string[] }
     : {
         ask: `Turn ${name} off`,
         does: `${name} stops now. Its unfinished tasks go back in line and late work is refused.${APPS[target] ? " Work already started may go on in that company's app." : ""}`,

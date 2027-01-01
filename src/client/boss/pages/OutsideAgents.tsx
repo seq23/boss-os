@@ -10,7 +10,7 @@ import { go } from "../nav";
 import { Empty, Loading } from "../components/Shell";
 import { SwitchButton, switchState } from "../components/BridgeSwitches";
 import { WrittenBlock } from "../components/BridgeCard";
-import { CopyLine, DotSetup, KeyBox } from "../components/BridgeConnect";
+import { CopyLine, DotSetup, KeyBox, type MadeKey } from "../components/BridgeConnect";
 
 const BOARD = "?tab=agents&view=outside";
 const openTask = (id: string) => go(`${BOARD}&bt=${encodeURIComponent(id)}`);
@@ -72,7 +72,7 @@ function DisconnectDot() {
 export function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {
   const w = a.week;
   // A key just made and still on screen. The board was read before it existed, so its "no key" line is out of date.
-  const [made, setMade] = useState<string | null>(null);
+  const [made, setMade] = useState<MadeKey | null>(null);
   return (
     <article className="bridge-card" data-testid={`bridge-agent-${a.id}`}>
       <h3>{a.name} <span className={`pill ${a.on ? "state-good" : "state-quiet"}`}>{switchState(a.id, a.on)}</span></h3>
@@ -83,7 +83,7 @@ export function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () =
         {w.hours_to_first_claim === null ? "" : ` ${w.hours_to_first_claim} hours to first pick-up.`}
       </p>
       <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={onChanged} />
-      {a.id === "dot" && <><DotSetup /><DisconnectDot /></>}
+      {a.id === "dot" && <><DotSetup on={a.on} /><DisconnectDot /></>}
       {(a.id === "muse" || a.id === "duet") && <KeyBox a={a} made={made} setMade={setMade} onChanged={onChanged} />}
     </article>
   );

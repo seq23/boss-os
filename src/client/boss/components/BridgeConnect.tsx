@@ -46,8 +46,11 @@ function Remove({ ask, does, yes, onYes }: { ask: string; does: string; yes: str
   );
 }
 
+/** A key just made: its words are shown once, its id says which row on the card is this one. */
+export interface MadeKey { id: string; token: string }
+
 export function KeyBox({ a, made, setMade, onChanged }: {
-  a: BridgeAgentLine; made: string | null; setMade: (key: string | null) => void; onChanged: () => void;
+  a: BridgeAgentLine; made: MadeKey | null; setMade: (key: MadeKey | null) => void; onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -61,12 +64,15 @@ export function KeyBox({ a, made, setMade, onChanged }: {
     <div data-testid={`bridge-keys-${a.id}`}>
       {made ? (
         <>
-          <CopyLine label={`${a.name}'s key, shown only now`} value={made} button="Copy key" testid="bridge-new-key" />
+          <CopyLine label={`${a.name}'s key, shown only now`} value={made.token} button="Copy key" testid="bridge-new-key" />
           <p className="bridge-row-meta">Paste it only into the app's own key box, never into a chat.</p>
           <button className="btn btn-wide" type="button" onClick={() => { setMade(null); onChanged(); }}>Done, hide the key</button>
         </>
+      ) : a.id === "muse" ? (
+        // Her yes to connect Muse has not been given, so its card offers no new key. A live one can still be removed.
+        <p className="bridge-row-meta">Connecting Muse is not approved yet.</p>
       ) : (
-        <button className="btn btn-wide" type="button" disabled={busy} onClick={() => void run(async () => setMade((await api.bridgeKey(a.id)).token))}>
+        <button className="btn btn-wide" type="button" disabled={busy} onClick={() => void run(async () => setMade(await api.bridgeKey(a.id)))}>
           Make a key for {a.name}
         </button>
       )}
@@ -74,7 +80,7 @@ export function KeyBox({ a, made, setMade, onChanged }: {
         <div key={k.id}>
           <p className="bridge-row-meta">A key that runs out {k.ends}</p>
           <Remove ask="Remove this key" does={`${a.name} can no longer connect with this key.`} yes="Yes, remove it"
-            onYes={() => void run(async () => { await api.bridgeRemoveKey(k.id); setMade(null); onChanged(); })} />
+            onYes={() => void run(async () => { await api.bridgeRemoveKey(k.id); if (made?.id === k.id) setMade(null); onChanged(); })} />
         </div>
       ))}
       {failed && <p className="bridge-failed" role="alert">{failed}</p>}
@@ -83,7 +89,7 @@ export function KeyBox({ a, made, setMade, onChanged }: {
 }
 
 /** ChatGPT shows a return address; saving it here gives the client ID she pastes back. Dot holds no key. */
-export function DotSetup() {
+export function DotSetup({ on }: { on: boolean }) {
   // undefined: still reading. null: could not be read, which is never shown as "not set up".
   const [client, setClient] = useState<{ client_id: string | null } | null | undefined>(undefined);
   const [address, setAddress] = useState("");
@@ -100,6 +106,7 @@ export function DotSetup() {
   if (client === undefined) return null;
   return (
     <div data-testid="bridge-dot-setup">
+      {!on && <p className="bridge-row-meta">Turn Dot on first, then start in ChatGPT.</p>}
       {client === null && <p className="bridge-failed">Couldn't check Dot's sign-in setup. <button className="btn" type="button" onClick={() => void read()}>Try again</button></p>}
       {client && !client.client_id && (
         <>

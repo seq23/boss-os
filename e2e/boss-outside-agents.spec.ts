@@ -171,6 +171,9 @@ test.describe.serial("Outside agents", () => {
         await dot.getByLabel("The return address ChatGPT shows").fill("https://chatgpt.com/connector_platform_oauth_redirect");
         await dot.getByRole("button", { name: "Get Dot's client ID" }).click();
         await expect(dot.getByTestId("bridge-dot-client")).toContainText("abc_1d1d");
+        const copy = (await dot.getByRole("button", { name: "Copy client ID" }).boundingBox())!;
+        const remove = (await dot.getByRole("button", { name: "Remove the client ID" }).boundingBox())!;
+        expect(remove.y - (copy.y + copy.height), "Copy client ID and Remove the client ID touch").toBeGreaterThanOrEqual(8);
         await expectNoSidewaysScroll(page);
         await shot(page, `connect-dot-${vp.width}-${scheme}`);
 
