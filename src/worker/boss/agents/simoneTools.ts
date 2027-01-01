@@ -174,11 +174,11 @@ async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: r
     AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first());
 }
 
-/** A forwarded mail's words are its sender's, so an event named by them says so (read by herOwnEvent). */
 /** What she asked, to keep on a draft for "Try again"; a message that is not her own words keeps none. */
 const askedFor = (message: SimoneMessage) => ["boss_page", "tell_simone", "boss_inbound_mail", "voice"].includes(message.source)
   ? herWords(message.body).slice(0, 2000) : "";
 
+/** A forwarded mail's words are its sender's, so an event named by them says so (read by herOwnEvent). */
 const mailsWords = (message: SimoneMessage, title: string) => message.source === "boss_inbound_mail" &&
   (Boolean((message as { forwarded_from?: string }).forwarded_from) || !herWords(message.body).includes(title) ||
     herWords(message.context ?? "") !== ownWords(message.context));
