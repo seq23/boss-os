@@ -38,6 +38,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { personalToken, readGmailJson } from "./lib/toni-mail.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
+import { blankNumbers } from "../../src/shared/boss/mail/maskNames.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
@@ -288,7 +289,8 @@ export async function labelThreads(offered, { read = readAnyModel } = {}) {
     const source = batch.map((t, k) => {
       const from = t.messages.find((m) => !m.sent) ?? t.messages[0];
       const hints = [from?.from?.startsWith("list:") ? "mailing list" : "", t.firstTime ? "first time" : ""].filter(Boolean).join(", ");
-      return `${k + 1}. From: ${from?.name || from?.from}${hints ? ` (${hints})` : ""} | Subject: ${t.subject} | Snippet: ${t.snippet}`;
+      // The preview may reach a free lane with its names; SSN, card and account shapes never do.
+      return blankNumbers(`${k + 1}. From: ${from?.name || from?.from}${hints ? ` (${hints})` : ""} | Subject: ${t.subject} | Snippet: ${t.snippet}`);
     }).join("\n");
     let answer = null;
     try {

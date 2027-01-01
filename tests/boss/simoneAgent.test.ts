@@ -3,6 +3,9 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
+import { answerBlockFromMail } from "../../src/worker/boss/service/blockReply";
+import { steerRound } from "../../src/worker/boss/service/round";
+import { addToTakenOver } from "../../src/worker/boss/service/takeover";
 import { SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "../../src/worker/boss/agents/simoneAuthority";
 import { apiJson, row, stubFetch } from "./helpers";
 
@@ -1410,6 +1413,54 @@ it("keeps a free lane's draft on her emailed item and leaves it open, never done
   // A release under a lease that is not held writes nothing.
   expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: { ...draft, text: "Stale." } }, 5)).toBe(false);
   expect(await row("SELECT json_extract(input, '$.simone_draft.text') AS text FROM tasks WHERE id = ?", id)).toEqual({ text: "TEST draft words." });
+});
+
+// The reviewer's case on #1317: she answers while the item is open, and a draft that needed no tool stayed on it.
+const noTool = { ...draft, needs_tools: false };
+const draftOf = (id: string) => row("SELECT json_extract(input, '$.simone_draft') AS draft FROM tasks WHERE id = ?", id);
+const ofHers = () => env.DB.prepare(`INSERT OR IGNORE INTO boss_inbound_mail (id, received_at, to_addr, from_addr, dmarc_pass, authorised, subject, outcome, why, bytes, message_id)
+  VALUES ('mail_draft', 1, 'os@example.com', 'owner@example.com', 1, 1, 'A note', 'ROUTED', 'test', 10, '<draft@example.com>')`).run();
+const herReply = (mailId: string) => steerRound(env as never, { chain: ["<draft@example.com>"], own: "Also send it now.", mailId, decision: "amend", now: 4 });
+
+it("drops the saved draft when her new words are added, so they are drafted again", async () => {
+  await ofHers();
+  const id = await fileSimoneMessage(env, mailAsk, "draft-steer", 1);
+  const first = (await claimSimone(env, 2))!;
+  await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 3);
+  expect(await herReply("mail_steer_1")).toMatchObject({ outcome: "STEERED", taskId: id });
+  expect(await draftOf(id)).toEqual({ draft: null });
+  const again = (await claimSimone(env, 5))!;
+  expect(again.message.body).toContain("Also send it now.");
+  expect(again.message.simone_draft).toBeUndefined();
+});
+
+it("attaches no draft of her older words to a run her newer words reached", async () => {
+  await ofHers();
+  const id = await fileSimoneMessage(env, mailAsk, "draft-steer-running", 1);
+  const first = (await claimSimone(env, 2))!;
+  expect(await herReply("mail_steer_2")).toMatchObject({ outcome: "STEERED", taskId: id });
+  expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 5)).toBe(true);
+  expect(await draftOf(id)).toEqual({ draft: null });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 0 });
+});
+
+it.each([
+  ["a job taken over in a session", "takeover"],
+  ["a reply to a stopped job", "block"],
+])("drops the saved draft when her words are added to %s", async (_name, door) => {
+  const id = await fileSimoneMessage(env, mailAsk, `draft-${door}`, 1);
+  const first = (await claimSimone(env, 2))!;
+  await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 3);
+  expect(await draftOf(id)).not.toEqual({ draft: null });
+  if (door === "takeover") {
+    const { input } = (await row<{ input: string }>("SELECT input FROM tasks WHERE id = ?", id))!;
+    await addToTakenOver(env as never, { id, title: "A note", input: JSON.parse(input) }, { own: "Also send it now.", mailId: "mail_taken", now: 4 });
+  } else {
+    await env.DB.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").bind(id).run();
+    expect(await answerBlockFromMail(env as never, { subject: `Re: stopped [task:${id}]`, text: "Use the second one and send it.", mailId: "mail_block", now: 4 }))
+      .toMatchObject({ taskId: id });
+  }
+  expect(await draftOf(id)).toEqual({ draft: null });
 });
 
 it.each([

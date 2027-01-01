@@ -19,6 +19,19 @@ const EMAIL = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 const DISPLAY = /([^<>"\n,:;()[\]{}]{2,60}?)["']?\s*<\s*[^<>\s@]+@[^<>\s]+>/gu;
 const WORD = /[\p{L}][\p{L}\p{M}'’-]*/gu;
 
+// Numbers SHAPED like an SSN, a card or a bank account are blanked, and never put back (1 Jan 2027). Shape only:
+// nothing here decides what a number means, and an amount ($, or with commas and decimals) or a written-out phone
+// number does not have these shapes. An 8 to 19 digit run of any meaning does, and goes.
+const NUMBER_SHAPES = [
+  "\\d{3}[- ]\\d{2}[- ]\\d{4}", // SSN
+  "\\d{4}(?:[- ]\\d{4}){3}(?:[- ]\\d{1,3})?", // card, in fours
+  "\\d{4}[- ]\\d{6}[- ]\\d{4,5}", // card, 4-6-5 and 4-6-4
+  "[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?", // IBAN
+  "\\d{8,19}", // account or routing number, unbroken
+];
+const NUMBERS = new RegExp(`(?<![\\p{L}\\p{N}_$€£]|\\d[.,])(?:${NUMBER_SHAPES.join("|")})(?![\\p{L}\\p{N}_]|[.,]\\d)`, "gu");
+export const blankNumbers = (text) => String(text).replace(NUMBERS, "[number removed]");
+
 const tagged = (tags) => PERSON.some((t) => [].concat(tags ?? []).includes(t));
 /** A dictionary word that is not a person's name ("Will", "May", "invoice"). */
 function ordinary(word) {
@@ -59,7 +72,7 @@ function walk(value, visit, key) {
 }
 
 /**
- * Mask one read. `source` may be JSON (only its values change) or plain text; `instruction` is our own prompt, where
+ * Mask one read, numbers shaped like an SSN, card or bank account blanked with it. `source` may be JSON (only its values change) or plain text; `instruction` is our own prompt, where
  * only known and tagged names are replaced; `names` are senders the caller already knows. Throws rather than returning
  * text it could not mask, so a caller skips the free lane.
  */
@@ -101,7 +114,7 @@ export function maskNames({ instruction = "", source = "", names = [] }) {
     });
     // A stand-in already written is never rewritten by a later name ("Email", "Name").
     for (const pattern of patterns) out = out.split(/(\[(?:Name|Email) \d+\])/).map((part, i) => (i % 2 ? part : part.replace(pattern, (hit) => standIn("Name", hit)))).join("");
-    return out;
+    return blankNumbers(out);
   };
 
   const maskedSource = json ? JSON.stringify(walk(json, mask)) : mask(source);

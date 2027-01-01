@@ -8,3 +8,6 @@ export interface MaskedRead {
 }
 
 export declare function maskNames(input: { instruction?: string; source?: string; names?: readonly (string | null | undefined)[] }): MaskedRead;
+
+/** SSN, card and bank account shapes, blanked and never restored. */
+export declare function blankNumbers(text: string): string;

@@ -395,7 +395,8 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
   // A free lane's draft is attached to her emailed item only, and only ever beside a status that keeps it open.
   const drafted = draft && !containsCredential(draft.text, env) ? JSON.stringify({ ...draft, lease }) : null;
-  const ofMail = `json_extract(input, '$.source') = 'boss_inbound_mail' AND json_extract(input, '$.console') IS NULL`;
+  // Nor to a run her newer words reached: that draft answered the older ones.
+  const ofMail = `json_extract(input, '$.source') = 'boss_inbound_mail' AND json_extract(input, '$.console') IS NULL AND json_extract(input, '$.steer_pending') IS NULL`;
   const db = env.DB;
   const writes = await db.batch([
     ...(drafted ? [
