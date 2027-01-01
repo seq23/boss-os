@@ -57,6 +57,7 @@ async function check(env: Env, now: number, fetchImpl: typeof fetch): Promise<La
     if (state.task) {
       await env.DB.prepare("UPDATE tasks SET status = 'cancelled', error = 'LANE_ALREADY_PROVEN', finished_at = ? WHERE id = ? AND status IN ('queued', 'failed')")
         .bind(now, state.task).run();
+      await save(env, { at: state.at, task: null }, now);
     }
     return "proven";
   }
