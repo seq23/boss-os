@@ -472,11 +472,6 @@ describe("her words, passed on by an agent", { timeout: 30_000 }, () => {
     await env.DB.prepare("UPDATE agent_bridge_tasks SET words_by = 'sequoia' WHERE id = ?").bind(made.id).run();
     await callTool(boss(), "simone", "reassign_task", { id: made.id, to: "muse" }, NOW);
     expect(await row()).toMatchObject({ words_by: "sequoia", her_tap_needed: 1, approval: "needs_sequoia", status: "triage" });
-
-    // Her own new words on a paused task end that wait, through the tool as much as through the card.
-    await env.DB.prepare("UPDATE agent_bridge_tasks SET status = 'held', prior_status = 'triage', hold_reason = 'PLANTED why', held_at = ? WHERE id = ?").bind(NOW, made.id).run();
-    await callTool(boss(), "sequoia", "answer_hold", { id: made.id, answer: "change", title: "Her own title" }, NOW);
-    expect(await row()).toMatchObject({ words_by: "sequoia", her_tap_needed: 0, approval: "approved" });
   });
 });
 

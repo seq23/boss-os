@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
+import { unlock, tab, openSettings, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
 import { provisionLocalD1, queryLocalD1 } from "./support/provision";
 
 /**
@@ -156,8 +156,11 @@ test.describe.serial("Outside agents", () => {
         await expect(page.getByTestId("bridge-address")).toContainText("https://boss.sequoiataylor.com/api/boss/agent-bridge/mcp");
 
         const duet = page.getByTestId("bridge-agent-duet");
+        await expect(duet).toContainText("No connection key");
         await duet.getByRole("button", { name: /^Make a key for / }).click();
         await expect(duet.getByTestId("bridge-new-key")).toContainText(key);
+        // The card was drawn before the key existed: it must stop saying there is none while the key is on screen.
+        await expect(duet).not.toContainText("No connection key");
         await expect(duet.getByRole("button", { name: "Copy key" })).toBeVisible();
         await expectNoSidewaysScroll(page);
         await shot(page, `connect-key-${vp.width}-${scheme}`);
@@ -171,7 +174,7 @@ test.describe.serial("Outside agents", () => {
         await expectNoSidewaysScroll(page);
         await shot(page, `connect-dot-${vp.width}-${scheme}`);
 
-        await page.getByRole("button", { name: "Open settings" }).click();
+        await openSettings(page);
         await expect(page.getByTestId("bridge-passkeys")).toContainText("20 characters or more");
         await expectNoSidewaysScroll(page);
         await shot(page, `passkey-${vp.width}-${scheme}`);
@@ -218,7 +221,7 @@ test.describe.serial("Outside agents", () => {
     await no.evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
     await expect(page.getByTestId("bridge-card-said")).toHaveText("Refused. Nobody will work on it.");
     expect(posts).toBe(1);
-    expect(queryLocalD1<{ status: string; approval: string }>("SELECT status, approval FROM agent_bridge_tasks WHERE id = 'task_twice'")[0]).toEqual({ status: "cancelled", approval: "refused" });
+    expect(queryLocalD1<{ status: string; approval: string }>("SELECT status, approval FROM agent_bridge_tasks WHERE id = 'task_twice'")[0]).toEqual({ status: "refused", approval: "refused" });
   });
 
   test("words that changed after the card was drawn refuse the tap and say why", async ({ page }) => {

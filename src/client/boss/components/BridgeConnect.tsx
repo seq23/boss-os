@@ -46,8 +46,9 @@ function Remove({ ask, does, yes, onYes }: { ask: string; does: string; yes: str
   );
 }
 
-export function KeyBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {
-  const [made, setMade] = useState<string | null>(null);
+export function KeyBox({ a, made, setMade, onChanged }: {
+  a: BridgeAgentLine; made: string | null; setMade: (key: string | null) => void; onChanged: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 

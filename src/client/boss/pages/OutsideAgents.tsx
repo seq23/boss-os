@@ -69,20 +69,22 @@ function DisconnectDot() {
   return there ? <ul className="bridge-links"><li><a href={DOT_PAGE}>Disconnect Dot</a></li></ul> : null;
 }
 
-function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {
+export function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {
   const w = a.week;
+  // A key just made and still on screen. The board was read before it existed, so its "no key" line is out of date.
+  const [made, setMade] = useState<string | null>(null);
   return (
     <article className="bridge-card" data-testid={`bridge-agent-${a.id}`}>
       <h3>{a.name} <span className={`pill ${a.on ? "state-good" : "state-quiet"}`}>{switchState(a.id, a.on)}</span></h3>
       <p>{a.last_looked ? `Last looked ${a.last_looked}.` : "Has not looked yet."} {a.open} unfinished.</p>
-      {a.key_note && <p className="bridge-failed">{a.key_note}</p>}
+      {a.key_note && !made && <p className="bridge-failed">{a.key_note}</p>}
       <p className="bridge-row-meta">
         Last 7 days: {w.accepted} accepted, {w.returned} sent back, {w.late} late.
         {w.hours_to_first_claim === null ? "" : ` ${w.hours_to_first_claim} hours to first pick-up.`}
       </p>
       <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={onChanged} />
       {a.id === "dot" && <><DotSetup /><DisconnectDot /></>}
-      {(a.id === "muse" || a.id === "duet") && <KeyBox a={a} onChanged={onChanged} />}
+      {(a.id === "muse" || a.id === "duet") && <KeyBox a={a} made={made} setMade={setMade} onChanged={onChanged} />}
     </article>
   );
 }
