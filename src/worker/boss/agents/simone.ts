@@ -378,7 +378,7 @@ export interface SimoneRelease {
  * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
  * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
  */
-const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test', 'grader_regression') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
@@ -512,6 +512,8 @@ export async function replySimone(env: Env, result: { id: string; lease: number;
 
 export const VOICE_NO_HANDOFF = "I did not hand this to anyone: something you say by voice never starts another agent’s work. Type it in Tell Simone if you want that done.";
 
+export const CARD_NO_HANDOFF = "I did not hand this to anyone: the morning check filed this card, not you, and a handed-on job counts as your own words.";
+
 /** Materialize only verbatim owner instructions, using the team’s normal permission envelopes and queue. */
 export async function handoffSimone(env: Env, request: { id: string; lease: number; assignments: unknown; text?: string; work?: string[] }) {
   const row = await env.DB.prepare(
@@ -520,10 +522,12 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   ).bind(request.id, SIMONE, request.lease).first<Pick<ClaimedTask, "input">>();
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
-  if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === BOOKED_SOURCE || message.source === "tech_request" || message.source === "agent_bridge" || message.source === "grader_regression") return null;
+  if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === BOOKED_SOURCE || message.source === "tech_request" || message.source === "agent_bridge") return null;
   // A colleague's task is filed as a typed ask, which its tools trust: a spoken ask never becomes one (22 Dec 2026).
-  if (message.source === "voice") {
-    return { handoffs: [], refused: [VOICE_NO_HANDOFF], unavailable: 0, reply: { text: request.text, work: request.work } };
+  // Neither does a card code filed. Said as a refusal, so no retry asks for the same handoff again.
+  if (message.source === "voice" || message.source === "grader_regression") {
+    const why = message.source === "voice" ? VOICE_NO_HANDOFF : CARD_NO_HANDOFF;
+    return { handoffs: [], refused: [why], unavailable: 0, reply: { text: request.text, work: request.work } };
   }
   const roster = await activeRoster(env);
   const proposed = readAssignments(message.simone_handoff_plan ?? request.assignments, { message, roster });

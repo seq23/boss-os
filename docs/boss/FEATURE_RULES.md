@@ -1563,7 +1563,11 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
    send anywhere else, message a colleague, keep notes or ask her anything. The ring goes from the one mailbox
    Simone sends from on her word.
 6. The first run keeps the past 14 days of run records as the baseline. For 14 days a crossed threshold is only
-   reported; after that it files a card to Simone naming the phase's switch.
+   reported; after that it files a card to Simone naming the phase's switch. With no baseline figure the line says
+   the threshold is unknown, never that it held.
+   That card is code's, never her word: it cannot send, and she cannot hand it to a colleague. Her tries on it are
+   capped, and "Decided for you" says the outside check filed it.
+   A TEST can be claimed on the day it was filed only; the next filing closes an old one.
 7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
    unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
    Schedule); one that has never reported is said in that email as could not check.

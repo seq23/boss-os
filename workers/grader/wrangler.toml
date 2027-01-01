@@ -8,7 +8,8 @@ main = "../../src/grader/index.ts"
 compatibility_date = "2025-10-01"
 workers_dev = false
 
-# Keep its logs: a run that could not file or read says so only here (error names, no mail content).
+# Keep its logs: a run that could not file or read says so only here. Our own lines print what failed and the
+# error's message, never mail. What Cloudflare's invocation log keeps is Cloudflare's own.
 [observability]
 enabled = true
 
