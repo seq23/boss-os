@@ -8,6 +8,9 @@ say() { if [ "$2" = 0 ]; then echo "ok $1"; else echo "FAILED $1"; failed=1; fi;
 
 # Docker's default profile blocks the user namespace Claude Code's sandbox needs; a Cloudflare container is its own
 # machine with no such profile. Only the sandbox check below is given this.
+# Ubuntu's own profile for bwrap follows it into a container and strips what it starts, so it is unloaded on this
+# thrown-away test machine, exactly as agent-turn.yml does for a real GitHub turn.
+if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true; fi
 if command -v sudo > /dev/null; then sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 2> /dev/null || true; fi
 own=(-v "$PWD/scripts:/app/scripts:ro" -v "$PWD/src:/app/src:ro")
 open=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
