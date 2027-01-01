@@ -2300,6 +2300,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .bridge-card { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 14px; margin-bottom: 12px; }
 .bridge-card h3 { font-family: var(--display); font-size: 17px; font-weight: 600; margin: 4px 0 8px; }
 .bridge-card .eyebrow { margin: 0 0 4px; }
+.bridge-card .btn:disabled { opacity: 0.55; cursor: default; }
 .bridge-card p { margin: 0 0 8px; }
 .bridge-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 2px; display: block; }
 .bridge-card p.bridge-label { margin: 12px 0 2px; }
@@ -2317,6 +2318,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
   display: flex; gap: 8px; padding: 10px 0 4px; background: var(--card);
 }
 .bridge-actions.is-pinned { position: sticky; bottom: calc(var(--nav-h) + 4px); }
+.bridge-card.bridge-stale { position: sticky; bottom: calc(var(--nav-h) + 4px); z-index: 30; border-color: var(--gold); }
 .bridge-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
 
 .bridge-edit input, .bridge-edit textarea {
@@ -2340,6 +2342,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .bridge-switch .btn { min-height: 44px; }
 .bridge-value code { overflow-wrap: anywhere; user-select: all; }
 .bridge-card .btn + .bridge-confirm, .bridge-card [data-testid^="bridge-keys-"] { margin-top: 8px; }
+.bridge-card [data-testid="bridge-dot-client"] + * { margin-top: 8px; }
 .bridge-confirm { border: 1px solid var(--line); border-radius: 3px; padding: 12px; }
 .bridge-confirm p { margin: 0 0 8px; }
 .bridge-pair { display: flex; flex-wrap: wrap; gap: 8px; }
