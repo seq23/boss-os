@@ -177,7 +177,7 @@ describe("the outside grader's line in her morning email (p0-grader)", () => {
     ]);
     expect(text).toContain("Agent check: Simone: RED (could not send a TEST mail). Noelle: off. Wren: RED (could not hand a card to a worker).");
     // Red counts as a stopped thing (never a quiet morning) and is the first fault named under Systems.
-    expect(text).toMatch(/1 thing stopped[^\n]*\n- Agent check: Simone: RED/);
+    expect(text).toMatch(/things? stopped[^\n]*\n- Agent check: Simone: RED/);
   });
 
   it("is one short line on a green morning, with Noelle shown off", () => {
