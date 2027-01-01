@@ -18,6 +18,7 @@ import { guardedSimoneTool } from "../agents/actionLog";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
 import { beat } from "../agents/heartbeat";
+import { FREE_LANES } from "../router/freeModel";
 import { clearSeatRefused, noteSeatRefused, seatLane } from "../agents/seatRefused";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
@@ -138,16 +139,20 @@ simone.post("/claimed", async (c) => {
 simone.post("/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   await beat(c.env.DB, "simone", "release");
-  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown; draft?: { lane?: unknown; text?: unknown; needs_tools?: unknown } }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.code !== "string" || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
   const p = b.partial;
   if ((b.zero !== undefined && typeof b.zero !== "boolean") || (p !== undefined && (
     typeof p !== "object" || p === null || typeof p.text !== "string" || p.text.length > 20_000 || !Array.isArray(p.work) ||
     !p.work.length || p.work.length > 100 || p.work.some((item) => typeof item !== "string" || !item.trim() || item.length > 200))) ||
     (b.zero === true && p !== undefined)) throw badRequest("A partial result needs its reply and work receipts; a run with work is not empty.");
+  const d = b.draft;
+  if (d !== undefined && (typeof d !== "object" || d === null || !(FREE_LANES as readonly string[]).includes(d.lane as string) ||
+    typeof d.text !== "string" || !d.text.trim() || d.text.length > 4_000 || typeof d.needs_tools !== "boolean")) throw badRequest("A draft needs a free lane, its words and whether a tool is needed.");
   const lane = await seatLane(c.env.DB, b.id);
   const released = await releaseSimone(c.env, b.id, b.lease, b.code, {
     ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
+    ...(d ? { draft: { lane: d.lane as string, text: d.text as string, needs_tools: d.needs_tools as boolean } } : {}),
   });
   // Only a release that took: a stale or made-up one raises nothing.
   if (released) await noteSeatRefused(c.env.DB, "simone", lane, b.code);

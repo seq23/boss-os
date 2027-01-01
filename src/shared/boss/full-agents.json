@@ -5,6 +5,15 @@
     "date": "2026-11-25",
     "words": "Simone and Noelle are the only full agents in Boss OS"
   },
+  "lane_order": {
+    "path": "src/shared/models/chains.json",
+    "kind": "agents",
+    "proof": [
+      { "path": "src/shared/models/chains.mjs", "shows": "export function agentsChain" },
+      { "path": "scripts/ops/simone.mjs", "shows": "export function simoneLanes" },
+      { "path": "scripts/ops/lib/free-draft.mjs", "shows": "export async function freeDraft" }
+    ]
+  },
   "capabilities": [
     { "id": "web_search", "what": "search the web and read what it finds" },
     { "id": "browser", "what": "a real browser that renders pages with their scripts" },
