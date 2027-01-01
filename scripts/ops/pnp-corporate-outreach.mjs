@@ -11,7 +11,7 @@ import { neverBounceCheck } from "./lp-prospects.mjs";
 import { AGENT_EXECUTORS } from "../sync-agent/runner.mjs";
 import { codexSeatUsable } from "../lib/codex-seat.mjs";
 import { writeMorningSection, morningDir } from "../../src/shared/boss/mail/morning.mjs";
-import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, SEND_GAP_MS, assertStatus, blocked, chicagoDay, contactRules, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
+import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, SEND_GAP_MS, assertStatus, blocked, chicagoDay, contactRules, promptExclusions, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { SYSTEM_SENDER, orgOf } from "../../src/shared/boss/mail/agentReplies.mjs";
 
@@ -224,8 +224,8 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
   }
   status = await withExclusions(status, sender, localList);
   if (live) contactRules(status);
-  else try { contactRules(status); } catch {
-    log("The do-not-contact list could not be read; the dry run researches without it, and a live run would stop here.");
+  else try { contactRules(status); } catch (e) {
+    log(`${e.message} The dry run researches without the list, and a live run would stop here.`);
     status = { ...status, do_not_contact: [] };
   }
   let rows = (await desk.get(deskPath).catch((e) => { if (live) throw e; log("The prospect desk could not be read; the dry run starts from an empty list."); return { rows: [] }; })).rows;
@@ -233,7 +233,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     const known = new Set(rows.map((r) => r.domain.toLowerCase()));
     let candidates = [], funnel = null;
     if (rows.filter((r) => thisSeason(r) && r.state === "verified" && !r.first_attempt_at && !blocked(r, status)).length < 30) {
-      ({ fresh: candidates, funnel } = await screen(await discover([...contactRules(status), ...known]), { known, status, published }));
+      ({ fresh: candidates, funnel } = await screen(await discover([...promptExclusions(status), ...known]), { known, status, published }));
       log(`Research: ${funnelLine(funnel)}.`);
     }
     // Would-be first emails, as if NeverBounce passed every new address. Nothing is stored or sent.
@@ -246,7 +246,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
   let funnel = null;
   if (rows.filter((r) => thisSeason(r) && r.state === "verified" && !r.first_attempt_at && !blocked(r, status)).length < 30) {
     const known = new Set(rows.map((r) => r.domain.toLowerCase()));
-    const screened = await screen(await discover([...contactRules(status), ...known]), { known, status, published });
+    const screened = await screen(await discover([...promptExclusions(status), ...known]), { known, status, published });
     funnel = screened.funnel;
     log(`Research: ${funnelLine(funnel)}.`);
     if (screened.fresh.length) await post({ op: "import", rows: screened.fresh });

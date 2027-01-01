@@ -179,6 +179,23 @@ describe("sequence limits", () => {
     }
     expect(blocked(prospect(), status({ do_not_contact: ["St. Jude", "Elsewhere, Inc."] }))).toBeNull();
   });
+  it("a spelled-out address or a note beside a name stops the run, and the row is named, never its text", () => {
+    for (const entry of ["jane at example dot test dot com", "jane at example dot com", "Elsewhere Catering - opted out", "Elsewhere Catering (opted out)", "Elsewhere Catering, opted out", "田中"]) {
+      expect(() => contactRules(status({ do_not_contact: [entry] })), entry).toThrow(/\(row 1\)/);
+    }
+    let message = "";
+    try { contactRules(status({ do_not_contact: ["Elsewhere, Inc.", "Private Person - opted out", "Third Co", "nobody at private dot com"] })); } catch (e) { message = (e as Error).message; }
+    expect(message).toMatch(/\(row 2, 4\)/);
+    expect(message).not.toMatch(/private|nobody/i);
+    expect(contactRules(status({ do_not_contact: ["Polka Dot", "24/7", "Else-where Co", "Elsewhere, LLC"] }))).toHaveLength(4);
+  });
+  it("a reply opt-out blocks the same inbox however it is written: a +tag, and Gmail dots", () => {
+    const row = prospect(1, { domain: "gmail.com", contact_email: "jordandoe@gmail.com" });
+    const written = "Jordan.Doe+work@googlemail.com";
+    for (const state of ["suppressed", "taken_over"]) expect(blocked(row, status({ [state]: [written] }))).toBe(state);
+    expect(blocked(row, status({ replies: [{ email: written, kind: "question" }] }))).toBe("replied");
+    expect(blocked(row, status({ suppressed: ["jordan.doer@gmail.com"] }))).toBeNull();
+  });
   it("suppression, takeover and real replies stop the entire domain; OOO does not", () => {
     for (const state of ["suppressed", "taken_over"]) expect(blocked(prospect(), status({ [state]: ["colleague@office1.example.test"] }))).toBe(state);
     expect(blocked(prospect(), status({ replies: [{ email: "colleague@office1.example.test", kind: "question" }] }))).toBe("replied");
@@ -308,6 +325,21 @@ describe("published research", () => {
     expect(await publishedProspect({ ...prospect(), contact_email: "guessed@office1.example.test" }, read)).toBe(false);
     expect(await publishedProspect({ ...prospect(), line: "An invented claim." }, read)).toBe(false);
     expect(await publishedProspect({ ...prospect(), source_url: "https://127.0.0.1/page" }, read)).toBe(false);
+  });
+  it("an opted-out address never reaches the research prompt, and is dropped after research, before planning", async () => {
+    const opted = prospect(2).contact_email;
+    const list = status({ do_not_contact: [opted, "office3.example.test", "Elsewhere Catering"] });
+    for (const live of [true, false]) {
+      const h = harness([], { live });
+      h.sender.status.mockResolvedValue(list);
+      h.discover.mockResolvedValue([prospect(2), prospect(3), prospect(4)]);
+      await runOutreach(h);
+      const asked = h.discover.mock.calls[0][0];
+      expect(asked).toEqual(["office3.example.test", "elsewhere catering"]);
+      expect(researchPrompt(asked)).not.toContain(opted);
+      if (live) expect(h.desk.post.mock.calls.find(([p, b]) => b.op === "import")[1].rows).toEqual([prospect(4)]);
+      else expect(h.preview.mock.calls[0][0].map((m) => m.to)).toEqual([prospect(4).contact_email]);
+    }
   });
   it("research dedupes by domain, skips exclusions and verifies before sending", async () => {
     const h = harness([prospect(9, { state: "found", nb_verdict: null })]);

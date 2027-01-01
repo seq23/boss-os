@@ -68,9 +68,12 @@ function dncEntry(name) {
   const joined = bare.replace(/\s*\.\s*/g, '.');
   const domain = /\s/.test(joined) ? '' : hostOf(joined);
   if (domain) return { name, domain };
-  // Not one domain, so it is a company name only if nothing in it reads like an address:
-  // "acme.com - opted out" or "jane at acme.com" as a name would match nobody.
-  return /:\/\/|[^\s.]\.[a-z]{2,}|\s\.\s*[a-z]{2,}/.test(bare) ? null : { name, domain };
+  // Not one domain, so it is a company name only if it reads as a name and nothing else. An address,
+  // typed or spelled out ("jane at acme dot com"), or a note beside the name ("Acme Catering - opted
+  // out", "(opted out)", ", opted out") would match nobody.
+  const address = /:\/\/|[^\s.]\.[a-z]{2,}|\s\.\s*[a-z]{2,}|\sdot\s+(com|net|org|co|us|io|biz|info|edu|gov)(\s|$)/;
+  const note = /[()[\]{}<>;–—]|:(\s|$)|\s[-|\/]|[-|\/]\s|,(?!\s*(inc|llc|l\.l\.c|ltd|co|corp|pllc|llp|lp|pc)$)/;
+  return !norm(bare) || address.test(bare) || note.test(bare) ? null : { name, domain };
 }
 // End of the copy.
 
@@ -78,9 +81,15 @@ function dncEntry(name) {
 export function contactRules(status) {
   const list = status.do_not_contact ?? status.outreach_do_not_contact;
   if (!Array.isArray(list) || !list.every((s) => typeof s === "string" && s.trim())) throw new Error("Do-not-contact settings could not be read.");
-  if (list.map(dncEntry).includes(null)) throw new Error("The do-not-contact list has an entry that cannot be read as one email address, one domain or a company name, so nothing is sent.");
+  // The row (1 is the first entry) is named, never its text: this message reaches logs.
+  const unreadable = list.flatMap((e, i) => (dncEntry(e) ? [] : [i + 1]));
+  if (unreadable.length) throw new Error(`The do-not-contact list has an entry that cannot be read as one email address, one domain or a company name (row ${unreadable.join(", ")}), so nothing is sent.`);
   return list.map(lower);
 }
+
+/** What research may be told to skip: domains and company names, never a person's address. A full
+ * address is dropped in code instead, by blocked(), after research and before planning. */
+export const promptExclusions = (status) => contactRules(status).map(dncEntry).filter((e) => !e.mailbox).map((e) => e.domain || e.name);
 
 export function blocked(row, status) {
   const domain = lower(row.domain);
@@ -90,8 +99,8 @@ export function blocked(row, status) {
     : (e.domain !== "" && (domainMatches(domain, e.domain) || domainMatches(emailDomain(email), e.domain))) || (norm(e.name) !== "" && company.includes(` ${norm(e.name)} `));
   if (contactRules(status).map(dncEntry).some(listed)) return "skipped";
   // A reply from ANY address at a company ends its sequence, including a forwarded colleague.
-  // A public mail host is not a company: there only the exact address is blocked.
-  const matches = (s) => lower(s) === lower(row.contact_email) || (!FREEMAIL.has(domain) && domainMatches(domain, emailDomain(s) || lower(s)));
+  // A public mail host is not a company: there only that one mailbox is blocked, however it is written.
+  const matches = (s) => mailboxOf(lower(s)) === mailboxOf(email) || (!FREEMAIL.has(domain) && domainMatches(domain, emailDomain(s) || lower(s)));
   if ((status.suppressed ?? []).some(matches)) return "suppressed";
   if ((status.taken_over ?? []).some(matches)) return "taken_over";
   if ((status.replies ?? []).some((r) => matches(r.email) && !/^(auto_reply|auto-reply|out_of_office|ooo|bounce|dsn|opt_out|unsubscribe)$/i.test(r.kind))) return "replied";

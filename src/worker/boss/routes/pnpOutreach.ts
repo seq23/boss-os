@@ -21,7 +21,7 @@ pnpOutreach.post("/", async (c) => {
     return ok(c, { recorded: true });
   }
   if (b.op === "status") {
-    try { assertStatus(b.status); contactRules(b.status); } catch { throw badRequest("Status and do-not-contact settings are required."); }
+    try { assertStatus(b.status); contactRules(b.status); } catch (e) { throw badRequest(`Status and do-not-contact settings are required. ${(e as Error).message}`); }
     const rows = (await db.prepare("SELECT * FROM pnp_outreach_prospects").all<any>()).results;
     const updates = rows.map((r) => ({ r, state: blocked(r, b.status) })).filter((x) => x.state);
     if (updates.length) await db.batch(updates.map(({ r, state }) => db.prepare("UPDATE pnp_outreach_prospects SET state=?,updated_at=? WHERE id=?").bind(state, now, r.id)));
@@ -37,7 +37,7 @@ pnpOutreach.post("/", async (c) => {
     return ok(c, { recorded: true });
   }
   if (b.op === "claim") {
-    try { assertStatus(b.status); contactRules(b.status); } catch { throw badRequest("Current sender status is required."); }
+    try { assertStatus(b.status); contactRules(b.status); } catch (e) { throw badRequest(`Current sender status is required. ${(e as Error).message}`); }
     const rows = (await db.prepare("SELECT * FROM pnp_outreach_prospects").all<any>()).results;
     const due = planSends(rows, b.status, now).find((s: any) => s.row.id === b.id && s.touch === b.touch);
     if (!due) return ok(c, { claimed: false });
