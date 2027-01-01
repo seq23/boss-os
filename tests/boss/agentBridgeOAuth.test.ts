@@ -194,6 +194,14 @@ describe("discovery", { timeout: 60_000 }, () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toBe(`Bearer realm="agent-bridge", resource_metadata="${ORIGIN}${PRM}", scope="bridge.read bridge.write"`);
   });
+
+  it("names no sign-in page while that page is not served", async () => {
+    await env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0 WHERE id = 'dot'").run();
+    const res = await tool("nothing");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe('Bearer realm="agent-bridge"');
+    expect((await go(PRM)).status).toBe(404);
+  });
 });
 
 describe("switched off or unreadable", { timeout: 60_000 }, () => {

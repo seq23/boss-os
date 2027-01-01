@@ -181,7 +181,7 @@ describe("what is taken", { timeout: 20_000 }, () => {
     expect((await call(`${DOOR}/v1/list_inbox`, { token: t, body: {}, headers: { origin: "https://boss.sequoiataylor.com" } })).status).toBe(200);
   });
 
-  it("the eleventh call in a minute is 429 with when to retry, and nonsense counts too", async () => {
+  it("one call past the minute's limit is 429 with when to retry, and nonsense counts too", async () => {
     await open("muse");
     const t = await token("muse");
     for (let i = 0; i < LIMITS.perMinute; i++) await call(`${DOOR}/v1/list_inbox`, { token: t, body: i % 2 ? {} : "not json" });
@@ -209,6 +209,24 @@ const rpc = (t: string, method: string, params: unknown, extra: unknown = undefi
   call(`${DOOR}/mcp`, { token: t, body: extra ?? { jsonrpc: "2.0", id: 1, method, params }, headers: { accept: "application/json, text/event-stream" } });
 
 describe("MCP and REST", { timeout: 20_000 }, () => {
+  it("lets Claude connect three times in one minute, and answers server/discover as an older server", async () => {
+    await open("duet");
+    const t = await token("duet");
+    const info = { name: "claude-ai", version: "1" };
+    for (let time = 0; time < 3; time++) {
+      const probe = await call(`${DOOR}/mcp`, {
+        token: t, headers: { accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28" },
+        body: { jsonrpc: "2.0", id: 0, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } },
+      });
+      // A 400 that carries none of the 2026-07-28 error codes is what sends a newer client back to `initialize`.
+      expect(probe.status).toBe(400);
+      expect([-32020, -32021, -32022]).not.toContain(probe.body.error.code);
+      expect((await rpc(t, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: info })).status).toBe(200);
+      expect((await rpc(t, "", undefined, { jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
+      expect((await rpc(t, "tools/list", {})).status).toBe(200);
+    }
+  });
+
   it("initializes, lists only this agent's tools, marks the reads, and answers a call in JSON", async () => {
     await open("muse");
     const t = await token("muse");
