@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
@@ -194,8 +194,22 @@ describe("Noelle's wake and handoff", () => {
     const memory = wakeMemory(home);
     const prompt = personaText({ rules: RULES, persona: PERSONA, memory, runId: "run-1", dir: "/d" });
     expect(prompt).toContain("BOTTOM RULE: fixture");
-    // read through the day the file changed, never a date that happens to be written at the top of it
-    expect(memory.through).toBe(statSync(join(home, "owner-notes.md")).mtime.toISOString().slice(0, 10));
+    // read through the moment the file changed, never a date that happens to be written at the top of it
+    expect(memory.through).not.toContain("2020-01-01");
+  });
+  it("tells a morning ruling from an evening one on the same day: 'read through' is the moment, on Central time", () => {
+    const home = memoryHome();
+    const file = join(home, "owner-notes.md");
+    const save = (text: string, at: string) => { writeFileSync(file, text); utimesSync(file, new Date(at), new Date(at)); };
+    save("## 1 Jan\nFirst ruling\n", "2027-01-01T15:00:00Z");
+    const morning = wakeMemory(home);
+    save("## 1 Jan\nFirst ruling\nSecond ruling, the same day\n", "2027-01-02T01:30:00Z");
+    const evening = wakeMemory(home);
+    // 01:30 UTC on 2 Jan is still the evening of 1 Jan where she is
+    expect([morning.through, evening.through]).toEqual(["2027-01-01 09:00:00 CT", "2027-01-01 19:30:00 CT"]);
+    // a handoff that only says it read through the morning does not close the evening's run
+    writeFileSync(join(home, "HANDOFF.md"), `Run: run-9\nowner-notes read through ${morning.through}\nNext: fixture`);
+    expect(handoffStop(home, { ...evening, before: "an older handoff" }, "run-9")).toBe("HANDOFF_NOT_WRITTEN");
   });
   it("stops, never cuts, when the owner file is too big to read whole", () => {
     const home = memoryHome();

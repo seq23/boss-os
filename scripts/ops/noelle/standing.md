@@ -62,7 +62,9 @@ TikTok follows the locked plan in owner-notes.md; only Sequoia's own yes changes
 
 - **One account map** (`src/shared/boss/growth/tiktokAccounts.json`; it wins over any TikTok step in
   `accountsSetup.json`). Only an account the map shows as live exists. An account the map shows as planned is not
-  opened, and nothing is loaded to it.
+  opened, and nothing is loaded to it. Each account's username, and the sign-in behind its Buffer label, are in
+  `~/Work/noelle/tiktok-signins.csv`, matched on the map's code. That file is private: never copy a username or a
+  sign-in from it into a repo, a pull request or a public page unless the account is already live.
 - **Our accounts never like, comment on, follow or repost each other**, Margot included.
 - **Every post is written into Boss OS's one TikTok record first, with which way it went** (phone, browser or Buffer),
   so views can be compared. On the cloud phone the video and caption are ready first, the phone is started last and

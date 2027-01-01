@@ -28,8 +28,14 @@ export function latestNote(home) {
 /**
  * The launcher reads the owner file before any other growth context. She gets ALL of it: the newest rulings are at the
  * bottom, so a cut loses exactly what wins (1 Jan 2027). A file over the reader's cap stops the run, never a part.
- * "Read through" is the day the file last changed: a date written inside it says nothing about how new the file is.
+ * "Read through" is the moment the file last changed, to the second, on Central time: two rulings can land on one day,
+ * and a date written inside it says nothing about how new the file is.
  */
+const centralTime = (iso) => `${new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+}).format(new Date(iso))} CT`;
+
 export function wakeMemory(home, { call = false } = {}) {
   let owner;
   try { owner = memoryFile(join(home, "owner-notes.md"), true); }
@@ -39,7 +45,7 @@ export function wakeMemory(home, { call = false } = {}) {
   const note = newest ? memoryFile(join(home, "notes", newest)).text : "";
   return {
     owner: owner.text,
-    through: owner.modified,
+    through: centralTime(owner.modified),
     handoff: clip(handoff, 8_000),
     before: fingerprint(handoff),
     newest,
