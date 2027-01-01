@@ -171,6 +171,13 @@ repoChanges.post("/:id/claim", async (c) => {
    */
   const rewriteReasons = phase === "preview" ? ""
     : await rewriteReasonsBlock(c.env.DB, REPO_CHANGE_SEAT, businessOfRepo(row.repo), roleFor(`repo_change.${phase}`) === BRAIN);
+  // Only her own retry starts the build count again. An agent's restart or a command's retry never does.
+  const retry = await c.env.DB
+    .prepare(`SELECT MAX(ts) AS retried_at FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'
+      AND json_extract(detail, '$.repo_change_id') = ?
+      AND COALESCE(json_extract(detail, '$.by'), '') NOT IN ('', 'Simone', 'Noelle', 'repo-change:retry')`)
+    .bind(row.task_id, row.id)
+    .first<{ retried_at: number | null }>();
   const claimed = await c.env.DB
     .prepare(`UPDATE repo_changes SET claimed_at = ?, claimed_by = ?, claimed_phase = ?, updated_at = ?
       WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}
@@ -191,6 +198,7 @@ repoChanges.post("/:id/claim", async (c) => {
     // `repo-change.mjs` puts them in the same practices block every cloud run carries.
     constraints: await constraintsOnRecord(c.env.DB),
     rewrite_reasons: rewriteReasons,
+    retried_at: retry?.retried_at ?? null,
   }, 201);
 });
 
@@ -586,7 +594,7 @@ repoChanges.post("/:id/retry", async (c) => {
   if (!row) throw notFound("No repo change with that id");
   if (row.phase !== "failed") throw conflict(`${row.id} is ${describePhase(row)}; only a failed change can be retried`);
   // `follow_up`: what to change, typed on the change's own page (the written reply, without the email).
-  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: "owner session" });
+  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: b?.via === "command" ? "repo-change:retry" : "owner session" });
   if (!retried) throw conflict(`${row.id} changed while you were looking at it; open it again`);
   return ok(c, { id: row.id, phase: retried.phase, previous_failure: row.failure });
 });

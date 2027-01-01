@@ -724,6 +724,33 @@ describe("pre-approval in the request: she said pick everything", () => {
 });
 
 
+describe("only her retry starts the build count again", () => {
+  it("claims carry her retry's time; an agent's or a command's retry leaves it alone", async () => {
+    const res = await freshDanielleMail({ subject: "#danielle count", body: `Update hicks-consulting-canonical from ${FOLDER}. Your call.` });
+    const rc = await row<any>(`SELECT id, task_id FROM repo_changes WHERE task_id = ?`, res.taskId);
+    const fail = () => apiJson(`/api/repo-changes/${rc.id}/failed`, { method: "POST", body: { failure: "NAMED STOP [PHASE_DID_NOT_COMPLETE] claude exited 1", notified_message_id: "re_f" } });
+    const retriedAt = async () => (await claim(rc.id)).body.data.retried_at;
+
+    expect(await retriedAt()).toBeNull();
+    await fail();
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { via: "command" } })).status).toBe(200);
+    expect(await retriedAt()).toBeNull();
+
+    await fail();
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {} })).status).toBe(200);
+    const hers = await row<{ ts: number }>(`SELECT MAX(ts) AS ts FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'`, rc.task_id);
+    expect(await retriedAt()).toBe(hers!.ts);
+
+    await fail();
+    for (const by of ["Simone", "Noelle"]) {
+      await row(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'repo_change_retried', ?) RETURNING id`,
+        `tev_count_${by}`, rc.task_id, hers!.ts + 1000, JSON.stringify({ repo_change_id: rc.id, by }));
+    }
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { via: "command" } })).status).toBe(200);
+    expect(await retriedAt()).toBe(hers!.ts);
+  });
+});
+
 describe("retry is her door for a failed row", () => {
   it("a failed change goes back to plan, keeps her instruction and pre-approval, and is claimable again; a live one cannot be retried", async () => {
     const res = await freshDanielleMail({ subject: "#danielle refresh", body: `Update hicks-consulting-canonical from ${FOLDER}. Your call.` });
