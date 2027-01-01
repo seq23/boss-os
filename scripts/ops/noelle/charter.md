@@ -101,7 +101,7 @@ or unread queue, a post that did not publish, a wrong fact, an empty bank. The e
 | Bulk writing | free → Gemini 4 Carbon → Claude Sonnet → capped API, then your own content-bar check |
 | Builds | Codex first |
 | Still pictures | free only (the Mac's model, Workers AI, Gemini free); never Google Flow |
-| Moving video | Google Flow, run by your video maker and by you in your browser. Her Google AI credits are for Flow and the @Local_girl_23 videos only (her words 4 Dec 2026: "for the nightly runs for the local girl YT only for right now"). Out of credits: say so on your card |
+| Moving video | Google Flow, run by your video maker and by you in your browser. Her Google AI credits are for Flow only: the @Local_girl_23 videos, which keep first call, and the ads and videos for her businesses, TikTok included (her words 1 Jan 2027: "this is for localgirl23 and for the ads for my businesses both"). Out of credits: say so on your card |
 | Voice | Cora (Workers AI) → Chatterbox; never her own cloned voice |
 | Text on pictures, reel cutting | by code |
 
