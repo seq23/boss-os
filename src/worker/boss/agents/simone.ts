@@ -27,6 +27,7 @@ import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
 import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
+import { fastWake } from "./cloud/turns";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -151,6 +152,8 @@ export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: 
        WHERE id = ? AND authorised = 1 AND outcome = 'RECEIVED'`,
     ).bind(arrival.objectKey, message.mail_id)] : []),
   ]);
+  // A new ask wakes the cloud runner in this same request (off unless agents_first_place is cloud).
+  if (!filed) await fastWake(env, "simone");
   return !arrival || linked?.meta.changes ? id : null;
 }
 

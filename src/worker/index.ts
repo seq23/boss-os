@@ -16,6 +16,7 @@ import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
+import { cloudHas } from "./boss/agents/cloud/turns";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 import { wellKnown } from "./boss/routes/agentBridgeOAuth";
@@ -390,9 +391,12 @@ export default {
         ctx.waitUntil(fileDueSimoneSchedule(toBossEnvForCron(env), now.getTime())
           .then((filed) => { if (filed.length) console.log("Simone follow-ups filed", filed.length); })
           .catch((err) => console.error("Simone’s follow-ups could not be filed", err)));
-        ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())
+        // Cloud first (agents_first_place): the Mac-down routes run only when the cloud runner has not taken the agent.
+        ctx.waitUntil(cloudHas(toBossEnvForCron(env), "simone", now.getTime())
+          .then((has) => has ? null : routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime()))
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
-        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime())
+        ctx.waitUntil(cloudHas(toBossEnvForCron(env), "noelle", now.getTime())
+          .then((has) => has ? null : routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime()))
           .catch(() => console.error("Noelle’s failover could not finish")));
         ctx.waitUntil(
           runBossDutyClock(toBossEnvForCron(env), now.getTime())
