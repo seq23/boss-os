@@ -31,6 +31,7 @@ export function eightRaiseLine(credits: { used?: number; budget?: number; kept?:
 export function itemId(kind: string, key: string): string;
 export function itemUrl(day: string, id: string): string;
 export function taskUrl(id: string): string;
+export function waitingDraftsLine(jobs: Array<Record<string, unknown>> | null | undefined): { text: string; links: Array<{ label?: string; url: string }> } | null;
 export const BRIEFING_URL: string;
 export const PROSPECTS_URL: string;
 export const CHANNEL: string;

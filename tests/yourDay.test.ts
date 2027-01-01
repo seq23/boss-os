@@ -751,7 +751,7 @@ describe("her real morning, read line by line (21 Dec 2026)", () => {
 
 describe("emailed asks with a backup draft still waiting are one line (1 Jan 2027)", () => {
   const job = (id: string, status: string, input: object, created_at = 2) => ({ id, status, created_at, title: "A synthetic ask", input: JSON.stringify({ source: "boss_inbound_mail", simone_draft: { text: "A draft." }, ...input }) });
-  const textOf = (openJobs: unknown) => JSON.stringify(buildDay({ ...DATA, openJobs }, NOW).model.sections);
+  const textOf = (openJobs: unknown) => JSON.stringify(buildDay({ ...DATA, openJobs }, NOW).text);
 
   it("counts only open, drafted, emailed asks she has not held or taken over, and links the oldest", () => {
     const line = waitingDraftsLine([

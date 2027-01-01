@@ -2,6 +2,7 @@ import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
+import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
 import { answerBlockFromMail } from "../../src/worker/boss/service/blockReply";
 import { steerRound } from "../../src/worker/boss/service/round";
