@@ -10,7 +10,8 @@
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiJson, insertTask, row } from "./helpers";
+import { apiJson, insertTask, row, uid } from "./helpers";
+import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/simone";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
@@ -741,8 +742,17 @@ describe("only her retry starts the build count again", () => {
     const hers = await row<{ ts: number }>(`SELECT MAX(ts) AS ts FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'`, rc.task_id);
     expect(await retriedAt()).toBe(hers!.ts);
 
+    // A job key's session posts the same retry with no mark at all: the row restarts, the count does not.
     await fail();
-    for (const by of ["Simone", "Noelle"]) {
+    const token = uid("ses");
+    await env.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any), by: "job_key" }));
+    await row(`UPDATE task_events SET ts = ts - 5000 WHERE task_id = ? AND event = 'repo_change_retried' RETURNING id`, rc.task_id);
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {}, headers: { cookie: `boss_session=${token}` } })).status).toBe(200);
+    expect(await retriedAt()).toBe(hers!.ts - 5000);
+    hers!.ts -= 5000;
+
+    await fail();
+    for (const by of ["Simone", "Noelle", "A new agent"]) {
       await row(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'repo_change_retried', ?) RETURNING id`,
         `tev_count_${by}`, rc.task_id, hers!.ts + 1000, JSON.stringify({ repo_change_id: rc.id, by }));
     }
