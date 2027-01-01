@@ -132,6 +132,9 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
   const notes: string[] = [];
   if (!today) notes.push("Run records were not read this morning, so the thresholds are unknown.");
   if (!book.baseline) notes.push("No 14-day baseline yet: run records could not be read.");
+  // Empty run records, or none for an agent, give no threshold: said, never read as "within".
+  const unjudged = grades.filter((g) => g.status !== "off" && g.status !== "none" && book.over[day]![g.agent] === null).map((g) => NAMES[g.agent]);
+  if (today && book.baseline && unjudged.length) notes.push(`Threshold unknown, no run records to judge: ${unjudged.join(", ")}.`);
   for (const agent of AGENTS) {
     const since = crossedSince(book.over, agent, day);
     if (!since) continue;

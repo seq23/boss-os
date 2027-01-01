@@ -39,7 +39,7 @@ export interface SimoneDraft { lane: string; text: string; needs_tools: boolean 
 export interface SimoneMessage {
   /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
   /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
-  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked" | "agent_bridge" | "capability_test";
+  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked" | "agent_bridge" | "capability_test" | "grader_regression";
   /** The outside grader's TEST (graderDoor.ts): its own fixture file and today's nonce; `rung` once its TEST mail left. */
   capability?: { fixture: string; nonce: string; rung?: number };
   tech?: import("./simoneTech").TechRequest;
@@ -201,6 +201,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
              OR json_extract(input, '$.lane_missed') IS NOT NULL OR created_at >= ?)
            AND ((? IS NULL AND json_extract(input, '$.lane_proof') IS NULL) OR id = ?)
            AND (json_extract(input, '$.source') IS NOT 'simone_stuck' OR (? = 1 AND created_at >= ?))
+           AND (json_extract(input, '$.source') IS NOT 'capability_test' OR created_at >= ?)
            AND (json_extract(input, '$.source') IS NOT 'simone_booked' OR ? = 1)
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
@@ -212,7 +213,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
-    Number(stuck), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
+    Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
   ).first<ClaimedTask>();
   if (!row) return null;
@@ -386,7 +387,7 @@ export interface SimoneRelease {
  * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
  * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
  */
-const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test', 'grader_regression') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, draft }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
@@ -435,7 +436,7 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 
 
 /** The turns she files for herself: their stop goes to Updates, never her inbox. */
-const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge" || source === "capability_test";
+const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge" || source === "capability_test" || source === "grader_regression";
 const STUCK_STILL_OPEN = "The stopped jobs it held stay open: they are handed to her again, and come to you only after the last try.";
 const ALERTS_STILL_OPEN = "The alerts it held stay open and are handed to her again.";
 /** A stopped-work turn holds jobs; an alerts turn holds alert cards. Each says which stays open. */
@@ -532,6 +533,8 @@ export async function replySimone(env: Env, result: { id: string; lease: number;
 
 export const VOICE_NO_HANDOFF = "I did not hand this to anyone: something you say by voice never starts another agent’s work. Type it in Tell Simone if you want that done.";
 
+export const CARD_NO_HANDOFF = "I did not hand this to anyone: the morning check filed this card, not you, and a handed-on job counts as your own words.";
+
 /** Materialize only verbatim owner instructions, using the team’s normal permission envelopes and queue. */
 export async function handoffSimone(env: Env, request: { id: string; lease: number; assignments: unknown; text?: string; work?: string[] }) {
   const row = await env.DB.prepare(
@@ -542,8 +545,10 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   const message: SimoneMessage = JSON.parse(row.input);
   if (message.source === "simone_daily" || message.source === STUCK_SOURCE || message.source === BOOKED_SOURCE || message.source === "tech_request" || message.source === "agent_bridge") return null;
   // A colleague's task is filed as a typed ask, which its tools trust: a spoken ask never becomes one (22 Dec 2026).
-  if (message.source === "voice") {
-    return { handoffs: [], refused: [VOICE_NO_HANDOFF], unavailable: 0, reply: { text: request.text, work: request.work } };
+  // Neither does a card code filed. Said as a refusal, so no retry asks for the same handoff again.
+  if (message.source === "voice" || message.source === "grader_regression") {
+    const why = message.source === "voice" ? VOICE_NO_HANDOFF : CARD_NO_HANDOFF;
+    return { handoffs: [], refused: [why], unavailable: 0, reply: { text: request.text, work: request.work } };
   }
   const roster = await activeRoster(env);
   const proposed = readAssignments(message.simone_handoff_plan ?? request.assignments, { message, roster });

@@ -165,6 +165,7 @@ const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
  */
 async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: readonly unknown[]) {
   const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
+    message.source === "grader_regression" || // filed by code: it may work, and it is never her word for a send
     HANDS_SOURCES.includes(message.source) || // simoneTool has already held it to HANDS_TOOLS
     message.source === "tech_request" || // simoneTool has already held it to its own repo
     (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
@@ -1237,6 +1238,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 10000 ? readJsonObject(request.task) : null;
     const validated = validateDraftForHer(args);
     if (!validated.ok) return { ok: false, code: validated.code, reason: validated.reason } as const;
+    // draft_for_her has no Gmail draft writer (wealth/gmailDraft.ts serves her deals drafts only), and boss_commands takes no such kind: say so instead of failing on the insert.
+    if (validated.channel === "gmail_draft") {
+      return { ok: false, code: "GMAIL_DRAFT_NOT_SET_UP", reason: "draft_for_her cannot make a Gmail draft. File it for her Send instead: leave out channel." } as const;
+    }
     if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
       return { ok: false, code: "SECRET_OUTPUT" } as const;
     }
@@ -1248,21 +1253,19 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       : `an email with the subject "${validated.subject}"`;
     const idHash = await sha256Hex(`draft_for_her:${request.id}:${validated.to}:${validated.subject}`);
     const cmdId = `cmd_${idHash.slice(0, 32)}`;
-    const kind = validated.channel === "gmail_draft" ? "gmail_draft" : "email";
-    const state = validated.channel === "gmail_draft" ? "draft_pending_allow" : "shown";
     const filed = await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+      VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
       .bind(
-        cmdId, message.mail_id ?? null, kind, state,
+        cmdId, message.mail_id ?? null,
         JSON.stringify({ from_mailbox: validated.from, to: validated.to, recipient_name: validated.recipientName, channel: validated.channel, her_ask: askedFor(message), purpose }),
-        JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now, requires_google_allow: validated.requiresGoogleAllow }),
+        JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now }),
         now, now,
       ).run();
     // Her Send lives on the card in her email: the one held-draft path mints the link the tap route reads.
-    if (kind === "email" && filed.meta.changes) await showHeldDraft(env, cmdId, "Simone drafted this for you.", now);
+    if (filed.meta.changes) await showHeldDraft(env, cmdId, "Simone drafted this for you.", now);
     return {
-      ok: true, receipt: cmdId, state, channel: validated.channel,
-      requires_tap: true, requires_google_allow: validated.requiresGoogleAllow,
+      ok: true, receipt: cmdId, state: "shown", channel: validated.channel,
+      requires_tap: true,
     } as const;
   }
   if (request.tool === "route_search_alert") {
