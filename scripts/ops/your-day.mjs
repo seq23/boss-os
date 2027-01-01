@@ -2113,7 +2113,7 @@ async function main() {
   // lists its decisions. A failed post still sends (the email carries everything) and opens a fix job.
   const kept = await postDigest(api, email.digest);
   if (!kept) await fixJob(api, "The morning email's screens were not saved", `Simone's morning email (scripts/ops/your-day.mjs) could not post its items to Boss OS (POST /morning), so its "See everything" links and Today's contract are empty for ${email.digest.day}. Find why and fix it at source (src/worker/boss/routes/morning.ts).`);
-  const r = await sendAsEmployee("Simone", { to: ownerTo(), subject: email.subject, text: email.text, prelaid: email, context: replyContext(email.text) });
+  const r = await sendAsEmployee("Simone", { to: ownerTo(), subject: email.subject, text: email.text, prelaid: email, context: replyContext(email.text), alert: "daily-email" });
   if (!r.ok) { console.log(owedLines(1, "emails sent")); console.log(outputLine(0, "emails sent")); console.error(`NAMED STOP [SEND_REFUSED] "${email.subject}" was not sent: ${r.error}`); process.exit(9); }
   console.log(`your-day: sent "${email.subject}" from ${r.from}`);
   console.log(owedLines(1, "emails sent"));

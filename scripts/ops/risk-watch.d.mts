@@ -31,7 +31,7 @@ export function vendorName(domain: string): string;
 export function billingPage(domain: string): string | null;
 export function monthProgress(now: number): { first: string; yesterday: string; daysDone: number; daysInMonth: number };
 export function planRisk(moved: Array<{ key: string; state: string; line: string; was?: string | null; needsHer?: boolean; domain?: string; vendor?: string; subject?: string }>, ctx?: { github?: Reading | null }): {
-  urgent: { subject: string; happened: string; did: string; status: string } | null;
+  urgent: { subject: string; happened: string; did: string; status: string; ref: string } | null;
   decide: Array<DecideItem & { body: string; buttons: Button[]; priority?: number }>;
   lines: Array<string | { text: string; links: Button[] }>;
   fixes: Array<{ title: string; prompt: string }>;

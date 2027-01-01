@@ -71,7 +71,8 @@ export function stillStopped(task) {
 export function mergeNotices(items) {
   const groups = new Map();
   for (const n of items) {
-    const k = n.kind === "simone_result" ? `simone:${n.id}` : `${n.from_name}\u0000${String(n.merge_key ?? n.subject).replace(/\s*\[?tsk_[a-z0-9]+\]?\s*$/i, "").trim().toLowerCase()}`;
+    // Two alerts of one kind are two cards: each is its own email.
+    const k = n.kind === "simone_result" ? `simone:${n.id}` : aboutAlert(n) ? `alert:${n.task_id}` : `${n.from_name}\u0000${String(n.merge_key ?? n.subject).replace(/\s*\[?tsk_[a-z0-9]+\]?\s*$/i, "").trim().toLowerCase()}`;
     if (!groups.has(k)) groups.set(k, { first: n, also: [] });
     else groups.get(k).also.push(n);
   }
@@ -96,6 +97,9 @@ export function plainStopWhy(why) {
   return w;
 }
 
+/** A notice about an alert card (worker alarms/alertCards.ts), not a task: closing the card settles it there. */
+const aboutAlert = (notice) => String(notice?.task_id ?? "").startsWith("alc_");
+
 /** The stopped notice as a problem email. Pure; tested. */
 export function stoppedEmail(notice, task = null) {
   const body = String(notice.body ?? "");
@@ -105,6 +109,19 @@ export function stoppedEmail(notice, task = null) {
   const tried = /I tried this (.+?) and could not finish/.exec(body)?.[1] ?? "more than once";
   const why = plainStopWhy(/could not finish:\s*(.+?)\.\s*To clear it by email/s.exec(body)?.[1]?.replace(/\s+/g, " ").slice(0, 240));
   const taskId = /^tsk_[a-z0-9]+$/.test(String(notice.task_id ?? "")) ? String(notice.task_id) : null;
+  if (aboutAlert(notice)) {
+    return ownerEmail({
+      who: notice.from_name,
+      layout: "alarm",
+      why: `${title}. Simone could not clear it and needs you`,
+      act: "Reply with what you want done",
+      subject: `Alert: ${title}`,
+      broke: `Boss OS raised an alert: ${title.replace(/[.!?]?$/, ".")}`,
+      lost: "Nothing was deleted. The alert stays open until it is cleared.",
+      doing: `Simone tried: ${(simone ?? "what her tools allow").replace(/[.!?]?$/, ".")} Needed from you: ${needed ?? "your call"}`,
+      status: "Waiting for your word.",
+    });
+  }
   // The owner layout (7 Nov 2026): a stop on her work is an alarm (C), the REF in the subject.
   return ownerEmail({
     who: notice.from_name,
@@ -357,8 +374,9 @@ export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = nu
   let last = "";
   for (const sender of senders) {
     // The plain copy has no task title either: it is read from the notice's own plain words.
-    const named = notice.plain ? { plain: fields({ ...notice, ...notice.plain }, null), event: `notice:${notice.id}` } : {};
-    const res = await postEmployeeMail(sender, employeeMail(sender, fields(notice, task)), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null, ...named });
+    // Each alert card is its own event: two of one kind with no ref read alike, and the run sends both.
+    const named = notice.plain ? { plain: fields({ ...notice, ...notice.plain }, null), event: `notice:${notice.id}` } : aboutAlert(notice) ? { event: `notice:${notice.id}` } : {};
+    const res = await postEmployeeMail(sender, employeeMail(sender, fields(notice, task)), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null, ...named, alert: "task-notice" });
     if (res.ok) {
       say(`sent "${notice.subject}" from ${sender.from}`);
       if (sender.fallback) say(FALLBACK_STOP);
@@ -429,7 +447,7 @@ async function main() {
     // Kill false alarms: a stopped task that is running or done again gets no "Stopped" email.
     // The task is read for every notice that would email her: a repair's never does (sendNotice).
     let task = null;
-    if (emailsHer(notice) && notice.task_id) {
+    if (emailsHer(notice) && notice.task_id && !aboutAlert(notice)) {
       const t = await taskOf(notice.task_id);
       task = t.task;
       if (notice.kind === "stopped" && t.read && !stillStopped(task)) {

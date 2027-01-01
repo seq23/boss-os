@@ -67,6 +67,14 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     for (const part of ["Synthetic office outreach produced nothing", "Let the repair run", "Sent again in two working days"]) expect(sent).toContain(part);
   });
 
+  it("reads a record it cannot read as no Simone turn", async () => {
+    const { bodies, fetchImpl } = counting();
+    for (const tried of ["garbage", "null", "[]", "1"]) {
+      expect(await sendNotice({ kind: "stopped", needs_her: 1, tried }, { fetchImpl, to: "o@example.com" }), tried).toBe(WITH_SIMONE);
+    }
+    expect(bodies).toEqual([]);
+  });
+
   it("a notice that needs her still calls the mail sender (negative proof)", async () => {
     for (const n of [
       { kind: "stopped", needs_her: needsHer({ kind: "stopped" }) ? 1 : 0, tried: "{}" },

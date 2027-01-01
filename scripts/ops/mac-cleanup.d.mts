@@ -14,3 +14,4 @@ export declare const workEpisode: (name: string) => string;
 export declare function spaceNotice(freeGb: number, trashGb: number): string | null;
 export function postUpdate(body: { key: string; from_name: string; subject: string; body: string }, opts?: { fetchImpl?: typeof fetch; origin?: string }): Promise<{ ok: boolean; already?: boolean; error?: string }>;
 export declare function cleanupOwed(log: string[]): { owed: number | null };
+export function showSpaceNotice(notice: string, today: string, deps?: { run?: any; raise?: any }): Promise<{ shown: boolean; line: string }>;

@@ -13,6 +13,7 @@ import { getSetting, setSetting } from "../../src/worker/boss/lib/settings";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { all, apiJson, insertTask } from "./helpers";
 import { TECH_HOLDS } from "../../src/shared/boss/techDoor.mjs";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 
 const map = vi.hoisted(() => ({ noelle: "live" }));
 vi.mock("../../src/shared/boss/businessMap.mjs", async (load) => {
@@ -182,6 +183,18 @@ describe("quiet pages once per block", () => {
     expect(mail.sent).toHaveLength(0);
   });
 
+  it("still watches her when her switch cannot be read, and not when it says stopped", async () => {
+    await watched(NOW - DAY);
+    await beat(E.DB, "simone", "wake", NOW);
+    await beat(E.DB, "noelle", "call/claim", NOW - 6 * HOUR);
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "stopped" }));
+    expect((await check(NOW)).found).toEqual([]);
+    await watched(NOW - DAY);
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, "{broken");
+    expect((await check(NOW)).told).toEqual(["noelle:quiet"]);
+    await E.DB.prepare("DELETE FROM settings WHERE key = ?").bind(NOELLE_CONTROL_KEY).run();
+  });
+
   it("does not page while she has everything stopped", async () => {
     await watched(NOW - 3 * DAY);
     await bothBeat(NOW - 3 * DAY);
@@ -332,6 +345,17 @@ describe("a refused sign-in is told the first time", () => {
     expect((await check(NOW + HOUR)).found).toContain("simone:refused");
     await clearSeatRefused(E.DB, "simone", "github");
     expect((await check(NOW + HOUR)).found).not.toContain("simone:refused");
+  });
+
+  it("says nothing about a Noelle switched off, stuck card or refused sign-in", async () => {
+    await watched(NOW - DAY);
+    await bothBeat(NOW);
+    await noteSeatRefused(E.DB, "noelle", "github", "SEAT_TOKEN_REFUSED", NOW);
+    const id = await insertTask({ employee_id: "emp_growth", title: "Fixture pin", status: "failed" });
+    await E.DB.prepare("UPDATE tasks SET attempts = 3, finished_at = ?, created_at = ? WHERE id = ?").bind(NOW - HOUR, NOW - DAY, id).run();
+    map.noelle = "off";
+    expect((await check(NOW)).told).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
   });
 
   it("an ordinary failed turn is not a refused sign-in", async () => {
