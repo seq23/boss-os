@@ -146,7 +146,7 @@ export function composeEmail(i: ComposeInput): Composed {
     `${message}\n\n${canSpamFooter(why, unsub, companyLines(i.business, address))}`;
   const html =
     `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#222222;">` +
-    `<div>${esc(message).replace(/\n/g, "<br>")}</div>` +
+    `<div style="overflow-wrap:anywhere;">${esc(message).replace(/\n/g, "<br>")}</div>` +
     `<p style="${FOOTER_STYLE}margin-top:24px;">${esc(why)} ` +
     `<a href="${esc(unsub)}" style="color:#8a8a8a;">Unsubscribe with one click</a>.<br>` +
     `${companyLines(i.business, address).map(esc).join("<br>")}</p></body></html>`;
