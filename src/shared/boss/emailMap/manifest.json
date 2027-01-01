@@ -1141,7 +1141,7 @@
       "sender": "Kendra", "owner": "Simone",
       "from": "Your fund inbox", "to": "You (your two developer addresses)",
       "as_her": true,
-      "when": "Only when a passkey is saved, once per passkey",
+      "when": "When a passkey is saved, once per passkey; and once when ten wrong setup codes within an hour stop setup",
       "runs": "cloud-cron", "trigger": "Saving a passkey on the Agent Bridge page; the Boss OS Worker tries again if the send fails",
       "pause": "Turn on the operating stop in Boss OS (it holds the retry)",
       "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/agentBridge/passkeyNotice.ts", "src/worker/boss/mail/alertSend.ts"] }]

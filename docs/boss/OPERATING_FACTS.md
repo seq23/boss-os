@@ -252,6 +252,9 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   places. A reply that needs the Mac ends `MAC_ONLY` and waits for it; a failed or cancelled run releases
   the lease. The run's log is public and carries a state word and a stop code only. The run has no Mac
   files, Chrome or keychain.
+- The turn's copy of seq-bin is one commit named in `agent-turn.yml`, not seq-bin's main: a seq-bin change
+  reaches a GitHub turn only when a boss-os PR moves that line. The session that lands such a change opens
+  the PR.
 - Noelle's call has the same two lanes (`agents/noelleFallback.ts`): with her Mac not seen for 10 minutes the
   Worker claims the oldest waiting call and dispatches the same workflow; with no GitHub run to be had the call
   waits for her Mac (she has no cloud text rung). Paused or stopped, nothing is claimed or handed out. A failed or

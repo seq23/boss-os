@@ -19,7 +19,9 @@ import { OWN_HOSTS } from "../agentBridge/evidence";
 import { passkeyState, register, registerOptions, TAP_HEADER, tapOptions } from "../agentBridge/passkey";
 import { AppError } from "../lib/http";
 import { oauthCaller, RESOURCE_METADATA, TOOL_SCOPES } from "../agentBridge/oauth";
-import { approvalHash, callTool, decide, SHAPES, taskById, view } from "../agentBridge/tools";
+import { callTool, SHAPES } from "../agentBridge/tools";
+import { syncCardsSoon } from "../agentBridge/cards";
+import { board, cardView, decideCard, taskPage } from "../agentBridge/screens";
 import { AGENTS, LIMITS, NEVER_DO, OUTSIDE, READ_ONLY_TOOLS, TOOL_NAMES, mayUse, toolsOf } from "../../../shared/boss/agentBridge.mjs";
 
 type App = { Bindings: Env; Variables: Vars };
@@ -162,6 +164,7 @@ async function mcp(c: Ctx, agent: Agent, body: unknown): Promise<Response> {
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     try {
       const out = await callTool(c.env, agent, req.params.name, req.params.arguments, Date.now());
+      if (!readOnly(req.params.name)) await syncCardsSoon(c.env);
       return { content: [{ type: "text" as const, text: JSON.stringify(out) }] };
     } catch (e) {
       return { content: [{ type: "text" as const, text: JSON.stringify(refusalBody(asRefusal(e))) }], isError: true };
@@ -232,7 +235,9 @@ agentBridge.post("/v1/:tool", async (c) => {
   try {
     const tool = c.req.param("tool");
     const { agent, body, now } = await door(c, (b) => costOf(tool, b));
-    return c.json({ ok: true, data: await callTool(c.env, agent, tool, body, now) });
+    const data = await callTool(c.env, agent, tool, body, now);
+    if (!readOnly(tool)) await syncCardsSoon(c.env);
+    return c.json({ ok: true, data });
   } catch (e) {
     return refusal(c, e);
   }
@@ -247,29 +252,41 @@ const badShape = (): never => {
   throw new AppError(400, "That request is not the right shape");
 };
 
-/** Switches, tokens (never their values or hashes) and the open tasks by id and state: no agent's words. */
+/** The board (design 17), with token ids and dates so one can be revoked: never a token's value or hash. */
 agentBridge.get("/owner/board", async (c) => {
   try {
-    const db = c.env.DB;
-    const [agents, tokens, tasks] = await db.batch([
-      db.prepare("SELECT id, enabled, poll_hours, training_off_at, last_read_at FROM agent_bridge_agents ORDER BY id"),
-      db.prepare("SELECT id, agent_id, created_at, expires_at, revoked_at FROM agent_bridge_tokens ORDER BY created_at DESC LIMIT 50"),
-      db.prepare(`SELECT id, status, approval, authority, business, sender, assignee, delegator, due_at, stop_code FROM agent_bridge_tasks
-          WHERE status NOT IN ('accepted','refused','withdrawn') ORDER BY rank DESC, due_at LIMIT 200`),
-    ]);
-    return c.json({ ok: true, data: { bridge: await bridgeOn(db), agents: agents!.results, tokens: tokens!.results, tasks: tasks!.results } });
+    const tokens = await c.env.DB.prepare("SELECT id, agent_id, created_at, expires_at, revoked_at FROM agent_bridge_tokens ORDER BY created_at DESC LIMIT 50").all();
+    c.header("Cache-Control", "no-store");
+    return c.json({ ok: true, data: { ...(await board(c.env)), tokens: tokens.results } });
   } catch (e) {
     return refusal(c, e);
   }
 });
-/** One task with its words, each marked as data, and the hash a yes must name. */
 agentBridge.get("/owner/tasks/:id", async (c) => {
   try {
-    const t = (await taskById(c.env.DB, c.req.param("id"))) ?? refuse(404, "no_task", "no such task");
-    // What an earlier assignee wrote is hers alone: no agent tool reads this table.
-    const { results } = await c.env.DB.prepare("SELECT at, by_agent, assignee, words FROM agent_bridge_history WHERE task_id = ? ORDER BY at, id").bind(t.id).all<{ at: number; by_agent: string; assignee: string; words: string }>();
-    const history = results.map((h) => ({ at: h.at, by: h.by_agent, assignee: h.assignee, words: JSON.parse(h.words) as Record<string, string | null> }));
-    return c.json({ ok: true, data: { ...view(t, "sequoia"), approval_hash: await approvalHash(t), history } });
+    c.header("Cache-Control", "no-store");
+    return c.json({ ok: true, data: await taskPage(c.env, c.req.param("id")) });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+agentBridge.get("/owner/cards/:approval", async (c) => {
+  try {
+    c.header("Cache-Control", "no-store");
+    return c.json({ ok: true, data: await cardView(c.env, c.req.param("approval")) });
+  } catch (e) {
+    return refusal(c, e);
+  }
+});
+/** Her tap, naming the hash of what the screen showed her. */
+agentBridge.post("/owner/cards/:approval", async (c) => {
+  try {
+    const words = (max: number) => z.string().trim().min(1).max(max);
+    const tap = await input(c, z.strictObject({
+      choice: z.enum(["yes", "change", "no"]), hash: z.string().max(64),
+      edit: z.strictObject({ title: words(200), brief: words(8000), criteria: words(8000) }).optional(),
+    }));
+    return c.json({ ok: true, data: await decideCard(c.env, c.req.param("approval"), tap, Date.now(), c.get("tapped") === true) });
   } catch (e) {
     return refusal(c, e);
   }
@@ -278,6 +295,7 @@ agentBridge.post("/owner/switch", async (c) => {
   try {
     const { target, on } = await input(c, z.strictObject({ target: z.enum(["bridge", ...AGENTS.filter((a) => a !== "sequoia")]), on: z.boolean() }));
     await setSwitch(c.env, target, on, Date.now());
+    await syncCardsSoon(c.env);
     return c.json({ ok: true, data: { target, on } });
   } catch (e) {
     return refusal(c, e);
@@ -297,14 +315,6 @@ agentBridge.delete("/owner/tokens/:id", async (c) => {
   try {
     if (!(await revokeToken(c.env.DB, c.req.param("id"), Date.now()))) refuse(404, "no_token", "no live token with that id");
     return c.json({ ok: true, data: { revoked: true } });
-  } catch (e) {
-    return refusal(c, e);
-  }
-});
-agentBridge.post("/owner/decide", async (c) => {
-  try {
-    const { id, approve, hash } = await input(c, z.strictObject({ id: z.string().max(64), approve: z.boolean(), hash: z.string().max(64) }));
-    return c.json({ ok: true, data: await decide(c.env, id, approve, hash, Date.now()) });
   } catch (e) {
     return refusal(c, e);
   }
@@ -337,7 +347,9 @@ agentBridge.post("/owner/passkeys", async (c) => {
 agentBridge.post("/owner/tools/:tool", async (c) => {
   try {
     const body = await c.req.json().catch(() => null);
-    return c.json({ ok: true, data: await callTool(c.env, "sequoia", c.req.param("tool"), body, Date.now()) });
+    const data = await callTool(c.env, "sequoia", c.req.param("tool"), body, Date.now());
+    await syncCardsSoon(c.env);
+    return c.json({ ok: true, data });
   } catch (e) {
     return refusal(c, e);
   }

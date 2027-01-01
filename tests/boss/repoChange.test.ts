@@ -10,7 +10,8 @@
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiJson, insertTask, row } from "./helpers";
+import { apiJson, insertTask, row, uid } from "./helpers";
+import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/simone";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
@@ -729,6 +730,42 @@ describe("pre-approval in the request: she said pick everything", () => {
   });
 });
 
+
+describe("only her retry starts the build count again", () => {
+  it("claims carry her retry's time; an agent's or a command's retry leaves it alone", async () => {
+    const res = await freshDanielleMail({ subject: "#danielle count", body: `Update hicks-consulting-canonical from ${FOLDER}. Your call.` });
+    const rc = await row<any>(`SELECT id, task_id FROM repo_changes WHERE task_id = ?`, res.taskId);
+    const fail = () => apiJson(`/api/repo-changes/${rc.id}/failed`, { method: "POST", body: { failure: "NAMED STOP [PHASE_DID_NOT_COMPLETE] claude exited 1", notified_message_id: "re_f" } });
+    const retriedAt = async () => (await claim(rc.id)).body.data.retried_at;
+
+    expect(await retriedAt()).toBeNull();
+    await fail();
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { via: "command" } })).status).toBe(200);
+    expect(await retriedAt()).toBeNull();
+
+    await fail();
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {} })).status).toBe(200);
+    const hers = await row<{ ts: number }>(`SELECT MAX(ts) AS ts FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'`, rc.task_id);
+    expect(await retriedAt()).toBe(hers!.ts);
+
+    // A job key's session posts the same retry with no mark at all: the row restarts, the count does not.
+    await fail();
+    const token = uid("ses");
+    await env.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any), by: "job_key" }));
+    await row(`UPDATE task_events SET ts = ts - 5000 WHERE task_id = ? AND event = 'repo_change_retried' RETURNING id`, rc.task_id);
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {}, headers: { cookie: `boss_session=${token}` } })).status).toBe(200);
+    expect(await retriedAt()).toBe(hers!.ts - 5000);
+    hers!.ts -= 5000;
+
+    await fail();
+    for (const by of ["Simone", "Noelle", "A new agent"]) {
+      await row(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'repo_change_retried', ?) RETURNING id`,
+        `tev_count_${by}`, rc.task_id, hers!.ts + 1000, JSON.stringify({ repo_change_id: rc.id, by }));
+    }
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { via: "command" } })).status).toBe(200);
+    expect(await retriedAt()).toBe(hers!.ts);
+  });
+});
 
 describe("retry is her door for a failed row", () => {
   it("a failed change goes back to plan, keeps her instruction and pre-approval, and is claimable again; a live one cannot be retried", async () => {

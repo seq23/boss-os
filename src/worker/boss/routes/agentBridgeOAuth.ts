@@ -221,7 +221,7 @@ async function dotPage(env: Env, done = ""): Promise<Response> {
   const state = keys[0]
     ? `<section><p><strong>Dot is allowed in.</strong> Since ${day(keys[0].created_at)}, until ${day(keys[0].expires_at)}.</p>
 <form method="post" action="dot"><button class="go">Disconnect Dot</button></form>
-<p class="soft">Dot stops at once. Connecting again takes your passcode.</p></section>`
+<p class="soft">Dot stops at once. Connecting again takes your passcode and your passkey.</p></section>`
     : `<section><p><strong>Dot is not connected.</strong></p>${ended ? `<p>${escape(ended)}</p>` : ""}</section>`;
   return page(200, "Dot's connection", `${done ? `<p role="alert">${done}</p>` : ""}${state}<p><a href="/">Back to Boss OS</a></p>`);
 }
@@ -291,7 +291,7 @@ agentBridgeOAuth.post("/owner/oauth-client", async (c) => {
     return ok(c, { client_id: await setClient(c.env, redirectUri, Date.now()) });
   } catch (error) {
     if (!(error instanceof BridgeError)) throw error;
-    return c.json({ ok: false, error: { message: error.message, code: error.code } }, error.status);
+    return c.json({ ok: false, error: error.message, code: error.code }, error.status);
   }
 });
 

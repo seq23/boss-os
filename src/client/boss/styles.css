@@ -2295,3 +2295,56 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .onoff-tab { flex: 1; }
 .onoff-tab[aria-pressed="true"] { border-color: var(--ink); font-weight: 700; }
 .onoff-when { margin: 18px 0 8px; font-family: var(--display); font-size: 22px; color: var(--ink); }
+
+/* The Agent Bridge screens (design 17). 390 px first; colour never says a state on its own. */
+.bridge-card { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 14px; margin-bottom: 12px; }
+.bridge-card h3 { font-family: var(--display); font-size: 17px; font-weight: 600; margin: 4px 0 8px; }
+.bridge-card .eyebrow { margin: 0 0 4px; }
+.bridge-card p { margin: 0 0 8px; }
+.bridge-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 2px; display: block; }
+.bridge-card p.bridge-label { margin: 12px 0 2px; }
+.bridge-written { border-left: 3px solid var(--line); padding-left: 10px; margin: 12px 0; }
+.bridge-written .bridge-label:first-child { margin-top: 0; }
+.bridge-by { color: var(--muted); font-size: 13px; }
+.bridge-title { font-weight: 600; }
+.bridge-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bridge-failed { color: var(--ink); border-left: 3px solid var(--gold); padding-left: 10px; }
+
+/* The answer buttons stay in reach on a phone while the words above them scroll. */
+.bridge-actions {
+  /* z-index 30: above the page's bottom fade (.page-scrim, 29), which washed the buttons out until they looked off. */
+  position: relative; z-index: 30;
+  display: flex; gap: 8px; padding: 10px 0 4px; background: var(--card);
+}
+.bridge-actions.is-pinned { position: sticky; bottom: calc(var(--nav-h) + 4px); }
+.bridge-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
+
+.bridge-edit input, .bridge-edit textarea {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: var(--ink);
+  background: var(--ground); border: 1px solid var(--line); border-radius: 3px; padding: 10px;
+}
+
+.bridge-headline { font-size: 17px; margin: 0 0 12px; }
+.bridge-rows { list-style: none; margin: 0; padding: 0; }
+.bridge-rows > li { margin-bottom: 8px; }
+.bridge-row {
+  display: block; width: 100%; text-align: left; min-height: 44px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; color: var(--ink);
+}
+.bridge-row:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.bridge-row-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.bridge-row-meta { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.bridge-row .pill, .bridge-card .pill { display: inline-block; margin: 6px 0 0; }
+
+.bridge-switch { margin: 0 0 12px; }
+.bridge-switch .btn { min-height: 44px; }
+.bridge-value code { overflow-wrap: anywhere; user-select: all; }
+.bridge-card .btn + .bridge-confirm, .bridge-card [data-testid^="bridge-keys-"] { margin-top: 8px; }
+.bridge-confirm { border: 1px solid var(--line); border-radius: 3px; padding: 12px; }
+.bridge-confirm p { margin: 0 0 8px; }
+.bridge-pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.bridge-pair .btn { flex: 1 1 140px; }
+.bridge-links { list-style: none; margin: 0 0 8px; padding: 0; }
+.bridge-links a { display: inline-block; min-height: 44px; line-height: 44px; color: var(--ink); text-decoration: underline; }
+.bridge-line { margin: 12px 0 6px; }
+.bridge-tabs { margin-bottom: 12px; }

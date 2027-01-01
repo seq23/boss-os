@@ -1374,7 +1374,7 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 5. From the next working day's check (Central dates) a line is on her Today screen, with what, the proof and who has it.
 6. A job she paused, retired or switched off is never nagged about.
 7. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
-8. Simone works the queue with the tail's card verbs (her yes 25 Dec 2026, full agents): open, assign, reopen, re-plan, close, stop or restart a run, overrule, and file a repair. Only in a trusted run (her page, telling her, her daily wake, or her own authenticated email). Each is an additive write logged with Simone as actor; none deletes. Payments, sends and publishing stay behind their own gates: a card verb queues work, it does not lift one. An overrule must quote a ruling on record (her ask 25 Dec 2026): whole sentences or clauses from one line of a live brain's Settled decisions, checked in code, and refused when the brains cannot be read. That proves the ruling is on record, not that it applies to the card. A repair she files is checked in every daily operating report and stays open until a later run proves it; from the next working day it is on her list. Code: `src/worker/boss/agents/simoneCards.ts`. Noelle's overrule of her own growth cards takes the same check.
+8. Simone works the queue with the tail's card verbs (her yes 25 Dec 2026, full agents): open, assign, reopen, re-plan, close, stop or restart a run, overrule, and file a repair. Only in a trusted run (her page, telling her, her daily wake, or her own authenticated email). Each is an additive write logged with Simone as actor; none deletes. Payments, sends and publishing stay behind their own gates: a card verb queues work, it does not lift one. An overrule must quote a ruling on record (her ask 25 Dec 2026): whole sentences or clauses from one line of a live brain's Settled decisions, checked in code, and refused when the brains cannot be read. That proves the ruling is on record, not that it applies to the card. A repair she files is checked in every daily operating report and stays open until a later run proves it; from the next working day it is on her list. Code: `src/worker/boss/agents/simoneCards.ts`. Noelle's overrule of her own growth cards takes the same check. Simone can also use `close_card` to withdraw a queued duplicate repo repair before a pull request exists, provided it is free of owner holds and live runner claims. The task is cancelled, the repo change leaves the runner queue, and the card event records her reason.
 9. A stopped repo change whose cause is fixed is run again by Simone herself (her words 27 Dec 2026: "it should only reach me if simone cant fixi t"). `reopen_card` and `retry_team_task` hand it to the one retry her own button and email reply use; Noelle's `reopen_card` does the same. Only a stop the repo lane's own code names as its fault can be restarted, at most twice for one change (once for the fixed fault, once for a second; a third stop is hers, and her own retries are not counted). A restart never approves a plan or supplies one, never lands or forces, never lifts her hold, never touches a parked repo, a row waiting on her answer or on a secret, or a stop for money, legal, secrets or the wrong repository, and never raises the repair days, 3 builds a day or 2 tries a card. A read that fails is a refusal, never "restarted"; the receipt says queued, not built. Code: `src/worker/boss/repoChange/agentRestart.ts`. Tests: `tests/boss/agentRestart.test.ts`.
 10. The queue of auto-opened repairs holds only faults that are still real (27 Dec 2026). The cadence is unchanged: repair builds Monday and Thursday Central, 3 a day, 2 tries a card; raising it needs her yes. On another day, or with the day's three used, a repair build is listed as waiting with one reason and is not claimed; what she asked for by hand, a plan, and a finished build the runner has yet to report are not held. Simone's daily run and the slot itself close a repair only on a record that its fault is gone: its task was withdrawn (said to her as "withdrawn, not fixed", never as proof); the task it was about succeeded since; its duty, or every job its alarm names, did work on a run since ("nothing owed" and a run that made nothing are not proof); or a newer live check on its PR says PASS. Proof is from after the fault: a good run followed by a failed one, a run from before the task last failed or its alarm was last raised, and a task or repair closed by hand as done another way prove nothing. A record that cannot be read, or is missing, keeps it queued. A "Find why X failed" and a repair for the same X are one repair, the older kept, and a new repeat is not filed; where only the title names the thing, two are one only when their prompts are the same too, and with no duty and no prompt they are never one. A repair that took in another fault keeps when that one failed, and closes only when each has its own later proof; Simone's note names the ones still open, once for each change in them. A repair's builder is not shown what was folded into it, and once it has a PR it closes when that lands. So Simone's daily run files a folded fault again when its alarm is still open a day after that repair finished, and at once when that repair was withdrawn by hand; a withdrawn repair names every fault it held. A folded failed task with no alarm is filed again only when it next fails, and a repair's own alarm that stays open after it finishes is not filed again. A line on Simone's list that closes cancels only the repair it opened itself, never one it was linked to, never one another fault was folded into (at the door or by the daily tidy), and never one already started. What is failing now goes first, the longest failing ahead; one no record shows failing ranks as failing from two weeks after it was filed, so none is passed over for good. At most 20 are closed or merged a run, each with its proof on the card; nothing is deleted. Code: `src/worker/boss/repoChange/repairQueue.ts`. Tests: `tests/boss/repairQueue.test.ts`, `tests/repairUnreported.test.ts`.
 
@@ -1447,7 +1447,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
    again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
-   there. The reader of her emailed words sees every part of a hand-off in full.
+   there, and it cannot answer a bridge card on the ordinary approvals route either. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
    she sees them.
@@ -1495,17 +1495,29 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
     Allow on Dot's sign-in page, entering Dot's sign-in client, and saving another passkey each need her passkey
     with Face ID, Touch ID or the device code. One tap is for one exact
     request (the task and the words she was shown, or the switch and its value), is used once and lasts two minutes.
-    Turning things off, refusing, revoking and disconnecting never need it. Words handed to the bridge by a job
+    Turning things off, refusing, revoking, disconnecting and holding a task never need it. Words handed to the bridge by a job
     are never counted as her yes.
 18. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
-    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once. A passkey saved with a setup code starts the bridge over:
-    earlier passkeys and keys stop working and every switch is off, which is also the way back from a lost phone. A
-    new passkey is shown on the Settings screen and emailed to her. What this cannot stop: someone who can deploy code
-    or write the database (a Cloudflare token that can edit this Worker), or who controls her Mac and gets her to
-    touch Touch ID for something she did not see.
+    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once; ten wrong codes in an hour stop it for the rest of that hour
+    and email her. A passkey saved with a setup code starts the bridge over: earlier passkeys and keys stop working,
+    every switch is off and no earlier yes stands, which is also the way back from a lost phone. A new passkey is shown
+    on the Settings screen and emailed to her. What this cannot stop: jobs hold Cloudflare tokens today (the reach of
+    each has not been checked), and one that can edit this Worker or its database beats the tap: it can deploy code,
+    write the approval row, or set its own setup code and save its own passkey (that also needs the passcode, which
+    jobs hold). Edit rights on this Worker and its database belong on the deploy token only, and no bridge agent is
+    ever given such a token. Nor can it stop someone who controls her Mac and gets her to touch Touch ID for
+    something she did not see.
 19. **A restore only tightens.** It never brings back a passkey, a tap or a live key, or turns a switch on; a task
     that was not refused goes back to unread and needs her tap again.
 
-Not built yet: her bridge screens and approval card, and connecting Muse, Duet or Dot.
-No agent is connected until those are built. She has not saved a passkey, so approvals, new keys and switches stay
-off. Noelle stays off until Sequoia switches her on.
+Not built yet: no outside agent is connected until she saves a passkey on her own device, turns the bridge and
+that agent on, and gives it a key or signs it in. Noelle stays off until Sequoia switches her on.
+
+**Her screens.** Team, Agents, "Outside agents": groups Needs you, Stuck, Moving and Done this week, never the same
+task in two. A task page shows the brief, what done means, the proof and the history as sentences. Words an agent wrote
+are labelled with who wrote them (and say when someone changed what was first sent), shown as plain text, and stay on the bridge's own tables and screens. The approval
+card (in Approvals and Decide, never part of a bulk tap) has Approve, Change and No, says what leaves Boss OS, and
+refuses a tap on words that changed, a task moved to someone else (it gets a new card) or a task already settled.
+"Go ahead" on a task paused before its yes is that yes, so the button and the card say so before the tap. A flag sent
+only to the leads makes no card for her. The ordinary judgement route cannot write a bridge card. A read that fails says it could not check. Switches: the
+whole bridge and one per agent, on the board and on On and off, each asked twice. Dot's box also links to "Disconnect Dot", only when that page exists.

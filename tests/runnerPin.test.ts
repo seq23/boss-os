@@ -61,6 +61,12 @@ describe("the Claude Code version her GitHub turns run on", () => {
     }
   });
 
+  it("runs one named commit of seq-bin's scripts, never its main or a ref worked out at run time", () => {
+    const checkouts = workflow().jobs.turn.steps.filter((step: any) => step.with?.repository === "seq23/seq-bin");
+    expect(checkouts).toHaveLength(1);
+    expect(String(checkouts[0].with.ref)).toMatch(/^[0-9a-f]{40}$/);
+  });
+
   it("is not updated under the turn: every launch on the runner is told so", () => {
     const run = install("claude-code=2.1.352\n");
     expect(run.status).toBe(0);
