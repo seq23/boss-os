@@ -120,6 +120,8 @@ describe("the weekly GitHub lane check", () => {
     await finished(NOON + HOUR, "github");
     expect(await checkGithubLane(gh, NOON + 2 * HOUR, github())).toBe("proven");
     expect((await drill())!.status).toBe("cancelled");
+    expect(await checkGithubLane(gh, NOON + 8 * 24 * HOUR, github())).toBe("started");
+    expect(await missed()).toHaveLength(0);
   });
 
   it("waits its turn while a GitHub run already holds Simone", async () => {
