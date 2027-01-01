@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
+import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, MAX_NOT_TESTED, proofGivenUp, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
 import { logReplyDecision } from "../intake/firstRead";
 import { blockReplyDoor } from "../../../shared/boss/service/waits.mjs";
 import { businessOfRepo, correctionIn } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -22,6 +22,7 @@ export interface RepoChangeRow {
   repo: string | null; property_key: string | null; drive_folder: string | null; drive_url: string | null;
   instruction: string; phase: string; post_land_command?: string | null; post_land_proof?: string | null;
   rework_count?: number | null; rework_note?: string | null; reworked_merge_shas?: string | null;
+  proof_check_at?: number | null; proof_not_tested_count?: number | null; proof_note?: string | null;
   plan_text: string | null; decided_json: string | null; asks_json: string | null; planned_at: number | null; plan_written_by: string | null;
   asked_at: number | null; ask_message_id: string | null; answered_at: number | null; answers_text: string | null; answers_mode: string | null; answer_mail_id: string | null;
   held_at: number | null; held_text: string | null;
@@ -331,7 +332,7 @@ export async function retryRow(
       ? `branch = NULL, pr_url = NULL, pr_number = NULL, built_at = NULL, build_written_by = NULL, proof_json = NULL,
          checks_state = NULL, checks_detail = NULL, checks_green_at = NULL, preview_url = NULL, preview_sent_at = NULL, preview_message_id = NULL,
          land_approved_at = NULL, land_approval_text = NULL, land_approval_mail_id = NULL, done_message_id = NULL,`
-      : `done_message_id = NULL,`;
+      : `done_message_id = NULL, proof_check_at = NULL, proof_not_tested_count = 0,`;
   /*
    * COMPARE AND SET: the row is moved only while it is still the one that was read, and the card only
    * if the row moved (the batch is one transaction). `guard` is a caller's own walls, checked in the
@@ -387,7 +388,19 @@ export async function changeFromReplyChain(env: Env, messageIds: string[], sende
   return results.length === 1 ? results[0]! : null;
 }
 
-export function describePhase(row: { phase: string; pr_url?: string | null; preview_url?: string | null }): string {
+/**
+ * Changes that are merged and whose post-land check gave up untested, in plain words for her Today. Read from the
+ * rows themselves, so a line goes when its change is closed and nothing has to clear it.
+ */
+export async function notProvenChanges(db: D1Database): Promise<{ id: string; text: string }[]> {
+  const { results } = await db.prepare(`SELECT id, repo, pr_url, proof_not_tested_count FROM repo_changes
+      WHERE phase = 'land' AND proof_not_tested_count >= ? ORDER BY updated_at DESC`)
+    .bind(MAX_NOT_TESTED).all<{ id: string; repo: string | null; pr_url: string | null; proof_not_tested_count: number }>();
+  return results.map((r) => ({ id: r.id, text: `NOT PROVEN: the ${r.repo ?? "package"} change is merged, but its check after going live could not run in ${r.proof_not_tested_count} tries, so it is not tested. Ask Claude to check it and close the change${r.pr_url ? `: ${r.pr_url}` : "."}` }));
+}
+
+export function describePhase(row: { phase: string; pr_url?: string | null; preview_url?: string | null; proof_check_at?: number | null; proof_not_tested_count?: number | null; superseded_at?: number | null }): string {
+  if (proofGivenUp(row)) return "merged; NOT PROVEN: its post-land check was never able to run";
   switch (row.phase) {
     case "plan": return "waiting for the Mac to write the plan";
     case "asking": return "waiting for your reply to the plan";
@@ -395,8 +408,11 @@ export function describePhase(row: { phase: string; pr_url?: string | null; prev
     case "preview": return `built${row.pr_url ? ` (${row.pr_url})` : ""}; the Mac is sending you the preview`;
     case "previewing": return `previewed${row.pr_url ? ` (${row.pr_url})` : ""} and waiting for your second "approved"`;
     case "landing": return `built${row.pr_url ? ` (${row.pr_url})` : ""} and waiting for the checks to go green`;
-    case "land": return "green and waiting for the Mac to land it";
-    case "done": return "landed and proven live";
+    case "land": return row.proof_check_at ? "merged; its post-land check is not tested yet and will run again" : "green and waiting for the Mac to land it";
+    case "done":
+      // Closed by hand is never proof: only a change that finished on its own passed its live check.
+      if (!row.superseded_at) return "landed and proven live";
+      return row.proof_check_at || row.proof_not_tested_count ? "merged and closed by hand; its live check was never run" : "closed; the work was done another way";
     case "failed": return "stopped with a named reason";
     default: return row.phase;
   }
