@@ -370,7 +370,7 @@ export default {
     const now = new Date();
     // THE ONE-MINUTE TICK only wakes the agents (agents/wake.ts); it returns so no hourly lane runs from it.
     if (event?.cron === WAKE_CRON) {
-      ctx.waitUntil(wakeTick(env, now.getTime()).catch((e) => console.error(`wake tick failed (${e instanceof Error ? e.message : String(e)})`)));
+      ctx.waitUntil(wakeTick(toBossEnvForCron(env), now.getTime()).catch((e) => console.error(`wake tick failed (${e instanceof Error ? e.message : String(e)})`)));
       return;
     }
     /*
