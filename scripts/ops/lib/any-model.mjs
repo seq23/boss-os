@@ -211,7 +211,7 @@ export async function apiCredit(input, env = process.env, post = fetch, model = 
 
 /** The input a free lane is handed: readWorkerSource's own fields, never this file's routing fields. */
 function freeInput(input) {
-  const { kind: _k, deal: _d, private: _p, names: _n, onlyLanes: _o, ...rest } = input;
+  const { kind: _k, deal: _d, private: _p, names: _n, onlyLanes: _o, keepNumbers: _x, ...rest } = input;
   return rest;
 }
 

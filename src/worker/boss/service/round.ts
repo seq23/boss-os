@@ -163,8 +163,10 @@ export async function steerRound(env: Env, m: {
     return { outcome: "STEERED", taskId: t.id, note };
   }
   const body = typeof t.input.body === "string" ? t.input.body : "";
+  // A free lane's draft answered the words before these, so it goes: her new words are drafted again.
+  const { simone_draft: _stale, ...standing } = t.input;
   const input = {
-    ...t.input,
+    ...standing,
     body: `${body}${body ? "\n\n" : ""}Her next email, while this was in progress (answer it with the rest, in the same reply): ${words}`,
     steered_mail_ids: [...readMails, m.mailId],
     ...(t.status === "running" ? { steer_pending: true } : {}),

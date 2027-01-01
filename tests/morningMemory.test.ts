@@ -180,6 +180,12 @@ describe("the outside grader's line in her morning email (p0-grader)", () => {
     expect(text).toMatch(/things? stopped[^\n]*\n- Agent check: Simone: RED/);
   });
 
+  it("keeps the last agent's cause when every agent fails every power", () => {
+    const why = "could not read the TEST mail; could not hand a card to a worker; could not send a TEST mail";
+    const text = email([{ agent: "simone", status: "red", why }, off, { agent: "wren", status: "red", why }, { agent: "walker", status: "red", why }]);
+    expect(text).toContain(`Walker: RED (${why}).`);
+  });
+
   it("is one short line on a green morning, with Noelle shown off", () => {
     const text = email([{ agent: "simone", status: "green" }, off]);
     expect(text.split("\n").filter((l) => l.includes("Agent check:"))).toHaveLength(1);

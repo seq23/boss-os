@@ -279,6 +279,13 @@ describe("the thresholds are report-only for 14 days", () => {
     expect(w.reports[0]!.line).toContain("No 14-day baseline yet");
   });
 
+  it("says which agents have no run records to judge", async () => {
+    const w = world();
+    w.boss.stats = async () => ({});
+    await w.morning();
+    expect(w.reports[0]!.line).toContain("Threshold unknown, no run records to judge: Simone.");
+  });
+
   it("drops a month-old morning, TEST mail records included", async () => {
     const w = world();
     await w.morning("2027-01-04");
