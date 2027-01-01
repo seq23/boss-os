@@ -3,6 +3,9 @@
  * the Worker's own WebAuthn checks run on real signatures. Each option spoils one thing a forger would get wrong.
  */
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
+import { env } from "cloudflare:test";
+import { expect } from "vitest";
+import { apiJson } from "./helpers";
 import { ORIGIN, RP_ID } from "../../src/worker/boss/agentBridge/passkey";
 
 export interface Spoil {
@@ -90,3 +93,19 @@ export async function assertion(phone: Phone, challenge: string, spoil: Spoil = 
 
 /** The tap as the header carries it. */
 export const asHeader = (response: unknown) => isoBase64URL.fromUTF8String(JSON.stringify(response));
+
+/** Her phone, registered through the real routes. Each call it returns carries a tap for exactly that request. */
+let codes = 0;
+export async function herPhone() {
+  const code = `invented-shared-code-${++codes}`.padEnd(40, "c");
+  Object.assign(env, { BRIDGE_PASSKEY_SETUP_CODE: code });
+  const phone = await newPhone();
+  const asked = await apiJson<any>("/api/agent-bridge/owner/passkeys/options", { method: "POST", body: { code } });
+  const saved = await apiJson<any>("/api/agent-bridge/owner/passkeys", { method: "POST", body: { response: await attest(phone, asked.body.data.challenge) } });
+  expect(saved.status).toBeLessThan(300);
+  return async (path: string, body: unknown) => {
+    const tap = await apiJson<any>("/api/agent-bridge/owner/taps", { method: "POST", body: { method: "POST", path, body } });
+    const header = asHeader(await assertion(phone, tap.body.data.challenge));
+    return apiJson<any>(path, { method: "POST", body, headers: { "x-bridge-tap": header } });
+  };
+}

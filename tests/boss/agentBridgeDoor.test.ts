@@ -20,7 +20,7 @@ import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import { LIMITS } from "../../src/shared/boss/agentBridge.mjs";
 import { api, apiJson } from "./helpers";
-import { asHeader, assertion, attest, newPhone } from "./passkeyHelpers";
+import { asHeader, assertion, attest, herPhone, newPhone } from "./passkeyHelpers";
 
 const NOW = Date.UTC(2026, 11, 30, 15, 0, 5);
 const DOOR = "/api/agent-bridge";
@@ -65,21 +65,6 @@ function watchWrites(): string[] {
     return prepare(sql);
   });
   return writes;
-}
-/** Her phone, registered through the real routes. Each call it returns carries a tap for exactly that request. */
-let codes = 0;
-async function herPhone() {
-  const code = `invented-door-code-${++codes}`.padEnd(40, "c");
-  Object.assign(env, { BRIDGE_PASSKEY_SETUP_CODE: code });
-  const phone = await newPhone();
-  const asked = await apiJson<any>(`${DOOR}/owner/passkeys/options`, { method: "POST", body: { code } });
-  const saved = await apiJson<any>(`${DOOR}/owner/passkeys`, { method: "POST", body: { response: await attest(phone, asked.body.data.challenge) } });
-  expect(saved.status).toBeLessThan(300);
-  return async (path: string, body: unknown) => {
-    const tap = await apiJson<any>(`${DOOR}/owner/taps`, { method: "POST", body: { method: "POST", path, body } });
-    const header = asHeader(await assertion(phone, tap.body.data.challenge));
-    return apiJson<any>(path, { method: "POST", body, headers: { "x-bridge-tap": header } });
-  };
 }
 const count = async (table: string) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 

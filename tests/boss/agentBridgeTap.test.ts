@@ -145,7 +145,7 @@ describe("until she registers a passkey", { timeout: 30_000 }, () => {
       ["POST", `${OWNER}/switch`, { target: "bridge", on: false }],
       ["DELETE", `${OWNER}/tokens/${made.id}`, undefined],
       ["DELETE", `${OWNER}/oauth-client`, undefined],
-      ["POST", `${OWNER}/decide`, { id: "task_none", approve: false, hash: "h" }],
+      ["POST", `${OWNER}/cards/none`, { choice: "no", hash: "h" }],
       ["POST", `${OWNER}/tools/withdraw_task`, { id: "task_none" }],
       ["POST", `${OWNER}/tools/hold_task`, { id: "task_none", reason: "invented" }],
       ["POST", `${OWNER}/tools/read_board`, {}],
@@ -389,7 +389,7 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
       "POST /api/agent-bridge/owner/switch": [`${OWNER}/switch`, SWITCH_ON],
       "POST /api/agent-bridge/owner/tokens": [`${OWNER}/tokens`, { agent: "duet" }],
       "DELETE /api/agent-bridge/owner/tokens/:id": null,
-      "POST /api/agent-bridge/owner/decide": [`${OWNER}/decide`, { id: "task_none", approve: true, hash: "h" }],
+      "POST /api/agent-bridge/owner/cards/:approval": [`${OWNER}/cards/none`, { choice: "yes", hash: "h" }],
       "POST /api/agent-bridge/owner/tools/:tool": [`${OWNER}/tools/reassign_task`, { id: "task_none", to: "muse" }],
       "POST /api/agent-bridge/owner/taps": null,
       "POST /api/agent-bridge/owner/passkeys/options": null,
@@ -410,7 +410,7 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
     // A route nobody has written yet, and a truthy value that is not `false`, need the tap too.
     // Disconnecting never needs the tap.
     expect((await send(me, "DELETE", `${OWNER}/oauth-client`)).status).toBe(200);
-    for (const [path, body] of [[`${OWNER}/anything-new`, {}], [`${OWNER}/switch`, { target: "duet", on: "false" }], [`${OWNER}/decide`, { id: "t", approve: 0, hash: "h" }]] as const) {
+    for (const [path, body] of [[`${OWNER}/anything-new`, {}], [`${OWNER}/switch`, { target: "duet", on: "false" }], [`${OWNER}/cards/none`, { choice: "change", hash: "h" }]] as const) {
       expect([path, (await send(me, "POST", path, body)).error]).toEqual([path, NEEDS]);
     }
     expect(await state()).toBe(before);
