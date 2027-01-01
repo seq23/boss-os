@@ -83,7 +83,8 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
   const kind = alertKind(input.kind) as keyof typeof ALERT_KINDS;
   const test = input.test === true;
   const subject = `${test ? "TEST " : ""}${line(input.subject, 160)}`;
-  const key = line(input.key, 160) || line(input.subject, 160);
+  // A night-shift ref holds two slugs of up to 80 each, so a key has room for both.
+  const key = line(input.key, 200) || line(input.subject, 160);
   const dedupe = `${test ? "test:" : ""}${key}`;
   const sender = line(input.sender, 40) || null;
   const owner = alertOwner(kind, { senderSeat: seatOf(sender) });
@@ -124,8 +125,8 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
 export function recordRef(dedupe: string, subject: string): string | null {
   const test = dedupe.startsWith("test:");
   const key = test ? dedupe.slice(5) : dedupe;
-  if (key === (test ? subject.slice(5) : subject)) return null;
-  return /^(?=.*[0-9_:])[A-Za-z0-9_:./#-]{1,80}$/.test(key) ? key : null;
+  if (key.slice(0, 160) === (test ? subject.slice(5) : subject)) return null;
+  return /^(?=.*[0-9_:])[A-Za-z0-9_:./#-]{1,200}$/.test(key) ? key : null;
 }
 
 /** Give Simone one turn holding every card that is due her. One turn at a time. */

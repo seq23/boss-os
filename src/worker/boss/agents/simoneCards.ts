@@ -422,9 +422,11 @@ async function fileAlertRepair(ctx: Ctx, id: string) {
   const row = await openAlert(ctx.env, id);
   if (!row) return refuse("NOTHING_HELD");
   const key = `task:alert:${id}`;
-  // The words are the kind's own and the record's ref, never the alert's subject: a repair brief is built from this text.
+  // The words are the kind's own, the sender's name and the record's ref, never the alert's subject, and a sender is
+  // named only when it is shaped like a name or address: a repair brief is built from this text.
   const ref = recordRef(row.dedupe, row.subject);
-  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${row.sender}${ref ? `, ref ${ref}` : ""}): ${ctx.reason}`,
+  const from = /^[A-Za-z0-9_.@-]+$/.test(row.sender ?? "") ? row.sender : "a job";
+  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${from}${ref ? `, ref ${ref}` : ""}): ${ctx.reason}`,
     subject_id: id, hers: false, owner: SIMONE, repair: true }, ctx.now);
   const filed = await ctx.env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
   await logEvent(ctx.env.DB, { level: "info", scope: "queue", event: "alert_repair_filed", lane: "ops", entityId: id, detail: { by: "Simone", run: ctx.runId, repair: filed?.task_id ?? null } });
