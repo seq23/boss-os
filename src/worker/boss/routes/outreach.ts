@@ -190,7 +190,6 @@ outreach.put("/business/:key", async (c) => {
 outreach.post("/business/:key/list", async (c) => {
   const b = businessByKey(c.req.param("key"));
   if (!b) throw notFound("business");
-  if (!b.oneOff) throw badRequest(`${b.brand} takes no loaded list: its addresses are found or researched.`);
   const body = await c.req.json<{ rows?: ListRow[] }>().catch(() => ({} as any));
   if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 500) throw badRequest("rows is the approved list: 1 to 500 rows.");
   const loaded = await loadApprovedList(c.env.DB, b, body.rows, Date.now(), fetch).catch((err: Error) => {
