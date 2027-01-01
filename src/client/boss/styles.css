@@ -2300,6 +2300,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .bridge-card { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 14px; margin-bottom: 12px; }
 .bridge-card h3 { font-family: var(--display); font-size: 17px; font-weight: 600; margin: 4px 0 8px; }
 .bridge-card .eyebrow { margin: 0 0 4px; }
+.bridge-card .btn:disabled { opacity: 0.55; cursor: default; }
 .bridge-card p { margin: 0 0 8px; }
 .bridge-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 2px; display: block; }
 .bridge-card p.bridge-label { margin: 12px 0 2px; }
