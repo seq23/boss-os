@@ -218,12 +218,15 @@ describe("the live TEST of her email", () => {
   it("asks Simone to hand that one TEST to her, and still tells her to close any other test", async () => {
     const res = await apiJson("/api/alarms/alert", { method: "POST", body: { kind: "job-alert", subject: "delivery check", sender: "TEST", key: "email-check", test: "email" } });
     expect(res.status).toBeLessThan(300);
-    await raise({ key: "plain-test" });
+    const said = async () => (await turns()).flatMap((t) => String(JSON.parse(t.input).body).split("\n"));
+    // Due at once: posting it is what rings Simone, not a later pass.
+    expect((await said()).find((l) => l.includes("ref email-check"))).toBeDefined();
     await finishTurns(Date.now());
+    await raise({ key: "plain-test" }, Date.now() - 3 * 86_400_000);
     await E.DB.prepare("UPDATE alert_cards SET rung_at = NULL").run();
     await E.DB.prepare("DELETE FROM tasks").run();
     await ringForAlerts(E, Date.now());
-    const lines = (await turns()).flatMap((t) => String(JSON.parse(t.input).body).split("\n"));
+    const lines = await said();
     expect(lines.find((l) => l.includes("ref email-check"))).toContain("use cannot_clear with needs her_decision");
     expect(lines.find((l) => l.includes("ref plain-test"))).toContain("nothing is broken: close it");
     expect((await cards()).find((c) => c.dedupe === "email-check")!.subject).toBe("TEST delivery check");

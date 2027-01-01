@@ -98,7 +98,8 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
   const sender = line(input.sender, 40) || null;
   const owner = alertOwner(kind, { senderSeat: seatOf(sender) });
   const { urgency, uncapped } = ALERT_KINDS[kind]!;
-  const deadline = deadlineFor(urgency, now);
+  // The TEST of her email is due at once, whatever its kind: it must not wait for a kind's own deadline.
+  const deadline = flag === 2 ? now : deadlineFor(urgency, now);
   const closed = deadline === null ? now : null;
   const heard = (card: Card) => ({ id: card.id, kind, owner: card.owner, boss: card.boss, openedAt: card.opened_at, deadlineAt: card.deadline_at, again: true });
   if (closed === null) {
