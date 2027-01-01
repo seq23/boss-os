@@ -31,7 +31,7 @@ import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, netDue, netMessage, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore } from "../../../shared/boss/openLoops/openLoops.mjs";
-import { fileSimoneMessage } from "../agents/simone";
+import { fileSimoneMessage, simoneTaskId } from "../agents/simone";
 import { BOOKED_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { appToken } from "../cron/githubApp";
 import { prComments, type Fetch } from "../lib/prComments";
@@ -298,10 +298,14 @@ const centralHour = (now: number): number => wallClock(now).h;
  * waits to nudge on Simone's work list. A row is marked only after that message is filed, so a failure retries it.
  */
 async function runSafetyNet(env: Env, loops: Loop[], today: string, now: number) {
+  // One message a day: when it is already on her list (a later tick, after the section failed to save), the next ten rows
+  // are not picked, or they would be marked as handed while she never got them.
+  const filed = await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?`).bind(await simoneTaskId(`open_loops_net:${today}`)).first();
+  if (filed) return { handed: [], nudged: [], decided: [] };
   const due = netDue(loops, today, { dayOf: dayIdInZone });
   const decided: string[] = [];
   for (const l of due.decide) {
-    const next = `Two nudges went unanswered: chase it, drop it, or decide without them. Was: ${l.next_step ?? l.title}`.slice(0, 400);
+    const next = `Simone was asked to nudge twice and no answer was recorded: chase it, drop it, or decide without them. Was: ${l.next_step ?? l.title}`.slice(0, 400);
     const r = await env.DB.prepare(
       `UPDATE owner_open_loops SET section = 'decide', owner = ?, next_step = ?, updated_at = ? WHERE id = ? AND status = 'open' AND section = 'parked'`,
     ).bind(HER, next, now, l.id).run();

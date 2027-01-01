@@ -9,8 +9,9 @@ section in Simone's morning email. Code: `src/worker/boss/routes/openLoops.ts`,
 
 The daily run (`netDue`) leaves no team row silent. A day past its day and untouched: one message a day puts up to ten
 rows on Simone's work list. Three days past: FAILED. A `parked` team row with a `next_date` is a wait: nudged, nudged
-again three days later, then (three days more, no answer) moved to `decide` and made hers. An answer is a new day on
-the row, or closing it. `repair_for` keeps the last hand-off (`net:<day>`) or nudge (`nudge:<day>#<n>`).
+again three days later, then (three days more, no answer) moved to `decide` and made hers. An answer is a new due day on
+the row (`loop move <id> --due <day>`: a wait keeps only its due day), or closing it. Late work with a hard day moves both
+(`--on <day> --due <day>`). `repair_for` keeps the last hand-off (`net:<day>`) or nudge (`nudge:<day>#<n>`).
 
 ## Groups (25 Dec 2026)
 

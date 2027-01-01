@@ -237,7 +237,9 @@ describe("Open Loops", () => {
     // Nothing for three days, then the second nudge.
     expect((await runOn(2)).nudged).toEqual([]);
     // An answer: the day moved on, so the next miss starts at nudge 1 again.
-    await env.DB.prepare(`UPDATE owner_open_loops SET next_date = '2026-11-12' WHERE id = ?`).bind(moved.id).run();
+    // Saved the way the message tells Simone to (`loop move --due`), through the real route.
+    expect((await apiJson(`/api/open-loops/${moved.id}`, { method: "PUT", body: { due_date: "2026-11-12" } })).status).toBe(200);
+    expect(JSON.parse((await netTasks())[0].input).body).toContain("`loop move <id> --due <day>");
     const second = await runOn(3);
     expect([...second.nudged!].sort()).toEqual([wait.id, moved.id].sort());
     expect((await row(wait.id)).repair_for).toBe("nudge:2026-11-13#2");
@@ -248,7 +250,7 @@ describe("Open Loops", () => {
     expect(third.decided).toEqual([wait.id]);
     const now = await row(wait.id);
     expect(now).toMatchObject({ section: "decide", owner: "sequoia", status: "open" });
-    expect(now.next_step).toMatch(/^Two nudges went unanswered: chase it, drop it, or decide without them\. Was: Run the script again\./);
+    expect(now.next_step).toMatch(/^Simone was asked to nudge twice and no answer was recorded: chase it, drop it, or decide without them\. Was: Run the script again\./);
     const sec = JSON.parse((await env.DB.prepare(`SELECT body FROM morning_sections WHERE section = 'open_loops'`).first<{ body: string }>())!.body);
     expect(sec.title).toContain("Your open loops: 1");
   });
@@ -264,6 +266,27 @@ describe("Open Loops", () => {
     expect(ran).toMatchObject({ ran: true, handed: [], not_handed: "tasks is down", failed: 1 });
     expect((await row(late.id)).repair_for).toBeNull();
     expect((await runOn(1)).handed).toEqual([late.id]);
+  });
+
+  it("a late row re-planned with both days stops reading FAILED, and a check with a later hard day is not late", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    const late = await dated("Late, then re-planned", "2026-11-05");
+    await apiJson(`/api/open-loops/${late.id}`, { method: "PUT", body: { next_date: "2026-11-20", due_date: "2026-11-20" } });
+    await touched(late.id, NOW - 5 * DAY);
+    const check = await dated("Check, hard day ahead", "2026-11-05", { due_date: "2026-11-20", is_check: true });
+    const ran = await runOn(0);
+    expect(ran.handed).not.toContain(late.id);
+    expect(ran.handed).not.toContain(check.id);
+    expect(ran.failed).toBe(0);
+  });
+
+  it("a second run the same day hands nothing more, so no row is marked that Simone never got", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Open Loops safety net:%'`).run();
+    const first = await dated("Late and handed", "2026-11-08");
+    expect((await runOn(0)).handed).toEqual([first.id]);
+    const second = await dated("Late, seen on the second run", "2026-11-08");
+    expect((await runOn(0)).handed).toEqual([]);
+    expect((await row(second.id)).repair_for).toBeNull();
   });
 
   it("ten rows a day, the never-handed first", async () => {
