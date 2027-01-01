@@ -18,6 +18,26 @@ beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("corporate outreach D1 desk", () => {
+  it("gives back a claim only while there is no receipt, and a skip is never claimed again", async () => {
+    const one = await add(1), two = await add(2);
+    const claim = async (id: string) => (await post({ op: "claim", id, touch: 1, status })).body.data.claimed;
+    const release = async (id: string, skip: boolean) => (await post({ op: "release", id, touch: 1, skip })).body.data.released;
+    const read = async (i: number) => (await list()).find((r) => r.domain === row(i).domain)!;
+    expect(await claim(one.id)).toBe(true);
+    expect(await claim(one.id)).toBe(false);
+    expect(await release(one.id, false)).toBe(true);
+    expect((await read(1)).first_attempt_at).toBeNull();
+    expect(await claim(one.id)).toBe(true);
+    await post({ op: "result", id: one.id, touch: 1, message_id: "<sent@example.test>" });
+    expect(await release(one.id, false)).toBe(false);
+    expect(await read(1)).toMatchObject({ state: "sent1", first_message_id: "<sent@example.test>" });
+    expect((await read(1)).first_attempt_at).not.toBeNull();
+    expect(await claim(two.id)).toBe(true);
+    expect(await release(two.id, true)).toBe(true);
+    expect((await read(2)).state).toBe("skipped");
+    expect(await claim(two.id)).toBe(false);
+    expect((await post({ op: "release", id: two.id, touch: 3, skip: false })).status).toBe(400);
+  });
   it("keeps the real date of a check, and claims no first email on an old one or an old season's row", async () => {
     const day = 86_400_000;
     await post({ op: "import", rows: [row(7)] });
@@ -83,7 +103,7 @@ describe("corporate outreach D1 desk", () => {
   });
   it("rejects bookings, season end, exclusions and invalid verdicts even with a wrong caller", async () => {
     const r = await add(1);
-    for (const s of [{ ...status, corporate_booked: 4 }, { ...status, do_not_contact: [row(1).company] }, { ...status, taken_over: [row(1).contact_email] }]) expect((await post({ op: "claim", id: r.id, touch: 1, status: s })).body.data.claimed).toBe(false);
+    for (const s of [{ ...status, corporate_booked: 4 }, { ...status, do_not_contact: [{ company: row(1).company }] }, { ...status, taken_over: [row(1).contact_email] }]) expect((await post({ op: "claim", id: r.id, touch: 1, status: s })).body.data.claimed).toBe(false);
     vi.mocked(Date.now).mockReturnValue(Date.parse("2027-05-17T16:20:00Z"));
     expect((await post({ op: "claim", id: r.id, touch: 1, status })).body.data.claimed).toBe(false);
     vi.mocked(Date.now).mockReturnValue(NOW);
@@ -93,7 +113,7 @@ describe("corporate outreach D1 desk", () => {
   });
   it("applies suppression, takeover, real replies and exclusions to the persisted domain", async () => {
     for (let i = 1; i <= 4; i++) await add(i);
-    await post({ op: "status", status: { ...status, suppressed: [row(1).contact_email], taken_over: ["colleague@building2.example.test"], replies: [{ email: row(3).contact_email, kind: "question", at: NOW }], do_not_contact: [row(4).company] } });
+    await post({ op: "status", status: { ...status, suppressed: [row(1).contact_email], taken_over: ["colleague@building2.example.test"], replies: [{ email: row(3).contact_email, kind: "question", at: NOW }], do_not_contact: [{ company: row(4).company }] } });
     expect(Object.fromEntries((await list()).map((r) => [r.domain, r.state]))).toEqual({ [row(1).domain]: "suppressed", [row(2).domain]: "taken_over", [row(3).domain]: "replied", [row(4).domain]: "skipped" });
   });
 });
