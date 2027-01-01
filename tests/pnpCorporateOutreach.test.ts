@@ -155,19 +155,19 @@ describe("sequence limits", () => {
     }
   });
   it("do-not-contact skip covers company, domain and subdomain and never guesses missing settings", () => {
-    expect(planSends([prospect()], status({ do_not_contact: ["EXAMPLE OFFICE 1"] }), NOW)).toEqual([]);
+    expect(planSends([prospect()], status({ do_not_contact: [{ company: "EXAMPLE OFFICE 1" }] }), NOW)).toEqual([]);
     expect(planSends([prospect()], status({ do_not_contact: ["office1.example.test"] }), NOW)).toEqual([]);
     expect(blocked(prospect(), status({ do_not_contact: ["example.test"] }))).toBe("skipped");
     expect(() => contactRules({})).toThrow(); expect(() => assertStatus({ stopped: null })).toThrow();
   });
   it("do-not-contact blocks a full address, however it is written, and only that mailbox", () => {
-    const listed = (entry: string, email: string) => blocked(prospect(1, { contact_email: email }), status({ do_not_contact: [entry] }));
+    const listed = (entry: unknown, email: string) => blocked(prospect(1, { contact_email: email }), status({ do_not_contact: [entry] }));
     expect(listed(" Office @ Office1.Example.Test ", "office@office1.example.test")).toBe("skipped");
     expect(listed("office@office1.example.test", "office+events@office1.example.test")).toBe("skipped");
     expect(listed("office.desk@gmail.com", "officedesk@googlemail.com")).toBe("skipped");
     expect(listed("other@office1.example.test", "office@office1.example.test")).toBeNull();
     expect(listed("someone@gmail.com", "office@gmail.com")).toBeNull();
-    for (const entry of ["*@office1.example.test", "@office1.example.test", "www.office1.example.test", "https://office1.example.test/contact", "Office 1"]) expect(listed(entry, "office@office1.example.test"), entry).toBe("skipped");
+    for (const entry of ["*@office1.example.test", "@office1.example.test", "www.office1.example.test", "https://office1.example.test/contact", { company: "Office 1" }]) expect(listed(entry, "office@office1.example.test"), entry).toBe("skipped");
     // The listed domain may be the address's, not the company site's.
     expect(listed("parent.example.test", "office@parent.example.test")).toBe("skipped");
     expect(planSends([prospect()], status({ do_not_contact: ["office@office1.example.test"] }), NOW)).toEqual([]);
@@ -177,17 +177,71 @@ describe("sequence limits", () => {
       expect(() => blocked(prospect(), status({ do_not_contact: [entry] })), entry).toThrow(/cannot be read/);
       expect(() => planSends([prospect()], status({ do_not_contact: [entry] }), NOW), entry).toThrow(/cannot be read/);
     }
-    expect(blocked(prospect(), status({ do_not_contact: ["St. Jude", "Elsewhere, Inc."] }))).toBeNull();
+    expect(blocked(prospect(), status({ do_not_contact: [{ company: "St. Jude" }, { company: "Elsewhere, Inc." }] }))).toBeNull();
   });
   it("a spelled-out address or a note beside a name stops the run, and the row is named, never its text", () => {
     for (const entry of ["jane at example dot test dot com", "jane at example dot com", "Elsewhere Catering - opted out", "Elsewhere Catering (opted out)", "Elsewhere Catering, opted out", "田中"]) {
       expect(() => contactRules(status({ do_not_contact: [entry] })), entry).toThrow(/\(row 1\)/);
     }
     let message = "";
-    try { contactRules(status({ do_not_contact: ["Elsewhere, Inc.", "Private Person - opted out", "Third Co", "nobody at private dot com"] })); } catch (e) { message = (e as Error).message; }
+    try { contactRules(status({ do_not_contact: [{ company: "Elsewhere, Inc." }, "Private Person - opted out", { company: "Third Co" }, "nobody at private dot com"] })); } catch (e) { message = (e as Error).message; }
     expect(message).toMatch(/\(row 2, 4\)/);
     expect(message).not.toMatch(/private|nobody/i);
-    expect(contactRules(status({ do_not_contact: ["Polka Dot", "24/7", "Else-where Co", "Elsewhere, LLC"] }))).toHaveLength(4);
+  });
+  it("free text is never a company name: a sentence holds the run, whatever its punctuation", () => {
+    for (const row of ["Example Office 1 opted out", "Example Office 1", "St. Jude", { company: " " }, { compnay: "Example Office 1" }, { domain: "not a domain" }, { email: "jane at example dot test" }, { note: "opted out" }, { company: "Example Office 1", note: 3 }, null, 7]) {
+      expect(() => planSends([prospect()], status({ do_not_contact: [row] }), NOW), JSON.stringify(row)).toThrow(/cannot be read \(row 1\)/);
+    }
+  });
+  it("a company is its own field: punctuation, \"&\", a longer or shorter name and spacing all match it", () => {
+    const listed = (entry: unknown, company: string) => blocked(prospect(1, { company }), status({ do_not_contact: [entry] }));
+    expect(listed({ company: "Smith, Jones & Baker", note: "opted out" }, "Smith Jones and Baker")).toBe("skipped");
+    expect(listed({ company: "Acme Catering LLC" }, "Acme Catering")).toBe("skipped");
+    expect(listed({ company: "Acme" }, "Acme, Inc.")).toBe("skipped");
+    expect(listed({ company: "J.P. Morgan" }, "JP Morgan")).toBe("skipped");
+    expect(listed({ company: "Café Élan" }, "CAFE ELAN")).toBe("skipped");
+    expect(listed({ company: "Acme" }, "Acmeville Bank")).toBeNull();
+    expect(listed({ company: "Elsewhere", domain: "office1.example.test" }, "Example Office 1")).toBe("skipped");
+    expect(listed({ email: "office@office1.example.test" }, "Example Office 1")).toBe("skipped");
+    expect(listed({ email: "other@office1.example.test" }, "Example Office 1")).toBeNull();
+  });
+  it.each([
+    ["Acme, Inc.", "Acme Incorporated"],
+    ["Acme Catering LLC", "Acme Catering, Inc."],
+    ["Acme Catering opted out", "Acme Catering LLC"],
+    ["J.P. Morgan", "JP Morgan Chase"],
+    ["Post Net", "PostNet LLC"],
+    ["Jack's", "Jacks Catering"],
+    ["Acme Catering L.L.C.", "Acme Catering"],
+    ["Jack\u2019s", "Jack's Catering Co."],
+  ])("a listed %s blocks %s", (listed, company) => {
+    expect(blocked(prospect(1, { company }), status({ do_not_contact: [{ company: listed }] }))).toBe("skipped");
+  });
+  it("only a refusal that sent nothing gives the claim back; a skip is marked and the run goes on", async () => {
+    const releases = async (answer: Record<string, unknown>) => {
+      const h = harness([prospect()]);
+      h.sender.send.mockResolvedValue({ ok: false, reason: "no", ...answer });
+      await runOutreach(h);
+      return h.desk.post.mock.calls.map((c: any[]) => c.at(-1)).filter((b: any) => b.op === "release");
+    };
+    expect(await releases({ unsent: true })).toEqual([{ op: "release", id: prospect().id, touch: 1, skip: false }]);
+    expect(await releases({ skip: true })).toEqual([{ op: "release", id: prospect().id, touch: 1, skip: true }]);
+    expect(await releases({})).toEqual([]);
+  });
+  it("a dry run with a list that cannot be read plans nobody and says so; each send names its company", async () => {
+    const log = vi.fn();
+    const dry = harness([prospect()], { live: false, log });
+    dry.sender.status.mockResolvedValue(status({ do_not_contact: ["Example Office 1 opted out"] }));
+    dry.discover.mockResolvedValue([prospect(2)]);
+    expect(await runOutreach(dry)).toMatchObject({ sent: 0, planned: 0 });
+    expect(dry.preview.mock.calls[0][0]).toEqual([]);
+    expect(log.mock.calls.flat().join(" ")).toMatch(/cannot be read \(row 1\).*plans nobody/);
+    const readable = harness([prospect()], { live: false });
+    await runOutreach(readable);
+    expect(readable.preview.mock.calls[0][0].map((m) => m.company)).toEqual([prospect().company]);
+    const live = harness([prospect()]);
+    await runOutreach(live);
+    expect(live.sender.send.mock.calls[0][0].company).toBe(prospect().company);
   });
   it("a reply opt-out blocks the same inbox however it is written: a +tag, and Gmail dots", () => {
     const row = prospect(1, { domain: "gmail.com", contact_email: "jordandoe@gmail.com" });
@@ -299,7 +353,7 @@ describe("sequence limits", () => {
     const bare = () => { const s = status(); delete s.do_not_contact; return s; };
     const fromLocal = harness([prospect()], { localList: () => ["office1.example.test"] }); fromLocal.sender.status.mockResolvedValue(bare()); fromLocal.sender.settings.mockResolvedValue(null);
     await runOutreach(fromLocal); expect(fromLocal.sender.send).not.toHaveBeenCalled();
-    const fromSettings = harness([prospect()]); fromSettings.sender.status.mockResolvedValue(bare()); fromSettings.sender.settings.mockResolvedValue({ do_not_contact: ["Example Office 1"] });
+    const fromSettings = harness([prospect()]); fromSettings.sender.status.mockResolvedValue(bare()); fromSettings.sender.settings.mockResolvedValue({ do_not_contact: [{ company: "Example Office 1" }] });
     await runOutreach(fromSettings); expect(fromSettings.sender.send).not.toHaveBeenCalled();
     const none = harness([prospect()]); none.sender.status.mockResolvedValue(bare()); none.sender.settings.mockResolvedValue(null);
     await expect(runOutreach(none)).rejects.toThrow(/do-not-contact/i); expect(none.discover).not.toHaveBeenCalled(); expect(none.sender.send).not.toHaveBeenCalled();
@@ -328,14 +382,14 @@ describe("published research", () => {
   });
   it("an opted-out address never reaches the research prompt, and is dropped after research, before planning", async () => {
     const opted = prospect(2).contact_email;
-    const list = status({ do_not_contact: [opted, "office3.example.test", "Elsewhere Catering"] });
+    const list = status({ do_not_contact: [{ email: opted }, "office3.example.test", { company: "Elsewhere Catering" }] });
     for (const live of [true, false]) {
       const h = harness([], { live });
       h.sender.status.mockResolvedValue(list);
       h.discover.mockResolvedValue([prospect(2), prospect(3), prospect(4)]);
       await runOutreach(h);
       const asked = h.discover.mock.calls[0][0];
-      expect(asked).toEqual(["office3.example.test", "elsewhere catering"]);
+      expect(asked).toEqual(["office3.example.test", "Elsewhere Catering"]);
       expect(researchPrompt(asked)).not.toContain(opted);
       if (live) expect(h.desk.post.mock.calls.find(([p, b]) => b.op === "import")[1].rows).toEqual([prospect(4)]);
       else expect(h.preview.mock.calls[0][0].map((m) => m.to)).toEqual([prospect(4).contact_email]);
