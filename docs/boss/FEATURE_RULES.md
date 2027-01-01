@@ -1264,6 +1264,9 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 - "Try again" and "Change" write from what she asked for and the previous words; an assistant's address is never
   rewritten in her name.
 - The West Peek mailbox is the default From only for West Peek's own mail (`FROM_REQUIRED`).
+- A From her Send cannot use is refused when filed (`FROM_CANNOT_SEND`), and so is a Gmail draft, which
+  `draft_for_her` has no writer for (`GMAIL_DRAFT_NOT_SET_UP`). Every From and every use of `sendOne` is listed in
+  `tests/sendOneSenders.test.ts`.
 - A draft whose card did not go out is shown by the next command run, for three days.
 - Tests: `tests/boss/simoneGatedSend.test.ts`, `tests/simoneChiefOfStaff.test.ts`.
 
