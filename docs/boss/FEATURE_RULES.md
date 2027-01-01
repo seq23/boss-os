@@ -1477,7 +1477,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
     Allow on Dot's sign-in page, entering Dot's sign-in client, and saving another passkey each need her passkey
     with Face ID, Touch ID or the device code. One tap is for one exact
     request (the task and the words she was shown, or the switch and its value), is used once and lasts two minutes.
-    Turning things off, refusing, revoking and disconnecting never need it. Words handed to the bridge by a job
+    Turning things off, refusing, revoking, disconnecting and holding a task never need it. Words handed to the bridge by a job
     are never counted as her yes.
 18. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
     (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once; ten wrong codes in an hour stop it for the rest of that hour

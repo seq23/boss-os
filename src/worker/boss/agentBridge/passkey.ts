@@ -11,7 +11,7 @@ import {
 } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import type { Context, Next } from "hono";
-import { NEEDS_TAP_HINT, TAP_HEADER } from "../../../shared/boss/bridgeTap";
+import { MIN_CODE, NEEDS_TAP_HINT, TAP_HEADER } from "../../../shared/boss/bridgeTap";
 import type { Env, Vars } from "../env";
 import { AppError } from "../lib/http";
 import { audit, unapproveAll } from "./core";
@@ -26,7 +26,6 @@ export const OWNER_PATH = "/api/agent-bridge/owner";
 export const AUTHORIZE_PATH = "/api/agent-bridge/oauth/authorize";
 const TAP_MS = 2 * 60_000;
 const REGISTER_MS = 5 * 60_000;
-export const MIN_CODE = 20;
 
 export interface Action { method: string; path: string; body: unknown }
 interface Key { id: string; public_key: string; counter: number; transports: string | null }
@@ -228,7 +227,7 @@ export function tapFree(method: string, path: string, body: unknown): boolean {
   if (/^\/cards\/[^/]+$/.test(p)) return field(body, "choice") === "no";
   // These check their own proof: asking for a challenge changes nothing, and registering needs the code or a tap.
   if (p === "/taps" || p === "/passkeys" || p === "/passkeys/options") return true;
-  return /^\/tools\/(withdraw_task|get_task|read_board)$/.test(p);
+  return /^\/tools\/(withdraw_task|hold_task|get_task|read_board)$/.test(p);
 }
 
 /** After the session and passcode guards: the tap, for every write that is not on the free list. */

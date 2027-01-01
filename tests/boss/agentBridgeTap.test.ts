@@ -147,6 +147,7 @@ describe("until she registers a passkey", { timeout: 30_000 }, () => {
       ["DELETE", `${OWNER}/oauth-client`, undefined],
       ["POST", `${OWNER}/decide`, { id: "task_none", approve: false, hash: "h" }],
       ["POST", `${OWNER}/tools/withdraw_task`, { id: "task_none" }],
+      ["POST", `${OWNER}/tools/hold_task`, { id: "task_none", reason: "invented" }],
       ["POST", `${OWNER}/tools/read_board`, {}],
     ] as const) {
       const res = await send(me, method, path, body);

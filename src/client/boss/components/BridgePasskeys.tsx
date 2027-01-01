@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, type PasskeyState } from "../api";
 import type { PublicKeyCredentialCreationOptionsJSON } from "../lib/passkeyCeremony";
+import { MIN_CODE } from "../../../shared/boss/bridgeTap";
 
 const SECRET = "BRIDGE_PASSKEY_SETUP_CODE";
 
@@ -70,7 +71,7 @@ export function BridgePasskeys() {
     <>
       <p className="row-sub">
         In Cloudflare, open the boss-os Worker, then Settings, then Variables and Secrets, and add a secret called{" "}
-        <code style={{ overflowWrap: "anywhere" }}>{SECRET}</code>. Use a long code of your own, or make one here. Then type the same code below.
+        <code style={{ overflowWrap: "anywhere" }}>{SECRET}</code>. Use a code of your own, {MIN_CODE} characters or more, or make one here. Then type the same code below.
       </p>
       {made && <p className="row-sub" data-testid="passkey-made-code"><code style={{ overflowWrap: "anywhere" }}>{made}</code></p>}
       <div className="btn-row">
