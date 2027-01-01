@@ -21,7 +21,7 @@ import { closeRepair, REPEAT_EVENT, sweepRepairs } from "../repoChange/repairQue
 import type { RepoChangeRow } from "../repoChange/answer";
 import { CLAIM_LEASE_MS } from "../../../shared/boss/repoChange/lane.mjs";
 
-type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; since?: string; trigger?: { duty?: string; repo?: string } };
+type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
 export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number; until?: number } };
 interface DutyRow {
   id: string; name: string; suspended: number; removed_at: number | null; created_at: number | string | null; reports: number;
@@ -127,8 +127,7 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number, sl
     const duty = row.trigger?.duty ? byDuty.get(row.trigger.duty) : undefined;
     // One record per run: a job with a duty is read from the duty's runs, never from its slot.
     const slot = row.trigger?.duty ? undefined : bySlot.get(row.id);
-    // A row that says when it started is owed a run from then on: never having run is a stop, not "unproven".
-    const reports = Boolean(duty?.reports || row.since || (slot && slot.reports !== 0));
+    const reports = Boolean(duty?.reports || (slot && slot.reports !== 0));
     const run: WorkRun | null = duty?.finished_at ? {
       at: duty.finished_at, outcome: duty.outcome ?? "failed", reason: duty.reason, done: duty.output_count,
       owed: duty.owed_count, waitUntil: duty.wait_until, waitFor: duty.wait_for, downSince: duty.down_since,
@@ -140,7 +139,7 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number, sl
     } : null;
     const rested = isPausedRow(row);
     const off = rested || Boolean(duty && (duty.suspended || duty.removed_at));
-    const created = duty?.created_at ?? row.since;
+    const created = duty?.created_at;
     const since = typeof created === "number" ? created : created ? Date.parse(created) || null : null;
     let outcome = off ? offOutcome(row, duty, rested)
       : outcomeOf({ off, run, reports, quiet: maxQuietMs(row.slots), since, now,

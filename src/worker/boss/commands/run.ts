@@ -236,8 +236,9 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
 
 /** The TEST mail Simone rings the outside grader with: fixed sender and recipient, today's nonce, nothing of hers. */
 export async function sendTestRing(env: Env, nonce: string, word: string) {
+  // The mailbox her sends really go from (her own @sequoiataylor.com address only receives, so it cannot send).
   return sendOne(env, {
-    from: "simone@sequoiataylor.com", to: GRADER_ADDRESS, subject: `TEST ${nonce} ${word}`,
+    from: DEFAULT_MAILBOX, to: GRADER_ADDRESS, subject: `TEST ${nonce} ${word}`,
     text: "TEST: the outside grader's morning check. Nothing to do.",
   });
 }

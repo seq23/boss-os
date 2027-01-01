@@ -193,4 +193,9 @@ describe("the outside grader's line in her morning email (p0-grader)", () => {
     expect(old).not.toContain("Simone: green");
     expect(agentCheckLine(null, MON)!.line).toBe("Agent check: could not check (Boss OS did not answer).");
   });
+
+  it("says could not check for a grader that has never reported", () => {
+    const agentCheck = agentCheckLine([], MON);
+    expect(buildDay({ ...base(MON), agentCheck }, MON).text).toContain("Agent check: could not check (no result this morning).");
+  });
 });

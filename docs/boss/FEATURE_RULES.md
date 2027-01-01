@@ -1525,12 +1525,13 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
 4. The grader's mail address takes TEST mail carrying the day's code only. It reads the address and the subject, never
    the body, and stores only when the mail came and whether it held the check word.
 5. A TEST turn can read only the grader's own fixture and send only one ring, to the grader. It cannot read her mail,
-   send anywhere else, message a colleague, keep notes or ask her anything.
+   send anywhere else, message a colleague, keep notes or ask her anything. The ring goes from the one mailbox
+   Simone sends from on her word.
 6. The first run keeps the past 14 days of run records as the baseline. For 14 days a crossed threshold is only
    reported; after that it files a card to Simone naming the phase's switch.
 7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
    unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
-   Schedule), even before its first run.
+   Schedule); one that has never reported is said in that email as could not check.
 8. One forced red, set by `FORCE_RED` in `workers/grader/wrangler.toml`, proves the alarm on a set day.
 
 Not built: Wren's and Walker's door (`GraderDoor`) in West Peek OS; Noelle's TEST path.

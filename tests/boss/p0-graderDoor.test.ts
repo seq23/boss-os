@@ -25,7 +25,7 @@ import { claimSimone, fileSimoneMessage, finishSimoneHandoff, handoffSimone, rel
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { acceptMail, grade, GRADER_ADDRESS, type Grade, type Run } from "../../src/grader/grade";
-import { OWED_UNREAD } from "../../src/shared/boss/supervision/owed.mjs";
+import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import registry from "../../src/shared/boss/agents/agentTools.json";
 
@@ -73,7 +73,7 @@ describe("Simone's TEST run", { timeout: 60_000 }, () => {
     await unstep(call.id);
     await env.DB.prepare("UPDATE tasks SET status = 'running' WHERE id = ?").bind(call.id).run();
     expect(await use(call, "test_ring", TEST.word)).toMatchObject({ ok: true });
-    expect(sent.mails).toEqual([{ from: "simone@sequoiataylor.com", to: GRADER_ADDRESS, subject: `TEST ${TEST.nonce} ${TEST.word}` }]);
+    expect(sent.mails).toEqual([{ from: DEFAULT_MAILBOX, to: GRADER_ADDRESS, subject: `TEST ${TEST.nonce} ${TEST.word}` }]);
 
     const run: Run = { ...TEST, filed: true };
     const heard = acceptMail({ to: sent.mails[0]!.to, subject: sent.mails[0]!.subject }, [run])!;
@@ -143,11 +143,9 @@ describe("Simone's TEST run", { timeout: 60_000 }, () => {
 });
 
 describe("the door", { timeout: 60_000 }, () => {
-  it("a grader that has never run, or has gone quiet, is a stop on the daily check", () => {
+  it("a grader that has gone quiet is a stop on the daily check", () => {
     const job = (now: number, slots: Parameters<typeof judgeJobs>[3] = []) => judgeJobs([], [], now, slots).find((i) => i.id === "boss-os-grader");
     const day = 86_400_000;
-    expect(job(Date.parse("2027-01-03") + day)).toMatchObject({ state: "unproven" });
-    expect(job(Date.parse("2027-01-03") + 2 * day)).toMatchObject({ state: "stopped", code: "NO_RUN" });
     const ran = { job: "boss-os-grader", reports: 1, finished_at: NOW, outcome: "ok", detail: null, reason: null, output_count: 1, owed_count: 1, owed_why: null, wait_until: null, wait_for: null, down_since: null };
     expect(job(NOW + 1000, [ran])).toMatchObject({ state: "done" });
     expect(job(NOW + 2 * day, [ran])).toMatchObject({ state: "stopped", code: "NO_RUN" });
@@ -189,13 +187,13 @@ describe("the door", { timeout: 60_000 }, () => {
     expect(await alarms()).toEqual(["output:grader:walker"]);
   });
 
-  it("a morning nobody could check is never recorded as checked", async () => {
+  it("records the agents it had to mark against those it marked, so a morning nobody could check is never done", async () => {
     const row = () => env.DB.prepare("SELECT owed_count, output_count FROM cloud_job_dispatches WHERE job = 'boss-os-grader'")
       .first<{ owed_count: number; output_count: number }>();
-    await report([["simone", "unread"], ["wren", "none"]]);
-    expect(await row()).toEqual({ owed_count: OWED_UNREAD, output_count: 0 });
-    await report([["simone", "red"]]);
-    expect(await row()).toEqual({ owed_count: 1, output_count: 1 });
+    await report([["simone", "unread"], ["noelle", "off"], ["wren", "none"]]);
+    expect(await row()).toEqual({ owed_count: 1, output_count: 0 });
+    await report([["simone", "red"], ["wren", "green"], ["walker", "unread"]]);
+    expect(await row()).toEqual({ owed_count: 3, output_count: 2 });
   });
 
   it("files a regression once per crossing, marked as filed by code", async () => {

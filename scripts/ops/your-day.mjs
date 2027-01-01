@@ -1745,12 +1745,12 @@ export function cardTopic(title) {
 }
 /**
  * The outside grader's line for this morning. `rows` is its morning section, told or not: null = Boss OS did not
- * answer, [] = it has never reported (its run record is watched like any job's). Yesterday's is never shown as today's.
+ * answer, [] = it has never reported: the daily check judges a job only once it has run, so this line is what says a
+ * grader that never started. Yesterday's is never shown as today's.
  */
 export function agentCheckLine(rows, now = Date.now()) {
   if (rows === null) return { line: "Agent check: could not check (Boss OS did not answer).", red: false };
   const body = rows[0]?.body;
-  if (!rows.length) return null;
   const day = (at) => new Date(at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   if (!body?.lines?.[0] || !Date.parse(body.at) || day(Date.parse(body.at)) !== day(now)) return { line: "Agent check: could not check (no result this morning).", red: false };
   return { line: String(body.lines[0].text ?? body.lines[0]), red: body.red === true };

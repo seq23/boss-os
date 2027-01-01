@@ -1057,12 +1057,13 @@
       "what": "The outside grader's morning TEST: Simone proves she can still send by writing one line to the grader's own TEST-only address",
       "name": "Grader TEST ring",
       "sender": "Simone", "owner": "Simone",
-      "from": "simone@sequoiataylor.com", "to": "The grader's own TEST-only address",
+      "from": "The one mailbox Simone sends from on your word (Google, your West Peek address)", "to": "The grader's own TEST-only address",
       "when": "Once each morning, when the grader hands her the test",
       "runs": "mac", "trigger": "Mac job com.seq.boss-simone-commands, every 10 minutes from 00:00–23:50 Central",
       "pause": "Pause or stop Simone; the grader then reads her ring as missing",
       "launchd": ["com.seq.boss-simone-commands"],
-      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/commands/run.ts", "src/worker/boss/agents/simoneTools.ts"] }]
+      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/commands/run.ts", "src/worker/boss/agents/simoneTools.ts"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mydamcgesjt1 (claude seat) looked at /private/tmp/claude-501/-Users-sequoiataylor/3e9787f3-e4cc-42a9-bb2d-a8644199908d/scratchpad/p0g/ring.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email", "review": "sr_mydamcgesjt1"}
     },
     {
       "id": "practice-lapse", "business": "personal",

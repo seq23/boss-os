@@ -15,7 +15,6 @@ import { dayBefore, type Agent, type Stats } from "../../../grader/grade";
 import type { Report } from "../../../grader/book";
 import { putMorningSection } from "../mail/morningSection";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
-import { OWED_UNREAD } from "../../../shared/boss/supervision/owed.mjs";
 import { getSetting } from "../lib/settings";
 import { writeRun } from "./runRecord";
 import { fileSimoneMessage, simoneTaskId } from "./simone";
@@ -95,11 +94,11 @@ export async function graderStats(env: Env, from: number, to: number): Promise<P
   return { simone: { runs: row.runs, failed: row.failed, overdue: row.overdue, good: row.good, firstActionMs: row.first === null ? null : Math.round(row.first) } };
 }
 
-/** Throws when the record is not written, so the grader tries again and, if it never can, goes silent and is flagged. */
 /**
  * The morning's result. The whole line she reads goes to its own morning section, uncut and apart from pass or fail.
- * Each agent has its own alarm, so a second agent breaking later raises something new. The run record says only
- * whether the check itself could check: an agent's fail is that agent's alarm, never the grader's.
+ * Each agent has its own alarm, so a second agent breaking later raises something new. The run record counts the
+ * agents it had to mark against those it did: an agent's fail is that agent's alarm, never the grader's.
+ * It throws when the record is not written, so the grader tries again and, if it never can, goes silent.
  */
 export async function graderReport(env: Env, run: Report, now = Date.now()): Promise<void> {
   const problems = await putMorningSection(env.DB, {
@@ -116,8 +115,10 @@ export async function graderReport(env: Env, run: Report, now = Date.now()): Pro
       await clearAlarm(env, key, g.status === "off" ? "It is switched off." : "It passed this morning.", now);
     }
   }
-  const checked = run.grades.some((g) => g.status === "green" || g.status === "red");
-  await writeRun(env.DB, GRADER_JOB, { owed: checked ? 1 : OWED_UNREAD, done: checked ? 1 : 0 }, now);
+  // Owed: every agent with a way in this morning. Done: those it could mark. Off and "not checked yet" are neither.
+  const owed = run.grades.filter((g) => g.status === "green" || g.status === "red" || g.status === "unread").length;
+  const done = run.grades.filter((g) => g.status === "green" || g.status === "red").length;
+  await writeRun(env.DB, "boss-os-grader", { owed, done, why: "every agent is switched off or not connected" }, now);
 }
 
 export async function graderRegression(env: Env, card: { key: string; text: string }, now = Date.now()): Promise<void> {

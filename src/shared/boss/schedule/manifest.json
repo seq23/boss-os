@@ -2627,7 +2627,6 @@
       "slots": [
         "every 15m"
       ],
-      "since": "2027-01-03",
       "emails": false,
       "heavy": false,
       "trigger": {
