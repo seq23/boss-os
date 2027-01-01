@@ -496,20 +496,21 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     expect(planRisk([{ key: "github", state: "stop", was: null, line: "GitHub's bill could not be read (500)." }]).fixes).toHaveLength(1);
   });
 
-  it("Workers AI: both accounts counted; under $10 of overage in a month is fine, at $10 it alerts (ruling 30 Nov 2026)", () => {
-    // 29,072 neurons on 20 Nov was an alert under the old $0.99 aim; under $10 a month it is fine.
+  it("Workers AI: both accounts counted; under $25 of usage in a month is fine, at $25 it alerts (ruling 1 Jan 2027)", () => {
+    // 29,072 neurons on 20 Nov was an alert under the old $0.99 aim; under $25 a month it is fine.
     const fine = workersAiReading({ main: { "2026-11-19": 34, "2026-11-20": 29_072 }, cf2: { "2026-11-20": 9_000 } });
     expect(fine.state).toBe("ok");
     expect(fine.line).toContain("$0.21");
     expect(fine.line).toContain("second account 9,000 neurons, $0.00 over");
-    // $10.00 exactly: 10,000 + 909,091 neurons in one day is 1000.0001 cents of overage.
-    const at = workersAiReading({ main: { "2026-11-15": 919_091 }, cf2: null });
+    // $25.00 exactly: 10,000 + 2,272,728 neurons in one day is 2500.0008 cents of overage.
+    const at = workersAiReading({ main: { "2026-11-15": 2_282_728 }, cf2: null });
     expect(at.state).toBe("alert");
-    expect(at.line).toContain("$10.00");
+    expect(at.line).toContain("$25.00");
     expect(at.line).toContain("second account not read");
     // The two accounts add up: neither alone is over, together they are.
-    const split = workersAiReading({ main: { "2026-11-15": 500_000 }, cf2: { "2026-11-15": 500_000 } });
+    const split = workersAiReading({ main: { "2026-11-15": 1_200_000 }, cf2: { "2026-11-15": 1_200_000 } });
     expect(split.state).toBe("alert");
+    expect(workersAiReading({ main: { "2026-11-15": 1_200_000 }, cf2: {} }).state).toBe("ok");
     expect(workersAiReading({ main: null, cf2: null }).state).toBe("stop");
     expect(workersAiReading(null).state).toBe("stop");
   });

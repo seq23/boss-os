@@ -6,7 +6,7 @@
  *   - a path with no ledger, a model with no price, or a ledger that cannot be read: refused;
  *   - $150: one Notices line a month, never two; the month is the credit month in Central (from 00:00 on the 27th);
  *   - the Mac's POSTs are treated as lies: negative, huge, future, Worker-sourced or unsigned rows change nothing;
- *   - Workers AI: both accounts counted, the main lane off past $10 or with no reading in 2 days, one Notices line;
+ *   - Workers AI: both accounts counted, the main lane off past $25 or with no reading in 2 days, one Notices line;
  *   - Monday: one usage line, calls per lane per kind and how many reached the Claude API.
  */
 import { env } from "cloudflare:test";
@@ -338,31 +338,31 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
   });
 });
 
-describe("Workers AI on both accounts against her $10", () => {
+describe("Workers AI on both accounts against her $30 Cloudflare month", () => {
   const day = new Date().toISOString().slice(0, 10);
   const binding = () => ({ run: vi.fn(async () => ({ response: "yes" })) });
   const input = { worker: "monique" as const, instruction: "Answer yes or no.", source: "x", maxOutputTokens: 16 };
 
-  it("the main lane runs only with a fresh reading under $10; both accounts add up; one Notices line past it", async () => {
+  it("the main lane runs only with a fresh reading under $25; both accounts add up; one Notices line past it", async () => {
     expect(await workersAiMainRefusal(env.DB)).toMatch(/not been read in the last 2 days/);
     expect(await workersAiMainRefusal(undefined)).toMatch(/no ledger/);
-    await putCloudflareUsage(env.DB, "main", { [day]: 500_000 });
+    await putCloudflareUsage(env.DB, "main", { [day]: 1_200_000 });
     expect(await workersAiMainRefusal(env.DB)).toBeNull();
     const ai = binding();
     await expect(readWorkerSource(input, { AI: ai, DB: env.DB })).resolves.toMatchObject({ status: "ok", provider: "workers-ai" });
     expect(ai.run).toHaveBeenCalledTimes(1);
     expect(await env.DB.prepare(`SELECT lane, kind, source FROM model_calls`).first()).toEqual({ lane: "workers_ai_main", kind: "3", source: "worker" });
-    // $5.39 + $5.39: neither account alone is past $10, together they are.
-    const r = await putCloudflareUsage(env.DB, "cf2", { [day]: 500_000 });
+    // $13.09 + $13.09: neither account alone is past $25, together they are.
+    const r = await putCloudflareUsage(env.DB, "cf2", { [day]: 1_200_000 });
     expect(r.told).toBe(true);
-    expect(await workersAiMainRefusal(env.DB)).toMatch(/past the \$10 allowed/);
+    expect(await workersAiMainRefusal(env.DB)).toMatch(/past the \$25 of usage allowed/);
     const off = binding();
     await expect(readWorkerSource(input, { AI: off, DB: env.DB })).resolves.toEqual({ status: "unavailable" });
     expect(off.run).not.toHaveBeenCalled();
-    expect((await putCloudflareUsage(env.DB, "main", { [day]: 600_000 })).told).toBe(false);
+    expect((await putCloudflareUsage(env.DB, "main", { [day]: 1_300_000 })).told).toBe(false);
     const lines = await notices();
     expect(lines.filter((l) => l.key.startsWith("cloudflare-ai:over:"))).toHaveLength(1);
-    expect(lines[0]!.text).toContain("main account $5.39, second account $5.39");
+    expect(lines[0]!.text).toContain("main account $13.09, second account $13.09");
   });
 
   it("a reading older than 2 days turns the main lane off: unread overage is never treated as none", async () => {

@@ -1,6 +1,6 @@
 /**
  * THE MODEL LEDGER'S RULES (model plan draft 3; her words 4 Dec 2026: "claude api fallback is last resort but cap
- * it"; Cloudflare overages up to $10 a month are fine, ruling 30 Nov 2026). Pure: the Worker (models/ledger.ts), the
+ * it"; Cloudflare $30 a month at most for everything, ruling 1 Jan 2027). Pure: the Worker (models/ledger.ts), the
  * Mac's ledger client (scripts/ops/lib/model-ledger.mjs) and the vault's credit gate all read these.
  *
  * - The Claude API is a two-key pool (chains.json `claudeApiPool`, her ask 9 Dec 2026). Each key has its own cap and
@@ -14,7 +14,7 @@
  *   500), a missing or unreadable setting means the default, and a ledger that cannot be read refuses. Reaching the
  *   stop writes one Notices line that month. Nothing here ever reloads or raises anything.
  * - Workers AI: 10,000 neurons a UTC day free per account, then $0.011 per 1,000 (Cloudflare pricing). Both accounts'
- *   overage counts toward her $10; past it the main account's lane stops and one Notices line goes out that day.
+ *   overage counts toward her $25 of usage; past it the main account's lane stops and one Notices line goes out that day.
  */
 import { CHAINS, CLAUDE_API_POOL, LANE_IDS, POOL_KEY_IDS, claudeApiCents, poolKey } from "./chains.mjs";
 
@@ -40,7 +40,7 @@ export function capFromSetting(value, key = "seq") {
   const stopCents = Math.round(d * 100);
   return { stopCents, warnCents: Math.max(0, stopCents - (k.stopCents - k.warnCents)), capFrom: "setting" };
 }
-export const CLOUDFLARE_OVERAGE_CAP_CENTS = 1000;
+export const CLOUDFLARE_OVERAGE_CAP_CENTS = 2500;
 export const WORKERS_AI_FREE_NEURONS_PER_DAY = 10_000;
 /** $0.011 per 1,000 neurons = 0.0011 cents a neuron. */
 export const NEURON_CENTS = 0.0011;
@@ -164,11 +164,11 @@ export function workersAiOverageCents(neuronsByDay) {
   return Object.values(neuronsByDay ?? {}).reduce((s, n) => s + Math.max(0, Number(n) - WORKERS_AI_FREE_NEURONS_PER_DAY) * NEURON_CENTS, 0);
 }
 
-/** The Notices line when both accounts' overage passes $10 this month, naming each account's share. */
+/** The Notices line when both accounts' overage passes the $25 of usage her $30 leaves this month, naming each account's share. */
 export function cloudflareOverageLine(month, byAccount) {
   const total = Object.values(byAccount).reduce((s, c) => s + c, 0);
   const each = CLOUDFLARE_ACCOUNTS.filter((a) => a in byAccount).map((a) => `${a === "main" ? "main account" : "second account"} ${dollars(byAccount[a])}`).join(", ");
-  return { key: `cloudflare-ai:over:${month}`, text: `Workers AI went past the $10 a month you allowed: ${dollars(total)} so far (${each}), so the main account's Workers AI lane is off until the 1st.` };
+  return { key: `cloudflare-ai:over:${month}`, text: `Workers AI alone used the $25 your $30 Cloudflare month leaves after the $5 plan: ${dollars(total)} so far (${each}), so the main account's Workers AI lane is off until the 1st.` };
 }
 
 /** ai-run's usage-log engines, as chain lanes. agy runs are logged as "agy:<model>" (agy:gemini-4-neon-high). */

@@ -564,7 +564,7 @@
   {
    "id": "cloudflare-overage",
    "checkpoint": "spend",
-   "rule": "Cloudflare overage up to $10 a month is fine; over: tell her that day.",
+   "rule": "Cloudflare: $30 a month at most for everything (agents, storage, AI, the $5 plan); domain names are separate; heading over: tell her that day (her words 1 Jan 2027).",
    "enforce": [
     {
      "by": "code",

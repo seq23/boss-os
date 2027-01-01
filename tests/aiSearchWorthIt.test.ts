@@ -1,6 +1,6 @@
 /**
  * Search for Agents: is it worth it? (her ask 5 Dec 2026). The weekly per-site line, its pricing, the ChatGPT join,
- * Rule 0's stops, and the risk watch's projected Cloudflare month against her $10.
+ * Rule 0's stops, and the risk watch's projected Cloudflare month against her $25 of usage.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -223,35 +223,35 @@ describe("the run, end to end against a fake Cloudflare", () => {
   });
 });
 
-describe("the risk watch counts AI Search in her $10 a month", () => {
-  it("projected past $10 alerts; under it is fine; the numbers are in the line", () => {
+describe("the risk watch counts AI Search in her $30 a month", () => {
+  it("projected past $25 of usage alerts; under it is fine; the numbers are in the line", () => {
     // 5 Dec 2026's real read: 14.4M so far after 4 days, the 3 sites still on re-read ~158,700 a day: ~$10.26 of
-    // AI Search by 31 Dec, plus Workers AI's 4 cents at the same pace (31 cents).
-    const over = cloudflareOverageReading({ aiSearchTokens: 14.4 * M, aiSearchRate: 158_700, workersAiCents: 4, daysDone: 4, daysInMonth: 31 });
+    // AI Search by 31 Dec, plus Workers AI at $2 so far at the same pace ($15.50).
+    const over = cloudflareOverageReading({ aiSearchTokens: 14.4 * M, aiSearchRate: 158_700, workersAiCents: 200, daysDone: 4, daysInMonth: 31 });
     expect(over.state).toBe("alert");
-    expect(over.line).toMatch(/heading for about \$10\.\d\d past its plan this month, over your \$10/);
+    expect(over.line).toMatch(/heading for about \$25\.\d\d past its \$5 plan this month, over the \$25 your \$30 budget leaves/);
     const under = cloudflareOverageReading({ aiSearchTokens: 14.4 * M, aiSearchRate: 100_000, workersAiCents: 4, daysDone: 4, daysInMonth: 31 });
     expect(under.state).toBe("ok");
-    expect(under.line).toContain("inside your $10");
+    expect(under.line).toContain("inside the $25 your $30 budget leaves");
   });
 
-  it("$10.00 exactly is over; a cent under is not", () => {
-    // 5M of AI Search is inside the plan: the whole $10.00 is Workers AI, on the month's last day.
-    expect(cloudflareOverageReading({ aiSearchTokens: AI_SEARCH_FREE_TOKENS_PER_MONTH, aiSearchRate: 0, workersAiCents: 1000, daysDone: 31, daysInMonth: 31 }).state).toBe("alert");
-    expect(cloudflareOverageReading({ aiSearchTokens: AI_SEARCH_FREE_TOKENS_PER_MONTH, aiSearchRate: 0, workersAiCents: 999, daysDone: 31, daysInMonth: 31 }).state).toBe("ok");
+  it("$25.00 exactly is over; a cent under is not", () => {
+    // 5M of AI Search is inside the plan: the whole $25.00 is Workers AI, on the month's last day.
+    expect(cloudflareOverageReading({ aiSearchTokens: AI_SEARCH_FREE_TOKENS_PER_MONTH, aiSearchRate: 0, workersAiCents: 2500, daysDone: 31, daysInMonth: 31 }).state).toBe("alert");
+    expect(cloudflareOverageReading({ aiSearchTokens: AI_SEARCH_FREE_TOKENS_PER_MONTH, aiSearchRate: 0, workersAiCents: 2499, daysDone: 31, daysInMonth: 31 }).state).toBe("ok");
   });
 
-  it("AI Search unread is a stop (the team's fix), never 'inside your $10'; Workers AI unread is said", () => {
+  it("AI Search unread is a stop (the team's fix), never 'inside your budget'; Workers AI unread is said", () => {
     expect(cloudflareOverageReading({ aiSearchTokens: null, aiSearchRate: null, aiSearchWhy: "analytics refused (403)", workersAiCents: 0, daysDone: 4, daysInMonth: 31 }).state).toBe("stop");
     const partial = cloudflareOverageReading({ aiSearchTokens: 1 * M, aiSearchRate: 0, workersAiCents: null, daysDone: 4, daysInMonth: 31 });
     expect(partial.line).toContain("Workers AI not read");
   });
 
   it("the alert reaches her as a Decide card in the morning email", () => {
-    const line = "Cloudflare is heading for about $10.61 past its plan this month, over your $10: AI Search about $10.27.";
+    const line = "Cloudflare is heading for about $25.61 past its $5 plan this month, over the $25 your $30 budget leaves: AI Search about $10.27.";
     const plan = planRisk([{ key: "cloudflare-overage", state: "alert", line }]);
     expect(plan.decide).toHaveLength(1);
-    expect(plan.decide[0]!.title).toBe("Cloudflare is heading past your $10 this month");
+    expect(plan.decide[0]!.title).toBe("Cloudflare is heading past your $30 this month");
     expect(plan.decide[0]!.body).toContain(line);
     expect(plan.fixes).toHaveLength(0);
   });

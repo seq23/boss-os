@@ -14,7 +14,7 @@
  *   ledger as a 0-cent row, once per key, scope and credit month.
  * - Stop: the first gate that refuses a key at its cap writes ONE Notices line that month.
  * - Warn: the first spend that takes a key's month to its `warnCents` writes ONE Notices line that month.
- * - Workers AI: neurons per account per day (read by Toni's risk watch from Cloudflare's analytics). Past $10 of
+ * - Workers AI: neurons per account per day (read by Toni's risk watch from Cloudflare's analytics). Past $25 of
  *   overage across both accounts the main account's lane stops and ONE Notices line goes out that day.
  * - Monday: one usage line (calls per lane per kind, and how many reached the Claude API).
  * Nothing here ever reloads, buys or raises anything.
@@ -284,7 +284,7 @@ export async function cloudflareOverage(db: D1Database, now = Date.now()): Promi
   return { month, byAccount, totalCents: Object.values(byAccount).reduce((s, c) => s + c, 0), mainReadAt };
 }
 
-/** Store one account's neurons per UTC day; past $10 across both accounts, one Notices line that month. */
+/** Store one account's neurons per UTC day; past $25 across both accounts, one Notices line that month. */
 export async function putCloudflareUsage(db: D1Database, account: string, neuronsByDay: Record<string, number>, now = Date.now()) {
   await db.batch(Object.entries(neuronsByDay).map(([day, n]) => db.prepare(
     `INSERT INTO cloudflare_ai_usage (account, day, neurons, read_at) VALUES (?,?,?,?)
@@ -306,7 +306,7 @@ export async function workersAiMainRefusal(db: D1Database | undefined, now = Dat
   try {
     const o = await cloudflareOverage(db, now);
     if (o.mainReadAt === null || now - o.mainReadAt > MAIN_READING_FRESH_MS) return "the main account's Workers AI use has not been read in the last 2 days";
-    if (o.totalCents >= CLOUDFLARE_OVERAGE_CAP_CENTS) return `Workers AI overage is $${(o.totalCents / 100).toFixed(2)} this month, past the $10 allowed`;
+    if (o.totalCents >= CLOUDFLARE_OVERAGE_CAP_CENTS) return `Workers AI overage is $${(o.totalCents / 100).toFixed(2)} this month, past the $25 of usage allowed`;
     return null;
   } catch {
     return "the Workers AI overage could not be read";

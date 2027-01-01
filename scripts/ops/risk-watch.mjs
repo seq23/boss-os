@@ -13,7 +13,7 @@
  *   cloudflare-usage  this month's Workers requests, D1 rows read/written and D1 storage, projected to
  *                  the month's end, against what the Workers Paid plan includes (GraphQL analytics)
  *   cloudflare-overage  AI Search ingestion (Search for Agents) and Workers AI overage this month, projected to the
- *                  month's end against her $10; a Decide card the day it crosses (5 Dec 2026)
+ *                  month's end against her $25 of usage; a Decide card the day it crosses (5 Dec 2026)
  *   github         this month's metered use, what included discounts cover, and what is due (the Mac's
  *                  `gh` sign-in; the billing API needs its `user` scope, which only she can grant)
  *   stripe         every live Stripe key in the vault: a failed payout in 30 days, or payouts switched off
@@ -196,9 +196,9 @@ export function cloudflareUsageReading(mtd, { daysDone, daysInMonth }) {
 
 /**
  * Workers AI is billed per UTC day per account: 10,000 neurons free, then $0.011 per 1,000 (Cloudflare pricing).
- * Her ruling 30 Nov 2026 (replacing the $0.99 aim of 20 Nov): overage up to $10 a month across her Cloudflare
- * accounts is fine; past it she is told that day. The rule lives in src/shared/models/ledger.mjs; Boss OS's model
- * ledger holds the counts (POST /model-ledger/cloudflare-usage), turns the main account's lane off past $10 and
+ * Her ruling 1 Jan 2027 (replacing $10 of overage): $30 a month for everything Cloudflare, so $25 of usage past the
+ * $5 plan is fine; past it she is told that day. The rule lives in src/shared/models/ledger.mjs; Boss OS's model
+ * ledger holds the counts (POST /model-ledger/cloudflare-usage), turns the main account's lane off past $25 and
  * writes the one Notices line. This reading is the same verdict, per account. Pure.
  */
 export const WORKERS_AI_FREE_NEURONS = WORKERS_AI_FREE_NEURONS_PER_DAY;
@@ -220,11 +220,11 @@ export function workersAiReading(byAccount) {
 }
 
 /**
- * THE WHOLE CLOUDFLARE OVERAGE, PROJECTED (5 Dec 2026). Her $10 a month is for all of Cloudflare's per-use charges,
+ * THE WHOLE CLOUDFLARE OVERAGE, PROJECTED (5 Dec 2026). Her $25 of usage a month ($30 less the $5 plan) is for all of Cloudflare's per-use charges,
  * and since 1 Dec AI Search's ingestion is the biggest (Search for Agents re-reading her sites daily: about $11-12
  * expected for December). AI Search: the month's tokens so far plus, for each day left, what the sites still on
  * re-read a day (their last 7 days); Workers AI: its overage so far, at the same pace for the rest of the month. At
- * $10 or more it alerts the day the projection crosses. Pure.
+ * $25 or more it alerts the day the projection crosses. Pure.
  * aiSearchTokens, aiSearchRate: number | null (null = not read); workersAiCents: number | null.
  */
 export function cloudflareOverageReading({ aiSearchTokens, aiSearchRate, aiSearchWhy = null, workersAiCents, daysDone, daysInMonth }) {
@@ -236,8 +236,8 @@ export function cloudflareOverageReading({ aiSearchTokens, aiSearchRate, aiSearc
   const projected = ai.projectedCents + waiProjected;
   const soFar = ai.soFarCents + (wai ?? 0);
   const parts = `AI Search (Search for Agents re-reading the sites) about ${usdCents(ai.projectedCents)}, Workers AI ${wai === null ? "not read" : `about ${usdCents(waiProjected)}`}; ${usdCents(soFar)} so far after ${daysDone} ${daysDone === 1 ? "day" : "days"}`;
-  if (projected >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", line: `Cloudflare is heading for about ${usdCents(projected)} past its plan this month, over your $${WORKERS_AI_MONTH_LIMIT_USD}: ${parts}.` };
-  return { key, state: "ok", line: `Cloudflare is heading for about ${usdCents(projected)} past its plan this month, inside your $${WORKERS_AI_MONTH_LIMIT_USD}: ${parts}.` };
+  if (projected >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", line: `Cloudflare is heading for about ${usdCents(projected)} past its $5 plan this month, over the $${WORKERS_AI_MONTH_LIMIT_USD} your $30 budget leaves: ${parts}.` };
+  return { key, state: "ok", line: `Cloudflare is heading for about ${usdCents(projected)} past its $5 plan this month, inside the $${WORKERS_AI_MONTH_LIMIT_USD} your $30 budget leaves: ${parts}.` };
 }
 
 /** One account's neurons per UTC day from Cloudflare's GraphQL analytics, or null with the reason. */
@@ -397,7 +397,7 @@ async function readCloudflareUsage(now) {
 
 /**
  * Both Cloudflare accounts' Workers AI neurons (main, then the second account), each posted to Boss OS's model
- * ledger, which meters the main account's lane against her $10 and writes the Notices line. A post that fails is
+ * ledger, which meters the main account's lane against her $25 of usage and writes the Notices line. A post that fails is
  * said in the line: the lane then stays off after 2 days without a reading, never on.
  */
 async function readWorkersAi(since, until) {
@@ -669,7 +669,7 @@ export function settledTitles(states = {}, notices = [], cards = {}) {
   return [
     ...[...LET_GO].flatMap((d) => [`Renew ${d}?`, expiredTitle(d)]),
     ...calledOff(notices, cards),
-    ...(ok("cloudflare-overage") ? ["Cloudflare is heading past your $10 this month"] : []),
+    ...(ok("cloudflare-overage") ? ["Cloudflare is heading past your $30 this month"] : []),
     ...(ok("cloudflare-usage") ? ["Cloudflare use is near what the plan includes"] : []),
     ...(ok("github") ? ["GitHub will charge for this month's use"] : []),
     ...Object.keys(states ?? {}).filter((k) => k.startsWith("renewal:") && ok(k)).map((k) => `Renew ${k.slice("renewal:".length)}?`),
@@ -731,7 +731,7 @@ export function planRisk(moved, { github = null } = {}) {
       continue;
     }
     if (key === "cloudflare-overage") {
-      out.decide.push({ title: "Cloudflare is heading past your $10 this month", body: `${r.line} Keep it as it is, or pause Search for Agents on a site (a paused site is off agent search).`, buttons: [{ label: "Open AI Search in Cloudflare", url: "https://dash.cloudflare.com/?to=/:account/ai/ai-search" }], priority: 1 });
+      out.decide.push({ title: "Cloudflare is heading past your $30 this month", body: `${r.line} Keep it as it is, or pause Search for Agents on a site (a paused site is off agent search).`, buttons: [{ label: "Open AI Search in Cloudflare", url: "https://dash.cloudflare.com/?to=/:account/ai/ai-search" }], priority: 1 });
       continue;
     }
     if (key.startsWith("stripe:")) {
