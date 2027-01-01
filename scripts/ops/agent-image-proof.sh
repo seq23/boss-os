@@ -29,6 +29,9 @@ out="$(timeout 120 docker run --rm "${own[@]}" -e AGENT_NAME=simone "$image" 2>&
 echo "$out" | head -5 | cut -c1-200 | sed 's/^/  /'
 [ "$code" != 0 ] && [ "$code" != 124 ] && echo "$out" | grep -q 'NAMED STOP \['; say "a turn with no keys ends by name" $?
 
+# The sandbox by itself first, so a failure below names its cause.
+inside "${open[@]}" "$image" -c 'bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net true'; say "the sandbox can start" $?
+
 # Her real launcher, sandbox and tools, with a stand-in model. CI=1: the launcher's own fixed PATH and home.
 inside "${open[@]}" "${own[@]}" -e CI=1 "$image" -c 'node scripts/ops/lane-tools-proof.mjs'; say "her turn reaches her tools inside the image" $?
 

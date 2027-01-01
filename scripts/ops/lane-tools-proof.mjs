@@ -93,6 +93,8 @@ for (const source of ["simone_daily", "simone_stuck"]) {
     const init = String(run.log ?? "").split("\n").find((line) => line.includes('"subtype":"init"'));
     console.log(`  mcp_servers=${init ? JSON.stringify(JSON.parse(init).mcp_servers) : "no init line"} offered=${seen.offered.join(",")}`);
     for (const result of seen.results) console.log(`  tool result: ${result.slice(0, 300)}`);
+    // The stand-in model wrote every word of this run, so its log holds nothing of hers.
+    for (const line of String(run.log ?? "").trim().split("\n").slice(-4)) console.log(`  log: ${line.slice(0, 900)}`);
   }
 }
 model.close();
