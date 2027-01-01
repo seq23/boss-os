@@ -278,7 +278,7 @@ export async function decide(env: Env, taskId: string, approve: boolean, hash: s
   const t = (await taskById(db, taskId)) ?? refuse(404, "no_task", "no such task");
   if (hash !== (await approvalHash(t))) refuse(409, "changed", "the task changed since it was shown");
   const set = approve
-    ? "status = 'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?, state_at = ?"
+    ? "status = 'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?, her_tap_needed = 0, state_at = ?"
     : "status = 'refused', approval = 'refused', approval_by = 'sequoia', closed_at = ?, state_at = ?";
   await move(db, "sequoia", "decide", t.id, now, set, [now, now], "status = 'triage' AND approval = 'needs_sequoia' AND approval_hash = ? AND assignee = ?", [hash, shownDoer ?? t.assignee]);
   return { id: t.id, status: approve ? "open" : "refused" };

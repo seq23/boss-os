@@ -14,8 +14,8 @@ import type { Context, Next } from "hono";
 import { NEEDS_TAP_HINT, TAP_HEADER } from "../../../shared/boss/bridgeTap";
 import type { Env, Vars } from "../env";
 import { AppError } from "../lib/http";
-import { audit } from "./core";
-import { sendPasskeyNotices } from "./passkeyNotice";
+import { audit, unapproveAll } from "./core";
+import { sendPasskeyNotices, sendSetupCodeStopped } from "./passkeyNotice";
 
 /** Fixed, never read from a request: a tap made for any other site is refused. */
 export const RP_ID = "boss.sequoiataylor.com";
@@ -38,6 +38,7 @@ const REFUSALS = {
   no_code: ["No setup code is set", `Add the Worker secret BRIDGE_PASSKEY_SETUP_CODE (${MIN_CODE} characters or more) in Cloudflare first.`],
   wrong_code: ["That setup code is not right", "Type the code exactly as you saved it in Cloudflare."],
   used_code: ["That setup code has already been used", "Save a new one in Cloudflare and use that."],
+  too_many: ["Too many wrong setup codes, so this is stopped for now", "Try again in an hour. An email about it was sent to you."],
   code_needed: ["The first passkey needs the setup code", "Save BRIDGE_PASSKEY_SETUP_CODE in Cloudflare, then type it here."],
   register_refused: ["That passkey could not be checked, so nothing was saved", "Start again."],
 } as const;
@@ -119,13 +120,27 @@ export async function requireTap(env: Env, tap: string | undefined, action: Acti
   return key.id;
 }
 
+/** Wrong setup codes allowed in one clock hour. */
+const SETUP_TRIES = 10;
+
 /** The hash of the setup code, only when it is the one she saved in Cloudflare and it has not registered before. */
-async function setupCode(env: Env, code: string): Promise<string> {
+async function setupCode(env: Env, code: string, now: number): Promise<string> {
   const secret = env.BRIDGE_PASSKEY_SETUP_CODE ?? "";
   if (secret.length < MIN_CODE) deny("no_code");
+  // The try is counted before the compare, so a burst cannot get more than ten guesses in.
+  const hour = new Date(now).toISOString().slice(0, 13);
+  const row = await env.DB.prepare(`INSERT INTO agent_bridge_usage (agent, kind, window, count) VALUES ('setup_code', 'wrong', ?, 1)
+      ON CONFLICT (agent, kind, window) DO UPDATE SET count = count + 1 RETURNING count`).bind(hour).first<{ count: number }>();
+  const tries = row?.count ?? Infinity;
+  if (tries > SETUP_TRIES) deny("too_many");
   const [given, real] = [await sha256(code), await sha256(secret)];
   // Cloudflare adds timingSafeEqual to SubtleCrypto; the DOM types this project also loads do not list it.
-  if (!(crypto.subtle as unknown as { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean }).timingSafeEqual(given, real)) deny("wrong_code");
+  if (!(crypto.subtle as unknown as { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean }).timingSafeEqual(given, real)) {
+    if (tries === SETUP_TRIES) await sendSetupCodeStopped(env, now);
+    deny("wrong_code");
+  }
+  // A right code was not a wrong try.
+  await env.DB.prepare("UPDATE agent_bridge_usage SET count = count - 1 WHERE agent = 'setup_code' AND kind = 'wrong' AND window = ?").bind(hour).run();
   const hash = hex(real);
   if (await env.DB.prepare("SELECT 1 AS used FROM agent_bridge_passkeys WHERE setup_code_hash = ?").bind(hash).first()) deny("used_code");
   return hash;
@@ -138,7 +153,7 @@ async function setupCode(env: Env, code: string): Promise<string> {
 export async function registerOptions(env: Env, body: { code?: string }, tap: string | undefined, now: number) {
   const keys = await activeKeys(env.DB);
   let binding: string;
-  if (body.code !== undefined) binding = `code:${await setupCode(env, body.code)}`;
+  if (body.code !== undefined) binding = `code:${await setupCode(env, body.code, now)}`;
   else {
     if (!keys.length) deny("code_needed");
     binding = `tap:${await requireTap(env, tap, { method: "POST", path: `${OWNER_PATH}/passkeys/options`, body }, now)}`;
@@ -176,12 +191,14 @@ export async function register(env: Env, response: RegistrationResponseJSON, now
       VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .bind(credential.id, isoBase64URL.fromBuffer(credential.publicKey), credential.counter,
       credential.transports ? JSON.stringify(credential.transports) : null, credentialBackedUp ? 1 : 0, byCode ? proof : null, now);
-  // A first or replaced passkey is a fresh start: old ones retired, every agent key revoked, every switch off.
+  // A first or replaced passkey is a fresh start: old ones retired, every agent key revoked, every switch off,
+  // and no earlier yes stands (a lost phone may have made the last one).
   const fresh = [
     db.prepare("UPDATE agent_bridge_passkeys SET retired_at = ? WHERE retired_at IS NULL").bind(now),
     db.prepare("UPDATE agent_bridge_tokens SET revoked_at = ? WHERE revoked_at IS NULL").bind(now),
     db.prepare("DELETE FROM agent_bridge_settings"),
     db.prepare("UPDATE agent_bridge_agents SET enabled = 0"),
+    unapproveAll(db),
   ];
   try {
     // One transaction: a code already used (or a passkey already saved) changes nothing.
@@ -207,7 +224,8 @@ export function tapFree(method: string, path: string, body: unknown): boolean {
   if (method === "DELETE") return /^\/(tokens\/[^/]+|oauth-client(\/[^/]+)?)$/.test(p);
   if (method !== "POST") return false;
   if (p === "/switch") return field(body, "on") === false;
-  if (p === "/decide") return field(body, "approve") === false;
+  // A card: only No is free. Yes and Change both say yes to words.
+  if (/^\/cards\/[^/]+$/.test(p)) return field(body, "choice") === "no";
   // These check their own proof: asking for a challenge changes nothing, and registering needs the code or a tap.
   if (p === "/taps" || p === "/passkeys" || p === "/passkeys/options") return true;
   return /^\/tools\/(withdraw_task|get_task|read_board)$/.test(p);
@@ -225,7 +243,10 @@ export async function tapGuard(c: Context<{ Bindings: Env; Variables: Vars }>, n
     body = raw;
   }
   const tap = c.req.header(TAP_HEADER);
-  if (!tapFree(method, path, body)) await requireTap(c.env, tap, { method, path, body }, Date.now());
+  if (!tapFree(method, path, body)) {
+    await requireTap(c.env, tap, { method, path, body }, Date.now());
+    c.set("tapped", true);
+  }
   await next();
 }
 

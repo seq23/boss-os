@@ -30,7 +30,8 @@ export async function cardHash(kind: CardKind, t: Task | null, alert: Alert | nu
   const words = t ? await approvalHash(t) : "";
   // Who does it, who gave it and whose it is are on every card, so a moved task gets a new one.
   const who = t ? [t.assignee, t.delegator, t.business] : [];
-  const more = kind === "hold" ? [t!.hold_reason, t!.hold_answer, t!.held_at]
+  // Whether "Go ahead" would also be a first yes is on the card, so one cannot turn into the other under her.
+  const more = kind === "hold" ? [t!.hold_reason, t!.hold_answer, t!.held_at, goApproves(t!)]
     : kind === "alert" ? [alert!.id]
     : kind === "blocked" ? [t!.blocked_reason, t!.state_at] : [];
   return sha256(JSON.stringify([kind, words, who, ...more]));
@@ -141,7 +142,7 @@ export async function apply(env: Env, ref: Ref, yes: boolean, now: number): Prom
       : t!.prior_status === "triage" && t!.approval === "unread" ? "The pause is lifted. It goes back to be checked. Nothing was sent."
       : "The pause is lifted. Nothing was sent.";
     return done(await change(db, t!, "card_go", now,
-      `status = ${waiting ? "'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?" : "prior_status"},
+      `status = ${waiting ? "'open', approval = 'approved', approval_by = 'sequoia', her_tap_needed = 0, approval_at = ?" : "prior_status"},
        prior_status = NULL, held_at = NULL, hold_decided = hold_reason, hold_answer = NULL,
        lease_expires_at = CASE WHEN paused_lease_ms IS NULL THEN NULL ELSE ? + paused_lease_ms END, paused_lease_ms = NULL, state_at = ?`,
       waiting ? [now, now, now] : [now, now]), "go", said);
@@ -162,7 +163,7 @@ export async function rewrite(env: Env, ref: Ref, words: { title: string; brief:
   const t = need!.task!;
   const held = need!.kind === "hold";
   const saved = await change(db, t, "card_change", now,
-    `title = ?, brief = ?, criteria = ?, words_by = 'sequoia', status = 'triage', approval = 'unread', crossed = 0, prior_status = NULL, held_at = NULL,
+    `title = ?, brief = ?, criteria = ?, words_by = 'sequoia', her_tap_needed = 0, status = 'triage', approval = 'unread', crossed = 0, prior_status = NULL, held_at = NULL,
      hold_decided = COALESCE(hold_reason, hold_decided), hold_answer = ${held ? "'change'" : "hold_answer"}, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, state_at = ?`,
     [words.title, words.brief, words.criteria, now]);
   if (!saved) refuse(409, "changed", STALE);

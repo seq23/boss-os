@@ -24,14 +24,17 @@ export function wireAllow(form: TapForm, say: (words: string) => void, { send, s
     // Exactly the fields the Worker binds: everything the form posts but the passcode and the tap itself.
     const action = { method: "POST", path, body: { handle: field("handle").value, identity: field("identity").value, decision: "allow" } };
     let said: { ok?: boolean; data?: PublicKeyCredentialRequestOptionsJSON; error?: string; hint?: string };
+    let status = 0;
     try {
       const res = await send("/api/boss/agent-bridge/owner/taps", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(action),
       });
+      status = res.status;
       said = await res.json();
     } catch {
       return say("Boss OS could not be reached. Nothing was connected. Check your connection and tap Allow again.");
     }
+    if (status === 401) return say("You are signed out. Nothing was connected. Open Boss OS, sign in, then press Connect again in ChatGPT.");
     if (!said.ok || !said.data) return say(`${said.error ?? "Boss OS refused"}. ${said.hint ? `${said.hint} ` : ""}Nothing was connected.`);
     let tap: string;
     try {

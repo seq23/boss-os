@@ -286,7 +286,7 @@ agentBridge.post("/owner/cards/:approval", async (c) => {
       choice: z.enum(["yes", "change", "no"]), hash: z.string().max(64),
       edit: z.strictObject({ title: words(200), brief: words(8000), criteria: words(8000) }).optional(),
     }));
-    return c.json({ ok: true, data: await decideCard(c.env, c.req.param("approval"), tap) });
+    return c.json({ ok: true, data: await decideCard(c.env, c.req.param("approval"), tap, Date.now(), c.get("tapped") === true) });
   } catch (e) {
     return refusal(c, e);
   }

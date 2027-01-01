@@ -309,7 +309,8 @@ const openCard = (c: CardRow) => c.state === "awaiting" && (c.status === "pendin
 export async function cardView(env: Env, approvalId: string, now = Date.now()): Promise<BridgeCardView> {
   const db = env.DB;
   const c = await cardRow(db, approvalId);
-  const empty = { approval_id: c.approval, hash: "", heading: c.title, task_id: null, business: null, ask: "", words: null, notes: [], leaves: "", recommendation: null, choices: [] };
+  // Never the stored title: the heading is drawn from the task itself.
+  const empty = { approval_id: c.approval, hash: "", heading: "Agent Bridge", task_id: null, business: null, ask: "", words: null, notes: [], leaves: "", recommendation: null, choices: [] };
   if (!openCard(c)) return { ...empty, settled: "This one is already settled." };
   const ref = JSON.parse(c.detail ?? "{}") as Ref;
   const need = await current(db, ref, now);
@@ -322,6 +323,7 @@ export async function cardView(env: Env, approvalId: string, now = Date.now()): 
   }
   return {
     ...empty,
+    heading: words(need).title,
     hash: ref.hash,
     settled: null,
     task_id: t?.id ?? null,
@@ -338,7 +340,8 @@ export async function cardView(env: Env, approvalId: string, now = Date.now()): 
 export interface CardTap { choice: CardChoice; hash: string; edit?: { title: string; brief: string; criteria: string } }
 
 /** Her tap on a card. The hash must be the one the screen was drawn from, and only one tap ever acts. */
-export async function decideCard(env: Env, approvalId: string, tap: CardTap, now = Date.now()): Promise<{ said: string }> {
+/** `tapped` is set by tapGuard alone, after her passkey answered for exactly this request. */
+export async function decideCard(env: Env, approvalId: string, tap: CardTap, now = Date.now(), tapped = false): Promise<{ said: string }> {
   const db = env.DB;
   const stale = async (): Promise<never> => {
     await syncCardsSoon(env, now);
@@ -370,7 +373,7 @@ export async function decideCard(env: Env, approvalId: string, tap: CardTap, now
   }
 
   try {
-    await decideApproval(env, { id: c.approval, decision: tap.choice === "yes" ? "approved" : "rejected", decidedBy: "boss" });
+    await decideApproval(env, { id: c.approval, decision: tap.choice === "yes" ? "approved" : "rejected", decidedBy: "boss", tapped });
   } catch (e) {
     if (e instanceof Error && /already/i.test(e.message)) return refuse(409, "settled", "Nothing changed: this one is already settled.");
     throw e;

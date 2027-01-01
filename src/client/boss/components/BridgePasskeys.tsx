@@ -83,7 +83,7 @@ export function BridgePasskeys() {
         onChange={(e) => setCode(e.target.value)}
       /></label>
       <div className="btn-row">
-        <button className="btn btn-primary" type="button" disabled={busy || !code.trim()} onClick={() => void prepare(code.trim())}>{label}</button>
+        <button className={ready ? "btn" : "btn btn-primary"} type="button" disabled={busy || !code.trim()} onClick={() => void prepare(code.trim())}>{label}</button>
       </div>
     </>
   );

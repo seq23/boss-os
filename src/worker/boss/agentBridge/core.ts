@@ -124,3 +124,33 @@ export async function setSwitch(env: Env, target: string, on: boolean, now: numb
   }
   await db.batch(stmts);
 }
+
+/**
+ * No earlier yes stands (a restore, or a new set of passkeys): every approval is unread again and above green it waits
+ * for her own tap. A held task stays held and returns to triage when it is let go. A refusal stays a refusal.
+ */
+export const unapproveAll = (db: D1Database) => db.prepare(`UPDATE agent_bridge_tasks SET approval = CASE WHEN approval = 'refused' THEN 'refused' ELSE 'unread' END,
+  approval_by = NULL, approval_at = NULL, approval_hash = NULL, her_tap_needed = 1, crossed = 0, cleared = '{}',
+  lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL,
+  prior_status = CASE WHEN status = 'held' THEN 'triage' ELSE prior_status END,
+  status = CASE WHEN status IN ('open','claimed','checking','returned') THEN 'triage' ELSE status END`);
+
+/**
+ * Bridge cards are raised from the tasks and are never restored: a planted row could carry innocent words over a real
+ * task. Nor may a restore rewrite the words of a card that is live now. Both are taken out of the snapshot's rows.
+ */
+export async function dropBridgeCards(db: D1Database, tables: Record<string, unknown>): Promise<void> {
+  const rowsOf = (name: string) => (Array.isArray(tables[name]) ? (tables[name] as Record<string, unknown>[]) : null);
+  const live = await db.prepare("SELECT approval_id AS id FROM judgement_calls WHERE resume_kind LIKE 'agent_bridge%'").all<{ id: string }>();
+  const cards = new Set<unknown>(live.results.map((r) => r.id));
+  const judgements = rowsOf("judgement_calls");
+  if (judgements) {
+    tables.judgement_calls = judgements.filter((r) => {
+      if (!String(r?.resume_kind ?? "").toLowerCase().startsWith("agent_bridge")) return true;
+      cards.add(r.approval_id);
+      return false;
+    });
+  }
+  const approvals = rowsOf("approvals");
+  if (approvals) tables.approvals = approvals.filter((r) => !cards.has(r?.id));
+}

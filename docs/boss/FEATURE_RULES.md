@@ -1480,11 +1480,15 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
     Turning things off, refusing, revoking and disconnecting never need it. Words handed to the bridge by a job
     are never counted as her yes.
 18. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
-    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once. A passkey saved with a setup code starts the bridge over:
-    earlier passkeys and keys stop working and every switch is off, which is also the way back from a lost phone. A
-    new passkey is shown on the Settings screen and emailed to her. What this cannot stop: someone who can deploy code
-    or write the database (a Cloudflare token that can edit this Worker), or who controls her Mac and gets her to
-    touch Touch ID for something she did not see.
+    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once; ten wrong codes in an hour stop it for the rest of that hour
+    and email her. A passkey saved with a setup code starts the bridge over: earlier passkeys and keys stop working,
+    every switch is off and no earlier yes stands, which is also the way back from a lost phone. A new passkey is shown
+    on the Settings screen and emailed to her. What this cannot stop: jobs hold Cloudflare tokens today (the reach of
+    each has not been checked), and one that can edit this Worker or its database beats the tap: it can deploy code,
+    write the approval row, or set its own setup code and save its own passkey (that also needs the passcode, which
+    jobs hold). Edit rights on this Worker and its database belong on the deploy token only, and no bridge agent is
+    ever given such a token. Nor can it stop someone who controls her Mac and gets her to touch Touch ID for
+    something she did not see.
 19. **A restore only tightens.** It never brings back a passkey, a tap or a live key, or turns a switch on; a task
     that was not refused goes back to unread and needs her tap again.
 
