@@ -33,6 +33,9 @@ export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
 export const SIMONE_AVAILABLE = "json_extract(input, '$.taken_over') IS NULL AND json_extract(input, '$.held_by_her') IS NULL";
 const CHIEF = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'";
 
+/** A free lane's draft: words only, and whether anything still needs a lane with tools. */
+export interface SimoneDraft { lane: string; text: string; needs_tools: boolean }
+
 export interface SimoneMessage {
   /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
   /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
@@ -65,6 +68,8 @@ export interface SimoneMessage {
   simone_handoff_reply?: { text?: string; work?: string[] };
   thread_jobs?: Array<{ id: string; employee: string; title: string; status: string }>;
   to?: string;
+  /** What a free lane drafted while no lane with tools could run (scripts/ops/lib/free-draft.mjs). The item stays open. */
+  simone_draft?: SimoneDraft & { lease: number };
   /** No model could check her email for a stop (operatingStop.ts): her reply says so and how to stop. */
   stop_unread?: true;
   /** How many of her voice notes Simone heard (transcribed) through read_mail_material; her reply says so. */
@@ -356,6 +361,8 @@ export interface SimoneRelease {
   partial?: { text: string; work: string[] };
   /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
   zero?: boolean;
+  /** A free lane drafted with no tools: attached to her emailed item, which stays open. */
+  draft?: SimoneDraft;
 }
 
 /*
@@ -380,7 +387,7 @@ export interface SimoneRelease {
  */
 const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test', 'grader_regression') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, draft }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
   const tech = await releaseTech(env, id, lease, code, now);
   if (tech !== null) return tech;
@@ -389,8 +396,16 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
   const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
+  // A free lane's draft is attached to her emailed item only, and only ever beside a status that keeps it open.
+  const drafted = draft && !containsCredential(draft.text, env) ? JSON.stringify({ ...draft, lease }) : null;
+  const ofMail = `json_extract(input, '$.source') = 'boss_inbound_mail' AND json_extract(input, '$.console') IS NULL`;
   const db = env.DB;
   const writes = await db.batch([
+    ...(drafted ? [
+      db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'draft', ? FROM tasks
+        WHERE ${held} AND ${ofMail} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_draft_${lease}`, now, drafted, id, SIMONE, lease),
+      db.prepare(`UPDATE tasks SET input = json_set(input, '$.simone_draft', json(?)) WHERE ${held} AND ${ofMail}`).bind(drafted, id, SIMONE, lease),
+    ] : []),
     ...(kept ? [
       db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'partial', ? FROM tasks
         WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_partial_${lease}`, now, JSON.stringify(kept.work), id, SIMONE, lease),
@@ -420,32 +435,35 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 /** The turns she files for herself: their stop goes to Updates, never her inbox. */
 const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge" || source === "capability_test" || source === "grader_regression";
 const STUCK_STILL_OPEN = "The stopped jobs it held stay open: they are handed to her again, and come to you only after the last try.";
+const ALERTS_STILL_OPEN = "The alerts it held stay open and are handed to her again.";
+/** A stopped-work turn holds jobs; an alerts turn holds alert cards. Each says which stays open. */
+const stillOpen = (unit: string | null) => (unit === "alerts" ? ALERTS_STILL_OPEN : STUCK_STILL_OPEN);
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
 async function tellNothingTwice(env: Env, id: string, lease: number, code: string) {
-  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.unit') AS unit FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_zero_runs') >= 2`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; unit: string | null }>();
   // A tech request answers the agent that filed it (simoneTech.ts); the owner's one email is for one stuck over a day.
   if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
     lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
-      task.source === STUCK_SOURCE ? STUCK_STILL_OPEN : "It is stopped, not done, and no step of it was recorded as done."],
+      task.source === STUCK_SOURCE ? stillOpen(task.unit) : "It is stopped, not done, and no step of it was recorded as done."],
     ...(ownTurn(task.source) ? { needsHer: false } : {}),
   });
 }
 
 /** The attempts budget spent on a stop: one plain line, so a pass that ended for good is never silent. */
 async function tellAttemptsSpent(env: Env, id: string, lease: number, code: string) {
-  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled FROM tasks
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled, json_extract(input, '$.unit') AS unit FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND error != 'SIMONE_STEP_CAP'`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; scheduled: string | null }>();
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; scheduled: string | null; unit: string | null }>();
   if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
     lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,
-      task.source === STUCK_SOURCE ? STUCK_STILL_OPEN
+      task.source === STUCK_SOURCE ? stillOpen(task.unit)
         : task.scheduled ? "This turn is not tried again; a repeating follow-up still runs at its next time."
         : task.source === "simone_daily" ? "It is not retried today; tomorrow’s daily pass starts fresh." : "It is stopped, not done, and is not retried."],
     ...(ownTurn(task.source) ? { needsHer: false } : {}),
