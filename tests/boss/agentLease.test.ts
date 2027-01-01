@@ -11,6 +11,8 @@
  */
 import { env as testEnv } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import worker from "../../src/worker/index";
+import { MAIL_ALARM_CRON } from "../../src/worker/boss/intake/mailAlarm";
 import { claimSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/boss/agents/simone";
 import { LEASE_MS, leaseRow, renewLease, takeLease } from "../../src/worker/boss/agents/cloud/lease";
 import { DOLLARS_PER_SECOND } from "../../src/worker/boss/agents/cloud/meter";
@@ -158,6 +160,21 @@ describe("a container turn that ends", () => {
     expect(await status(id)).toBe("queued");
     expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
     expect((await claimSimone(env, now + LEASE_MS + 2))?.id).toBe(id);
+  });
+
+  it("the five-minute tick is what gives a dead turn's ask back", async () => {
+    await on();
+    const r = runner();
+    const id = await fileSimoneMessage(env, ask);
+    const now = Date.now();
+    expect(await startContainerTurn(r.env, "simone", now)).toBe("started");
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    const chassis = { ...(env as any), WP_OS_DB: env.DB, WP_OS_DOCUMENTS: (env as any).VAULT, WP_OS_KV: (env as any).SESSIONS };
+    await worker.scheduled!({ cron: MAIL_ALARM_CRON, scheduledTime: now + LEASE_MS + 1, noRetry: () => {} } as unknown as ScheduledController, chassis, ctx);
+    await Promise.allSettled(waits);
+    expect(await status(id)).toBe("queued");
+    expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
   });
 
   it("only the turn that holds the lease can end it, and what it did not answer goes back", async () => {
