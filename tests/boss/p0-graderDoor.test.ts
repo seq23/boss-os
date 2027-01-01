@@ -21,10 +21,11 @@ vi.mock("../../src/worker/boss/commands/google", async (original) => ({
 
 import { fileGraderTest, graderEvidence, graderRegression, graderReport, graderStats } from "../../src/worker/boss/agents/graderDoor";
 import { judgeJobs } from "../../src/worker/boss/agents/supervision";
-import { claimSimone, fileSimoneMessage, finishSimoneHandoff, releaseSimone } from "../../src/worker/boss/agents/simone";
+import { claimSimone, fileSimoneMessage, finishSimoneHandoff, handoffSimone, releaseSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
-import { acceptMail, grade, GRADER_ADDRESS, type Run } from "../../src/grader/grade";
+import { acceptMail, grade, GRADER_ADDRESS, type Grade, type Run } from "../../src/grader/grade";
+import { OWED_UNREAD } from "../../src/shared/boss/supervision/owed.mjs";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import registry from "../../src/shared/boss/agents/agentTools.json";
 
@@ -80,11 +81,20 @@ describe("Simone's TEST run", { timeout: 60_000 }, () => {
       .toMatchObject({ status: "green", powers: { read: true, card: true, ring: true } });
   });
 
-  it("never runs a colleague on the TEST card", async () => {
+  it("the TEST card is born closed: nothing queued, nothing to approve, nothing a colleague can run", async () => {
     const call = await filedRun();
-    await finishSimoneHandoff(boss, { id: call.id, lease: call.lease, assignments: [{ employee: "emp_knowledge", words: CARD, delivery: "ordinary" }], text: "done", work: [] });
-    const { results } = await env.DB.prepare("SELECT status FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?").bind(call.id).all<{ status: string }>();
-    expect(results).toEqual([{ status: "cancelled" }]);
+    const send = vi.spyOn(boss.TASKS, "send");
+    const approvals = () => env.DB.prepare("SELECT COUNT(*) AS n FROM approvals").first<{ n: number }>();
+    const before = await approvals();
+    const ask = { id: call.id, lease: call.lease, assignments: [{ employee: "emp_knowledge", words: CARD, delivery: "ordinary" }], text: "done", work: [] };
+    // Asked twice (a retry): the same one card, and no refusal.
+    await handoffSimone(boss, ask);
+    expect(await handoffSimone(boss, ask)).toMatchObject({ refused: [], unavailable: 0 });
+    const { results } = await env.DB.prepare("SELECT id, status, error FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?")
+      .bind(call.id).all<{ id: string; status: string; error: string }>();
+    expect(results).toEqual([{ id: expect.any(String), status: "cancelled", error: "CAPABILITY_TEST_CARD" }]);
+    expect(JSON.stringify(send.mock.calls)).not.toContain(results[0]!.id);
+    expect(await approvals()).toEqual(before);
   });
 
   it("reaches no other tool", async () => {
@@ -159,12 +169,33 @@ describe("the door", { timeout: 60_000 }, () => {
     expect(await graderStats(boss, NOW - 86_400_000, NOW)).toEqual({ simone: { runs: 2, failed: 1, overdue: 1, good: 1, firstActionMs: 3000 } });
   });
 
-  it("records a red morning as a failed run, and a green one as ok", async () => {
-    const row = () => env.DB.prepare("SELECT outcome, detail FROM cloud_job_dispatches WHERE job = 'boss-os-grader'").first<{ outcome: string; detail: string | null }>();
-    await graderReport(boss, { day: DAY, red: true, line: "Wren is red." }, NOW);
-    expect(await row()).toEqual({ outcome: "failed", detail: "Wren is red." });
-    await graderReport(boss, { day: DAY, red: false, line: "All green." }, NOW);
-    expect(await row()).toEqual({ outcome: "ok", detail: null });
+  const report = (grades: [Grade["agent"], Grade["status"]][]) => graderReport(boss, {
+    day: DAY, line: "Wren: RED (an invented reason).",
+    grades: grades.map(([agent, status]) => ({ agent, status, text: `${agent}: an invented sentence.` })),
+  }, NOW);
+  const alarms = async () => (await env.DB.prepare("SELECT alarm_key FROM system_alarms WHERE status = 'open' AND alarm_key LIKE 'output:grader:%' ORDER BY alarm_key")
+    .all<{ alarm_key: string }>()).results.map((r) => r.alarm_key);
+
+  it("puts the line in the morning section and gives each agent its own alarm", async () => {
+    await report([["wren", "red"], ["simone", "green"]]);
+    const section = await env.DB.prepare("SELECT * FROM morning_sections WHERE section = 'agents'").first<Record<string, unknown>>();
+    expect(JSON.stringify(section)).toContain("Agent check: Wren: RED (an invented reason).");
+    expect(await alarms()).toEqual(["output:grader:wren"]);
+    // A second agent breaking later raises something new.
+    await report([["wren", "red"], ["walker", "red"]]);
+    expect(await alarms()).toEqual(["output:grader:walker", "output:grader:wren"]);
+    // Green clears; could-not-check never does.
+    await report([["wren", "green"], ["walker", "unread"]]);
+    expect(await alarms()).toEqual(["output:grader:walker"]);
+  });
+
+  it("a morning nobody could check is never recorded as checked", async () => {
+    const row = () => env.DB.prepare("SELECT owed_count, output_count FROM cloud_job_dispatches WHERE job = 'boss-os-grader'")
+      .first<{ owed_count: number; output_count: number }>();
+    await report([["simone", "unread"], ["wren", "none"]]);
+    expect(await row()).toEqual({ owed_count: OWED_UNREAD, output_count: 0 });
+    await report([["simone", "red"]]);
+    expect(await row()).toEqual({ owed_count: 1, output_count: 1 });
   });
 
   it("files a regression once per crossing, marked as filed by code", async () => {

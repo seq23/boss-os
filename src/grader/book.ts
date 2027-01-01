@@ -8,6 +8,13 @@ import {
   type Agent, type Grade, type Run, type Stats,
 } from "./grade";
 
+/** The morning's result: the one line she reads, and each agent's own grade with its sentence. */
+export interface Report {
+  day: string;
+  line: string;
+  grades: (Grade & { text: string })[];
+}
+
 export interface Door {
   fileTest(test: { agent: Agent; day: string; nonce: string; word: string; broken?: boolean }): Promise<{ filed: boolean; off?: boolean }>;
   /** The text of each card the agent filed to a worker since the TEST card. */
@@ -17,7 +24,7 @@ export interface Door {
 
 /** Boss OS also keeps the grader's own run record (a dead grader is a missed duty) and takes Simone's cards. */
 export interface BossDoor extends Door {
-  report(run: { day: string; red: boolean; line: string }): Promise<void>;
+  report(run: Report): Promise<void>;
   regression(card: { key: string; text: string }): Promise<void>;
 }
 
@@ -30,7 +37,8 @@ export interface Store {
 export interface Deps {
   store: Store;
   boss: BossDoor;
-  wp: Door;
+  /** Absent until West Peek OS has its grader door: Wren and Walker read "not checked yet". */
+  wp?: Door;
   /** The switch of the phase that is landing now (23.4), e.g. "stopgaps_enabled". */
   phaseSwitch: string;
   /** "YYYY-MM-DD:agent": that morning the word is left out of that agent's fixture, so it must come out red. */
@@ -47,7 +55,7 @@ interface Book {
 }
 
 const KEEP_DAYS = 30;
-const doorFor = (deps: Deps, agent: Agent): Door => (agent === "wren" || agent === "walker" ? deps.wp : deps.boss);
+const doorFor = (deps: Deps, agent: Agent): Door | undefined => (agent === "wren" || agent === "walker" ? deps.wp : deps.boss);
 /** A mail writes only its own key, so a tick in the middle of a slow door call can never write over it. */
 const ringKey = (day: string, agent: Agent) => `ring:${day}:${agent}`;
 const load = async (store: Store): Promise<Book> => (await store.get<Book>("book")) ?? { runs: {}, grades: {}, over: {} };
@@ -56,7 +64,7 @@ const randomWord = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) 
 
 async function stats(deps: Deps, from: number, to: number): Promise<Partial<Record<Agent, Stats>> | null> {
   try {
-    const [boss, wp] = await Promise.all([deps.boss.stats(from, to), deps.wp.stats(from, to)]);
+    const [boss, wp] = await Promise.all([deps.boss.stats(from, to), deps.wp?.stats(from, to) ?? {}]);
     return { ...boss, ...wp };
   } catch (error) {
     console.error("grader: run records not read", error instanceof Error ? error.message : String(error));
@@ -76,17 +84,26 @@ async function fileMorning(deps: Deps, book: Book, day: string, now: number): Pr
   await deps.store.put("book", book);
   for (const run of runs) {
     if (run.filed || run.off) continue;
+    const door = doorFor(deps, run.agent);
+    run.none = !door;
+    if (!door) continue;
     try {
       const broken = forced(deps, day, run.agent);
-      const out = await doorFor(deps, run.agent).fileTest({ agent: run.agent, day, nonce: run.nonce, word: run.word, ...(broken ? { broken } : {}) });
+      const out = await door.fileTest({ agent: run.agent, day, nonce: run.nonce, word: run.word, ...(broken ? { broken } : {}) });
+      run.down = false;
+      run.drill = broken;
       // Only Noelle has an off switch. Any other agent called off is an agent that is down: red.
       if (out.off && run.agent === "noelle") run.off = true;
       else run.filed = out.filed === true;
       await deps.store.put("book", book);
     } catch (error) {
+      run.down = true;
+      await deps.store.put("book", book);
       console.error(`grader: ${run.agent} TEST not filed`, error instanceof Error ? error.message : String(error));
     }
   }
+  // "No door" is kept too, or the grading tick would read those agents as a fail.
+  await deps.store.put("book", book);
 }
 
 async function gradeMorning(deps: Deps, book: Book, day: string, now: number): Promise<void> {
@@ -98,12 +115,13 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
     let cards: string[] | null = null;
     if (run?.filed) {
       try {
-        cards = (await doorFor(deps, agent).evidence({ agent, day, nonce: run.nonce })).cards;
+        cards = (await doorFor(deps, agent)!.evidence({ agent, day, nonce: run.nonce })).cards;
       } catch (error) {
         console.error(`grader: ${agent} evidence not read`, error instanceof Error ? error.message : String(error));
       }
     }
-    grades.push(grade(run, agent, cards));
+    // A morning never filed for an agent with no door is "not checked yet" too, not a fail.
+    grades.push(!run && !doorFor(deps, agent) ? { agent, status: "none" } : grade(run, agent, cards));
   }
   book.grades[day] = grades;
 
@@ -126,7 +144,11 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
     }
   }
   // A failed report throws before the day is saved as graded, so the next tick tries again.
-  await deps.boss.report({ day, red: grades.some((g) => g.status === "red"), line: [summary(book.grades, day), ...notes].join(" ") });
+  await deps.boss.report({
+    day,
+    line: [summary(book.grades, day), ...notes].join(" "),
+    grades: grades.map((g) => ({ ...g, text: summary({ [day]: [g] }, day) })),
+  });
 
   const oldest = dayBefore(day, KEEP_DAYS);
   for (const old of Object.keys(book.runs).filter((k) => k < oldest)) {
@@ -146,7 +168,7 @@ export async function tick(deps: Deps, now: number): Promise<void> {
     if (!book.runs[day] || book.runs[day].some((r) => !r.filed && !r.off) || !book.baseline) await fileMorning(deps, book, day, now);
     return;
   }
-  // A morning whose filing window was missed is still graded (red), once the grader has had a first morning.
+  // A morning whose filing window was missed still gets a report ("could not check"), once there was a first one.
   if (minute >= GRADE_FROM && book.first && !book.grades[day]) await gradeMorning(deps, book, day, now);
 }
 

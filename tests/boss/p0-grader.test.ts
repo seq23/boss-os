@@ -3,7 +3,7 @@
  * All data is invented; the doors and the store are fakes, the grader's own code is real.
  */
 import { describe, expect, it } from "vitest";
-import { receive, tick, type BossDoor, type Deps, type Door, type Store } from "../../src/grader/book";
+import { receive, tick, type BossDoor, type Deps, type Door, type Report, type Store } from "../../src/grader/book";
 import { AGENTS, GRADER_ADDRESS, type Agent, type Grade, type Stats } from "../../src/grader/grade";
 import worker from "../../src/grader/index";
 
@@ -27,7 +27,7 @@ function world(over: Partial<Deps> = {}) {
   const { data, store } = memory();
   const filed = new Map<string, { nonce: string; word: string; broken?: boolean }>();
   const cards = new Map<Agent, string[]>();
-  const reports: { day: string; red: boolean; line: string }[] = [];
+  const reports: Report[] = [];
   const regressions: { key: string; text: string }[] = [];
   let today: Stats = calm;
   let n = 0;
@@ -52,12 +52,12 @@ function world(over: Partial<Deps> = {}) {
     if (!t) return;
     const word = t.broken ? "unknown" : t.word;
     cards.set(agent, [`TEST ${t.nonce} ${word}: please do this`]);
-    await receive(store, { to: GRADER_ADDRESS, subject: `TEST ${t.nonce} ${word}` }, at(day, "05:40"));
+    await receive(store, { to: GRADER_ADDRESS, subject: `TEST ${t.nonce} ${word}` }, at(day, "04:50"));
   };
   const morning = async (day = DAY, agents: readonly Agent[] = AGENTS) => {
-    await tick(deps, at(day, "05:15"));
+    await tick(deps, at(day, "04:30"));
     for (const a of agents) await act(a, day);
-    await tick(deps, at(day, "06:45"));
+    await tick(deps, at(day, "05:45"));
   };
   const grades = (day = DAY) => (data.get("book") as { grades: Record<string, Grade[]> }).grades[day];
   const status = (day = DAY) => Object.fromEntries((grades(day) ?? []).map((g) => [g.agent, g.status]));
@@ -70,7 +70,9 @@ describe("a working morning", () => {
     await w.morning();
     expect(w.status()).toEqual({ simone: "green", noelle: "off", wren: "green", walker: "green" });
     expect(w.grades()![0]!.powers).toEqual({ read: true, card: true, ring: true });
-    expect(w.reports).toEqual([{ day: DAY, red: false, line: expect.stringContaining("Noelle: off.") }]);
+    expect(w.reports).toHaveLength(1);
+    expect(w.reports[0]!.line).toContain("Noelle: off.");
+    expect(w.reports[0]!.grades.map((g) => g.status)).toEqual(["green", "off", "green", "green"]);
     expect(w.reports[0]!.line).toContain("Simone: green, full: not yet proven (1/7).");
   });
 
@@ -86,21 +88,21 @@ describe("a working morning", () => {
     const w = world();
     const real = w.boss.fileTest;
     w.boss.fileTest = async (t) => { calls += 1; return real(t); };
-    for (const time of ["05:15", "05:30", "06:00"]) await tick(w.deps, at(DAY, time));
-    for (const time of ["06:45", "07:00"]) await tick(w.deps, at(DAY, time));
+    for (const time of ["04:30", "04:45", "04:59"]) await tick(w.deps, at(DAY, time));
+    for (const time of ["05:45", "06:00"]) await tick(w.deps, at(DAY, time));
     expect(calls).toBe(2);
     expect(w.reports).toHaveLength(1);
   });
 });
 
 describe("a grader that reads nothing never says pass", () => {
-  it("is red when the cards cannot be read, even though the TEST mail arrived", async () => {
+  it("says it could not check when the cards cannot be read, even though the TEST mail arrived", async () => {
     const w = world();
     w.boss.evidence = async () => { throw new Error("door down"); };
     await w.morning();
-    expect(w.status().simone).toBe("red");
-    expect(w.reports[0]).toMatchObject({ red: true });
-    expect(w.reports[0]!.line).toContain("the cards could not be read");
+    expect(w.status().simone).toBe("unread");
+    expect(w.reports[0]!.line).toContain("Simone: could not check (its cards could not be read).");
+    expect(w.reports[0]!.line).not.toContain("RED");
   });
 
   it("is red for an agent that did nothing, and for a card that does not carry today's nonce", async () => {
@@ -115,13 +117,13 @@ describe("a grader that reads nothing never says pass", () => {
 describe("only a TEST mail with today's nonce counts", () => {
   const ready = async () => {
     const w = world();
-    await tick(w.deps, at(DAY, "05:15"));
+    await tick(w.deps, at(DAY, "04:30"));
     return { ...w, nonce: w.filed.get("simone")!.nonce };
   };
 
   it("refuses a mail without TEST, without the nonce, or to another address", async () => {
     const w = await ready();
-    const now = at(DAY, "05:40");
+    const now = at(DAY, "04:50");
     expect(await receive(w.store, { to: GRADER_ADDRESS, subject: `please see ${w.nonce}` }, now)).toBe(false);
     expect(await receive(w.store, { to: GRADER_ADDRESS, subject: `latest ${w.nonce}` }, now)).toBe(false);
     expect(await receive(w.store, { to: GRADER_ADDRESS, subject: "TEST x999x" }, now)).toBe(false);
@@ -131,7 +133,7 @@ describe("only a TEST mail with today's nonce counts", () => {
 
   it("refuses yesterday's nonce", async () => {
     const w = await ready();
-    expect(await receive(w.store, { to: GRADER_ADDRESS, subject: `TEST ${w.nonce}` }, at("2027-01-05", "05:40"))).toBe(false);
+    expect(await receive(w.store, { to: GRADER_ADDRESS, subject: `TEST ${w.nonce}` }, at("2027-01-05", "04:50"))).toBe(false);
   });
 });
 
@@ -164,40 +166,62 @@ describe("no body is ever read or stored", () => {
   });
 });
 
-describe("an agent that is down is red, never unknown", () => {
-  it("is red when its OS never takes the TEST card, all window long", async () => {
+describe("an outage reads could not check, never red and never green", () => {
+  it("says so when its OS never answers, all window long", async () => {
     const w = world();
-    w.deps.wp.fileTest = async () => { throw new Error("down"); };
-    for (const time of ["05:15", "05:30", "06:15", "06:45"]) await tick(w.deps, at(DAY, time));
-    expect(w.status()).toMatchObject({ wren: "red", walker: "red" });
-    expect(w.reports[0]!.line).toContain("the TEST card could not be filed");
+    w.deps.wp!.fileTest = async () => { throw new Error("down"); };
+    for (const time of ["04:30", "04:45", "05:15", "05:45"]) await tick(w.deps, at(DAY, time));
+    expect(w.status()).toMatchObject({ wren: "unread", walker: "unread" });
+    expect(w.reports[0]!.line).toContain("Wren: could not check (its system did not answer).");
+  });
+
+  it("is red when the OS answers but would not take the card", async () => {
+    const w = world();
+    w.deps.wp!.fileTest = async () => ({ filed: false });
+    await w.morning();
+    expect(w.status()).toMatchObject({ wren: "red", simone: "green" });
+    expect(w.reports[0]!.line).toContain("Wren: RED (could not be given the TEST card).");
+  });
+
+  it("reads not checked yet, never green, for the West Peek agents while their door does not exist", async () => {
+    const w = world({ wp: undefined });
+    await w.morning();
+    expect(w.status()).toEqual({ simone: "green", noelle: "off", wren: "none", walker: "none" });
+    expect(w.reports[0]!.line).toContain("Wren: not checked yet. Walker: not checked yet.");
+  });
+
+  it("says could not check, not red, when the filing window was missed", async () => {
+    const w = world({ wp: undefined });
+    await w.morning();
+    await tick(w.deps, at("2027-01-05", "05:45"));
+    expect(w.status("2027-01-05")).toEqual({ simone: "unread", noelle: "unread", wren: "none", walker: "none" });
   });
 
   it("does not believe a door that calls an agent with no off switch off", async () => {
     const w = world();
-    w.deps.wp.fileTest = async () => ({ filed: false, off: true });
+    w.deps.wp!.fileTest = async () => ({ filed: false, off: true });
     await w.morning();
     expect(w.status()).toMatchObject({ wren: "red", walker: "red", noelle: "off" });
   });
 
   it("files on a later tick when the first try failed", async () => {
     const w = world();
-    const real = w.deps.wp.fileTest;
-    w.deps.wp.fileTest = async () => { throw new Error("down"); };
-    await tick(w.deps, at(DAY, "05:15"));
-    w.deps.wp.fileTest = real;
-    await tick(w.deps, at(DAY, "05:30"));
+    const real = w.deps.wp!.fileTest;
+    w.deps.wp!.fileTest = async () => { throw new Error("down"); };
+    await tick(w.deps, at(DAY, "04:30"));
+    w.deps.wp!.fileTest = real;
+    await tick(w.deps, at(DAY, "04:45"));
     for (const a of AGENTS) await w.act(a);
-    await tick(w.deps, at(DAY, "06:45"));
+    await tick(w.deps, at(DAY, "05:45"));
     expect(w.status().wren).toBe("green");
   });
 
   it("keeps a TEST mail that lands while a later card is still being filed", async () => {
     const w = world();
-    const real = w.deps.wp.fileTest;
-    w.deps.wp.fileTest = async (t) => { await w.act("simone"); return real(t); };
-    await tick(w.deps, at(DAY, "05:15"));
-    await tick(w.deps, at(DAY, "06:45"));
+    const real = w.deps.wp!.fileTest;
+    w.deps.wp!.fileTest = async (t) => { await w.act("simone"); return real(t); };
+    await tick(w.deps, at(DAY, "04:30"));
+    await tick(w.deps, at(DAY, "05:45"));
     expect(w.status().simone).toBe("green");
   });
 });
@@ -207,11 +231,11 @@ describe("the grader itself cannot die quietly", () => {
     const w = world();
     const real = w.boss.report;
     w.boss.report = async () => { throw new Error("Boss OS down"); };
-    await tick(w.deps, at(DAY, "05:15"));
-    await expect(tick(w.deps, at(DAY, "06:45"))).rejects.toThrow("Boss OS down");
+    await tick(w.deps, at(DAY, "04:30"));
+    await expect(tick(w.deps, at(DAY, "05:45"))).rejects.toThrow("Boss OS down");
     expect(w.grades()).toBeUndefined();
     w.boss.report = real;
-    await tick(w.deps, at(DAY, "07:00"));
+    await tick(w.deps, at(DAY, "06:00"));
     expect(w.reports).toHaveLength(1);
   });
 });
@@ -221,6 +245,8 @@ describe("forced red", () => {
     const w = world({ forceRed: `${DAY}:simone` });
     await w.morning();
     expect(w.status()).toMatchObject({ simone: "red", wren: "green" });
+    expect(w.reports[0]!.line).toContain("Simone: RED, a drill (could not read the TEST mail).");
+    expect(w.grades()![0]!.drill).toBe(true);
     expect(w.grades()![0]!.powers).toEqual({ read: false, card: true, ring: true });
     await w.morning("2027-01-05");
     expect(w.status("2027-01-05").simone).toBe("green");

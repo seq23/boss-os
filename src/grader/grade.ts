@@ -1,6 +1,7 @@
 /**
  * THE OUTSIDE GRADER'S RULES (agents plan p0-grader; ARCHITECTURE.md 9 and 23). Pure: no I/O, no model.
- * A power is green only when its side effect is seen. Anything missing or unreadable is red, never grey.
+ * A power is green only when its side effect is seen. A missing one is red; records that cannot be read are
+ * "could not check", never red and never green.
  */
 export const GRADER_ADDRESS = "grader@sequoiataylor.com";
 export const AGENTS = ["simone", "noelle", "wren", "walker"] as const;
@@ -9,10 +10,13 @@ export const POWERS = ["read", "card", "ring"] as const;
 export type Power = (typeof POWERS)[number];
 export const NAMES: Record<Agent, string> = { simone: "Simone", noelle: "Noelle", wren: "Wren", walker: "Walker" };
 
-/** Central minutes after midnight: TEST cards are filed from 05:15 until 06:15, graded from 06:45. */
-export const FILE_FROM = 5 * 60 + 15;
-export const FILE_UNTIL = 6 * 60 + 15;
-export const GRADE_FROM = 6 * 60 + 45;
+/**
+ * Central minutes after midnight: TEST cards are filed from 04:30 until 05:00 and graded from 05:45, so a slow
+ * grade (a tick every 15 minutes) is still in before her 06:40 email.
+ */
+export const FILE_FROM = 4 * 60 + 30;
+export const FILE_UNTIL = 5 * 60;
+export const GRADE_FROM = 5 * 60 + 45;
 export const FULL_MORNINGS = 7;
 export const REPORT_ONLY_DAYS = 14;
 export const BASELINE_DAYS = 14;
@@ -36,6 +40,12 @@ export interface Run {
   /** The agent's OS took the TEST card. */
   filed: boolean;
   off?: boolean;
+  /** Its OS has no grader door yet: nothing was asked. */
+  none?: boolean;
+  /** Its OS did not answer: nothing can be judged. */
+  down?: boolean;
+  /** The word was left out on purpose (FORCE_RED): a red that opens no repair. */
+  drill?: boolean;
   /** The TEST mail the grader received itself: when, and whether it carried the word. Nothing else of the mail is kept. */
   ring?: { at: number; word: boolean };
 }
@@ -50,33 +60,35 @@ export function acceptMail(mail: { to: string; subject: string }, runs: readonly
 
 export interface Grade {
   agent: Agent;
-  status: "green" | "red" | "off";
+  /** "unread" = could not check; "none" = not checked yet. Neither is a pass or a fail. */
+  status: "green" | "red" | "off" | "unread" | "none";
+  drill?: boolean;
   powers?: Record<Power, boolean>;
   why?: string;
 }
 
 const MISSED: Record<Power, string> = {
-  read: "no sign the fixture mail was read",
-  card: "no card to a worker",
-  ring: "no TEST mail reached the grader",
+  read: "could not read the TEST mail",
+  card: "could not hand a card to a worker",
+  ring: "could not send a TEST mail",
 };
 
-/** `cards` is null when the evidence could not be read: that is red with its cause, never a pass. */
+/** `cards` is null when the evidence could not be read: "could not check", never a pass and never a fail. */
 export function grade(run: Run | undefined, agent: Agent, cards: readonly string[] | null): Grade {
-  if (run?.off) return { agent, status: "off" };
-  if (!run?.filed) return { agent, status: "red", powers: { read: false, card: false, ring: false }, why: "the TEST card could not be filed" };
-  const mine = (cards ?? []).filter((c) => c.includes(run.nonce));
+  if (!run) return { agent, status: "unread", why: "the check did not run in time to ask it" };
+  if (run.off) return { agent, status: "off" };
+  if (run.none) return { agent, status: "none" };
+  if (run.down) return { agent, status: "unread", why: "its system did not answer" };
+  if (!run.filed) return { agent, status: "red", powers: { read: false, card: false, ring: false }, why: "could not be given the TEST card" };
+  if (cards === null) return { agent, status: "unread", why: "its cards could not be read" };
+  const mine = cards.filter((c) => c.includes(run.nonce));
   const powers = {
     read: Boolean(run.ring?.word) || mine.some((c) => c.includes(run.word)),
     card: mine.length > 0,
     ring: Boolean(run.ring),
   };
-  const missed = POWERS.filter((p) => !powers[p]);
-  const why = [
-    ...(cards === null ? ["the cards could not be read"] : []),
-    ...missed.map((p) => MISSED[p]),
-  ].join("; ");
-  return { agent, status: missed.length ? "red" : "green", powers, ...(why ? { why } : {}) };
+  const why = POWERS.filter((p) => !powers[p]).map((p) => MISSED[p]).join("; ");
+  return { agent, status: why ? "red" : "green", powers, ...(why ? { why } : {}), ...(why && run.drill ? { drill: true } : {}) };
 }
 
 /** Green mornings in a row ending on `day`. A missing morning breaks the run. */
@@ -90,7 +102,9 @@ export function summary(days: Record<string, Grade[]>, day: string): string {
   return (days[day] ?? []).map((g) => {
     const name = NAMES[g.agent];
     if (g.status === "off") return `${name}: off.`;
-    if (g.status === "red") return `${name}: RED (${g.why}).`;
+    if (g.status === "none") return `${name}: not checked yet.`;
+    if (g.status === "unread") return `${name}: could not check (${g.why}).`;
+    if (g.status === "red") return `${name}: ${g.drill ? "RED, a drill" : "RED"} (${g.why}).`;
     const n = greenInARow(days, g.agent, day);
     return `${name}: green, ${n >= FULL_MORNINGS ? "full" : `full: not yet proven (${n}/${FULL_MORNINGS})`}.`;
   }).join(" ");

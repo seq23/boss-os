@@ -554,6 +554,18 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
       asset: assignment.hunt.asset, size_usd: sizeUsdIn(assignment.hunt.size), side: assignment.hunt.side,
     };
     try {
+      // The grader's TEST card only has to exist. One row, born closed and outside admission: nothing to queue,
+      // nothing to approve, nothing a colleague can run.
+      if (message.source === "capability_test") {
+        const now = Date.now();
+        await env.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, finished_at, error)
+            VALUES (?, ?, ?, ?, ?, 'cancelled', ?, ?, 'CAPABILITY_TEST_CARD') ON CONFLICT(id) DO NOTHING`)
+          .bind(id, seat.lane, seat.id, shortTitle(assignment.words, 80) || "Grader TEST",
+            JSON.stringify({ source: message.source, body: assignment.words, simone_handoff: request.id }), now, now)
+          .run();
+        out.push({ name: seat.name, id });
+        continue;
+      }
       const existing = await env.DB.prepare(`SELECT status, envelope_id FROM tasks WHERE id = ?`).bind(id)
         .first<{ status: string; envelope_id: string | null }>();
       if (existing) {
@@ -588,11 +600,6 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
           refused.push(admitted.reason ?? `${seat.name} did not accept the request.`);
           continue;
         }
-      }
-      // The grader's TEST card only has to exist: no colleague is ever run on it.
-      if (message.source === "capability_test") {
-        await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?, error = 'CAPABILITY_TEST_CARD' WHERE id = ? AND status = 'queued'`)
-          .bind(Date.now(), id).run();
       }
     } catch (error) {
       // A refusal of this one request (a 4xx) is its answer; an outage leaves it for the retry. Either

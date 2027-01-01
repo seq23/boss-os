@@ -44,6 +44,14 @@ describe("the grader's mail rule", () => {
 });
 
 describe("the grader's Schedule row", () => {
+  it("deploys without West Peek's door: no binding to it, so a missing door cannot fail a Boss OS deploy", () => {
+    const toml = readFileSync(new URL("../workers/grader/wrangler.toml", import.meta.url), "utf8");
+    const live = toml.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+    expect(live).not.toMatch(/west-peek-os|WPOS|GraderDoor"\s*\n[^[]*west/);
+    // Its one live door is Boss OS's own.
+    expect(live.match(/\[\[services\]\]/g)).toHaveLength(1);
+  });
+
   it("names the cron the Worker really has, and a start day so never running is flagged", () => {
     const toml = readFileSync(new URL("../workers/grader/wrangler.toml", import.meta.url), "utf8");
     const row = schedule.rows.find((r) => r.id === "boss-os-grader") as unknown as { since: string; trigger: { crons: string[] } };

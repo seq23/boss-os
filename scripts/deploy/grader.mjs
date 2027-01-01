@@ -53,5 +53,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`grader deploy failed:\n${err.stdout ?? ""}${err.stderr ?? err.message}`);
     process.exit(1);
   }
-  console.log(`grader mail rule: ${await ensureRule(process.env.CLOUDFLARE_API_TOKEN)}`);
+  const rule = await ensureRule(process.env.CLOUDFLARE_API_TOKEN);
+  console.log(`grader mail rule: ${rule}`);
+  // Said as a warning on the run page: without the rule every agent reads "could not send a TEST mail".
+  if (rule.startsWith("NOT MADE")) console.log(`::warning::NAMED STOP [GRADER_MAIL_RULE] ${rule}. Next: fix the rule for ${ADDRESS} in Email Routing, then run npm run deploy:grader.`);
 }

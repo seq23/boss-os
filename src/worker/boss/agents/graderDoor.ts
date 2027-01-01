@@ -11,7 +11,11 @@ import type { Env as WorkerEnv } from "../../env";
 import { toBossEnv } from "../../bossMount";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
-import type { Agent, Stats } from "../../../grader/grade";
+import { dayBefore, type Agent, type Stats } from "../../../grader/grade";
+import type { Report } from "../../../grader/book";
+import { putMorningSection } from "../mail/morningSection";
+import { clearAlarm, raiseAlarm } from "../alarms/kendra";
+import { OWED_UNREAD } from "../../../shared/boss/supervision/owed.mjs";
 import { getSetting } from "../lib/settings";
 import { writeRun } from "./runRecord";
 import { fileSimoneMessage, simoneTaskId } from "./simone";
@@ -53,6 +57,8 @@ export async function fileGraderTest(env: Env, test: GraderTest, now = Date.now(
   if (test.agent !== "simone") return { filed: false };
   const fixture = `${FIXTURES}${test.day}/simone.eml`;
   await env.VAULT.put(fixture, fixtureMail(test.day, test.broken ? null : test.word));
+  // Only the last two weeks of TEST fixtures are kept.
+  await env.VAULT.delete(`${FIXTURES}${dayBefore(test.day, 14)}/simone.eml`);
   const id = await fileSimoneMessage(env, {
     source: "capability_test",
     subject: `TEST morning check ${test.day}`,
@@ -90,8 +96,28 @@ export async function graderStats(env: Env, from: number, to: number): Promise<P
 }
 
 /** Throws when the record is not written, so the grader tries again and, if it never can, goes silent and is flagged. */
-export async function graderReport(env: Env, run: { day: string; red: boolean; line: string }, now = Date.now()): Promise<void> {
-  await writeRun(env.DB, GRADER_JOB, { owed: 1, done: 1, ...(run.red ? { failed: run.line } : {}) }, now);
+/**
+ * The morning's result. The whole line she reads goes to its own morning section, uncut and apart from pass or fail.
+ * Each agent has its own alarm, so a second agent breaking later raises something new. The run record says only
+ * whether the check itself could check: an agent's fail is that agent's alarm, never the grader's.
+ */
+export async function graderReport(env: Env, run: Report, now = Date.now()): Promise<void> {
+  const problems = await putMorningSection(env.DB, {
+    section: "agents", job: GRADER_JOB, day: run.day, now,
+    obj: { section: "agents", at: new Date(now).toISOString(), lines: [`Agent check: ${run.line}`], red: run.grades.some((g) => g.status === "red") },
+  });
+  if (problems.length) throw new Error(`NAMED STOP [GRADER_LINE] ${problems.join("; ")}`);
+  for (const g of run.grades) {
+    const key = `output:grader:${g.agent}`;
+    if (g.status === "red" || g.status === "unread") {
+      // A forced red is a drill: said, and no repair is opened for it.
+      await raiseAlarm(env, { key, kind: "output_floor", text: `Agent check: ${g.text}`, hers: false, ...(g.drill ? { repair: false } : {}) }, now);
+    } else if (g.status !== "none") {
+      await clearAlarm(env, key, g.status === "off" ? "It is switched off." : "It passed this morning.", now);
+    }
+  }
+  const checked = run.grades.some((g) => g.status === "green" || g.status === "red");
+  await writeRun(env.DB, GRADER_JOB, { owed: checked ? 1 : OWED_UNREAD, done: checked ? 1 : 0 }, now);
 }
 
 export async function graderRegression(env: Env, card: { key: string; text: string }, now = Date.now()): Promise<void> {
@@ -106,6 +132,6 @@ export class GraderDoor extends WorkerEntrypoint<WorkerEnv> {
   fileTest(test: GraderTest) { return fileGraderTest(toBossEnv(this.env), test); }
   evidence(test: { agent: Agent; day: string; nonce: string }) { return graderEvidence(toBossEnv(this.env), test); }
   stats(from: number, to: number) { return graderStats(toBossEnv(this.env), from, to); }
-  report(run: { day: string; red: boolean; line: string }) { return graderReport(toBossEnv(this.env), run); }
+  report(run: Report) { return graderReport(toBossEnv(this.env), run); }
   regression(card: { key: string; text: string }) { return graderRegression(toBossEnv(this.env), card); }
 }

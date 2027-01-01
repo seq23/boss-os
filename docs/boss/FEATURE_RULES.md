@@ -1498,9 +1498,10 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
 (its own Worker, `boss-os-grader`) and `src/worker/boss/agents/graderDoor.ts`. Tests: `tests/boss/p0-grader.test.ts`,
 `tests/boss/p0-graderDoor.test.ts`, `tests/p0-graderRunner.test.ts`, `tests/p0-graderDeploy.test.ts`.
 
-1. Each morning (filed 05:15 to 06:15 Central, graded from 06:45) each agent gets one TEST and must show three powers
+1. Each morning (filed 04:30 to 05:00 Central, graded from 05:45, before the 06:40 morning email) each agent gets one TEST and must show three powers
    by their side effects: it read the fixture, it handed a card to a worker, and its TEST mail arrived. No model grades.
-2. Anything missing or unreadable is red, with its cause. Green needs all three; "full" needs 7 green mornings in a row.
+2. A missing power is red, with its cause. Records that cannot be read are "could not check": never red, never green.
+   An agent whose door does not exist yet is "not checked yet". Green needs all three; "full" needs 7 green mornings in a row.
 3. Noelle off or paused shows as off, never red, and nothing is filed for her. No other agent can be off. She has no
    TEST path yet, so once she is turned on she shows red until one is built.
 4. The grader's mail address takes TEST mail carrying the day's code only. It reads the address and the subject, never
@@ -1509,7 +1510,9 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
    send anywhere else, message a colleague, keep notes or ask her anything.
 6. The first run keeps the past 14 days of run records as the baseline. For 14 days a crossed threshold is only
    reported; after that it files a card to Simone naming the phase's switch.
-7. A grader that stops is flagged like any other silent job (`boss-os-grader` on the Schedule), even before its first run.
+7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
+   unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
+   Schedule), even before its first run.
 8. One forced red, set by `FORCE_RED` in `workers/grader/wrangler.toml`, proves the alarm on a set day.
 
-Not built: Wren's and Walker's door is in West Peek OS; Noelle's TEST path.
+Not built: Wren's and Walker's door (`GraderDoor`) in West Peek OS; Noelle's TEST path.

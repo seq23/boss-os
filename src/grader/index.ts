@@ -8,7 +8,7 @@ import { receive, tick, type BossDoor, type Door } from "./book";
 interface GraderEnv {
   BOOK: DurableObjectNamespace<GraderBook>;
   BOSS: BossDoor;
-  WPOS: Door;
+  WPOS?: Door;
   PHASE_SWITCH: string;
   FORCE_RED?: string;
 }

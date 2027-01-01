@@ -822,7 +822,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     else await writeFile(mcpConfig, JSON.stringify(claudeMcpConfig(socket)), { mode: 0o600 });
     const result = await runAsImpl("chief.simone", {
       prompt: context,
-      cwd: work, out: sessionLog, timeoutMin: bridge ? BRIDGE_RUN_MINUTES : 60,
+      cwd: work, out: sessionLog, timeoutMin: bridge ? BRIDGE_RUN_MINUTES : capability ? 10 : 60,
       env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge || capability, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }),
     });
     const log = await readFile(sessionLog, "utf8");

@@ -31,8 +31,6 @@ binding = "BOSS"
 service = "boss-os"
 entrypoint = "GraderDoor"
 
-# West Peek OS's door for Wren and Walker (its own PR, landed first).
-[[services]]
-binding = "WPOS"
-service = "west-peek-os"
-entrypoint = "GraderDoor"
+# No West Peek OS binding yet: it has no GraderDoor, and a binding to a door that is not there would fail this deploy.
+# Wren and Walker read "not checked yet" until it does. Then add: binding = "WPOS", service = "west-peek-os",
+# entrypoint = "GraderDoor" (only after that Worker is deployed with the door).
