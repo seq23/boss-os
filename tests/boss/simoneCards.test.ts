@@ -430,3 +430,42 @@ describe("a repair she files stays on her check until a later run proves it", ()
     expect(await watch(id)).toMatchObject({ status: "closed" });
   });
 });
+
+describe("withdrawing a queued repair", () => {
+  async function queuedRepair(claimedAt: number | null, origin = "repair") {
+    const id = await aCard({ employee_id: "emp_repo", status: "queued", error: null, finished_at: null });
+    const change = uid("rc");
+    await env.DB.prepare(`INSERT INTO repo_changes
+      (id, task_id, origin, instruction, phase, claimed_at, claimed_by, claimed_phase, created_at, updated_at)
+      VALUES (?, ?, ?, 'Check the fixture', 'plan', ?, ?, ?, 1, 1)`)
+      .bind(change, id, origin, claimedAt, claimedAt ? "fixture-runner" : null, claimedAt ? "plan" : null).run();
+    return { id, change };
+  }
+
+  it.each([null, 1])("closes a repair with claim timestamp %s and removes it from the runner queue", async (claimedAt) => {
+    const { id, change } = await queuedRepair(claimedAt);
+    const { run, use } = await simone();
+    const reason = "Duplicate repair filed by mistake.";
+    const queueView = async () => (await apiJson("/api/repo-changes/claimable")).body.data;
+    expect((await queueView()).claimable).toContainEqual(expect.objectContaining({ id: change }));
+    expect(await use("stop_run", { id, reason })).toEqual({ ok: false, code: "CARD_NOT_ELIGIBLE" });
+    expect(await use("close_card", { id, reason })).toEqual({ ok: true, receipt: id, status: "cancelled" });
+    expect(await card(id)).toMatchObject({ status: "cancelled", error: `Closed by Simone: ${reason}` });
+    expect(await logged(id, "closed", "close_card", run.id)).toMatchObject({ reason, repo_change_id: change });
+    expect((await queueView()).claimable).not.toContainEqual(expect.objectContaining({ id: change }));
+    expect((await apiJson(`/api/repo-changes/${change}/claim`,
+      { method: "POST", body: { device_id: "fixture-runner" } })).status).toBe(409);
+    expect((await use("reopen_card", { id, reason: "Try again." })).ok).toBe(false);
+  });
+
+  it.each([
+    ["a live runner claim", "repair", true, "CARD_STILL_RUNNING"],
+    ["an owner-requested change", "owner", false, "CARD_NOT_ELIGIBLE"],
+  ] as const)("leaves %s alone", async (_name, origin, live, code) => {
+    const { id } = await queuedRepair(live ? Date.now() : null, origin);
+    const { use } = await simone();
+    expect(await use("close_card", { id, reason: "Duplicate." })).toEqual({ ok: false, code });
+    expect(await card(id)).toMatchObject({ status: "queued" });
+    expect(await events(id)).toEqual([]);
+  });
+});
