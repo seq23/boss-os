@@ -86,6 +86,7 @@ beforeEach(async () => {
   KEY ||= await fakeServiceAccount();
   map.noelle = "live";
   mail = gmail();
+  heard = ""; // each test has its own storage: a remembered id names a row that is gone
   await E.DB.prepare("DELETE FROM usage_ledger").run();
   await E.DB.prepare("DELETE FROM settings WHERE key = 'owner_operating_stop' OR key LIKE 'agent\\_%' ESCAPE '\\'").run();
   await E.DB.prepare("UPDATE tasks SET status = 'done', finished_at = NULL WHERE employee_id IN ('emp_chief','emp_growth')").run();
