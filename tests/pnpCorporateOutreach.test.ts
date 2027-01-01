@@ -362,7 +362,8 @@ describe("sequence limits", () => {
     expect(h.discover).toHaveBeenCalledTimes(1); expect(r.candidates).toBe(1);
     expect(h.sender.send).not.toHaveBeenCalled(); expect(h.desk.post).not.toHaveBeenCalled(); expect(h.verify).not.toHaveBeenCalled(); expect(h.report).not.toHaveBeenCalled(); expect(h.recordStop).not.toHaveBeenCalled();
     expect(h.preview.mock.calls[0][0].map((m) => m.to)).toEqual([prospect(1).contact_email, prospect(2).contact_email]);
-    expect(h.preview.mock.calls[0][0][1].text).toBe(firstText.replaceAll("Example Office 1", "Example Office 2"));
+    // As it will be sent: the approved words, then the AI line as the last line.
+    expect(h.preview.mock.calls[0][0][1].text).toBe(`${firstText.replaceAll("Example Office 1", "Example Office 2")}\n\nSent by an AI assistant for Porch & Party.`);
   });
   it("an unreadable service lets only the dry run continue; live fails closed", async () => {
     const dry = harness([], { live: false }); dry.sender.status.mockRejectedValue(new Error("down")); dry.sender.settings.mockRejectedValue(new Error("down"));
