@@ -35,16 +35,60 @@ export function stopReason(status, now) {
   return status.stopped || null;
 }
 
+// Copied from seq23/p-n-p functions/_lib/outreach.mjs (the sender): one reader of the do-not-contact
+// list, so the two cannot read an entry differently. Change it there first, then here.
+const emailOf = (v) => typeof v === 'string' && /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(v.trim()) ? v.trim().toLowerCase() : '';
+const domainOf = (email) => email.slice(email.lastIndexOf('@') + 1);
+const norm = (v) => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// One inbox, however it is written: a +tag is dropped, and Gmail also ignores dots and answers to googlemail.com.
+const mailboxOf = (email) => email.replace(/(?<=.)\+[^@]*(?=@)/, '')
+  .replace(/^([^@]*)@(?:gmail|googlemail)\.com$/, (_, local) => `${local.replaceAll('.', '')}@gmail.com`);
+// The domain of "acme.com" or a web address, without "www."; '' for anything else (a company name).
+const hostOf = (v) => {
+  let host;
+  try { host = new URL(v.includes('://') ? v : `https://${v}`).hostname.replace(/^www\./, ''); } catch { return ''; }
+  return /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(host) ? host : '';
+};
+// One do-not-contact entry: a mailbox, a domain ("acme.com", "@acme.com", "*@acme.com" or a web
+// address) or a company name. null stops every send, because an entry that quietly matches nobody
+// emails the very person it was meant to protect.
+function dncEntry(name) {
+  // Spaces at the ends or beside the "@" are typing.
+  const typed = name.replace(/\s*@\s*/g, '@').trim().toLowerCase().replace(/^\*@/, '@');
+  if (typed.includes('@')) {
+    const wholeDomain = typed.startsWith('@');
+    const email = emailOf(wholeDomain ? `x${typed}` : typed);
+    if (!email || email.includes('*')) return null;
+    if (!wholeDomain) return { mailbox: mailboxOf(email) };
+    const domain = hostOf(domainOf(email));
+    return domain ? { name, domain } : null;
+  }
+  const bare = typed.replace(/[\s,;.]+$/, '');
+  // Spaces beside a dot are typing; any other space means more than a domain was typed.
+  const joined = bare.replace(/\s*\.\s*/g, '.');
+  const domain = /\s/.test(joined) ? '' : hostOf(joined);
+  if (domain) return { name, domain };
+  // Not one domain, so it is a company name only if nothing in it reads like an address:
+  // "acme.com - opted out" or "jane at acme.com" as a name would match nobody.
+  return /:\/\/|[^\s.]\.[a-z]{2,}|\s\.\s*[a-z]{2,}/.test(bare) ? null : { name, domain };
+}
+// End of the copy.
+
 /** Missing exclusions are unreadable, never an empty list. The sender remains the final guard. */
 export function contactRules(status) {
   const list = status.do_not_contact ?? status.outreach_do_not_contact;
   if (!Array.isArray(list) || !list.every((s) => typeof s === "string" && s.trim())) throw new Error("Do-not-contact settings could not be read.");
+  if (list.map(dncEntry).includes(null)) throw new Error("The do-not-contact list has an entry that cannot be read as one email address, one domain or a company name, so nothing is sent.");
   return list.map(lower);
 }
 
 export function blocked(row, status) {
   const domain = lower(row.domain);
-  if (contactRules(status).some((s) => lower(row.company) === s || domainMatches(domain, s))) return "skipped";
+  const email = lower(row.contact_email);
+  const company = ` ${norm(row.company)} `;
+  const listed = (e) => e.mailbox ? e.mailbox === mailboxOf(email)
+    : (e.domain !== "" && (domainMatches(domain, e.domain) || domainMatches(emailDomain(email), e.domain))) || (norm(e.name) !== "" && company.includes(` ${norm(e.name)} `));
+  if (contactRules(status).map(dncEntry).some(listed)) return "skipped";
   // A reply from ANY address at a company ends its sequence, including a forwarded colleague.
   // A public mail host is not a company: there only the exact address is blocked.
   const matches = (s) => lower(s) === lower(row.contact_email) || (!FREEMAIL.has(domain) && domainMatches(domain, emailDomain(s) || lower(s)));
