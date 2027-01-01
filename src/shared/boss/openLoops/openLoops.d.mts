@@ -54,8 +54,16 @@ export function dayWords(d: string | null | undefined): string;
 export function loopKey(title: unknown): string;
 export function systemRow(loop: Partial<Loop> | null | undefined): boolean;
 export function trulyHers(loop: Partial<Loop> | null | undefined): boolean;
-export function morningSection(loops: Partial<Loop>[], today: string, opts?: { origin?: string; names?: Record<string, string>; map?: unknown }): { title: string; lines: Array<{ key: string; text: string; links: Array<{ label: string; url: string }> }>; link: { label: string; url: string } };
-export function repairsDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string, opts?: { map?: unknown }): T[];
+export function morningSection(loops: Partial<Loop>[], today: string, opts?: { origin?: string; names?: Record<string, string>; map?: unknown }): { title: string; lines: Array<{ key: string; text: string; links: Array<{ label: string; url: string }> }>; link: { label: string; url: string }; overdue: number; failed: number };
+export const FAILED_AFTER_DAYS: number;
+export const NUDGE_GAP_DAYS: number;
+export const NUDGES_BEFORE_DECIDE: number;
+export const NET_BATCH: number;
+export function owedDay(loop: Partial<Loop> | null | undefined): string | null;
+export function lapsed(loop: Partial<Loop> | null | undefined, today: string | undefined, map?: unknown): boolean;
+export interface NetDue<T> { hand: Array<{ loop: T; day: string; late: number; last: string }>; nudge: Array<{ loop: T; nth: number }>; decide: T[] }
+export function netDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string, opts: { dayOf: (at: number) => string; map?: unknown }): NetDue<T>;
+export function netMessage<T extends Partial<Loop>>(due: Pick<NetDue<T>, "hand" | "nudge">): string;
 export function loopProblems(b: unknown, opts?: { partial?: boolean; slugs?: readonly string[] }): string[];
 export function sourceKeyOf(repo: unknown, stop: unknown): string | null;
 export function overdueRoute(loop: Partial<Loop> | null | undefined): "her" | "danielle";

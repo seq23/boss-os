@@ -1008,13 +1008,17 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    ideas (no dates, no chasing). Her rows waiting on an open `blocked_by` step are hidden and counted.
 2. **Chased by the Worker's hourly tick** (`runOpenLoopsDaily`, once a day from 05:00 Central): the
    "open_loops" section of Simone's morning email (registered in `MORNING_SECTION_SPECS`, so a missing
-   copy is flagged). An overdue row splits (owner, 2 Nov 2026: "if Danielle can do it she should but
-   if not stop and remind me"; `overdueRoute`): one Danielle can do is one silent repair once 3 days
-   late (one per date); one that needs her (her row, her account, a key, money, legal, her decision,
-   or nothing written) opens no job and writes ONE plain reminder on day 1, then every 3 days, at
-   most 3 per date — a row on the Updates page, never an email (owner, 7 Nov 2026); her overdue rows
-   are the morning email's "Your open loops": hers only, the same title once, five at most, each on
-   three mornings (13 Nov 2026).
+   copy is flagged). **The safety net** (owner, 31 Dec 2026: "there needs to be a safety net for these thins in case u
+   didn get ot it hat day"; it replaced the one Danielle repair per row three days late of 1-2 Nov 2026): a team row a
+   day past its day and not edited that day goes to Simone's work list, who does it or starts a builder (one message a
+   day, ten rows, the never-handed first); three days past it reads **FAILED** (Not working on the page, named in the
+   morning email); a wait on someone else (a parked team row with a day) is nudged, then nudged again three days later,
+   and three days after an unanswered second nudge becomes her decision. A row's day is its `next_date` when it is a
+   check or a wait, else its `due_date`; a work row with only a suggested day is handed to Simone and never reads FAILED
+   (14 Dec 2026). An overdue row that needs her (her row, her account, a key, money, legal, her decision, or nothing
+   written; `overdueRoute`) writes ONE plain reminder on day 1, then every 3 days, at most 3 per date — a row on the
+   Updates page, never an email (owner, 7 Nov 2026); her overdue rows are the morning email's "Your open loops": hers,
+   the same title once, five at most, each on three mornings (13 Nov 2026), then up to five FAILED team rows.
 3. **Repos' named stops report in** through `POST /api/boss/open-loops/intake` with the machine token
    `BOSS_OPEN_LOOPS_TOKEN` (vault): upsert by `repo#STOP`, closed "outcome reached" when cleared.
    How to adopt: `docs/open-loops.md`. Seed rows are posted at runtime, never written in the repo.
@@ -1039,7 +1043,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    should overhaul the open loops groups --b/c checks for next day prob need their own section ?"). One rule puts each
    row in exactly one group (`groupOf`, `boardOf`), used by the page, the route (`group`, `bucket` on each row), Today's
    line and the morning email: **Needs you** (her open rows that no open step blocks, and rows waiting on her decision;
-   never folded), **Not working** (the last live check FAILED: real work, above the work list), **Working on** (the
+   never folded), **Not working** (the last live check FAILED, or a team row three or more days past its day: real work, above the work list), **Working on** (the
    agents' work by business; dated more than 14 days out folds under "Later, with a date"), **Checks** (only waiting to
    be proven: `proving`, a row with a `proof_pr` that has not failed, or a row marked `is_check`; sub-headed Late,
    Today, Tomorrow, This week, Later by the Central day; counted apart, never as unfinished work), then Parked and

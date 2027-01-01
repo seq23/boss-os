@@ -30,8 +30,9 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore } from "../../../shared/boss/openLoops/openLoops.mjs";
-import { admitTask } from "../tasks/admit";
+import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, netDue, netMessage, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { fileSimoneMessage } from "../agents/simone";
+import { BOOKED_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { appToken } from "../cron/githubApp";
 import { prComments, type Fetch } from "../lib/prComments";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
@@ -89,7 +90,7 @@ openLoops.get("/", async (c) => {
   // Each open row says why it is a repair item (moved back twice, no owner that exists), or nothing.
   // Each row also carries its group (and a check's day), so the `loop` command never decides it a second time.
   const rows = loops.map((l) => {
-    const group = groupOf(l, byId);
+    const group = groupOf(l, byId, today);
     return { ...l, state: stateOf(l), group, bucket: group === "checks" ? checkDay(l, today) : null, repair: repairReasons(l, names) };
   });
   return ok(c, { loops: rows, waiting: board.waiting.length, names, today });
@@ -293,12 +294,43 @@ export const WRITE_FROM_HOUR = 5;
 const centralHour = (now: number): number => wallClock(now).h;
 
 /**
+ * THE SAFETY NET'S DAY (`netDue`): unanswered waits become her decision, then one message puts the late rows and the
+ * waits to nudge on Simone's work list. A row is marked only after that message is filed, so a failure retries it.
+ */
+async function runSafetyNet(env: Env, loops: Loop[], today: string, now: number) {
+  const due = netDue(loops, today, { dayOf: dayIdInZone });
+  const decided: string[] = [];
+  for (const l of due.decide) {
+    const next = `Two nudges went unanswered: chase it, drop it, or decide without them. Was: ${l.next_step ?? l.title}`.slice(0, 400);
+    const r = await env.DB.prepare(
+      `UPDATE owner_open_loops SET section = 'decide', owner = ?, next_step = ?, updated_at = ? WHERE id = ? AND status = 'open' AND section = 'parked'`,
+    ).bind(HER, next, now, l.id).run();
+    if (!r.meta.changes) continue;
+    Object.assign(l, { section: "decide", owner: HER, next_step: next, updated_at: now });
+    decided.push(l.id);
+  }
+  if (due.hand.length || due.nudge.length) {
+    await fileSimoneMessage(env, {
+      source: BOOKED_SOURCE, unit: "follow-up",
+      subject: `Open Loops safety net: ${due.hand.length} late, ${due.nudge.length} to nudge`,
+      body: netMessage(due),
+    }, `open_loops_net:${today}`, now);
+  }
+  const marks = [
+    ...due.hand.map(({ loop }) => [loop.id, `net:${today}`] as const),
+    ...due.nudge.map(({ loop, nth }) => [loop.id, `nudge:${today}#${nth}`] as const),
+  ];
+  for (const [id, mark] of marks) await env.DB.prepare(`UPDATE owner_open_loops SET repair_for = ? WHERE id = ?`).bind(mark, id).run();
+  return { handed: due.hand.map((h) => h.loop.id), nudged: due.nudge.map((n) => n.loop.id), decided };
+}
+
+/**
  * ONCE A DAY: writes the "open_loops" morning section (an empty list included, so a missing copy
- * means this did not run), opens one repair per overdue row Danielle can do (three days past its date)
- * and one reminder email per slot for a row that needs her (`overdueRoute`),
+ * means this did not run), runs the safety net over the team's late rows
+ * and writes one reminder email per slot for a row that needs her (`overdueRoute`),
  * through the same admission every repair uses. Returns what it did, never silence.
  */
-export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ ran: boolean; reason?: string; shown?: number; overdue?: number; repairs?: string[]; not_admitted?: string[]; reminders?: string[]; proof?: { checked: number; closed: string[]; unread: string[]; waiting: number } }> {
+export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ ran: boolean; reason?: string; shown?: number; overdue?: number; failed?: number; handed?: string[]; nudged?: string[]; decided?: string[]; not_handed?: string; reminders?: string[]; proof?: { checked: number; closed: string[]; unread: string[]; waiting: number } }> {
   if (!MORNING_SECTIONS.includes(SECTION)) return { ran: false, reason: "NAMED STOP [OPEN_LOOPS_SECTION_UNREGISTERED]" };
   const today = dayIdInZone(now);
   if (centralHour(now) < WRITE_FROM_HOUR) return { ran: false, reason: "before 05:00 Central" };
@@ -309,42 +341,16 @@ export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ r
   // Proven rows close first, so the morning section never chases a row whose proof already passed.
   const proof = await closeProvenLoops(env, loops, now).catch((e) => ({ checked: 0, closed: [] as string[], unread: [`all (${e instanceof Error ? e.message : String(e)})`], waiting: 0 }));
   const names = await employeeNames(env.DB);
+  // The safety net runs before the section, so a row it makes hers is counted the same morning.
+  const net = await runSafetyNet(env, loops, today, now).catch((e) => {
+    const why = e instanceof Error ? e.message : String(e);
+    console.error(`open loops: the safety net did not run (${why})`);
+    return { handed: [] as string[], nudged: [] as string[], decided: [] as string[], not_handed: why };
+  });
   const sec = morningSection(loops, today, { origin: ORIGIN, names });
   const obj = { section: SECTION, at: new Date(now).toISOString(), decide: [], rows: [], title: sec.title, lines: sec.lines, link: sec.link };
   const problems = await putMorningSection(env.DB, { section: SECTION, job: JOB, day: today, obj, now });
   if (problems.length) return { ran: false, reason: `NAMED STOP [OPEN_LOOPS_SECTION_REFUSED] ${problems.join("; ")}` };
-
-  const opened: string[] = [];
-  const skipped: string[] = [];
-  for (const l of repairsDue(loops, today)) {
-    const who = l.owner === "claude" || l.owner === "codex" ? l.owner : names[l.owner] ?? l.owner;
-    /*
-     * ONE ROW THAT CANNOT BE ADMITTED NEVER LOSES THE REST OF THE PASS (17 Nov 2026). A row naming a
-     * repository the grid excludes ("Unsaved edits in ~/GitHub/founder-dilution-dashboard") makes
-     * admission refuse with the grid's reason; before, that throw escaped this loop and every
-     * remaining repair and every reminder of the run was lost. The reason is recorded and the pass
-     * carries on; `repair_for` is not set, so the row stays visible in the morning section.
-     */
-    let r: Awaited<ReturnType<typeof admitTask>>;
-    try {
-      r = await admitTask(env, {
-        title: `Open loop overdue: ${l.title} [${l.id}]`,
-        lane: "ops",
-        employee_id: "emp_repo",
-        input: {
-          origin: "repair", repair_kind: "open_loop_overdue", loop_id: l.id,
-          prompt: `Open Loops (☰ More → Open Loops in Boss OS): the row "${l.title}" (${l.id}), owned by ${who}, was due ${l.due_date} and is more than three days late. Finish line: ${l.finish_line}. Next step: ${l.next_step ?? "not written"}. Do the next step, or find what stops it and fix that at source. Then update the row through PUT /api/boss/open-loops/${l.id} with a new next step and date, or close it with the real outcome (POST /api/boss/open-loops/${l.id}/close). Never close it on "PR merged".`,
-        },
-      } as any);
-    } catch (e) {
-      console.error(`open loops: the repair for ${l.id} was not admitted (${e instanceof Error ? e.message : String(e)})`);
-      skipped.push(l.id);
-      continue;
-    }
-    if (!r.created) { console.error(`open loops: the repair for ${l.id} was not admitted (${r.reason ?? "no reason"})`); continue; }
-    await env.DB.prepare(`UPDATE owner_open_loops SET repair_for = ? WHERE id = ?`).bind(l.due_date, l.id).run();
-    opened.push(l.id);
-  }
   /*
    * AN OVERDUE LOOP THAT NEEDS HER STOPS AND REMINDS HER (owner, 2 Nov 2026: "if Danielle can do it
    * she should but if not stop and remind me"). No Danielle job, no Decide, no plan: one plain
@@ -365,5 +371,5 @@ export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ r
     ).bind(newId("tnt"), l.id, "ops", "Simone", "open_loop_reminder", mail.subject, mail.body, now, slot, needsHer({ kind: "open_loop_reminder" }) ? 1 : 0).run();
     reminded.push(l.id);
   }
-  return { ran: true, shown: visibleLoops(loops).shown.length, overdue: sec.lines.length, repairs: opened, ...(skipped.length ? { not_admitted: skipped } : {}), reminders: reminded, proof };
+  return { ran: true, shown: visibleLoops(loops).shown.length, overdue: sec.overdue, failed: sec.failed, ...net, reminders: reminded, proof };
 }
