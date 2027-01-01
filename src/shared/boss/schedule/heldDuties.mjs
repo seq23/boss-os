@@ -28,3 +28,19 @@ export function heldRowIds(manifest = SCHEDULE, map = BUSINESS_MAP) {
   for (const r of manifest?.rows ?? []) if (r?.id && pausedBy("rows", r.id, map)) out.add(r.id);
   return out;
 }
+
+/** The one rule for a row's own hold: a non-empty `paused` sentence on the Schedule row. Returns it trimmed, else null. */
+export function pausedSentence(row) {
+  return typeof row?.paused === "string" && row.paused.trim() ? row.paused.trim() : null;
+}
+
+/**
+ * WHY A SCHEDULE ROW IS HELD, or null: the row's own `paused` sentence, else the business map's line when the
+ * map holds the row. An unknown or unreadable row is null, so a bad list never hides a real failure.
+ */
+export function rowHoldReason(rowId, manifest = SCHEDULE, map = BUSINESS_MAP) {
+  if (!rowId || !Array.isArray(manifest?.rows)) return null;
+  const row = manifest.rows.find((r) => r?.id === rowId);
+  if (!row) return null;
+  return pausedSentence(row) ?? pausedBy("rows", rowId, map)?.line ?? null;
+}
