@@ -8,6 +8,9 @@
  * plan, so it is never assumed free. A dataset that cannot be read makes its product unread, never $0. These are
  * Cloudflare's analytics, not the bill: the two can differ.
  *
+ * Nothing is counted twice between AI Search and Workers AI: AI Search's embedding and reranking are inside its
+ * own price and are not on the Workers AI bill; the answers it generates are Workers AI and are counted there.
+ *
  * Prices, read 1 Jan 2027:
  *   https://developers.cloudflare.com/workers/platform/pricing/  (Workers, KV, Queues, Vectorize, D1, DO, Workers AI)
  *   https://developers.cloudflare.com/durable-objects/platform/pricing/
@@ -48,7 +51,8 @@ const DATASETS = Object.freeze({
   vectorQueries: ["vectorizeV2QueriesAdaptiveGroups", "sum{queriedVectorDimensions} dimensions{date}"],
   vectorStore: ["vectorizeV2StorageAdaptiveGroups", "max{storedVectorDimensions} dimensions{date indexName}"],
   browser: ["browserRenderingBrowserTimeUsageAdaptiveGroups", "sum{totalSessionDurationMs} dimensions{date}"],
-  images: ["imagesUniqueTransformations", "transformations dimensions{date}"],
+  // These rows have no dimensions: date and the count since the 1st of that calendar month.
+  images: ["imagesUniqueTransformationsAccumulatedSinceStartOfMonth", "date transformations"],
 });
 
 /** One account's rows per dataset for the bill month; a dataset that could not be read whole is null, with why. */
@@ -102,6 +106,23 @@ function past(units, free, per, cents, whole = false) {
   return { usedCents: price(units.used), projectedCents: price(units.projected) };
 }
 const both = (parts) => ({ usedCents: sum(parts, (p) => p.usedCents), projectedCents: sum(parts, (p) => p.projectedCents) });
+
+/**
+ * Images counts unique transformations per CALENDAR month (5,000 included, then $0.50 a thousand), so each month
+ * the bill month touches is priced on its highest count, never the two added together. A month that straddles two
+ * bill months can be priced in both, which errs high.
+ */
+function images(rows, cycle) {
+  const months = new Map();
+  for (const r of rows) months.set(r.date.slice(0, 7), Math.max(months.get(r.date.slice(0, 7)) ?? 0, Number(r.transformations) || 0));
+  const now = cycle.today.slice(0, 7), day = Number(cycle.today.slice(8)), lastDay = Number(cycle.last.slice(8));
+  const straddles = cycle.last.slice(0, 7) !== now;
+  const perDay = (months.get(now) ?? 0) / day;
+  const end = straddles ? new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5)), 0)).getUTCDate() : lastDay;
+  const parts = [...months].map(([month, n]) => past({ used: n, projected: month === now ? n + perDay * (end - day) : n }, 5000, 1000, 50));
+  if (straddles) parts.push(past({ used: 0, projected: perDay * lastDay }, 5000, 1000, 50));
+  return both(parts);
+}
 
 const R2_FREE_ACTIONS = /^(Delete|AbortMultipartUpload)/;
 const R2_CLASS_B = /^(Get|Head|UsageSummary)/;
@@ -181,7 +202,7 @@ const PRODUCTS = Object.freeze({
     ]);
   }],
   "Browser Rendering": [["browser"], (d, c) => past(pace(d.browser, (r) => r.sum.totalSessionDurationMs / 3_600_000, c), 10, 1, 9)],
-  Images: [["images"], (d, c) => past(pace(d.images, (r) => r.transformations, c), 5000, 1000, 50)],
+  Images: [["images"], (d, c) => images(d.images, c)],
 });
 
 /** One account's { rows } → { byProduct: {label: {usedCents, projectedCents}}, unread: [label] }. Pure. */

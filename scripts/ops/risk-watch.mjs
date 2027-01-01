@@ -219,9 +219,9 @@ export function cloudflareMonthReading(month, cycle) {
   const unread = month.unread ?? [];
   const notRead = unread.length ? ` NOT READ, so not in that figure: ${unread.join(", ")}${month.why?.length ? ` (${month.why.join("; ")})` : ""}.` : "";
   const never = ` No saved key reads ${NEVER_READ}; these are Cloudflare's usage figures, not its bill.`;
-  const atLeast = unread.length ? "at least " : "";
+  const roughly = unread.length ? "at least" : "about";
   if (Math.max(month.usedCents, month.projectedCents) >= CLOUDFLARE_OVERAGE_CAP_CENTS) {
-    return { key, state: "alert", line: `Cloudflare is heading for ${atLeast}about ${projected} ${when}, at or over your ${BUDGET} (the ${PLAN} plan included); ${used} used so far${mostly}.${notRead}${never}` };
+    return { key, state: "alert", line: `Cloudflare is heading for ${roughly} ${projected} ${when}, at or over your ${BUDGET} (the ${PLAN} plan included); ${used} used so far${mostly}.${notRead}${never}` };
   }
   if (unread.length) return { key, state: "stop", line: `Cloudflare's month is not fully read: at least ${used} of your ${BUDGET} used ${when}, the ${PLAN} plan included${mostly}.${notRead}${never}` };
   return { key, state: "ok", line: `Cloudflare: ${used} of your ${BUDGET} used ${when}, the ${PLAN} plan included, heading for about ${projected}${mostly}.${never}` };

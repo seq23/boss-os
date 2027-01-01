@@ -18,6 +18,9 @@ const row = (values: Record<string, unknown>, dimensions: Record<string, unknown
 const sum = (values: Record<string, number>, dimensions = {}) => row({ sum: values }, dimensions);
 const max = (values: Record<string, number>, dimensions = {}) => row({ max: values }, dimensions);
 
+/** An Images row as Cloudflare answers it: no dimensions, the count since the 1st of the calendar month. */
+const image = (date: string, transformations: number) => ({ date, transformations });
+
 /** Every dataset, nothing used. */
 const NOTHING: CloudflareRows = Object.fromEntries(["workers", "pages", "ai", "aisTokens", "aisImages", "aisSemantic", "aisFulltext", "aisStore", "r2Ops", "r2Store", "containers", "doCalls", "doUse", "doSqlStore", "doKvStore", "d1", "d1Store", "kv", "kvStore", "queues", "vectorQueries", "vectorStore", "browser", "images"].map((k) => [k, []]));
 const rowsWith = (over: CloudflareRows): CloudflareRows => ({ ...NOTHING, ...over });
@@ -51,7 +54,7 @@ const EVERYTHING = rowsWith({
   vectorQueries: [sum({ queriedVectorDimensions: 150e6 })],
   vectorStore: [max({ storedVectorDimensions: 31 * 210e6 }, { indexName: "invented" })],
   browser: [sum({ totalSessionDurationMs: 20 * 3_600_000 })],
-  images: [row({ transformations: 9000 })],
+  images: [image(DAY, 9000)],
 });
 
 /** What each of those costs past what Cloudflare includes, in cents, worked by hand from the pricing pages. */
@@ -97,7 +100,7 @@ describe("one month of every per-use charge", () => {
       d1Store: [max({ databaseSizeBytes: bytes(5) }, { databaseId: "invented" })],
       queues: [sum({ billableOperations: 1e6 })],
       browser: [sum({ totalSessionDurationMs: 10 * 3_600_000 })],
-      images: [row({ transformations: 5000 })],
+      images: [image(DAY, 5000)],
     }), LAST_DAY);
     for (const [label, c] of Object.entries(priced.byProduct)) expect(c.usedCents, label).toBeCloseTo(0, 6);
   });
@@ -120,6 +123,15 @@ describe("one month of every per-use charge", () => {
     expect(withToday.projectedCents).toBeCloseTo(36 * 1.85, 6);
   });
 
+  it("Images is priced per calendar month: two months inside one bill month are never added together", () => {
+    const apart = priceCloudflareAccount(rowsWith({ images: [image("2027-01-31", 4000), image("2027-02-05", 4000)] }), LAST_DAY).byProduct["Images"]!;
+    expect(apart).toEqual({ usedCents: 0, projectedCents: 0 });
+    // 22 Jan: 6,600 this month at 300 a day is 9,300 by 31 Jan (4,300 past 5,000); February's 11 days stay inside.
+    const pacing = priceCloudflareAccount(rowsWith({ images: [image("2027-01-22", 6600), image("2027-01-21", 4400)] }), CYCLE).byProduct["Images"]!;
+    expect(pacing.usedCents).toBeCloseTo(80, 6);
+    expect(pacing.projectedCents).toBeCloseTo(215, 6);
+  });
+
   it("the bill month runs from the 12th, across a year end", () => {
     expect(cloudflareCycle(Date.parse("2027-01-01T09:00:00Z"))).toMatchObject({ first: "2026-12-12", last: "2027-01-11", label: "12 Dec to 11 Jan", days: 31, daysDone: 20 });
     expect(cloudflareCycle(Date.parse("2027-01-11T23:59:59Z")).first).toBe("2026-12-12");
@@ -139,6 +151,8 @@ function cloudflare(accounts: Record<string, Answer>, instances: unknown[] | nul
     const name = /x:(\w+)\(/.exec(query)![1]!;
     const answer = accounts[variables.a]!;
     const key = Object.keys(DATASET_NAMES).find((k) => DATASET_NAMES[k] === name);
+    // As Cloudflare answers: the Images rows have no dimensions to ask for.
+    if (name.startsWith("imagesUnique") && query.includes("dimensions")) return new Response(JSON.stringify({ errors: [{ message: 'unknown field "dimensions"' }] }));
     if (answer.refuse?.includes(name)) return new Response(JSON.stringify({ errors: [{ message: "invented refusal" }] }));
     return new Response(JSON.stringify({ data: { viewer: { accounts: [{ x: (key && answer.rows?.[key]) || [] }] } } }));
   }) as unknown as typeof fetch;
@@ -190,7 +204,7 @@ describe("the line she opens", () => {
     expect(of(2499, 2499).state).toBe("ok");
     expect(of(137, 2500)).toMatchObject({ state: "alert", line: expect.stringContaining("Cloudflare is heading for about $30.00 this bill month (12 Jan to 11 Feb), at or over your $30 (the $5 plan included); $6.37 used so far.") });
     expect(of(2500, 100).state).toBe("alert");
-    expect(of(2561, 2561, ["Containers (second account)"]).line).toContain("heading for at least about $30.61");
+    expect(of(2561, 2561, ["Containers (second account)"]).line).toContain("heading for at least $30.61");
   });
 
   it("a site paused since is not carried into AI Search's pace, and an instance list that cannot be read leaves it unread", async () => {
