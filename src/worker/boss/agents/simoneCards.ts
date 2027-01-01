@@ -6,7 +6,7 @@
  */
 import type { Env } from "../env";
 import { newId, sha256Hex } from "../lib/id";
-import { audit } from "../lib/audit";
+import { audit, auditOfPrevious } from "../lib/audit";
 import { readJsonObject } from "../router/types";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
@@ -21,6 +21,7 @@ import { allBrains } from "../brains/store";
 import { sectionBody } from "../../../shared/boss/brains/brain.mjs";
 import { restartRepoCard } from "../repoChange/agentRestart";
 import { laterRunProves, REPAIR_WATCH_PREFIX } from "../repoChange/repairQueue";
+import { claimIsLive, CLAIM_LEASE_MS } from "../../../shared/boss/repoChange/lane.mjs";
 
 export const SIMONE_CARD_TOOLS = ["open_card", "assign_card", "reopen_card", "replan_card", "close_card",
   "stop_run", "restart_run", "overrule_card", "file_repair", "mark_cleared", "cannot_clear"] as const;
@@ -51,14 +52,16 @@ const SHAPES: Record<CardTool, { needs: Field[]; may?: Field[] }> = {
 /** The only things that may be put to her. `cannot_fix` is Simone's own dead end, and needs a try on record. */
 const NEEDS = ["money", "sign_in", "legal", "her_decision", "cannot_fix"];
 
-/** Cards Simone may touch: her team's ordinary ops work. Never hers, a partner's, held, taken over or a repo change. */
-export const TOUCHABLE = `lane = 'ops' AND (employee_id IS NULL OR employee_id IN (${SIMONE_MANAGED_SEATS}))
+/** Her team's ops work that is neither held nor taken over. */
+const MANAGED_CARD = `lane = 'ops' AND (employee_id IS NULL OR employee_id IN (${SIMONE_MANAGED_SEATS}))
   AND approval_id IS NULL AND status <> 'awaiting_approval'
   AND COALESCE(execution_assignment, '') NOT IN ('USER_ONLY', 'DEFER', 'DELETE')
   AND (tasks.input IS NULL OR CASE WHEN json_valid(tasks.input)
     THEN NOT COALESCE(json_extract(tasks.input, '$.held_by_her'), 0) AND NOT COALESCE(json_extract(tasks.input, '$.taken_over'), 0)
-    ELSE 0 END)
-  AND NOT EXISTS (SELECT 1 FROM repo_changes WHERE task_id = tasks.id)`;
+    ELSE 0 END)`;
+
+/** Ordinary card verbs leave repo changes to their own lane. */
+export const TOUCHABLE = `${MANAGED_CARD} AND NOT EXISTS (SELECT 1 FROM repo_changes WHERE task_id = tasks.id)`;
 
 /** What may run again without a person: the same bar retry_team_task holds. */
 export const MAY_RERUN = `risk = 'low' AND audience = 'internal' AND execution_assignment = 'AI_EXECUTE_WITH_NOTICE'
@@ -234,6 +237,10 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
     case "stop_run": {
       const stop = verb === "stop_run";
       if (!(stop ? is("queued", "running") : is("queued", "failed"))) return refuse("CARD_NOT_ELIGIBLE");
+      if (!stop && is("queued")) {
+        const withdrawn = await withdrawQueuedRepair(ctx, card);
+        if (withdrawn) return withdrawn;
+      }
       const why = `${stop ? "Stopped" : "Closed"} by Simone: ${ctx.reason}`;
       // A live cloud run cannot be interrupted and would write over the stop, so only a Mac run or a dead one stops.
       const guard = `status <> 'running' OR EXISTS (SELECT 1 FROM backend_runs WHERE task_id = tasks.id AND finished_at IS NULL)
@@ -276,6 +283,40 @@ export async function simoneCardTool(env: Env, request: { id: string; tool: stri
       return sendAgain(ctx, card, "overruled", desk);
     }
   }
+}
+
+/** Withdraw a queued auto-opened repair and release its expired claim in the same write as the card event. */
+async function withdrawQueuedRepair(ctx: Ctx, card: Card) {
+  const { DB: db } = ctx.env;
+  const repair = await db.prepare(`SELECT id, claimed_at FROM repo_changes
+    WHERE task_id = ? AND origin = 'repair' AND phase IN ('plan', 'build')
+      AND held_at IS NULL AND pr_url IS NULL AND pr_number IS NULL`)
+    .bind(card.id).first<{ id: string; claimed_at: number | null }>();
+  if (!repair) return null;
+  if (claimIsLive(repair, ctx.now)) return refuse("CARD_STILL_RUNNING");
+
+  const why = `Closed by Simone: ${ctx.reason}`;
+  // Recheck the runner claim and Simone's run inside the batch. A claim that won the race leaves no writes.
+  const [closed] = await db.batch([
+    db.prepare(`UPDATE tasks SET status = 'cancelled', error = ?, finished_at = ?
+      WHERE id = ? AND status = 'queued' AND ${MANAGED_CARD}
+        AND EXISTS (SELECT 1 FROM tasks WHERE ${ctx.run})
+        AND EXISTS (SELECT 1 FROM repo_changes WHERE id = ? AND task_id = tasks.id
+          AND origin = 'repair' AND phase IN ('plan', 'build') AND held_at IS NULL
+          AND pr_url IS NULL AND pr_number IS NULL AND (claimed_at IS NULL OR claimed_at <= ?))`)
+      .bind(why, ctx.now, card.id, ...ctx.lease, repair.id, ctx.now - CLAIM_LEASE_MS),
+    db.prepare(`UPDATE repo_changes SET phase = 'done', done_at = ?, superseded_at = ?, superseded_reason = ?,
+      claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?
+      WHERE id = ? AND changes() = 1`).bind(ctx.now, ctx.now, why, ctx.now, repair.id),
+    db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail)
+      SELECT ?, ?, ?, 'closed', ? WHERE changes() = 1`).bind(newId("tev"), card.id, ctx.now, JSON.stringify({
+        by: "Simone", run: ctx.runId, verb: ctx.verb, reason: ctx.reason, repo_change_id: repair.id,
+        from: { status: card.status, error: card.error },
+      })),
+    auditOfPrevious(db, { actor: "Simone", lane: "ops", entityType: "task", entityId: card.id,
+      action: "card.close_card", detail: { run: ctx.runId, reason: ctx.reason } }, "rows", { onlyIfChanged: true }),
+  ]);
+  return closed?.meta.changes ? { ok: true, receipt: card.id, status: "cancelled" } as const : refuse("CARD_NOT_ELIGIBLE");
 }
 
 async function openCard(ctx: Ctx, title: string, seatId: string, brief: string) {
