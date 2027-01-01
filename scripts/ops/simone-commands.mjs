@@ -36,6 +36,7 @@ import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { finishPrep } from "./meeting-prep.mjs";
 import { neverBounceCheck } from "./lp-prospects.mjs";
 import { eachItem } from "../../src/shared/boss/duties/stall.mjs";
+import { ASSISTANT_SENDERS } from "../../src/shared/boss/commands/simoneMail.mjs";
 import { PRODUCT_REPOS, ACCESS_CODE_SHAPE, errandText, errandProblems, followUpProblems, refreshErrandSignature, OWNER_TZ } from "../../src/shared/boss/commands/parse.mjs";
 import { leaveCommandCount } from "./lib/simone-count.mjs";
 import { outreachGate, planRoom } from "./lib/simone-send-gates.mjs";
@@ -104,14 +105,19 @@ export function lookupPrompt(spec) {
 export function draftPrompt(spec, { changeNote = null, previous = null, reasons = "" } = {}) {
   const repo = PRODUCT_REPOS.find((p) => p.product === spec.brand);
   const local = repo ? `~/GitHub/${repo.github_repo.split("/")[1]}` : null;
+  const to = `${spec.recipient_name || "the recipient"} <${spec.to}>`;
+  const assistant = Object.values(ASSISTANT_SENDERS).find((s) => s.mailbox === spec.from_mailbox);
   return [
-    `Write an email from Sequoia Taylor to ${spec.recipient_name ?? "the recipient"} <${spec.to}>. It goes out in HER name, so it is in her voice: warm, direct, short sentences, no corporate filler, no exclamation-mark pile-ups, signed "Sequoia".`,
-    `What she asked for, in her words: """${spec.ask}"""`,
-    `The part that is this email: """${spec.purpose}"""`,
+    assistant
+      ? `Write an email from ${assistant.name}, Sequoia Taylor's assistant, to ${to}. It goes out from ${assistant.name}'s own address, so it is in ${assistant.name}'s name and never written as Sequoia: warm, direct, short sentences, no corporate filler, no money ask, signed "${assistant.name}".`
+      : `Write an email from Sequoia Taylor to ${to}. It goes out in HER name, so it is in her voice: warm, direct, short sentences, no corporate filler, no exclamation-mark pile-ups, signed "Sequoia".`,
+    spec.ask || spec.her_ask ? `What she asked for, in her words: """${spec.ask || spec.her_ask}"""` : "",
+    spec.purpose ? `The part that is this email: """${spec.purpose}"""` : "",
     spec.code ? `The code to give them, exactly: ${spec.code}` : "",
     local ? `Facts about ${spec.brand} come ONLY from its own repo on this Mac: read ${local}/README.md and the landing page copy under ${local} (Read/Grep/Glob). Never invent a feature, a price or a claim about a competitor that the repo does not support; if a comparison is not supported, describe what it does instead.` : "",
     typeof reasons === "string" ? reasons : "",
-    changeNote ? `She asked for this change to the previous version: """${changeNote}"""\nPrevious version:\n"""${previous ?? ""}"""` : "",
+    changeNote ? `She asked for this change to the previous version: """${changeNote}"""\nPrevious version:\n"""${previous ?? ""}"""`
+      : previous ? `She asked for another version of this one. Keep its facts and invent none. Previous version:\n"""${previous}"""` : "",
     'Answer with JSON only, in a ```json block: {"subject":"...","text":"the whole email body as plain text"}.',
   ].filter(Boolean).join("\n\n");
 }
