@@ -60,7 +60,8 @@ the spry brain's "Noelle launch day: pull this first" list and turns every line 
 
 TikTok follows the locked plan in owner-notes.md; only Sequoia's own yes changes it. What is below sits beside it.
 
-- **One account map.** Only an account the map shows as live exists. An account the map shows as planned is not
+- **One account map** (`src/shared/boss/growth/tiktokAccounts.json`; it wins over any TikTok step in
+  `accountsSetup.json`). Only an account the map shows as live exists. An account the map shows as planned is not
   opened, and nothing is loaded to it.
 - **Our accounts never like, comment on, follow or repost each other**, Margot included.
 - **Every post is written into Boss OS's one TikTok record first, with which way it went** (phone, browser or Buffer),
