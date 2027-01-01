@@ -2,7 +2,8 @@ import { saveRewriteReason } from "../rewriteReasons/store";
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
-import { conflict, notFound } from "../lib/http";
+import { AppError, conflict, notFound } from "../lib/http";
+import { isBridgeApproval } from "../agentBridge/passkey";
 import { recordHumanVerdict } from "../router/experience";
 import { executeDecision, type ApprovalRow } from "./execute";
 import { assertProtectedAction, decisionRight } from "../governance/gate";
@@ -33,6 +34,8 @@ export interface DecideInput {
   batch?: { id: string; decision: string; reason: string } | null;
   /** Who is recorded on the row: "boss" from the screen; her address from a verified mail. */
   decidedBy: string;
+  /** Set only by the screen's route, once her passkey tap was checked. A bridge approval needs it. */
+  tapped?: boolean;
 }
 
 export interface Decided {
@@ -49,6 +52,10 @@ export async function decideApproval(env: Env, input: DecideInput): Promise<Deci
   if (!current) throw notFound("No approval with that id");
   if (current.status !== "pending" && current.status !== "deferred") {
     throw conflict(`This was already ${current.status}`, "Raise a new approval instead of re-deciding.");
+  }
+  // Every way in is checked here, so a yes that would release bridge work always carries her tap.
+  if (decision === "approved" && !input.tapped && (await isBridgeApproval(env.DB, id))) {
+    throw new AppError(403, "Approve this with your passkey", "Open the Agent Bridge page on your own device and approve it there.");
   }
 
   /*

@@ -1135,6 +1135,18 @@
       "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/agents/heartbeat.ts", "src/worker/boss/mail/alertSend.ts"] }]
     },
     {
+      "id": "boss-bridge-passkey", "business": "personal",
+      "what": "A passkey was saved for Agent Bridge approvals: the one thing that can say yes to bridge work as you. If you did not add it, the email says what to do",
+      "name": "A passkey was saved",
+      "sender": "Kendra", "owner": "Simone",
+      "from": "Your fund inbox", "to": "You (your two developer addresses)",
+      "as_her": true,
+      "when": "Only when a passkey is saved, once per passkey",
+      "runs": "cloud-cron", "trigger": "Saving a passkey on the Agent Bridge page; the Boss OS Worker tries again if the send fails",
+      "pause": "Turn on the operating stop in Boss OS (it holds the retry)",
+      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/agentBridge/passkeyNotice.ts", "src/worker/boss/mail/alertSend.ts"] }]
+    },
+    {
       "id": "boss-task-notices", "business": "personal",
       "what": "A stopped task, as a problem email (what happened, what we did, status); checked again first so a false alarm never goes. Also the reminder for an overdue Open Loops item that needs you (day 1 late, then every 3 days, at most 3)",
       "name": "A stopped task",

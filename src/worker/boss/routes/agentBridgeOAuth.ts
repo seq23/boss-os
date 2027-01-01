@@ -7,6 +7,7 @@ import type { Env } from "../env";
 import { HERS_ONLY, openedByHer, readDevice, readSession, signIn } from "../auth";
 import { AppError, ok } from "../lib/http";
 import { BridgeError, sha256 } from "../agentBridge/core";
+import { AUTHORIZE_PATH, requireTap } from "../agentBridge/passkey";
 import {
   AUTHORIZE, ISSUER, NO_CTX, ORIGIN, RESOURCE_METADATA, TOKEN, type Claim, disconnectDot, dotKeys, endedLine,
   giveBack, grantEnded, grantedScopes, hasGrant, keepOnly, oauthServer, openSignIn, removeClient, resourceMetadata, setClient, signInOpen,
@@ -72,11 +73,14 @@ label{display:block;margin:8px 0}input[type=password]{width:100%;font:inherit;pa
 button{width:100%;font:inherit;min-height:48px;margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 button.go{background:var(--go);color:var(--goink);border-color:var(--go)}a{color:inherit}[role=alert]{font-weight:600}`;
 
-/** Every page: not framed, not cached, no script, and a form may go only here or on to ChatGPT. */
-function page(status: number, title: string, body: string, extra?: Headers): Response {
+/** The sign-in page alone runs one script of ours (the passkey tap) and may ask this site for it. */
+const TAP_SCRIPT = "script-src 'self'; connect-src 'self'; ";
+
+/** Every page: not framed, not cached, no script unless named, and a form may go only here or on to ChatGPT. */
+function page(status: number, title: string, body: string, extra?: Headers, script = ""): Response {
   const headers = new Headers(extra);
   headers.set("content-type", "text/html; charset=utf-8");
-  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'");
+  headers.set("content-security-policy", `default-src 'none'; ${script}style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'`);
   headers.set("x-frame-options", "DENY");
   headers.set("referrer-policy", "same-origin");
   headers.set("cache-control", "no-store");
@@ -111,7 +115,8 @@ async function consent(c: Context<App>, search: string, problem = "", status = 2
   const { handle, headers } = await api.beginConsent(asked);
   return page(status, "Connect Dot to the Agent Bridge?", `
 <p class="soft">${escape(about.clientName)} is asking. Either button sends you back to <strong>${escape(about.redirectHost)}</strong>.</p>
-<form method="post" action="${escape(`authorize${search}`)}">
+<form method="post" action="${escape(`authorize${search}`)}" data-tap-path="${AUTHORIZE_PATH}">
+<input type="hidden" name="tap" value="">
 <input type="hidden" name="handle" value="${escape(handle)}">
 <input type="hidden" name="identity" value="dot">
 <section><h2>Signs in as</h2><p>Dot (ChatGPT)</p></section>
@@ -120,10 +125,13 @@ async function consent(c: Context<App>, search: string, problem = "", status = 2
 <p>What Dot reads here is sent to OpenAI. Other chats in your ChatGPT account may be able to use this connection too.</p>
 <p class="soft">It stays signed in between runs for up to 90 days. To end it at once, open <a href="dot">Disconnect Dot</a> (${escape(`${ORIGIN.slice(8)}/api/boss/agent-bridge/oauth/dot`)}). Switching Dot or the bridge off blocks it until you switch back on.</p>
 ${problem ? `<p role="alert">${escape(problem)}</p>` : ""}
-<label for="passcode">Your Boss OS passcode</label><input type="password" id="passcode" name="passcode" autocomplete="current-password">
+<label for="passcode">Your Boss OS passcode</label><input type="password" id="passcode" name="passcode" autocomplete="current-password" required>
+<p class="soft">Allow also asks for your passkey.</p>
+<p role="alert" data-tap-said hidden></p>
 <button class="go" name="decision" value="allow">Allow</button>
-<button name="decision" value="deny">Deny</button>
-</form>`, headers);
+<button name="decision" value="deny" formnovalidate>Deny</button>
+</form>
+<script type="module" src="/bridge-tap.js"></script>`, headers, TAP_SCRIPT);
 }
 
 /** A failure of ours is a plain sentence: what broke never reaches the page or the log. */
@@ -170,10 +178,12 @@ agentBridgeOAuth.post("/oauth/authorize", async (c) => {
       const denied = await api.denyConsent(bound, handle);
       return redirect(denied.redirectTo, denied.headers);
     }
-    // Her passcode again, before the one-time value is used up: a typo costs nothing but a retry.
+    // Her passcode again and her passkey tap, before the one-time value is used up: a typo costs nothing but a retry.
     try {
+      const { tap, passcode: _passcode, ...shown } = Object.fromEntries(form);
       const { token } = await signIn(c.env, { passcode: form.get("passcode") ?? "", jobKey: "", device: await readDevice(c, c.env) }, c.req.header("cf-connecting-ip") ?? "unknown");
       await c.env.SESSIONS.delete(`session:${token}`); // the check only: no second session is left behind
+      await requireTap(c.env, tap, { method: "POST", path: AUTHORIZE_PATH, body: shown }, Date.now());
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
       return await consent(c, new URL(c.req.url).search, `${error.message}. ${error.hint ? `${error.hint} ` : ""}Nothing was connected.`, error.status);

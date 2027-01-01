@@ -1,5 +1,9 @@
 import type { SwitchFlip, SwitchView } from "@shared/boss/switches/model.mjs";
 import type { PageRow } from "@shared/boss/switches/pages.mjs";
+import { NEEDS_TAP_HINT, TAP_HEADER } from "@shared/boss/bridgeTap";
+import {
+  makePasskey, promptFailed, signTap, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON,
+} from "./lib/passkeyCeremony";
 
 /** What Off or On answers: the job's switch as read back now, who else still holds it, and what has no switch. */
 export type SwitchTapped = { flip: SwitchFlip | undefined; still_held_by: string[]; cannot: string[] };
@@ -81,7 +85,40 @@ export interface GrowthPlanResponse {
 }
 export interface ScoreRow { slug: string; business: string; metric: string | null; value: string | null; words: string; last_updated: string | null }
 
+/**
+ * A bridge write the server refuses for want of her passkey asks for it, then goes once more with the answer
+ * attached: one prompt, on the same button she pressed. The tap is bound to this method, path and body, so it
+ * cannot be spent on anything else. Every other refusal is thrown as it came.
+ */
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  try {
+    return await send<T>(path, init);
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 403 && err.hint === NEEDS_TAP_HINT)) throw err;
+    const sent = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    const tap = await passkeyTap({ method: init?.method ?? "GET", path: `/api${path.split("?")[0]}`, body: sent });
+    return send<T>(path, { ...init, headers: { "content-type": "application/json", [TAP_HEADER]: tap } });
+  }
+}
+
+/** One passkey prompt for exactly this write; the header value that carries it. */
+async function passkeyTap(action: { method: string; path: string; body: unknown }): Promise<string> {
+  const options = await send<PublicKeyCredentialRequestOptionsJSON>("/agent-bridge/owner/taps", post("", action));
+  return signTap(options).catch(prompted);
+}
+
+/** A passkey prompt that did not finish, as the same kind of error every other refusal is. */
+function prompted(error: unknown): never {
+  const said = promptFailed(error);
+  throw new ApiError(said.message, said.hint, 403);
+}
+
+export type PasskeyState = {
+  passkeys: { created_at: number; last_used_at: number | null; synced: number; retired_at: number | null; notified_at: number | null }[];
+  setup_code_saved: boolean;
+};
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/boss${path}`, {
@@ -161,6 +198,14 @@ export const api = {
   handleErrandSelf: (id: string) => call<{ line: string }>(`/commands/${encodeURIComponent(id)}/handle-self`, post("")),
   answerErrand: (id: string, action: string, words = "") => call<{ line: string }>(`/commands/${encodeURIComponent(id)}/answer`, post("", { action, words })),
   authState: () => call<{ unlocked: boolean }>("/auth/state"),
+  /* Her passkey for Agent Bridge writes (routes/agentBridge.ts). A first one needs the setup code; another needs a tap. */
+  passkeys: () => call<PasskeyState>("/agent-bridge/owner/passkeys"),
+  passkeyOptions: (code?: string) =>
+    call<PublicKeyCredentialCreationOptionsJSON>("/agent-bridge/owner/passkeys/options", post("", code ? { code } : {})),
+  savePasskey: async (options: PublicKeyCredentialCreationOptionsJSON) => {
+    const response = await makePasskey(options).catch(prompted);
+    return call<{ mode: string; emailed: boolean }>("/agent-bridge/owner/passkeys", post("", { response }));
+  },
   /**
    * Fire a standing duty now, outside its clock. The Worker route (`POST /api/duties/:id/run-now`) has existed since the briefing
    * prompt was rewritten and nothing on screen called it, so the only way to re-run a briefing was to wait for 06:00. The answer says

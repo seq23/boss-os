@@ -19,6 +19,7 @@ import { callTool } from "../../src/worker/boss/agentBridge/tools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { toolsOf } from "../../src/shared/boss/agentBridge.mjs";
 import { api } from "./helpers";
+import { asHeader, assertion, attest, newPhone, type Phone } from "./passkeyHelpers";
 
 const ORIGIN = "https://boss.sequoiataylor.com";
 const RESOURCE = `${ORIGIN}/api/boss/agent-bridge/mcp`;
@@ -31,6 +32,8 @@ const VERIFIER = "invented-verifier-".repeat(3);
 const HOUR = 3_600_000;
 const boss = env as unknown as BossEnv;
 let clientId = "";
+let phone: Phone;
+let codes = 0;
 
 const outer = (over: Record<string, unknown> = {}) => ({
   ...(env as unknown as Record<string, unknown>),
@@ -71,12 +74,44 @@ const ask = (search: string, cookie: string, on?: Env) => go(`${AUTHORIZE}${sear
 const handleOf = (shown: Answer) => /name="handle" value="([^"]+)"/.exec(shown.text)?.[1] ?? "";
 const bound = (shown: Answer) => shown.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
-function press(search: string, shown: Answer, cookie: string, form: Record<string, string> = {}, headers: Record<string, string> = {}) {
+const tapPathOf = (shown: Answer) => /data-tap-path="([^"]+)"/.exec(shown.text)?.[1] ?? "";
+
+/** Her tap, asked for as the page's script asks for it: her session, the real route, her phone. */
+async function herTap(method: string, path: string, body: unknown): Promise<string> {
+  const cookie = await session();
+  const asked = await go("/api/boss/agent-bridge/owner/taps", {
+    method: "POST", headers: { cookie, origin: ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ method, path, body }),
+  });
+  await env.SESSIONS.delete(`session:${cookie.slice("boss_session=".length)}`);
+  return asked.body?.data ? asHeader(await assertion(phone, asked.body.data.challenge)) : "";
+}
+
+/** A write on her bridge screen, tapped. */
+const owner = async (path: string, body: unknown) =>
+  api(path, { method: "POST", body, headers: { "x-bridge-tap": await herTap("POST", path, body) } });
+
+/** She presses a button on the sign-in page. Allow carries her tap for what that page shows, unless `form.tap` says otherwise. */
+async function press(search: string, shown: Answer, cookie: string, form: Record<string, string> = {}, headers: Record<string, string> = {}) {
+  const sent: Record<string, string> = { handle: handleOf(shown), identity: "dot", decision: "allow", passcode: PASSCODE, ...form };
+  if (sent.decision === "allow" && form.tap === undefined && tapPathOf(shown)) {
+    const { passcode: _passcode, ...seen } = sent;
+    sent.tap = await herTap("POST", tapPathOf(shown), seen);
+  }
   return go(`${AUTHORIZE}${search}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, cookie: `${cookie}; ${bound(shown)}`, ...headers },
-    body: new URLSearchParams({ handle: handleOf(shown), identity: "dot", decision: "allow", passcode: PASSCODE, ...form }).toString(),
+    body: new URLSearchParams(sent).toString(),
   });
+}
+
+/** Her first passkey, through the real routes, with a setup code saved just for it. */
+async function register() {
+  const code = `invented-signin-code-${++codes}`.padEnd(40, "c");
+  Object.assign(env, { BRIDGE_PASSKEY_SETUP_CODE: code });
+  phone = await newPhone();
+  const asked = await (await api("/api/agent-bridge/owner/passkeys/options", { method: "POST", body: { code } })).json() as { data: { challenge: string } };
+  const saved = await api("/api/agent-bridge/owner/passkeys", { method: "POST", body: { response: await attest(phone, asked.data.challenge) } });
+  expect(saved.status).toBeLessThan(300);
 }
 
 const back = (res: Answer) => new URL(res.headers.get("location") ?? "https://nowhere.invalid/");
@@ -118,9 +153,11 @@ beforeEach(async () => {
   setFirstReadRungs([{ id: "stub", call: async (_p, _s, json) => JSON.stringify(says[json!.name] ?? { private: false }) }]);
   // The privacy check reads the private words first; with none it says "unknown" and a task waits unread.
   await env.DB.prepare("INSERT OR REPLACE INTO brains (slug, title, body_md, updated_at) VALUES ('invented', 'invented', ?, ?)").bind("Public words.\n<!-- confidential -->Zorblat Quimby<!-- /confidential -->", Date.now()).run();
+  await register();
+  // Her first passkey is a fresh start, every switch off, so the switches go on after it.
   await onSwitch("bridge", true);
   await onSwitch("dot", true);
-  const made = await api("/api/agent-bridge/owner/oauth-client", { method: "POST", body: { redirect_uri: REDIRECT } });
+  const made = await owner("/api/agent-bridge/owner/oauth-client", { redirect_uri: REDIRECT });
   clientId = ((await made.json()) as { data: { client_id: string } }).data.client_id;
 });
 afterEach(() => {
@@ -251,7 +288,7 @@ describe("what the consent page refuses", { timeout: 60_000 }, () => {
 
   it("only ChatGPT's own https address can be entered as the client", async () => {
     for (const redirect_uri of ["http://chatgpt.com/cb", "https://evil.invalid/cb", "https://chatgpt.com.invalid/cb", "https://chatgpt.com/cb#x", "https://a@chatgpt.com/cb", ""]) {
-      const res = await api("/api/agent-bridge/owner/oauth-client", { method: "POST", body: { redirect_uri } });
+      const res = await owner("/api/agent-bridge/owner/oauth-client", { redirect_uri });
       expect(res.status, redirect_uri).toBe(400);
     }
     expect((await go("/api/boss/agent-bridge/owner/oauth-client")).status).toBe(401);
@@ -327,6 +364,63 @@ describe("consent is hers", { timeout: 60_000 }, () => {
     expect((await env.SESSIONS.list({ prefix: "session:" })).keys.length).toBe(sessions);
     // The one-time value is used up.
     expect((await press(search, wrong, cookie)).headers.get("location")).toBeNull();
+  });
+
+  it("Allow without her passkey tap connects nothing, says why, and the page can be used again", async () => {
+    const before = (await signInRows()).length;
+    const cookie = await session();
+    const search = await query();
+    const without = await press(search, await ask(search, cookie), cookie, { tap: "" });
+    expect(without.status).toBe(403);
+    expect(without.headers.get("location")).toBeNull();
+    expect(without.text).toContain("This needs your passkey");
+    expect(without.text).toContain("Nothing was connected");
+    expect(await signInRows()).toHaveLength(before);
+    expect((await press(search, without, cookie)).status).toBe(302);
+  });
+
+  it("a tap made for one sign-in page does not allow another, and is not taken twice", async () => {
+    const before = (await signInRows()).length;
+    const cookie = await session();
+    const search = await query();
+    const one = await ask(search, cookie);
+    const forOne = await herTap("POST", tapPathOf(one), { handle: handleOf(one), identity: "dot", decision: "allow" });
+    const two = await ask(search, cookie);
+    const crossed = await press(search, two, cookie, { tap: forOne });
+    expect(crossed.status).toBe(403);
+    expect(crossed.headers.get("location")).toBeNull();
+    expect(await signInRows()).toHaveLength(before);
+    // The same tap on its own page: a wrong passcode leaves it unspent, the right one uses it once.
+    const tap = await herTap("POST", tapPathOf(one), { handle: handleOf(one), identity: "dot", decision: "allow" });
+    expect((await press(search, one, cookie, { tap, passcode: "not-it" })).headers.get("location")).toBeNull();
+    expect((await press(search, one, cookie, { tap })).status).toBe(302);
+    expect((await press(search, one, cookie, { tap })).headers.get("location")).toBeNull();
+  });
+
+  it("with no passkey yet, Allow connects nothing", async () => {
+    const before = (await signInRows()).length;
+    await env.DB.prepare("DELETE FROM agent_bridge_passkeys").run();
+    const cookie = await session();
+    const search = await query();
+    const res = await press(search, await ask(search, cookie), cookie);
+    expect(res.status).toBe(403);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.text).toContain("passkey");
+    expect(res.text).toContain("Nothing was connected");
+    expect(await signInRows()).toHaveLength(before);
+  });
+
+  it("the sign-in page alone may run a script, and only this site's", async () => {
+    const cookie = await session();
+    const shown = await ask(await query(), cookie);
+    expect(shown.headers.get("content-security-policy")).toContain("script-src 'self'; connect-src 'self'");
+    expect(shown.headers.get("content-security-policy")).not.toContain("script-src 'unsafe");
+    expect(shown.text).toContain('<script type="module" src="/bridge-tap.js"></script>');
+    expect(tapPathOf(shown)).toBe("/api/agent-bridge/oauth/authorize");
+    expect(shown.text).toContain('name="tap"');
+    const other = await go("/api/boss/agent-bridge/oauth/dot", { headers: { cookie } });
+    expect(other.status).toBe(200);
+    expect(other.headers.get("content-security-policy")).not.toContain("script-src");
   });
 
   it("Deny goes back without a code", async () => {

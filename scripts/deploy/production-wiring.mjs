@@ -28,6 +28,7 @@ export const SET_ON_THE_WORKER = Object.freeze({
 
 /** Names the Env declares that production does not hold, on purpose: the code works without each one. */
 export const UNSET_ON_PURPOSE = Object.freeze({
+  BRIDGE_PASSKEY_SETUP_CODE: "she saves it in Cloudflare herself, never in the vault, so no job can read it; until then registering a passkey is refused",
   DB: "the Boss routes' name for WP_OS_DB, not a platform binding",
   APM_GEMINI_API_KEY: "extra pooled free key; the pool skips an unset one",
   AP_GEMINI_API_KEY: "extra pooled free key; the pool skips an unset one",

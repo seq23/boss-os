@@ -1,10 +1,12 @@
 /**
  * THE DEVELOPER ALERT SENDER (her words 26 Dec 2026: the full agents never stand down). One email, to
- * the developer's own two addresses, when Simone or Noelle goes quiet, gets stuck or costs too much.
+ * the developer's own two addresses, when Simone or Noelle goes quiet, gets stuck or costs too much, or
+ * when a passkey is saved for Agent Bridge approvals.
  *
  * It takes no recipient and no sender from its caller: both are decided here, so nothing that reaches
- * this file can email anyone else. The only caller is agents/heartbeat.ts, which holds the once-per-block
- * rule. Held to all of that by scripts/validate/spry-vc-never-sends.mjs.
+ * this file can email anyone else. Its two callers each hold their own once-only rule: agents/heartbeat.ts
+ * (once per block) and agentBridge/passkeyNotice.ts (once per passkey). Held to all of that by
+ * scripts/validate/spry-vc-never-sends.mjs.
  */
 import type { Env } from "../env";
 import { ownerGmail } from "../../../shared/boss/settings/ownerAddresses.mjs";

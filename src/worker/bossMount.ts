@@ -101,6 +101,8 @@ export function toBossEnv(env: Env): BossEnv {
     DEFAULT_PROVIDER: env.BOSS_DEFAULT_PROVIDER ?? "local",
     BOSS_PASSCODE: env.BOSS_PASSCODE ?? "",
     BOSS_JOB_KEY: env.BOSS_JOB_KEY,
+    // Her passkey setup secret (the local browser walk found it never crossed, so no one could register).
+    BRIDGE_PASSKEY_SETUP_CODE: env.BRIDGE_PASSKEY_SETUP_CODE,
     SESSION_SECRET: env.BOSS_SESSION_SECRET ?? "",
     BOSS_EXTRA_OWNER_SENDERS: env.BOSS_EXTRA_OWNER_SENDERS,
     FIREWORKS_API_KEY: env.FIREWORKS_API_KEY,

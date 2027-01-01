@@ -440,7 +440,12 @@ const SNAPSHOT_TABLES = [
   "agent_bridge_agents", "agent_bridge_settings", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
   "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards", "agent_bridge_history",
   "agent_bridge_runs",
+  // Her passkeys and the open challenges (0451): snapshotted, never restored (NEVER_RESTORED).
+  "agent_bridge_passkeys", "agent_bridge_taps",
 ] as const;
+
+/** A restore never deletes or writes these: an old copy could bring back a passkey she retired, or a spent tap. */
+const NEVER_RESTORED: ReadonlySet<string> = new Set(["agent_bridge_passkeys", "agent_bridge_taps"]);
 
 const SNAPSHOT_VERSION = 2;
 
@@ -1427,14 +1432,14 @@ vault.post("/restore", async (c) => {
     for (const table of [...SNAPSHOT_TABLES].reverse()) {
       if (!(table in parsed.tables)) continue;
       // An append-only table refuses DELETE (its trigger), so a replace never wipes it: its rows come back by INSERT OR IGNORE.
-      if (APPEND_ONLY_TABLES.has(table)) continue;
+      if (APPEND_ONLY_TABLES.has(table) || NEVER_RESTORED.has(table)) continue;
       statements.push(c.env.DB.prepare(`DELETE FROM ${table}`));
     }
   }
 
   for (const table of SNAPSHOT_TABLES) {
     const rows = parsed.tables[table];
-    if (!Array.isArray(rows) || !rows.length) continue;
+    if (NEVER_RESTORED.has(table) || !Array.isArray(rows) || !rows.length) continue;
     const verb = mode === "replace" && !APPEND_ONLY_TABLES.has(table) ? "INSERT OR REPLACE" : "INSERT OR IGNORE";
 
     const known = await tableColumns(c.env.DB, table);
@@ -1464,7 +1469,7 @@ vault.post("/restore", async (c) => {
    */
   if (mode === "replace") {
     const wipedEmpty = SNAPSHOT_TABLES.filter(
-      (t) => Array.isArray(parsed.tables[t]) && parsed.tables[t]!.length > 0 && !applied[t],
+      (t) => !NEVER_RESTORED.has(t) && Array.isArray(parsed.tables[t]) && parsed.tables[t]!.length > 0 && !applied[t],
     );
     if (wipedEmpty.length) {
       await fail(`No row of ${wipedEmpty.join(", ")} fits this schema, so a replace would only wipe ${wipedEmpty.length === 1 ? "it" : "them"}`);
@@ -1477,7 +1482,16 @@ vault.post("/restore", async (c) => {
   // A restore never brings a revoked Agent Bridge token back to life or turns a bridge switch on.
   if (applied.agent_bridge_tokens) statements.push(c.env.DB.prepare("UPDATE agent_bridge_tokens SET revoked_at = ? WHERE revoked_at IS NULL").bind(Date.now()));
   if (applied.agent_bridge_settings) statements.push(c.env.DB.prepare("DELETE FROM agent_bridge_settings"));
-  if (applied.agent_bridge_agents) statements.push(c.env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0"));
+  if (applied.agent_bridge_agents) statements.push(c.env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0, training_off_at = NULL"));
+  // Nor does an old yes come back: every approval is unread again, and above green it waits for her own card.
+  // A held task stays held and returns to triage when it is let go. A refusal stays a refusal.
+  if (applied.agent_bridge_tasks) {
+    statements.push(c.env.DB.prepare(`UPDATE agent_bridge_tasks SET approval = CASE WHEN approval = 'refused' THEN 'refused' ELSE 'unread' END,
+      approval_by = NULL, approval_at = NULL, approval_hash = NULL, her_tap_needed = 1, crossed = 0, cleared = '{}',
+      lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL,
+      prior_status = CASE WHEN status = 'held' THEN 'triage' ELSE prior_status END,
+      status = CASE WHEN status IN ('open','claimed','checking','returned') THEN 'triage' ELSE status END`));
+  }
 
   // The restore's record and its audit row are the LAST statements of the same transaction: a
   // restore never lands unrecorded, and a record never claims a restore that rolled back. Last,

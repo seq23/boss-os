@@ -111,10 +111,11 @@ const INVITE_TAP = "src/worker/boss/invitations/tap.ts";
  * THE SEVENTH (owner, 26 Dec 2026: the full agents never stand down). The Worker emails the developer when
  * Simone or Noelle goes quiet, sticks or costs too much. It takes NO recipient and NO sender from its caller:
  * the sender is a pinned westpeek.ventures constant, the recipients are her own two addresses built here,
- * compose and nothing wider, and only the heartbeat may call it. Never spry.vc.
+ * compose and nothing wider, and only its two callers may call it: the heartbeat, and the notice that a
+ * passkey was saved for Agent Bridge approvals (one per passkey, held by notified_at). Never spry.vc.
  */
 const ALERT_SENDER = "src/worker/boss/mail/alertSend.ts";
-const ALERT_CALLER = "src/worker/boss/agents/heartbeat.ts";
+const ALERT_CALLERS = ["src/worker/boss/agents/heartbeat.ts", "src/worker/boss/agentBridge/passkeyNotice.ts"];
 
 /** Drop comments and doc prose so a rule can be DESCRIBED in a file without the scan reading it as code. */
 function stripProse(src) {
@@ -276,7 +277,8 @@ export function violations(files) {
       const toLines = code.match(/\bto\s*=[^=\n][^\n]*/g) ?? [];
       if (toLines.length !== 1 || !/^to = \[\.\.\.new Set\(\[ownerGmail\(env\), ALERT_MAILBOX\]\)\]\.join/.test(toLines[0]) || /\b(?:draft|opts|input|mail)\.(?:to|cc|bcc)\b|\b(?:Cc|Bcc):/.test(code)) bad.push(`${rel}: the recipients must be her own two addresses, built here and nowhere else.`);
       const callers = Object.entries(files).filter(([f, src]) => f !== ALERT_SENDER && /\bsendDeveloperAlert\s*\(/.test(stripProse(src))).map(([f]) => f);
-      if (callers.some((f) => f !== ALERT_CALLER)) bad.push(`${rel}: sendDeveloperAlert is called from ${callers.filter((f) => f !== ALERT_CALLER).join(", ")}; only ${ALERT_CALLER} may (it holds once-per-block).`);
+      const strangers = callers.filter((f) => !ALERT_CALLERS.includes(f));
+      if (strangers.length) bad.push(`${rel}: sendDeveloperAlert is called from ${strangers.join(", ")}; only ${ALERT_CALLERS.join(" and ")} may (each holds its own once-only rule).`);
     } else if (/\bmintComposeToken\b/.test(code) && SEND_ENDPOINT.test(code) && rel !== DRAFT_MODULE) {
       // THE LAUNDERING ROUTE: borrow the draft module's compose token and send with it from a file
       // that never says GSC_SERVICE_ACCOUNT_JSON or `sub`, so the impersonation check above cannot see it.
@@ -398,7 +400,7 @@ if (process.argv.includes("--self-test")) {
      { [COMMAND_SENDER]: CMD_OK, [COMMAND_RUNNER]: RUN_OK, "src/worker/boss/routes/x.ts": "await sendOne(env, m);" }, true],
     ["another file borrowing the compose token to send",
      { "src/worker/boss/routes/x.ts": 'import { mintComposeToken } from "../wealth/gmailDraft";\nawait fetchImpl("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");' }, true],
-    ["the developer alert sender as written", { [ALERT_SENDER]: ALERT_OK, [ALERT_CALLER]: "await sendDeveloperAlert(env, d);" }, false],
+    ["the developer alert sender as written", { [ALERT_SENDER]: ALERT_OK, [ALERT_CALLERS[0]]: "await sendDeveloperAlert(env, d);", [ALERT_CALLERS[1]]: "await sendDeveloperAlert(env, d);" }, false],
     ["the alert sender taking a recipient from its caller", { [ALERT_SENDER]: ALERT_OK.replace('[ownerGmail(env), ALERT_MAILBOX]', '[draft.to]') }, true],
     ["the alert sender adding a Cc", { [ALERT_SENDER]: ALERT_OK + "\nconst h = `Cc: ${x}`;" }, true],
     ["the alert sender signing in as someone else", { [ALERT_SENDER]: ALERT_OK.replace("creds, ALERT_MAILBOX", "creds, draft.from") }, true],

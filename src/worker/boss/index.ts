@@ -61,6 +61,7 @@ import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
 import { agentBridge, BRIDGE_DOOR } from "./routes/agentBridge";
+import { tapGuard } from "./agentBridge/passkey";
 import { agentBridgeOAuth, OAUTH_OPEN } from "./routes/agentBridgeOAuth";
 import { simoneVoice, SIMONE_VOICE_PATH } from "./routes/simoneVoice";
 import { agentActions, AGENT_ACTIONS_MACHINE_PATHS } from "./routes/agentActions";
@@ -201,6 +202,10 @@ app.use("/api/agent-bridge/owner/*", async (c, next) => {
   }
   await next();
 });
+// The passcode is not enough: a job or helper may hold it. A write that approves, mints or loosens needs a tap
+// on her own device (agentBridge/passkey.ts). Allow on the sign-in page an outside app opens checks the tap in
+// its own route (routes/agentBridgeOAuth.ts), after the origin and size checks.
+app.use("/api/agent-bridge/owner/*", tapGuard);
 
 app.route("/api/today", today);
 app.route("/api/practice", practice);
