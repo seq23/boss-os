@@ -176,3 +176,20 @@ describe("the tick prints campaign stops only through heldOnce", () => {
     expect(src).not.toMatch(/for \(const s of work\.campaign_stops/);
   });
 });
+
+describe("a rewrite of a card an assistant filed", () => {
+  it("writes from her ask, the purpose and the previous words, with no blank field read as words", () => {
+    const p = draftPrompt({ recipient_name: "Rowan", to: "r@example.com", from_mailbox: "sequoia@westpeek.ventures", her_ask: "TEST thank them", purpose: "thank the venue" }, { previous: "TEST old words" });
+    for (const said of ["TEST thank them", "thank the venue", "TEST old words", "from Sequoia Taylor"]) expect(p).toContain(said);
+    const bare = draftPrompt({ to: "r@example.com", from_mailbox: "sequoia@westpeek.ventures" }, { previous: "TEST old words" });
+    expect(bare).not.toContain("undefined");
+    expect(bare).not.toContain("What she asked for");
+  });
+
+  it("never rewrites an assistant's own mail as Sequoia", () => {
+    const p = draftPrompt({ to: "r@example.com", from_mailbox: "simone@sequoiataylor.com", purpose: "a venue note" });
+    expect(p).toContain("from Simone, Sequoia Taylor's assistant");
+    expect(p).toContain('signed "Simone"');
+    expect(p).not.toContain('signed "Sequoia"');
+  });
+});
