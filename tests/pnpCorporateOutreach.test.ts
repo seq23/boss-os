@@ -214,6 +214,7 @@ describe("sequence limits", () => {
     ["Jack's", "Jacks Catering"],
     ["Acme Catering L.L.C.", "Acme Catering"],
     ["Jack\u2019s", "Jack's Catering Co."],
+    ["O\u2019Reilly Automotive, Inc.", "O Reilly"],
   ])("a listed %s blocks %s", (listed, company) => {
     expect(blocked(prospect(1, { company }), status({ do_not_contact: [{ company: listed }] }))).toBe("skipped");
   });

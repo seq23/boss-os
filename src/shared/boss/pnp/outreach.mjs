@@ -94,20 +94,21 @@ function dncEntry(row) {
   }
   return Object.keys(entry).length ? entry : null;
 }
-// A company's name without its legal form. Apostrophes are dropped and initials joined, so "Jack's"
-// is "jacks" and "J.P." is "jp".
+// A company's name without its legal form. Initials are joined, so "J.P." is "jp".
 const LEGAL = new Set(['inc', 'incorporated', 'llc', 'llp', 'lp', 'ltd', 'limited', 'corp', 'corporation', 'co', 'company', 'pc', 'pllc', 'plc']);
 const nameOf = (v) => {
-  const words = norm(String(v || '').replace(/['\u2019]/g, '')).replace(/(?<=(?:^| )\p{L}) (?=\p{L}(?: |$))/gu, '').split(' ');
+  const words = norm(String(v || '')).replace(/(?<=(?:^| )\p{L}) (?=\p{L}(?: |$))/gu, '').split(' ');
   while (words.length > 1 && LEGAL.has(words[words.length - 1])) words.pop();
   return words.join(' ');
 };
 // The listed company against the request's own company, either one inside the other as whole words
 // ("Acme" blocks "Acme Catering"), or the same letters spaced differently ("Post Net" and "PostNet").
-const sameCompany = (listed, company) => {
-  const a = ` ${nameOf(listed)} `, b = ` ${nameOf(company)} `;
+// An apostrophe is read both ways, dropped ("Jack's" is "Jacks") and as a space ("O'Reilly" is "O Reilly").
+const spellings = (v) => [String(v || '').replace(/['\u2019]/g, ''), v].map(nameOf);
+const sameCompany = (listed, company) => spellings(listed).some((x) => spellings(company).some((y) => {
+  const a = ` ${x} `, b = ` ${y} `;
   return a.includes(b) || b.includes(a) || a.replaceAll(' ', '') === b.replaceAll(' ', '');
-};
+}));
 // End of the copy.
 
 /** Missing exclusions are unreadable, never an empty list. The sender remains the final guard. */
