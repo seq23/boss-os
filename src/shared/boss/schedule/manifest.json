@@ -659,6 +659,10 @@
       "owner": "Simone",
       "kind": "plumbing"
     },
+    "boss-os-grader": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
     "boss-os-wrangler-toml": {
       "owner": "Kendra",
       "kind": "plumbing"
@@ -2610,6 +2614,31 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
+      }
+    },
+    {
+      "id": "boss-os-grader",
+      "kind": "research",
+      "name": "Agent check from outside",
+      "what": "Each morning from 4:30 asks Simone to prove she can still read, hand on and send, then marks it from 5:45. Noelle is off; Wren and Walker join when West Peek OS is connected. Report only for the first 14 days.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "every 15m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "workers/grader/wrangler.toml",
+        "crons": [
+          "*/15 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: each agent that fails it gets its own alarm, and the morning email names it."
       }
     },
     {

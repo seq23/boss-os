@@ -39,7 +39,9 @@ export interface SimoneDraft { lane: string; text: string; needs_tools: boolean 
 export interface SimoneMessage {
   /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
   /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
-  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked" | "agent_bridge";
+  source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked" | "agent_bridge" | "capability_test";
+  /** The outside grader's TEST (graderDoor.ts): its own fixture file and today's nonce; `rung` once its TEST mail left. */
+  capability?: { fixture: string; nonce: string; rung?: number };
   tech?: import("./simoneTech").TechRequest;
   /** One digest per filed id: the same id with other words is refused. */
   tech_digest?: string;
@@ -384,7 +386,7 @@ export interface SimoneRelease {
  * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
  * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
  */
-const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, draft }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
@@ -433,7 +435,7 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 
 
 /** The turns she files for herself: their stop goes to Updates, never her inbox. */
-const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge";
+const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge" || source === "capability_test";
 const STUCK_STILL_OPEN = "The stopped jobs it held stay open: they are handed to her again, and come to you only after the last try.";
 const ALERTS_STILL_OPEN = "The alerts it held stay open and are handed to her again.";
 /** A stopped-work turn holds jobs; an alerts turn holds alert cards. Each says which stays open. */
@@ -573,6 +575,18 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
       asset: assignment.hunt.asset, size_usd: sizeUsdIn(assignment.hunt.size), side: assignment.hunt.side,
     };
     try {
+      // The grader's TEST card only has to exist. One row, born closed and outside admission: nothing to queue,
+      // nothing to approve, nothing a colleague can run.
+      if (message.source === "capability_test") {
+        const now = Date.now();
+        await env.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, finished_at, error)
+            VALUES (?, ?, ?, ?, ?, 'cancelled', ?, ?, 'CAPABILITY_TEST_CARD') ON CONFLICT(id) DO NOTHING`)
+          .bind(id, seat.lane, seat.id, shortTitle(assignment.words, 80) || "Grader TEST",
+            JSON.stringify({ source: message.source, body: assignment.words, simone_handoff: request.id }), now, now)
+          .run();
+        out.push({ name: seat.name, id });
+        continue;
+      }
       const existing = await env.DB.prepare(`SELECT status, envelope_id FROM tasks WHERE id = ?`).bind(id)
         .first<{ status: string; envelope_id: string | null }>();
       if (existing) {

@@ -1535,6 +1535,8 @@ export function buildDay(data, now = Date.now()) {
   const outcomeNow = latestOutcomeLines(m.notices?.lines ?? []);
   const lateBriefing = raw ? null : briefingLateLine(data.briefing, now, data.ownerTz);
   const faultTexts = [
+    // The outside grader's red line, first: it names each agent and what it could not do.
+    ...(data.agentCheck?.red ? [data.agentCheck.line] : []),
     // A stop only she can clear is a red block above everything (below); one the team can clear is a Systems line.
     ...(data.stallBanners ?? []).filter((b) => !b.unchecked && !b.hers).map((b) => b.title),
     ...outcomeNow.filter(isNotWorking).map((l) => l.text),
@@ -1587,7 +1589,7 @@ export function buildDay(data, now = Date.now()) {
       ...(prospects ? [prospects] : []),
       ...(doneShown.length || draftsLine ? [{ title: "Moving without you", tone: "done", items: [...doneShown, ...(draftsLine ? [draftsLine] : [])], empty: null }] : []),
       ...(nightShiftSection ? [nightShiftSection] : []),
-      { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...(fullAgentsSection ? [{ text: fullAgentsLine(data.fullAgentsMissing) }] : []), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
+      { title: "Systems", items: [...(data.agentCheck && !data.agentCheck.red ? [{ text: data.agentCheck.line }] : []), ...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...(fullAgentsSection ? [{ text: fullAgentsLine(data.fullAgentsMissing) }] : []), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
       // Her weekly and monthly reports, one line each and never dropped: the whole of each is on its own screen.
       ...(checkLines.length ? [{ title: "Weekly checks", items: checkLines, empty: null }] : []),
       ...(monday && weeklyLines.length ? [{ title: "Your week", items: weeklyLines, empty: null }] : []),
@@ -1758,6 +1760,19 @@ export function cardTopic(title) {
   if (go) topic = `Going to ${go[1].replace(/[.?!]+$/, "")}?`;
   return { topic, days };
 }
+/**
+ * The outside grader's line for this morning. `rows` is its morning section, told or not: null = Boss OS did not
+ * answer, [] = it has never reported: the daily check judges a job only once it has run, so this line is what says a
+ * grader that never started. Yesterday's is never shown as today's.
+ */
+export function agentCheckLine(rows, now = Date.now()) {
+  if (rows === null) return { line: "Agent check: could not check (Boss OS did not answer).", red: false };
+  const body = rows[0]?.body;
+  const day = (at) => new Date(at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  if (!body?.lines?.[0] || !Date.parse(body.at) || day(Date.parse(body.at)) !== day(now)) return { line: "Agent check: could not check (no result this morning).", red: false };
+  return { line: String(body.lines[0].text ?? body.lines[0]), red: body.red === true };
+}
+
 /** A sentence ends once: "…Ahmed?" is never followed by a full stop. */
 const endOnce = (t) => (/[.?!…”"]$/.test(t) ? t : `${t}.`);
 
@@ -1968,7 +1983,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, weekAhead, calendarFailed, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, openJobs, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { agentCheck: agentCheckLine(await api.get("/morning/sections?section=agents").then((d) => d?.rows ?? []).catch((e) => { console.error(`your-day: the agent check not read (${e.message})`); return null; }), now), fullAgentsMissing: missingCapabilities(), stallBanners: stalls, weekAhead, calendarFailed, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, openJobs, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {

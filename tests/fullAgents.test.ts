@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FULL_AGENTS, missingCapabilities, problems } from "../src/shared/boss/fullAgents.mjs";
-import { buildDay, fullAgentsSectionFor } from "../scripts/ops/your-day.mjs";
+import { buildDay, fullAgentsSectionFor, read } from "../scripts/ops/your-day.mjs";
 
 const NOW = Date.parse("2026-12-07T12:40:00Z"); // Monday 7 Dec 2026, 06:40 Central
 const GATE = "scripts/validate/every-full-agent-has-every-capability.mjs";
@@ -133,9 +133,11 @@ describe("the morning email", () => {
     expect(e.text).toMatch(/Systems[\s\S]*1 thing Noelle still cannot do, the first due Friday, January 15\./);
   });
 
-  it("the morning run's read puts the live list on the data", () => {
-    const src = readFileSync("scripts/ops/your-day.mjs", "utf8");
-    expect(src).toMatch(/return \{ fullAgentsMissing: missingCapabilities\(\), stallBanners/);
+  it("the morning run's read puts the live list on the data", async () => {
+    const lists = ["/tasks", "/tasks?status=awaiting_approval", "/approvals"];
+    const get = async (p: string) => (lists.includes(p) ? [] : p === "/today" ? { blocks: [] } : p === "/lp/replies" ? { rows: [] } : {});
+    const data = await read({ get }, NOW);
+    expect(data.fullAgentsMissing).toEqual(missingCapabilities());
   });
 
   it("shows nothing when every capability is had", () => {
