@@ -175,6 +175,16 @@ test.describe.serial("Outside agents", () => {
         await expect(page.getByTestId("bridge-passkeys")).toContainText("20 characters or more");
         await expectNoSidewaysScroll(page);
         await shot(page, `passkey-${vp.width}-${scheme}`);
+
+        // Once the code is accepted, saving the passkey is the one main button.
+        await page.route("**/api/boss/agent-bridge/owner/passkeys/options", (r) => r.fulfill(ok({})));
+        const panel = page.getByTestId("bridge-passkeys");
+        await panel.getByLabel("Setup code").fill("an-invented-code-of-26-chars");
+        await panel.getByRole("button", { name: "Set up my passkey" }).click();
+        await expect(panel.getByRole("button", { name: "Save the passkey on this device" })).toBeVisible();
+        await expect(panel.locator(".btn-primary")).toHaveCount(1);
+        await expectNoSidewaysScroll(page);
+        await shot(page, `passkey-ready-${vp.width}-${scheme}`);
       });
     }
   }
