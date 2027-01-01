@@ -7,12 +7,13 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import root from "../../src/worker/index";
 import wrangler from "../../wrangler.toml?raw";
-import { claimSimone, claimedSimone, fileSimoneMessage, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
+import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
 import { giveBackUnstarted, tendLook, wakeCheck, wakeTick } from "../../src/worker/boss/agents/wake";
 import { dispatchFailedKey, FAST_KEY, LOOK_AFTER_KEY, LOOK_SWITCH_KEY, macKey, TICK_KEY, WAKE_CRON } from "../../src/worker/boss/agents/wakeTimes";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { setSetting, getSetting } from "../../src/worker/boss/lib/settings";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { all, apiJson, insertTask, row } from "./helpers";
 
@@ -43,7 +44,7 @@ const runningWake = { loaded: true, running: true };
 const idleWake = { loaded: true, running: false };
 
 beforeEach(async () => {
-  await E.DB.prepare("DELETE FROM settings WHERE key = 'owner_operating_stop' OR key LIKE 'agent\\_%' ESCAPE '\\'").run();
+  await E.DB.prepare("DELETE FROM settings WHERE key IN ('owner_operating_stop', 'noelle_control') OR key LIKE 'agent\\_%' ESCAPE '\\'").run();
   await E.DB.prepare(
     `UPDATE tasks SET status = 'done', finished_at = NULL, created_at = 0,
        input = CASE WHEN json_valid(input) THEN json_remove(input, '$.look') ELSE input END
@@ -207,9 +208,14 @@ describe("the one-minute check", () => {
     expect(await wakeCheck(gh, { simone: runningWake }, NOW)).toEqual({ wake: [] });
   });
 
-  it("gives Noelle no wake while she is off", async () => {
+  it("gives Noelle no wake while her switch is off, and one once it is on", async () => {
     await insertTask({ employee_id: "emp_growth", status: "queued", input: JSON.stringify({ source: "boss_inbound_mail" }) });
-    expect(await wakeCheck(gh, { noelle: idleWake }, NOW)).toEqual({ wake: [] });
+    for (const state of ["stopped", "paused"]) {
+      await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state }));
+      expect(await wakeCheck(gh, { noelle: idleWake }, NOW)).toEqual({ wake: [] });
+    }
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
+    expect(await wakeCheck(gh, { noelle: idleWake }, NOW)).toEqual({ wake: ["noelle"] });
   });
 
   it("needs the machine token on its door", async () => {
@@ -232,9 +238,12 @@ describe("the Worker's one-minute cron", () => {
   it("is on wrangler.toml and runs through the real scheduled() on the Worker's own bindings", async () => {
     const chassis = { ...E, WP_OS_DB: E.DB, WP_OS_DOCUMENTS: E.VAULT, WP_OS_KV: E.SESSIONS, DB: undefined };
     const ctx = createExecutionContext();
-    await root.scheduled!({ cron: WAKE_CRON, scheduledTime: NOW, noRetry: () => {} } as unknown as ScheduledController, chassis as any, ctx);
+    const before = Date.now();
+    await root.scheduled!({ cron: WAKE_CRON, scheduledTime: before, noRetry: () => {} } as unknown as ScheduledController, chassis as any, ctx);
     await waitOnExecutionContext(ctx);
-    expect(await getSetting(E.DB, TICK_KEY)).toBe(String(NOW));
+    const ticked = Number(await getSetting(E.DB, TICK_KEY));
+    expect(ticked).toBeGreaterThanOrEqual(before);
+    expect(ticked).toBeLessThanOrEqual(Date.now());
     expect(wrangler).toMatch(/crons = \[[^\]]*"\* \* \* \* \*"/);
   });
 });
@@ -261,6 +270,13 @@ describe("the quiet look", () => {
     await E.DB.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").bind((await looks())[0]!.id).run();
     expect(await tendLook(gh, day(3) + 59 * MIN)).toBe("not_due");
     expect(await tendLook(gh, day(3) + HOUR + MIN)).toBe("filed");
+  });
+
+  it("that stops on the real release path is dropped, not failed", async () => {
+    await tendLook(gh, day(10));
+    const call = (await macClaim(day(10)))!;
+    expect(await releaseSimone(gh, call.id, call.lease, "NAMED STOP [SEAT_SPENT]", {}, day(10) + MIN)).toBe(true);
+    expect(await task(call.id)).toMatchObject({ status: "cancelled" });
   });
 
   it("is filed at most 6 times a Central day", async () => {
