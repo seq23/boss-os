@@ -32,14 +32,15 @@ const stoppedRow = { ...claimRow, id: "rc_stopped", task_id: "tsk_stopped", pr_n
  * One tick of the real runner on a land claim whose post-land step exits `rc`. Returns what it posted. With
  * `besideAStop` that change lands from the CI watch (never on the claimable list) and the second change then stops.
  */
-async function tick(home: string, rc: unknown, output: string, { besideAStop = false, nextCheckAt = Date.UTC(2030, 0, 1) as unknown } = {}) {
+async function tick(home: string, rc: unknown, output: string, { besideAStop = false, nextCheckAt = Date.UTC(2030, 0, 1) as unknown, noStep = false } = {}) {
   const bin = path.join(home, "bin");
   const work = path.join(home, "work", claimRow.id);
   mkdirSync(bin, { recursive: true });
   // The runner knows a checkout by its .git folder.
   mkdirSync(path.join(home, "repos", "how-we-know", ".git"), { recursive: true });
   writeFileSync(path.join(home, "repos", "how-we-know", "RUNBOOK.md"), "# Invented runbook\n");
-  const result = { merge_sha: "abc1234", needs_secrets: [], live_proof: {}, post_land: { command: STEP, rc, output_tail: output, proof: null } };
+  const row = noStep ? { ...claimRow, post_land_command: null } : claimRow;
+  const result = { merge_sha: "abc1234", needs_secrets: [], live_proof: {}, ...(noStep ? {} : { post_land: { command: STEP, rc, output_tail: output, proof: null } }) };
   writeFileSync(path.join(home, "result.json"), JSON.stringify(result));
   writeFileSync(path.join(bin, "claude"), `#!/bin/bash\nprintf '%s' "$2" > "${home}/prompt.txt"\ncp "${home}/result.json" "${work}/land.json"\n`);
   chmodSync(path.join(bin, "claude"), 0o755);
@@ -57,10 +58,10 @@ async function tick(home: string, rc: unknown, output: string, { besideAStop = f
       const data = url.endsWith("/claimable")
         ? besideAStop ? { claimable: [{ id: stoppedRow.id, phase: "land" }], waiting: [{ id: claimRow.id, phase: "landing" }] }
           : { claimable: claimed ? [] : [{ id: claimRow.id, phase: "land" }], waiting: [] }
-        : url.endsWith(`/${claimRow.id}`) ? { ...claimRow, phase: "landing" }
+        : url.endsWith(`/${claimRow.id}`) ? { ...row, phase: "landing" }
         : url.endsWith("/checks") ? { phase: "land" }
         : url.endsWith(`/${stoppedRow.id}/claim`) ? stoppedRow
-        : url.endsWith("/claim") ? (claimed = true, claimRow)
+        : url.endsWith("/claim") ? (claimed = true, row)
         : url.endsWith("/not-tested") ? { times_not_tested: 1, next_check_at: nextCheckAt } : {};
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ data }));
@@ -167,4 +168,16 @@ describe("the job's own count over several passes", () => {
     count.start("a:land"); // and this pass it stops
     expect(count.lines()).toEqual(["REPO_CHANGE_COUNT 1 0"]);
   });
+});
+
+describe("a landed change is called live only when a live check was recorded", () => {
+  it("an empty proof is not yet proven, and a passing post-land step is proof", async () => {
+    const bare = await tick(temp(), null, "", { noStep: true });
+    expect(bare.paths, bare.out).toEqual(["land"]);
+    expect(bare.sent[0]!.body.done_line).toMatch(/^Danielle made a fix, not yet proven:/);
+    expect(bare.out).toContain("done: abc1234, not yet proven live: no check recorded");
+    const checked = await tick(temp(), 0, "seen live");
+    expect(checked.sent[0]!.body.done_line).toMatch(/^Danielle fixed it:/);
+    expect(checked.out).toContain("done: abc1234, proven live");
+  }, 60_000);
 });

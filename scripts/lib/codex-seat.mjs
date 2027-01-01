@@ -180,11 +180,15 @@ export function helpMentions(helpText, flag) {
   return typeof helpText === "string" && helpText.includes(flag);
 }
 
+/** The real notice is among the last lines; earlier in the transcript it may be an old log Codex printed. */
+const CODEX_NOTICE_LINES = 5;
+const lastLines = (text) => String(text ?? "").split(/\r?\n/).filter((l) => l.trim()).slice(-CODEX_NOTICE_LINES).join("\n");
+
 /** The direct CLI emits a quota error instead of ai-run's named stop. */
 function codexQuotaRefusal({ code, out, err, timedOut }) {
   if (code === 0 || timedOut) return null;
-  // Match the CLI diagnostic at the start of an output line, even after a prompt or tool transcript.
-  const notice = `${err}\n${out}`.match(/^\s*(?:ERROR:\s*)?(?:you['’]ve hit your usage limit\b|usage_limit_reached\b)[^\r\n]*/im)?.[0];
+  // Match the CLI diagnostic at the start of one of the last output lines of either stream.
+  const notice = `${lastLines(err)}\n${lastLines(out)}`.match(/^\s*(?:ERROR:\s*)?(?:you['’]ve hit your usage limit\b|usage_limit_reached\b)[^\r\n]*/im)?.[0];
   if (!notice) return null;
   const reset = notice.trim().match(/\btry again (?:at |(?=in ))(.+?)\.?$/i);
   return { resets: reset?.[1] ?? "unknown" };
@@ -196,7 +200,8 @@ function codexQuotaRefusal({ code, out, err, timedOut }) {
  *   1. Run Claude Code.
  *   2. If it did not report a spent plan, that result IS the result — unchanged, including a failure.
  *   3. If it did, and Codex is usable and supports what the phase needs, run the same prompt on Codex.
- *   4. Otherwise return Claude's result with a sentence appended saying why nothing stood in for it.
+ *   4. Otherwise return Claude's result with a sentence appended saying why nothing stood in for it, and
+ *      `waitForSeat`: a spent plan is a wait, never a failure, whatever is wrong with the stand-in.
  *
  * The returned object is the runner's usual `{ code, out, err }` plus `servedBy` ("claude" | "codex")
  * and `handedOver`, so the job log and the phase's failure reason can say which model did the work.
@@ -223,6 +228,8 @@ export async function runWithCodexFallback({ runClaude, runCodex, limited, usabl
       err: `${first.err}\n[Claude Code is out of usage (${limit}) and Codex cannot stand in: ${seat.why}]`,
       servedBy: "claude",
       handedOver: false,
+      waitForSeat: true,
+      waitWhy: `Codex cannot stand in: ${seat.why}`,
     };
   }
   const missing = await supports(addDirs.length > 0 ? ["--sandbox", "--add-dir"] : ["--sandbox"]);
@@ -232,6 +239,8 @@ export async function runWithCodexFallback({ runClaude, runCodex, limited, usabl
       err: `${first.err}\n[Claude Code is out of usage (${limit}) and the installed Codex CLI does not support ${missing}, so it cannot take the phase. Update Codex.]`,
       servedBy: "claude",
       handedOver: false,
+      waitForSeat: true,
+      waitWhy: `the installed Codex CLI does not support ${missing}, so update Codex`,
     };
   }
   onLine?.(`Claude Code is out of usage (${limit}); handing this phase to Codex on the ChatGPT Plus seat, same worktree, same prompt`);

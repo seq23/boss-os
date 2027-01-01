@@ -28,7 +28,7 @@ describe("the Mac runner sends no plan email for a repair (25 Oct 2026)", () => 
 
   it("the DONE email of a repair is the plain report, built from the plan's own sentences or the stock ones", () => {
     const at = Date.UTC(2026, 9, 25, 16, 0);
-    const mail = repairDoneMail({ id: "rc_m5sd0byy3678wdjc", repair_kind: "held_mail" }, { in_plain: { what_broke: "a `--self-test` flag in plain.mjs", what_we_did: "Fixed the cleaner." } }, at);
+    const mail = repairDoneMail({ id: "rc_m5sd0byy3678wdjc", repair_kind: "held_mail" }, { in_plain: { what_broke: "a `--self-test` flag in plain.mjs", what_we_did: "Fixed the cleaner." } }, at, true);
     expect(mail.problems).toEqual([]);
     expect(ownerTextProblems(mail.text)).toEqual([]);
     // Owner layout (7 Nov 2026): line 1 says why and that there is nothing to do; the three parts follow.
@@ -36,7 +36,13 @@ describe("the Mac runner sends no plan email for a repair (25 Oct 2026)", () => 
     expect(mail.text.split("\n")[2]).toBe("What broke: An email we meant to send you was stopped before it reached you.");
     expect(mail.refs).toEqual(["rc_m5sd0byy3678wdjc"]);
     // A failed job is named by its own title when the plan wrote nothing plain.
-    const failed = repairDoneMail({ id: "rc_m5sbr6thvrbg6cxc", repair_kind: "failed_task", instruction: 'Find why "Executive Intelligence Report" failed\nseq23/boss-os — the task failed' }, {}, at);
+    const failed = repairDoneMail({ id: "rc_m5sbr6thvrbg6cxc", repair_kind: "failed_task", instruction: 'Find why "Executive Intelligence Report" failed\nseq23/boss-os — the task failed' }, {}, at, true);
+    // No recorded live check: the report says merged, never fixed or live.
+    const unproven = repairDoneMail({ id: "rc_m5sbr6thvrbg6cxc", repair_kind: "held_mail" }, {}, at);
+    expect(unproven.problems).toEqual([]);
+    expect(unproven.text.split("\n")[0]).toBe("Danielle made a fix, not yet proven. Nothing to do.");
+    expect(unproven.subject).toContain("not yet proven");
+    expect(unproven.text).toContain("Status: Made Sunday 25 October, not yet proven live. Nothing needed from you.");
     expect(failed.problems).toEqual([]);
     expect(failed.text.split("\n").slice(2, 5)).toEqual([
       'What broke: Your "Executive Intelligence Report" job stopped before it finished.',
