@@ -1,7 +1,8 @@
 -- ALERT CARDS (30 Dec 2026). Every Boss OS alert becomes a card for its owner first, then Simone (the boss)
 -- is rung when it is past its deadline. Before this an alert was only an email to the owner and never became
 -- Simone's work. Routing: src/shared/boss/alertRing.mjs. Store and ring: src/worker/boss/alarms/alertCards.ts.
--- A card holds the subject (cut to 160 characters) and never the body of the mail.
+-- A card holds the subject (cut to 160 characters) and never the body of the mail. `lines` lists, one per line with its
+-- time and key, each further alert folded into the card once its sender was over the cap.
 CREATE TABLE IF NOT EXISTS alert_cards (
   id          TEXT PRIMARY KEY,
   kind        TEXT NOT NULL,
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS alert_cards (
   opened_at   INTEGER NOT NULL,
   last_at     INTEGER NOT NULL,
   seen        INTEGER NOT NULL DEFAULT 1,
+  lines       TEXT NOT NULL DEFAULT '',
   deadline_at INTEGER,
   rung_at     INTEGER,
   closed_at   INTEGER,

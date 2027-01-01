@@ -121,6 +121,7 @@ async function quiet(env: Env, agent: AgentKey, now: number): Promise<string | n
 }
 
 async function stuck(env: Env, agent: AgentKey, now: number): Promise<string | null> {
+  if (agent === "noelle" && !(await working(env, agent))) return null;
   const { results } = await env.DB.prepare(
     `SELECT t.title, t.attempts FROM tasks t
       WHERE t.employee_id = ?
@@ -169,6 +170,8 @@ async function outage(env: Env, agent: AgentKey, now: number): Promise<string | 
 
 /** A sign-in that was refused: nothing that side owes gets done until a person fixes it. */
 async function refused(env: Env, agent: AgentKey): Promise<string | null> {
+  // Noelle switched off is her choice, never an alert.
+  if (agent === "noelle" && !(await working(env, agent))) return null;
   const seats = await refusedSeats(env.DB, agent);
   if (!seats.length) return null;
   const where = { github: "on GitHub, which signs in with the secret CLAUDE_CODE_OAUTH_TOKEN", mac: "on her Mac, which uses its own Claude login" };

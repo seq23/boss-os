@@ -334,6 +334,17 @@ describe("a refused sign-in is told the first time", () => {
     expect((await check(NOW + HOUR)).found).not.toContain("simone:refused");
   });
 
+  it("says nothing about a Noelle switched off, stuck card or refused sign-in", async () => {
+    await watched(NOW - DAY);
+    await bothBeat(NOW);
+    await noteSeatRefused(E.DB, "noelle", "github", "SEAT_TOKEN_REFUSED", NOW);
+    const id = await insertTask({ employee_id: "emp_growth", title: "Fixture pin", status: "failed" });
+    await E.DB.prepare("UPDATE tasks SET attempts = 3, finished_at = ?, created_at = ? WHERE id = ?").bind(NOW - HOUR, NOW - DAY, id).run();
+    map.noelle = "off";
+    expect((await check(NOW)).told).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
+  });
+
   it("an ordinary failed turn is not a refused sign-in", async () => {
     await noteSeatRefused(E.DB, "noelle", "github", "NOELLE_LANE_FAILED her Claude seat gave no answer", NOW);
     expect(await refusedSeats(E.DB, "noelle")).toEqual([]);

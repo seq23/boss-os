@@ -4,11 +4,13 @@ export declare const UNKNOWN_KIND: "unclassified";
 
 export interface AlertKind {
   lane: "growth" | "worker" | "system";
-  urgency: "urgent" | "normal" | "record";
+  urgency: "urgent" | "site" | "normal" | "record";
   what: string;
+  uncapped: boolean;
 }
 
 export declare const ALERT_KINDS: Readonly<Record<string, Readonly<AlertKind>>>;
 export declare function alertKind(name: unknown): string;
-export declare const GROWTH_KINDS: readonly string[];
+export declare const SENDER_CAP: number;
+export declare const NOT_ALERTS: readonly string[];
 export declare function alertOwner(name: unknown, opts?: { senderSeat?: string | null }): string;

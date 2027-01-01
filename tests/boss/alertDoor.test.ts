@@ -1,0 +1,174 @@
+/**
+ * THE ONE ALERT DOOR (plan step p0-alertdoor, with p0-notify). Every Boss OS alert becomes a card with an owner and a
+ * deadline, outages and lead forms are Simone's, and she hears only after Simone's recorded turn. Invented data only.
+ */
+import { env } from "cloudflare:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import { claimSimone } from "../../src/worker/boss/agents/simone";
+import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
+import { deadlineFor, raiseAlertCard, ringForAlerts } from "../../src/worker/boss/alarms/alertCards";
+import { setSetting } from "../../src/worker/boss/lib/settings";
+import { ALERT_KINDS, NOT_ALERTS, SENDER_CAP, alertKind } from "../../src/shared/boss/alertRing.mjs";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
+import { zonedTime } from "../../src/shared/boss/timezone";
+import { all, apiJson } from "./helpers";
+
+const E = env as any;
+const worker = () => ({ ...env, TASKS: { send: async () => {} } } as unknown as typeof env);
+const HOUR = 3_600_000;
+const NOW = zonedTime(2027, 1, 5, 10); // Tuesday 10:00 Central
+
+interface Row { id: string; kind: string; owner: string; dedupe: string; subject: string; seen: number; lines: string; deadline_at: number; rung_at: number | null }
+const cards = () => all<Row>("SELECT * FROM alert_cards WHERE closed_at IS NULL ORDER BY opened_at, rowid");
+const turns = () => all<{ id: string; input: string }>(
+  "SELECT id, input FROM tasks WHERE employee_id = 'emp_chief' AND json_extract(input, '$.unit') = 'alerts'");
+const raise = (over: Record<string, unknown> = {}, now = NOW) =>
+  raiseAlertCard(E, { kind: "job-alert", subject: "A job sent a notice", sender: "Fixture job", test: true, ...over } as any, now);
+const finishTurns = (now: number) => E.DB.prepare(`UPDATE tasks SET status = 'done', finished_at = ?
+  WHERE employee_id = 'emp_chief' AND status IN ('queued','running')`).bind(now).run();
+
+beforeEach(async () => {
+  await E.DB.prepare("DELETE FROM alert_cards").run();
+  await E.DB.prepare("DELETE FROM boss_task_notices").run();
+  await E.DB.prepare("DELETE FROM tasks").run();
+  await E.DB.prepare("DELETE FROM settings WHERE key = ?").bind(NOELLE_CONTROL_KEY).run();
+});
+
+describe("lead alerts", () => {
+  it("gives 30 TEST leads from one sender one card each, never folded or dropped", async () => {
+    for (let i = 0; i < 30; i += 1) await raise({ kind: "lead-watch", key: `sub-${i}`, subject: `TEST lead ${i}` });
+    expect(await cards()).toHaveLength(30);
+    expect(ALERT_KINDS["form-mailer"]!.uncapped).toBe(true);
+  });
+
+  it("makes two cards for two leads and one for the same lead twice", async () => {
+    await raise({ kind: "lead_watch", key: "sub-a" });
+    await raise({ kind: "lead_watch", key: "sub-b" });
+    await raise({ kind: "lead_watch", key: "sub-a" });
+    const got = await cards();
+    expect(got.map((c) => [c.kind, c.seen])).toEqual([["lead-watch", 2], ["lead-watch", 1]]);
+  });
+
+  it("is due one hour out at 23:00 on a Friday", async () => {
+    const friday = zonedTime(2027, 1, 8, 23);
+    await raise({ kind: "lead-watch", key: "sub-late" }, friday);
+    expect((await cards())[0]!.deadline_at).toBe(friday + HOUR);
+  });
+});
+
+describe("outages are Simone's", () => {
+  it("rings her at once for a TEST checkout-down while Noelle is held, with no subject in the turn", async () => {
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "stopped" }));
+    await raise({ kind: "checkout-down", subject: "SECRET-WORDS checkout" });
+    await ringForAlerts(E, NOW);
+    const [card] = await cards();
+    expect(card).toMatchObject({ owner: "emp_chief", deadline_at: NOW + HOUR, rung_at: NOW });
+    const [turn] = await turns();
+    expect(turn!.input).toContain("checkout-down");
+    expect(turn!.input).toContain("TEST alert");
+    expect(turn!.input).not.toContain("SECRET-WORDS");
+  });
+
+  it("gives a kind nobody wrote down to Simone, urgent", async () => {
+    await raise({ kind: "brand-new-thing" });
+    expect((await cards())[0]).toMatchObject({ kind: "unclassified", owner: "emp_chief", deadline_at: NOW + HOUR });
+    expect(alertKind("__proto__")).toBe("unclassified");
+  });
+
+  it("keeps a site check to two business hours, over a weekend and a clock change", () => {
+    expect(deadlineFor("site", NOW)).toBe(NOW + 2 * HOUR);
+    expect(deadlineFor("site", zonedTime(2027, 1, 8, 16))).toBe(zonedTime(2027, 1, 11, 10)); // Fri 16:00 to Mon 10:00
+    expect(deadlineFor("site", zonedTime(2027, 1, 9, 12))).toBe(zonedTime(2027, 1, 11, 11)); // Saturday
+    expect(deadlineFor("site", zonedTime(2027, 1, 5, 7))).toBe(zonedTime(2027, 1, 5, 11)); // before opening
+    expect(deadlineFor("site", zonedTime(2027, 3, 12, 16, undefined, 30))).toBe(zonedTime(2027, 3, 15, 10, undefined, 30));
+  });
+});
+
+describe("the sender cap", () => {
+  it("folds the rest into the newest card, counting and listing every one", async () => {
+    for (let i = 0; i < 30; i += 1) await raise({ key: `item-${i}`, test: false }, NOW + i);
+    const got = await cards();
+    expect(got).toHaveLength(SENDER_CAP);
+    expect(got.reduce((n, c) => n + c.seen, 0)).toBe(30);
+    const listed = got.flatMap((c) => c.lines.split("\n").filter(Boolean));
+    expect(listed).toHaveLength(30 - SENDER_CAP);
+    expect(listed.at(-1)).toContain("item-29");
+    expect(listed.at(-1)).toContain(new Date(NOW + 29).toISOString());
+  });
+
+  it("never folds another sender's alert, or a real one into a TEST card", async () => {
+    for (let i = 0; i < SENDER_CAP; i += 1) await raise({ key: `test-${i}` });
+    await raise({ key: "real", test: false });
+    await raise({ key: "other", sender: "Another job" });
+    expect(await cards()).toHaveLength(SENDER_CAP + 2);
+  });
+
+  it("opens a new card once the newest one's list is full", async () => {
+    for (let i = 0; i < SENDER_CAP; i += 1) await raise({ key: `k-${i}` }, NOW + i);
+    await E.DB.prepare("UPDATE alert_cards SET lines = ?").bind("x".repeat(200_000)).run();
+    await raise({ key: "one-more" }, NOW + 100);
+    expect(await cards()).toHaveLength(SENDER_CAP + 1);
+  });
+});
+
+describe("the route", () => {
+  it("marks a test, cleans the sender's text and rings", async () => {
+    const res = await apiJson<any>("/api/alarms/alert", { method: "POST", body: { kind: "site-down", subject: "line one\nline two", test: true } });
+    expect(res.status).toBe(200);
+    expect((await cards())[0]).toMatchObject({ subject: "TEST line one line two", dedupe: "test:line one line two" });
+    expect(await turns()).toHaveLength(1);
+  });
+
+  it("raises no card for a YouTube comment note", async () => {
+    const res = await apiJson<any>("/api/alarms/alert", { method: "POST", body: { kind: NOT_ALERTS[0], subject: "New comments" } });
+    expect(res.status).toBe(200);
+    expect(res.body.data.card).toBeNull();
+    expect(await cards()).toEqual([]);
+  });
+});
+
+describe("nothing is lost and she hears once", () => {
+  it("keeps an alert open and rings Simone again the next day when her turn never settled it", async () => {
+    await raise({ kind: "mac-quiet" });
+    await ringForAlerts(E, NOW);
+    await finishTurns(NOW + HOUR);
+    await ringForAlerts(E, NOW + 2 * HOUR); // past its deadline: once more
+    await finishTurns(NOW + 2 * HOUR);
+    expect((await ringForAlerts(E, NOW + 3 * HOUR)).rung).toEqual([]);
+    expect((await ringForAlerts(E, NOW + 26 * HOUR)).rung).toHaveLength(1);
+  });
+
+  it("emails her nothing until Simone records it, then once", async () => {
+    await raise({ kind: "money-at-risk" });
+    await ringForAlerts(E, NOW);
+    const waiting = async () => (await apiJson<any>("/api/task-notices/pending")).body.data.items as unknown[];
+    expect(await waiting()).toEqual([]);
+    const run = (await claimSimone(E, NOW, false, null, false, true))!;
+    const id = (await cards())[0]!.id;
+    const use = () => simoneTool(worker(), { id: run.id, lease: run.lease, tool: "cannot_clear",
+      task: JSON.stringify({ id, needs: "her_decision", brief: "TEST: say whether to pay.", reason: "Read the TEST record." }) }) as Promise<any>;
+    expect(await use()).toMatchObject({ ok: true });
+    expect(await use()).toMatchObject({ ok: false, code: "ALREADY_TOLD" });
+    expect(await waiting()).toHaveLength(1);
+  });
+});
+
+describe("no sender goes around the door", () => {
+  const ops = new URL("../../scripts/ops/", import.meta.url);
+  const files = [...readdirSync(ops), ...readdirSync(new URL("lib/", ops)).map((f) => `lib/${f}`)].filter((f) => f.endsWith(".mjs"));
+  const source = (f: string) => readFileSync(new URL(f, ops), "utf8");
+
+  it("only notify.mjs talks to the mail provider", () => {
+    expect(files.length).toBeGreaterThan(20);
+    expect(files.filter((f) => source(f).includes("api.resend.com"))).toEqual(["notify.mjs"]);
+  });
+
+  it("every file that sends names a kind the table knows", () => {
+    const senders = files.filter((f) => f !== "notify.mjs" && /\b(postEmployeeMail|sendAsEmployee|sendAs)\s*\(/.test(source(f)));
+    expect(senders.length).toBeGreaterThan(8);
+    for (const f of senders) expect(source(f), f).toMatch(/\balert: "[a-z-]+"/);
+    const named = files.flatMap((f) => [...source(f).matchAll(/\balert: "([a-z-]+)"/g)].map((m) => m[1]!));
+    expect(named.filter((k) => !(k in ALERT_KINDS) && !NOT_ALERTS.includes(k))).toEqual([]);
+  });
+});
