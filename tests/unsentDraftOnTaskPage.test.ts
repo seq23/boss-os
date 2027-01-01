@@ -21,6 +21,9 @@ describe("the draft on the job's page", () => {
     expect(html).toContain("Draft only, not sent");
     expect(html).toContain("The draft has not been sent");
     expect(html).toContain("LAST-LINE-OF-THE-DRAFT");
+    // The date on the page is when the job was booked: a job still waiting never says it started.
+    expect(html).toContain("Waiting to start. Added ");
+    expect(html).not.toContain("Started ");
     for (const raw of ["free_lane_x", "needs_tools", "lease", "simone_draft"]) expect(html, raw).not.toContain(raw);
   });
 

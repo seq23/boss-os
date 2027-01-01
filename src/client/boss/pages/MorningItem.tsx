@@ -207,7 +207,7 @@ export function TaskBody({ task, digest = null }: { task: any; digest?: any }) {
           <p className="row-sub">To answer, reply to Monique&apos;s email about these comments with the number and the word, for example &quot;1 ignore&quot;.</p>
         </>
       ) : (
-        <p className="mi-lede">{STATUS_WORDS[task.status] ?? task.status}. Started {new Date(task.created_at).toLocaleString()}.</p>
+        <p className="mi-lede">{STATUS_WORDS[task.status] ?? task.status}. Added {new Date(task.created_at).toLocaleString()}.</p>
       )}
       {draft ? (
         <div data-testid="unsent-draft">
