@@ -41,7 +41,7 @@ const noValue = (out: string) => {
 
 describe("the secrets vault restore drill", () => {
   const key = randomBytes(32);
-  const keyFile = `${key.toString("base64")}\n`;
+  const keyFile = `${btoa(String.fromCharCode(...key))}\n`;
 
   it("opens a restored copy and prints the count of entries and no name or value", () => {
     const run = drill(copy({ [VAULT]: `${sealVault(key, SECRETS)}\n`, [KEY]: keyFile }));
@@ -63,7 +63,7 @@ describe("the secrets vault restore drill", () => {
     const changed = Buffer.from(sealed, "base64");
     changed[changed.length - 1] ^= 1;
     const cases: Array<[Record<string, string>, string]> = [
-      [{ [VAULT]: sealed, [KEY]: randomBytes(32).toString("base64") }, "VAULT_COPY_UNREADABLE"],
+      [{ [VAULT]: sealed, [KEY]: btoa(String.fromCharCode(...randomBytes(32))) }, "VAULT_COPY_UNREADABLE"],
       [{ [VAULT]: changed.toString("base64"), [KEY]: keyFile }, "VAULT_COPY_UNREADABLE"],
       [{ [VAULT]: sealVault(key, {}), [KEY]: keyFile }, "VAULT_COPY_EMPTY"],
       [{ [VAULT]: sealed }, "VAULT_KEY_MISSING"],
