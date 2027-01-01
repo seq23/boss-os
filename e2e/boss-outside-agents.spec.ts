@@ -142,7 +142,7 @@ test.describe.serial("Outside agents", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await unlock(page);
         seed("DELETE FROM agent_bridge_tokens;");
-        turnOn("bridge", "muse");
+        turnOn("bridge", "muse", "duet", "dot");
         // A real tap cannot happen off the live address, so the two writes that need one answer as the Worker does.
         const key = `abk_${"k3yK3y".repeat(8)}`;
         const ok = (data: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
@@ -171,6 +171,9 @@ test.describe.serial("Outside agents", () => {
         await dot.getByLabel("The return address ChatGPT shows").fill("https://chatgpt.com/connector_platform_oauth_redirect");
         await dot.getByRole("button", { name: "Get Dot's client ID" }).click();
         await expect(dot.getByTestId("bridge-dot-client")).toContainText("abc_1d1d");
+        const copy = (await dot.getByRole("button", { name: "Copy client ID" }).boundingBox())!;
+        const remove = (await dot.getByRole("button", { name: "Remove the client ID" }).boundingBox())!;
+        expect(remove.y - (copy.y + copy.height), "Copy client ID and Remove the client ID touch").toBeGreaterThanOrEqual(8);
         await expectNoSidewaysScroll(page);
         await shot(page, `connect-dot-${vp.width}-${scheme}`);
 
@@ -196,10 +199,17 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed("DELETE FROM agent_bridge_tokens;");
+    provisionLocalD1("UPDATE agent_bridge_agents SET enabled = 0 WHERE id = 'duet';");
     turnOn("bridge", "muse");
     await page.goto(BOARD);
     const duet = page.getByTestId("bridge-agent-duet");
-    await duet.getByRole("button", { name: /^Make a key for / }).click();
+    const make = duet.getByRole("button", { name: /^Make a key for / });
+    await expect(make).toBeDisabled();
+    await expect(make).toHaveCSS("opacity", "0.55");
+    await shot(page, "key-off-390");
+    turnOn("duet");
+    await page.goto(BOARD);
+    await make.click();
     await expect(duet.getByRole("alert")).toContainText(/passkey/i);
     await expect(duet.getByTestId("bridge-new-key")).toHaveCount(0);
     expect(queryLocalD1("SELECT id FROM agent_bridge_tokens")).toEqual([]);
