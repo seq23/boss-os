@@ -77,13 +77,13 @@ export function rosterFromMigrations(dir = join(ROOT, "migrations")) {
 /** `[what it is, input, the department expected or null]`. */
 const CASES = [
   ["HER REAL MESSAGE is handed to the Relationships desk",
-    { text: HERS, subject: "", fromDepartment: HOLDING_DEPARTMENT }, "Relationships"],
+    { text: HERS, subject: "", fromDepartment: HOLDING_DEPARTMENT }, "relationships"],
   ["a sell-side instruction with no dollar size still moves",
-    { text: "can you find buyers for the Databricks block", subject: "", fromDepartment: HOLDING_DEPARTMENT }, "Relationships"],
+    { text: "can you find buyers for the Databricks block", subject: "", fromDepartment: HOLDING_DEPARTMENT }, "relationships"],
   ["a dollar size on its own is enough — she does not write $1B about anything else",
-    { text: "the $500M one from Tuesday, please pick it up", subject: "", fromDepartment: HOLDING_DEPARTMENT }, "Relationships"],
+    { text: "the $500M one from Tuesday, please pick it up", subject: "", fromDepartment: HOLDING_DEPARTMENT }, "relationships"],
   ["the instruction in the SUBJECT counts, because that is where she often puts it",
-    { text: "", subject: "find a seller of OpenAI shares", fromDepartment: HOLDING_DEPARTMENT }, "Relationships"],
+    { text: "", subject: "find a seller of OpenAI shares", fromDepartment: HOLDING_DEPARTMENT }, "relationships"],
 
   // THE OTHER DIRECTION, which is the half that keeps this honest.
   ["a desk SHE NAMED is never overruled",
@@ -107,9 +107,9 @@ const CASES = [
    * will not decline.
    */
   ["an explicit instruction to pass it on is OBEYED, even on a desk she named",
-    { text: HERS, subject: "#simone", fromDepartment: HOLDING_DEPARTMENT, outcome: "ROUTED" }, "Relationships"],
+    { text: HERS, subject: "#simone", fromDepartment: HOLDING_DEPARTMENT, outcome: "ROUTED" }, "relationships"],
   ["but only off the holding desk — asking a specialist to route it is asking THEM",
-    { text: HERS, subject: "#monique", fromDepartment: "Relationships", outcome: "ROUTED" }, null],
+    { text: HERS, subject: "#monique", fromDepartment: "relationships", outcome: "ROUTED" }, null],
   ["and the instruction must be one she wrote, not a passing mention of routing",
     { text: "the routing table looks wrong, and the $500M block is mispriced", subject: "#simone",
       fromDepartment: HOLDING_DEPARTMENT, outcome: "ROUTED" }, null],
@@ -347,14 +347,14 @@ if (process.argv.includes("--self-test")) {
    */
   expect("a rule that never hands anything off — the state on 12 September", theRuleDecides(() => null), true);
   expect("a rule that hands off EVERYTHING, which is the hallucination with a regex",
-    theRuleDecides(() => ({ department: "Relationships", why: "everything is relationships", matched: ["*"] })), true);
+    theRuleDecides(() => ({ department: "relationships", why: "everything is relationships", matched: ["*"] })), true);
   expect("a rule that reads the department and not the outcome — the production bug",
     theRuleDecides((i) => handoffFor({ ...i, outcome: "DEFAULTED" })), true);
   expect("an intake that stops passing the routing outcome", theCodeDoesIt(
     intakeSource?.replace("outcome: route.outcome,", "") ?? null, apiSource, mergeSource), true);
   expect("a rule that overrules a desk she named",
     theRuleDecides((i) => (/seller|buyers|\$/.test(`${i.subject} ${i.text}`)
-      ? { department: "Relationships", why: "w", matched: ["x"] } : null)), true);
+      ? { department: "relationships", why: "w", matched: ["x"] } : null)), true);
   expect("a parser that never produces a hunt — the state on 12 September", theRequestBecomesAHunt(() => null), true);
   expect("a parser that invents a hunt from any sentence", theRequestBecomesAHunt(
     () => ({ asset: "OpenAI", size_usd: 1e9, side: "sell" })), true);
@@ -368,7 +368,7 @@ if (process.argv.includes("--self-test")) {
     intakeSource, apiSource?.replace('tasks.post("/:id/hunt-result"', 'tasks.post("/:id/unused"') ?? null, mergeSource), true);
   expect("an empty roster", theSeatComesFromTheRoster([]), true);
   expect("a roster with nobody in Relationships", theSeatComesFromTheRoster(
-    rosterFromMigrations().filter((s) => s.department !== "Relationships"),
+    rosterFromMigrations().filter((s) => s.id !== "emp_relationship"),
   ), true);
   expect("an intake that hands off only after the model has run", theCodeDoesIt(
     intakeSource?.replace(/const handoff = handoffFor\(\{[\s\S]*?\n  \}\);/, "const handoff = null;")
