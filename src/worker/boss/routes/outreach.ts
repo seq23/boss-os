@@ -8,6 +8,7 @@
  *                               CAN-SPAM footer address, lift an automatic pause, or (a business
  *                               with an exclusive seat only) name the seat holder's domain, which
  *                               outreach never writes to; "" clears it. Empty by default.
+ *   POST /business/:key/list    { rows } — a one-off campaign's approved list, checked again and loaded.
  *   POST /test-send             { business_key, step } — one sample to the test recipient only.
  *   POST /tick                  run one outreach tick now (what the hourly cron runs).
  *   GET  /referrals             partners, codes and the payout ledger.
@@ -29,7 +30,8 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest, conflict, notFound, AppError } from "../lib/http";
 import { audit } from "../lib/audit";
 import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, testRecipients, businessByKey, trackingHold } from "../outreach/catalog";
+import { BUSINESSES, testRecipients, businessByKey, startHold, trackingHold } from "../outreach/catalog";
+import { loadApprovedList, type ListRow } from "../outreach/oneOff";
 import { BOUNCE_WINDOW_MS, chicagoParts, dailyCap, screenHold } from "../outreach/brakes";
 import { pausedBy } from "../../../shared/boss/businessMap.mjs";
 import { domainState, effectivePostalAddress, outreachStopText, processReplies, readSettings, routeReadyFor, runOutreachTick, sendTest } from "../outreach/engine";
@@ -74,12 +76,12 @@ outreach.get("/", async (c) => {
     for (const r of replies.results ?? []) if (r.business_key === b.key) rep[r.classification] = r.n;
     const mine = (sends.results ?? []).filter((x) => x.business_key === b.key);
     return {
-      key: b.key, brand: b.brand, domain: b.domain, sender: b.sender, kind: b.kind, offer: b.offer,
+      key: b.key, brand: b.oneOff ? `${b.brand}: community list` : b.brand, domain: b.domain, sender: b.sender, kind: b.kind, offer: b.offer,
       route_state: routeReadyFor(b, st) ? "ready" : "awaiting_route", route_sender: st.route_sender ?? null, route_detail: st.route_detail ?? null, route_proven_at: st.route_proven_at ?? null,
       postal_address_set: Boolean(st.postal_address) || Boolean(shared),
       postal_address_inherited: !st.postal_address && Boolean(shared),
       stop: st.stop_reason ? { text: outreachStopText(b, st.stop_reason), since: st.stop_at ?? null } : null,
-      ...screenHold(pausedBy("outreach", b.key), st, trackingHold(b)),
+      ...screenHold(pausedBy("outreach", b.key), st, trackingHold(b) ?? startHold(b, now)),
       // Which hold: "Lift the pause" lifts only paused_at; the Scorecard's hold is restarted from the Scorecard.
       paused_here: Boolean(st.paused_at), scorecard_hold: Boolean(st.scorecard_paused_at),
       daily_cap: dailyCap(st.ramp_started_at ?? null, now),
@@ -182,6 +184,21 @@ outreach.put("/business/:key", async (c) => {
   }
   await audit(c.env.DB, { actor: body.by === "toni" ? "emp_risk" : "owner", lane: "ops", entityType: "outreach_domain_state", entityId: b.key, action: "changed", detail: { postal_address_set: typeof body.postal_address === "string", resume: body.resume === true, pause: body.pause === true, pause_reason: body.pause === true ? body.pause_reason ?? null : undefined, hold: scorecardHold ? "scorecard" : undefined, seat_holder_domain: holder } });
   return ok(c, await domainState(c.env.DB, b.key, now));
+});
+
+/** A one-off campaign's approved list (oneOff.ts). Loads prospects; sends nothing. */
+outreach.post("/business/:key/list", async (c) => {
+  const b = businessByKey(c.req.param("key"));
+  if (!b) throw notFound("business");
+  if (!b.oneOff) throw badRequest(`${b.brand} takes no loaded list: its addresses are found or researched.`);
+  const body = await c.req.json<{ rows?: ListRow[] }>().catch(() => ({} as any));
+  if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 500) throw badRequest("rows is the approved list: 1 to 500 rows.");
+  const loaded = await loadApprovedList(c.env.DB, b, body.rows, Date.now(), fetch).catch((err: Error) => {
+    if (err.message.startsWith("Refused:")) throw badRequest(err.message);
+    throw err;
+  });
+  await audit(c.env.DB, { actor: "owner", lane: "ops", entityType: "outreach_domain_state", entityId: b.key, action: "changed", detail: { approved_list_loaded: loaded } });
+  return ok(c, loaded);
 });
 
 outreach.post("/test-send", async (c) => {

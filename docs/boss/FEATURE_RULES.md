@@ -83,6 +83,13 @@ no first email or follow-up is sent (refused in the tick with a reason the scree
 send door). Test sends to the test inbox still go. Nothing sends a recorded partner their link later or
 reminds anyone to. Pinned by `tests/boss/moniqueOutreach.test.ts`.
 
+**A one-off list sends only what she approved** (her yes 23 Dec 2026: "yes to memphis emails"). A business marked
+`oneOff` in `outreach/catalog.ts` writes to one approved list, loaded once by
+`scripts/ops/outreach-load.mjs` (the list itself never enters this repo): the approved words with no signature added,
+one follow-up, no finding of new addresses, no replacement of a bounce, nothing before its `notBefore`, and it lands
+off until turned on by name. Every reply from a person raises a Decide card with a plain thank-you draft and no offer.
+Pinned by `tests/boss/moniqueOutreach.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac

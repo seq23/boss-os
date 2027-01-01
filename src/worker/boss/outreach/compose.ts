@@ -51,6 +51,8 @@ export interface ComposeInput {
   postalAddress: string;
   /** The first email's subject, which follow-ups answer with "Re:". */
   firstSubject?: string | null;
+  /** A test send marks its subject TEST (sendTest). */
+  subjectPrefix?: string;
   /** Threading for follow-ups. */
   inReplyTo?: string | null;
   refLink?: string | null;
@@ -127,11 +129,15 @@ export function composeEmail(i: ComposeInput): Composed {
     if (angle) vars.angle_line = fill(angle, { org: vars.org ?? "" });
     if (i.pageUrl) vars.onepager_url = i.pageUrl;
   }
-  const subject = fill(step.subject, vars).trim();
+  const subject = `${i.subjectPrefix ?? ""}${fill(step.subject, vars).trim()}`;
   const unsub = unsubscribeUrl(i.unsubToken);
-  const message = `${fill(step.body, vars)}\n\n${signatureFor(i.business)}`;
+  // Approved words carry their own sign-off; anything appended would change them (OneOff).
+  const oneOff = i.business.oneOff;
+  const message = oneOff ? fill(step.body, vars) : `${fill(step.body, vars)}\n\n${signatureFor(i.business)}`;
   const isGroup = i.business.key === GROUPS_KEY;
-  const why = isGroup
+  const why = oneOff
+    ? oneOff.footerWhy
+    : isGroup
     ? `You are receiving this because ${vars.org} publishes this address for its families and members.`
     : partner
     ? `You are receiving this because of your role at ${vars.org}, about a possible partnership.`
@@ -165,7 +171,8 @@ export function composeEmail(i: ComposeInput): Composed {
   const b64 = (t: string) => btoa(unescape(encodeURIComponent(t))).replace(/(.{76})/g, "$1\r\n");
 
   const headers = [
-    `From: ${i.business.brand} <${i.business.sender}>`,
+    // Quoted: a name with dots or a slash is not a bare phrase (RFC 5322).
+    `From: ${oneOff ? `"${oneOff.fromName}"` : i.business.brand} <${i.business.sender}>`,
     `To: ${i.to}`,
     `Subject: ${encodeHeader(subject)}`,
     `List-Unsubscribe: <${unsub}>, <mailto:${i.business.sender}?subject=unsubscribe>`,

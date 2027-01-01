@@ -27,7 +27,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { SettingStop, settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, trackingHold, type Business } from "./catalog";
+import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, startHold, trackingHold, type Business } from "./catalog";
 import {
   BOUNCE_WINDOW_MS, DAY_MS, chicagoParts, dailyCap, inSendWindow, pauseReason, refusal, sendsThisTick, type Sending,
 } from "./brakes";
@@ -405,6 +405,7 @@ export async function sendTest(
       ...(b.partner ? { contactFirst: "Alex", angle: Object.keys(b.partner.angles)[0], pageUrl: "https://boss.sequoiataylor.com/p/test-page-token-0000" } : {}),
       postalAddress: postal.address || "(postal address not yet set — test send only)",
       firstSubject: `[${why}] ${b.brand}`,
+      subjectPrefix: "TEST: ",
     });
     const sent = await mailbox.send(b, mail.raw, null);
     const from = await mailbox.fromOf(sent.id);
@@ -533,7 +534,9 @@ async function sendForBusiness(
     // The Scorecard's pause is its own hold (0420): sending waits while either is set.
     pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null) ?? (st.scorecard_paused_at ? st.scorecard_pause_reason ?? "Paused by the Scorecard, with the owner's approval." : null)
       // Lifting a pause must not promise tracking a brand does not have.
-      ?? trackingHold(b),
+      ?? trackingHold(b)
+      // A one-off campaign's start: nothing goes before it, even with the pause lifted.
+      ?? startHold(b, now),
   };
   // DNS is read only once every other brake would let a live send through; a gap refuses it.
   const hold = refusal({ ...gateBase, mailAuthMissing: null, isTestRecipient: false });
@@ -739,7 +742,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     const canReply = cls !== "auto_reply" && cls !== "unsubscribe" && cls !== "complaint";
     const groupPrice = biz?.key === GROUPS_KEY && meaning?.asksPrice;
     const needsReply = meaning?.replyNeed === "asks" || meaning?.replyNeed === "invites";
-    const approvalId = prospect && meaning && canReply && recipients.to.length && (biz?.partner || ((cls === "interested" || groupPrice) && needsReply))
+    const approvalId = prospect && meaning && canReply && recipients.to.length && (biz?.partner || biz?.oneOff || ((cls === "interested" || groupPrice) && needsReply))
       ? await raiseInterested(env, prospect, from, meaning, now, recipients) : null;
     await db.prepare(
       `INSERT INTO outreach_replies (id, gmail_message_id, business_key, prospect_id, from_email, classification, excerpt, approval_id, received_at, reply_need)
@@ -839,6 +842,8 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
   const { raiseJudgementCall } = await import("../approvals/raise");
   if (b.key === GROUPS_KEY) return raiseGroupReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
   if (b.partner) return raisePartnerReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
+  // Before any offer: this reader was sent a free list, so the draft sells nothing (OneOff).
+  if (b.oneOff) return raiseOneOffReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
   let code: string | null = null;
   if (b.kind === "affiliate") code = (await ensurePartner(env.DB, b, p, now)).code;
   const link = code ? `${b.partnerUrl ?? b.offerUrl}?ref=${code}` : b.offerUrl;
@@ -861,6 +866,26 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
       `Suggested next step: ${untracked
         ? `Tell them partner links are not open yet. No link or code is in this reply because partner links for ${b.brand} are not tracked yet, so a sale through one would not be recorded or paid. They are recorded as a partner. Nothing reminds anyone or sends them a link: write to them if links open.`
         : b.nextStep}\n\nApprove and the reply below goes to your drafts in ${"st@time-2-read.com"}, to everyone on their email:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
+    resumeKind: "outreach_interested",
+    employeeId: "emp_relationship",
+    lane: "ops",
+    risk: "low",
+    resumeDetail: { prospect_id: p.id, to: recipients.to.join(", "), cc: recipients.cc, subject: `Re: ${p.last_subject ?? b.brand}`, body: reply, business_key: b.key },
+  }, now);
+  return raised.approvalId;
+}
+
+/** A ONE-OFF CAMPAIGN'S READER WROTE BACK. Every human reply goes to her, with a plain thank-you and no offer. */
+async function raiseOneOffReply(
+  env: Env, b: Business, p: any, from: string, meaning: ReplyMeaning, now: number,
+  raise: typeof import("../approvals/raise").raiseJudgementCall, recipients: Recipients,
+): Promise<string | null> {
+  const reply = `Thank you for writing back.\n\n${signatureFor(b)}`;
+  const raised = await raise(env, {
+    title: `${b.brand}: ${p.org_name ?? from} wrote back`,
+    question:
+      `${p.org_name ?? from} (${from}) replied to the community list email:\n\n${quoteOf(meaning.excerpt, 500)}\n\n` +
+      `Suggested next step: ${b.nextStep}\n\nApprove and the reply below goes to your drafts in st@time-2-read.com, to everyone on their email. Add your answer before you send it:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
     resumeKind: "outreach_interested",
     employeeId: "emp_relationship",
     lane: "ops",

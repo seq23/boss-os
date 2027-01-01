@@ -14,7 +14,7 @@ import { GmailSession } from "../../src/worker/boss/outreach/gmail";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
 import { isSuppressed, suppress, isBusinessEmail } from "../../src/worker/boss/outreach/suppression";
 import {
-  GUIDES_SENDER, MAX_FOLLOW_UPS, NEURO_QUALIFY, assertOutreachMailboxAllowed, assertOutreachSetupTarget, assertSenderAllowed, businessByKey, BUSINESSES, OUTREACH_MAILBOX, testRecipients,
+  GUIDES_SENDER, MAX_FOLLOW_UPS, NEURO_QUALIFY, assertOutreachMailboxAllowed, assertOutreachSetupTarget, assertSenderAllowed, businessByKey, BUSINESSES, OUTREACH_MAILBOX, testRecipients, startHold,
 } from "../../src/worker/boss/outreach/catalog";
 import CATALOG_SOURCE from "../../src/worker/boss/outreach/catalog.ts?raw";
 const OUTREACH_SOURCES = import.meta.glob("../../src/worker/boss/outreach/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -26,7 +26,9 @@ import OPERATIONS_MD from "../../docs/boss/OPERATIONS.md?raw";
 import { crawlCandidates, pickEmail, parseOverpass, parseDirectory, readDirectories, readNextSlice } from "../../src/worker/boss/outreach/lists";
 import { METROS, NATIONAL_METROS, PI_NO_OUTREACH_STATES, metrosFor, outreachStateBlock } from "../../src/worker/boss/outreach/catalog";
 import { isSeatHolder, normaliseHolderDomain, parseSeat, pitchFor, readSeat, seatEndMonth, SEAT_OPEN } from "../../src/worker/boss/outreach/seat";
-import { runOutreachTick } from "../../src/worker/boss/outreach/engine";
+import { runOutreachTick, sendTest } from "../../src/worker/boss/outreach/engine";
+import { loadApprovedList } from "../../src/worker/boss/outreach/oneOff";
+import { recordBounce } from "../../src/worker/boss/outreach/bounceFix";
 import { mailAuthGaps } from "../../src/worker/boss/outreach/mailauth";
 import { computePeriod, recordConversion, ensurePartner, makeCode } from "../../src/worker/boss/outreach/referrals";
 
@@ -247,7 +249,7 @@ describe("the brakes, as pure functions", () => {
 
   it("every guide sends from the one umbrella address; the side businesses keep their own (owner, 13 Oct 2026)", () => {
     const guides = BUSINESSES.filter((b) => b.kind === "local_guide");
-    expect(guides.length).toBe(6);
+    expect(guides.length).toBe(7);
     expect(GUIDES_SENDER).toBe("hello@theindustryguides.com");
     expect([...new Set(guides.map((b) => b.sender))]).toEqual(["hello@theindustryguides.com"]);
     // The retired per-site aliases are never a sender again.
@@ -310,10 +312,10 @@ describe("every email carries the unsubscribe link and the postal address", () =
     const addr = "PO Box 1, Houston, TX 77002";
     const guides = BUSINESSES.filter((b) => b.kind === "local_guide");
     // Hard-fail on zero, and pin the six properties the owner named exactly (Memphis Senior Care
-    // Homes joined 13 Oct 2026).
-    expect(guides.length).toBe(6);
+    // Homes joined 13 Oct 2026). Memphis has a second entry: the approved one-off list (23 Dec 2026).
+    expect(guides.length).toBe(7);
     expect(guides.map((b) => b.brand).sort()).toEqual(
-      ["Hormone Optimization Guides", "Memphis Senior Care Homes", "Neuro Evaluation Guides", "The Accident Guides", "The Dentistry Guides", "USCIS Exam Guides"],
+      ["Hormone Optimization Guides", "Memphis Senior Care Homes", "Memphis Senior Care Homes", "Neuro Evaluation Guides", "The Accident Guides", "The Dentistry Guides", "USCIS Exam Guides"],
     );
     expect(UMBRELLA_COMPANY).toBe("The Industry Guides");
     expect(UMBRELLA_CONTACT).toBe("hello@theindustryguides.com");
@@ -341,10 +343,13 @@ describe("every email carries the unsubscribe link and the postal address", () =
         // The guides are signed by S.L. Taylor over the umbrella company and the guide's domain (owner,
         // 16 Oct 2026); every other business stays the brand's own team, exactly as before.
         const signature = b.kind === "local_guide" ? `\n\nS.L. Taylor\nThe Industry Guides\n${b.domain}\n\n--\n` : `\n\n— The ${b.brand} team\n${b.domain}\n\n--\n`;
-        expect(m.body, b.key).toContain(signature);
-        expect(m.body.indexOf(signature), b.key).toBe(m.body.lastIndexOf("\n\n--\n") - signature.length + "\n\n--\n".length);
+        // An approved one-off carries its sign-off inside its approved words and its own From name; both are pinned in its describe.
+        if (!b.oneOff) {
+          expect(m.body, b.key).toContain(signature);
+          expect(m.body.indexOf(signature), b.key).toBe(m.body.lastIndexOf("\n\n--\n") - signature.length + "\n\n--\n".length);
+        }
         if (b.kind === "local_guide") expect(m.body, b.key).not.toContain(`The ${b.brand} team`);
-        expect(m.raw).toMatch(new RegExp(`^From: ${b.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} <${b.sender}>`, "m"));
+        if (!b.oneOff) expect(m.raw).toMatch(new RegExp(`^From: ${b.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} <${b.sender}>`, "m"));
         expect(plainFooter).toContain("https://boss.sequoiataylor.com/api/boss/outreach/u/tok123");
         expect(htmlFooter).toContain('href="https://boss.sequoiataylor.com/api/boss/outreach/u/tok123"');
         if (b.kind === "local_guide") {
@@ -1538,7 +1543,8 @@ describe("the Industry Guides read like a person, signed S.L. Taylor (owner, 16 
   };
 
   it("every guide, every step and both seat pitches: 60-110 words, stands alone, no hard sell, honest first subject, no first-email price, S.L. Taylor signs", () => {
-    const guides = BUSINESSES.filter((b) => b.kind === "local_guide");
+    // An approved one-off keeps the owner's approved words and length (pinned word for word in its own describe).
+    const guides = BUSINESSES.filter((b) => b.kind === "local_guide" && !b.oneOff);
     expect(guides.map((b) => b.key).sort()).toEqual([...GUIDE_KEYS].sort());
     let checked = 0;
     for (const b of guides) {
@@ -1709,5 +1715,218 @@ describe("The Accident Guides never write to a PI firm in a barred state (owner,
     await crawlCandidates(env.DB, fakeGmail().fetchImpl, TUESDAY_10AM);
     expect((await row<any>(`SELECT state, detail FROM outreach_candidates WHERE id = 'ocd_la'`)).detail).toMatch(/Los Angeles is in CA/);
     expect(await row<any>(`SELECT id FROM outreach_prospects WHERE email = 'info@lainjury.example'`)).toBeFalsy();
+  });
+});
+
+/*
+ * HER YES, 23 Dec 2026: "yes to memphis emails". One approved list, two approved emails, nothing sold.
+ * Every address and organisation here is invented; the real list never enters the repo.
+ */
+
+const KEY = "memphiscommunitylist";
+const LIST = businessByKey(KEY)!;
+// Tuesday 5 Jan 2027, 9:00 Central, and the Monday before it at the same hour.
+const JAN5_9AM = Date.UTC(2027, 0, 5, 15, 0, 0);
+const JAN4_9AM = JAN5_9AM - DAY_MS;
+const ADDR = "100 Main St, Suite 1, Houston, TX 77002";
+const SUBJECT = "A free Memphis senior care list for families";
+const FIRST = `Hi there,
+
+When a parent suddenly needs assisted living or memory care, families want to know who is licensed, what it costs and who pays. We put those answers for the Memphis area on one free site.
+
+It has:
+- Licensed communities in Shelby, Tipton and Fayette counties, plus DeSoto and Marshall counties in Mississippi, with phone numbers
+- What assisted living costs, with a source for each figure
+- How TennCare CHOICES can help when the money runs out
+- A free binder to print, with no sign-up
+
+https://memphisseniorcarehomes.com/
+
+If it would help the families you talk to, please pass it along or add it to your resource list. If you see something wrong or missing, reply and we will fix it.
+
+We are an independent publisher, not a senior living community or a medical provider.
+
+Warmly,
+S.L. Taylor
+The Industry Guides`;
+const FOLLOW_UP = `Hi there,
+
+Here is the part families may want first, the free binder to print:
+https://memphisseniorcarehomes.com/resources/binders/
+
+It is yours to share. If this is not useful, no reply is needed and I will not write again.
+
+Warmly,
+S.L. Taylor
+The Industry Guides`;
+
+const rowsFor = (n: number) => Array.from({ length: n }, (_, i) => ({ email: `office${i}@church${i}.example`, organisation: `Example Church ${i}`, group: "churches", url: `https://church${i}.example/contact` }));
+/** The fake Gmail plus MX answers; `none` has no mail record and `down` is a lookup that fails. */
+function withMx(opts: Parameters<typeof fakeGmail>[0] = {}, mx: { none?: string[]; down?: string[] } = {}) {
+  const g = fakeGmail(opts);
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("https://cloudflare-dns.com/dns-query") && url.includes("type=MX")) {
+      const name = decodeURIComponent(/name=([^&]+)/.exec(url)?.[1] ?? "");
+      if (mx.down?.includes(name)) return new Response("upstream down", { status: 502 });
+      return Response.json({ Status: 0, Answer: mx.none?.includes(name) ? [] : [{ name, type: 15, data: "1 mx.example." }] });
+    }
+    return g.fetchImpl(input, init);
+  }) as typeof fetch;
+  return { fetchImpl, sends: g.sends };
+}
+const load = (rows: unknown[], mx?: { none?: string[]; down?: string[] }) => loadApprovedList(env.DB, LIST, rows as any, JAN4_9AM, withMx({}, mx).fetchImpl);
+const held = async () => (await env.DB.prepare(`SELECT email FROM outreach_prospects WHERE business_key = ? AND source != 'test_recipient' ORDER BY email`).bind(KEY).all<{ email: string }>()).results.map((r) => r.email);
+const realSends = (g: { sends: { to: string; raw: string }[] }) => g.sends.filter((s) => s.to !== testRecipients()[0]);
+
+describe("the Memphis community list lands off", () => {
+  it("is paused by its migration, and lifting that pause lifts nothing else", async () => {
+    const paused = await row<any>(`SELECT paused_at, pause_reason FROM outreach_domain_state WHERE business_key = ?`, KEY);
+    expect(paused?.paused_at).toBeTruthy();
+    expect(paused.pause_reason).toMatch(/^Off until your word/);
+    await env.DB.prepare(
+      `INSERT INTO outreach_domain_state (business_key, paused_at, pause_reason, updated_at) VALUES ('memphisseniorcarehomes', 1, 'Held by hand.', 1)`,
+    ).run();
+    await env.DB.prepare(`UPDATE outreach_settings SET value = 'off' WHERE key = 'kill_switch'`).run();
+    await env.DB.prepare(`UPDATE outreach_settings SET value = 'live' WHERE key = 'sending'`).run();
+    await env.DB.prepare(`DELETE FROM outreach_settings WHERE key = 'replies_unread_since'`).run();
+    await readyWithAddress(KEY);
+    expect((await load(rowsFor(3))).loaded).toBe(3);
+    const off = withMx();
+    const r = await runOutreachTick(await tickEnv(), JAN5_9AM, off.fetchImpl);
+    expect(realSends(off)).toHaveLength(0);
+    expect(r.refused[KEY]).toMatch(/Off until your word/);
+    const res = await apiJson<any>(`/api/outreach/business/${KEY}`, { method: "PUT", body: { resume: true } });
+    expect(res.status).toBe(200);
+    expect((await row<any>(`SELECT paused_at FROM outreach_domain_state WHERE business_key = ?`, KEY)).paused_at).toBeNull();
+    expect((await row<any>(`SELECT paused_at FROM outreach_domain_state WHERE business_key = 'memphisseniorcarehomes'`)).paused_at).toBe(1);
+    const on = withMx();
+    for (let h = 1; h <= 3; h++) await runOutreachTick(await tickEnv(), JAN5_9AM + h * 3_600_000, on.fetchImpl);
+    expect(realSends(on).map((s) => s.to).sort()).toEqual(rowsFor(3).map((x) => x.email));
+  });
+});
+
+describe("the Memphis community list (a one-off campaign)", () => {
+  beforeEach(async () => {
+    await reset();
+    await env.DB.prepare(`DELETE FROM outreach_prospects WHERE business_key = ?`).bind(KEY).run();
+  });
+
+  it("composes the two approved emails word for word, from S.L. Taylor / The Industry Guides, signed once", () => {
+    const write = (step: 0 | 1) => composeEmail({ business: LIST, step, to: "office@church.example", org: "Example Church", metro: "Memphis", unsubToken: "tok123", postalAddress: ADDR, firstSubject: SUBJECT });
+    for (const [step, subject, words] of [[0, SUBJECT, FIRST], [1, `Re: ${SUBJECT}`, FOLLOW_UP]] as const) {
+      const m = write(step);
+      expect(m.subject).toBe(subject);
+      // Nothing is added between the approved words and the footer.
+      expect(m.body.slice(0, m.body.indexOf("\n\n--\n"))).toBe(words);
+      expect(m.body.match(/S\.L\. Taylor/g)).toHaveLength(1);
+      expect(m.raw).toMatch(/^From: "S\.L\. Taylor \/ The Industry Guides" <hello@theindustryguides\.com>\r$/m);
+      expect(m.raw).toMatch(/^List-Unsubscribe: </m);
+      const footer = m.body.slice(m.body.indexOf("\n\n--\n"));
+      expect(footer).toContain("You are receiving this because your organization's public web page lists this address, and families may ask you about senior care. This message promotes our free website.");
+      expect(footer).toContain(`The Industry Guides, ${ADDR}`);
+      expect(footer).toContain("/api/boss/outreach/u/tok123");
+    }
+    expect(LIST.steps).toHaveLength(2);
+    expect(LIST.steps[1]!.afterDays).toBe(7);
+  });
+
+  it("sends nothing before 9:00 Central on 5 Jan, even with the pause lifted", async () => {
+    await readyWithAddress(KEY);
+    await load(rowsFor(3));
+    const early = withMx();
+    const r = await runOutreachTick(await tickEnv(), JAN4_9AM, early.fetchImpl);
+    expect(realSends(early)).toHaveLength(0);
+    expect(r.refused[KEY]).toMatch(/Held until/);
+    const due = withMx();
+    await runOutreachTick(await tickEnv(), JAN5_9AM, due.fetchImpl);
+    expect(realSends(due).length).toBeGreaterThan(0);
+    // An unreadable start holds rather than opens.
+    expect(startHold({ oneOff: { ...LIST.oneOff!, notBefore: "soon" } }, JAN5_9AM)).toBeTruthy();
+  });
+
+  it("writes to each address once, follows up once after 7 days, and never again", async () => {
+    await readyWithAddress(KEY);
+    expect((await load(rowsFor(3))).loaded).toBe(3);
+    // Loading the same file again adds nothing.
+    expect(await load(rowsFor(3))).toMatchObject({ loaded: 0, already: 3, total: 3 });
+    const g = withMx();
+    for (let h = 0; h < 6; h++) await runOutreachTick(await tickEnv(), JAN5_9AM + h * 3_600_000, g.fetchImpl);
+    expect(realSends(g).map((s) => s.to).sort()).toEqual(rowsFor(3).map((x) => x.email));
+    // One has answered: no follow-up for that one.
+    await env.DB.prepare(`UPDATE outreach_prospects SET state = 'replied', next_due_at = NULL WHERE email = 'office0@church0.example'`).run();
+    for (let d = 1; d < 7; d++) await runOutreachTick(await tickEnv(), JAN5_9AM + d * DAY_MS, g.fetchImpl);
+    expect(realSends(g)).toHaveLength(3);
+    for (let d = 7; d <= 30; d++) await runOutreachTick(await tickEnv(), JAN5_9AM + d * DAY_MS, g.fetchImpl);
+    const count = (to: string) => realSends(g).filter((s) => s.to === to).length;
+    expect([0, 1, 2].map((i) => count(`office${i}@church${i}.example`))).toEqual([1, 2, 2]);
+  }, 30_000);
+
+  it("loads only clean rows: never a suppressed, repeated, broken, unreachable or already-held address", async () => {
+    await suppress(env.DB, "stop@church.example", "unsubscribed", "test");
+    await addProspect("time2read", "held@church.example");
+    const out = await load(
+      ["ok@church.example", "OK@church.example", "stop@church.example", "held@church.example", "not-an-address", "x@nomail.example", "y@lookupdown.example"].map((email) => ({ email, organisation: "Example" })),
+      { none: ["nomail.example"], down: ["lookupdown.example"] },
+    );
+    expect(out).toEqual({ received: 7, loaded: 1, already: 0, repeated: 1, invalid: 1, suppressed: 1, elsewhere: 1, no_mx: 2, total: 1 });
+    expect(await held()).toEqual(["ok@church.example"]);
+  });
+
+  it("never sends to an address suppressed after loading", async () => {
+    await readyWithAddress(KEY);
+    await load(rowsFor(2));
+    await suppress(env.DB, "office0@church0.example", "unsubscribed", "test");
+    const g = withMx();
+    await runOutreachTick(await tickEnv(), JAN5_9AM, g.fetchImpl);
+    expect(realSends(g).map((s) => s.to)).toEqual(["office1@church1.example"]);
+  });
+
+  it("holds at the approved 57 and refuses a bigger list whole; no other business takes a list", async () => {
+    await expect(load(rowsFor(58))).rejects.toThrow(/approved list is 57/);
+    expect(await held()).toEqual([]);
+    const post = (key: string, rows: unknown) => apiJson<any>(`/api/outreach/business/${key}/list`, { method: "POST", body: { rows } });
+    expect((await post("time2read", rowsFor(1))).status).toBe(400);
+    expect((await post(KEY, rowsFor(58))).status).toBe(400);
+    expect((await post(KEY, [])).status).toBe(400);
+    const dns = withMx();
+    vi.spyOn(globalThis, "fetch").mockImplementation(dns.fetchImpl);
+    const ok = await post(KEY, rowsFor(57));
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toMatchObject({ loaded: 57, total: 57 });
+    expect(JSON.stringify(ok.body)).not.toContain("@");
+  });
+
+  it("finds nobody by itself and looks for no replacement after a bounce", async () => {
+    expect([LIST.segments.length, LIST.directory, LIST.seat]).toEqual([0, undefined, undefined]);
+    await recordBounce(env.DB, { id: "opr_x", business_key: KEY }, "gone@church.example", JAN5_9AM);
+    expect(await row<any>(`SELECT id FROM outreach_bounce_fixes WHERE business_key = ?`, KEY)).toBeFalsy();
+    await recordBounce(env.DB, { id: "opr_y", business_key: "time2read" }, "gone@school.example", JAN5_9AM);
+    expect(await row<any>(`SELECT id FROM outreach_bounce_fixes WHERE business_key = 'time2read'`)).toBeTruthy();
+  });
+
+  it("marks a test send TEST in the subject and sends it to the test inbox only", async () => {
+    await readyWithAddress(KEY);
+    const g = withMx();
+    const sent = await sendTest(await tickEnv(), GmailSession.from(await tickEnv(), g.fetchImpl)!, LIST, 0, JAN4_9AM, "test step 1");
+    expect(sent.ok).toBe(true);
+    expect(g.sends.map((s) => s.to)).toEqual([testRecipients()[0]]);
+    expect(g.sends[0]!.raw).toContain(`\r\nSubject: TEST: ${SUBJECT}\r\n`);
+  });
+
+  it("cards any reply with a plain thank-you: no offer, no price, no link", async () => {
+    await readyWithAddress(KEY);
+    await addProspect(KEY, "office@church.example", { state: "in_sequence", step: 1, thread_id: "th-ask", next_due_at: JAN5_9AM + 7 * DAY_MS });
+    modelReplies({ q1: { classification: "not_now", replyNeed: "nothing_asked", excerpt: "One of your phone numbers is old." } });
+    const g = withMx({ inbound: [{ id: "q1", threadId: "th-ask", from: "Office <office@church.example>", subject: `Re: ${SUBJECT}`, body: "One of your phone numbers is old." }] });
+    await runOutreachTick(await tickEnv(), JAN5_9AM + 3_600_000, g.fetchImpl);
+    const card = await row<any>(
+      `SELECT j.question, j.resume_detail FROM outreach_replies r JOIN judgement_calls j ON j.approval_id = r.approval_id WHERE r.gmail_message_id = 'q1'`,
+    );
+    expect(card, "every reply to the list reaches her").toBeTruthy();
+    const draft = JSON.parse(card.resume_detail).body as string;
+    expect(draft).toBe("Thank you for writing back.\n\nS.L. Taylor\nThe Industry Guides\nmemphisseniorcarehomes.com");
+    expect(card.question).not.toMatch(/\$|free month|featured|listing/i);
+    expect(realSends(g)).toHaveLength(0);
   });
 });
