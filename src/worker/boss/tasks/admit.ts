@@ -6,6 +6,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { badRequest, conflict } from "../lib/http";
 import { getSetting } from "../lib/settings";
+import { queueAtDoor } from "../queue/due";
 import { isLane } from "../../../shared/boss/lanes";
 import { classify, KIND_TO_DEPARTMENT, type Classification } from "../intake/classify";
 import { classifyAtDoor, tightenByRead, type DoorRead } from "../intake/taskRead";
@@ -538,6 +539,14 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     }
   }
 
+  // The work queue (plan step 5): nothing at all while `queue_enabled` is off. A repeat of an open ask is that item.
+  const queue = await queueAtDoor(env, b, { lane, employeeId, input, intakeKind: classification.intakeKind, now });
+  if (queue?.same !== undefined) {
+    const reason = `Already on the list as ${queue.same}: the same ask.`;
+    await audit(env.DB, { actor: "system", lane, entityType: "task", action: "refused", detail: { title: b.title, reason } });
+    return { created: false, task_id: queue.same, classification, queued: false, cost_mode: costMode, reason, first_read: firstReadVerdict };
+  }
+
   const { envelope, insert: insertEnvelope } = await prepareEnvelope(env.DB, { taskId: id, lane, employeeId, classification, costMode });
   const writes = [
     env.DB.prepare(
@@ -639,6 +648,8 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
       env.DB.prepare(`UPDATE tasks SET approval_id = ? WHERE id = ?`).bind(aprId, id),
     );
   }
+
+  if (queue?.stamp) writes.push(queue.stamp(id));
 
   // A Queue retry can find the complete admission. A D1 failure rolls it all back.
   await env.DB.batch(writes);
