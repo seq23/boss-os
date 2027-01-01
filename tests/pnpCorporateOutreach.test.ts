@@ -215,8 +215,28 @@ describe("sequence limits", () => {
     ["Acme Catering L.L.C.", "Acme Catering"],
     ["Jack\u2019s", "Jack's Catering Co."],
     ["O\u2019Reilly Automotive, Inc.", "O Reilly"],
+    // One name spaced, joined or abbreviated differently.
+    ["AT&T", "ATT"],
+    ["ATT", "AT&T Memphis"],
+    ["Coca-Cola", "CocaCola Bottling"],
+    ["CocaCola Bottling", "Coca-Cola"],
+    ["Post Net", "PostNet Memphis"],
+    ["Smith & Sons", "Smith Sons"],
+    ["St. Jude", "Saint Jude"],
+    ["Saint Jude", "St. Jude Children's"],
+    ["Beale Street Deli", "Beale St. Deli"],
+    ["Smith Brothers", "Smith Bros."],
+    ["Acme Caterers", "Acme Catering, LLC"],
+    ["Jack's", "Jack's O'Reilly"],
+    ["O'Reilly", "Reilly"],
+    // The name as written still matches: one side joined, either way round.
+    ...[["Saint Jude", "SaintJude"], ["Smith and Sons", "SmithandSons"], ["Smith Brothers", "SmithBrothers"], ["Beale Street Deli", "BealeStreetDeli"], ["Acme Caterers", "AcmeCaterers"]]
+      .flatMap(([a, b]) => [[a, b], [b, a]]),
   ])("a listed %s blocks %s", (listed, company) => {
     expect(blocked(prospect(1, { company }), status({ do_not_contact: [{ company: listed }] }))).toBe("skipped");
+  });
+  it("part of a word in a listed company blocks nobody", () => {
+    expect(blocked(prospect(1, { company: "Fixture Catering" }), status({ do_not_contact: [{ company: "Fix" }] }))).toBeNull();
   });
   it("only a refusal that sent nothing gives the claim back; a skip is marked and the run goes on", async () => {
     const releases = async (answer: Record<string, unknown>) => {

@@ -31,6 +31,11 @@ export const HANDS_TOOLS = Object.freeze(new Set([
   ...SIMONE_HAND_OUT_TOOLS,
 ]));
 
+/** An alert turn reads records and files or settles a card: never a helper, browser, send or card mover (panel S2). */
+export const ALERTS_UNIT = "alerts";
+export const ALERT_TOOLS = Object.freeze(new Set(["team", "team_task", "duties", "operations", "scorecard", "read_brain", "file_repair", "mark_cleared", "cannot_clear"]));
+
+
 /** What a turn is told about running a stopped repo change again (repoChange/agentRestart.ts). */
 export const REPO_RESTART_WORDS = "A stopped repo change runs again with reopen_card or retry_team_task once you have fixed its cause; "
   + "it is her own retry and approves nothing. A RESTART_ code says why one is refused: her hold, a parked repo, a waiting secret, "

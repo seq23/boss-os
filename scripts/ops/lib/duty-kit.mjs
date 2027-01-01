@@ -117,10 +117,10 @@ export async function bossApi(fetchImpl = fetch, env = process.env) {
 // ─── Mail ──────────────────────────────────────────────────────────────────────
 
 /** Send as an employee through the one Resend path every Mac lane uses. Returns true on a send. */
-export async function sendAs(who, { subject, text, html, prelaid = null, to = OWNER_TO }, fetchImpl = fetch) {
+export async function sendAs(who, { subject, text, html, prelaid = null, to = OWNER_TO, alert = null, alertKey = null }, fetchImpl = fetch) {
   const senders = sendersFor(who);
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to, subject, text, html, prelaid, owner: prelaid ? null : { layout: "note", why: subject } }), fetchImpl);
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to, subject, text, html, prelaid, owner: prelaid ? null : { layout: "note", why: subject } }), fetchImpl, { alert, alertKey });
     if (res.ok) { console.log(`emailed ${to} as ${sender.from}`); return true; }
     console.error(`  ${sender.from} refused: ${res.status}`);
   }
