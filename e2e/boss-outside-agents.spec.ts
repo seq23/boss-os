@@ -142,7 +142,7 @@ test.describe.serial("Outside agents", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await unlock(page);
         seed("DELETE FROM agent_bridge_tokens;");
-        turnOn("bridge", "muse");
+        turnOn("bridge", "muse", "duet", "dot");
         // A real tap cannot happen off the live address, so the two writes that need one answer as the Worker does.
         const key = `abk_${"k3yK3y".repeat(8)}`;
         const ok = (data: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
@@ -199,7 +199,7 @@ test.describe.serial("Outside agents", () => {
     await page.setViewportSize(PHONE);
     await unlock(page);
     seed("DELETE FROM agent_bridge_tokens;");
-    turnOn("bridge", "muse");
+    turnOn("bridge", "muse", "duet");
     await page.goto(BOARD);
     const duet = page.getByTestId("bridge-agent-duet");
     await duet.getByRole("button", { name: /^Make a key for / }).click();

@@ -18,7 +18,7 @@ import {
 import { OWN_HOSTS } from "../agentBridge/evidence";
 import { passkeyState, register, registerOptions, TAP_HEADER, tapOptions } from "../agentBridge/passkey";
 import { AppError } from "../lib/http";
-import { oauthCaller, RESOURCE_METADATA, TOOL_SCOPES } from "../agentBridge/oauth";
+import { oauthCaller, RESOURCE_METADATA, signInOpen, TOOL_SCOPES } from "../agentBridge/oauth";
 import { callTool, SHAPES } from "../agentBridge/tools";
 import { syncCardsSoon } from "../agentBridge/cards";
 import { board, cardView, decideCard, taskPage } from "../agentBridge/screens";
@@ -68,12 +68,16 @@ function asRefusal(e: unknown): BridgeError {
   return new BridgeError(503, "unavailable", "the bridge cannot answer right now", 600);
 }
 const refusalBody = (e: BridgeError) => ({ ok: false, code: e.code, error: e.message, ...(e.retryAfter ? { retry_after: e.retryAfter } : {}) });
-function refusal(c: Ctx, e: unknown): Response {
+async function refusal(c: Ctx, e: unknown): Promise<Response> {
   const r = asRefusal(e);
   if (r.retryAfter) c.header("Retry-After", String(r.retryAfter));
-  // Where a client that signs in (Dot) starts: the metadata document, and the scopes to ask for.
+  // Where a client that signs in (Dot) starts: the metadata document, and the scopes to ask for. The document is
+  // served only while sign-in is open, so it is named only then: a client sent to a missing page guesses wrong.
   const where = `resource_metadata="${RESOURCE_METADATA}", scope="${TOOL_SCOPES.join(" ")}"`;
-  if (r.status === 401) c.header("WWW-Authenticate", `Bearer realm="agent-bridge", ${where}`);
+  if (r.status === 401) {
+    const open = await signInOpen(c.env).catch(() => false);
+    c.header("WWW-Authenticate", `Bearer realm="agent-bridge"${open ? `, ${where}` : ""}`);
+  }
   if (r.code === "insufficient_scope") c.header("WWW-Authenticate", `Bearer error="insufficient_scope", ${where}`);
   return c.json(refusalBody(r), r.status);
 }

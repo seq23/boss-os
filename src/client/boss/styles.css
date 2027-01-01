@@ -2317,6 +2317,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
   display: flex; gap: 8px; padding: 10px 0 4px; background: var(--card);
 }
 .bridge-actions.is-pinned { position: sticky; bottom: calc(var(--nav-h) + 4px); }
+.bridge-card.bridge-stale { position: sticky; bottom: calc(var(--nav-h) + 4px); z-index: 30; border-color: var(--gold); }
 .bridge-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
 
 .bridge-edit input, .bridge-edit textarea {

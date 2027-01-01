@@ -80,6 +80,8 @@ export function SwitchButton({ target, name, isOn, onChanged }: { target: string
     }
   }
 
+  // Her yes to connect Muse has not been given, so nothing offers to switch it on. One that is on can be switched off.
+  if (target === "muse" && !isOn) return null;
   return (
     <div className="bridge-switch" data-testid={`bridge-switch-${target}`}>
       {!asking && (
@@ -127,6 +129,7 @@ export function BridgeSwitches() {
             <div key={a.id}>
               <p className="bridge-line">{a.name}: <strong>{switchState(a.id, a.on)}</strong></p>
               <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={load} />
+              {a.id === "muse" && !a.on && <p className="bridge-row-meta">Connecting Muse is not approved yet.</p>}
             </div>
           ))}
         </>
