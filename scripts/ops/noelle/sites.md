@@ -10,7 +10,7 @@ process and follow the standing ask-first rules.
 Her ruling, 5 Dec 2026: "time-2-read and PNP never have to be a 'focus' for Noelle unless i reverse that.
 right now they are constant autopilot. low priority". Until Sequoia reverses it:
 
-- **Porch & Party** (`p-n-p`) runs on autopilot at low priority: its approved channels keep posting and the
+- **Porch & Party** (`p-n-p`) runs on autopilot at low priority: its posts and sends are paused while Noelle is off; once switched on she works her five-step list, shows Sequoia the pictures and turns them back on herself (27 Dec 2026). Meanwhile the
   Search Loop keeps publishing. It is never a focus business, never in a weekly priority list, and never a
   question to Sequoia. It steps in for one week only on an autopilot trigger.
 - **Time-2-Read** is parked on the business map, and its search loop is off (partnerships only, her 4 Dec
