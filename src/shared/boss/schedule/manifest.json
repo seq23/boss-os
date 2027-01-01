@@ -7122,7 +7122,7 @@
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
-        "daily 10:00-21:40/20m"
+        "daily 00:00-23:40/20m"
       ],
       "emails": true,
       "heavy": true,
@@ -7135,7 +7135,7 @@
         "floor": 0,
         "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "ANY"
     },
     {
       "id": "risk-watch",

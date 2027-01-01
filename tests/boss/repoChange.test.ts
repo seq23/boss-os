@@ -342,6 +342,8 @@ describe("the phases, and the two facts every landing rests on", () => {
     expect(rc.phase).toBe("done");
     expect(rc.merge_sha).toBe("abc1234def");
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, taskId)).status).toBe("done");
+    expect((await row<any>(`SELECT output FROM tasks WHERE id = ?`, taskId)).output).toMatch(/abc1234def; proven live/);
+    expect(describePhase(rc)).toBe("landed and proven live");
   });
 
   it("a red check is a named stop, held for Simone and emailed to nobody", async () => {
@@ -466,6 +468,10 @@ describe("a package that is not publish-ready lands only after she has seen the 
     expect(land.status).toBe(201);
     expect(land.body.data.phase).toBe("land");
     const done = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "deadbeef1", live_proof: {}, done_message_id: "re_done_p" } });
+    const landedRow = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
+    // An empty proof is a merge, never "proven live".
+    expect((await row<any>(`SELECT output FROM tasks WHERE id = ?`, landedRow.task_id)).output).toMatch(/not yet proven/);
+    expect(describePhase(landedRow)).toBe("landed, not yet proven: no live check was recorded");
     expect(done.status).toBe(200);
   });
 
@@ -1028,7 +1034,8 @@ describe("a post-land check that is not due yet is not tested, never failed", ()
     // Closed by hand is never a proof record.
     expect((await apiJson(`/api/repo-changes/${id}/supersede`, { method: "POST", body: { reason: "closed by hand" } })).status).toBe(200);
     expect(describePhase(await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id))).toBe("merged and closed by hand; its live check was never run");
-    expect(describePhase({ phase: "done" })).toBe("landed and proven live");
+    for (const live_proof_json of [undefined, null, "{}", "not json", "[]"]) expect(describePhase({ phase: "done", live_proof_json })).toBe("landed, not yet proven: no live check was recorded");
+    expect(describePhase({ phase: "done", live_proof_json: JSON.stringify({ "https://example.org/": 200 }) })).toBe("landed and proven live");
   });
 });
 

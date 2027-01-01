@@ -21,6 +21,8 @@ export interface Task {
   created_at: number; state_at: number; closed_at: number | null;
   /** Who wrote the current title, brief and criteria. */
   words_by: string;
+  /** 1: she did not tap these words to this agent, so anything above green waits for her card. */
+  her_tap_needed: number;
   /** JSON: field name to the exact text the crossing check passed. */
   cleared: string;
 }
@@ -216,9 +218,9 @@ export async function settle(env: Env, taskId: string, now: number): Promise<voi
   const outward = [t.authority, read.authority].some((x) => (AUTHORITY[x as keyof typeof AUTHORITY] as { outward?: boolean }).outward);
   if (colour === "red") return void (await stop("red"));
   if (outward && (isOutside(t.assignee) || isOutside(t.sender))) return void (await stop("outward"));
-  // Only the one who wrote these words may be their own yes.
-  const approval = colour === "green" || (colour === "yellow_simone" && t.words_by === "simone") || (colour === "yellow_sequoia" && t.words_by === "sequoia")
-    ? "approved" : colour === "yellow_simone" ? "needs_simone" : "needs_sequoia";
+  // Only the one who wrote these words may be their own yes. Words she did not tap to this agent wait for her card.
+  const approval = colour === "green" || (!t.her_tap_needed && ((colour === "yellow_simone" && t.words_by === "simone") || (colour === "yellow_sequoia" && t.words_by === "sequoia")))
+    ? "approved" : colour === "yellow_simone" && !t.her_tap_needed ? "needs_simone" : "needs_sequoia";
   const hash = await approvalHash({ ...t, authority: final });
   await put("status = ?, approval = ?, authority = ?, approval_hash = ?, approval_at = ?, crossed = ?, stop_code = NULL, state_at = ?",
     [approval === "approved" ? "open" : "triage", approval, final, hash, approval === "approved" ? now : null, cross === "ok" ? 1 : 0, now]);
@@ -572,8 +574,8 @@ async function run(env: Env, who: string, tool: string, a: Args, now: number): P
             FROM agent_bridge_tasks WHERE id = ? AND ${can} AND COALESCE(output, evidence, evidence_page, return_reason, blocked_reason, hold_reason) IS NOT NULL`)
           .bind(newId("hist"), now, who, t.id),
         db.prepare(`UPDATE agent_bridge_tasks SET assignee = ?, kind = 'assignment', status = 'triage', approval = 'unread', crossed = 0, cleared = '{}', output = NULL, evidence = NULL,
-            evidence_page = NULL, return_reason = NULL, blocked_reason = NULL, hold_reason = NULL, stop_code = NULL, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, state_at = ?
-            WHERE id = ? AND ${can}`).bind(a.to, now, t.id),
+            evidence_page = NULL, return_reason = NULL, blocked_reason = NULL, hold_reason = NULL, stop_code = NULL, lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL, her_tap_needed = ?, state_at = ?
+            WHERE id = ? AND ${can}`).bind(a.to, who !== "sequoia" && t.words_by === "sequoia" ? 1 : 0, now, t.id),
         auditIf(db, { at: now, actor: who, tool, task_id: t.id, outcome: "ok" }),
         ...tellNoelle(env, who, t, "reassigned", now),
       ]);
@@ -618,8 +620,8 @@ async function run(env: Env, who: string, tool: string, a: Args, now: number): P
       else {
         const next = { title: a.title ?? t.title, brief: a.brief ?? t.brief, criteria: a.criteria ?? t.criteria };
         if (taskText(next) === taskText(t)) refuse(400, "nothing_changed", "say what changes: title, brief or criteria");
-        await move(db, who, tool, t.id, now, "title = ?, brief = ?, criteria = ?, words_by = ?, status = 'triage', approval = 'unread', crossed = 0, prior_status = NULL, hold_answer = 'change', lease_holder = NULL, state_at = ?",
-          [next.title, next.brief, next.criteria, who, now], held, [], tellNoelle(env, who, t, "changed", now));
+        await move(db, who, tool, t.id, now, "title = ?, brief = ?, criteria = ?, words_by = ?, status = 'triage', approval = 'unread', crossed = 0, prior_status = NULL, hold_answer = 'change', lease_holder = NULL, her_tap_needed = CASE WHEN ? = 'sequoia' THEN 0 ELSE her_tap_needed END, state_at = ?",
+          [next.title, next.brief, next.criteria, who, who, now], held, [], tellNoelle(env, who, t, "changed", now));
         await decidedForHer(env, who, t, "changed", now);
         await settle(env, t.id, now);
       }

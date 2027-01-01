@@ -15,6 +15,7 @@ import { TellSimone } from "../components/TellSimone";
  */
 import { useEffect, useState } from "react";
 import { OfficeStrip } from "./World";
+import { commandState } from "./CommandPage";
 import { HerAccounts } from "../components/HerAccounts";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
@@ -158,7 +159,8 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
         <div className="row" key={t.id} data-testid="recent-row">
           <div className="row-main">
             <a className="row-title" href={t.type === "command" ? commandHref(t.id) : taskHref(t.id)} onClick={(ev) => { ev.preventDefault(); go(t.type === "command" ? commandHref(t.id) : taskHref(t.id)); }}>{t.title}</a>
-            <div className="row-sub">{String(t.status).replace(/_/g, " ")} · {when(t.created_at)}</div>
+            <div className="row-sub">{["waiting_check", "checking"].includes(t.status) ? commandState({ state: t.status }) : String(t.status).replace(/_/g, " ")} · {when(t.created_at)}</div>
+            {t.note && <div className="row-sub" data-testid="recent-note">{t.note}</div>}
           </div>
         </div>
       ))}

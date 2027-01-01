@@ -11,15 +11,32 @@ import type { Env, Vars } from "../env";
 import { mailHistory } from "../mail/history";
 import { macCampaignWork } from "../outreach/campaign";
 import { ok, badRequest, conflict } from "../lib/http";
+import { dueSendChecks, sweepWaitingSends, tryWaitingSend } from "../agents/waitingSend";
+import type { GateAnswer } from "../agents/gatedSend";
 import { operatingStopped } from "../lib/operatingStop";
 import { macWork, cancelCommand, errandTap, handleErrandSelf, codeAnswered, lookupAnswered, draftReady, bounced, noticeSent, commandFailed, getCommand, errandSent, ownSent, errandFollowedUp, errandRemindersDue, errandReminded, openMeetingPrep, prepFinished, prepMentions, personalPreps } from "./run";
 
 export const commands = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 // Partner campaigns ride on the same tick: people to research, addresses to check with NeverBounce, and Monique's notices (outreach/campaign.ts).
+// The same tick tries emails waiting for a plan (agents/waitingSend.ts). The Mac asks for their checks only
+// when a plan has room there; a wait past its time stops on any tick.
 commands.post("/tick", async (c) => {
   if (await operatingStopped(c.env.DB)) throw conflict("Boss OS operations are paused by the owner.");
-  return ok(c, { ...(await macWork(c.env)), ...(await macCampaignWork(c.env)) });
+  const b = await c.req.json<{ send_checks?: boolean }>().catch(() => null);
+  const work = { ...(await macWork(c.env)), ...(await macCampaignWork(c.env)) };
+  const send_checks_stopped = await sweepWaitingSends(c.env);
+  const send_checks = b?.send_checks === true ? await dueSendChecks(c.env) : [];
+  return ok(c, { ...work, send_checks, send_checks_stopped });
+});
+
+// The gates ran on the Mac for one waiting email. Every send check runs again here before it moves.
+commands.post("/:id/checked", async (c) => {
+  if (await operatingStopped(c.env.DB)) throw conflict("Boss OS operations are paused by the owner.");
+  const b = await c.req.json<{ gate?: GateAnswer }>().catch(() => null);
+  if (!b?.gate) throw badRequest("gate is required");
+  const tried = await tryWaitingSend(c.env, c.req.param("id"), b.gate);
+  return ok(c, { outcome: tried?.code ?? "NOT_WAITING" });
 });
 
 // Simone's meeting prep: one row per prep, so her reply in its thread finds it (meeting-prep.mjs).

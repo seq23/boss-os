@@ -9,3 +9,4 @@ export function errandPrompt(spec: Record<string, any>, now?: number): string;
 export function buildErrand(json: Record<string, any> | null, options?: { freeOnly?: boolean }): { subject: string; request: string; text: string; problems: string[] };
 export function heldOnce(stops: string[], o?: { load?: () => any; save?: (state: any) => void }): string[];
 export function runOwnSends(sends: Array<Record<string, any>>, api: { get: (path: string) => Promise<any>; post: (path: string, body: any) => Promise<any> }, o?: { fetchImpl?: typeof fetch }): Promise<{ did: number; failures: string[] }>;
+export function runSendChecks(checks: Array<{ id: string; check: any }> | undefined, api: { post: (path: string, body: any) => Promise<any> }, o?: { gate?: (check: any) => Promise<any> }): Promise<number>;

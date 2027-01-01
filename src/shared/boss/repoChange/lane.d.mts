@@ -14,6 +14,7 @@ export const MAX_REWORKS: number;
 export const NOT_TESTED_RC: number;
 export function postLandExit(rc: unknown): number | null;
 export function postLandVerdict(rc: unknown): "passed" | "not_tested" | "failed";
+export function liveCheckRecorded(liveProof: unknown): boolean;
 export const MAX_NOT_TESTED: number;
 export function proofGivenUp(row: RepoChangeRowLike | null | undefined): boolean;
 export function proofRecheckDelayMs(timesNotTested: number): number;

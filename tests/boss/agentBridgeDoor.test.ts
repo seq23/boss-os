@@ -20,6 +20,7 @@ import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import { LIMITS } from "../../src/shared/boss/agentBridge.mjs";
 import { api, apiJson } from "./helpers";
+import { asHeader, assertion, attest, newPhone } from "./passkeyHelpers";
 
 const NOW = Date.UTC(2026, 11, 30, 15, 0, 5);
 const DOOR = "/api/agent-bridge";
@@ -64,6 +65,21 @@ function watchWrites(): string[] {
     return prepare(sql);
   });
   return writes;
+}
+/** Her phone, registered through the real routes. Each call it returns carries a tap for exactly that request. */
+let codes = 0;
+async function herPhone() {
+  const code = `invented-door-code-${++codes}`.padEnd(40, "c");
+  Object.assign(env, { BRIDGE_PASSKEY_SETUP_CODE: code });
+  const phone = await newPhone();
+  const asked = await apiJson<any>(`${DOOR}/owner/passkeys/options`, { method: "POST", body: { code } });
+  const saved = await apiJson<any>(`${DOOR}/owner/passkeys`, { method: "POST", body: { response: await attest(phone, asked.body.data.challenge) } });
+  expect(saved.status).toBeLessThan(300);
+  return async (path: string, body: unknown) => {
+    const tap = await apiJson<any>(`${DOOR}/owner/taps`, { method: "POST", body: { method: "POST", path, body } });
+    const header = asHeader(await assertion(phone, tap.body.data.challenge));
+    return apiJson<any>(path, { method: "POST", body, headers: { "x-bridge-tap": header } });
+  };
 }
 const count = async (table: string) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
@@ -304,7 +320,11 @@ describe("who is who", { timeout: 20_000 }, () => {
 describe("her side", { timeout: 30_000 }, () => {
   it("needs a session, mints a token once, and the board holds no token and no agent's words", async () => {
     expect((await call(`${DOOR}/owner/tokens`, { body: { agent: "muse" } })).status).toBe(401);
-    const made = await apiJson<any>(`${DOOR}/owner/tokens`, { method: "POST", body: { agent: "muse" } });
+    const tapped = await herPhone();
+    // Signed in is not enough to make a key: without her tap nothing is made.
+    const untapped = await apiJson<any>(`${DOOR}/owner/tokens`, { method: "POST", body: { agent: "muse" } });
+    expect([untapped.status, untapped.body.data?.token]).toEqual([403, undefined]);
+    const made = await tapped(`${DOOR}/owner/tokens`, { agent: "muse" });
     expect(made.body.data.token).toMatch(/^bridge_/);
     const board = await (await api(`${DOOR}/owner/board`)).text();
     expect(board).toContain(made.body.data.id);
@@ -314,6 +334,7 @@ describe("her side", { timeout: 30_000 }, () => {
   });
 
   it("her yes names the words she was shown: a changed task is not approved", async () => {
+    const tapped = await herPhone();
     await env.DB.prepare(`INSERT INTO agent_bridge_tasks (id, sender, assignee, delegator, kind, thread_id, business, title, brief, due_at, criteria, authority, sensitivity, evidence_required, status, approval, created_at, state_at)
         VALUES ('task_wait', 'muse', 'noelle', 'noelle', 'request', 'task_wait', 'porch-and-party', 'Invented', 'Invented brief', ?, 'done', 'yellow_sequoia', 'public', 'text', 'triage', 'needs_sequoia', ?, ?)`)
       .bind(NOW + 86_400_000, NOW, NOW).run();
@@ -321,10 +342,10 @@ describe("her side", { timeout: 30_000 }, () => {
     // What the triage read stores when it asks for her.
     await env.DB.prepare("UPDATE agent_bridge_tasks SET approval_hash = ? WHERE id = 'task_wait'").bind(shown).run();
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Changed after' WHERE id = 'task_wait'").run();
-    const late = await apiJson<any>(`${DOOR}/owner/decide`, { method: "POST", body: { id: "task_wait", approve: true, hash: shown } });
+    const late = await tapped(`${DOOR}/owner/decide`, { id: "task_wait", approve: true, hash: shown });
     expect([late.status, late.body.code]).toEqual([409, "changed"]);
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Invented brief' WHERE id = 'task_wait'").run();
-    const yes = await apiJson<any>(`${DOOR}/owner/decide`, { method: "POST", body: { id: "task_wait", approve: true, hash: shown } });
+    const yes = await tapped(`${DOOR}/owner/decide`, { id: "task_wait", approve: true, hash: shown });
     expect(yes.status).toBe(200);
     expect(await env.DB.prepare("SELECT status, approval, approval_by FROM agent_bridge_tasks WHERE id = 'task_wait'").first()).toEqual({ status: "open", approval: "approved", approval_by: "sequoia" });
   });
@@ -358,7 +379,8 @@ describe("/.well-known", () => {
 
 describe("a session opened with a job key never decides for her", { timeout: 30_000 }, () => {
   const KEY = "invented-job-key-".padEnd(48, "k");
-  const boss = () => ({ ...env, BOSS_JOB_KEY: KEY }) as unknown as BossEnv;
+  const CODE = "invented-setup-code-".padEnd(40, "c");
+  const boss = () => ({ ...env, BOSS_JOB_KEY: KEY, BRIDGE_PASSKEY_SETUP_CODE: CODE }) as unknown as BossEnv;
   /** The real sign-in, then the cookie it set. */
   const signIn = async (body: Record<string, string>) => {
     const res = await call("/api/auth/unlock", { body }, boss());
@@ -373,6 +395,13 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
   ].map((t) => env.DB.prepare(`SELECT * FROM ${t} ORDER BY 1`)))).map((r) => r.results));
 
   it("refuses every owner write with 403 and changes nothing, on every route there is", async () => {
+    // Her passkey first: registering by the setup code starts the bridge over, so it comes before the switches.
+    const herself = await her();
+    const phone = await newPhone();
+    const asked = await as(herself, "POST", `${DOOR}/owner/passkeys/options`, { code: CODE });
+    const saved = await as(herself, "POST", `${DOOR}/owner/passkeys`, { response: await attest(phone, asked.body.data.challenge) });
+    expect(saved.status).toBeLessThan(300);
+
     await open("muse");
     const made = await mintToken(env.DB, "muse", NOW);
     /** One real request per owner write. A new route fails the first check until it is walked here. */
@@ -382,6 +411,9 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
       "DELETE /api/agent-bridge/owner/tokens/:id": { path: `${DOOR}/owner/tokens/${made.id}` },
       "POST /api/agent-bridge/owner/decide": { path: `${DOOR}/owner/decide`, body: { id: "task_none", approve: true, hash: "none" } },
       "POST /api/agent-bridge/owner/tools/:tool": { path: `${DOOR}/owner/tools/send_message`, body: { to: "muse", text: "an invented line" } },
+      "POST /api/agent-bridge/owner/taps": { path: `${DOOR}/owner/taps`, body: { method: "POST", path: `${DOOR}/owner/switch`, body: { target: "duet", on: false } } },
+      "POST /api/agent-bridge/owner/passkeys/options": { path: `${DOOR}/owner/passkeys/options`, body: {} },
+      "POST /api/agent-bridge/owner/passkeys": { path: `${DOOR}/owner/passkeys`, body: { response: {} } },
       "POST /api/agent-bridge/owner/oauth-client": { path: `${DOOR}/owner/oauth-client`, body: { redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect" } },
       "DELETE /api/agent-bridge/owner/oauth-client": { path: `${DOOR}/owner/oauth-client` },
     };
@@ -402,10 +434,13 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
     // Reads stay.
     expect((await as(theJob, "GET", `${DOOR}/owner/board`)).status).toBe(200);
 
-    // The same requests from her get past the refusal, so the 403s above were about how the job signed in.
-    const herself = await her();
+    // The same requests from her, each with her tap for exactly that request, get past the refusal, so the 403s
+    // above were about how the job signed in.
     for (const [route, { path, body }] of Object.entries(walk)) {
-      const res = await as(herself, route.split(" ")[0]!, path, body);
+      const method = route.split(" ")[0]!;
+      const tap = await as(herself, "POST", `${DOOR}/owner/taps`, { method, path, body: body ?? null });
+      const header = { ...herself, "x-bridge-tap": asHeader(await assertion(phone, tap.body.data.challenge)) };
+      const res = await as(header, method, path, body);
       expect([route, res.status === 403]).toEqual([route, false]);
     }
     expect(await everything()).not.toBe(before);

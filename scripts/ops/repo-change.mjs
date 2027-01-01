@@ -41,7 +41,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PHASE_MODELS, PHASE_MAX_TURNS, PHASE_TIMEOUT_MIN, ASK_POLICY, TASK_KIND, EXECUTOR_SCRIPT,
-  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS, postLandExit, postLandVerdict,
+  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS, postLandExit, postLandVerdict, liveCheckRecorded,
   REGISTERED_REPOS, isRepair, planWaitsForOwner, openLoopRepairStale, loopIdOfTask, namesPostLandStep, redChecksAction, reworkKind,
 } from "../../src/shared/boss/repoChange/lane.mjs";
 import { GRID_OWNER } from "../../src/shared/boss/grid.mjs";
@@ -144,15 +144,15 @@ export function stoppedMail({ id, repo, reason, happened, did, origin = ORIGIN }
  * code words — `repairReport` writes it and falls back to stock sentences for anything the plan
  * phase wrote that fails `ownerTextProblems`. The full proof stays in the run log on her Mac.
  */
-export function repairDoneMail(row, plan, at = Date.now()) {
+export function repairDoneMail(row, plan, at = Date.now(), proven = false) {
   const plain = plan?.in_plain && typeof plan.in_plain === "object" ? plan.in_plain : {};
   // A failed job is named by its own title when the plan wrote nothing plain: "Your "Executive
   // Intelligence Report" job stopped before it finished." says which one; the stock line does not.
   const job = /^Find why "([^"\n]{3,80})" failed/.exec(String(row.instruction ?? ""))?.[1];
   const named = job && row.repair_kind === "failed_task" ? `Your "${job}" job stopped before it finished.` : null;
-  const r = repairReport({ kind: row.repair_kind, whatBroke: plain.what_broke ?? named, whatWeDid: plain.what_we_did, live: true, at, facts: factsFor(row) });
+  const r = repairReport({ kind: row.repair_kind, whatBroke: plain.what_broke ?? named, whatWeDid: plain.what_we_did, live: proven || "unproven", at, facts: factsFor(row) });
   if (named && r.whatBroke !== plainSentence(plain.what_broke) && plainSentence(named)) r.whatBroke = plainSentence(named);
-  return ownerEmail({ who: "Danielle", layout: "alarm", why: "Danielle fixed something that broke", act: "Nothing to do", subject: r.subject, happenedLabel: "What broke:", broke: r.whatBroke, doing: r.whatWeDid, status: r.status, done: /^done\b/i.test(String(r.status ?? "")), refs: [String(row.id).toLowerCase()] });
+  return ownerEmail({ who: "Danielle", layout: "alarm", why: proven ? "Danielle fixed something that broke" : "Danielle made a fix, not yet proven", act: "Nothing to do", subject: r.subject, happenedLabel: "What broke:", broke: r.whatBroke, doing: r.whatWeDid, status: r.status, done: /^done\b/i.test(String(r.status ?? "")), refs: [String(row.id).toLowerCase()] });
 }
 
 /**
@@ -160,10 +160,10 @@ export function repairDoneMail(row, plan, at = Date.now()) {
  * 2 Nov 2026: "I'd rather Danielle have not asked me anything and just fixed it all"). Plain by
  * construction: `repairReport` swaps anything that fails the owner check for a stock sentence. Pure.
  */
-export function repairDoneLine(row, plan, at = Date.now()) {
+export function repairDoneLine(row, plan, at = Date.now(), proven = false) {
   const plain = plan?.in_plain && typeof plan.in_plain === "object" ? plan.in_plain : {};
-  const r = repairReport({ kind: row.repair_kind, whatBroke: plain.what_broke, whatWeDid: plain.what_we_did, live: true, at, facts: factsFor(row) });
-  return `Danielle fixed it: ${r.whatWeDid}`;
+  const r = repairReport({ kind: row.repair_kind, whatBroke: plain.what_broke, whatWeDid: plain.what_we_did, live: proven || "unproven", at, facts: factsFor(row) });
+  return `${proven ? "Danielle fixed it" : "Danielle made a fix, not yet proven"}: ${r.whatWeDid}`;
 }
 
 /** An alarm repair's report may say only what its recorded facts hold (the instruction carries them). */
@@ -1097,7 +1097,7 @@ async function runPhase(claim) {
     }
     say(`REPAIR_BUILD_RESERVED ${slot.data.day}`);
   }
-  const { rc, timedOut, servedBy, waitForSeat, codexLimit, unavailable } = unreported
+  const { rc, timedOut, servedBy, waitForSeat, waitWhy, codexLimit, unavailable } = unreported
     ? (say(`reusing the unreported ${phase}.json from the previous tick; the model is not run again`), { rc: 0, timedOut: false })
     : await runPhaseModel({
       phase, ...prompts, cwd: (phase === "build" ? buildPath : repoPath) ?? dir, log, outFile,
@@ -1138,7 +1138,7 @@ async function runPhase(claim) {
     }
   }
   if (!out && waitForSeat) {
-    await release(row, `Claude Code is out of usage and ${phase} waits for its reset (Codex cannot run ${phase}: its sandbox cannot write the git metadata ~/bin/land needs)`, log);
+    await release(row, `Claude Code is out of usage and ${phase} waits for its reset (${waitWhy ?? `Codex cannot run ${phase}: its sandbox cannot write the git metadata ~/bin/land needs`})`, log);
     say(`${row.id} ${phase} waits for the Claude seat to reset; released, not failed.`);
     return;
   }
@@ -1373,14 +1373,16 @@ async function runPhase(claim) {
       await failOut("POST_LAND_STEP_FAILED", `${repo} landed as ${out.merge_sha}, and the post-land step you asked for failed: \`${postLand.command}\` exited ${postLand.rc}. ${tail.slice(0, 600)}${reworks ? ` Danielle reworked it ${reworks} time(s) already (${shas.join(", ")}) and the step still fails; the budget of ${MAX_REWORKS} is spent. Her note from the last rework: ${String(row.rework_note ?? "").slice(0, 400)}` : ""}`, log);
       return;
     }
-    const subject = `${repo} is live${isForced(row) ? `, with ${forcedList.length} placeholder${forcedList.length === 1 ? "" : "s"} as you said` : ""} ${changeToken(row.id)}`;
+    const liveProof = postLand ? { ...proof, post_land: postLand } : proof;
+    const proven = liveCheckRecorded(liveProof);
+    const subject = `${repo} is ${proven ? "live" : "changed, not yet proven live"}${isForced(row) ? `, with ${forcedList.length} placeholder${forcedList.length === 1 ? "" : "s"} as you said` : ""} ${changeToken(row.id)}`;
     const text = [
       "Sequoia,", "",
       ...(isForced(row) ? [`Landed to production with ${forcedList.length} placeholder${forcedList.length === 1 ? "" : "s"} by your instruction: ${forcedList.join("; ") || "(none named)"}. Forced by ${row.forced_by} on ${new Date(Number(row.forced_at)).toISOString()}.`, ""] : []),
-      `This is Danielle. ${repo} is landed and proven live.`, "",
+      `This is Danielle. ${repo} is ${proven ? "landed and proven live" : "landed, not yet proven: no check of the live site or app was recorded"}.`, "",
       `Pull request: ${row.pr_url}`, `Merge commit: ${out.merge_sha}`,
       "", "LIVE PROOF",
-      ...Object.entries(proof).map(([k, v]) => `- ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`),
+      ...(proven ? Object.entries(proof).map(([k, v]) => `- ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`) : ["- none recorded"]),
       ...(postLand ? ["", "POST-LAND STEP (as you asked)", `- ran: ${postLand.command} (exit ${postLand.rc})`, `- proof: ${postLand.proof ?? "(none recorded)"}`, `- output: ${String(postLand.output_tail ?? "").slice(0, 1200)}`] : []),
       "", "WHAT WAS PROVEN BEFORE THE PR", JSON.stringify(row.proof ?? {}, null, 2),
       ...(Number(row.rework_count ?? 0) > 0 ? ["", `REWORKED ${row.rework_count} time(s) before this landed clean: the post-land step failed on ${(() => { try { return JSON.parse(row.reworked_merge_shas ?? "[]").join(", "); } catch { return "?"; } })()} and I fixed my own script rather than write to you.`] : []),
@@ -1395,19 +1397,19 @@ async function runPhase(claim) {
      */
     let doneLine = null;
     if (isRepair(row)) {
-      const line = repairDoneLine(row, readJson(join(dir, "plan.json")));
+      const line = repairDoneLine(row, readJson(join(dir, "plan.json")), Date.now(), proven);
       try { addMorningLines("notices", { lines: [line] }); doneLine = line; say(`repair landed: one morning line, no email — ${line}`); }
       catch (e) { say(`NAMED STOP [MORNING_LINE_NOT_WRITTEN] ${e?.message ?? e} — sending the short repair report instead.`); }
     }
-    const repairMail = isRepair(row) && !doneLine ? repairDoneMail(row, readJson(join(dir, "plan.json"))) : null;
+    const repairMail = isRepair(row) && !doneLine ? repairDoneMail(row, readJson(join(dir, "plan.json")), Date.now(), proven) : null;
     const messageId = doneLine ? null : repairMail
       ? await email(repairMail.subject, repairMail.text, [], repairMail)
-      : await email(subject, text, filesAt(screenshotPaths(row.proof ?? {}, row)), null, { layout: "delivered", ref: String(row.id).toLowerCase(), why: `The ${repo} change you asked for is live`, act: "Nothing to do" });
+      : await email(subject, text, filesAt(screenshotPaths(row.proof ?? {}, row)), null, { layout: "delivered", ref: String(row.id).toLowerCase(), why: `The ${repo} change you asked for is ${proven ? "live" : "changed, not yet proven live"}`, act: "Nothing to do" });
     if (!messageId && !doneLine) { say("NAMED STOP [DONE_NOT_SENT] landed, and the DONE email could not be sent; the row stays in land until it can."); await release(row, "landed; DONE email not sent — retry the email next tick", log); writeFileSync(join(dir, "landed-unreported.json"), JSON.stringify(out)); return; }
-    const r = await api(`/${row.id}/land`, { device_id: DEVICE, merge_sha: out.merge_sha, live_proof: postLand ? { ...proof, post_land: postLand } : proof, done_message_id: messageId ?? undefined, done_line: doneLine ?? undefined, run_log: log });
+    const r = await api(`/${row.id}/land`, { device_id: DEVICE, merge_sha: out.merge_sha, live_proof: liveProof, done_message_id: messageId ?? undefined, done_line: doneLine ?? undefined, run_log: log });
     if (!r.ok) say(`NAMED STOP [LAND_NOT_RECORDED] ${r.status} ${r.error ?? ""} — it landed and she was told; Boss OS was not.`);
     else {
-      markReported(); say(`done: ${out.merge_sha}`);
+      markReported(); say(`done: ${out.merge_sha}, ${proven ? "proven live" : "not yet proven live: no check recorded"}`);
       const wt = join(WORK_ROOT, `wt-${row.id}`);
       if (existsSync(wt) && repoPath) spawnSync("git", ["worktree", "remove", "--force", wt], { cwd: repoPath, encoding: "utf8" });
     }

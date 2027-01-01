@@ -23,7 +23,8 @@ const ROUTES: Record<string, [calls: number, route: string]> = {
   "scripts/ops/repo-change.mjs": [6, "at once: a DNS record only she can add; stops are held for Simone, and plan, done and preview mail are not stops"],
   "scripts/ops/risk-watch.mjs": [1, "at once: money at risk; a check that could not run opens a repair instead"],
   "src/worker/boss/agents/heartbeat.ts": [2, "at once: Simone or Noelle herself is down or stuck, so nobody could try first"],
-  "src/worker/boss/mail/alertSend.ts": [2, "at once: the transport for the heartbeat's alerts only"],
+  "src/worker/boss/mail/alertSend.ts": [2, "at once: the transport for the heartbeat's alerts and the passkey notice only"],
+  "src/worker/boss/agentBridge/passkeyNotice.ts": [1, "at once: a passkey was saved for bridge approvals, and if she did not add it nobody but her can act"],
 
   "src/worker/index.ts": [1, "not a stop: the answer to mail she just sent"],
   "src/worker/boss/mail/history.ts": [1, "not a stop: the transport for that answer"],
