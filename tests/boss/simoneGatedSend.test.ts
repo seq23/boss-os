@@ -455,6 +455,14 @@ describe("Simone's business email", () => {
     expect(await only()).toMatchObject({ id: out.receipt, state: "shown" });
     expect((await tick()).own_sends).toEqual([]);
     expect(gmail).toHaveLength(0);
+    // What a later "Try again" writes from survives the wait: her ask, the purpose, the words without the footer.
+    const held = await only();
+    expect(held.spec.her_ask).toBe("send the follow-up to the venue");
+    expect(held.spec.purpose).toContain(WORDS.subject);
+    await api(`/api/auth/tap/${(await env.DB.prepare("SELECT tap_token FROM boss_commands WHERE id = ?").bind(out.receipt).first<{ tap_token: string }>())!.tap_token}?do=retry`, { method: "POST" });
+    const again = await only();
+    expect(again.state).toBe("drafting");
+    expect(again.result.previous).toBe(WORDS.body);
   });
 
   it("stops after 24 hours with a named reason, keeps the row, and shows both states on her screen", async () => {
@@ -549,13 +557,66 @@ describe("what can never go, and what waits for her yes", () => {
 
   it("puts a Send she can press on a TEST draft for her: not sent with no yes, sent on her tap", async () => {
     const out = await simoneTool(env, { id: call.id, lease: call.lease, tool: "draft_for_her",
-      task: JSON.stringify({ to: TO, subject: "TEST brokerage note", body: "TEST: an invented note about a secondary sale." }) }) as any;
+      task: JSON.stringify({ from: "sequoia@westpeek.ventures", to: TO, subject: "TEST brokerage note", body: "TEST: an invented note about a secondary sale." }) }) as any;
     expect(out).toMatchObject({ ok: true, state: "shown", requires_tap: true });
+    // The card goes out as the draft is filed, not only when a later command run notices it is missing.
+    expect((await row(out.receipt))!.tap_token).toBeTruthy();
     expect(await sendApprovedEmail(env, out.receipt)).toEqual({ sent: false, line: "Not sent: it was never approved." });
     await tick();
     expect(sends()).toEqual([]);
     await herYes(out.receipt);
     expect((await row(out.receipt))!.state).toBe("sent");
     expect(sends()).toHaveLength(1);
+  });
+
+  const draft = () => simoneTool(env, { id: call.id, lease: call.lease, tool: "draft_for_her",
+    task: JSON.stringify({ business: "west-peek", to: TO, subject: "TEST note", body: "TEST: an invented note.", purpose: "thank the venue" }) }) as Promise<any>;
+  const optOut = () => env.DB.prepare(`INSERT INTO outreach_suppression (kind, value, reason, source, created_at) VALUES ('email', ?, 'TEST', 'test', 1)`).bind(TO).run();
+  const cards = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM boss_commands").first<{ n: number }>())!.n;
+
+  it("files no card for a TEST address on the do-not-contact list", async () => {
+    await optOut();
+    expect(await draft()).toMatchObject({ ok: false, code: "RECIPIENT_SUPPRESSED" });
+    expect(await cards()).toBe(0);
+  });
+
+  it("files no card for a TEST address whose outreach record bounced", async () => {
+    await env.DB.prepare(`INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url, mx_verified_at, state, step, unsub_token, created_at, updated_at)
+      VALUES ('p_test', 'keepmyproof', ?, 'example.invalid', 'venue', 'test', 'https://example.invalid', 1, 'bounced', 0, 'u_test', 1, 1)`).bind(TO).run();
+    expect(await draft()).toMatchObject({ ok: false, code: "RECIPIENT_SUPPRESSED" });
+    expect(await cards()).toBe(0);
+  });
+
+  it("does not send on her tap when they opted out after the card was filed", async () => {
+    const out = await draft();
+    expect(out).toMatchObject({ ok: true, state: "shown" });
+    await optOut();
+    expect(await herYes(out.receipt)).toContain("asked not to be mailed");
+    expect((await row(out.receipt))!.state).toBe("failed");
+    expect(sends()).toEqual([]);
+  });
+
+  it("keeps what she asked for and the previous words when she taps Try again", async () => {
+    const out = await draft();
+    await api(`/api/auth/tap/${(await row(out.receipt))!.tap_token}?do=retry`, { method: "POST" });
+    const now = await env.DB.prepare("SELECT state, spec, result FROM boss_commands WHERE id = ?").bind(out.receipt)
+      .first<{ state: string; spec: string; result: string }>();
+    expect(now!.state).toBe("drafting");
+    expect(JSON.parse(now!.spec)).toMatchObject({ her_ask: "TEST: draft a note and hold it", purpose: "thank the venue" });
+    expect(JSON.parse(now!.result).previous).toBe("TEST: an invented note.");
+  });
+
+  it("shows the card on the next command run when filing stopped before the card went out", async () => {
+    await env.DB.prepare(`INSERT INTO boss_commands (id, kind, state, spec, result, created_at, updated_at) VALUES ('cmd_unshown', 'email', 'shown', ?, ?, ?, ?)`)
+      .bind(JSON.stringify({ from_mailbox: "sequoia@westpeek.ventures", to: TO, channel: "decide" }),
+        JSON.stringify({ draft_subject: "TEST unshown", draft_text: "TEST" }), Date.now(), Date.now()).run();
+    await tick();
+    const first = await env.DB.prepare("SELECT tap_token, notice_state, notice FROM boss_commands WHERE id = 'cmd_unshown'")
+      .first<{ tap_token: string | null; notice_state: string | null; notice: string | null }>();
+    expect(first!.tap_token).toBeTruthy();
+    expect(first!.notice).toContain(first!.tap_token!);
+    await tick();
+    expect((await row("cmd_unshown"))!.tap_token).toBe(first!.tap_token);
+    expect(sends()).toEqual([]);
   });
 });

@@ -34,20 +34,37 @@ export function claudeTrainingState(text, now) {
   if (entry?.grove_enabled === true) return { state: "dead", detail: "Training is ON for this account." };
   if (entry?.grove_enabled !== false) return { state: "unknown", detail: "Claude Code has not recorded the training setting for the signed-in account." };
   const age = now - Number(entry.timestamp);
-  if (!(age <= FRESH_MS)) return { state: "unknown", detail: "The last reading of the training setting is more than 7 days old." };
+  // Five minutes of clock drift; anything further ahead would stay "fresh" for ever.
+  if (!(age <= FRESH_MS && age >= -5 * 60_000)) return { state: "unknown", detail: "The last reading of the training setting is more than 7 days old, or dated in the future." };
   return { state: "live", detail: "Training is off for this account." };
 }
 
 export function probeTraining({ home = homedir(), now = Date.now(), read = (file) => readFileSync(file, "utf8") } = {}) {
-  return CLAUDE_ACCOUNTS.map(({ id, file }) => {
+  const configs = CLAUDE_ACCOUNTS.map(({ id, file }) => {
     let text = null;
     try {
       text = read(join(home, file));
     } catch {
       // Stays null: unreadable is unknown.
     }
-    return { id, ...claudeTrainingState(text, now) };
+    return { id, text, account: accountOf(text) };
   });
+  return configs.map(({ id, text, account }) => {
+    const reading = claudeTrainingState(text, now);
+    // Two configs on one login: one account was read twice and the other not at all, so neither can be "off". "On" stays red.
+    if (reading.state === "live" && account && configs.some((c) => c.id !== id && c.account === account)) {
+      return { id, state: "unknown", detail: "Both Claude configs are signed in to the same account, so the other account was not read." };
+    }
+    return { id, ...reading };
+  });
+}
+
+function accountOf(text) {
+  try {
+    return JSON.parse(text)?.oauthAccount?.accountUuid || null;
+  } catch {
+    return null;
+  }
 }
 
 export const isTrainingProbe = (p) => String(p?.id ?? "").startsWith("cred_training_");

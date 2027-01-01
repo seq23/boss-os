@@ -81,7 +81,8 @@ export async function tryWaitingSend(env: Env, id: string, gate: GateAnswer | nu
     taskId: String(spec.task_id),
     mailId: row.mail_id,
     sender,
-    args: { business: spec.business, to: spec.to, subject: result.draft_subject, body: result.draft_body, recipient_name: spec.recipient_name },
+    args: { business: spec.business, to: spec.to, subject: result.draft_subject, body: result.draft_body, recipient_name: spec.recipient_name, purpose: spec.purpose },
+    ask: String(spec.her_ask ?? ""),
     gate,
     waiting: { id, prior: Number(spec.prior), sha: String(spec.words_sha), expires: Number(spec.expires), since: row.created_at },
   }, now);

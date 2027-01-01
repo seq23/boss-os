@@ -3,7 +3,7 @@
  * Restore drill for the secrets vault: `node scripts/backup/secrets-drill.mjs <folder>`, where <folder> is a
  * restored copy (the opened Mac-Snapshots image, or a scratch folder). It opens the copy's vault with the
  * copy's own key, in memory, and prints how many entries it holds. Never a name, never a value.
- * `restore-drill check` (seq-bin) runs it monthly; anything it cannot open is a named stop, never a pass.
+ * Run by hand until seq-bin's restore drill is wired to call it. Anything it cannot open is a named stop, never a pass.
  * The vault file must be the encrypted one: a plain-text file under that name stops by name.
  */
 import { existsSync, readFileSync } from "node:fs";

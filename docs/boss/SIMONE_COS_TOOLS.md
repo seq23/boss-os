@@ -20,6 +20,8 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
 3. **Drafts for Sequoia's yes (`draft_for_her`)**:
    - Word-for-word drafts in Decide (`Send / Change / Try again`) or Gmail Drafts (`draft_pending_allow` until Sequoia clicks Google "Allow" for personal Gmail `gmail.compose` and merges the `gmail-metadata-only.mjs` guard update).
    - Never calls `sendOne` or sends without her tap.
+   - **From:** the West Peek mailbox is the default only for West Peek's own mail; any other draft names `from` (`FROM_REQUIRED`), and it must be a mailbox that can send (`FROM_CANNOT_SEND`).
+   - **Do-not-contact:** an address that opted out or bounced gets no card (`RECIPIENT_SUPPRESSED`), and her tap checks again before anything goes.
    - Never from Simone's own address (`OWN_ADDRESS_USES_SEND_OUTREACH`): that mail goes through `send_outreach`, which adds the footer and the unsubscribe link.
 4. **Search alert chain (`src/shared/boss/growth/searchAlertChain.mjs`)**:
    - GSC & Ahrefs alerts → Danielle fixes at source → Noelle chases after 3 days → Simone's monthly check confirms both.
