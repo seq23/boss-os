@@ -103,7 +103,7 @@ const LABELLED = new RegExp(`(?=\\d)(?<=${LABEL}${FILL})${NOT_A_DATE}${AFTER_LAB
 // not blanked by it), and a "shares" or units word beside it still wins.
 const COUNTED = "(?<!\\p{L})(?:shares?|units|options|warrants|RSUs?)";
 const FAR = "(?<!socials?)(?= {0,4}\\(| {1,4}(?:at|with|for|in)(?!\\p{L}))[^\\d\\n]{0,40}" + `(?<!${COUNTED} {0,3})` + "(?:(?<!\\p{L})is(?!\\p{L})|[:=#])[\\s\"'([]{0,6}";
-const LABELLED_FAR = new RegExp(`(?=\\d)(?<=${LABEL}${FAR})(?<!\\d)\\d{6,17}(?![\\p{N}\\p{L}_]|[ .,\\p{Pd}\\/]\\d|\\s?(?:${UNITS}))`, "giu");
+const LABELLED_FAR = new RegExp(`(?=\\d)(?<=${LABEL}${FAR})(?<!\\d)\\d{6,17}(?![\\p{N}\\p{L}_]|[ .,\\p{Pd}\\/]\\d)(?!(?<!\\d{8})\\s?(?:${UNITS}))`, "giu");
 const SAID_AFTER = /(?<!\d)(?:\d{5}-\d{4}|\d{6,17})(?= {0,4}(?:is (?:my|the|our|your|his|her) (?:\p{L}{1,20} ){0,3}|\((?:(?:my|the|our|your|his|her) )?(?:(?:bank|checking|savings) )?)(?:account|acct|ssn|social security|itin|ein(?!\p{L})|tax id))/giu;
 
 // After a label with no "number" word, an amount (two decimals, a currency or units word) and a phone are not

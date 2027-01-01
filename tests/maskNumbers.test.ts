@@ -139,6 +139,8 @@ describe("shapes split, labelled or linked", () => {
     ["labelled ten-digit account before a currency code", "Acct 1234567890 EUR", `Acct ${OUT} EUR`],
     ["labelled SSN before a currency code", "SSN 123456789 USD", `SSN ${OUT} USD`],
     ["routing number before a currency code", "Routing 121000021 USD", `Routing ${OUT} USD`],
+    ["account a few words on before a currency code", "account for the wire is 12345678 USD", `account for the wire is ${OUT} USD`],
+    ["account at a named bank before a currency code", "account at Example Bank: 12345678 USD", `account at Example Bank: ${OUT} USD`],
     ["SSN before a signed amount", "Jane Doe 123456789 $-1,250.00", `Jane Doe ${OUT} $-1,250.00`],
     ["SSN before an amount led by its currency code", "Jane Doe 123456789 USD 1,250.00", `Jane Doe ${OUT} USD 1,250.00`],
   ])("blanks a %s", (_shape, text, want) => {
@@ -165,6 +167,8 @@ describe("shapes split, labelled or linked", () => {
     // A label does not reach past other words to a number of its own.
     "Account: Acme Corp, Invoice #: 482913", "Accounts receivable: 250000", "Account balance: 1234567",
     "Account information: 1234567",
+    // After the words that may open the gap: a social page, a share count, a short amount and an amount with cents.
+    "the social for May is 1234567", "account for shares: 12500000", "account for May is 250000 USD", "the account for May is 125000.50",
   ])("keeps the row %s", (text) => {
     expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
   });
