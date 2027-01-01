@@ -37,7 +37,7 @@ export const ALERT_KINDS = Object.freeze({
   "lead-watch": kind("system", "urgent", "A lead form is not bringing leads through. Check the form and the lead's record.", true),
   "form-mailer": kind("system", "urgent", "A form's mail did not go out. Check the form and get the message through.", true),
   // Uncapped: a folded card's ref never reaches Simone.
-  "night-step": kind("system", "urgent", "A night-shift step failed and the night shift has let go of it. The ref is night:<plan>/<step>/<digest>. Read that step on its plan task sheet and the night-shift log, find why and get it fixed or delegate it.", true),
+  "night-step": kind("system", "urgent", "A night-shift step failed and the night shift has let go of it. The ref is night:<plan>/<step>/<digest>, naming the plan and the step. Get it fixed: file a repair, or open a card for a seat, with that plan and step.", true),
 
   // A worker's own job.
   "job-alert": kind("worker", "normal", "A job sent a notice by hand. Read the job's log and make the job work."),
