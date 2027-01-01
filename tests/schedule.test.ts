@@ -38,6 +38,14 @@ const clone = () => JSON.parse(JSON.stringify(m));
 /** Installer jobs whose times are computed in shell (a loop), so the parser cannot read them; the Mac check reads the installed plist. */
 const INSTALLER_COMPUTED = ["com.seq.boss-repo-change"];
 
+/** Every Worker this repo deploys that has a clock, found by looking: a new one under workers/ needs no edit here. */
+function workerFiles() {
+  const dirs = readdirSync(path.join(ROOT, "workers"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `workers/${d.name}/wrangler.toml`);
+  return ["wrangler.toml", ...dirs].filter((f) => existsSync(path.join(ROOT, f)) && isDeployedWrangler(f))
+    .map((file) => ({ file, crons: [...new Set<string>(wranglerCrons(readFileSync(path.join(ROOT, file), "utf8")))], gated: { "-5": [], "-6": [] } }))
+    .filter((f) => f.crons.length);
+}
+
 describe("the Schedule manifest", () => {
   it("every row is complete, and carries no owner address", () => {
     expect(m.rows.length).toBeGreaterThan(150);
@@ -149,8 +157,7 @@ describe("the Schedule manifest", () => {
       const e = workflowEntry(`.github/workflows/${f}`, readFileSync(path.join(wfDir, f), "utf8"));
       if (e) files.push(e as any);
     }
-    const wr = wranglerCrons(readFileSync(path.join(ROOT, "wrangler.toml"), "utf8"));
-    if (wr.length) files.push({ file: "wrangler.toml", crons: [...new Set<string>(wr)], gated: { "-5": [], "-6": [] } });
+    files.push(...workerFiles());
     expect(files.length).toBeGreaterThan(0);
     expect(cronProblems(m, "boss-os", files, chicagoOffset())).toEqual([]);
     // NEGATIVE: a cron the manifest does not carry.
@@ -181,7 +188,7 @@ describe("the Schedule manifest", () => {
       const e = workflowEntry(`.github/workflows/${f}`, readFileSync(path.join(wfDir, f), "utf8"));
       if (e) files.push(e as any);
     }
-    files.push({ file: "wrangler.toml", crons: [...new Set<string>(wranglerCrons(readFileSync(path.join(ROOT, "wrangler.toml"), "utf8")))], gated: { "-5": [], "-6": [] } });
+    files.push(...workerFiles());
     // Counted from the source the Worker fires (clockRows, as cron/dispatch.ts calls it), never a literal: every
     // worker-clocked row is one the Worker's clock fires (a row naming another repo would be fired by nothing).
     const clocked = clockRows(m, "boss-os");

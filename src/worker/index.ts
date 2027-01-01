@@ -215,6 +215,7 @@ export async function handleRequest(
 }
 
 export { BrainReader } from "./boss/brains/brainReader";
+export { GraderDoor } from "./boss/agents/graderDoor";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

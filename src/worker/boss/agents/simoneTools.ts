@@ -7,7 +7,7 @@ import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
 import { herWords, ownWords } from "../../../shared/boss/intake/messageBody.mjs";
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
-import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, showHeldDraft, verifiedBookingChannels } from "../commands/run";
+import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, sendTestRing, showHeldDraft, verifiedBookingChannels } from "../commands/run";
 import { calendarAgenda, calendarFreeBusy, calendarReadWindow, cancelCalendarBlock, clashes, dateOnly, editCalendarBlock, mailboxAllowed, newBlockPeriod,
   OFFSET_TIMESTAMP, putOnCalendar, type CalendarBlockPeriod, type CalendarBlockVersion } from "../commands/google";
 import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
@@ -288,6 +288,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   }
   const source = (JSON.parse(active.input) as SimoneMessage).source;
   const spoken = source === "voice";
+  // The outside grader's TEST reads its own fixture and rings the grader back, nothing else.
+  if (source === "capability_test" && request.tool !== "read_mail_material" && request.tool !== "test_ring") {
+    return { ok: false, code: "CAPABILITY_TEST_CANNOT_DO_THIS" } as const;
+  }
   // A WEST PEEK FAULT REPORT (26 Dec 2026) is another system's words: its own repo's read and draft, nothing else.
   if (source === "tech_request" && !techToolAllowed((JSON.parse(active.input) as { tech: { repo: string } }).tech.repo, request.tool, request.task)) {
     return { ok: false, code: "TECH_CANNOT_DO_THIS" } as const;
@@ -980,8 +984,34 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       return { ok: false, code: "DEAL_GRID_UNAVAILABLE" } as const;
     }
   }
+  if (request.tool === "test_ring") {
+    const { capability } = JSON.parse(active.input) as SimoneMessage;
+    if (source !== "capability_test" || !capability) return { ok: false, code: "TEST_RING_ONLY_FOR_CAPABILITY_TEST" } as const;
+    const word = typeof request.task === "string" ? request.task.trim() : "";
+    if (!/^[A-Za-z0-9-]{3,40}$/.test(word)) return { ok: false, code: "TEST_RING_WORD_REQUIRED" } as const;
+    // One TEST mail per task: marked before the send, so two calls at once cannot both send.
+    const marked = await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.capability.rung', ?)
+      WHERE id = ? AND json_extract(input, '$.capability.rung') IS NULL`).bind(now, request.id).run();
+    if (!marked.meta.changes) return { ok: false, code: "TEST_ALREADY_RUNG" } as const;
+    const sent = await sendTestRing(env, capability.nonce, word);
+    if (!sent.ok) {
+      await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.capability.rung') WHERE id = ?`).bind(request.id).run();
+      return { ok: false, code: "TEST_RING_NOT_SENT", why: sent.why } as const;
+    }
+    return { ok: true, receipt: sent.messageId } as const;
+  }
   if (request.tool === "read_mail_material") {
     const message: SimoneMessage = JSON.parse(active.input);
+    if (message.source === "capability_test" && message.capability) {
+      try {
+        const fixture = await env.VAULT.get(message.capability.fixture);
+        if (!fixture || fixture.size > MAX_BODY_BYTES) return { ok: false, code: "MAIL_ARCHIVE_UNAVAILABLE" } as const;
+        const material = await readEverything(env, await parseMail(await fixture.text()), message.body, { driveAllowed: false });
+        return { ok: true, material } as const;
+      } catch {
+        return { ok: false, code: "MAIL_ARCHIVE_UNAVAILABLE" } as const;
+      }
+    }
     if (message.source !== "boss_inbound_mail" || !message.mail_id || !message.has_mail_material) {
       return { ok: false, code: "MAIL_MATERIAL_NOT_AVAILABLE" } as const;
     }

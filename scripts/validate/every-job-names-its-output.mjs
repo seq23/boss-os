@@ -194,11 +194,11 @@ function summedScripts(command, pkg) {
   return names.map((name) => /scripts\/ops\/([a-z0-9.-]+\.mjs)/.exec(pkg.scripts?.[name] ?? "")?.[1]);
 }
 
-/** The jobs the Worker records the work of: the job name written at each recordRun or recordDutyRun call. */
+/** The jobs the Worker records the work of: the job name written at each recordRun (or writeRun, its throwing form) or recordDutyRun call. */
 export function workerRecords(sources) {
   const names = new Set();
   for (const text of sources) {
-    for (const call of [/\brecordRun\([^\n]*?,\s*"([a-z0-9-]+)",\s*\{/g, /\brecordDutyRun\([^\n]*?\bjob:\s*"([a-z0-9-]+)"/g]) {
+    for (const call of [/\b(?:recordRun|writeRun)\([^\n]*?,\s*"([a-z0-9-]+)",\s*\{/g, /\brecordDutyRun\([^\n]*?\bjob:\s*"([a-z0-9-]+)"/g]) {
       for (const found of text.matchAll(call)) names.add(found[1]);
     }
     const job = /^const JOB = "([a-z0-9-]+)";/m.exec(text)?.[1];
