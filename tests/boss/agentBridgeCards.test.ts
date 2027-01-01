@@ -18,6 +18,7 @@ import { decideCard } from "../../src/worker/boss/agentBridge/screens";
 import { approvalHash, callTool, settle } from "../../src/worker/boss/agentBridge/tools";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import worker from "../../src/worker/boss/index";
+import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { apiJson } from "./helpers";
 import { herPhone } from "./passkeyHelpers";
@@ -633,5 +634,48 @@ describe("what a card says and who gets one", { timeout: 30_000 }, () => {
   it("the ordinary door cannot write a bridge card", async () => {
     const res = await apiJson<any>("/api/judgement", { method: "POST", body: { title: "PLANTED", question: "PLANTED", resume_kind: "agent_bridge_task", resume_detail: "{}" } });
     expect(JSON.stringify(res.body)).toContain("The bridge writes its own cards");
+  });
+});
+
+describe("what the owner tap changed on the cards", { timeout: 30_000 }, () => {
+  const held = { assignee: "muse", delegator: "simone", sender: "simone", status: "held", prior_status: "triage", hold_reason: "PLANTED why", hold_answer: "disagree", held_at: NOW };
+
+  it.each([
+    ["a yes", {}, "yes", undefined],
+    ["a go-ahead", { ...held, approval: "needs_sequoia" }, "yes", undefined],
+    ["her own new words", {}, "change", { title: "Her own title", brief: "Her own brief", criteria: "Her own test" }],
+  ] as const)("%s by tap ends the wait for her tap", async (_name, set, choice, edit) => {
+    await put("task_a", { ...set, her_tap_needed: 1 });
+    const { card } = await onlyCard();
+    expect((await tap(card, choice, edit)).status).toBe(200);
+    expect(await task("task_a")).toMatchObject({ approval: "approved", her_tap_needed: 0 });
+  });
+
+  it("a go-ahead drawn before it became her first approval is refused", async () => {
+    await put("task_h", { ...held, approval: "unread" });
+    const { card } = await onlyCard();
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET approval = 'needs_sequoia' WHERE id = 'task_h'").run();
+    expect((await tap(card, "yes")).status).toBe(409);
+    expect(await task("task_h")).toMatchObject({ status: "held", approval: "needs_sequoia" });
+  });
+
+  it("the heading is drawn from the task, never from a stored title", async () => {
+    await put("task_a");
+    const { card } = await onlyCard();
+    await env.DB.prepare("UPDATE approvals SET title = 'PLANTED heading' WHERE id = ?").bind(card.approval_id).run();
+    const shown = await get(`/cards/${card.approval_id}`);
+    expect(shown.heading).toBe(card.heading);
+    expect(shown.heading).not.toContain("PLANTED");
+  });
+
+  it("a restore brings back no bridge card, so a planted one cannot carry its words", async () => {
+    await put("task_a");
+    const { card } = await onlyCard();
+    await env.DB.prepare("UPDATE approvals SET title = 'PLANTED heading' WHERE id = ?").bind(card.approval_id).run();
+    const copy = await takeSnapshot(boss, "bridge");
+    const restored = await apiJson<any>("/api/vault/restore", { method: "POST", body: { snapshot_id: copy.id, mode: "replace", confirm: "REPLACE" } });
+    expect(restored.status).toBe(201);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM approvals WHERE id = ?").bind(card.approval_id).first<{ n: number }>())!.n).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM judgement_calls WHERE resume_kind = 'agent_bridge_task'").first<{ n: number }>())!.n).toBe(0);
   });
 });

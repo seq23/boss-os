@@ -137,20 +137,25 @@ export const unapproveAll = (db: D1Database) => db.prepare(`UPDATE agent_bridge_
 
 /**
  * Bridge cards are raised from the tasks and are never restored: a planted row could carry innocent words over a real
- * task. Nor may a restore rewrite the words of a card that is live now. Both are taken out of the snapshot's rows.
+ * task. Nor may a restore rewrite the words of a card that is live now. Both are taken out of the snapshot's rows,
+ * with the rows that cannot stand without them (their history and attachments), so the restore still commits.
  */
 export async function dropBridgeCards(db: D1Database, tables: Record<string, unknown>): Promise<void> {
-  const rowsOf = (name: string) => (Array.isArray(tables[name]) ? (tables[name] as Record<string, unknown>[]) : null);
-  const live = await db.prepare("SELECT approval_id AS id FROM judgement_calls WHERE resume_kind LIKE 'agent_bridge%'").all<{ id: string }>();
-  const cards = new Set<unknown>(live.results.map((r) => r.id));
-  const judgements = rowsOf("judgement_calls");
-  if (judgements) {
-    tables.judgement_calls = judgements.filter((r) => {
-      if (!String(r?.resume_kind ?? "").toLowerCase().startsWith("agent_bridge")) return true;
-      cards.add(r.approval_id);
-      return false;
+  type Row = Record<string, unknown>;
+  const rowsOf = (name: string) => (Array.isArray(tables[name]) ? (tables[name] as Row[]) : []);
+  const live = await db.prepare("SELECT id, approval_id FROM judgement_calls WHERE resume_kind LIKE 'agent_bridge%'").all<Row>();
+  const planted = rowsOf("judgement_calls").filter((r) => String(r?.resume_kind ?? "").toLowerCase().startsWith("agent_bridge"));
+  const bridge = [...live.results, ...planted];
+  const judgements = new Set(bridge.map((r) => r.id));
+  const cards = new Set(bridge.map((r) => r.approval_id).filter(Boolean));
+  for (const name of Object.keys(tables)) {
+    if (!Array.isArray(tables[name])) continue;
+    tables[name] = rowsOf(name).flatMap((r) => {
+      if (name === "approvals") return cards.has(r?.id) ? [] : [r];
+      if (name === "judgement_calls") return planted.includes(r) ? [] : [r];
+      if (judgements.has(r?.judgement_id)) return [];
+      if (!cards.has(r?.approval_id)) return [r];
+      return name === "approval_events" ? [] : [{ ...r, approval_id: null }];
     });
   }
-  const approvals = rowsOf("approvals");
-  if (approvals) tables.approvals = approvals.filter((r) => !cards.has(r?.id));
 }
