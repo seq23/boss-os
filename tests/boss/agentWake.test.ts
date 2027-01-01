@@ -223,6 +223,8 @@ describe("the one-minute check", () => {
       employee_id: "emp_growth", status: "queued", lane: "ops", intake_kind: "one_off",
       input: JSON.stringify({ source: "boss_inbound_mail", from: "owner@example.test", subject: "#noelle porch reels", tag: "#noelle", body: "Queue three porch reels." }),
     });
+    // Filed an hour ago, so it is GitHub's whatever the real date makes of her Mac's last check: only the switch holds it.
+    await E.DB.prepare("UPDATE tasks SET created_at = ? WHERE id = ?").bind(Date.now() - 3600_000, id).run();
     const fetchImpl = github();
     vi.stubGlobal("fetch", fetchImpl);
     const fiveMinuteTick = async () => {
