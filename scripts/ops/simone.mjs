@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -16,6 +16,7 @@ import { INDEX_PREFIX } from "../../src/shared/boss/simone/memoryCopy.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
 import { listenForSimoneTools } from "./lib/simone-tools.mjs";
+import { laneStore } from "./lib/lane-store.mjs";
 import { landTechPr, readGitHub, repairCheckout, simoneMayRepair } from "./simone/github.mjs";
 import { secondRead } from "./simone/second-read.mjs";
 import { TECH_SECOND_CANNOT } from "../../src/shared/boss/techDoor.mjs";
@@ -522,22 +523,9 @@ export function simoneLanes(runFor, log = console.error, draftFor = (lane) => (c
   });
 }
 
-/**
- * A lane that stopped at its usage limit is remembered, so Simone's next tries (she runs at 06:00, 06:10, 06:20) do not
- * launch it again while it is still out (hostile review 18 Dec 2026: three limited lanes were launched on every run, four
- * mornings running). `file` is a small JSON map lane -> { stop, until }; a lane that answers is cleared. An unreadable
- * file means nothing is remembered: every lane is tried, never skipped on a guess. The last lane is always tried.
- */
-export const LANE_LIMIT_MS = 2 * 3_600_000;
-const LIMIT_STOPS = ["CLAUDE_LIMIT", "AGY_LIMIT", "CODEX_LIMIT"];
-export function laneLimits(file, now = () => Date.now()) {
-  const read = () => { try { const m = JSON.parse(readFileSync(file, "utf8")); return m && typeof m === "object" ? m : {}; } catch { return {}; } };
-  const write = (m) => { try { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(m), { mode: 0o600 }); } catch { /* unwritable: nothing is remembered */ } };
-  return {
-    stopOf: (lane) => { const e = read()[lane]; return e && Number(e.until) > now() && LIMIT_STOPS.includes(e.stop) ? e.stop : null; },
-    mark: (lane, stop) => { if (LIMIT_STOPS.includes(stop)) write({ ...read(), [lane]: { stop, until: now() + LANE_LIMIT_MS } }); },
-    clear: (lane) => { const m = read(); if (lane in m) { delete m[lane]; write(m); } },
-  };
+/** Her Claude plan's usage, as the status line last saved it. Null when there is no reading. */
+export function planReading(file = join(homedir(), ".local", "state", "claude-rate-limits.json")) {
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
 }
 
 export const MAC_ONLY = "MAC_ONLY";
@@ -622,9 +610,11 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       }
       // The capped API pays per call: with a draft that needs no tool, there is nothing worth paying it for.
       if (lane === "claude_api" && draft?.needs_tools === false) continue;
-      const recorded = i < lanes.length - 1 ? limits?.stopOf(lane) : null;
+      // A sign-in marked dead, or a plan recorded at its limit, here or by the other place (lib/lane-store.mjs).
+      // The last lane is always tried.
+      const recorded = i < lanes.length - 1 ? await limits?.stopOf(lane) : null;
       if (recorded) {
-        console.error(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${lane}: recorded at its limit (${recorded}); not launched`);
+        console.error(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${lane}: recorded as out (${recorded}); not launched`);
         tries.push(stoppedRun(recorded));
         continue;
       }
@@ -633,8 +623,9 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
         tried = { ...tried, successful: false, stop: "CLAUDE_LIMIT" };
       }
       tries.push(tried);
-      if (tried.successful || tried.receipts?.length || completedTools(tried.log).length) { limits?.clear(lane); attempt = tried; break; }
-      limits?.mark(lane, tried.stop);
+      if (tried.successful || tried.receipts?.length || completedTools(tried.log).length) { await limits?.clear(lane); attempt = tried; break; }
+      await limits?.mark(lane, tried.stop);
+      if (tried.stop === "CLAUDE_LIMIT") await limits?.rateEvent?.(tried.log);
       // ai-run could not add the shared gates: the run ends here, never handed to a lane that would run without them.
       if (tried.stop === "GATES_UNREADABLE") { console.error(`[simone] NAMED STOP [GATES_UNREADABLE] ${lane}: the shared gates could not be added; no lane runs ungated`); break; }
       const next = lanes[i + 1];
@@ -1131,8 +1122,15 @@ async function main() {
   if (wake.stopped) return sayJob({ owed: 0, done: 0 });
   if (checkFailed) process.exitCode = 1;
   const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt, api, lane, model));
-  const result = await runSimone({ api, lanes, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, process.env) });
+  const store = laneStore({ api: bossMachine(fetch, process.env, "/agent-lanes"), place: "mac" });
+  await store.reading(planReading());
+  const result = await runSimone({ api, lanes, limits: store, hasCredential: (text) => containsCredential(text, process.env) });
   await flushActions();
+  // The same redacted line a cloud turn leaves, for a turn that did something or skipped a sign-in.
+  if (result.state !== "idle" || store.skipped().length) {
+    const { publicLine } = await import("./agent-turn.mjs");
+    await store.turn("simone", publicLine(result.state, result.code, null));
+  }
   if (result.state === "done") console.log(runLine(result));
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");

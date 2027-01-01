@@ -205,7 +205,6 @@ export async function simoneTurn(env, facts = {}, { api, lanes, store = null } =
     facts.lane = lane;
     const tried = await run(call, prompt);
     facts.output = outputCount(tried?.log);
-    if (tried?.stop === "CLAUDE_LIMIT") await store?.rateEvent(tried.log);
     return tried;
   } }));
   return runSimone({ api, lanes: watched, github: true, limits: store, hasCredential: (text) => containsCredential(text, env) });

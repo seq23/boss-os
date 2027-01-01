@@ -34,6 +34,8 @@ export function laneStore({ api, place, now = () => Date.now(), ms = LANE_CALL_M
   };
   const write = async (sent) => {
     if (!sent.length) return false;
+    // What this turn just learned counts for the rest of it: the second Antigravity lane shares the first's sign-in.
+    if (rows) rows = [...rows.filter((r) => !sent.some((s) => s.place === r.place && s.family === r.family)), ...sent];
     try {
       await within(api("POST", "/state", { rows: sent }), ms);
       return true;
