@@ -99,7 +99,7 @@ export type WorkerReadingResult =
   | { status: "refused" };
 
 type SuccessfulRead = Extract<WorkerReadingResult, { status: "ok" }>;
-const readingFields = new Set(["worker", "instruction", "source", "maxOutputTokens", "json", "webSearch", "accept", "kind"]);
+const readingFields = new Set(["worker", "instruction", "source", "maxOutputTokens", "json", "webSearch", "accept", "kind", "keepNumbers"]);
 
 function invalid(input: WorkerReading): boolean {
   return !(WORKERS as readonly string[]).includes(input.worker) || Object.keys(input).some((key) => !readingFields.has(key))

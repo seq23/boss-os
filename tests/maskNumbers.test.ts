@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blankNumbers, blankSource } from "../src/shared/boss/mail/blankNumbers.mjs";
 import { maskNames } from "../src/shared/boss/mail/maskNames.mjs";
-import { readAnyModel } from "../scripts/ops/lib/any-model.mjs";
+import { PRODUCTION_LANES, readAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { govWrite } from "../src/worker/boss/gov/govWrite";
 import { readWorkerSource, resetFreeLanes } from "../src/worker/boss/router/freeModel";
 
@@ -98,7 +98,7 @@ describe("the free door: no read reaches a free lane with its numbers in", () =>
 
   it("on a Mac read that is not marked masked, a mailbox preview included", async () => {
     const sent = provider();
-    await expect(readAnyModel({ ...asked, onlyLanes: ["gemini_free"], keepNumbers: true } as never, key)).resolves.toMatchObject({ status: "ok" });
+    await expect(readAnyModel({ ...asked, onlyLanes: ["gemini_free"], keepNumbers: true } as never, key, undefined, { lanes: PRODUCTION_LANES })).resolves.toMatchObject({ status: "ok" });
     expect(sent()).toContain(`Subject: Your card ${OUT} | Snippet: SSN ${OUT}`);
     expect(sent()).not.toMatch(/4111|3456|567890/);
   });

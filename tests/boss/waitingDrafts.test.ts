@@ -15,7 +15,7 @@ const NOW = zonedTime(2027, 1, 5, 10);
 const worker = () => ({ ...env, TASKS: { send: async () => {} } } as unknown as typeof env);
 
 async function ask(id: string, over: { draft?: boolean; age?: number; status?: string; subject?: string; input?: Record<string, unknown> } = {}) {
-  const input = { source: "boss_inbound_mail", agent: "simone", subject: over.subject ?? `TEST ${id}`, ...over.input,
+  const input = { source: "boss_inbound_mail", agent: "simone", subject: over.subject ?? `TEST ${id.slice(4)}`, ...over.input,
     ...(over.draft === false ? {} : { simone_draft: { lane: "gemini", text: "TEST draft words", needs_tools: false } }) };
   await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at) VALUES (?, 'ops', 'emp_chief', 'TEST ask', ?, ?, ?)`)
     .bind(id, JSON.stringify(input), over.status ?? "queued", NOW - (over.age ?? DRAFT_WAIT_MS)).run();
@@ -55,7 +55,7 @@ describe("an emailed ask that is not done after a day", () => {
     expect(await watchWaitingDrafts(E, NOW)).toEqual({ waiting: 1 });
     expect((await cards()).map((c) => c.dedupe)).toEqual(["mail-task:tsk_old1"]);
     expect(await hers()).toEqual([expect.objectContaining({ subject_id: "tsk_old1",
-      text: 'An ask you emailed has waited more than a day and is not done: "TEST tsk_old1". A draft is saved on its page and was not sent.' })]);
+      text: 'An ask you emailed has waited more than a day and is not done: "TEST old1". A draft is saved on its page and was not sent.' })]);
     await closeAlertCard(E, (await cards())[0]!.id, "TEST", "TEST closed", NOW);
     await watchWaitingDrafts(E, NOW + 60_000);
     expect(await cards()).toHaveLength(1);
@@ -66,7 +66,7 @@ describe("an emailed ask that is not done after a day", () => {
     await ask("tsk_nodraft", { draft: false });
     expect(await watchWaitingDrafts(E, NOW)).toEqual({ waiting: 1 });
     expect(await cards()).toHaveLength(1);
-    expect((await hers())[0]!.text).toBe('An ask you emailed has waited more than a day and is not done: "TEST tsk_nodraft". Nothing is drafted yet.');
+    expect((await hers())[0]!.text).toBe('An ask you emailed has waited more than a day and is not done: "TEST nodraft". Nothing is drafted yet.');
   });
 
   it("keeps the alarm while the job is running, and clears it once none wait", async () => {
@@ -85,7 +85,7 @@ describe("an emailed ask that is not done after a day", () => {
     expect(await watchWaitingDrafts(E, NOW)).toEqual({ waiting: 4 });
     expect(await cards()).toHaveLength(4);
     expect(await hers()).toEqual([expect.objectContaining({ subject_id: "tsk_a",
-      text: '4 asks you emailed have waited more than a day and are not done: "TEST tsk_a", "TEST tsk_b", "TEST tsk_c" and 1 more. The link opens the oldest.' })]);
+      text: '4 asks you emailed have waited more than a day and are not done: "TEST a", "TEST b", "TEST c" and 1 more. The link opens the oldest.' })]);
   });
 
   it("puts a link to the job on her Today screen", async () => {
