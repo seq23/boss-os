@@ -36,6 +36,7 @@ import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { checkGithubLane, type LaneProof } from "../agents/laneProof";
 import { ringSimoneForStuck } from "../agents/stuckWork";
 import { ringForAlerts } from "./alertCards";
+import { watchWaitingDrafts } from "../agents/waitingDrafts";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, getSettings, setSetting } from "../lib/settings";
 import { COPY_SEEN_KEY, COPY_WATCH_KEY } from "../../../shared/boss/simone/memoryCopy.mjs";
@@ -608,6 +609,8 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // ── Quiet, stuck or costly: Simone and Noelle (her words 26 Dec 2026). ───────────────────────
   // Simone first (27 Dec 2026): stopped work and held notices become her next turn. A failure here holds them.
   await ringSimoneForStuck(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for stopped work (${e instanceof Error ? e.message : String(e)})`); });
+  // An emailed ask left with only a draft for a day gets a card and her own alarm (agents/waitingDrafts.ts).
+  await watchWaitingDrafts(env, now).catch((e: unknown) => { console.error(`kendra: waiting drafts were not checked (${e instanceof Error ? e.message : String(e)})`); });
   // Alert cards past their deadline are hers too (alertCards.ts).
   await ringForAlerts(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for alerts (${e instanceof Error ? e.message : String(e)})`); });
   out.laneProof = await checkGithubLane(env, now);
