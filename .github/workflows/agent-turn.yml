@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: seq23/seq-bin
-          ref: 39a02e065dbb3858c44cdc887f980e3607fb5233
+          ref: 0a69bc90cde22138fd8f4043c1179eb77f7fafd1
           path: .seq-bin
           persist-credentials: false
       - uses: actions/setup-node@v4
