@@ -10,7 +10,7 @@ import { go } from "../nav";
 import { Empty, Loading } from "../components/Shell";
 import { SwitchButton, switchState } from "../components/BridgeSwitches";
 import { WrittenBlock } from "../components/BridgeCard";
-import { CopyLine, DotSetup, KeyBox } from "../components/BridgeConnect";
+import { CopyLine, DotSetup, KeyBox, type MadeKey } from "../components/BridgeConnect";
 
 const BOARD = "?tab=agents&view=outside";
 const openTask = (id: string) => go(`${BOARD}&bt=${encodeURIComponent(id)}`);
@@ -69,10 +69,10 @@ function DisconnectDot() {
   return there ? <ul className="bridge-links"><li><a href={DOT_PAGE}>Disconnect Dot</a></li></ul> : null;
 }
 
-export function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () => void }) {
+export function AgentBox({ a, bridgeOn, onChanged }: { a: BridgeAgentLine; bridgeOn: boolean; onChanged: () => void }) {
   const w = a.week;
   // A key just made and still on screen. The board was read before it existed, so its "no key" line is out of date.
-  const [made, setMade] = useState<string | null>(null);
+  const [made, setMade] = useState<MadeKey | null>(null);
   return (
     <article className="bridge-card" data-testid={`bridge-agent-${a.id}`}>
       <h3>{a.name} <span className={`pill ${a.on ? "state-good" : "state-quiet"}`}>{switchState(a.id, a.on)}</span></h3>
@@ -83,15 +83,19 @@ export function AgentBox({ a, onChanged }: { a: BridgeAgentLine; onChanged: () =
         {w.hours_to_first_claim === null ? "" : ` ${w.hours_to_first_claim} hours to first pick-up.`}
       </p>
       <SwitchButton target={a.id} name={a.name} isOn={a.on} onChanged={onChanged} />
-      {a.id === "dot" && <><DotSetup /><DisconnectDot /></>}
-      {(a.id === "muse" || a.id === "duet") && <KeyBox a={a} made={made} setMade={setMade} onChanged={onChanged} />}
+      {a.id === "dot" && <><DotSetup a={a} bridgeOn={bridgeOn} /><DisconnectDot /></>}
+      {(a.id === "muse" || a.id === "duet") && <KeyBox a={a} bridgeOn={bridgeOn} made={made} setMade={setMade} onChanged={onChanged} />}
     </article>
   );
 }
 
-function Board() {
+export function Board() {
   const [board, setBoard] = useState<BridgeBoard | null | undefined>(undefined);
-  const load = () => { api.bridgeBoard().then(setBoard).catch(() => setBoard(null)); };
+  // A re-read that fails keeps the board that was on screen: a key just made is shown once and lives on its card.
+  const [stale, setStale] = useState(false);
+  const load = () => {
+    api.bridgeBoard().then((b) => { setBoard(b); setStale(false); }).catch(() => { setBoard((last) => last ?? null); setStale(true); });
+  };
   useEffect(load, []);
   if (board === undefined) return <Loading />;
   if (board === null) {
@@ -105,18 +109,24 @@ function Board() {
   const nothing = !board.needs_you.length && !board.stuck.length && !board.moving.length && !board.done.length;
   return (
     <div data-testid="bridge-board">
-      <p className="bridge-headline" data-testid="bridge-headline">{board.headline}</p>
+      {!stale && <p className="bridge-headline" data-testid="bridge-headline">{board.headline}</p>}
       {!board.on && <p className="bridge-failed" data-testid="bridge-off">The bridge is off. No outside agent can take work until you start it.</p>}
       {board.noelle_off && <p className="bridge-failed" data-testid="bridge-noelle-off">{board.noelle_off}</p>}
       <NeedsYou needs={board.needs_you} />
       <Group title="Stuck" rows={board.stuck} />
       <Group title="Moving" rows={board.moving} />
       <Group title="Done this week" rows={board.done} />
-      {nothing && <Empty title="Nothing is with an outside agent." hint=" Nothing is waiting, moving or finished this week." />}
+      {nothing && !stale && <Empty title="Nothing is with an outside agent." hint=" Nothing is waiting, moving or finished this week." />}
       <p className="eyebrow">Agents and switches</p>
       <SwitchButton target="bridge" name="the bridge" isOn={board.on} onChanged={load} />
       <div className="bridge-card"><CopyLine label="Bridge address" value={board.address} button="Copy address" testid="bridge-address" /></div>
-      {board.agents.map((a) => <AgentBox key={a.id} a={a} onChanged={load} />)}
+      {board.agents.map((a) => <AgentBox key={a.id} a={a} bridgeOn={board.on} onChanged={load} />)}
+      {stale && (
+        <div className="bridge-card bridge-stale" data-testid="bridge-stale">
+          <p role="alert">Couldn't check what the outside agents are doing. What you see is from before. This is not an all clear.</p>
+          <button className="btn" onClick={load}>Try again</button>
+        </div>
+      )}
     </div>
   );
 }

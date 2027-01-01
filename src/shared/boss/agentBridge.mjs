@@ -117,7 +117,8 @@ export const CODE_FLAGS = Object.freeze(["stale", "unclaimed", "blocked", "late"
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 export const LIMITS = Object.freeze({
-  perMinute: 10, perDay: 500, writesPerDay: 50, reservePerDay: 20, bodyBytes: 65_536, openTasks: 20, threadMessages: 6,
+  // One connect is about four calls and Claude repeats it two or three times before any work, so a minute holds many.
+  perMinute: 60, perDay: 500, writesPerDay: 50, reservePerDay: 20, bodyBytes: 65_536, openTasks: 20, threadMessages: 6,
   tokenDays: 90, liveTokens: 2, approvalDays: 7, depth: 2, lapses: 3, returns: 2, keepBodiesDays: 180,
   simoneRunsPerDay: 4, noelleRunsPerDay: 2, pollHours: 6,
 });

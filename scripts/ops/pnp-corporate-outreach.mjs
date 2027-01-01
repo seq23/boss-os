@@ -11,7 +11,7 @@ import { neverBounceCheck } from "./lp-prospects.mjs";
 import { AGENT_EXECUTORS } from "../sync-agent/runner.mjs";
 import { codexSeatUsable } from "../lib/codex-seat.mjs";
 import { writeMorningSection, morningDir } from "../../src/shared/boss/mail/morning.mjs";
-import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, SEND_GAP_MS, assertStatus, blocked, chicagoDay, contactRules, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
+import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, SEND_GAP_MS, assertStatus, blocked, chicagoDay, contactRules, promptExclusions, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { SYSTEM_SENDER, orgOf } from "../../src/shared/boss/mail/agentReplies.mjs";
 
@@ -223,22 +223,24 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     }
   }
   status = await withExclusions(status, sender, localList);
+  let unread = false;
   if (live) contactRules(status);
-  else try { contactRules(status); } catch {
-    log("The do-not-contact list could not be read; the dry run researches without it, and a live run would stop here.");
+  else try { contactRules(status); } catch (e) {
+    log(`${e.message} The dry run researches without the list and plans nobody, and a live run would stop here.`);
     status = { ...status, do_not_contact: [] };
+    unread = true;
   }
   let rows = (await desk.get(deskPath).catch((e) => { if (live) throw e; log("The prospect desk could not be read; the dry run starts from an empty list."); return { rows: [] }; })).rows;
   if (!live) {
     const known = new Set(rows.map((r) => r.domain.toLowerCase()));
     let candidates = [], funnel = null;
     if (rows.filter((r) => thisSeason(r) && r.state === "verified" && !r.first_attempt_at && !blocked(r, status)).length < 30) {
-      ({ fresh: candidates, funnel } = await screen(await discover([...contactRules(status), ...known]), { known, status, published }));
+      ({ fresh: candidates, funnel } = await screen(await discover([...promptExclusions(status), ...known]), { known, status, published }));
       log(`Research: ${funnelLine(funnel)}.`);
     }
     // Would-be first emails, as if NeverBounce passed every new address. Nothing is stored or sent.
-    const plan = planSends([...rows, ...candidates.map((r, i) => ({ ...r, id: `candidate_${i}`, state: "verified", nb_verdict: "valid", found_at: now, verified_at: now }))], status, now);
-    preview(plan.map(({ row, touch }) => ({ prospect_id: row.id, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) })));
+    const plan = unread ? [] : planSends([...rows, ...candidates.map((r, i) => ({ ...r, id: `candidate_${i}`, state: "verified", nb_verdict: "valid", found_at: now, verified_at: now }))], status, now);
+    preview(plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) })));
     return { sent: 0, planned: plan.length, candidates: candidates.length };
   }
   const post = (body) => desk.post(deskPath, body);
@@ -246,7 +248,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
   let funnel = null;
   if (rows.filter((r) => thisSeason(r) && r.state === "verified" && !r.first_attempt_at && !blocked(r, status)).length < 30) {
     const known = new Set(rows.map((r) => r.domain.toLowerCase()));
-    const screened = await screen(await discover([...contactRules(status), ...known]), { known, status, published });
+    const screened = await screen(await discover([...promptExclusions(status), ...known]), { known, status, published });
     funnel = screened.funnel;
     log(`Research: ${funnelLine(funnel)}.`);
     if (screened.fresh.length) await post({ op: "import", rows: screened.fresh });
@@ -276,7 +278,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     report({ status, stopped: null, sent: 0 });
     return { sent: 0, planned: 0, noWork };
   }
-  const previews = plan.map(({ row, touch }) => ({ prospect_id: row.id, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) }));
+  const previews = plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) }));
   preview(previews);
   let sent = 0;
   for (let i = 0; i < plan.length; i++) {
@@ -291,6 +293,9 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     const { claimed } = await post({ op: "claim", id: row.id, touch, status });
     if (!claimed) continue;
     const result = await sender.send(previews[i]);
+    // A refusal the sender says sent nothing gives the claim back (a `skip` is also marked skipped).
+    // Anything else, a lost or unconfirmed delivery included, stays claimed for a person.
+    if (!result.ok && (result.skip || result.unsent)) await post({ op: "release", id: row.id, touch, skip: Boolean(result.skip) });
     // `skip`: the sender refused this one prospect (its company was written to before); the rest go on.
     if (!result.ok && result.skip) { log(result.reason || "The sender skipped one prospect."); continue; }
     if (!result.ok) { recordStop(result.reason || "The sender refused a touch."); break; }

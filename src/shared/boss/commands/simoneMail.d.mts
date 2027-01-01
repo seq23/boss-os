@@ -30,7 +30,8 @@ export declare function simoneSendDecision(input: {
   source_ref: string;
 };
 export declare function validateDraftForHer(
-  input: { channel?: unknown; from?: unknown; to?: unknown; recipient_name?: unknown; subject?: unknown; body?: unknown } | null | undefined,
+  input: { channel?: unknown; from?: unknown;
+    business?: unknown; to?: unknown; recipient_name?: unknown; subject?: unknown; body?: unknown } | null | undefined,
 ):
   | { ok: true; channel: "decide" | "gmail_draft"; from: string; to: string; recipientName: string | null; subject: string; body: string; requiresTap: true; requiresGoogleAllow: boolean }
   | { ok: false; code: string; reason: string };

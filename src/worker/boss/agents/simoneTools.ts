@@ -7,7 +7,7 @@ import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
 import { herWords, ownWords } from "../../../shared/boss/intake/messageBody.mjs";
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
-import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, sendTestRing, verifiedBookingChannels } from "../commands/run";
+import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, sendTestRing, showHeldDraft, verifiedBookingChannels } from "../commands/run";
 import { calendarAgenda, calendarFreeBusy, calendarReadWindow, cancelCalendarBlock, clashes, dateOnly, editCalendarBlock, mailboxAllowed, newBlockPeriod,
   OFFSET_TIMESTAMP, putOnCalendar, type CalendarBlockPeriod, type CalendarBlockVersion } from "../commands/google";
 import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
@@ -24,6 +24,7 @@ import { readJsonObject } from "../router/types";
 import { scheduleWork } from "./simoneSchedule";
 import { stopDeliverable } from "../today/deliverables";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
+import { optedOut } from "../outreach/suppression";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
 import { DAILY_FACT_TOOLS, DAILY_HIDDEN_COLUMNS, DAILY_TOOLS } from "../../../shared/boss/simoneDaily.mjs";
 import { BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
@@ -172,6 +173,10 @@ async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: r
   return Boolean(trusted && await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${SIMONE_LIVE_RUN}
     AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first());
 }
+
+/** What she asked, to keep on a draft for "Try again"; a message that is not her own words keeps none. */
+const askedFor = (message: SimoneMessage) => ["boss_page", "tell_simone", "boss_inbound_mail", "voice"].includes(message.source)
+  ? herWords(message.body).slice(0, 2000) : "";
 
 /** A forwarded mail's words are its sender's, so an event named by them says so (read by herOwnEvent). */
 const mailsWords = (message: SimoneMessage, title: string) => message.source === "boss_inbound_mail" &&
@@ -1181,7 +1186,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!await ownerAskedForASend(env, message, request.id)) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
     const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
     const mailId = message.source === "boss_inbound_mail" ? message.mail_id ?? null : null;
-    return { ...await sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null }, now) };
+    return { ...await sendOutreach(env, { taskId: request.id, mailId, args, gate: (request.gate ?? null) as GateAnswer | null, ask: askedFor(message) }, now) };
   }
   if (request.tool === "publish_post") {
     const message: SimoneMessage = JSON.parse(active.input);
@@ -1234,19 +1239,26 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
       return { ok: false, code: "SECRET_OUTPUT" } as const;
     }
+    if (await optedOut(env.DB, validated.to)) {
+      return { ok: false, code: "RECIPIENT_SUPPRESSED", reason: "They asked not to be mailed, or their address bounced." } as const;
+    }
+    const purpose = typeof args?.purpose === "string" && args.purpose.trim()
+      ? args.purpose.trim().slice(0, 500)
+      : `an email with the subject "${validated.subject}"`;
     const idHash = await sha256Hex(`draft_for_her:${request.id}:${validated.to}:${validated.subject}`);
     const cmdId = `cmd_${idHash.slice(0, 32)}`;
     const kind = validated.channel === "gmail_draft" ? "gmail_draft" : "email";
     const state = validated.channel === "gmail_draft" ? "draft_pending_allow" : "shown";
-    const tapToken = `tap_${(await sha256Hex(`tap:${cmdId}:${now}`)).slice(0, 24)}`;
-    await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, tap_token, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+    const filed = await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
       .bind(
         cmdId, message.mail_id ?? null, kind, state,
-        JSON.stringify({ from_mailbox: validated.from, to: validated.to, recipient_name: validated.recipientName, channel: validated.channel }),
+        JSON.stringify({ from_mailbox: validated.from, to: validated.to, recipient_name: validated.recipientName, channel: validated.channel, her_ask: askedFor(message), purpose }),
         JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now, requires_google_allow: validated.requiresGoogleAllow }),
-        tapToken, now, now,
+        now, now,
       ).run();
+    // Her Send lives on the card in her email: the one held-draft path mints the link the tap route reads.
+    if (kind === "email" && filed.meta.changes) await showHeldDraft(env, cmdId, "Simone drafted this for you.", now);
     return {
       ok: true, receipt: cmdId, state, channel: validated.channel,
       requires_tap: true, requires_google_allow: validated.requiresGoogleAllow,

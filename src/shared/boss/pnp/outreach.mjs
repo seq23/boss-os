@@ -39,59 +39,108 @@ export function stopReason(status, now) {
 // list, so the two cannot read an entry differently. Change it there first, then here.
 const emailOf = (v) => typeof v === 'string' && /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(v.trim()) ? v.trim().toLowerCase() : '';
 const domainOf = (email) => email.slice(email.lastIndexOf('@') + 1);
-const norm = (v) => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// A name as words: capitals, accents and punctuation aside, "&" is "and", in any script.
+const norm = (v) => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 // One inbox, however it is written: a +tag is dropped, and Gmail also ignores dots and answers to googlemail.com.
 const mailboxOf = (email) => email.replace(/(?<=.)\+[^@]*(?=@)/, '')
   .replace(/^([^@]*)@(?:gmail|googlemail)\.com$/, (_, local) => `${local.replaceAll('.', '')}@gmail.com`);
-// The domain of "acme.com" or a web address, without "www."; '' for anything else (a company name).
+// The domain of "acme.com" or a web address, without "www."; '' for anything else.
 const hostOf = (v) => {
   let host;
   try { host = new URL(v.includes('://') ? v : `https://${v}`).hostname.replace(/^www\./, ''); } catch { return ''; }
   return /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(host) ? host : '';
 };
-// One do-not-contact entry: a mailbox, a domain ("acme.com", "@acme.com", "*@acme.com" or a web
-// address) or a company name. null stops every send, because an entry that quietly matches nobody
-// emails the very person it was meant to protect.
-function dncEntry(name) {
+// One mailbox or one domain ("acme.com", "@acme.com", "*@acme.com" or a web address), or null.
+function addressOf(text) {
   // Spaces at the ends or beside the "@" are typing.
-  const typed = name.replace(/\s*@\s*/g, '@').trim().toLowerCase().replace(/^\*@/, '@');
+  const typed = text.replace(/\s*@\s*/g, '@').trim().toLowerCase().replace(/^\*@/, '@');
   if (typed.includes('@')) {
     const wholeDomain = typed.startsWith('@');
     const email = emailOf(wholeDomain ? `x${typed}` : typed);
     if (!email || email.includes('*')) return null;
     if (!wholeDomain) return { mailbox: mailboxOf(email) };
     const domain = hostOf(domainOf(email));
-    return domain ? { name, domain } : null;
+    return domain ? { domain } : null;
   }
-  const bare = typed.replace(/[\s,;.]+$/, '');
-  // Spaces beside a dot are typing; any other space means more than a domain was typed.
-  const joined = bare.replace(/\s*\.\s*/g, '.');
+  // Spaces on both sides of a dot are typing ("acme . com"); "St. Jude" is a name, not a domain.
+  const joined = typed.replace(/[\s,;.]+$/, '').replace(/\s+\.\s+/g, '.');
   const domain = /\s/.test(joined) ? '' : hostOf(joined);
-  if (domain) return { name, domain };
-  // Not one domain, so it is a company name only if nothing in it reads like an address:
-  // "acme.com - opted out" or "jane at acme.com" as a name would match nobody.
-  return /:\/\/|[^\s.]\.[a-z]{2,}|\s\.\s*[a-z]{2,}/.test(bare) ? null : { name, domain };
+  return domain ? { domain } : null;
 }
+// One do-not-contact row. A plain string is one address or one domain and nothing else. A company is
+// its own field, {"company": "Acme Catering"}, with "domain", "email" and "note" beside it if wanted.
+// null stops every send, because a row that quietly matches nobody emails the very person it was
+// meant to protect. Free text is never read as a company name.
+function dncEntry(row) {
+  if (typeof row === 'string') {
+    const found = addressOf(row);
+    return found?.domain ? { ...found, typed: row } : found;
+  }
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const { company, domain, email, note, ...other } = row;
+  if (Object.keys(other).length || (note !== undefined && typeof note !== 'string')) return null;
+  const entry = {};
+  if (company !== undefined) {
+    if (typeof company !== 'string' || !norm(company)) return null;
+    entry.company = company;
+  }
+  if (domain !== undefined) {
+    entry.domain = typeof domain === 'string' ? addressOf(domain)?.domain : undefined;
+    if (!entry.domain) return null;
+  }
+  if (email !== undefined) {
+    entry.mailbox = typeof email === 'string' ? addressOf(email)?.mailbox : undefined;
+    if (!entry.mailbox) return null;
+  }
+  return Object.keys(entry).length ? entry : null;
+}
+// A company's name as words, without its legal form. Initials are joined, so "L.L.C." is "llc".
+const LEGAL = new Set(['inc', 'incorporated', 'llc', 'llp', 'lp', 'ltd', 'limited', 'corp', 'corporation', 'co', 'company', 'pc', 'pllc', 'plc']);
+// Words written more than one way are read as one.
+const SAME_WORD = new Map([['saint', 'st'], ['street', 'st'], ['brothers', 'bros'], ['caterer', 'catering'], ['caterers', 'catering']]);
+const nameOf = (v) => {
+  const words = norm(v).replace(/(?<=(?:^| )\p{L}) (?=\p{L}(?: |$))/gu, '').split(' ');
+  while (words.length > 1 && LEGAL.has(words[words.length - 1])) words.pop();
+  return words;
+};
+// The listed company against the request's own company: the letters of one are a run of whole words in
+// the other, however they are spaced. "Acme" blocks "Acme Catering", "Coca-Cola" blocks "CocaCola
+// Bottling" and "AT&T" is "ATT". Part of a word never matches.
+// An apostrophe is read both ways, dropped ("Jack's" is "Jacks") and as a space ("O'Reilly" is "O Reilly").
+// Each is read as written, and again without "and" and with the words above made one.
+const oneWay = (words) => words.filter((word) => word !== 'and').map((word) => SAME_WORD.get(word) || word);
+const spellings = (v) => [String(v || '').replace(/['\u2019]/g, ''), v].map(nameOf).flatMap((words) => [words, oneWay(words)]);
+const holds = (words, name) => words.some((_, from) => words.slice(from).some((__, more) => words.slice(from, from + more + 1).join('') === name));
+const sameCompany = (listed, company) => spellings(listed).some((a) => spellings(company).some((b) => holds(a, b.join('')) || holds(b, a.join(''))));
 // End of the copy.
 
 /** Missing exclusions are unreadable, never an empty list. The sender remains the final guard. */
 export function contactRules(status) {
   const list = status.do_not_contact ?? status.outreach_do_not_contact;
-  if (!Array.isArray(list) || !list.every((s) => typeof s === "string" && s.trim())) throw new Error("Do-not-contact settings could not be read.");
-  if (list.map(dncEntry).includes(null)) throw new Error("The do-not-contact list has an entry that cannot be read as one email address, one domain or a company name, so nothing is sent.");
-  return list.map(lower);
+  if (!Array.isArray(list)) throw new Error("Do-not-contact settings could not be read.");
+  // The row (1 is the first entry) is named, never its text: this message reaches logs.
+  const unreadable = list.flatMap((e, i) => (dncEntry(e) ? [] : [i + 1]));
+  if (unreadable.length) throw new Error(`The do-not-contact list has an entry that cannot be read (row ${unreadable.join(", ")}), so nothing is sent. A row is one email address, one domain, or {"company": "Acme Catering"}.`);
+  return list;
 }
+
+/** What research may be told to skip: domains and company names, never a person's address. A full
+ * address is dropped in code instead, by blocked(), after research and before planning. */
+export const promptExclusions = (status) => contactRules(status).map(dncEntry).flatMap((e) => [e.domain, e.company].filter(Boolean));
 
 export function blocked(row, status) {
   const domain = lower(row.domain);
   const email = lower(row.contact_email);
   const company = ` ${norm(row.company)} `;
-  const listed = (e) => e.mailbox ? e.mailbox === mailboxOf(email)
-    : (e.domain !== "" && (domainMatches(domain, e.domain) || domainMatches(emailDomain(email), e.domain))) || (norm(e.name) !== "" && company.includes(` ${norm(e.name)} `));
+  // A typed domain is also looked for as words in the company's name, as the sender does.
+  const listed = (e) => (e.mailbox && e.mailbox === mailboxOf(email))
+    || (e.domain && (domainMatches(domain, e.domain) || domainMatches(emailDomain(email), e.domain)))
+    || (e.typed && company.includes(` ${norm(e.typed)} `))
+    || (e.company && sameCompany(e.company, row.company));
   if (contactRules(status).map(dncEntry).some(listed)) return "skipped";
   // A reply from ANY address at a company ends its sequence, including a forwarded colleague.
-  // A public mail host is not a company: there only the exact address is blocked.
-  const matches = (s) => lower(s) === lower(row.contact_email) || (!FREEMAIL.has(domain) && domainMatches(domain, emailDomain(s) || lower(s)));
+  // A public mail host is not a company: there only that one mailbox is blocked, however it is written.
+  const matches = (s) => mailboxOf(lower(s)) === mailboxOf(email) || (!FREEMAIL.has(domain) && domainMatches(domain, emailDomain(s) || lower(s)));
   if ((status.suppressed ?? []).some(matches)) return "suppressed";
   if ((status.taken_over ?? []).some(matches)) return "taken_over";
   if ((status.replies ?? []).some((r) => matches(r.email) && !/^(auto_reply|auto-reply|out_of_office|ooo|bounce|dsn|opt_out|unsubscribe)$/i.test(r.kind))) return "replied";

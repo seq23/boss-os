@@ -106,6 +106,8 @@ export async function sendOutreach(
     gate: GateAnswer | null;
     sender?: AssistantKey;
     waiting?: Waited;
+    /** Her own words that asked for this email, for a rewrite she taps later. Empty for an agent's own work. */
+    ask?: string;
   },
   now = Date.now(),
 ) {
@@ -184,6 +186,9 @@ export async function sendOutreach(
   if (askedInTask) return refuse("DUPLICATE_RECIPIENT_IN_TASK", "Already sent to them in this task.");
 
   const recipientName = typeof args?.recipient_name === "string" ? args.recipient_name.trim().slice(0, 80) : "";
+  // What "Try again" and "Change" write from.
+  const ask = (input.ask ?? "").slice(0, 2000);
+  const purpose = typeof args?.purpose === "string" && args.purpose.trim() ? args.purpose.trim().slice(0, 500) : `an email for ${entry.label} with the subject "${subject}"`;
 
   /** Move a stored email on. Only a row this attempt still holds moves, so a cancel wins. */
   const release = async (state: "shown" | "outbox", spec: object, result: object) => {
@@ -197,7 +202,7 @@ export async function sendOutreach(
   /** File the words as a draft that only her tap sends. */
   const holdForHer = async (code: string, reason: string, text: string, unsubscribe_url: string) => {
     const id = waiting?.id ?? `cmd_${(await sha256Hex(`send_outreach:${input.taskId}:${to}`)).slice(0, 32)}`;
-    const spec = { from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim() };
+    const spec = { from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim(), her_ask: ask, purpose };
     const result = { draft_subject: subject, draft_text: text, shown_at: now };
     let filed: boolean;
     if (waiting) {
@@ -272,7 +277,7 @@ export async function sendOutreach(
        SELECT ?, ?, 'email', 'waiting_check', ?, ?, ?, ? WHERE ${NONE_ON_ITS_WAY} RETURNING id`,
     ).bind(
       id, input.mailId,
-      JSON.stringify({ from_mailbox: who.mailbox, to, recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, task_id: input.taskId, sender: who.key, prior: already, words_sha: hash, title: `Email to ${recipientName || to} (${entry.label})`, expires }),
+      JSON.stringify({ from_mailbox: who.mailbox, to, recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, task_id: input.taskId, sender: who.key, prior: already, words_sha: hash, title: `Email to ${recipientName || to} (${entry.label})`, expires, her_ask: ask, purpose }),
       JSON.stringify({ draft_subject: subject, draft_body: body, why: `${reason}${said}`, next_try: now + SEND_RETRY_MS, attempts: 1 }),
       now, now, entry.key, to,
     ).first<{ id: string }>();

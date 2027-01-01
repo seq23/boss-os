@@ -103,6 +103,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `agents/heartbeat.ts`, `mail/alertSend.ts` → Simone and Noelle: a quiet, stuck or costly assistant
 - `agents/liveDataAdds.ts` → Simone: adding to live data · `agents/noelleData.ts`, `noelle-tool data` → Noelle: calendar and adding to live data
 - `grader/` (src), `agents/graderDoor.ts`, `workers/grader/` → The outside grader
+- `draft_for_her` and held `send_outreach` (`agents/simoneTools.ts`, `agents/gatedSend.ts`, their tap in `commands/run.ts`) → Drafts filed for her tap (1 Jan 2027)
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule
 - `repair_target`, `repoChange/lane.mjs`, `alarms/kendra.ts` → A repair goes where its opener says

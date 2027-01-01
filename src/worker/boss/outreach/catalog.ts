@@ -187,6 +187,50 @@ export function trackingHold(b: Pick<Business, "kind" | "brand" | "tracksPartner
     : null;
 }
 
+/**
+ * ONE APPROVED EMAIL TO ONE APPROVED LIST ("yes to memphis emails", 23 Dec 2026). The words go exactly
+ * as written (no sign-off is appended: it is in them), the list is loaded once by outreach/oneOff.ts and
+ * is never refilled (no segments, no directory, no bounce replacement), and a reply gets no offer.
+ */
+export interface OneOff {
+  /** The From name, quoted in the header. */
+  fromName: string;
+  /** Why this reader got it, above the unsubscribe link. */
+  footerWhy: string;
+  /** Nothing goes before this moment (ISO with offset), whatever the pause says. null = no send date: nothing goes. */
+  notBefore: string | null;
+  /** The spare domain this list sends from, never a main one. null = not picked: nothing goes. */
+  sendingDomain: string | null;
+  /** The approved list's size: a load that would pass it is refused whole. */
+  maxRows: number;
+}
+
+/** WHY A ONE-OFF CAMPAIGN MAY NOT GO YET. Null = its start has passed. An unreadable start holds. */
+export function startHold(b: Pick<Business, "oneOff">, now: number): string | null {
+  if (!b.oneOff) return null;
+  if (!b.oneOff.notBefore) return "Held: no send date is set for this campaign.";
+  if (now >= Date.parse(b.oneOff.notBefore)) return null;
+  const at = new Date(b.oneOff.notBefore).toLocaleString("en-US", {
+    timeZone: "America/Chicago", weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
+  });
+  return `Held until ${at} Central, the start of this campaign.`;
+}
+
+/** "We have new domains for all emails so we dont burn my good domains" (1 Jan 2027): a list never sends from these. */
+export const MAIN_DOMAINS = ["theindustryguides.com", "memphisseniorcarehomes.com"];
+
+/** WHY A ONE-OFF LIST'S SENDER MAY NOT SEND. Null = it is on the campaign's own spare domain. */
+export function sendingDomainStop(b: Pick<Business, "oneOff" | "sender" | "brand">): string | null {
+  if (!b.oneOff) return null;
+  const domain = b.oneOff.sendingDomain;
+  if (!domain) return `NAMED STOP [SENDING_DOMAIN_UNSET]: ${b.brand}'s list has no sending domain, so nothing is sent.`;
+  if (onDomain(domain, MAIN_DOMAINS) || onDomain(b.sender, MAIN_DOMAINS)) {
+    return `NAMED STOP [SENDING_DOMAIN_MAIN]: ${b.sender} is on a main domain, and this list never sends from one.`;
+  }
+  if (b.sender.split("@")[1]?.toLowerCase() !== domain) return `NAMED STOP [SENDER_OFF_DOMAIN]: ${b.sender} is not on the list's sending domain, ${domain}.`;
+  return null;
+}
+
 export interface Business {
   key: string;
   domain: string;
@@ -244,6 +288,8 @@ export interface Business {
    * any human reply from anyone there stops every sequence at that company and goes to her.
    */
   partner?: PartnerSequence;
+  /** An approved email to an approved list (OneOff). */
+  oneOff?: OneOff;
 }
 
 export type PartnerAngle = "brand" | "distribution" | "alliance";
@@ -642,6 +688,56 @@ export const BUSINESSES: Business[] = [
     nextStep: "Reply with the setup link from /for-providers/: the exclusive seat (2 free months, then $249/month) if it is open, otherwise the open round (teasers, $800 or one month's rent).",
   },
   {
+    // The community list: churches, care offices and family groups, asked to pass the free site on.
+    // Its own key, so the paused provider outreach above stays paused. Nothing is sold.
+    key: "memphiscommunitylist",
+    domain: "memphisseniorcarehomes.com",
+    brand: "Memphis Senior Care Homes",
+    kind: "local_guide",
+    // A spare domain she already owns, never a main one (1 Jan 2027). It has no mail records or mailbox yet.
+    sender: "hello@afterinjuryhelp.com",
+    offerUrl: "https://memphisseniorcarehomes.com/",
+    offer: "Community list: the free site, shared with offices families talk to. Nothing is sold.",
+    segments: [],
+    oneOff: {
+      fromName: `S.L. Taylor / ${UMBRELLA_COMPANY}`,
+      footerWhy: "You are receiving this because your organization's public web page lists this address, and families may ask you about senior care. This message promotes our free website.",
+      // The 5 January send is off (1 Jan 2027). A date goes in only once the domain is warmed up.
+      notBefore: null,
+      sendingDomain: "afterinjuryhelp.com",
+      maxRows: 57,
+    },
+    steps: [
+      {
+        afterDays: 0,
+        subject: "A free Memphis senior care list for families",
+        body:
+          "Hi there,\n\n" +
+          "When a parent suddenly needs assisted living or memory care, families want to know who is licensed, what it costs and who pays. We put those answers for the Memphis area on one free site.\n\n" +
+          "It has:\n" +
+          "- Licensed communities in Shelby, Tipton and Fayette counties, plus DeSoto and Marshall counties in Mississippi, with phone numbers\n" +
+          "- What assisted living costs, with a source for each figure\n" +
+          "- How TennCare CHOICES can help when the money runs out\n" +
+          "- A free binder to print, with no sign-up\n\n" +
+          "https://memphisseniorcarehomes.com/\n\n" +
+          "If it would help the families you talk to, please pass it along or add it to your resource list. If you see something wrong or missing, reply and we will fix it.\n\n" +
+          "We are an independent publisher, not a senior living community or a medical provider.\n\n" +
+          `Warmly,\nS.L. Taylor\n${UMBRELLA_COMPANY}`,
+      },
+      {
+        afterDays: 7,
+        subject: "Re: A free Memphis senior care list for families",
+        body:
+          "Hi there,\n\n" +
+          "Here is the part families may want first, the free binder to print:\n" +
+          "https://memphisseniorcarehomes.com/resources/binders/\n\n" +
+          "It is yours to share. If this is not useful, no reply is needed and I will not write again.\n\n" +
+          `Warmly,\nS.L. Taylor\n${UMBRELLA_COMPANY}`,
+      },
+    ],
+    nextStep: "Answer it yourself and fix what they say is wrong or missing. Offer nothing for sale.",
+  },
+  {
     key: "time2read",
     domain: "time-2-read.com",
     brand: "Time2Read",
@@ -989,6 +1085,12 @@ export function assertSenderAllowed(b: Business): void {
   }
   if (FORBIDDEN_SENDER_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) {
     throw new Error(`Refused: ${b.sender} is on ${domain}, which outreach may never send from.`);
+  }
+  // A one-off list sends from its own spare domain, never the brand's.
+  if (b.oneOff) {
+    const stop = sendingDomainStop(b);
+    if (stop) throw new Error(stop);
+    return;
   }
   if (b.kind === "local_guide") {
     if (b.sender !== GUIDES_SENDER) throw new Error(`Refused: ${b.brand} is a guide, and every guide sends from ${GUIDES_SENDER} (owner, 13 Oct 2026), not ${b.sender}.`);

@@ -9,6 +9,12 @@
  *  - `draft_for_her`: files a word-for-word draft for Sequoia's tap (Send / Change / Try again in
  *    Decide, or Gmail Drafts for personal Gmail). NEVER sends without her tap.
  */
+
+import { findEntry } from "../businessMap.mjs";
+import { DEFAULT_MAILBOX, WORKSPACE_MAILBOXES } from "./parse.mjs";
+
+const WEST_PEEK_KEYS = ["west-peek", "west-peek-ventures"];
+
 export const SIMONE_OWN_MAILBOX = "simone@sequoiataylor.com";
 export const SIMONE_OWN_SEND_DAILY_CAP = 5;
 export const NOELLE_OWN_MAILBOX = "noelle@sequoiataylor.com";
@@ -108,7 +114,9 @@ export function simoneSendDecision({ to, subject, taskId, recipientName = null, 
  */
 export function validateDraftForHer(input) {
   const channel = input?.channel === "gmail_draft" ? "gmail_draft" : "decide";
-  const from = String(input?.from ?? (channel === "gmail_draft" ? "personal_gmail" : "sequoia@sequoiataylor.com")).trim().toLowerCase();
+  const business = findEntry(String(input?.business ?? ""))?.key;
+  const fallback = channel === "gmail_draft" ? "personal_gmail" : WEST_PEEK_KEYS.includes(business) ? DEFAULT_MAILBOX : "";
+  const from = String(input?.from || fallback).trim().toLowerCase();
   const to = String(input?.to ?? "").trim().toLowerCase();
   const subject = String(input?.subject ?? "").trim();
   const body = String(input?.body ?? "").trim();
@@ -122,6 +130,12 @@ export function validateDraftForHer(input) {
   // A tap on a draft from an assistant's own address would send with no footer and no unsubscribe link.
   if (ASSISTANT_MAILBOXES.includes(from)) {
     return { ok: false, code: "OWN_ADDRESS_USES_SEND_OUTREACH", reason: "Mail from an assistant's own address goes through the gated send, which holds it for Sequoia when it must." };
+  }
+  if (channel === "decide" && !from) {
+    return { ok: false, code: "FROM_REQUIRED", reason: "Say which of her mailboxes it goes from (from), or name the business (business) when it is West Peek's. Never send other mail from the West Peek mailbox by default." };
+  }
+  if (channel === "decide" && !WORKSPACE_MAILBOXES.includes(from)) {
+    return { ok: false, code: "FROM_CANNOT_SEND", reason: `Her tap cannot send from ${from}. It can send from: ${WORKSPACE_MAILBOXES.join(", ")}. For any other address, use channel gmail_draft.` };
   }
   if (!EMAIL_RE.test(to)) {
     return { ok: false, code: "INVALID_RECIPIENT", reason: "A valid recipient email address is required." };

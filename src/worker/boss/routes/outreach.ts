@@ -8,6 +8,7 @@
  *                               CAN-SPAM footer address, lift an automatic pause, or (a business
  *                               with an exclusive seat only) name the seat holder's domain, which
  *                               outreach never writes to; "" clears it. Empty by default.
+ *   POST /business/:key/list    { rows } — a one-off campaign's approved list, checked again and loaded.
  *   POST /test-send             { business_key, step } — one sample to the test recipient only.
  *   POST /tick                  run one outreach tick now (what the hourly cron runs).
  *   GET  /referrals             partners, codes and the payout ledger.
@@ -29,7 +30,8 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest, conflict, notFound, AppError } from "../lib/http";
 import { audit } from "../lib/audit";
 import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, testRecipients, businessByKey, trackingHold } from "../outreach/catalog";
+import { BUSINESSES, testRecipients, businessByKey, sendingDomainStop, startHold, trackingHold } from "../outreach/catalog";
+import { loadApprovedList, type ListRow } from "../outreach/oneOff";
 import { BOUNCE_WINDOW_MS, chicagoParts, dailyCap, screenHold } from "../outreach/brakes";
 import { pausedBy } from "../../../shared/boss/businessMap.mjs";
 import { domainState, effectivePostalAddress, outreachStopText, processReplies, readSettings, routeReadyFor, runOutreachTick, sendTest } from "../outreach/engine";
@@ -74,12 +76,12 @@ outreach.get("/", async (c) => {
     for (const r of replies.results ?? []) if (r.business_key === b.key) rep[r.classification] = r.n;
     const mine = (sends.results ?? []).filter((x) => x.business_key === b.key);
     return {
-      key: b.key, brand: b.brand, domain: b.domain, sender: b.sender, kind: b.kind, offer: b.offer,
+      key: b.key, brand: b.oneOff ? `${b.brand}: community list` : b.brand, domain: b.domain, sender: b.sender, kind: b.kind, offer: b.offer,
       route_state: routeReadyFor(b, st) ? "ready" : "awaiting_route", route_sender: st.route_sender ?? null, route_detail: st.route_detail ?? null, route_proven_at: st.route_proven_at ?? null,
       postal_address_set: Boolean(st.postal_address) || Boolean(shared),
       postal_address_inherited: !st.postal_address && Boolean(shared),
       stop: st.stop_reason ? { text: outreachStopText(b, st.stop_reason), since: st.stop_at ?? null } : null,
-      ...screenHold(pausedBy("outreach", b.key), st, trackingHold(b)),
+      ...screenHold(pausedBy("outreach", b.key), st, trackingHold(b) ?? startHold(b, now)),
       // Which hold: "Lift the pause" lifts only paused_at; the Scorecard's hold is restarted from the Scorecard.
       paused_here: Boolean(st.paused_at), scorecard_hold: Boolean(st.scorecard_paused_at),
       daily_cap: dailyCap(st.ramp_started_at ?? null, now),
@@ -184,6 +186,20 @@ outreach.put("/business/:key", async (c) => {
   return ok(c, await domainState(c.env.DB, b.key, now));
 });
 
+/** A one-off campaign's approved list (oneOff.ts). Loads prospects; sends nothing. */
+outreach.post("/business/:key/list", async (c) => {
+  const b = businessByKey(c.req.param("key"));
+  if (!b) throw notFound("business");
+  const body = await c.req.json<{ rows?: ListRow[] }>().catch(() => ({} as any));
+  if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 500) throw badRequest("rows is the approved list: 1 to 500 rows.");
+  const loaded = await loadApprovedList(c.env.DB, b, body.rows, Date.now(), fetch).catch((err: Error) => {
+    if (err.message.startsWith("Refused:")) throw badRequest(err.message);
+    throw err;
+  });
+  await audit(c.env.DB, { actor: "owner", lane: "ops", entityType: "outreach_domain_state", entityId: b.key, action: "changed", detail: { approved_list_loaded: loaded } });
+  return ok(c, loaded);
+});
+
 outreach.post("/test-send", async (c) => {
   const body = await c.req.json<{ business_key?: string; step?: number }>().catch(() => ({} as any));
   const b = businessByKey(body.business_key ?? "");
@@ -192,6 +208,8 @@ outreach.post("/test-send", async (c) => {
   const settings = await readSettings(c.env.DB);
   if (settings.killSwitch) throw badRequest("The kill switch is on.");
   const st = await domainState(c.env.DB, b.key, Date.now());
+  const wrongDomain = sendingDomainStop(b);
+  if (wrongDomain) throw badRequest(wrongDomain);
   if (!routeReadyFor(b, st)) throw badRequest(`${b.sender} is not proven yet: ${st.route_detail ?? "awaiting the route"}.`);
   const mailbox = GmailSession.from(c.env);
   if (!mailbox) throw badRequest("The Worker holds no Google key (GSC_SERVICE_ACCOUNT_JSON).");
@@ -215,7 +233,7 @@ outreach.post("/replies-read-back", async (c) => {
   const now = Date.now();
   let read;
   try {
-    read = await processReplies(c.env, mailbox, now, gap);
+    read = await processReplies(c.env, mailbox, now);
   } catch (err) {
     throw conflict(mailboxGone(err) ? NO_MAILBOX : `The mailbox could not be read, so the hold stays: ${(err as Error).message}`);
   }

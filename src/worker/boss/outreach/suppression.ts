@@ -32,6 +32,15 @@ export function isBusinessEmail(email: string): boolean {
   return validSyntax(email) && !FREE_MAIL.has(email.split("@")[1] ?? "");
 }
 
+/** The one answer to "may we mail them": the do-not-contact list, or an outreach record that says stop or bounced. */
+export async function optedOut(db: D1Database, email: string): Promise<boolean> {
+  if (await isSuppressed(db, email)) return true;
+  return Boolean(await db
+    .prepare(`SELECT 1 FROM outreach_prospects WHERE lower(email) = ? AND state IN ('suppressed','bounced') LIMIT 1`)
+    .bind(normaliseEmail(email))
+    .first());
+}
+
 export async function isSuppressed(db: D1Database, email: string): Promise<boolean> {
   const e = normaliseEmail(email);
   const domain = e.split("@")[1] ?? "";

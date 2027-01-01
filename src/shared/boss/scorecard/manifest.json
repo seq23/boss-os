@@ -2568,6 +2568,54 @@
       "versionB": {
         "text": "The landing-page blitz re-aimed at the niche that brought the most requests."
       }
+    },
+    {
+      "id": "memphis-community-list",
+      "initiative": "Memphis community list: the approved one-time email",
+      "business": "spry",
+      "owner": "Monique · your morning email",
+      "agent": "emp_relationship",
+      "channel": "email-outreach",
+      "result": "Replies from churches, care offices and community groups",
+      "jobs": [],
+      "start": "2027-01-05",
+      "first": {
+        "label": "replies from the list (30 days)",
+        "by": 30,
+        "floor": {
+          "op": ">=",
+          "value": 1
+        },
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT COUNT(*) AS n FROM outreach_replies WHERE business_key = 'memphiscommunitylist' AND classification IN ('interested','not_now','wrong_person') AND received_at >= :since_ms",
+          "days": 30
+        }
+      },
+      "real": {
+        "label": "warm replies from the list (60 days)",
+        "by": 60,
+        "floor": {
+          "op": ">=",
+          "value": 1
+        },
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT COUNT(*) AS n FROM outreach_replies WHERE business_key = 'memphiscommunitylist' AND classification = 'interested' AND received_at >= :since_ms",
+          "days": 60
+        }
+      },
+      "versionB": {
+        "hers": "contacts",
+        "text": "A second list of Memphis organisations, written to with the same approved words."
+      },
+      "pause": [
+        {
+          "outreach": "memphiscommunitylist"
+        }
+      ]
     }
   ],
   "exempt": {

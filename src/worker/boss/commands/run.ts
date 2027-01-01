@@ -15,7 +15,7 @@ import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store"
 import { SIMONE } from "../agents/simoneAuthority";
 import { GRADER_ADDRESS } from "../../../grader/grade";
 import { ASSISTANT_MAILBOXES, ASSISTANT_SENDERS, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
-import { isSuppressed } from "../outreach/suppression";
+import { isSuppressed, optedOut } from "../outreach/suppression";
 import { noelleRunning } from "../lib/noelleRunning";
 import { recordAgentDecision } from "../routes/decisions";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
@@ -177,15 +177,17 @@ function draftCard(row: CommandRow, spec: Json, result: Json): Json {
 /** A send that needs her yes: the same draft card, with the same three taps, in an email to her. */
 export async function showHeldDraft(env: Env, id: string, why: string, now = Date.now()): Promise<void> {
   const row = await getCommand(env, id);
-  if (!row || row.kind !== "email" || row.state !== "shown") return;
+  if (!row || row.kind !== "email" || row.state !== "shown" || row.tap_token) return;
   const spec = j(row.spec);
-  await save(env, id, { tap_token: row.tap_token ?? tapToken() }, now);
-  const fresh = (await getCommand(env, id))!;
-  await owe(env, id, {
+  const token = tapToken();
+  const notice = {
     subject: `Email to ${spec.recipient_name || spec.to}: ready for your Send`,
     happened: `${why} It goes only when you tap Send (or reply "send").`,
-    decide: [draftCard(fresh, spec, j(fresh.result))],
-  });
+    decide: [draftCard({ ...row, tap_token: token }, spec, j(row.result))],
+  };
+  // One write: a row never holds a link whose card was not queued, so an empty link means "show it".
+  await env.DB.prepare(`UPDATE boss_commands SET tap_token = ?, notice = ?, notice_state = 'due', updated_at = ? WHERE id = ? AND tap_token IS NULL`)
+    .bind(token, JSON.stringify(notice), now, id).run();
 }
 
 /** Is everything this email waits on done? The repo job gates the SEND, never the draft. */
@@ -214,6 +216,11 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
   if (row.state !== "approved") return { sent: false, line: "Not sent: it was never approved." };
   const spec = j(row.spec); const result = j(row.result);
   if (!spec.to || !result.draft_text || !result.draft_subject) return { sent: false, line: "Not sent: the email has no recipient or no words yet." };
+  // A card an agent filed (draft_for_her sets channel, send_outreach sets outreach_type): her tap never mails an opt-out.
+  if ((spec.channel || spec.outreach_type) && await optedOut(env.DB, spec.to)) {
+    await save(env, id, { state: "failed", result: { ...result, why: "They asked not to be mailed, or their address bounced." } }, now);
+    return { sent: false, line: `Not sent: ${spec.to} asked not to be mailed, or their address bounced.` };
+  }
   const gate = await repoReady(env, row);
   if (!gate.ready) {
     await save(env, id, { state: "held" }, now);
@@ -280,7 +287,11 @@ export async function approveAndSend(env: Env, row: CommandRow, now = Date.now()
 export async function redraft(env: Env, row: CommandRow, note: string | null, now = Date.now()): Promise<string> {
   if (!["shown", "drafting", "approved", "held"].includes(row.state)) return "There is no draft on this one to change.";
   const result = j(row.result);
-  await save(env, row.id, { state: "drafting", result: { ...result, change_note: note, previous: note ? result.draft_text ?? null : null } }, now);
+  // The previous words go with every rewrite. The footer is code's, and draftReady puts it back.
+  const footer = j(row.spec).footer;
+  const words = typeof result.draft_text === "string" ? result.draft_text : null;
+  const previous = words && footer ? words.replace(footer, "").trim() : words;
+  await save(env, row.id, { state: "drafting", result: { ...result, change_note: note, previous } }, now);
   // Her reason, kept for Simone's next drafts too (migration 0412), not only this one.
   if (note) await saveRewriteReason(env.DB, { agent: SIMONE, business: j(row.spec).brand ?? null, surface: "simone_draft", itemId: row.id, kind: "change", note }, now);
   return note ? `Changing it: "${note}". The new version comes to you word for word, and nothing goes until you tap Send.` : "Writing a fresh version. It comes to you word for word, and nothing goes until you tap Send.";
@@ -600,6 +611,8 @@ export async function macWork(env: Env, now = Date.now()) {
   const lookups = await rows(`SELECT * FROM boss_commands WHERE kind = 'lookup' AND state = 'queued' ORDER BY created_at LIMIT 5`);
   const drafts = await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'drafting' ORDER BY created_at LIMIT 5`);
   const watch = await rows(`SELECT * FROM boss_commands WHERE state IN ('created','sent') AND kind IN ('invite','email') AND updated_at > ? LIMIT 50`, now - 3 * 86_400_000);
+  const unshown = await rows(`SELECT * FROM boss_commands WHERE kind = 'email' AND state = 'shown' AND tap_token IS NULL AND updated_at > ? LIMIT 10`, now - 3 * 86_400_000);
+  for (const u of unshown) await showHeldDraft(env, u.id, "This email is waiting for your Send.", now);
   const notices = await rows(`SELECT * FROM boss_commands WHERE notice_state = 'due' ORDER BY updated_at LIMIT 20`);
   const codes = await rows(`SELECT * FROM boss_commands WHERE kind = 'access_code' AND state = 'queued' ORDER BY created_at LIMIT 10`);
   const errands = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'queued' ORDER BY created_at LIMIT 10`);

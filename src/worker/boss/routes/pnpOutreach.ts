@@ -21,7 +21,7 @@ pnpOutreach.post("/", async (c) => {
     return ok(c, { recorded: true });
   }
   if (b.op === "status") {
-    try { assertStatus(b.status); contactRules(b.status); } catch { throw badRequest("Status and do-not-contact settings are required."); }
+    try { assertStatus(b.status); contactRules(b.status); } catch (e) { throw badRequest(`Status and do-not-contact settings are required. ${(e as Error).message}`); }
     const rows = (await db.prepare("SELECT * FROM pnp_outreach_prospects").all<any>()).results;
     const updates = rows.map((r) => ({ r, state: blocked(r, b.status) })).filter((x) => x.state);
     if (updates.length) await db.batch(updates.map(({ r, state }) => db.prepare("UPDATE pnp_outreach_prospects SET state=?,updated_at=? WHERE id=?").bind(state, now, r.id)));
@@ -37,7 +37,7 @@ pnpOutreach.post("/", async (c) => {
     return ok(c, { recorded: true });
   }
   if (b.op === "claim") {
-    try { assertStatus(b.status); contactRules(b.status); } catch { throw badRequest("Current sender status is required."); }
+    try { assertStatus(b.status); contactRules(b.status); } catch (e) { throw badRequest(`Current sender status is required. ${(e as Error).message}`); }
     const rows = (await db.prepare("SELECT * FROM pnp_outreach_prospects").all<any>()).results;
     const due = planSends(rows, b.status, now).find((s: any) => s.row.id === b.id && s.touch === b.touch);
     if (!due) return ok(c, { claimed: false });
@@ -50,6 +50,14 @@ pnpOutreach.post("/", async (c) => {
     // The cap is bound here too: two claims at once cannot pass today's ramp between them.
     const r = await db.prepare(q).bind(now, now, b.id, dayStart(now), b.touch === 1 ? firstCap(b.status) : DAILY_FOLLOWUP_CAP).run();
     return ok(c, { claimed: r.meta.changes === 1 });
+  }
+  if (b.op === "release") {
+    if (![1, 2].includes(b.touch) || typeof b.id !== "string" || typeof b.skip !== "boolean") throw badRequest("A refused touch is named by prospect, touch and skip.");
+    // Only an attempt with no receipt is given back, so a sent email is never written again.
+    const [attempt, receipt, state] = b.touch === 1 ? ["first_attempt_at", "first_message_id", "verified"] : ["followup_attempt_at", "followup_message_id", "sent1"];
+    const r = await db.prepare(`UPDATE pnp_outreach_prospects SET ${attempt}=NULL,state=?,updated_at=? WHERE id=? AND state=? AND ${attempt} IS NOT NULL AND ${receipt} IS NULL`)
+      .bind(b.skip ? "skipped" : state, now, b.id, state).run();
+    return ok(c, { released: r.meta.changes === 1 });
   }
   if (b.op === "result") {
     if (![1, 2].includes(b.touch) || typeof b.message_id !== "string" || !b.message_id.trim()) throw badRequest("A successful sender receipt is required.");
