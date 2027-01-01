@@ -25,6 +25,12 @@
       "command claude"
     ]
   },
+  "scripts/ops/install-claude.sh": {
+    "reason": "p0-pin: reads the installed CLI's version so a wrong one stops by name. Asking a version is not a model call.",
+    "edges": [
+      "command claude"
+    ]
+  },
   "scripts/ops/kdp-kmp-draft.mjs": {
     "reason": "Simone's KDP lane: boss-os #577 and #582.",
     "edges": [

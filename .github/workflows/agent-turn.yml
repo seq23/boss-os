@@ -44,7 +44,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
       - name: Install the runner, the sandbox and Claude Code
         run: |
           set -euo pipefail
@@ -59,7 +58,7 @@ jobs:
           # ... Permission denied", 27 Dec 2026). Unloading it is for this thrown-away machine only; her sandbox
           # settings are unchanged. .github/workflows/lane-tools.yml proves it on this image.
           if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
-          npm install -g @anthropic-ai/claude-code > /dev/null
+          bash scripts/ops/install-claude.sh
           # The runner starts her agents with a fixed PATH, so node and claude must be on it.
           for tool in node claude; do
             found="$(command -v "$tool")"
