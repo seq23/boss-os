@@ -7,7 +7,12 @@
  * reaches the mail sender; a notice that needs her still does. Synthetic data.
  */
 import { describe, expect, it } from "vitest";
-import { sendNotice, ON_PAGE, WITH_SIMONE, alarmNoticeEmail, logHeldForSimone } from "../scripts/ops/task-notices.mjs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { sendNotice, ON_PAGE, WITH_SIMONE, alarmNoticeEmail } from "../scripts/ops/task-notices.mjs";
 import { needsHer, startedBySystem } from "../src/shared/boss/mail/noticeGate.mjs";
 import { reminderEmail } from "../src/shared/boss/openLoops/openLoops.mjs";
 
@@ -200,9 +205,38 @@ describe("a reply to an ask said by voice", () => {
   });
 });
 
-it("logs the count held for Simone and stays quiet when none are held", () => {
-  const lines: string[] = [];
-  logHeldForSimone({ held_for_simone: 2 }, (line: string) => lines.push(line));
-  logHeldForSimone({ held_for_simone: 0 }, (line: string) => lines.push(line));
-  expect(lines).toEqual(["2 notice(s) with Simone: she has not tried it yet"]);
-});
+/** One real tick of the drain against a stand-in Boss OS whose pending list holds `held` notices with Simone. */
+async function tick(held: number): Promise<{ status: number | null; out: string }> {
+  const server = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/boss/auth/unlock") res.setHeader("set-cookie", "s=1; Path=/");
+    res.end(JSON.stringify({ data: req.url === "/api/boss/task-notices/pending" ? { items: [], held_for_simone: held } : {} }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const home = mkdtempSync(path.join(tmpdir(), "notice-tick-"));
+  try {
+    const { port } = server.address() as { port: number };
+    const child = spawn("node", ["scripts/ops/task-notices.mjs"], {
+      env: { ...process.env, HOME: home, BOSS_OS_ORIGIN: `http://127.0.0.1:${port}`, BOSS_PASSCODE: "test-not-real", BOSS_JOB_KEY: "test-not-real" },
+      timeout: 30_000,
+    });
+    let out = "";
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { out += d; });
+    const status = await new Promise<number | null>((done) => child.on("close", done));
+    return { status, out };
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+it("the drain's own tick logs the count held for Simone, and stays quiet when none are held", async () => {
+  const two = await tick(2);
+  expect(two.status).toBe(0);
+  expect(two.out).toContain("2 notice(s) with Simone: she has not tried it yet");
+  const none = await tick(0);
+  expect(none.status).toBe(0);
+  expect(none.out).toContain("nothing to send");
+  expect(none.out).not.toContain("with Simone");
+}, 60_000);
