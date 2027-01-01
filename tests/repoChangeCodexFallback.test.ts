@@ -242,3 +242,25 @@ describe("Codex edits; the runner commits, pushes and opens the PR — never mer
     expect(r.err).toContain("waits for it");
   });
 });
+
+describe("a spent Claude plan is a wait, and an old limit notice is not one", () => {
+  const notice = "ERROR: You've hit your usage limit. Try again at 11:46 AM.";
+  const spent = { code: 1, out: LIMIT_JSON, err: "" };
+
+  it("reads the Codex limit notice only from the last lines of the output", async () => {
+    const early = [notice, ...Array.from({ length: 20 }, (_, i) => `transcript line ${i}`), "ERROR: the test run crashed"].join("\n");
+    const crashed = await harness({ claude: spent, codex: { code: 1, out: early, err: "" } }).run();
+    expect(crashed.codexLimit).toBeNull();
+    const limited = await harness({ claude: spent, codex: { code: 1, out: "working", err: `transcript\n${notice}\n` } }).run();
+    expect(limited.codexLimit).toEqual({ resets: "11:46 AM" });
+  });
+
+  it("waits when Codex is signed out or too old, and says which", async () => {
+    const signedOut = await harness({ claude: spent, usable: { ok: false, why: "the Codex CLI is not signed in" } }).run();
+    expect(signedOut).toMatchObject({ waitForSeat: true, waitWhy: "Codex cannot stand in: the Codex CLI is not signed in" });
+    const old = await harness({ claude: spent, missing: "--add-dir" }).run();
+    expect(old).toMatchObject({ waitForSeat: true });
+    expect(old.waitWhy).toContain("--add-dir");
+    expect((await harness({ claude: { code: 1, out: "an ordinary failure", err: "" } }).run()).waitForSeat).toBeUndefined();
+  });
+});

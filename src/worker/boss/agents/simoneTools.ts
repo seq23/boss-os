@@ -67,6 +67,13 @@ export const SIMONE_RECORD_READS = {
   meeting_prep: `SELECT id, state, updated_at, json_extract(spec, '$.who') AS attendee,
     json_extract(spec, '$.event.title') AS title, json_extract(spec, '$.event.start') AS start
     FROM boss_commands WHERE kind = 'meeting_prep' ORDER BY updated_at DESC LIMIT 30`,
+  // Business emails and where each stands: 'waiting_check' and 'checking' are waiting for a plan to read the
+  // send checks, 'failed' stopped with `why` (agents/waitingSend.ts).
+  email_sends: `SELECT id, state, coalesce(json_extract(spec, '$.sender'), json_extract(spec, '$.from_mailbox')) AS written_by,
+    json_extract(spec, '$.business') AS business, json_extract(spec, '$.to') AS recipient,
+    json_extract(result, '$.draft_subject') AS subject, json_extract(result, '$.why') AS why, updated_at,
+    json_extract(spec, '$.expires') AS expires
+    FROM boss_commands WHERE kind = 'email' AND json_extract(spec, '$.business') IS NOT NULL ORDER BY updated_at DESC LIMIT 30`,
   kdp: `SELECT title_ref, label, state, updated_at FROM kdp_titles ORDER BY updated_at DESC LIMIT 30`,
   kdp_watch: readKdpCaseChecks,
   kdp_publish_attempts: (db: D1Database) => readKdpPublishAttempts(db, 12),

@@ -371,7 +371,10 @@ employees.get("/:id", async (c) => {
   const reviewsP = reads.all(true, () => c.env.DB.prepare(`SELECT * FROM employee_reviews WHERE employee_id = ? ORDER BY ts DESC LIMIT 10`).bind(id));
   const recentP = reads.all<{ id: string; title: string; status: string; cost_micros: number; created_at: number }>(true, () => c.env.DB.prepare(`SELECT id, title, status, cost_micros, created_at FROM tasks WHERE employee_id = ? ORDER BY created_at DESC LIMIT 20`).bind(id));
   const spendP = reads.first<{ total: number }>(true, () => c.env.DB.prepare(`SELECT COALESCE(SUM(cost_micros),0) AS total FROM usage_ledger WHERE employee_id = ?`).bind(id));
-  const commandsP = reads.all<{ id: string; kind: string; status: string; spec: string; created_at: number }>(true, () => c.env.DB.prepare(`SELECT id, kind, state AS status, spec, created_at FROM boss_commands WHERE (CASE WHEN kind = 'repo' THEN 'emp_repo' ELSE 'emp_chief' END) = ? ORDER BY created_at DESC LIMIT 20`).bind(id));
+  // `note`: why an email that waited for its send check is still here, in the words stored on the row.
+  const commandsP = reads.all<{ id: string; kind: string; status: string; spec: string; created_at: number; note: string | null }>(true, () => c.env.DB.prepare(`SELECT id, kind, state AS status, spec, created_at,
+      CASE WHEN kind = 'email' AND json_extract(spec,'$.sender') IS NOT NULL AND state IN ('waiting_check','checking','failed') THEN json_extract(result,'$.why') END AS note
+    FROM boss_commands WHERE (CASE WHEN kind = 'repo' THEN 'emp_repo' ELSE 'emp_chief' END) = ? ORDER BY created_at DESC LIMIT 20`).bind(id));
 
   /*
    * THE DUTIES SHE OWNS, AND THE DOCUMENTS SHE WORKS FROM.
@@ -413,7 +416,7 @@ employees.get("/:id", async (c) => {
     recent_tasks: recent.results ?? [],
     recent_work: [...(recent.results ?? []).map((t) => ({ ...t, type: "task" })), ...(commands.results ?? []).map((r) => {
       const spec = JSON.parse(r.spec);
-      return { id: r.id, title: spec.ask ?? spec.title ?? spec.who ?? spec.name ?? r.kind.replace(/_/g, " "), status: r.status, created_at: r.created_at, type: "command" };
+      return { id: r.id, title: spec.ask ?? spec.title ?? spec.who ?? spec.name ?? r.kind.replace(/_/g, " "), status: r.status, created_at: r.created_at, type: "command", note: r.note ?? null };
     })].sort((a, b) => Number(b.created_at) - Number(a.created_at)).slice(0, 20),
     lifetime_cost_micros: spend?.total ?? 0,
     duties: duties.results ?? [],
