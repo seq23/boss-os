@@ -1,3 +1,5 @@
+import { aiLineFor, htmlWithAiLine } from "../mail/aiLine.mjs";
+
 /**
  * MONTHLY REAL-WORK PHOTO ASK TO VALERIE (owner ruling, 8 Dec 2026 — kills the 1 Nov 2026 "never
  * Valerie" / weekly Sequoia Decide-item rule). When nothing new has come in for 30 days, Noelle
@@ -69,9 +71,10 @@ export function photoAskEmail({ days, now } = {}) {
     : `It's been ${span} since your last batch of job photos. We're lining up next month's Porch & Party posts and would love 5 to 10 shots from recent setups (full porch, details, or before-and-after) by ${byWhen}.`;
   const privacy = "Quick note before you upload: please crop out any faces or house numbers.";
   const uploadNote = `Upload straight to P&P Studio:\n${STUDIO_URL}\n(Or just reply to this email if that's easier.)`;
-  const aiLine = "No jobs lately? No problem. We'll post styled ideas clearly marked as inspiration, never as your work.";
-  const signoff = "Thanks so much,\nNoelle (AI assistant) for the Porch & Party social team";
-  const text = `Hi Valerie,\n\n${opener}\n\n${privacy}\n\n${uploadNote}\n\n${aiLine}\n\n${signoff}`;
+  const noJobs = "No jobs lately? No problem. We'll post styled ideas clearly marked as inspiration, never as your work.";
+  const signoff = "Thanks so much,\nNoelle, for the Porch & Party social team";
+  const ai = aiLineFor("Porch & Party", "Noelle");
+  const text = `Hi Valerie,\n\n${opener}\n\n${privacy}\n\n${uploadNote}\n\n${noJobs}\n\n${signoff}\n\n${ai}`;
   const html = `<!doctype html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -90,10 +93,10 @@ export function photoAskEmail({ days, now } = {}) {
         <a href="${STUDIO_URL}" style="display:inline-block;background:#b45309;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Upload photos</a>
       </p>
       <p style="margin:0 0 18px;font-size:13px;color:#6b5b4f;">Prefer email? Just reply here and attach them.</p>
-      <p style="margin:0 0 20px;color:#44403c;">${aiLine}</p>
+      <p style="margin:0 0 20px;color:#44403c;">${noJobs}</p>
       <p style="margin:0;padding-top:14px;border-top:1px solid #ece4d8;color:#57534e;font-size:13px;">
         Thanks so much,<br>
-        <strong style="color:#2c1810;">Noelle (AI assistant) for the Porch &amp; Party social team</strong>
+        <strong style="color:#2c1810;">Noelle, for the Porch &amp; Party social team</strong>
       </p>
     </div>
   </div>
@@ -104,6 +107,7 @@ export function photoAskEmail({ days, now } = {}) {
     subject: "Got any recent Porch & Party photos on your camera roll?",
     why: "Monthly check-in for any new Porch & Party photos from your camera roll.",
     text,
-    html,
+    // The AI line is the last line, under the signature (owner, 1 Jan 2027).
+    html: htmlWithAiLine(html, ai),
   };
 }

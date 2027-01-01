@@ -522,7 +522,7 @@ describe("what can never go, and what waits for her yes", () => {
   const herYes = async (id: string) => (await api(`/api/auth/tap/${(await row(id))!.tap_token}?do=send`, { method: "POST" })).text();
 
   it("refuses a TEST send with a spry.vc From at the send gate, before Google is called at all", async () => {
-    const out = await sendOne(env, { from: FROM_SPRY, to: TO, subject: "TEST", text: "TEST" });
+    const out = await sendOne(env, { from: FROM_SPRY, to: TO, subject: "TEST", text: "TEST", approval: "partner" });
     expect(out).toEqual({ ok: false, why: `${FROM_SPRY} is not a mailbox Simone may send from` });
     expect(calls).toEqual([]);
   });

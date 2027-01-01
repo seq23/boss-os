@@ -34,6 +34,7 @@ export declare const MIME_TELLS: ReadonlyArray<{ name: string; test: RegExp }>;
 
 export declare function htmlToText(html: string): string;
 export declare function readableText(source: string | ParsedMail, options?: { full?: boolean }): Promise<ReadableText>;
+export declare function textParts(source: string | ParsedMail): Promise<{ plain: string; html: string }>;
 export declare function stripSignature(text: string): string;
 export declare const QUOTE_START: RegExp;
 export declare const FORWARD_START: RegExp;

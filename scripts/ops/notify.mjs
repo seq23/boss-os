@@ -40,6 +40,7 @@ import { basename, join } from "node:path";
 import { outboundFilesPlan } from "../../src/shared/boss/service/files.mjs";
 import { layoutEmail, fromLegacy, plainProblems, simplifyForOwner, refsIn } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail, layoutOf } from "../../src/shared/boss/mail/ownerLayout.mjs";
+import { aiLineFor, aiLineProblem, htmlWithAiLine, placeAiLine } from "../../src/shared/boss/mail/aiLine.mjs";
 import { ownerDoor, eventKey } from "../../src/shared/boss/mail/ownerDoor.mjs";
 import { isOwner } from "../../src/shared/boss/intake/mail.mjs";
 import { ownerSenders } from "../../src/shared/boss/settings/ownerAddresses.mjs";
@@ -630,8 +631,13 @@ export function errandMail({ to, subject, text, cc = [], inReplyTo = null, unsub
   const name = String(business ?? "").replace(/[<>",;:()@\\[\]\r\n]/g, "").trim().slice(0, 60);
   const who = ASSISTANT_SENDERS[sender] ?? ASSISTANT_SENDERS.simone;
   const from = `${who.name}${name ? ` at ${name}` : ""} <${who.mailbox}>`;
-  const html = unsubscribe ? { html: leaveLinkHtml(text, unsubscribe) } : {};
-  return { from, to: [to], reply_to: who.mailbox, subject: String(subject).slice(0, 200), text, ...html, ...(cc.length ? { cc } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+  // THE AI LINE, LAST (1 Jan 2027). An errand is in Simone's or Noelle's own name, never a partner's, so it
+  // always says so; a queued row that already carries its business's line keeps it, moved to the bottom.
+  const words = placeAiLine(text, aiLineFor("Sequoia Taylor", who.name));
+  // The line is its own small paragraph in the HTML, under the message and its unsubscribe link.
+  const line = words.slice(words.lastIndexOf("\n") + 1);
+  const html = unsubscribe ? { html: htmlWithAiLine(leaveLinkHtml(words.slice(0, words.length - line.length).trimEnd(), unsubscribe), line) } : {};
+  return { from, to: [to], reply_to: who.mailbox, subject: String(subject).slice(0, 200), text: words, ...html, ...(cc.length ? { cc } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
 }
 /** Whose From this is, exactly: her name, optionally "at <business>", then her address. Null for any other. */
 const assistantFrom = (from) => (typeof from === "string" && from.indexOf("<") === from.lastIndexOf("<")
@@ -662,6 +668,8 @@ export function errandPayloadProblems(p, { owner = ownerTo() } = {}) {
   const copies = [...(p?.cc ?? []), ...(p?.bcc ?? [])].map((a) => String(a).toLowerCase());
   if (copies.includes(String(owner).toLowerCase())) out.push("copies the owner (no Cc by default)");
   if (p?.attachments?.length) out.push("carries a file");
+  const noLine = aiLineProblem({ text: p?.text, html: p?.html ?? null, approval: "none" });
+  if (noLine) out.push(noLine);
   return out;
 }
 /** The one POST of an errand to Resend. `{ ok, id }` or `{ ok: false, error }`; a payload that fails its check is never sent. */

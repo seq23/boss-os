@@ -19,6 +19,7 @@ import { isSuppressed, optedOut } from "../outreach/suppression";
 import { noelleRunning } from "../lib/noelleRunning";
 import { recordAgentDecision } from "../routes/decisions";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
+import { aiLineFor } from "../../../shared/boss/mail/aiLine.mjs";
 
 export const ORIGIN = "https://boss.sequoiataylor.com";
 
@@ -231,7 +232,7 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
     await save(env, id, { state: "outbox" }, now);
     return { sent: false, line: `Queued, not sent yet: it goes from ${spec.from_mailbox} on the next mail run.` };
   }
-  const out = await sendOne(env, { from: spec.from_mailbox, to: spec.to, subject: result.draft_subject, text: result.draft_text, command_id: row.id });
+  const out = await sendOne(env, { from: spec.from_mailbox, to: spec.to, subject: result.draft_subject, text: result.draft_text, command_id: row.id, approval: "partner" });
   if (!out.ok) {
     await save(env, id, { state: "approved", result: { ...result, send_error: out.why } }, now);
     return { sent: false, line: `Not sent yet: ${out.why}. Danielle has it, and it goes once that is fixed.` };
@@ -246,7 +247,9 @@ export async function sendTestRing(env: Env, nonce: string, word: string) {
   // The mailbox her sends really go from (her own @sequoiataylor.com address only receives, so it cannot send).
   return sendOne(env, {
     from: DEFAULT_MAILBOX, to: GRADER_ADDRESS, subject: `TEST ${nonce} ${word}`,
-    text: "TEST: the outside grader's morning check. Nothing to do.",
+    // Agent mail nobody approves (Simone rings by herself), so it carries the AI line like any other.
+    text: `TEST: the outside grader's morning check. Nothing to do.\n\n${aiLineFor("Sequoia Taylor", "Simone")}`,
+    approval: "none",
   });
 }
 

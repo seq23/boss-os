@@ -31,6 +31,7 @@ import { isSuppressed, normaliseEmail } from "../outreach/suppression";
 import { getSetting, setSetting } from "../lib/settings";
 import { effectivePostalAddress } from "../outreach/engine";
 import { canSpamFooter, companyLines, unsubscribeUrl } from "../outreach/compose";
+import { aiLineFor, placeAiLine } from "../../../shared/boss/mail/aiLine.mjs";
 import { businessByKey } from "../outreach/catalog";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 import sites from "../../../shared/boss/maps/sites.json";
@@ -225,12 +226,12 @@ export async function sendOutreach(
     .bind(outreachKey).first<{ postal_address: string | null }>();
   const { address } = await effectivePostalAddress(env.DB, outreachKey, own?.postal_address);
   if (!address) return refuse("NO_POSTAL_ADDRESS", `No postal address is on file for ${entry.label}, so no business email can go.`);
-  const why = `Sent by ${who.name}, an AI assistant for ${entry.label}.`;
+  const ai = aiLineFor(entry.label, who.name);
   const lines = catalog ? companyLines(catalog, address) : [`${entry.label}, ${address}`];
   // The reader needs a way to the thing being written about. Only a live site of this business, never a guessed one.
   const site = sites.rows.find((s) => s.id === entry.key && s.status === "live");
   const link_line = site?.url && !body.includes(site.domain ?? site.url) ? `${entry.label}: ${site.url}\n\n` : "";
-  const withFooter = (link: string) => `${body}\n\n${link_line}${canSpamFooter(why, link, lines)}`;
+  const withFooter = (link: string) => `${placeAiLine(`${body}\n\n${link_line}${canSpamFooter("", link, lines)}`, ai)}\n`;
 
   /** The recipient's own unsubscribe link, one per address. 'done' keeps the outreach engine from ever sequencing the row. */
   const theirLink = async (): Promise<string | null> => {
