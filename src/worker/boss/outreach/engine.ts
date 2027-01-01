@@ -27,14 +27,14 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { SettingStop, settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, trackingHold, type Business } from "./catalog";
+import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, sendingDomainStop, startHold, trackingHold, type Business } from "./catalog";
 import {
   BOUNCE_WINDOW_MS, DAY_MS, chicagoParts, dailyCap, inSendWindow, pauseReason, refusal, sendsThisTick, type Sending,
 } from "./brakes";
 import { bouncedAddress, classifyReply, type ReplyClass, type ReplyMeaning } from "./classify";
 import { composeEmail, signatureFor } from "./compose";
 import { mailAuthRefusal } from "./mailauth";
-import { GmailSession, addressOf } from "./gmail";
+import { GmailSession, addressOf, replyRouteStop } from "./gmail";
 import { crawlCandidates, randomToken, readDirectories, readNextSlice } from "./lists";
 import { isSuppressed, normaliseEmail, suppress } from "./suppression";
 import { fixBounces, recordBounce, recordRestart } from "./bounceFix";
@@ -161,7 +161,7 @@ export async function runOutreachTick(env: Env, now = Date.now(), fetchImpl: typ
     out.stop = "NAMED STOP: the Worker holds no Google key (GSC_SERVICE_ACCOUNT_JSON), so outreach can neither read replies nor send.";
   } else {
     try {
-      const read = await processReplies(env, mailbox, now, gap);
+      const read = await processReplies(env, mailbox, now);
       out.replies = read.handled;
       hold = read.held;
       if (hold.replies) out.held = { replies: hold.replies, addresses: hold.emails.size, why: hold.why };
@@ -405,6 +405,7 @@ export async function sendTest(
       ...(b.partner ? { contactFirst: "Alex", angle: Object.keys(b.partner.angles)[0], pageUrl: "https://boss.sequoiataylor.com/p/test-page-token-0000" } : {}),
       postalAddress: postal.address || "(postal address not yet set — test send only)",
       firstSubject: `[${why}] ${b.brand}`,
+      subjectPrefix: "TEST: ",
     });
     const sent = await mailbox.send(b, mail.raw, null);
     const from = await mailbox.fromOf(sent.id);
@@ -533,7 +534,10 @@ async function sendForBusiness(
     // The Scorecard's pause is its own hold (0420): sending waits while either is set.
     pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null) ?? (st.scorecard_paused_at ? st.scorecard_pause_reason ?? "Paused by the Scorecard, with the owner's approval." : null)
       // Lifting a pause must not promise tracking a brand does not have.
-      ?? trackingHold(b),
+      ?? trackingHold(b)
+      // A one-off list never sends from a main domain, or before its date, even with the pause lifted.
+      ?? sendingDomainStop(b)
+      ?? startHold(b, now),
   };
   // DNS is read only once every other brake would let a live send through; a gap refuses it.
   const hold = refusal({ ...gateBase, mailAuthMissing: null, isTestRecipient: false });
@@ -545,6 +549,8 @@ async function sendForBusiness(
   const authGap = await mailAuthRefusal(b.sender.split("@")[1]!, fetchImpl);
   const no = refusal({ ...gateBase, mailAuthMissing: authGap, isTestRecipient: false });
   if (no) { refused[b.key] = no; return { sent: 0, stop: no }; }
+  const noReplies = await replyRouteStop(mailbox, b);
+  if (noReplies) { refused[b.key] = noReplies; return { sent: 0, stop: noReplies }; }
 
   const cap = dailyCap(st.ramp_started_at, now);
   const today = await sentToday(db, b.key, now);
@@ -655,7 +661,7 @@ async function sendForBusiness(
  * Read what came back: replies in threads outreach started, and bounce notices. Nothing else in the
  * mailbox is fetched.
  */
-export async function processReplies(env: Env, mailbox: GmailSession, now: number, gap: string | null = null): Promise<{ handled: number; held: ReplyHold }> {
+export async function processReplies(env: Env, mailbox: GmailSession, now: number): Promise<{ handled: number; held: ReplyHold }> {
   const db = env.DB;
   const threads = await db.prepare(
     `SELECT id, business_key, email, thread_id, state, campaign_id FROM outreach_prospects WHERE thread_id IS NOT NULL`,
@@ -666,21 +672,31 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
   const alreadyRead = new Set([...(processed.results ?? []), ...(unclear.results ?? [])].map(({ gmail_message_id }) => gmail_message_id));
   const inbound = await mailbox.list("in:anywhere -in:drafts -in:chats -in:sent -from:me", 500);
   /*
-   * While replies are unread from a gap, a reply may sit in a thread outreach did not start (a new
-   * mailbox, a forward). Everything since the gap is then read and matched by the writer's address.
+   * EVERY NEW EMAIL FROM SOMEONE WE WROTE TO IS READ, in our thread or not: the mailto opt-out and many
+   * replies start a new one. Matched by the writer's address, from our first email to them on.
    */
-  const late = new Set<string>();
-  const byEmail = new Map<string, any>();
-  if (gap) {
-    const written = await db.prepare(
-      `SELECT id, business_key, email, thread_id, state, campaign_id FROM outreach_prospects WHERE source != 'test_recipient' AND (thread_id IS NOT NULL OR step > 0)`,
-    ).all<any>();
-    for (const p of written.results ?? []) byEmail.set(normaliseEmail(p.email), p);
-    const after = Math.floor(new Date(gap).getTime() / 1000);
-    for (const m of await mailbox.list(`in:anywhere -in:drafts -in:chats -in:sent -from:me after:${after}`, 500)) late.add(m.id);
+  const written = await db.prepare(
+    `SELECT p.id, p.business_key, p.email, p.thread_id, p.state, p.campaign_id,
+            COALESCE((SELECT MIN(s.sent_at) FROM outreach_sends s WHERE s.prospect_id = p.id), 0) AS first_sent
+       FROM outreach_prospects p WHERE p.source != 'test_recipient' AND (p.thread_id IS NOT NULL OR p.step > 0)
+      ORDER BY first_sent`,
+  ).all<any>();
+  const byEmail = new Map<string, any[]>();
+  for (const p of written.results ?? []) {
+    const email = normaliseEmail(p.email);
+    byEmail.set(email, [...(byEmail.get(email) ?? []), p]);
+  }
+  const addresses = [...byEmail.keys()];
+  const fromThem: { id: string; threadId: string }[] = [];
+  // Forty addresses to a search keeps the query short.
+  for (let i = 0; i < addresses.length; i += 40) {
+    const batch = addresses.slice(i, i + 40);
+    const since = Math.min(...batch.map((a) => byEmail.get(a)![0].first_sent));
+    fromThem.push(...await mailbox.list(`in:anywhere -in:drafts -in:chats -in:sent -from:me from:(${batch.join(" OR ")}) after:${Math.floor(since / 1000)}`, 500));
   }
   const candidates = [
-    ...inbound.filter((m) => byThread.has(m.threadId) || late.has(m.id)),
+    ...inbound.filter((m) => byThread.has(m.threadId)),
+    ...fromThem,
     ...(await mailbox.list("from:(mailer-daemon OR postmaster) -in:drafts", 500)),
   ];
   let handled = 0;
@@ -694,24 +710,34 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     const thread = prospect ? await mailbox.readThread(c.threadId) : [await mailbox.read(c.id)];
     const msg = thread.find((message) => message.id === c.id);
     if (!msg) throw new Error("Outreach could not check replies: Gmail omitted a listed reply.");
-    if (!prospect && late.has(c.id)) prospect = byEmail.get(addressOf(msg.headers["from"] ?? "")) ?? null;
     const from = addressOf(msg.headers["from"] ?? "");
+    // Outside our thread: every sequence we have running to that address, the latest one answering for it.
+    const theirs = prospect ? [] : (byEmail.get(normaliseEmail(from)) ?? []).filter((p) => !msg.internalDate || msg.internalDate >= p.first_sent);
+    prospect ??= theirs.at(-1) ?? null;
+    const others = theirs.slice(0, -1);
+    if (theirs.length && held.why === "allowance-exhausted") { holdReply(held, prospect, "allowance-exhausted"); continue; }
     // Do not treat a DSN quoted inside a conversation as a bounce.
     const failedRecipient = msg.headers["content-type"]?.toLowerCase().includes("report-type=delivery-status")
       || msg.headers["x-failed-recipients"] ? bouncedAddress(msg.body, msg.headers) : null;
     let meaning: ReplyMeaning | null = null;
-    if (!failedRecipient) {
+    // Our own List-Unsubscribe header asks for exactly this subject (compose.ts), and the mail it makes can be
+    // empty: an opt-out in code, no model asked.
+    const optOut = (msg.headers["subject"] ?? "").trim().toLowerCase() === "unsubscribe";
+    if (!failedRecipient && !optOut) {
       // Orphan messages in the delivery-notice search must carry a DSN field to affect outreach.
       if (!prospect) continue;
       // Read on the capped Claude API first, then free lanes with names masked (classify.ts readOnClaudeApi).
       const result = await classifyReply(msg, thread, env);
       // The model could not tell: record it, stop the sequence, tell her once, never read it again.
-      if (result.status === "uncertain") { await recordUnclear(env, prospect, from, c.id, now); handled += 1; continue; }
+      if (result.status === "uncertain") {
+        for (const other of others) await act(env, "not_now", other, from, now);
+        await recordUnclear(env, prospect, from, c.id, now); handled += 1; continue;
+      }
       // Unread, unrecorded and retried next tick; only this address (and its partner campaign) waits.
       if (result.status !== "ok") { holdReply(held, prospect, result.status); continue; }
       meaning = result.meaning;
     }
-    const cls: ReplyClass = meaning?.classification ?? "bounce";
+    const cls: ReplyClass = meaning?.classification ?? (optOut && !failedRecipient ? "unsubscribe" : "bounce");
     let subject = from;
     if (cls === "bounce") {
       const failed = failedRecipient ?? prospect?.email ?? null;
@@ -730,7 +756,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
         if (!(prospect && normaliseEmail(failed) === normaliseEmail(prospect.email) && await campaignBounced(env, prospect, now))) await recordBounce(db, prospect, failed, now);
       }
     } else if (prospect) {
-      await act(env, cls, prospect, from, now);
+      for (const each of [...others, prospect]) await act(env, cls, each, from, now);
     }
     if (!prospect && cls !== "bounce") continue;
     const biz = prospect ? businessByKey(prospect.business_key) : null;
@@ -739,7 +765,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     const canReply = cls !== "auto_reply" && cls !== "unsubscribe" && cls !== "complaint";
     const groupPrice = biz?.key === GROUPS_KEY && meaning?.asksPrice;
     const needsReply = meaning?.replyNeed === "asks" || meaning?.replyNeed === "invites";
-    const approvalId = prospect && meaning && canReply && recipients.to.length && (biz?.partner || ((cls === "interested" || groupPrice) && needsReply))
+    const approvalId = prospect && meaning && canReply && recipients.to.length && (biz?.partner || biz?.oneOff || ((cls === "interested" || groupPrice) && needsReply))
       ? await raiseInterested(env, prospect, from, meaning, now, recipients) : null;
     await db.prepare(
       `INSERT INTO outreach_replies (id, gmail_message_id, business_key, prospect_id, from_email, classification, excerpt, approval_id, received_at, reply_need)
@@ -839,6 +865,8 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
   const { raiseJudgementCall } = await import("../approvals/raise");
   if (b.key === GROUPS_KEY) return raiseGroupReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
   if (b.partner) return raisePartnerReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
+  // Before any offer: this reader was sent a free list, so the draft sells nothing (OneOff).
+  if (b.oneOff) return raiseOneOffReply(env, b, p, from, meaning, now, raiseJudgementCall, recipients);
   let code: string | null = null;
   if (b.kind === "affiliate") code = (await ensurePartner(env.DB, b, p, now)).code;
   const link = code ? `${b.partnerUrl ?? b.offerUrl}?ref=${code}` : b.offerUrl;
@@ -866,6 +894,26 @@ async function raiseInterested(env: Env, p: any, from: string, meaning: ReplyMea
     lane: "ops",
     risk: "low",
     resumeDetail: { prospect_id: p.id, to: recipients.to.join(", "), cc: recipients.cc, subject: `Re: ${p.last_subject ?? b.brand}`, body: reply, business_key: b.key },
+  }, now);
+  return raised.approvalId;
+}
+
+/** A ONE-OFF CAMPAIGN'S READER WROTE BACK. Every human reply goes to her, with a plain thank-you and no offer. */
+async function raiseOneOffReply(
+  env: Env, b: Business, p: any, from: string, meaning: ReplyMeaning, now: number,
+  raise: typeof import("../approvals/raise").raiseJudgementCall, recipients: Recipients,
+): Promise<string | null> {
+  const reply = `Thank you for writing back.\n\n${signatureFor(b)}`;
+  const raised = await raise(env, {
+    title: `${b.brand}: ${p.org_name ?? from} wrote back`,
+    question:
+      `${p.org_name ?? from} (${from}) replied to the community list email:\n\n${quoteOf(meaning.excerpt, 500)}\n\n` +
+      `Suggested next step: ${b.nextStep}\n\nApprove and the reply below goes to your drafts, written from ${b.sender}, to everyone on their email. Add your answer before you send it:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
+    resumeKind: "outreach_interested",
+    employeeId: "emp_relationship",
+    lane: "ops",
+    risk: "low",
+    resumeDetail: { prospect_id: p.id, from: `"${b.oneOff!.fromName}" <${b.sender}>`, to: recipients.to.join(", "), cc: recipients.cc, subject: `Re: ${p.last_subject ?? b.brand}`, body: reply, business_key: b.key },
   }, now);
   return raised.approvalId;
 }
