@@ -368,26 +368,3 @@ export function classify(input: {
     executionAssignment: assignment, reason, matched,
   };
 }
-
-/**
- * Which existing employee should carry this kind of work.
- * Used by the need classifier before anyone proposes a new one.
- */
-export const KIND_TO_DEPARTMENT: Record<IntakeKind, string> = {
-  one_off: "Command + Operations",
-  recurring_duty: "Command + Operations",
-  scheduled_check: "Command + Operations",
-  triggered_workflow: "Command + Operations",
-  approval_request: "Command + Operations",
-  research: "Build / Repo / Document",
-  drafting: "Build / Repo / Document",
-  coaching: "Coaching Faculty",
-  memory_promotion: "Knowledge + Memory",
-  relationship: "Relationship + Meeting",
-  decision_support: "Command + Operations",
-  repository: "Build / Repo / Document",
-  model_benchmark: "Continuity + Local Model",
-  trading: "Trading Firm Agents",
-  west_peek_bridge: "Command + Operations",
-  new_agent_proposal: "Command + Operations",
-};

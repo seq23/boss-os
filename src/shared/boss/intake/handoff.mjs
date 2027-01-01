@@ -34,9 +34,11 @@
  * Plain ESM with a hand-written `.d.mts`, like its neighbours, so `scripts/validate` exercises these
  * rules directly rather than asserting a copy of them.
  */
+import { DEPARTMENTS } from "../departments.mjs";
+
 
 /** The desk the owner's untagged mail lands on. Work may be moved off it, and off no other. */
-export const HOLDING_DEPARTMENT = "Office of the Principal";
+export const HOLDING_DEPARTMENT = "executive_operations";
 
 /**
  * THE SIGNALS, ONE DEPARTMENT AT A TIME.
@@ -48,7 +50,7 @@ export const HOLDING_DEPARTMENT = "Office of the Principal";
  */
 export const HANDOFF_RULES = [
   {
-    department: "Relationships",
+    department: "relationships",
     why: "it names a counterparty and a trade in her book — that is the Relationships desk's whole job",
     needs: [
       // Something being placed or found.
@@ -183,15 +185,13 @@ export function handoffFor({ text = "", subject = "", fromDepartment = "", outco
  * The seat in that department, out of the roster that was read from D1.
  *
  * THE ROSTER IS THE ROSTER. This takes the list the caller already read from `employees` and never
- * holds one of its own — the defect this repo names most often is two components each keeping their
- * own list with no link between them, and a hardcoded `emp_relationship` here would be exactly that.
+ * holds one of its own; who answers for a department comes from the department map.
  * Null when the department has nobody in it, and null must leave the message where it was: a handoff
  * to an empty desk is worse than no handoff.
  */
 export function seatInDepartment(roster, department) {
-  const want = String(department ?? "").trim().toLowerCase();
-  if (!want) return null;
-  return (roster ?? []).find((s) => String(s?.department ?? "").trim().toLowerCase() === want) ?? null;
+  const owner = DEPARTMENTS.find((d) => d.id === department)?.owner;
+  return owner ? (roster ?? []).find((s) => s?.id === owner) ?? null : null;
 }
 
 /**

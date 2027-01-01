@@ -249,12 +249,20 @@ describe("Phase 2 — No Agent Sprawl", () => {
   });
 
   it("raises an approval only when every criterion genuinely holds", async () => {
-    // Coaching Faculty has no seeded employee, so the five criteria decide it.
-    const assessment = await post("/api/intake/assessments", {
+    // Imani answers for coaching (the department map), so no new agent is justified while she is here.
+    const need = {
       request: "Rebuild my recovery practice for low energy days",
       recurring: true, distinct_domain: true, permission_sensitive: true,
       memory_boundary: true, risk_bearing: true,
-    });
+    };
+    const covered = (await post("/api/intake/assessments", need)).body.data;
+    expect(covered.outcome).toBe("use_existing_employee");
+    expect(covered.rationale).toContain("Imani");
+
+    // With that desk empty, the five criteria decide it.
+    await env.DB.prepare("UPDATE employees SET status = 'paused' WHERE id = 'emp_practice'").run();
+    const assessment = await post("/api/intake/assessments", need);
+    await env.DB.prepare("UPDATE employees SET status = 'active' WHERE id = 'emp_practice'").run();
     const a = assessment.body.data;
     expect(a.classification.intakeKind).toBe("coaching");
     expect(a.outcome).toBe("new_agent_justified");
