@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -21,6 +21,28 @@ it("counts only builds that reached a model, however many ticks waited", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("starts the count again only after the retry time it is given", () => {
+  const dir = mkdtempSync(join(tmpdir(), "repo-change-retried-"));
+  const dispatch = "=== build on ai-run --role worker started";
+  try {
+    const current = join(dir, "build-current.log");
+    writeFileSync(join(dir, "build-2026-12-19T16-20-03-000Z.log"), dispatch);
+    writeFileSync(join(dir, "build-2026-12-21T16-20-03-000Z.log"), dispatch);
+    writeFileSync(join(dir, "build-undated.log"), dispatch);
+    expect(priorBuildAttempts(dir, current, null)).toBe(3);
+    expect(priorBuildAttempts(dir, current, Date.parse("2026-12-20T00:00:00Z"))).toBe(2);
+    expect(priorBuildAttempts(dir, current, Date.parse("2026-12-22T00:00:00Z"))).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The join: what the claim carries is what the runner counts from.
+it("hands the claim's retry time to the counter", () => {
+  const runner = readFileSync(join(process.cwd(), "scripts/ops/repo-change.mjs"), "utf8");
+  expect(runner).toContain("priorBuildAttempts(dir, log, claim.retried_at)");
 });
 
 const id = "rc_example";
