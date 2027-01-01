@@ -458,6 +458,10 @@ repoChanges.post("/:id/land", async (c) => {
   if (!gate.ok) throw conflict(`${row.id} may not land: ${gate.why}`);
   const mergeSha = text(b?.merge_sha, 64);
   if (!mergeSha || !/^[0-9a-f]{7,40}$/i.test(mergeSha)) throw badRequest("A land report needs merge_sha", "The merge commit ~/bin/land printed.");
+  // Proven live needs the recorded step's own exit 0. No result, or any other, is not proof.
+  if (row.post_land_command && postLandVerdict(b?.live_proof?.post_land?.rc) !== "passed") {
+    throw conflict(`${row.id}: its check after going live has no passing result, so it is not proven live. Report /not-tested or /rework.`);
+  }
   /*
    * A REPAIR'S RESULT IS ONE MORNING LINE, NEVER A SEPARATE EMAIL (owner, 2 Nov 2026). It reports the
    * line it put in Simone's "Done for you" (`done_line`) instead of a message id; her own request
