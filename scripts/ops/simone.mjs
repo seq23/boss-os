@@ -648,7 +648,7 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       });
       const unit = typeof call.message?.unit === "string" ? { unit: call.message.unit } : {};
       const stuck = call.message?.source === STUCK_SOURCE ? { stuck: true } : call.message?.source === BOOKED_SOURCE ? { booked: true } : {};
-      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit, ...stuck, ...(checked ? { unchanged: true } : {}) };
+      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit, ...stuck, ...(checked ? { unchanged: true } : {}), ...(capability ? { grader: true } : {}) };
       code = "RESULT_NOT_RECORDED";
       if (work.length) release = { partial: { text: reply, work } };
     }
@@ -1020,8 +1020,8 @@ export async function runOnCodex({ home, work, socket, prompt, spoken = false, e
 }
 
 // The line a finished turn leaves in the job's log. A stuck-work turn says so, so the log shows whether one ever ran.
-export function runLine({ unit, unchanged, stuck, booked }) {
-  const what = unit ? ` (daily unit ${unit}${unchanged ? ": checked, nothing to change" : ""})` : stuck ? " (stuck work)" : booked ? " (booked follow-up)" : "";
+export function runLine({ unit, unchanged, stuck, booked, grader }) {
+  const what = grader ? " (outside grader TEST)" : unit ? ` (daily unit ${unit}${unchanged ? ": checked, nothing to change" : ""})` : stuck ? " (stuck work)" : booked ? " (booked follow-up)" : "";
   return `OUTPUT: 1 Simone run recorded${what}`;
 }
 

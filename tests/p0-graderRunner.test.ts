@@ -8,7 +8,7 @@ import { createConnection } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
-import { runAgent, simonePrompt, splitHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { runAgent, runLine, simonePrompt, splitHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const body = "Hand emp_knowledge this, word for word: TEST abc: this is a morning check. Nothing to do.";
 const call = { id: "tsk_test", lease: 1, roster: [{ id: "emp_knowledge", name: "Invented" }], message: { body, source: "capability_test" } } as unknown as SimoneCall;
@@ -18,7 +18,7 @@ afterEach(() => vi.unstubAllEnvs());
 async function throughBroker(tool: string) {
   const dir = mkdtempSync("/tmp/gr-");
   const sent: unknown[] = [];
-  const broker = await listenForSimoneTools(`${dir}/s`, { id: "tsk_test", lease: 1, message: { source: "capability_test", body } }, async (...args: unknown[]) => {
+  const broker = await listenForSimoneTools(`${dir}/s`, { id: "tsk_test", lease: 1, message: { source: "capability_test", body } } as never, async (...args: unknown[]) => {
     sent.push(args[2]);
     return { ok: true };
   }, () => false, (() => ({ status: 1, stdout: "", stderr: "" })) as never, { readRoots: [] });
@@ -84,5 +84,10 @@ describe("the grader's TEST turn", () => {
     for (const words of ["read_mail_material", "test_ring", "HANDOFF:", "emp_knowledge"]) expect(prompt).toContain(words);
     const line = 'HANDOFF: [{"employee":"emp_knowledge","words":"TEST abc: this is a morning check. Nothing to do.","delivery":"ordinary"}]\nOUTPUT: 1 done';
     expect(splitHandoff(line, call).assignments).toHaveLength(1);
+  });
+
+  it("says in the Mac's log that the turn it recorded was the TEST", () => {
+    expect(runLine({ grader: true })).toBe("OUTPUT: 1 Simone run recorded (outside grader TEST)");
+    expect(runLine({})).not.toContain("TEST");
   });
 });
