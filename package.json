@@ -88,6 +88,7 @@
     "validate:sql": "node scripts/validate/sql-against-schema.mjs && node scripts/validate/sql-against-schema.mjs --self-test",
     "validate:value-shapes": "node scripts/validate/value-shapes.mjs && node scripts/validate/value-shapes.mjs --self-test",
     "vault:doctor": "node scripts/vault/vault.mjs doctor",
+    "vault:drill": "node scripts/backup/secrets-drill.mjs",
     "vault:import": "node scripts/vault/vault.mjs import",
     "vault:init": "node scripts/vault/vault.mjs init",
     "vault:remove": "node scripts/vault/vault.mjs remove",

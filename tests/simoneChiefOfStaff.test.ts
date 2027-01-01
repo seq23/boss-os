@@ -105,8 +105,14 @@ describe("Step 3: send_as_simone own-address sending hard stops", () => {
 
 describe("Step 4: draft_for_her and daily 'mail that needs you' (inbox tidy stays dry-run)", () => {
   it("draft_for_her always requires tap and flags Google Allow for personal Gmail drafts", () => {
-    const decide = validateDraftForHer({ to: "alex@example.com", subject: "Re: Coffee", body: "Thursday works!" });
-    expect(decide).toMatchObject({ ok: true, channel: "decide", requiresTap: true, requiresGoogleAllow: false });
+    const decide = validateDraftForHer({ business: "west-peek", to: "alex@example.com", subject: "Re: Coffee", body: "Thursday works!" });
+    expect(decide).toMatchObject({ ok: true, channel: "decide", from: "sequoia@westpeek.ventures", requiresTap: true, requiresGoogleAllow: false });
+    // Nobody else's mail goes from the West Peek mailbox by default, and a tap can only send from a mailbox that sends.
+    for (const business of [undefined, "porch-and-party", "brokerage"]) {
+      expect(validateDraftForHer({ business, to: "alex@example.com", subject: "Hi", body: "Note" })).toMatchObject({ ok: false, code: "FROM_REQUIRED" });
+    }
+    expect(validateDraftForHer({ from: "someone@example.org", to: "alex@example.com", subject: "Hi", body: "Note" }))
+      .toMatchObject({ ok: false, code: "FROM_CANNOT_SEND" });
 
     const gmail = validateDraftForHer({ channel: "gmail_draft", to: "alex@example.com", subject: "Re: Coffee", body: "Thursday works!" });
     expect(gmail).toMatchObject({ ok: true, channel: "gmail_draft", requiresTap: true, requiresGoogleAllow: true });

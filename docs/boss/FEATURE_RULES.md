@@ -1257,6 +1257,16 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
    - Both assistants read their waiting emails (Simone in her record, `email_sends`; Noelle in her context), and
      Simone's page lists them as waiting with the reason.
 
+## Drafts filed for her tap (1 Jan 2027)
+
+- A draft an assistant files for her Send (`draft_for_her`, or a held `send_outreach`) is never filed for, and never
+  sent to, an address that opted out or bounced. The tap checks again (`RECIPIENT_SUPPRESSED`).
+- "Try again" and "Change" write from what she asked for and the previous words; an assistant's address is never
+  rewritten in her name.
+- The West Peek mailbox is the default From only for West Peek's own mail (`FROM_REQUIRED`).
+- A draft whose card did not go out is shown by the next command run, for three days.
+- Tests: `tests/boss/simoneGatedSend.test.ts`, `tests/simoneChiefOfStaff.test.ts`.
+
 ## Simone: posting to social media
 
 Same words of hers, 25 Dec 2026. Simone may publish one post through `publish_post`
