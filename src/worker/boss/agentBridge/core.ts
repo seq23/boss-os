@@ -61,7 +61,7 @@ export async function mintToken(db: D1Database, agent: string, now: number): Pro
       .bind(id, agent, await sha256(token), now, expires, agent, now, LIMITS.liveTokens),
     auditIf(db, { at: now, actor: "sequoia", tool: "mint_token", outcome: agent }),
   ]);
-  if (!made!.meta.changes) refuse(409, "token_limit", `two live tokens already; revoke one first`);
+  if (!made!.meta.changes) refuse(409, "token_limit", "Two keys are already live. Remove one first");
   return { id, token, expires_at: expires };
 }
 
@@ -123,4 +123,39 @@ export async function setSwitch(env: Env, target: string, on: boolean, now: numb
         WHERE status IN ('claimed','checking') ${target === "bridge" ? "" : "AND assignee = ?"}`).bind(...(target === "bridge" ? [now] : [now, target])));
   }
   await db.batch(stmts);
+}
+
+/**
+ * No earlier yes stands (a restore, or a new set of passkeys): every approval is unread again and above green it waits
+ * for her own tap. A held task stays held and returns to triage when it is let go. A refusal stays a refusal.
+ */
+export const unapproveAll = (db: D1Database) => db.prepare(`UPDATE agent_bridge_tasks SET approval = CASE WHEN approval = 'refused' THEN 'refused' ELSE 'unread' END,
+  approval_by = NULL, approval_at = NULL, approval_hash = NULL, her_tap_needed = 1, crossed = 0, cleared = '{}',
+  lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL,
+  prior_status = CASE WHEN status = 'held' THEN 'triage' ELSE prior_status END,
+  status = CASE WHEN status IN ('open','claimed','checking','returned') THEN 'triage' ELSE status END`);
+
+/**
+ * Bridge cards are raised from the tasks and are never restored: a planted row could carry innocent words over a real
+ * task. Nor may a restore rewrite the words of a card that is live now. Both are taken out of the snapshot's rows,
+ * with the rows that cannot stand without them (their history and attachments), so the restore still commits.
+ */
+export async function dropBridgeCards(db: D1Database, tables: Record<string, unknown>): Promise<void> {
+  type Row = Record<string, unknown>;
+  const rowsOf = (name: string) => (Array.isArray(tables[name]) ? (tables[name] as Row[]) : []);
+  const live = await db.prepare("SELECT id, approval_id FROM judgement_calls WHERE resume_kind LIKE 'agent_bridge%'").all<Row>();
+  const planted = rowsOf("judgement_calls").filter((r) => String(r?.resume_kind ?? "").toLowerCase().startsWith("agent_bridge"));
+  const bridge = [...live.results, ...planted];
+  const judgements = new Set(bridge.map((r) => r.id));
+  const cards = new Set(bridge.map((r) => r.approval_id).filter(Boolean));
+  for (const name of Object.keys(tables)) {
+    if (!Array.isArray(tables[name])) continue;
+    tables[name] = rowsOf(name).flatMap((r) => {
+      if (name === "approvals") return cards.has(r?.id) ? [] : [r];
+      if (name === "judgement_calls") return planted.includes(r) ? [] : [r];
+      if (judgements.has(r?.judgement_id)) return [];
+      if (!cards.has(r?.approval_id)) return [r];
+      return name === "approval_events" ? [] : [{ ...r, approval_id: null }];
+    });
+  }
 }

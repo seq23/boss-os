@@ -16,6 +16,25 @@ export function passkeyEmail(): AlertDraft {
   });
 }
 
+export function setupCodeStoppedEmail(): AlertDraft {
+  const subject = "Ten wrong setup codes for Agent Bridge, so setup stopped for an hour";
+  return ownerEmail({
+    who: "Kendra", layout: "note", subject,
+    why: "The setup code is what lets a phone save the passkey that says yes as you.",
+    act: "If that was you, wait an hour and type the code exactly as saved. If it was not: someone has your Boss OS passcode, so change it, and save a new BRIDGE_PASSKEY_SETUP_CODE in Cloudflare.",
+    happened: "Ten wrong setup codes were typed within an hour.",
+  });
+}
+
+/** Sent once, by the tenth wrong code. A send that fails changes nothing: the codes stay stopped. */
+export async function sendSetupCodeStopped(env: Env, now: number): Promise<void> {
+  try {
+    await sendDeveloperAlert(env, setupCodeStoppedEmail(), { where: "bridge_passkey", employee: "emp_chief" }, fetch.bind(globalThis), now);
+  } catch {
+    console.warn(JSON.stringify({ level: "warn", what: "bridge_setup_code_notice_unsent" }));
+  }
+}
+
 /** True when nothing is left waiting to be told. */
 export async function sendPasskeyNotices(env: Env, now: number): Promise<boolean> {
   const { results } = await env.DB

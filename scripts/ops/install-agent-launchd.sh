@@ -1341,13 +1341,12 @@ echo "Installed $NOELLE_LABEL — a tick every 30 minutes (ANY): her calls 10:00
 # `repo_change`, executor `repo-change.sh`; `validate:duty-delivery` and `validate:repo-lane` pin
 # the pair and the landing rule.
 #
-# EVERY 20 MINUTES, 06:00–22:00 CENTRAL, AND WHY THAT IS NOT THE POLL SHE OBJECTED TO. The 96x/day
+# EVERY 20 MINUTES, DAY AND NIGHT (1 Jan 2027: finished repairs sat from 21:40 to 10:00 behind a time cap), AND WHY THAT IS NOT THE POLL SHE OBJECTED TO. The 96x/day
 # runaway she stopped was a Worker waking itself to drain a queue that receives one item a morning.
 # This is her Mac making ONE authenticated GET (~1 ms of Worker CPU) and exiting in about a second
 # when nothing is claimable — and the lane is a conversation: she emails, the plan comes back, she
 # replies, the build starts. A six-times-a-day cadence would make each of those legs wait hours;
-# twenty minutes is the longest wait that still feels like an employee answering. 49 ticks a day;
-# nothing at night, because a plan email at 03:00 is not a plan she reads at 03:00.
+# twenty minutes is the longest wait that still feels like an employee answering. 72 ticks a day.
 #
 # IT IS NOT A STANDING DUTY AND NOT WRAPPED IN duty-run.sh, deliberately. A standing duty has a
 # cadence and goes stale against it; this lane has work only when she sends some, and its runs are
@@ -1366,7 +1365,7 @@ ln -sfn "$REPO/scripts/ops/repo-change.sh" "$HOME/bin/repo-change.sh"
 ln -sfn "$REPO/scripts/ops/repo-change-prompt.md" "$HOME/bin/repo-change-prompt.md"
 
 RC_INTERVALS=""
-for H in 10 11 12 13 14 15 16 17 18 19 20 21; do
+for H in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do
   for M in 0 20 40; do
     RC_INTERVALS="$RC_INTERVALS    <dict><key>Hour</key><integer>$H</integer><key>Minute</key><integer>$M</integer></dict>
 "
@@ -1397,7 +1396,7 @@ $RC_INTERVALS  </array>
 RCEOF
 lint_plist "$RC_PLIST"
 reload_plist "$RC_PLIST"
-echo "Installed $RC_LABEL — every 20 minutes 10:00–21:40 Central (on-demand heavy work, never in the Mac's rest) (repo-change.sh, task kind repo_change)."
+echo "Installed $RC_LABEL — every 20 minutes, day and night (repo-change.sh, task kind repo_change)."
 
 # ─── Simone does it by email (25 Oct 2026): lookups, drafts, bounce checks, notices ──
 chmod +x "$REPO/scripts/ops/install-simone-commands.sh"

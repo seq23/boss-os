@@ -14,13 +14,13 @@ import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
 import worker, { mountedRoutes } from "../../src/worker/boss/index";
 import { mintToken, revokeToken, setSwitch } from "../../src/worker/boss/agentBridge/core";
-import { callTool } from "../../src/worker/boss/agentBridge/tools";
+import { approvalHash, callTool } from "../../src/worker/boss/agentBridge/tools";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import type { Env as BossEnv } from "../../src/worker/boss/env";
 import { LIMITS } from "../../src/shared/boss/agentBridge.mjs";
 import { api, apiJson } from "./helpers";
-import { asHeader, assertion, attest, newPhone } from "./passkeyHelpers";
+import { asHeader, assertion, attest, herPhone, newPhone } from "./passkeyHelpers";
 
 const NOW = Date.UTC(2026, 11, 30, 15, 0, 5);
 const DOOR = "/api/agent-bridge";
@@ -65,21 +65,6 @@ function watchWrites(): string[] {
     return prepare(sql);
   });
   return writes;
-}
-/** Her phone, registered through the real routes. Each call it returns carries a tap for exactly that request. */
-let codes = 0;
-async function herPhone() {
-  const code = `invented-door-code-${++codes}`.padEnd(40, "c");
-  Object.assign(env, { BRIDGE_PASSKEY_SETUP_CODE: code });
-  const phone = await newPhone();
-  const asked = await apiJson<any>(`${DOOR}/owner/passkeys/options`, { method: "POST", body: { code } });
-  const saved = await apiJson<any>(`${DOOR}/owner/passkeys`, { method: "POST", body: { response: await attest(phone, asked.body.data.challenge) } });
-  expect(saved.status).toBeLessThan(300);
-  return async (path: string, body: unknown) => {
-    const tap = await apiJson<any>(`${DOOR}/owner/taps`, { method: "POST", body: { method: "POST", path, body } });
-    const header = asHeader(await assertion(phone, tap.body.data.challenge));
-    return apiJson<any>(path, { method: "POST", body, headers: { "x-bridge-tap": header } });
-  };
 }
 const count = async (table: string) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
@@ -318,7 +303,7 @@ describe("who is who", { timeout: 20_000 }, () => {
 });
 
 describe("her side", { timeout: 30_000 }, () => {
-  it("needs a session, mints a token once, and the board holds no token and no agent's words", async () => {
+  it("needs a session, mints a token once, and the board holds no token value or hash", async () => {
     expect((await call(`${DOOR}/owner/tokens`, { body: { agent: "muse" } })).status).toBe(401);
     const tapped = await herPhone();
     // Signed in is not enough to make a key: without her tap nothing is made.
@@ -338,14 +323,18 @@ describe("her side", { timeout: 30_000 }, () => {
     await env.DB.prepare(`INSERT INTO agent_bridge_tasks (id, sender, assignee, delegator, kind, thread_id, business, title, brief, due_at, criteria, authority, sensitivity, evidence_required, status, approval, created_at, state_at)
         VALUES ('task_wait', 'muse', 'noelle', 'noelle', 'request', 'task_wait', 'porch-and-party', 'Invented', 'Invented brief', ?, 'done', 'yellow_sequoia', 'public', 'text', 'triage', 'needs_sequoia', ?, ?)`)
       .bind(NOW + 86_400_000, NOW, NOW).run();
-    const shown = (await apiJson<any>(`${DOOR}/owner/tasks/task_wait`)).body.data.approval_hash;
     // What the triage read stores when it asks for her.
-    await env.DB.prepare("UPDATE agent_bridge_tasks SET approval_hash = ? WHERE id = 'task_wait'").bind(shown).run();
+    const words = { title: "Invented", brief: "Invented brief", criteria: "done", authority: "yellow_sequoia" };
+    await env.DB.prepare("UPDATE agent_bridge_tasks SET approval_hash = ? WHERE id = 'task_wait'").bind(await approvalHash(words)).run();
+    const made = (await apiJson<any>(`${DOOR}/owner/board`)).body.data.needs_you[0];
+    const shown = (await apiJson<any>(`${DOOR}/owner/cards/${made.approval_id}`)).body.data.hash;
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Changed after' WHERE id = 'task_wait'").run();
-    const late = await tapped(`${DOOR}/owner/decide`, { id: "task_wait", approve: true, hash: shown });
+    const late = await tapped(`${DOOR}/owner/cards/${made.approval_id}`, { choice: "yes", hash: shown });
     expect([late.status, late.body.code]).toEqual([409, "changed"]);
     await env.DB.prepare("UPDATE agent_bridge_tasks SET brief = 'Invented brief' WHERE id = 'task_wait'").run();
-    const yes = await tapped(`${DOOR}/owner/decide`, { id: "task_wait", approve: true, hash: shown });
+    const again = (await apiJson<any>(`${DOOR}/owner/board`)).body.data.needs_you[0];
+    const hash = (await apiJson<any>(`${DOOR}/owner/cards/${again.approval_id}`)).body.data.hash;
+    const yes = await tapped(`${DOOR}/owner/cards/${again.approval_id}`, { choice: "yes", hash });
     expect(yes.status).toBe(200);
     expect(await env.DB.prepare("SELECT status, approval, approval_by FROM agent_bridge_tasks WHERE id = 'task_wait'").first()).toEqual({ status: "open", approval: "approved", approval_by: "sequoia" });
   });
@@ -409,7 +398,7 @@ describe("a session opened with a job key never decides for her", { timeout: 30_
       "POST /api/agent-bridge/owner/switch": { path: `${DOOR}/owner/switch`, body: { target: "duet", on: true } },
       "POST /api/agent-bridge/owner/tokens": { path: `${DOOR}/owner/tokens`, body: { agent: "duet" } },
       "DELETE /api/agent-bridge/owner/tokens/:id": { path: `${DOOR}/owner/tokens/${made.id}` },
-      "POST /api/agent-bridge/owner/decide": { path: `${DOOR}/owner/decide`, body: { id: "task_none", approve: true, hash: "none" } },
+      "POST /api/agent-bridge/owner/cards/:approval": { path: `${DOOR}/owner/cards/none`, body: { choice: "yes", hash: "none" } },
       "POST /api/agent-bridge/owner/tools/:tool": { path: `${DOOR}/owner/tools/send_message`, body: { to: "muse", text: "an invented line" } },
       "POST /api/agent-bridge/owner/taps": { path: `${DOOR}/owner/taps`, body: { method: "POST", path: `${DOOR}/owner/switch`, body: { target: "duet", on: false } } },
       "POST /api/agent-bridge/owner/passkeys/options": { path: `${DOOR}/owner/passkeys/options`, body: {} },

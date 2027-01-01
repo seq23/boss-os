@@ -1,3 +1,4 @@
+import { pausedSentence } from "../../../shared/boss/schedule/heldDuties.mjs";
 import schedule from "../../../shared/boss/schedule/manifest.json" with { type: "json" };
 
 /**
@@ -15,7 +16,7 @@ import schedule from "../../../shared/boss/schedule/manifest.json" with { type: 
 export function heldReasonOf(dutyId: string, rows: unknown = (schedule as { rows?: unknown }).rows): string | null {
   if (!dutyId || !Array.isArray(rows)) return null;
   for (const r of rows as Array<{ paused?: unknown; trigger?: { duty?: unknown } }>) {
-    if (r?.trigger?.duty === dutyId && typeof r.paused === "string" && r.paused.trim()) return r.paused.trim();
+    if (r?.trigger?.duty === dutyId && pausedSentence(r)) return pausedSentence(r);
   }
   return null;
 }

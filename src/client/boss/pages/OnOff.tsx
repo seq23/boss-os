@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type SwitchTapped } from "../api";
+import { BridgeSwitches } from "../components/BridgeSwitches";
 import type { SwitchItem, SwitchState, SwitchView } from "@shared/boss/switches/model.mjs";
 import { PagePause } from "./PagePause";
 
@@ -240,6 +241,7 @@ export function OnOff() {
   useEffect(load, [load]);
   return (
     <div className="brains" data-testid="onoff">
+      <BridgeSwitches />
       {failed ? (
         <>
           <p className="brain-summary" role="alert" data-testid="onoff-failed">Could not read what is on. Nothing here is known right now.</p>

@@ -145,8 +145,9 @@ describe("until she registers a passkey", { timeout: 30_000 }, () => {
       ["POST", `${OWNER}/switch`, { target: "bridge", on: false }],
       ["DELETE", `${OWNER}/tokens/${made.id}`, undefined],
       ["DELETE", `${OWNER}/oauth-client`, undefined],
-      ["POST", `${OWNER}/decide`, { id: "task_none", approve: false, hash: "h" }],
+      ["POST", `${OWNER}/cards/none`, { choice: "no", hash: "h" }],
       ["POST", `${OWNER}/tools/withdraw_task`, { id: "task_none" }],
+      ["POST", `${OWNER}/tools/hold_task`, { id: "task_none", reason: "invented" }],
       ["POST", `${OWNER}/tools/read_board`, {}],
     ] as const) {
       const res = await send(me, method, path, body);
@@ -226,8 +227,14 @@ describe("registering a passkey", { timeout: 30_000 }, () => {
   it("a new phone: a new setup code retires the old passkey, and its tap is refused", async () => {
     const me = await her();
     const old = await register(me);
+    for (const n of ["bridge", "duet"]) await setSwitch(boss(), n, true, NOW);
+    const made = await callTool(boss(), "sequoia", "delegate_task", taskArgs(), NOW) as { id: string };
+    const approval = () => env.DB.prepare("SELECT approval FROM agent_bridge_tasks WHERE id = ?").bind(made.id).first();
+    expect(await approval()).toEqual({ approval: "approved" });
     clock += 1000;
     const again = await register(me, undefined, `${CODE}-second`);
+    // No earlier yes stands: the lost phone may have made the last one.
+    expect(await approval()).toEqual({ approval: "unread" });
     expect(again.mode).toBe("replaced");
     expect((await passkeys()).map((k) => [k.id, k.retired_at !== null])).toEqual([[old.phone.id, true], [again.phone.id, false]]);
     const asked = await send(me, "POST", `${OWNER}/taps`, { method: "POST", path: `${OWNER}/switch`, body: SWITCH_ON });
@@ -388,7 +395,7 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
       "POST /api/agent-bridge/owner/switch": [`${OWNER}/switch`, SWITCH_ON],
       "POST /api/agent-bridge/owner/tokens": [`${OWNER}/tokens`, { agent: "duet" }],
       "DELETE /api/agent-bridge/owner/tokens/:id": null,
-      "POST /api/agent-bridge/owner/decide": [`${OWNER}/decide`, { id: "task_none", approve: true, hash: "h" }],
+      "POST /api/agent-bridge/owner/cards/:approval": [`${OWNER}/cards/none`, { choice: "yes", hash: "h" }],
       "POST /api/agent-bridge/owner/tools/:tool": [`${OWNER}/tools/reassign_task`, { id: "task_none", to: "muse" }],
       "POST /api/agent-bridge/owner/taps": null,
       "POST /api/agent-bridge/owner/passkeys/options": null,
@@ -409,7 +416,7 @@ describe("a tap is for one action, once", { timeout: 30_000 }, () => {
     // A route nobody has written yet, and a truthy value that is not `false`, need the tap too.
     // Disconnecting never needs the tap.
     expect((await send(me, "DELETE", `${OWNER}/oauth-client`)).status).toBe(200);
-    for (const [path, body] of [[`${OWNER}/anything-new`, {}], [`${OWNER}/switch`, { target: "duet", on: "false" }], [`${OWNER}/decide`, { id: "t", approve: 0, hash: "h" }]] as const) {
+    for (const [path, body] of [[`${OWNER}/anything-new`, {}], [`${OWNER}/switch`, { target: "duet", on: "false" }], [`${OWNER}/cards/none`, { choice: "change", hash: "h" }]] as const) {
       expect([path, (await send(me, "POST", path, body)).error]).toEqual([path, NEEDS]);
     }
     expect(await state()).toBe(before);
@@ -512,6 +519,18 @@ describe("she is told of every passkey", { timeout: 30_000 }, () => {
     return box;
   }
   const withMail = () => boss({ GSC_SERVICE_ACCOUNT_JSON: pem });
+
+  it("ten wrong setup codes in an hour stop even the right one, and she is emailed once", async () => {
+    const box = await mail();
+    const me = await her();
+    const typed = (code: string) => options(me, { code }, undefined, withMail());
+    for (let i = 0; i < 10; i += 1) expect((await typed(`${CODE}-no${i}`)).error).toBe("That setup code is not right");
+    expect((await typed(CODE)).error).toBe("Too many wrong setup codes, so this is stopped for now");
+    expect(box.sent).toHaveLength(1);
+    expect(atob(/Subject: =\?UTF-8\?B\?([^?]+)\?=/.exec(box.sent[0]!)![1]!)).toContain("Ten wrong setup codes");
+    clock += 3_600_000;
+    expect((await typed(CODE)).error).toBe("");
+  });
 
   it("on saving it; an email that did not go is shown and tried again, even with the bridge off", async () => {
     const box = await mail();

@@ -186,7 +186,7 @@ function Row({ loop, kind, data, onChanged }: { loop: Loop; kind: Kind; data: Da
     <div className={`brain-card email-map-card${deep ? " loops-focus" : ""}`} id={`loop-${loop.id}`} data-testid={`${kind === "check" ? "check" : "open"}-loop-${loop.id}`}>
       <span className="email-map-what">{titleOf(loop)}</span>
       {kind === "check" && <span className={checkDay(loop, data.today) === "late" ? "loops-nudge" : "brain-card-line"}>{checkWords(loop, data.today)}</span>}
-      {kind === "broken" && <span className="loops-nudge">The last check failed.</span>}
+      {kind === "broken" && <span className="loops-nudge">{loop.check_result === "failed" ? "The last check failed." : "FAILED: 3 or more days past its day."}</span>}
       {kind === "work" && late && <span className="loops-nudge">Did this happen? It was due {dayWords(loop.due_date)}.</span>}
       {(loop.repair?.length ?? 0) > 0 && <span className="loops-nudge" data-testid="open-loop-repair">To repair: {loop.repair!.join("; ")}.</span>}
       {kind !== "work" || loop.proof_pr ? <HowChecked loop={loop} /> : (

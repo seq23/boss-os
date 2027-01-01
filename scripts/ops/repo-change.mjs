@@ -505,12 +505,17 @@ export function transcriptLines(line) {
  */
 export const MAX_CONTINUATIONS = 3;
 export const MAX_BUILD_ATTEMPTS = Number(process.env.REPO_CHANGE_MAX_BUILD_ATTEMPTS) || 2;
-// Deferred ticks may have build logs too. Only a model dispatch is an attempt.
-export function priorBuildAttempts(dir, currentLog, repair) {
+// Deferred ticks leave build logs too, and the Side Business Review stop counted 71 of them as builds.
+// Only a model dispatch is an attempt.
+// Her own retry (`retriedAt`) starts the count again; older logs stay as history. A time not read counts the log.
+export function priorBuildAttempts(dir, currentLog, retriedAt) {
   return readdirSync(dir).filter((name) => {
     const path = join(dir, name);
-    return name.startsWith("build-") && name.endsWith(".log") && path !== currentLog
-      && (!repair || /^=== build on ai-run --role worker /m.test(readFileSync(path, "utf8")));
+    if (!name.startsWith("build-") || !name.endsWith(".log") || path === currentLog) return false;
+    if (!/^=== build on ai-run --role worker /m.test(readFileSync(path, "utf8"))) return false;
+    const stamp = /^build-(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.log$/.exec(name);
+    const started = stamp ? Date.parse(`${stamp[1]}:${stamp[2]}:${stamp[3]}.${stamp[4]}Z`) : NaN;
+    return !Number.isFinite(retriedAt) || !Number.isFinite(started) || started > retriedAt;
   }).length;
 }
 
@@ -1060,7 +1065,7 @@ async function runPhase(claim) {
   const repairBuild = phase === "build" && isRepair(row) && !unreported;
   // Cap repeated initial builds; deferred ticks do not spend an attempt.
   const priorBuilds = phase === "build" && !unreported && Number(row.rework_count ?? 0) === 0
-    ? priorBuildAttempts(dir, log, repairBuild)
+    ? priorBuildAttempts(dir, log, claim.retried_at)
     : 0;
   const attemptLimit = repairBuild ? 2 : MAX_BUILD_ATTEMPTS;
   if (priorBuilds >= attemptLimit) {
@@ -1624,7 +1629,44 @@ async function tick(basePath, overnight) {
   return { todo, waiting };
 }
 
+export async function supersedeChange(id, reason, request = api) {
+  if (!/^rc_[a-z0-9]+$/.test(id ?? "") || !reason?.trim() || reason.length > 600) {
+    throw new Error('Use --supersede <change id> --reason "<what completed the work>" (up to 600 characters).');
+  }
+  const path = `/${id}`;
+  const before = await request(path);
+  if (!before.ok || before.data?.id !== id || typeof before.data.phase !== "string") {
+    throw new Error(`Could not read ${id} (${before.status ?? "unreadable response"}).`);
+  }
+  if (before.data.phase === "done") {
+    return `OUTPUT superseded ${id}: done (${before.data.superseded_reason || "already recorded as done"})`;
+  }
+  const result = await request(`${path}/supersede`, { reason: reason.trim() });
+  if (!result.ok) throw new Error(`Boss OS refused to supersede ${id} (${result.status}): ${result.error ?? "no reason returned"}`);
+  const after = await request(path);
+  if (!after.ok || after.data?.id !== id || after.data.phase !== "done" || after.data.superseded_reason !== reason.trim()) {
+    throw new Error(`Could not verify that Boss OS closed ${id} with the supplied reason.`);
+  }
+  return `OUTPUT superseded ${id}: done`;
+}
+
 async function main() {
+  const args = process.argv.slice(2);
+  if (args.includes("--supersede")) {
+    try {
+      const id = args[args.indexOf("--supersede") + 1];
+      const reasonIndex = args.indexOf("--reason");
+      const reason = reasonIndex === -1 ? undefined : args[reasonIndex + 1];
+      const output = await supersedeChange(id, reason, async (path, body) => {
+        if (!cookie) await unlock();
+        return api(path, body);
+      });
+      console.log(output);
+      return;
+    } catch (error) {
+      stop(1, "SUPERSEDE_FAILED", error?.message ?? String(error));
+    }
+  }
   DEVICE = resolveDeviceId();
   if (!DEVICE) stop(3, "NO_DEVICE_ID", missingDeviceIdMessage());
   if (!existsSync(PROMPT_FILE)) stop(5, "NO_PROMPT_FILE", PROMPT_FILE);

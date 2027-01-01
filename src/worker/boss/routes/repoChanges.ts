@@ -31,6 +31,7 @@ import {
   MAX_REWORKS, NOT_TESTED_RC, postLandVerdict, liveCheckRecorded, proofRecheckDelayMs, MAX_NOT_TESTED, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction, changeToken,
 } from "../../../shared/boss/repoChange/lane.mjs";
 import { newId } from "../lib/id";
+import { openedByHer } from "../auth";
 import { propertyForRepo } from "../../../shared/boss/grid.mjs";
 import { constraintsOnRecord } from "../service/constraints";
 import { businessOfRepo } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -171,6 +172,14 @@ repoChanges.post("/:id/claim", async (c) => {
    */
   const rewriteReasons = phase === "preview" ? ""
     : await rewriteReasonsBlock(c.env.DB, REPO_CHANGE_SEAT, businessOfRepo(row.repo), roleFor(`repo_change.${phase}`) === BRAIN);
+  // Only her own retry starts the build count again: her passcode session, or her emailed reply (recorded by its
+  // address). Anyone else, named or new, never does.
+  const retry = await c.env.DB
+    .prepare(`SELECT MAX(ts) AS retried_at FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'
+      AND json_extract(detail, '$.repo_change_id') = ?
+      AND (json_extract(detail, '$.by') = 'owner session' OR json_extract(detail, '$.by') LIKE '%@%')`)
+    .bind(row.task_id, row.id)
+    .first<{ retried_at: number | null }>();
   const claimed = await c.env.DB
     .prepare(`UPDATE repo_changes SET claimed_at = ?, claimed_by = ?, claimed_phase = ?, updated_at = ?
       WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}
@@ -191,6 +200,7 @@ repoChanges.post("/:id/claim", async (c) => {
     // `repo-change.mjs` puts them in the same practices block every cloud run carries.
     constraints: await constraintsOnRecord(c.env.DB),
     rewrite_reasons: rewriteReasons,
+    retried_at: retry?.retried_at ?? null,
   }, 201);
 });
 
@@ -588,7 +598,9 @@ repoChanges.post("/:id/retry", async (c) => {
   if (!row) throw notFound("No repo change with that id");
   if (row.phase !== "failed") throw conflict(`${row.id} is ${describePhase(row)}; only a failed change can be retried`);
   // `follow_up`: what to change, typed on the change's own page (the written reply, without the email).
-  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: "owner session" });
+  // Read from the session, never from what the caller says: a job key signs in too, and its retry is not hers.
+  const hers = openedByHer(c.get("session")) && b?.via !== "command";
+  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: hers ? "owner session" : "repo-change:retry" });
   if (!retried) throw conflict(`${row.id} changed while you were looking at it; open it again`);
   return ok(c, { id: row.id, phase: retried.phase, previous_failure: row.failure });
 });

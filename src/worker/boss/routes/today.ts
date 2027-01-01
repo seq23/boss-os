@@ -1428,7 +1428,7 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
    * The block is empty only when BOTH are.
    */
   const pageCounts = want("open_loops")
-    ? todayLoopCounts((await db.prepare(`SELECT id, owner, section, status, blocked_by, next_date, next_step, proof_pr, is_check, check_result FROM owner_open_loops WHERE status = 'open'`).all<Loop>()).results ?? [])
+    ? todayLoopCounts((await db.prepare(`SELECT id, owner, section, status, blocked_by, next_date, next_step, proof_pr, is_check, check_result, due_date, business FROM owner_open_loops WHERE status = 'open'`).all<Loop>()).results ?? [], dayIdInZone(Date.now()))
     : { open: 0, yours: 0 };
 
   // ── Meetings, canon §15's fourth element and canon §40's unit of work ──
