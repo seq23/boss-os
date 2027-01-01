@@ -3,7 +3,7 @@
  * lives here and not in tests/boss/alertDoor.test.ts.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ALERT_KINDS, NOT_ALERTS } from "../src/shared/boss/alertRing.mjs";
 import { sendAsEmployee } from "../scripts/ops/notify.mjs";
 import { sendAs } from "../scripts/ops/lib/duty-kit.mjs";
+import { showSpaceNotice } from "../scripts/ops/mac-cleanup.mjs";
 
 describe("no sender goes around the door", () => {
   const ops = new URL("../scripts/ops/", import.meta.url);
@@ -80,7 +81,7 @@ globalThis.fetch = async (input, init = {}) => {
 `;
 
 /** Runs one real ops script as its own process, with the fake above for a network, and returns what it asked for. */
-async function run(script: string, args: string[], items: unknown[] = []) {
+async function run(script: string, args: string[], items: unknown[] = [], env: Record<string, string> = {}) {
   const dir = await mkdtemp(join(tmpdir(), "alert-run-"));
   try {
     const [preload, list, log] = ["fake.mjs", "items.json", "calls.jsonl"].map((f) => join(dir, f)) as [string, string, string];
@@ -90,7 +91,7 @@ async function run(script: string, args: string[], items: unknown[] = []) {
     const done = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL(`../scripts/ops/${script}`, import.meta.url)), ...args], {
       encoding: "utf8", timeout: 60_000,
       env: { PATH: process.env.PATH, HOME: dir, FAKE_ITEMS: list, FAKE_LOG: log, BOSS_OS_ORIGIN: "https://boss.invalid",
-        BOSS_NOTIFY_TO: "owner@example.com", BOSS_OS_MAIL_KEY: "re_fixture_key_for_the_send_gate", BOSS_PASSCODE: "fixture" },
+        BOSS_NOTIFY_TO: "owner@example.com", BOSS_OS_MAIL_KEY: "re_fixture_key_for_the_send_gate", BOSS_PASSCODE: "fixture", ...env },
     });
     const calls = readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { url: string; method: string; body: string | null });
     const mails = calls.filter((c) => c.method === "POST" && /resend\.com\/emails$/.test(c.url)).map((c) => JSON.parse(c.body!));
@@ -150,5 +151,55 @@ describe("a sender's ref reaches the card", () => {
     expect(await posted(async (fake) => {
       for (const alertKey of ["job:first", "job:second"]) await sendAsEmployee("Simone", { ...words("TEST the same words"), owner: { layout: "note", why: "TEST" }, alert: "job-alert", alertKey } as any, fake);
     })).toEqual(["job:first", "job:second"]);
+  });
+});
+
+describe("the Mac's own pop-ups go through the door", () => {
+  const CARD = ["job-alert", "job:boss-mail-tail", "TEST the tail report was not folded"];
+
+  it("raises the card it is asked for, and exits 0", async () => {
+    const got = await run("alert-card.mjs", CARD);
+    expect(got.status, got.said).toBe(0);
+    expect(got.carded).toEqual([{ kind: "job-alert", key: "job:boss-mail-tail", subject: "TEST the tail report was not folded", sender: "Simone" }]);
+    expect(got.mails).toEqual([]);
+  });
+
+  it("exits 1 when no card can be raised", async () => {
+    const got = await run("alert-card.mjs", CARD, [], { BOSS_PASSCODE: "" });
+    expect(got.status, got.said).toBe(1);
+    expect(got.said).toContain("ALERT_CARD_NOT_RAISED");
+  });
+
+  /* The tail script's own lines, with a fold that fails, a vault that answers as told and a pop-up that is written down. */
+  it.each([[0, false], [1, true]])("the tail: a card that exits %i leaves the pop-up %s", async (cardExit, popup) => {
+    const dir = await mkdtemp(join(tmpdir(), "tail-fold-"));
+    try {
+      const script = readFileSync(new URL("../scripts/ops/boss-mail-tail-run.sh", import.meta.url), "utf8");
+      const start = script.indexOf('if OUT="$(cd "$REPO" && node scripts/vault/vault.mjs run -- node scripts/ops/boss-mail-tail-report.mjs');
+      const block = script.slice(start, script.indexOf("\nfi\n", start) + 4).replaceAll("/usr/bin/osascript", "popup");
+      expect(start).toBeGreaterThan(0);
+      mkdirSync(join(dir, "scripts/vault"), { recursive: true });
+      writeFileSync(join(dir, "scripts/vault/vault.mjs"), `import { appendFileSync } from "node:fs";
+const cmd = process.argv.slice(process.argv.indexOf("--") + 1).join(" ");
+if (cmd.includes("alert-card.mjs")) { appendFileSync("seen", "card " + cmd + "\\n"); process.exit(${cardExit}); }
+process.exit(1);
+`);
+      const done = spawnSync("bash", ["-c", `popup() { echo popup >> "$REPO/seen"; }\n${block}`],
+        { encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, REPO: dir, REPORT_LOG: join(dir, "report.log"), REPORT_FILE: "r", SUBJECT: "s" } });
+      expect(done.status, done.stderr).toBe(0);
+      const seen = readFileSync(join(dir, "seen"), "utf8");
+      expect(seen).toContain("alert-card.mjs job-alert job:boss-mail-tail");
+      expect(seen.includes("popup\n")).toBe(popup);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([[0, true], [1, false]])("the Trash reminder: a pop-up exit %i still lists a card", async (status, shown) => {
+    const raised: any[] = [];
+    const said = await showSpaceNotice("TEST empty the Trash", "2027-01-01", {
+      run: (() => ({ status, stderr: "" })) as any, raise: (async (_who: unknown, card: unknown) => { raised.push(card); return true; }) as any });
+    expect(said.shown).toBe(shown);
+    expect(raised).toEqual([{ kind: "reminder", key: "mac-space:2027-01-01", subject: "TEST empty the Trash" }]);
   });
 });

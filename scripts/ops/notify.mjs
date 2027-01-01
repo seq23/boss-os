@@ -543,15 +543,15 @@ async function bossCookieFor(fetchImpl) {
  * EVERY ALERT IS ALSO A CARD (30 Dec 2026). An email alone has no owner, boss or deadline, so nothing
  * an email said ever became anyone's work. Each send also raises a card of kind `alert`
  * (src/shared/boss/alertRing.mjs says whose it is); no kind lands as "unclassified", which is Simone's.
- * One card per kind and subject in a run. A card that cannot be raised says so and the email still goes.
+ * One card per kind and subject in a run. A card that cannot be raised says so, returns false, and the email still goes.
  */
 const CARD_WAIT_MS = 10_000;
-async function raiseCard(sender, { kind, subject, key }, fetchImpl, seen) {
+export async function raiseCard(sender, { kind, subject, key }, fetchImpl, seen, after = "The email still goes.") {
   const once = `card:${kind}:${key ?? ""}:${subject}`;
-  if (seen.has(once)) return;
+  if (seen.has(once)) return true;
   if (!process.env.BOSS_PASSCODE) {
-    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": no BOSS_PASSCODE in the environment. The email still goes.`);
-    return;
+    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": no BOSS_PASSCODE in the environment. ${after}`);
+    return false;
   }
   try {
     const timed = (url, init) => fetchImpl(url, { ...init, signal: AbortSignal.timeout(CARD_WAIT_MS) });
@@ -562,8 +562,10 @@ async function raiseCard(sender, { kind, subject, key }, fetchImpl, seen) {
     });
     if (!r.ok) throw new Error(`Boss OS answered ${r.status}`);
     seen.add(once);
+    return true;
   } catch (e) {
-    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": ${e.message}. The email still goes.`);
+    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": ${e.message}. ${after}`);
+    return false;
   }
 }
 

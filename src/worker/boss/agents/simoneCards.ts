@@ -349,7 +349,10 @@ async function markCleared(ctx: Ctx, id: string) {
   const { env } = ctx;
   // An alert card (alarms/alertCards.ts) is settled by its own id; it holds no notice.
   if (id.startsWith("alc_")) {
-    if (!(await closeAlertCard(env, id, "Simone", ctx.reason, ctx.now))) return refuse("NOTHING_HELD");
+    if (!(await closeAlertCard(env, id, "Simone", ctx.reason, ctx.now, true))) {
+      if (!(await openAlert(env, id))) return refuse("NOTHING_HELD");
+      return { ok: false, code: "NEW_ALERTS_ADDED", reason: "Alerts on this card have not been shown to you yet. It comes back to you with them: check those, then clear it." } as const;
+    }
     await logEvent(env.DB, { level: "info", scope: "queue", event: "alert_cleared", lane: "ops", entityId: id,
       detail: { by: "Simone", run: ctx.runId, reason: ctx.reason } });
     return { ok: true, receipt: id } as const;
