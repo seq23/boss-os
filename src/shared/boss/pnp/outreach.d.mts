@@ -8,7 +8,7 @@ export function weekday(now: number): boolean;
 export function dayStart(now: number): number;
 export function emailDomain(email: string): string;
 export function stopReason(status: any, now: number): string | null;
-export function contactRules(status: any): string[];
+export function contactRules(status: any): any[];
 export function blocked(row: any, status: any): string | null;
 export function validProspect(row: any): boolean;
 export function parseContract(source: string): { subject: string; party: string; lobby: string; followup: string; approved: string | null };

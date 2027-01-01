@@ -223,10 +223,12 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     }
   }
   status = await withExclusions(status, sender, localList);
+  let unread = false;
   if (live) contactRules(status);
   else try { contactRules(status); } catch (e) {
-    log(`${e.message} The dry run researches without the list, and a live run would stop here.`);
+    log(`${e.message} The dry run researches without the list and plans nobody, and a live run would stop here.`);
     status = { ...status, do_not_contact: [] };
+    unread = true;
   }
   let rows = (await desk.get(deskPath).catch((e) => { if (live) throw e; log("The prospect desk could not be read; the dry run starts from an empty list."); return { rows: [] }; })).rows;
   if (!live) {
@@ -237,8 +239,8 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
       log(`Research: ${funnelLine(funnel)}.`);
     }
     // Would-be first emails, as if NeverBounce passed every new address. Nothing is stored or sent.
-    const plan = planSends([...rows, ...candidates.map((r, i) => ({ ...r, id: `candidate_${i}`, state: "verified", nb_verdict: "valid", found_at: now, verified_at: now }))], status, now);
-    preview(plan.map(({ row, touch }) => ({ prospect_id: row.id, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) })));
+    const plan = unread ? [] : planSends([...rows, ...candidates.map((r, i) => ({ ...r, id: `candidate_${i}`, state: "verified", nb_verdict: "valid", found_at: now, verified_at: now }))], status, now);
+    preview(plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) })));
     return { sent: 0, planned: plan.length, candidates: candidates.length };
   }
   const post = (body) => desk.post(deskPath, body);
@@ -276,7 +278,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     report({ status, stopped: null, sent: 0 });
     return { sent: 0, planned: 0, noWork };
   }
-  const previews = plan.map(({ row, touch }) => ({ prospect_id: row.id, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) }));
+  const previews = plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) }));
   preview(previews);
   let sent = 0;
   for (let i = 0; i < plan.length; i++) {
@@ -291,6 +293,9 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     const { claimed } = await post({ op: "claim", id: row.id, touch, status });
     if (!claimed) continue;
     const result = await sender.send(previews[i]);
+    // A refusal the sender says sent nothing gives the claim back (a `skip` is also marked skipped).
+    // Anything else, a lost or unconfirmed delivery included, stays claimed for a person.
+    if (!result.ok && (result.skip || result.unsent)) await post({ op: "release", id: row.id, touch, skip: Boolean(result.skip) });
     // `skip`: the sender refused this one prospect (its company was written to before); the rest go on.
     if (!result.ok && result.skip) { log(result.reason || "The sender skipped one prospect."); continue; }
     if (!result.ok) { recordStop(result.reason || "The sender refused a touch."); break; }
