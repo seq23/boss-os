@@ -58,7 +58,7 @@ export async function publishGate(check, { gates = runSendGates, brain = liveBra
 /** One email to her from the agent who asked. Returns whether the mail service took it. */
 export async function mailOwner({ subject, text, why, act }, { env = process.env, send = sendAsEmployee, who = "Simone" } = {}) {
   try {
-    const res = await send(who, { to: ownerTo(env), subject, text, owner: { layout: "note", why, ...(act ? { act } : {}) } });
+    const res = await send(who, { to: ownerTo(env), subject, text, owner: { layout: "note", why, ...(act ? { act } : {}) }, alert: "publish-note" });
     return res?.ok === true;
   } catch {
     return false;

@@ -192,7 +192,7 @@ async function sendAsSimone({ subject, text, owner = null }) {
   if (senders.length === 0) return { id: null, error: "NO_RESEND_KEY" };
   let lastErr = "";
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject, text, owner }));
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject, text, owner }), undefined, { alert: "weekly-report" });
     if (res.ok) {
       const j = await res.json().catch(() => ({}));
       if (sender.fallback) console.log(FALLBACK_STOP);

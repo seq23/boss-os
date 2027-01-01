@@ -437,32 +437,35 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 /** The turns she files for herself: their stop goes to Updates, never her inbox. */
 const ownTurn = (source: string | null) => source === "simone_daily" || source === STUCK_SOURCE || source === BOOKED_SOURCE || source === "agent_bridge" || source === "capability_test";
 const STUCK_STILL_OPEN = "The stopped jobs it held stay open: they are handed to her again, and come to you only after the last try.";
+const ALERTS_STILL_OPEN = "The alerts it held stay open and are handed to her again.";
+/** A stopped-work turn holds jobs; an alerts turn holds alert cards. Each says which stays open. */
+const stillOpen = (unit: string | null) => (unit === "alerts" ? ALERTS_STILL_OPEN : STUCK_STILL_OPEN);
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
 async function tellNothingTwice(env: Env, id: string, lease: number, code: string) {
-  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.unit') AS unit FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_zero_runs') >= 2`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; unit: string | null }>();
   // A tech request answers the agent that filed it (simoneTech.ts); the owner's one email is for one stuck over a day.
   if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
     lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
-      task.source === STUCK_SOURCE ? STUCK_STILL_OPEN : "It is stopped, not done, and no step of it was recorded as done."],
+      task.source === STUCK_SOURCE ? stillOpen(task.unit) : "It is stopped, not done, and no step of it was recorded as done."],
     ...(ownTurn(task.source) ? { needsHer: false } : {}),
   });
 }
 
 /** The attempts budget spent on a stop: one plain line, so a pass that ended for good is never silent. */
 async function tellAttemptsSpent(env: Env, id: string, lease: number, code: string) {
-  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled FROM tasks
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled, json_extract(input, '$.unit') AS unit FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND error != 'SIMONE_STEP_CAP'`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; scheduled: string | null }>();
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; scheduled: string | null; unit: string | null }>();
   if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
     lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,
-      task.source === STUCK_SOURCE ? STUCK_STILL_OPEN
+      task.source === STUCK_SOURCE ? stillOpen(task.unit)
         : task.scheduled ? "This turn is not tried again; a repeating follow-up still runs at its next time."
         : task.source === "simone_daily" ? "It is not retried today; tomorrow’s daily pass starts fresh." : "It is stopped, not done, and is not retried."],
     ...(ownTurn(task.source) ? { needsHer: false } : {}),

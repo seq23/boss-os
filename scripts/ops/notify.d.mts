@@ -45,3 +45,4 @@ export function responseDuplicate(res: Response): Promise<"sent_elsewhere" | "bu
 export function archiveSentMail(payload: Record<string, any>, id: string, fetchImpl?: typeof fetch, opts?: { commandId?: string | null; key?: string | null; trackErrandThread?: boolean }): Promise<boolean>;
 export function flushSentMail(fetchImpl?: typeof fetch, directory?: string, opts?: { errandKey?: string | null }): Promise<boolean>;
 export function resendRecord(id: string, key: string | null | undefined, fetchImpl?: typeof fetch): Promise<{ message_id?: string; last_event?: string } & Record<string, unknown>>;
+export function raiseCard(sender: { name: string }, card: { kind: string; subject: string; key?: string | null }, fetchImpl: typeof fetch, seen: Set<string>, after?: string): Promise<boolean>;

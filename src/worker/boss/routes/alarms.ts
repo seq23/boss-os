@@ -4,6 +4,9 @@
  *   GET  /          open alarms, and those closed in the last 7 days
  *   POST /raise     { key, kind, text, subject_id?, hers? } — her Mac's owner-mail watch raises here
  *   POST /clear     { key, reason } — the same watch clears a series whose newest send went
+ *   POST /alert     { kind, subject, sender?, key?, test? } — every Mac sender raises its card here (alertCards.ts)
+ *   GET  /cards     open alert cards and the last 7 days: owner, boss, opened, deadline
+ *   POST /close     { id, reason, by? } — settles an alert card
  *
  * Behind the normal session gate: the Mac's jobs unlock with the passcode through the vault.
  * The Worker's own checks call the store directly on the hourly tick.
@@ -12,6 +15,7 @@ import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
 import { raiseAlarm, clearAlarm, isAlarmKey, type AlarmKind } from "../alarms/kendra";
+import { raiseAlertCard, ringForAlerts, closeAlertCard, listAlertCards } from "../alarms/alertCards";
 
 export const alarms = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -41,4 +45,27 @@ alarms.post("/clear", async (c) => {
   if (!isAlarmKey(b?.key)) throw badRequest("Send { key, reason }");
   const reason = typeof b!.reason === "string" && b!.reason.trim() ? b!.reason.trim() : "condition cleared";
   return ok(c, { cleared: await clearAlarm(c.env, b!.key, reason) });
+});
+
+alarms.post("/alert", async (c) => {
+  const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+  if (!b || !text(b.subject)) throw badRequest("An alert says what happened", "Send { kind, subject }.");
+  const now = Date.now();
+  const card = await raiseAlertCard(c.env, { kind: text(b.kind), subject: b.subject as string, sender: text(b.sender), key: text(b.key), test: b.test === "email" ? "email" : b.test === true }, now);
+  // The card is kept whatever the ring does; the hourly pass rings again.
+  const rung = await ringForAlerts(c.env, now).catch((e: unknown) => {
+    console.error(`alarms: Simone was not rung for an alert (${e instanceof Error ? e.message : String(e)})`);
+    return null;
+  });
+  return ok(c, { card, rung: rung?.rung ?? null });
+});
+
+alarms.get("/cards", async (c) => ok(c, { cards: await listAlertCards(c.env, Date.now()) }));
+
+alarms.post("/close", async (c) => {
+  const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (typeof b?.id !== "string" || typeof b.reason !== "string" || !b.reason.trim()) throw badRequest("Send { id, reason }", "The reason says what settled it.");
+  const closed = await closeAlertCard(c.env, b.id, typeof b.by === "string" && b.by.trim() ? b.by : "session", b.reason.trim(), Date.now());
+  return ok(c, { closed });
 });
