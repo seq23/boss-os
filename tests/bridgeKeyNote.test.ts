@@ -198,6 +198,11 @@ describe("Muse waits for her yes", () => {
     expect(labels(on.at)).toContain("Turn Muse off");
   });
 
+  it("keeps the link for pausing it in Meta AI on an off Muse", async () => {
+    const off = await card({ ...muse, on: false });
+    expect(off.at.querySelector('a[href="https://www.meta.ai"]')?.textContent).toBe("Open Meta AI to pause it there");
+  });
+
   it("offers no switch-on on the On and off page either", async () => {
     boards.next = async () => boardWith({ ...muse, on: false });
     const { at } = await mount(() => createElement(BridgeSwitches));

@@ -81,7 +81,15 @@ export function SwitchButton({ target, name, isOn, onChanged }: { target: string
   }
 
   // Her yes to connect Muse has not been given, so nothing offers to switch it on. One that is on can be switched off.
-  if (target === "muse" && !isOn) return null;
+  // Off here cannot stop work Meta AI already holds, so an off Muse keeps the place to pause it, after a reload too.
+  if (target === "muse" && !isOn) {
+    return (
+      <div className="bridge-switch" data-testid={`bridge-switch-${target}`}>
+        <PauseLinks ids={[target]} />
+        {failed && <p className="bridge-failed" role="alert">{failed}</p>}
+      </div>
+    );
+  }
   return (
     <div className="bridge-switch" data-testid={`bridge-switch-${target}`}>
       {!asking && (
