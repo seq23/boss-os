@@ -184,11 +184,18 @@ describe("the hold on sending while replies are unread", () => {
 
   it("reads an opt-out that arrived outside the thread it answers, matched by who wrote it", async () => {
     await addProspect("time2read", "stop@school.example", { state: "in_sequence", step: 1, thread_id: "th-old" });
+    const firstSent = TUESDAY_10AM - 5 * DAY_MS;
+    await env.DB.prepare(
+      `INSERT INTO outreach_sends (id, business_key, prospect_id, to_email, step, is_test, status, sent_at) VALUES ('osd_gap', 'time2read', 'opr_time2read_stop@school.example', 'stop@school.example', 1, 0, 'sent', ?)`,
+    ).bind(firstSent).run();
     const w = world({ model: "unsubscribe", inbound: [{ id: "late1", threadId: "th-new", from: "Stop <stop@school.example>", subject: "please stop", body: "Please take us off your list." }] });
     vi.spyOn(globalThis, "fetch").mockImplementation(w.fetchImpl as any);
     await runOutreachTick(await tickEnv(), TUESDAY_10AM, w.fetchImpl);
     expect(await isSuppressed(env.DB, "stop@school.example")).toBe(true);
-    expect(w.queries.some((q) => q.includes(`after:${Date.parse(SINCE) / 1000}`))).toBe(true);
+    // Mail is searched by the writer's address, from our first email to them at the latest.
+    const after = w.queries.map((q) => /from:\(stop@school\.example\) after:(\d+)/.exec(q)?.[1]).filter((v) => v !== undefined).map(Number);
+    expect(after.length).toBeGreaterThan(0);
+    expect(Math.max(...after)).toBeLessThanOrEqual(firstSent / 1000);
   });
 });
 

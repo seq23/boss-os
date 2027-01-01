@@ -584,6 +584,18 @@
       "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/outreach/engine.ts", "src/worker/boss/outreach/seat.ts"] }]
     },
     {
+      "id": "memphis-community-list", "business": "industry-guides",
+      "what": "The approved one-time note to Memphis churches, care offices and community groups about Memphis Senior Care Homes",
+      "name": "Memphis community list",
+      "sender": "Monique", "owner": "Monique",
+      "from": "hello@afterinjuryhelp.com", "to": "The organisations on the list you approved",
+      "when": "Off: no send date is set. Once, with one follow-up after 7 days if there is no reply, after the spare domain can send and receive and you turn it on",
+      "runs": "inert", "trigger": "boss-os Worker hourly outreach tick",
+      "pause": "Team → Outreach, the memphiscommunitylist business",
+      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/outreach/engine.ts", "src/worker/boss/outreach/catalog.ts", "src/worker/boss/outreach/oneOff.ts"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mydaey87bhpm (claude seat) looked at /private/tmp/claude-501/-Users-sequoiataylor/3e9787f3-e4cc-42a9-bb2d-a8644199908d/scratchpad/memphis1304_email.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 2 planned placeholder(s) excluded", "review": "sr_mydaey87bhpm"}
+    },
+    {
       "id": "senior-lead-notification", "business": "industry-guides",
       "what": "Memphis Senior Care Homes: a new family lead",
       "name": "New family lead",
