@@ -135,7 +135,7 @@ export function validateDraftForHer(input) {
     return { ok: false, code: "FROM_REQUIRED", reason: "Say which of her mailboxes it goes from (from), or name the business (business) when it is West Peek's. Never send other mail from the West Peek mailbox by default." };
   }
   if (channel === "decide" && !WORKSPACE_MAILBOXES.includes(from)) {
-    return { ok: false, code: "FROM_CANNOT_SEND", reason: `Her tap cannot send from ${from}. It can send from: ${WORKSPACE_MAILBOXES.join(", ")}. For any other address, use channel gmail_draft.` };
+    return { ok: false, code: "FROM_CANNOT_SEND", reason: `Her tap cannot send from ${from}. It can send from: ${WORKSPACE_MAILBOXES.join(", ")}. Nothing can send from any other address yet.` };
   }
   if (!EMAIL_RE.test(to)) {
     return { ok: false, code: "INVALID_RECIPIENT", reason: "A valid recipient email address is required." };
