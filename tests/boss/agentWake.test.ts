@@ -9,7 +9,7 @@ import root from "../../src/worker/index";
 import wrangler from "../../wrangler.toml?raw";
 import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
-import { giveBackUnstarted, tendLook, wakeCheck, wakeTick } from "../../src/worker/boss/agents/wake";
+import { giveBackUnstarted, noelleSwitchedOn, tendLook, wakeCheck, wakeTick } from "../../src/worker/boss/agents/wake";
 import { dispatchFailedKey, FAST_KEY, LOOK_AFTER_KEY, LOOK_SWITCH_KEY, macKey, TICK_KEY, WAKE_CRON } from "../../src/worker/boss/agents/wakeTimes";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { setSetting, getSetting } from "../../src/worker/boss/lib/settings";
@@ -216,6 +216,39 @@ describe("the one-minute check", () => {
     }
     await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
     expect(await wakeCheck(gh, { noelle: idleWake }, NOW)).toEqual({ wake: ["noelle"] });
+  });
+
+  it("treats a missing or unreadable Noelle switch as off: no wake, no GitHub run, on either tick", async () => {
+    const id = await insertTask({
+      employee_id: "emp_growth", status: "queued", lane: "ops", intake_kind: "one_off",
+      input: JSON.stringify({ source: "boss_inbound_mail", from: "owner@example.test", subject: "#noelle porch reels", tag: "#noelle", body: "Queue three porch reels." }),
+    });
+    const fetchImpl = github();
+    vi.stubGlobal("fetch", fetchImpl);
+    const fiveMinuteTick = async () => {
+      const chassis = { ...gh, WP_OS_DB: E.DB, WP_OS_DOCUMENTS: E.VAULT, WP_OS_KV: E.SESSIONS, DB: undefined };
+      const ctx = createExecutionContext();
+      await root.scheduled!({ cron: "*/5 * * * *", scheduledTime: Date.now(), noRetry: () => {} } as unknown as ScheduledController, chassis as any, ctx);
+      await waitOnExecutionContext(ctx);
+    };
+    const noelleRuns = () => fetchImpl.mock.calls.filter(([, init]) => String(init?.body ?? "").includes('"noelle"')).length;
+    expect(await noelleSwitchedOn({ ...gh, DB: { prepare: () => { throw new Error("D1 down"); } } } as any)).toBe(false);
+    try {
+      for (const raw of [null, "not json", JSON.stringify({ state: "on" })]) {
+        if (raw !== null) await setSetting(E.DB, NOELLE_CONTROL_KEY, raw);
+        expect(await wakeCheck(gh, { noelle: idleWake }, NOW)).toEqual({ wake: [] });
+        expect((await wakeTick(gh, NOW, fetchImpl as any) as any).noelle).toBe("off");
+        await fiveMinuteTick();
+        expect(noelleRuns()).toBe(0);
+        expect(await task(id)).toEqual({ status: "queued", attempts: 0 });
+      }
+      await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
+      await fiveMinuteTick();
+      expect(noelleRuns()).toBe(1);
+      expect((await task(id))?.status).toBe("running");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("needs the machine token on its door", async () => {

@@ -10,6 +10,7 @@
 import type { Env } from "../env";
 import { getSetting, setSetting } from "../lib/settings";
 import { operatingStopped } from "../lib/operatingStop";
+import { NOELLE_CONTROL_KEY } from "../../../shared/boss/growth/noelleControl.mjs";
 import { CALL_SOURCES, noelleMayRun } from "../growth/noelle";
 import { canDispatch } from "./agentTurn";
 import { fileSimoneMessage, simoneDayStart, SIMONE, SIMONE_AVAILABLE, SIMONE_LEASE_MS } from "./simone";
@@ -108,6 +109,18 @@ export async function ringOnEvent(env: Env, now = Date.now(), fetchImpl: typeof 
 
 const queuedFor = (env: Env, employee: string) => env.DB.prepare("SELECT 1 FROM tasks WHERE employee_id = ? AND status = 'queued' LIMIT 1").bind(employee).first();
 
+/**
+ * Only her own written switch turns Noelle on for a wake or a GitHub dispatch: no row, an unreadable one or a failed read
+ * is OFF (she alone switches Noelle on). noelleMayRun (growth/noelle.ts) reads no row as "run"; that reader is unchanged.
+ */
+export async function noelleSwitchedOn(env: Env) {
+  try {
+    return Boolean(await getSetting(env.DB, NOELLE_CONTROL_KEY)) && await noelleMayRun(env);
+  } catch {
+    return false;
+  }
+}
+
 /** The Worker's one-minute tick. Each step fails alone; none calls a model. */
 export async function wakeTick(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch) {
   if (await operatingStopped(env.DB)) return {};
@@ -117,7 +130,7 @@ export async function wakeTick(env: Env, now = Date.now(), fetchImpl: typeof fet
     ["look", () => tendLook(env, now)],
     // Nothing queued: nothing to claim, and the claim's own reads are not paid for every minute.
     ["simone", async () => await queuedFor(env, SIMONE) ? routeSimoneWhenMacIsDown(env, now, undefined, fetchImpl, { text: false }) : "idle"],
-    ["noelle", async () => await queuedFor(env, NOELLE_ID) ? routeNoelleWhenMacIsDown(env, now, fetchImpl) : "idle"],
+    ["noelle", async () => await queuedFor(env, NOELLE_ID) ? await noelleSwitchedOn(env) ? routeNoelleWhenMacIsDown(env, now, fetchImpl) : "off" : "idle"],
   ];
   const done: Record<string, unknown> = {};
   for (const [name, step] of steps) {
@@ -145,7 +158,7 @@ export async function wakeCheck(env: Env, report: MacReport, now = Date.now()): 
     // Only a loaded job stamps: a Mac that is on with the agent's job unloaded is a missing agent lane.
     if (job?.loaded !== true) continue;
     await setSetting(env.DB, macKey(agent), String(now));
-    if (job.running || (agent === "noelle" && !await noelleMayRun(env))) continue;
+    if (job.running || (agent === "noelle" && !await noelleSwitchedOn(env))) continue;
     const rows = (agent === "simone"
       ? await env.DB.prepare(
         `SELECT id, attempts FROM tasks WHERE employee_id = ? AND ${OF_SIMONE} AND ${SIMONE_AVAILABLE} AND status = 'queued'
