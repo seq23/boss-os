@@ -197,19 +197,38 @@ export interface OneOff {
   fromName: string;
   /** Why this reader got it, above the unsubscribe link. */
   footerWhy: string;
-  /** Nothing goes before this moment (ISO with offset), whatever the pause says. */
-  notBefore: string;
+  /** Nothing goes before this moment (ISO with offset), whatever the pause says. null = no send date: nothing goes. */
+  notBefore: string | null;
+  /** The spare domain this list sends from, never a main one. null = not picked: nothing goes. */
+  sendingDomain: string | null;
   /** The approved list's size: a load that would pass it is refused whole. */
   maxRows: number;
 }
 
 /** WHY A ONE-OFF CAMPAIGN MAY NOT GO YET. Null = its start has passed. An unreadable start holds. */
 export function startHold(b: Pick<Business, "oneOff">, now: number): string | null {
-  if (!b.oneOff || now >= Date.parse(b.oneOff.notBefore)) return null;
+  if (!b.oneOff) return null;
+  if (!b.oneOff.notBefore) return "Held: no send date is set for this campaign.";
+  if (now >= Date.parse(b.oneOff.notBefore)) return null;
   const at = new Date(b.oneOff.notBefore).toLocaleString("en-US", {
     timeZone: "America/Chicago", weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
   });
   return `Held until ${at} Central, the start of this campaign.`;
+}
+
+/** "We have new domains for all emails so we dont burn my good domains" (1 Jan 2027): a list never sends from these. */
+export const MAIN_DOMAINS = ["theindustryguides.com", "memphisseniorcarehomes.com"];
+
+/** WHY A ONE-OFF LIST'S SENDER MAY NOT SEND. Null = it is on the campaign's own spare domain. */
+export function sendingDomainStop(b: Pick<Business, "oneOff" | "sender" | "brand">): string | null {
+  if (!b.oneOff) return null;
+  const domain = b.oneOff.sendingDomain;
+  if (!domain) return `NAMED STOP [SENDING_DOMAIN_UNSET]: ${b.brand}'s list has no sending domain, so nothing is sent.`;
+  if (onDomain(domain, MAIN_DOMAINS) || onDomain(b.sender, MAIN_DOMAINS)) {
+    return `NAMED STOP [SENDING_DOMAIN_MAIN]: ${b.sender} is on a main domain, and this list never sends from one.`;
+  }
+  if (b.sender.split("@")[1]?.toLowerCase() !== domain) return `NAMED STOP [SENDER_OFF_DOMAIN]: ${b.sender} is not on the list's sending domain, ${domain}.`;
+  return null;
 }
 
 export interface Business {
@@ -675,14 +694,17 @@ export const BUSINESSES: Business[] = [
     domain: "memphisseniorcarehomes.com",
     brand: "Memphis Senior Care Homes",
     kind: "local_guide",
-    sender: GUIDES_SENDER,
+    // A spare domain she already owns, never a main one (1 Jan 2027). It has no mail records or mailbox yet.
+    sender: "hello@afterinjuryhelp.com",
     offerUrl: "https://memphisseniorcarehomes.com/",
     offer: "Community list: the free site, shared with offices families talk to. Nothing is sold.",
     segments: [],
     oneOff: {
       fromName: `S.L. Taylor / ${UMBRELLA_COMPANY}`,
       footerWhy: "You are receiving this because your organization's public web page lists this address, and families may ask you about senior care. This message promotes our free website.",
-      notBefore: "2027-01-05T09:00:00-06:00",
+      // The 5 January send is off (1 Jan 2027). A date goes in only once the domain is warmed up.
+      notBefore: null,
+      sendingDomain: "afterinjuryhelp.com",
       maxRows: 57,
     },
     steps: [
@@ -1063,6 +1085,12 @@ export function assertSenderAllowed(b: Business): void {
   }
   if (FORBIDDEN_SENDER_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) {
     throw new Error(`Refused: ${b.sender} is on ${domain}, which outreach may never send from.`);
+  }
+  // A one-off list sends from its own spare domain, never the brand's.
+  if (b.oneOff) {
+    const stop = sendingDomainStop(b);
+    if (stop) throw new Error(stop);
+    return;
   }
   if (b.kind === "local_guide") {
     if (b.sender !== GUIDES_SENDER) throw new Error(`Refused: ${b.brand} is a guide, and every guide sends from ${GUIDES_SENDER} (owner, 13 Oct 2026), not ${b.sender}.`);

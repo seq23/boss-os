@@ -24,9 +24,12 @@ export function canSpamFooter(why: string, unsub: string, lines: string[]): stri
 }
 
 /** The footer's company line, e.g. "USCIS Exam Guides is a property of <the umbrella company>." + address. */
+/** The address a reader may write to. A one-off list names only its own sender, never a main domain's. */
+const contactFor = (b: Business) => (b.oneOff ? b.sender : UMBRELLA_CONTACT);
+
 export function companyLines(b: Business, address: string): string[] {
   const company = footerCompany(b);
-  return company === b.brand ? [`${b.brand}, ${address}`] : [`${b.brand} is a property of ${company}.`, `${company}, ${address} · ${UMBRELLA_CONTACT}`];
+  return company === b.brand ? [`${b.brand}, ${address}`] : [`${b.brand} is a property of ${company}.`, `${company}, ${address} · ${contactFor(b)}`];
 }
 
 /**
@@ -164,8 +167,8 @@ export function composeEmail(i: ComposeInput): Composed {
   if (!body.includes(unsub) || !html.includes(`href="${esc(unsub)}"`) || footerLines.some((l) => !body.includes(l) || !html.includes(esc(l)))) {
     throw new Error(`Refused: ${i.business.brand}'s email is missing its unsubscribe link or footer company line.`);
   }
-  if (i.business.kind === "local_guide" && !footerLines.some((l) => l.includes(UMBRELLA_CONTACT))) {
-    throw new Error(`Refused: a local guide's email must name its company and ${UMBRELLA_CONTACT} in the footer.`);
+  if (i.business.kind === "local_guide" && !footerLines.some((l) => l.includes(contactFor(i.business)))) {
+    throw new Error(`Refused: a local guide's email must name its company and ${contactFor(i.business)} in the footer.`);
   }
   const boundary = `=_outreach_${crypto.randomUUID().replace(/-/g, "")}`;
   const b64 = (t: string) => btoa(unescape(encodeURIComponent(t))).replace(/(.{76})/g, "$1\r\n");
@@ -180,8 +183,9 @@ export function composeEmail(i: ComposeInput): Composed {
     `MIME-Version: 1.0`,
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ];
-  // Every Industry Guides email answers to the umbrella address (owner, 13 Oct 2026).
-  if (i.business.kind === "local_guide") headers.splice(2, 0, `Reply-To: ${UMBRELLA_CONTACT}`);
+  // Every Industry Guides email answers to the umbrella address (owner, 13 Oct 2026). A one-off list has
+  // no Reply-To: its replies go to its own sender, the route proven before it may send.
+  if (i.business.kind === "local_guide" && !oneOff) headers.splice(2, 0, `Reply-To: ${UMBRELLA_CONTACT}`);
   if (i.inReplyTo) headers.push(`In-Reply-To: ${i.inReplyTo}`, `References: ${i.inReplyTo}`);
   const part = (type: string, content: string) =>
     `--${boundary}\r\nContent-Type: ${type}; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(content)}\r\n`;

@@ -54,7 +54,7 @@ async function fakeServiceAccount(): Promise<string> {
   return JSON.stringify({ client_email: "gsc-bot@test.iam.gserviceaccount.com", private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n` });
 }
 
-interface Inbound { id: string; threadId: string; from: string; subject: string; body: string; headers?: Record<string, string> }
+interface Inbound { id: string; threadId: string; from: string; subject: string; body: string; headers?: Record<string, string>; to?: string; at?: number }
 
 /** A Gmail that sends, lists inbound mail we give it, and records every send. */
 const GOOD_DKIM = `v=DKIM1; k=rsa; p=${"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA".repeat(4)}`;
@@ -96,8 +96,12 @@ function fakeGmail(opts: { sendAs?: string[]; inbound?: Inbound[]; dns?: Record<
       return Response.json({ id, payload: { headers: name === "From" ? [{ name: "From", value: `X <${sent?.from}>` }] : [{ name: "Message-ID", value: `<${id}@mail.gmail.com>` }] } });
     }
     if (url.includes("/messages?")) {
-      const q = decodeURIComponent(/q=([^&]+)/.exec(url)?.[1] ?? "");
-      const list = (opts.inbound ?? []).filter((m) => (q.includes("mailer-daemon") ? /mailer-daemon/i.test(m.from) : !/mailer-daemon/i.test(m.from)));
+      // Gmail's own from:(a OR b) and to: narrow the list, as the real search does.
+      const q = new URL(url).searchParams.get("q") ?? "";
+      const wanted = / from:\(([^)]*)\)/.exec(` ${q}`)?.[1]?.toLowerCase().split(" or ");
+      const addressed = / to:(\S+)/.exec(q)?.[1];
+      const list = (opts.inbound ?? []).filter((m) => (q.includes("mailer-daemon") ? /mailer-daemon/i.test(m.from) : !/mailer-daemon/i.test(m.from)
+        && (!wanted || wanted.some((a) => m.from.toLowerCase().includes(a))) && (!addressed || m.to === addressed)));
       return Response.json({ messages: list.map((m) => ({ id: m.id, threadId: m.threadId })) });
     }
     if (url.includes("format=full")) {
@@ -105,7 +109,7 @@ function fakeGmail(opts: { sendAs?: string[]; inbound?: Inbound[]; dns?: Record<
       const raw = (m: Inbound) => {
         const headers = [{ name: "From", value: m.from }, { name: "Subject", value: m.subject }, ...Object.entries(m.headers ?? {}).map(([name, value]) => ({ name, value }))];
         const data = btoa(unescape(encodeURIComponent(m.body))).replace(/\+/g, "-").replace(/\//g, "_");
-        return { id: m.id, threadId: m.threadId, internalDate: String(TUESDAY_10AM), payload: { mimeType: "text/plain", headers, body: { data } } };
+        return { id: m.id, threadId: m.threadId, internalDate: String(m.at ?? TUESDAY_10AM), payload: { mimeType: "text/plain", headers, body: { data } } };
       };
       if (kind === "threads") return Response.json({ messages: (opts.inbound ?? []).filter((x) => x.threadId === id).map(raw) });
       return Response.json(raw((opts.inbound ?? []).find((x) => x.id === id)!));
@@ -248,8 +252,9 @@ describe("the brakes, as pure functions", () => {
   });
 
   it("every guide sends from the one umbrella address; the side businesses keep their own (owner, 13 Oct 2026)", () => {
-    const guides = BUSINESSES.filter((b) => b.kind === "local_guide");
-    expect(guides.length).toBe(7);
+    // The Memphis community list is a one-off on its own spare domain, never the guides' sender (1 Jan 2027).
+    const guides = BUSINESSES.filter((b) => b.kind === "local_guide" && !b.oneOff);
+    expect(guides.length).toBe(6);
     expect(GUIDES_SENDER).toBe("hello@theindustryguides.com");
     expect([...new Set(guides.map((b) => b.sender))]).toEqual(["hello@theindustryguides.com"]);
     // The retired per-site aliases are never a sender again.
@@ -354,9 +359,11 @@ describe("every email carries the unsubscribe link and the postal address", () =
         expect(htmlFooter).toContain('href="https://boss.sequoiataylor.com/api/boss/outreach/u/tok123"');
         if (b.kind === "local_guide") {
           expect(footerCompany(b), b.key).toBe("The Industry Guides");
-          expect(plainFooter.split("\n"), b.key).toContain(`The Industry Guides, ${addr} · hello@theindustryguides.com`);
+          // A one-off list is answered at its own spare domain, never at a main one.
+          const contact = b.oneOff ? b.sender : "hello@theindustryguides.com";
+          expect(plainFooter.split("\n"), b.key).toContain(`The Industry Guides, ${addr} · ${contact}`);
           expect(plainFooter.split("\n"), b.key).toContain(`${b.brand} is a property of The Industry Guides.`);
-          expect(htmlFooter, b.key).toContain(`The Industry Guides, ${addr} · hello@theindustryguides.com`);
+          expect(htmlFooter, b.key).toContain(`The Industry Guides, ${addr} · ${contact}`);
           expect(htmlFooter, b.key).toContain(`${b.brand} is a property of The Industry Guides.`);
           // Named once as a property, never as the company on the address line.
           expect(plainFooter, b.key).not.toContain(`${b.brand}, ${addr}`);
@@ -684,7 +691,7 @@ describe("the tick", () => {
     const proofs = alias.sends.filter((s) => s.to === testRecipients()[0]);
     expect(proofs).toHaveLength(1);
     expect(proofs[0]!.from).toBe("hello@theindustryguides.com");
-    const guides = BUSINESSES.filter((b) => b.kind === "local_guide").map((b) => b.key);
+    const guides = BUSINESSES.filter((b) => b.kind === "local_guide" && !b.oneOff).map((b) => b.key);
     const st = await env.DB.prepare(`SELECT business_key, route_state, route_sender FROM outreach_domain_state`).all<any>();
     for (const k of guides) {
       const r = (st.results ?? []).find((x: any) => x.business_key === k);
@@ -1725,6 +1732,11 @@ describe("The Accident Guides never write to a PI firm in a barred state (owner,
 
 const KEY = "memphiscommunitylist";
 const LIST = businessByKey(KEY)!;
+const SHIPPED = { ...LIST.oneOff! };
+const SHIPPED_SENDER = LIST.sender;
+// As shipped the list has no send date (the 5 Jan send is off). The send tests give it one and take it back.
+beforeEach(() => { LIST.oneOff!.notBefore = "2027-01-05T09:00:00-06:00"; });
+afterEach(() => { Object.assign(LIST.oneOff!, SHIPPED); LIST.sender = SHIPPED_SENDER; });
 // Tuesday 5 Jan 2027, 9:00 Central, and the Monday before it at the same hour.
 const JAN5_9AM = Date.UTC(2027, 0, 5, 15, 0, 0);
 const JAN4_9AM = JAN5_9AM - DAY_MS;
@@ -1761,9 +1773,13 @@ S.L. Taylor
 The Industry Guides`;
 
 const rowsFor = (n: number) => Array.from({ length: n }, (_, i) => ({ email: `office${i}@church${i}.example`, organisation: `Example Church ${i}`, group: "churches", url: `https://church${i}.example/contact` }));
+/** An email from the test inbox that reached the read mailbox: the proof that replies to the sender arrive. */
+const routeProof = (from = testRecipients()[0]!, to = LIST.sender): Inbound =>
+  ({ id: "route-proof", threadId: "route", from: `Owner <${from}>`, to, subject: "TEST route", body: "TEST" });
+const fromList = (g: { sends: { raw: string }[] }) => g.sends.filter((s) => s.raw.includes("S.L. Taylor / The Industry Guides"));
 /** The fake Gmail plus MX answers; `none` has no mail record and `down` is a lookup that fails. */
-function withMx(opts: Parameters<typeof fakeGmail>[0] = {}, mx: { none?: string[]; down?: string[] } = {}) {
-  const g = fakeGmail(opts);
+function withMx(opts: Parameters<typeof fakeGmail>[0] = {}, mx: { none?: string[]; down?: string[] } = {}, proof: Inbound[] = [routeProof()]) {
+  const g = fakeGmail({ ...opts, inbound: [...proof, ...(opts.inbound ?? [])] });
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.startsWith("https://cloudflare-dns.com/dns-query") && url.includes("type=MX")) {
@@ -1780,6 +1796,20 @@ const held = async () => (await env.DB.prepare(`SELECT email FROM outreach_prosp
 const realSends = (g: { sends: { to: string; raw: string }[] }) => g.sends.filter((s) => s.to !== testRecipients()[0]);
 
 describe("the Memphis community list lands off", () => {
+  it("as shipped has no send date, so nothing goes whatever else is ready", async () => {
+    await reset();
+    await env.DB.prepare(`DELETE FROM outreach_prospects WHERE business_key = ?`).bind(KEY).run();
+    await readyWithAddress(KEY);
+    await load(rowsFor(3));
+    await env.DB.prepare(`UPDATE outreach_domain_state SET paused_at = NULL, pause_reason = NULL WHERE business_key = ?`).bind(KEY).run();
+    Object.assign(LIST.oneOff!, SHIPPED);
+    expect(SHIPPED).toMatchObject({ notBefore: null, sendingDomain: "afterinjuryhelp.com" });
+    const g = withMx();
+    const r = await runOutreachTick(await tickEnv(), JAN5_9AM + 400 * DAY_MS, g.fetchImpl);
+    expect(fromList(g)).toHaveLength(0);
+    expect(r.refused[KEY]).toBe("Held: no send date is set for this campaign.");
+  });
+
   it("is paused by its migration, and lifting that pause lifts nothing else", async () => {
     const paused = await row<any>(`SELECT paused_at, pause_reason FROM outreach_domain_state WHERE business_key = ?`, KEY);
     expect(paused?.paused_at).toBeTruthy();
@@ -1820,7 +1850,10 @@ describe("the Memphis community list (a one-off campaign)", () => {
       // Nothing is added between the approved words and the footer.
       expect(m.body.slice(0, m.body.indexOf("\n\n--\n"))).toBe(words);
       expect(m.body.match(/S\.L\. Taylor/g)).toHaveLength(1);
-      expect(m.raw).toMatch(/^From: "S\.L\. Taylor \/ The Industry Guides" <hello@theindustryguides\.com>\r$/m);
+      expect(m.raw).toMatch(/^From: "S\.L\. Taylor \/ The Industry Guides" <hello@afterinjuryhelp\.com>\r$/m);
+      // The main domains are never burned: neither is in the header or footer, and no Reply-To points elsewhere.
+      expect(`${m.raw}${m.body}${m.html}`).not.toMatch(/theindustryguides\.com|@memphisseniorcarehomes\.com/i);
+      expect(m.raw).not.toMatch(/^Reply-To:/im);
       expect(m.raw).toMatch(/^List-Unsubscribe: </m);
       const footer = m.body.slice(m.body.indexOf("\n\n--\n"));
       expect(footer).toContain("You are receiving this because your organization's public web page lists this address, and families may ask you about senior care. This message promotes our free website.");
@@ -1831,7 +1864,7 @@ describe("the Memphis community list (a one-off campaign)", () => {
     expect(LIST.steps[1]!.afterDays).toBe(7);
   });
 
-  it("sends nothing before 9:00 Central on 5 Jan, even with the pause lifted", async () => {
+  it("sends nothing before its send date, even with the pause lifted", async () => {
     await readyWithAddress(KEY);
     await load(rowsFor(3));
     const early = withMx();
@@ -1860,6 +1893,93 @@ describe("the Memphis community list (a one-off campaign)", () => {
     for (let d = 7; d <= 30; d++) await runOutreachTick(await tickEnv(), JAN5_9AM + d * DAY_MS, g.fetchImpl);
     const count = (to: string) => realSends(g).filter((s) => s.to === to).length;
     expect([0, 1, 2].map((i) => count(`office${i}@church${i}.example`))).toEqual([1, 2, 2]);
+  }, 30_000);
+
+  it.each([
+    ["no sending domain", null, SHIPPED_SENDER, /NAMED STOP \[SENDING_DOMAIN_UNSET\]/],
+    ["theindustryguides.com", "theindustryguides.com", "hello@theindustryguides.com", /NAMED STOP \[SENDING_DOMAIN_MAIN\]/],
+    ["memphisseniorcarehomes.com", "memphisseniorcarehomes.com", "hello@memphisseniorcarehomes.com", /NAMED STOP \[SENDING_DOMAIN_MAIN\]/],
+    ["a sender off the sending domain", "afterinjuryhelp.com", "hello@another.example", /NAMED STOP \[SENDER_OFF_DOMAIN\]/],
+  ])("refuses to send with %s", async (_name, domain, sender, stop) => {
+    await load(rowsFor(3));
+    Object.assign(LIST.oneOff!, { sendingDomain: domain });
+    LIST.sender = sender;
+    await readyWithAddress(KEY);
+    const g = withMx({}, {}, [routeProof(testRecipients()[0]!, sender)]);
+    const r = await runOutreachTick(await tickEnv(), JAN5_9AM, g.fetchImpl);
+    expect(r.refused[KEY]).toMatch(stop);
+    const res = await apiJson<any>("/api/outreach/test-send", { method: "POST", body: { business_key: KEY, step: 0 } });
+    expect([res.status, JSON.stringify(res.body)]).toEqual([400, expect.stringMatching(stop)]);
+    expect(() => assertSenderAllowed(LIST)).toThrow(stop);
+    expect(fromList(g)).toHaveLength(0);
+  });
+
+  it.each([
+    ["nothing has arrived", []],
+    ["only a stranger's mail arrived", [routeProof("someone@else.example")]],
+    ["the proof went to another address", [routeProof(testRecipients()[0]!, "hello@another.example")]],
+  ])("refuses to send while replies are not proven to arrive: %s", async (_name, proof) => {
+    await readyWithAddress(KEY);
+    await load(rowsFor(3));
+    const g = withMx({}, {}, proof);
+    const r = await runOutreachTick(await tickEnv(), JAN5_9AM, g.fetchImpl);
+    expect(r.refused[KEY]).toMatch(/NAMED STOP \[REPLY_ROUTE_UNPROVEN\]/);
+    const test = await sendTest(await tickEnv(), GmailSession.from(await tickEnv(), g.fetchImpl)!, LIST, 0, JAN4_9AM, "test step 1");
+    expect(test).toEqual({ ok: false, detail: expect.stringMatching(/NAMED STOP \[REPLY_ROUTE_UNPROVEN\]/) });
+    expect(fromList(g)).toHaveLength(0);
+  });
+
+  /* The read-back hold is off in these (reset() clears it): the replies alone must stop the sequence. */
+  const HOUR = 3_600_000;
+  const office = (i: number) => `office${i}@church${i}.example`;
+  const mail = (id: string, i: number, at: number, body: string, threadId = `new-${id}`): Inbound =>
+    ({ id, threadId, from: `Office <${office(i)}>`, subject: body, body, at });
+  const firstSends = async (n: number) => {
+    await readyWithAddress(KEY);
+    await load(rowsFor(n));
+    const g = withMx();
+    for (let h = 0; h < n; h++) await runOutreachTick(await tickEnv(), JAN5_9AM + h * HOUR, g.fetchImpl);
+    expect(realSends(g)).toHaveLength(n);
+    return new Map(realSends(g).map((s, i) => [s.to, `t${i + 1}`]));
+  };
+  const dayTicks = async (g: ReturnType<typeof withMx>, from: number, to: number) => {
+    for (let d = from; d <= to; d++) await runOutreachTick(await tickEnv(), JAN5_9AM + d * DAY_MS, g.fetchImpl);
+  };
+  const suppressedList = async () => (await env.DB.prepare(`SELECT value FROM outreach_suppression ORDER BY value`).all<{ value: string }>()).results.map((r) => r.value);
+
+  it("honours an opt-out sent as a new email, outside our thread", async () => {
+    await firstSends(2);
+    modelReplies({ out: { classification: "unsubscribe", replyNeed: "nothing_asked" } });
+    const g = withMx({ inbound: [mail("out", 0, JAN5_9AM + 3 * HOUR, "unsubscribe")] });
+    await runOutreachTick(await tickEnv(), JAN5_9AM + 4 * HOUR, g.fetchImpl);
+    expect(await suppressedList()).toEqual([office(0)]);
+    await dayTicks(g, 7, 10);
+    expect(realSends(g).map((s) => s.to)).toEqual([office(1)]);
+  }, 30_000);
+
+  it("stops the follow-up for a person who answers with a new email", async () => {
+    await firstSends(2);
+    modelReplies({ yes: { classification: "interested", replyNeed: "invites", excerpt: "Send it over." } });
+    const g = withMx({ inbound: [mail("yes", 0, JAN5_9AM + 3 * HOUR, "Send it over.")] });
+    await runOutreachTick(await tickEnv(), JAN5_9AM + 4 * HOUR, g.fetchImpl);
+    expect((await row<any>(`SELECT gmail_message_id FROM outreach_replies`))?.gmail_message_id).toBe("yes");
+    await dayTicks(g, 7, 10);
+    expect(realSends(g).map((s) => s.to)).toEqual([office(1)]);
+  }, 30_000);
+
+  it("stops the second email when a person answers after their out-of-office", async () => {
+    const threads = await firstSends(2);
+    modelReplies({
+      away0: { classification: "auto_reply", replyNeed: "auto_reply" },
+      away1: { classification: "auto_reply", replyNeed: "auto_reply" },
+      real: { classification: "not_now", replyNeed: "thanks", excerpt: "Thank you, we have it." },
+    });
+    const away = [0, 1].map((i) => mail(`away${i}`, i, JAN5_9AM + 3 * HOUR, "I am out of the office.", threads.get(office(i))!));
+    await runOutreachTick(await tickEnv(), JAN5_9AM + 4 * HOUR, withMx({ inbound: away }).fetchImpl);
+    const g = withMx({ inbound: [...away, mail("real", 0, JAN5_9AM + DAY_MS, "Thank you, we have it.", threads.get(office(0))!)] });
+    await dayTicks(g, 2, 16);
+    // The one who only sent an out-of-office still gets the follow-up; the one who answered does not.
+    expect(realSends(g).map((s) => s.to)).toEqual([office(1)]);
   }, 30_000);
 
   it("loads only clean rows: never a suppressed, repeated, broken, unreachable or already-held address", async () => {

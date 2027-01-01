@@ -45,6 +45,9 @@ Five rules govern it. Each is enforced in code and pinned by tests in `tests/bos
    credit reached holds that reply and every later one in the tick unread with no call (`allowance-exhausted`); no key,
    a failed call or an answer that breaks the shape holds that reply alone (`unavailable`). A held reply's address gets
    nothing until the next tick reads it, so an unsubscribe is honoured on the first tick that reads it.
+6. **Every new email from an address we wrote to is read, in our thread or not** (1 Jan 2027). The mailto opt-out
+   and many replies start a new email, so each tick also searches by the writer's address from the first send on.
+   Holds for every business, with or without the read-back hold below.
 
 **The screen names every hold** (23 Dec 2026). Team → Outreach shows a business as held, and by which
 switch (the business map, the sender pause or the Scorecard: `screenHold`, `outreach/brakes.ts`), even
@@ -86,8 +89,11 @@ reminds anyone to. Pinned by `tests/boss/moniqueOutreach.test.ts`.
 **A one-off list sends only what she approved** (her yes 23 Dec 2026: "yes to memphis emails"). A business marked
 `oneOff` in `outreach/catalog.ts` writes to one approved list, loaded once by
 `scripts/ops/outreach-load.mjs` (the list itself never enters this repo): the approved words with no signature added,
-one follow-up, no finding of new addresses, no replacement of a bounce, nothing before its `notBefore`, and it lands
-off until turned on by name. Every reply from a person raises a Decide card with a plain thank-you draft and no offer.
+one follow-up, no finding of new addresses, no replacement of a bounce, nothing without a send date (`notBefore`)
+or before it, and it lands off until turned on by name. It sends from a spare domain of its own (`sendingDomain`),
+never theindustryguides.com or memphisseniorcarehomes.com (her words 1 Jan 2027: "we have new domains for all
+emails so we dont burn my good domains"), and only once an email from the test inbox to that sender has reached
+the mailbox read for replies. The Memphis list: afterinjuryhelp.com, no send date. Every reply from a person raises a Decide card with a plain thank-you draft and no offer.
 Pinned by `tests/boss/moniqueOutreach.test.ts`.
 
 ## Agents never spend money

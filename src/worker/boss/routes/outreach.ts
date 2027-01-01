@@ -30,7 +30,7 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest, conflict, notFound, AppError } from "../lib/http";
 import { audit } from "../lib/audit";
 import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
-import { BUSINESSES, testRecipients, businessByKey, startHold, trackingHold } from "../outreach/catalog";
+import { BUSINESSES, testRecipients, businessByKey, sendingDomainStop, startHold, trackingHold } from "../outreach/catalog";
 import { loadApprovedList, type ListRow } from "../outreach/oneOff";
 import { BOUNCE_WINDOW_MS, chicagoParts, dailyCap, screenHold } from "../outreach/brakes";
 import { pausedBy } from "../../../shared/boss/businessMap.mjs";
@@ -208,6 +208,8 @@ outreach.post("/test-send", async (c) => {
   const settings = await readSettings(c.env.DB);
   if (settings.killSwitch) throw badRequest("The kill switch is on.");
   const st = await domainState(c.env.DB, b.key, Date.now());
+  const wrongDomain = sendingDomainStop(b);
+  if (wrongDomain) throw badRequest(wrongDomain);
   if (!routeReadyFor(b, st)) throw badRequest(`${b.sender} is not proven yet: ${st.route_detail ?? "awaiting the route"}.`);
   const mailbox = GmailSession.from(c.env);
   if (!mailbox) throw badRequest("The Worker holds no Google key (GSC_SERVICE_ACCOUNT_JSON).");
@@ -231,7 +233,7 @@ outreach.post("/replies-read-back", async (c) => {
   const now = Date.now();
   let read;
   try {
-    read = await processReplies(c.env, mailbox, now, gap);
+    read = await processReplies(c.env, mailbox, now);
   } catch (err) {
     throw conflict(mailboxGone(err) ? NO_MAILBOX : `The mailbox could not be read, so the hold stays: ${(err as Error).message}`);
   }

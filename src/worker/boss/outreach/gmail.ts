@@ -87,6 +87,19 @@ async function mintToken(creds: ServiceAccount, scope: string, fetchImpl: typeof
   return token;
 }
 
+/**
+ * A ONE-OFF LIST SENDS ONLY ONCE REPLIES ARE PROVEN TO ARRIVE: an email from the owner's own inbox to its
+ * sender has reached the mailbox the engine reads. Without that an opt-out could be lost. A failed read
+ * throws, so nothing is sent.
+ */
+export async function replyRouteStop(mailbox: GmailSession, b: Business): Promise<string | null> {
+  if (!b.oneOff) return null;
+  const from = testRecipients();
+  const proof = from.length ? await mailbox.list(`in:anywhere -in:drafts -in:sent from:(${from.join(" OR ")}) to:${b.sender}`) : [];
+  if (proof.length) return null;
+  return `NAMED STOP [REPLY_ROUTE_UNPROVEN]: no email to ${b.sender} has reached ${OUTREACH_MAILBOX}, the mailbox read for replies, so nothing is sent. One email from the test inbox to ${b.sender} has to arrive there.`;
+}
+
 export class GmailSession {
   private tokens = new Map<string, string>();
   constructor(private creds: ServiceAccount, private fetchImpl: typeof fetch, private env: Env) {}
@@ -109,6 +122,8 @@ export class GmailSession {
   async send(business: Business, raw: string, threadId?: string | null): Promise<{ id: string; threadId: string }> {
     assertSenderAllowed(business);
     if (!raw.includes(`<${business.sender}>`)) throw new Error(`Refused: the message is not From ${business.sender}.`);
+    const noReplies = await replyRouteStop(this, business);
+    if (noReplies) throw new Error(noReplies);
     // The one send door: while replies from a gap are unread, only the test recipient may be written to (replyGap.ts).
     const gap = await replyGap(this.env.DB);
     if (gap && !testRecipients().includes(raw.match(/^To: (.+)/m)?.[1]?.trim() ?? "")) throw new Error(gapRefusal(gap));
