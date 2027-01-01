@@ -10,8 +10,10 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sendOne, setCommandFetch } from "../../src/worker/boss/commands/google";
 import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
+import { WORKSPACE_MAILBOXES } from "../../src/shared/boss/commands/parse.mjs";
 
-const FROM = "simone@sequoiataylor.com";
+// A mailbox Google's send path takes, so a refusal below is the AI line's and not the mailbox's.
+const FROM = WORKSPACE_MAILBOXES[0]!;
 const TO = "venue@example.invalid";
 const LINE = aiLineFor("Sequoia Taylor", "Simone");
 let calls: { url: string; raw: string | null }[] = [];

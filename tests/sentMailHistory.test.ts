@@ -41,7 +41,7 @@ describe("every accepted Mac email reaches history", () => {
     const payload = errandMail({ to: "venue@example.test", subject: "A table", text: "Please hold a table.", inReplyTo: "<venue@example.test>" });
     expect(payload).toMatchObject({ from: ERRAND_FROM, reply_to: ERRAND_REPLY_TO });
     expect(await postErrandMail(payload, fetcher, { key: "fake-key", commandId: "cmd_fixture" })).toEqual({ ok: true, id: "accepted-fixture" });
-    expect(sent.find((r) => r.url.endsWith("/mail/sent"))?.body).toMatchObject({ command_id: "cmd_fixture", text: "Please hold a table.", in_reply_to: "<venue@example.test>" });
+    expect(sent.find((r) => r.url.endsWith("/mail/sent"))?.body).toMatchObject({ command_id: "cmd_fixture", text: "Please hold a table.\n\nSent by Simone, an AI assistant for Sequoia Taylor.", in_reply_to: "<venue@example.test>" });
   });
   it("recovers an errand's late Message-ID and retries its archive without resending", async () => {
     const payload = errandMail({ to: "venue@example.test", subject: "A table", text: "Please hold a table." });

@@ -207,11 +207,11 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor, ta
   for (const row of rows) {
     const mail = govMail(row);
     if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
-    const letter = employeeMail(camille, mail);
     // A lane that is not hers reaches another person, and nobody approved the words: the AI line or nothing.
-    const noLine = row.lane === "sequoia" ? null : aiLineProblem({ text: letter.text, html: letter.html, approval: "none" });
+    // The shared layout sets `aiLine` last, under the footer.
+    const noLine = row.lane === "sequoia" ? null : aiLineProblem({ text: mail.layout.aiLine, approval: "none" });
     if (noLine) { failed.push(`gov ${row.id} (${noLine})`); continue; }
-    const res = await postEmployeeMail(camille, letter, fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder" });
+    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder" });
     if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
     tally.sent++;
     await api.post(`/gov/outbox/${row.id}/emailed`);

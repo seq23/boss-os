@@ -141,7 +141,7 @@ describe("the Mac's lanes", () => {
     const posted: string[] = [];
     const run = (layout: Record<string, unknown>) => govOutbox(
       { get: async () => ({ rows: [{ id: "g1", lane: "valerie", kind: "digest", subject: "s", to: "v@example.invalid", body: JSON.stringify({ happened: "Two bids close soon.", decide: [], sections: [], ...layout }) }], held: [] }), post: async () => ({}) },
-      (async (url: unknown, init?: { body?: string }) => { if (String(url).includes("resend.com")) posted.push(String(init?.body)); return Response.json({ id: "m1" }); }) as never,
+      (async (url: unknown, init?: { method?: string; body?: string }) => { if (init?.method === "POST" && String(url) === "https://api.resend.com/emails") posted.push(String(init.body)); return Response.json({ id: "m1" }); }) as never,
       () => [{ name: "Camille", from: "Camille <camille@example.invalid>", key: "test", reply_to: "camille@example.invalid" }],
     );
     const held = await run({ aiLine: "TEST not a disclosure" });
