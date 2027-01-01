@@ -76,13 +76,16 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       const base = { owner: "claude", finish_line: "Live and working" };
       seedLoop({ ...base, title: `Renew the parking permit ${tag}`, owner: "sequoia", section: "not_finished", next_date: day(2) });
       seedLoop({ ...base, title: `Order page answers ${tag}`, section: "not_finished", next_date: day(0), proof_pr: "seq23/example#1", check_result: "failed" });
-      seedLoop({ ...base, title: `Signup form ${tag}`, section: "proving", next_date: day(-3), proof_pr: "seq23/example#2" });
+      seedLoop({ ...base, title: `Signup form ${tag}`, section: "proving", next_date: day(-2), proof_pr: "seq23/example#2" });
+      // Three days late is not "late" any more: it reads FAILED under Not working (#1303).
+      seedLoop({ ...base, title: `Refund page ${tag}`, section: "proving", next_date: day(-3), proof_pr: "seq23/example#4" });
       seedLoop({ ...base, title: `Nightly copy ${tag}`, section: "not_finished", next_date: day(0), is_check: true });
       seedLoop({ ...base, title: `Health page ${tag}`, section: "not_finished", next_date: day(1), proof_pr: "seq23/example#3", finish_line: `Next-day live check passes: ${command}` });
       await page.goto("/boss?tab=loops");
       const loops = page.getByTestId("open-loops");
       const broken = page.getByTestId("open-loops-broken");
       await expect(broken.getByText(`Order page answers ${tag}`)).toBeVisible();
+      await expect(broken.locator(".brain-card", { hasText: `Refund page ${tag}` }).getByText(/^FAILED/)).toBeVisible();
       await expect(page.getByTestId("open-loops-summary")).toContainText(/need[s]? you · \d+ not working · \d+ working on · \d+ checks? \(/);
       await expect(page.getByTestId("open-loops-summary")).toBeInViewport();
       await expect(page.getByRole("heading", { name: /^Needs you \(\d+\)/ })).toBeInViewport();
@@ -96,6 +99,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
 
       await checks.locator("summary").first().click();
       await expect(page.getByTestId("open-loops-checks-late").getByText(`Signup form ${tag}`)).toBeVisible();
+      await expect(page.getByTestId("open-loops-checks-late").getByText(`Refund page ${tag}`)).toHaveCount(0);
       await expect(page.getByTestId("open-loops-checks-today").getByText(`Nightly copy ${tag}`)).toBeVisible();
       const tomorrow = page.getByTestId("open-loops-checks-tomorrow");
       await expect(tomorrow.getByText(`Health page ${tag}`)).toBeVisible();
