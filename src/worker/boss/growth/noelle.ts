@@ -575,23 +575,24 @@ function callPayload(r: { id: unknown; title: unknown; input: unknown }, tries: 
 }
 
 /** Claims the next waiting call. `turn` marks the claim as a GitHub run's; her Mac's claim passes none and clears the mark. */
-export async function claimCall(env: Env, deviceId: string, now = Date.now(), turn: string | null = null) {
+export async function claimCall(env: Env, deviceId: string, now = Date.now(), turn: string | null = null, filedBy: number | null = null) {
   const db = env.DB;
   await returnStaleCalls(env, now);
   // GitHub only: never a call that needs her Mac, at most one run an hour per call, and it gives up after CALL_TRIES.
   const githubOnly = turn
-    ? ` AND json_extract(t.input, '$.noelle_mac_only') IS NOT 1 AND COALESCE(json_extract(t.input, '$.agent_github_at'), 0) <= ? AND COALESCE(json_extract(t.input, '$.agent_github_fails'), 0) < ${CALL_TRIES}`
+    // `filedBy`: her Mac gets a new call for a moment first (noelleFallback.ts).
+    ? ` AND json_extract(t.input, '$.noelle_mac_only') IS NOT 1 AND COALESCE(json_extract(t.input, '$.agent_github_at'), 0) <= ? AND COALESCE(json_extract(t.input, '$.agent_github_fails'), 0) < ${CALL_TRIES} AND t.created_at <= ?`
     : "";
   const rows = (await db.prepare(
     `SELECT t.id, t.title, t.input, t.attempts FROM tasks t WHERE ${CALL_WHERE}
        AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.event = 'noelle_call_waits' AND e.ts > ?)${githubOnly}
-     ORDER BY t.created_at LIMIT 5`).bind(now - CALL_LIMIT_WAIT_MS, ...(turn ? [now - GITHUB_RETRY_MS] : [])).all<any>()).results ?? [];
+     ORDER BY t.created_at LIMIT 5`).bind(now - CALL_LIMIT_WAIT_MS, ...(turn ? [now - GITHUB_RETRY_MS, filedBy ?? now] : [])).all<any>()).results ?? [];
   const take = `UPDATE tasks SET status = 'running', started_at = COALESCE(started_at, ?), attempts = attempts + 1`;
   for (const r of rows) {
     const won = turn
-      ? await db.prepare(`${take}, input = json_set(input, '$.agent_dispatch', ?, '$.agent_github_at', ?) WHERE id = ? AND status = 'queued'
+      ? await db.prepare(`${take}, input = json_set(input, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1) WHERE id = ? AND status = 'queued'
           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running' AND ${CALL_SOURCE_SQL})`).bind(now, turn, now, r.id).run()
-      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL})`)
+      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch', '$.agent_unstarted') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL})`)
         .bind(now, r.id, now - CALL_STALE_MS).run();
     if (!won.meta?.changes) continue; // another tick took it, or the other lane holds her
     await db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'noelle_call_claimed',?)`)
@@ -608,13 +609,16 @@ export async function claimedNoelle(env: Env, id: string, lease: number, turn: s
     `SELECT t.id, t.title, t.input, t.attempts FROM tasks t WHERE t.id = ? AND t.employee_id = '${DIRECTOR}' AND t.status = 'running'
        AND ${CALL_SOURCE_SQL} AND t.attempts = ? AND json_extract(t.input, '$.agent_dispatch') = ?`,
   ).bind(id, lease, turn).first<any>();
-  return row ? callPayload(row, lease) : null;
+  if (!row) return null;
+  // The run asked for its call, so it started: the tick no longer takes it back (agents/wake.ts).
+  await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.agent_unstarted') WHERE id = ? AND employee_id = '${DIRECTOR}'`).bind(id).run();
+  return callPayload(row, lease);
 }
 
 /** Puts a call back when its GitHub run never started: no try counted; `agent_github_at` stays, so the next run is an hour off. */
 export async function undoGithubClaim(env: Env, id: string, lease: number) {
   await env.DB.prepare(
-    `UPDATE tasks SET status = 'queued', attempts = MAX(attempts - 1, 0), input = json_remove(input, '$.agent_dispatch')
+    `UPDATE tasks SET status = 'queued', attempts = MAX(attempts - 1, 0), input = json_remove(input, '$.agent_dispatch', '$.agent_unstarted')
        WHERE id = ? AND employee_id = '${DIRECTOR}' AND status = 'running' AND attempts = ?`,
   ).bind(id, lease).run();
 }

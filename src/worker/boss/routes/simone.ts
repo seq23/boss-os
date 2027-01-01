@@ -4,6 +4,7 @@ import { readSession } from "../auth";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { claimSimone, claimedSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
+import { wakeCheck, type MacReport } from "../agents/wake";
 import { finishTech, type SecondItem } from "../agents/simoneTechRun";
 import { SECOND_CHECKS, TECH_HOLDS } from "../../../shared/boss/techDoor.mjs";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
@@ -29,7 +30,7 @@ export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
-  "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/tech-done", "/api/simone/reply", "/api/simone/wake",
+  "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/claimed", "/api/simone/release", "/api/simone/tech-done", "/api/simone/reply", "/api/simone/wake", "/api/simone/wake-check",
   "/api/simone/memory-copy", "/api/simone/memory-copy/failed", "/api/simone/memory-copy/ran", "/api/simone/names",
 ]);
 
@@ -123,6 +124,14 @@ simone.post("/tech-done", async (c) => {
   return ok(c, { finished: await finishTech(c.env, { id: b.id, lease: b.lease as number,
     ...(b.pr ? { pr: b.pr as number } : {}), ...(b.held ? { held: b.held as string } : {}), ...(b.note ? { note: b.note as string } : {}),
     ...(b.read ? { read: b.read as SecondItem[] } : {}), ...(b.head_sha ? { head_sha: b.head_sha as string } : {}) }) });
+});
+
+/** Her Mac's one-minute check (scripts/ops/agent-wake.mjs): no model, names whom to start. */
+simone.post("/wake-check", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const b = await c.req.json<MacReport>().catch(() => null);
+  if (!b || typeof b !== "object") throw badRequest("Which agent jobs are loaded is required.");
+  return ok(c, await wakeCheck(c.env, b));
 });
 
 /** A GitHub run reads the one call it was started for. It claims nothing: the Worker claimed before it dispatched. */

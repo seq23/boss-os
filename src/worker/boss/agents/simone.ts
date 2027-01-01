@@ -25,6 +25,7 @@ import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
 import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
+import { macLane, type Due } from "./wakeTimes";
 import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
 export { SIMONE } from "./simoneAuthority";
@@ -49,6 +50,8 @@ export interface SimoneMessage {
   agent_mac_only?: 1;
   subject: string;
   body: string;
+  /** A short look she was woken for after 4 hours with no finished turn (wake.ts): lowest priority, dropped if it stops. */
+  look?: 1;
   context?: string;
   mail_id?: string;
   console?: true;
@@ -125,7 +128,8 @@ export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: 
    */
   // A keyed message filed before (a redelivery, the daily list asked again) is not read twice: the insert below keeps the first.
   const filed = key ? await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?`).bind(id).first<{ x: number }>().catch(() => null) : null;
-  const { classification: c, read } = filed
+  // A look is code's own fixed words: no first read, so no model call before her turn.
+  const { classification: c, read } = filed || message.look
     ? { classification: SIMONE_DECLARED, read: null }
     // Her mail was read once already, at the door, by Simone on the first_read chain: never read twice (9 Dec 2026).
     : await classifyAtDoor(env, "simone", { title, prompt: message.body ?? "" }, { declared: SIMONE_DECLARED, now, ...(arrival && arrival.brief !== undefined ? { brief: arrival.brief } : {}) });
@@ -151,6 +155,11 @@ export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: 
        WHERE id = ? AND authorised = 1 AND outcome = 'RECEIVED'`,
     ).bind(arrival.objectKey, message.mail_id)] : []),
   ]);
+  // The event is the main wake (wake.ts). A ring that fails is picked up by the next one-minute tick.
+  if (!filed && !message.look) {
+    await import("./wake").then(({ ringOnEvent }) => ringOnEvent(env, now))
+      .catch((e) => console.error(`wake: ${id} not rung (${e instanceof Error ? e.message : String(e)})`));
+  }
   return !arrival || linked?.meta.changes ? id : null;
 }
 
@@ -176,15 +185,17 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
   if (repairs) await sweepTech(env, now, SIMONE_LEASE_MS).catch(() => {});
   const records = await onRecord(env); // read first: a failed read claims nothing
   const mark = turn
-    ? "json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?)"
-    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch')";
+    ? "json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
+    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted')";
+  // ONE TURN AT A TIME: a GitHub run holds off every claim; her Mac's running turn holds off GitHub unless her Mac is gone.
+  const macGone = turn !== null && await macLane(env.DB, "simone", now) === "missing";
   const row = await env.DB.prepare(
     `UPDATE tasks SET status = 'running', started_at = ?, attempts = COALESCE(attempts, 0) + 1,
        input = ${mark}
@@ -204,7 +215,11 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
-         ORDER BY json_extract(input, '$.state') IS NOT 'refused',
+           AND (? = 0 OR created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END)
+           AND (? = 1 OR NOT EXISTS (SELECT 1 FROM tasks o WHERE o.employee_id = ? AND o.id != tasks.id AND o.status = 'running' AND o.started_at > ?
+             AND CASE WHEN json_valid(o.input) THEN json_extract(o.input, '$.agent') END = 'simone'
+             AND (json_extract(o.input, '$.agent_dispatch') IS NOT NULL OR ? = 1)))
+         ORDER BY json_extract(input, '$.look') IS 1, json_extract(input, '$.state') IS NOT 'refused',
            json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
            json_extract(input, '$.source') = 'agent_bridge',
            json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
@@ -213,6 +228,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
+    Number(due !== null), due?.urgentBefore ?? 0, due?.routineBefore ?? 0,
+    Number(cloud || only !== null), SIMONE, now - SIMONE_LEASE_MS, Number(turn !== null && !macGone),
   ).first<ClaimedTask>();
   if (!row) return null;
   // The try is counted at the claim, so a run that dies still counts (simoneTechRun.ts gives it back when nothing failed).
@@ -230,14 +247,17 @@ export async function claimedSimone(env: Env, id: string, lease: number, turn: s
     `SELECT id, input, attempts, created_at FROM tasks WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running'
        AND attempts = ? AND json_extract(input, '$.agent_dispatch') = ?`,
   ).bind(id, SIMONE, lease, turn).first<ClaimedTask>();
-  return row ? simoneCall(env, row, now, false, await onRecord(env)) : null;
+  if (!row) return null;
+  // The run has started: it is no longer given back as one that never did (wake.ts).
+  await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.agent_unstarted') WHERE id = ?`).bind(row.id).run();
+  return simoneCall(env, row, now, false, await onRecord(env));
 }
 
 /** Puts a call back as it was before a GitHub claim whose run never started: no try counted, no cooldown. */
 export async function undoDispatchClaim(env: Env, id: string, lease: number) {
   await env.DB.prepare(
     `UPDATE tasks SET status = 'queued', started_at = NULL, attempts = attempts - 1,
-       input = json_remove(input, '$.agent_dispatch', '$.agent_github_at')
+       input = json_remove(input, '$.agent_dispatch', '$.agent_github_at', '$.agent_unstarted')
        WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
   ).bind(id, SIMONE, lease).run();
 }
@@ -392,6 +412,10 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
   const tech = await releaseTech(env, id, lease, code, now);
   if (tech !== null) return tech;
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
+  // A look that stopped is not retried (the next one is an hour off at least) and tells nobody.
+  const look = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', started_at = NULL, finished_at = ?, error = ?
+    WHERE ${held} AND json_extract(input, '$.look') IS 1`).bind(now, code, id, SIMONE, lease).run();
+  if (look.meta.changes) return true;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
   const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)

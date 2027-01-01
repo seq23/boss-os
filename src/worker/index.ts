@@ -16,6 +16,8 @@ import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
+import { wakeTick } from "./boss/agents/wake";
+import { WAKE_CRON } from "./boss/agents/wakeTimes";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 import { wellKnown } from "./boss/routes/agentBridgeOAuth";
@@ -366,6 +368,11 @@ export default {
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const now = new Date();
+    // THE ONE-MINUTE TICK only wakes the agents (agents/wake.ts); it returns so no hourly lane runs from it.
+    if (event?.cron === WAKE_CRON) {
+      ctx.waitUntil(wakeTick(env, now.getTime()).catch((e) => console.error(`wake tick failed (${e instanceof Error ? e.message : String(e)})`)));
+      return;
+    }
     /*
      * THE FIVE-MINUTE TICK is the one tick that MOVES WORK (27 Nov 2026, Camille's briefing late for the
      * morning email): the duty clock and then the queue drain, so a duty due at 04:00 is a run parked for

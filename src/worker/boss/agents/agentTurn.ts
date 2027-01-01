@@ -1,14 +1,15 @@
 import type { Env } from "../env";
 import { appToken } from "../cron/githubApp";
+import { getSetting, setSetting } from "../lib/settings";
+import { DISPATCH_FAILED_WAIT_MS, dispatchFailedKey, recordWake, type WakeReason } from "./wakeTimes";
+
+export { GITHUB_RETRY_MS } from "./wakeTimes";
 
 /**
  * The second lane for a full agent's turn (her words 25 Dec 2026: "simone and noelle should also work on maca nd github
- * with failover"): when her Mac has not been seen, the Worker starts `.github/workflows/agent-turn.yml` for one claimed
- * call. The workflow can only be started this way (workflow_dispatch), never by a pull request: the repo is public.
+ * with failover"): what her Mac has not taken in time (wakeTimes.ts) the Worker gives `.github/workflows/agent-turn.yml`,
+ * one claimed call a run. The workflow can only be started this way (workflow_dispatch), never by a pull request: the repo is public.
  */
-export const AGENT_MAC_SEEN_MS = 10 * 60_000;
-/** A call gets one GitHub run an hour, so a run that keeps failing can never loop on the same call. */
-export const GITHUB_RETRY_MS = 60 * 60_000;
 export const AGENT_TURN_URL = "https://api.github.com/repos/seq23/boss-os/actions/workflows/agent-turn.yml/dispatches";
 
 export type AgentTurn = { agent: "simone" | "noelle"; id: string; lease: number; turn: string };
@@ -56,11 +57,16 @@ export type FailoverLane = {
   undo: (id: string, lease: number) => Promise<unknown>;
   /** What happens to a call whose run could not be started, for the log line. */
   whenFailed: string;
+  /** Why this wake happened, for the record (recordWake). */
+  reason?: WakeReason;
 };
 
 /** The one GitHub failover, for Simone and Noelle alike: claim, start the run, log it on the task, undo a run that never started. Null when GitHub took nothing. */
 export async function startFailoverTurn(env: Env, lane: FailoverLane, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<"github_busy" | "dispatched" | null> {
   if (await lane.busy()) return "github_busy";
+  // GitHub would not take the last run: a one-minute tick must not claim and undo the same call every minute.
+  const failedAt = Number(await getSetting(env.DB, dispatchFailedKey(lane.agent)));
+  if (failedAt && now - failedAt < DISPATCH_FAILED_WAIT_MS) return null;
   const turn = crypto.randomUUID();
   const call = await lane.claim(turn);
   if (!call) return null;
@@ -68,7 +74,11 @@ export async function startFailoverTurn(env: Env, lane: FailoverLane, now = Date
   const detail = started ? "MAC_AWAY_DISPATCHED_TO_GITHUB" : "NAMED STOP [AGENT_DISPATCH_FAILED]";
   await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_failover', ?) ON CONFLICT(id) DO NOTHING")
     .bind(`tev_${call.id}_failover_${call.lease}_${now}`, call.id, now, detail).run();
-  if (started) return "dispatched";
+  if (started) {
+    await recordWake(env.DB, call.id, { reason: lane.reason ?? "check", lane: "github", found: 1 }, now);
+    return "dispatched";
+  }
+  await setSetting(env.DB, dispatchFailedKey(lane.agent), String(now));
   console.warn(`${detail} task ${call.id}: ${lane.whenFailed}`);
   await lane.undo(call.id, call.lease);
   return null;
