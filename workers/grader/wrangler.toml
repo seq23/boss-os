@@ -8,6 +8,10 @@ main = "../../src/grader/index.ts"
 compatibility_date = "2025-10-01"
 workers_dev = false
 
+# Keep its logs: a run that could not file or read says so only here (error names, no mail content).
+[observability]
+enabled = true
+
 # Every 15 minutes (UTC); the book decides by Central time what is due.
 [triggers]
 crons = ["*/15 * * * *"]

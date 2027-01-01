@@ -200,8 +200,26 @@ describe("the door", { timeout: 60_000 }, () => {
     const card = { key: "grader:simone:on:2027-01-02", text: "Regression: an invented line." };
     await graderRegression(boss, card, NOW);
     await graderRegression(boss, card, NOW);
-    const { results } = await env.DB.prepare("SELECT json_extract(input, '$.body') AS body FROM tasks WHERE json_extract(input, '$.source') = 'tell_simone'").all<{ body: string }>();
+    const { results } = await env.DB.prepare("SELECT json_extract(input, '$.body') AS body FROM tasks WHERE json_extract(input, '$.source') = 'grader_regression'").all<{ body: string }>();
     expect(results).toHaveLength(1);
     expect(results[0]!.body).toMatch(/^Filed by the outside grader \(code\), not by Sequoia\./);
+  });
+
+  it("works the regression card, but never reads it as her word", async () => {
+    await graderRegression(boss, { key: "grader:simone:on:2027-01-02", text: "Regression: an invented line." }, NOW);
+    const call = (await claimSimone(boss, NOW))!;
+    expect(call.message.source).toBe("grader_regression");
+    expect(await use(call, "send_outreach", "{}")).toMatchObject({ ok: false, code: "SEND_NOT_AUTHORIZED" });
+    expect((await use(call, "schedule_work", "{}")).code).not.toBe("SCHEDULE_NOT_AUTHORIZED");
+    expect(await handoffSimone(boss, { id: call.id, lease: call.lease, assignments: [{ employee: "emp_knowledge", words: "an invented line", delivery: "ordinary" }] })).toBeNull();
+  });
+
+  it("never runs a TEST from an earlier day, and closes it when the next one is filed", async () => {
+    await fileGraderTest(boss, TEST, NOW);
+    const nextDay = NOW + 86_400_000;
+    expect(await claimSimone(boss, nextDay)).toBeNull();
+    await fileGraderTest(boss, { ...TEST, day: "2027-01-05", nonce: "n2" }, nextDay);
+    const { results } = await env.DB.prepare("SELECT status FROM tasks WHERE json_extract(input, '$.source') = 'capability_test' ORDER BY created_at").all<{ status: string }>();
+    expect(results.map((r) => r.status)).toEqual(["cancelled", "queued"]);
   });
 });

@@ -1519,7 +1519,7 @@ export function buildDay(data, now = Date.now()) {
   const lateBriefing = raw ? null : briefingLateLine(data.briefing, now, data.ownerTz);
   const faultTexts = [
     // The outside grader's red line, first: it names each agent and what it could not do.
-    ...(data.agentCheck?.red ? [data.agentCheck.line] : []),
+    ...(data.agentCheck?.red ? [{ whole: data.agentCheck.line }] : []),
     // A stop only she can clear is a red block above everything (below); one the team can clear is a Systems line.
     ...(data.stallBanners ?? []).filter((b) => !b.unchecked && !b.hers).map((b) => b.title),
     ...outcomeNow.filter(isNotWorking).map((l) => l.text),
