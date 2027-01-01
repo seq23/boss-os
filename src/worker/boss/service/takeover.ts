@@ -35,7 +35,9 @@ export async function takenOverJob(env: Env, chain: readonly string[], sender?: 
 /** Her words go on the taken-over job, word for word; nothing is queued. */
 export async function addToTakenOver(env: Env, job: TakenOver, m: { own: string; mailId: string; now: number }): Promise<void> {
   const body = typeof job.input.body === "string" ? job.input.body : "";
-  const input = { ...job.input, body: `${body}${body ? "\n\n" : ""}Her next email, while this was being handled in a session (nothing was run here): ${m.own.trim().slice(0, 8000)}` };
+  // A free draft answered the words before these (round.ts drops it the same way).
+  const { simone_draft: _stale, ...standing } = job.input;
+  const input = { ...standing, body: `${body}${body ? "\n\n" : ""}Her next email, while this was being handled in a session (nothing was run here): ${m.own.trim().slice(0, 8000)}` };
   await env.DB.prepare(`UPDATE tasks SET input = ? WHERE id = ?`).bind(JSON.stringify(input), job.id).run();
   await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'reply_while_taken_over',?)`)
     .bind(newId("tev"), job.id, m.now, JSON.stringify({ mail_id: m.mailId })).run();

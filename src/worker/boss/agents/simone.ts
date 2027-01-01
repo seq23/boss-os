@@ -191,9 +191,11 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
   // A recheck that cannot run never stops her own messages from being claimed.
   if (repairs) await sweepTech(env, now, SIMONE_LEASE_MS).catch(() => {});
   const records = await onRecord(env); // read first: a failed read claims nothing
+  // A new run reads every word she has added, so the "she added words mid-run" mark from the last run goes: left
+  // on, it would refuse this run's tools, and its draft if a limit ends it.
   const mark = turn
-    ? "json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
-    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted')";
+    ? "json_set(json_remove(input, '$.steer_pending'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
+    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending')";
   // ONE TURN AT A TIME: a GitHub run holds off every claim; her Mac's running turn holds off GitHub unless her Mac is gone.
   const macGone = turn !== null && await macLane(env.DB, "simone", now) === "missing";
   const row = await env.DB.prepare(
@@ -422,7 +424,8 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
   // A free lane's draft is attached to her emailed item only, and only ever beside a status that keeps it open.
   const drafted = draft && !containsCredential(draft.text, env) ? JSON.stringify({ ...draft, lease }) : null;
-  const ofMail = `json_extract(input, '$.source') = 'boss_inbound_mail' AND json_extract(input, '$.console') IS NULL`;
+  // Nor to a run her newer words reached: that draft answered the older ones.
+  const ofMail = `json_extract(input, '$.source') = 'boss_inbound_mail' AND json_extract(input, '$.console') IS NULL AND json_extract(input, '$.steer_pending') IS NULL`;
   const db = env.DB;
   const writes = await db.batch([
     ...(drafted ? [

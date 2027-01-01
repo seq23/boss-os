@@ -80,8 +80,19 @@ export function SwitchButton({ target, name, isOn, onChanged }: { target: string
     }
   }
 
+  // Off here cannot stop work the other company's app already holds, so an off switch keeps the place to pause it,
+  // after a reload too. The links kept from her tap cover a board that could not be read again and still says on.
+  const pause = isOn ? links : words(target, name, false).links;
+
   // Her yes to connect Muse has not been given, so nothing offers to switch it on. One that is on can be switched off.
-  if (target === "muse" && !isOn) return null;
+  if (target === "muse" && !isOn) {
+    return (
+      <div className="bridge-switch" data-testid={`bridge-switch-${target}`}>
+        <PauseLinks ids={[target]} />
+        {failed && <p className="bridge-failed" role="alert">{failed}</p>}
+      </div>
+    );
+  }
   return (
     <div className="bridge-switch" data-testid={`bridge-switch-${target}`}>
       {!asking && (
@@ -101,7 +112,7 @@ export function SwitchButton({ target, name, isOn, onChanged }: { target: string
           </div>
         </div>
       )}
-      {links.length > 0 && !asking && <PauseLinks ids={links} />}
+      {pause.length > 0 && !asking && <PauseLinks ids={pause} />}
       {failed && <p className="bridge-failed" role="alert">{failed}</p>}
     </div>
   );
