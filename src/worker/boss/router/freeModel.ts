@@ -1,3 +1,4 @@
+import { blankNumbers, blankSource } from "../../../shared/boss/mail/blankNumbers.mjs";
 import { chainFor, GEMINI_KEY_POOL, CHAINS, COOLDOWN_MS } from "../../../shared/models/chains.mjs";
 import { chainRemainingMs, nextAttemptDeadlineMs } from "./deadlines.ts";
 import { gemini, GEMINI_HOST } from "./gemini.ts";
@@ -84,6 +85,8 @@ interface WorkerReading {
   accept?: (text: string) => boolean;
   /** The kind of work (chains.json); the free lanes of that kind are walked. Default 3, reading and sorting. */
   kind?: string | number;
+  /** Public government text only (govWrite): its bid and solicitation numbers must reach the model. */
+  keepNumbers?: true;
 }
 
 export type WorkerReadingResult =
@@ -181,12 +184,16 @@ async function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: Wo
  * One free lane, start to finish: every pooled key or listed model of the lane in turn. `ok` is a usable answer;
  * `uncertain` a model answered but not usably; `allowance-exhausted` every attempt was spent (429 or a day's quota);
  * `unavailable` carries the lane's own cause. A key that answers 429 cools and the next key is tried at once.
+ *
+ * THE FREE DOOR FOR A SOURCE READ: numbers shaped like an SSN, card or account are blanked here, so a caller
+ * cannot forget to. A routed call on a free model has the same door in index.ts.
  */
 export async function readFreeLane(
-  lane: FreeLane, input: WorkerReading, credentials: WorkerReadingCredentials,
+  lane: FreeLane, asked: WorkerReading, credentials: WorkerReadingCredentials,
   recordRead?: (result: SuccessfulRead) => void | Promise<void>, startedAt = Date.now(),
 ): Promise<LaneOutcome> {
-  if (invalid(input)) return { status: "refused" };
+  if (invalid(asked)) return { status: "refused" };
+  const input = asked.keepNumbers ? asked : { ...asked, instruction: blankNumbers(asked.instruction), source: blankSource(asked.source) };
   const planned = await attemptsFor(lane, input, credentials);
   if (!Array.isArray(planned)) return planned;
   const provider = PROVIDER[lane];

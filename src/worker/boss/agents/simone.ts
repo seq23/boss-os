@@ -180,9 +180,11 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
   // A recheck that cannot run never stops her own messages from being claimed.
   if (repairs) await sweepTech(env, now, SIMONE_LEASE_MS).catch(() => {});
   const records = await onRecord(env); // read first: a failed read claims nothing
+  // A new run reads every word she has added, so the "she added words mid-run" mark from the last run goes: left
+  // on, it would refuse this run's tools, and its draft if a limit ends it.
   const mark = turn
-    ? "json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?)"
-    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch')";
+    ? "json_set(json_remove(input, '$.steer_pending'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?)"
+    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.steer_pending')";
   const row = await env.DB.prepare(
     `UPDATE tasks SET status = 'running', started_at = ?, attempts = COALESCE(attempts, 0) + 1,
        input = ${mark}

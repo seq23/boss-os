@@ -16,6 +16,7 @@ import { WIRING_BY_PROVIDER, adapterCredential, backendKindFor } from "./backend
 import { formatMicros, spendLeverState } from "./spend";
 import { checkBackend } from "../backends/registry";
 import { laneAllowance, monthWindowStart, routeIsBilled, type Refusal } from "../backends/guard";
+import { blankNumbers } from "../../../shared/boss/mail/blankNumbers.mjs";
 import {
   MAX_ATTEMPTS_PER_BACKEND, breakerState, recordFailure, recordSuccess, trip,
 } from "./breaker";
@@ -1105,7 +1106,8 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
         called = await def.adapter.complete(
           {
             modelSlug: model.slug,
-            messages: opts.messages,
+            // A free model never reads a number shaped like an SSN, card or account (blankNumbers.mjs).
+            messages: free ? opts.messages.map((m) => ({ ...m, content: blankNumbers(m.content) })) : opts.messages,
             maxOutputTokens: effectiveOutputTokens,
             temperature: route.temperature,
             webSearch: opts.webSearch === true,

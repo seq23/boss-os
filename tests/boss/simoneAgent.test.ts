@@ -1442,6 +1442,12 @@ it("attaches no draft of her older words to a run her newer words reached", asyn
   expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 5)).toBe(true);
   expect(await draftOf(id)).toEqual({ draft: null });
   expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 0 });
+  // The next run reads her new words, so a limit there drafts them: the mark from the last run does not stay on.
+  const second = (await claimSimone(env, 6))!;
+  expect(second.message.body).toContain("Also send it now.");
+  await expect(simoneTool(env, { ...second, tool: "team" })).resolves.toMatchObject({ ok: true });
+  expect(await releaseSimone(env, id, second.lease, "CLAUDE_LIMIT", { draft: noTool }, 7)).toBe(true);
+  expect(await row("SELECT json_extract(input, '$.simone_draft.lease') AS lease FROM tasks WHERE id = ?", id)).toEqual({ lease: second.lease });
 });
 
 it.each([

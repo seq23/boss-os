@@ -404,8 +404,8 @@ export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KI
       const ask = { instruction: "Do what the text below asks, in the shape it asks for.", source: prompt };
       // A mask that throws fails this lane: nothing unmasked leaves. A read that is not name-masked still has its
       // SSN, card and account shapes blanked (maskNames does that itself).
-      const { maskNames, blankNumbers } = await import("../../../shared/boss/mail/maskNames.mjs");
-      const sent = masked ? maskNames(ask) : { ...ask, source: blankNumbers(ask.source), restore: (t: string) => t };
+      const { maskNames } = await import("../../../shared/boss/mail/maskNames.mjs");
+      const sent = masked ? maskNames(ask) : { ...ask, restore: (t: string) => t };
       const r = await readFreeLane(lane, { worker: "simone", instruction: sent.instruction, source: sent.source, maxOutputTokens: 1500, json, kind }, env as unknown as WorkerReadingCredentials);
       if (r.status !== "ok") throw new Error(`${lane}: ${r.status}${"why" in r && r.why ? ` (${r.why})` : ""}`);
       return sent.restore(r.text);

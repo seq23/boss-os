@@ -609,7 +609,7 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // ── Quiet, stuck or costly: Simone and Noelle (her words 26 Dec 2026). ───────────────────────
   // Simone first (27 Dec 2026): stopped work and held notices become her next turn. A failure here holds them.
   await ringSimoneForStuck(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for stopped work (${e instanceof Error ? e.message : String(e)})`); });
-  // An emailed ask left with only a draft for a day gets a card and her own alarm (agents/waitingDrafts.ts).
+  // An emailed ask not done after a day, drafted or not, gets a card and her own alarm (agents/waitingDrafts.ts).
   await watchWaitingDrafts(env, now).catch((e: unknown) => { console.error(`kendra: waiting drafts were not checked (${e instanceof Error ? e.message : String(e)})`); });
   // Alert cards past their deadline are hers too (alertCards.ts).
   await ringForAlerts(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for alerts (${e instanceof Error ? e.message : String(e)})`); });
@@ -716,9 +716,9 @@ export async function vaultBackupCheck(env: Env, now = Date.now()): Promise<Vaul
  * Open alarms only the owner can fix, for her Today: every one, in plain words. A cap of ten dropped the oldest,
  * which is the one that had waited on her longest, and code names and machine stamps meant nothing to her.
  */
-export async function herAlarms(db: D1Database): Promise<{ text: string; alarm_key: string }[]> {
-  const { results } = await db.prepare(`SELECT text, alarm_key FROM system_alarms WHERE status = 'open' AND hers = 1 ORDER BY last_at DESC`)
-    .all<{ text: string; alarm_key: string }>()
-    .catch(() => ({ results: [] as { text: string; alarm_key: string }[] }));
+export async function herAlarms(db: D1Database): Promise<{ text: string; alarm_key: string; subject_id: string | null }[]> {
+  const { results } = await db.prepare(`SELECT text, alarm_key, subject_id FROM system_alarms WHERE status = 'open' AND hers = 1 ORDER BY last_at DESC`)
+    .all<{ text: string; alarm_key: string; subject_id: string | null }>()
+    .catch(() => ({ results: [] as { text: string; alarm_key: string; subject_id: string | null }[] }));
   return (results ?? []).map((a) => ({ ...a, text: cleanText(a.text) || a.text }));
 }
