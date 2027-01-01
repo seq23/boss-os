@@ -97,6 +97,8 @@ async function fetchPage(fetchImpl: typeof fetch, url: string): Promise<string> 
 
 /** Step 1: queue the search, once per bounced address. */
 export async function recordBounce(db: D1Database, prospect: { id?: string; business_key?: string } | null, failed: string, now: number): Promise<void> {
+  // An approved list is never added to: a bounced address there gets no replacement (OneOff).
+  if (BUSINESSES.find((b) => b.key === prospect?.business_key)?.oneOff) return;
   const e = normaliseEmail(failed);
   await db.prepare(
     `INSERT INTO outreach_bounce_fixes (id, kind, business_key, prospect_id, bounced_email, bounced_domain, state, created_at)
