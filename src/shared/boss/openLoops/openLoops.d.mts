@@ -81,5 +81,5 @@ export function inHerView(loop: Partial<Loop> | null | undefined): boolean;
 export const REDATED_REPAIR_AT: number;
 export function pushedLater(before: unknown, after: unknown): boolean;
 export function repairReasons(loop: Partial<Loop> | null | undefined, names?: Record<string, string>): string[];
-export function todayLoopCounts(loops: Array<Partial<Loop>> | null | undefined): { open: number; yours: number };
+export function todayLoopCounts(loops: Array<Partial<Loop>> | null | undefined, today?: string): { open: number; yours: number };
 export function openLoopsSummary(c: { total?: number; carried_forward?: number; page?: { open?: number; yours?: number } } | null | undefined): string;
