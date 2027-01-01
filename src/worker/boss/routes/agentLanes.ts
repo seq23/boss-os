@@ -26,7 +26,9 @@ async function applyRow(env: Env, row: NonNullable<ReturnType<typeof checkRow>["
     .bind(row.place, row.family).first<{ state: string; read_at: number }>();
   let raised = false;
   // Raised before the row is written: if the write fails, the next refusal raises into the same card.
-  if (row.state === "dead" && was?.state !== "dead" && row.read_at >= (was?.read_at ?? 0)) {
+  // Every newer refusal, not only the first: a card closed by hand while the sign-in is still dead is raised again.
+  // An open card takes the repeat itself, and a card already rung does not ring again (alertCards.ts).
+  if (row.state === "dead" && row.read_at >= (was?.read_at ?? 0)) {
     await raiseAlertCard(env, { kind: KIND, subject: `The ${row.family} sign-in was refused on ${WHERE[row.place]}`, sender: "lane-state", key: cardKey(row.place, row.family) }, now);
     raised = true;
   }

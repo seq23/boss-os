@@ -32,6 +32,9 @@ export const PLANS = Object.freeze([...new Set(Object.values(LANE_PLAN))]);
 export const AUTH_STOPS = Object.freeze(["SEAT_TOKEN_REFUSED", "CLAUDE_SIGNED_OUT", "CLAUDE_API_401", "CLAUDE_API_403", "AGY_SIGNIN_NEEDED", "CODEX_NOT_SIGNED_IN", "PROBE_REFUSED"]);
 export const LIMIT_STOPS = Object.freeze(["CLAUDE_LIMIT", "AGY_LIMIT", "CODEX_LIMIT"]);
 /** Why a row says `ok`: a turn answered, the daily check answered, or her plan's own usage reading. */
+/** A refused sign-in or a met limit: the lane is out, whatever it did before the run ended. */
+export const laneOut = (stop) => AUTH_STOPS.includes(stop) || LIMIT_STOPS.includes(stop);
+
 export const OK_REASONS = Object.freeze(["ANSWERED", "PROBE", "READING"]);
 
 const fresh = (row, now) => Number.isFinite(row?.read_at) && now - row.read_at <= FRESH_MS && row.read_at - now <= SKEW_MS;

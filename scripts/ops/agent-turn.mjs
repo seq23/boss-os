@@ -11,7 +11,7 @@
  * kind of credential and one capped count. No other word from a session or a message can reach it.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -20,6 +20,7 @@ import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runResult } from "./lib/noelle-session-limit.mjs";
 import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
 import { laneStore } from "./lib/lane-store.mjs";
+import { laneOut } from "../../src/shared/boss/laneState.mjs";
 import { MAC_ONLY, launcherStop, runAgent, runSimone, simoneLanes } from "./simone.mjs";
 
 export { MAC_ONLY };
@@ -46,7 +47,7 @@ export function dispatchedApi(api, turn) {
   };
 }
 
-const PUBLIC_LANES = ["claude_seat"];
+const PUBLIC_LANES = ["claude_seat", "codex_seat", "agy_claude", "agy_gemini", "claude_api"];
 
 /** Which kind of credential the run held, told by its published prefix. No part of the value is ever returned. */
 export function credentialType(env) {
@@ -172,9 +173,11 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {}, stor
     const stop = launcherStop({ ...run, log: run?.out });
     // A refused sign-in or a met limit is written down, so the next turn here and on her Mac reads it.
     if (stop) await store?.mark("claude_seat", stop);
+    if (stop === "CLAUDE_LIMIT") await store?.rateEvent?.(run?.out);
     if (stop === "SEAT_TOKEN_REFUSED") return await release("retry", "SEAT_TOKEN_REFUSED", "Claude refused the plan token");
     if (run?.code !== 0 || run.timedOut || run.unavailable || !text) return await release("retry", "NOELLE_LANE_FAILED", "her Claude seat gave no answer");
-    await store?.clear("claude_seat");
+    // An answer that ended on her limit is still sent, but the seat is not healthy.
+    if (!laneOut(stop)) await store?.clear("claude_seat");
     if (text.split("\n").some((line) => line.trim() === MAC_ONLY)) return await release("refused", "MAC_ONLY", "her call needs her Mac");
     if (containsCredential(text, env)) return await release("refused", "SECRET_OUTPUT", "a credential was found in her answer");
     const sent = await api("POST", "/call/reply", { task_id: call.task_id, text, turn: turn.turn });
@@ -210,6 +213,13 @@ export async function simoneTurn(env, facts = {}, { api, lanes, store = null } =
   return runSimone({ api, lanes: watched, github: true, limits: store, hasCredential: (text) => containsCredential(text, env) });
 }
 
+/** Keeps the line in Boss OS, and says `recorded=true` to the workflow only when Boss OS took it. */
+export async function keepTurn(store, env, line) {
+  const recorded = (await store?.turn(env.AGENT_NAME, line, env.GITHUB_RUN_ID)) === true;
+  if (recorded && env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, "recorded=true\n");
+  return recorded;
+}
+
 async function main(env = process.env) {
   let result = { state: "retry", code: "AGENT_TURN_UNAVAILABLE" };
   const facts = { cred: credentialType(env) };
@@ -227,7 +237,7 @@ async function main(env = process.env) {
   if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${line}\n`);
   // The same line, kept in Boss OS (r3-d1). The door refuses anything but the redacted words; a lost write costs the
   // record, never the turn.
-  await store?.turn(env.AGENT_NAME, line, env.GITHUB_RUN_ID);
+  await keepTurn(store, env, line);
   if (result.state === "retry") process.exitCode = 1;
 }
 

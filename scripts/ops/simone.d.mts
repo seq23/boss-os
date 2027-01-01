@@ -86,3 +86,4 @@ export function runOnAgy(o: {
   spawnImpl?: unknown; bin?: string;
 }): Promise<SimoneAttempt>;
 export function planReading(file?: string): unknown;
+export function macTurn(options: { api: (method: string, path: string, body?: unknown) => Promise<any>; lanes: { lane: string; run: (...args: any[]) => any }[]; store: unknown; hasCredential?: (text: string) => boolean }): Promise<{ state: string; code?: string }>;

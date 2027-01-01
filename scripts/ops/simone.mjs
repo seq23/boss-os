@@ -17,6 +17,7 @@ import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
 import { listenForSimoneTools } from "./lib/simone-tools.mjs";
 import { laneStore } from "./lib/lane-store.mjs";
+import { laneOut } from "../../src/shared/boss/laneState.mjs";
 import { landTechPr, readGitHub, repairCheckout, simoneMayRepair } from "./simone/github.mjs";
 import { secondRead } from "./simone/second-read.mjs";
 import { TECH_SECOND_CANNOT } from "../../src/shared/boss/techDoor.mjs";
@@ -523,9 +524,28 @@ export function simoneLanes(runFor, log = console.error, draftFor = (lane) => (c
   });
 }
 
-/** Her Claude plan's usage, as the status line last saved it. Null when there is no reading. */
+/**
+ * Her Claude plan's usage, as the status line last saved it. Null (unknown) when there is no reading, or when the file
+ * is not tagged as hers (seq-bin's claude-statusline.sh tags it "seq"): another account's full week is not her limit.
+ */
 export function planReading(file = join(homedir(), ".local", "state", "claude-rate-limits.json")) {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    return saved?.account === "seq" ? saved : null;
+  } catch { return null; }
+}
+
+/** One Mac turn: the lanes run, and the line it leaves in Boss OS names the lane that was launched last. */
+export async function macTurn({ api, lanes, store, hasCredential }) {
+  const facts = {};
+  const watched = lanes.map((step) => ({ ...step, run: (...args) => { facts.lane = step.lane; return step.run(...args); } }));
+  const result = await runSimone({ api, lanes: watched, limits: store, hasCredential });
+  // The same redacted line a cloud turn leaves, for a turn that did something or skipped a sign-in.
+  if (result.state !== "idle" || store.skipped().length) {
+    const { publicLine } = await import("./agent-turn.mjs");
+    await store.turn("simone", publicLine(result.state, result.code, facts));
+  }
+  return result;
 }
 
 export const MAC_ONLY = "MAC_ONLY";
@@ -623,9 +643,12 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
         tried = { ...tried, successful: false, stop: "CLAUDE_LIMIT" };
       }
       tries.push(tried);
-      if (tried.successful || tried.receipts?.length || completedTools(tried.log).length) { await limits?.clear(lane); attempt = tried; break; }
-      await limits?.mark(lane, tried.stop);
+      const worked = tried.successful || tried.receipts?.length || completedTools(tried.log).length;
+      // The lane is recorded by how the run ENDED: a step done before a limit or a refused sign-in is not a healthy lane.
+      if (worked && !laneOut(tried.stop)) await limits?.clear(lane);
+      else await limits?.mark(lane, tried.stop);
       if (tried.stop === "CLAUDE_LIMIT") await limits?.rateEvent?.(tried.log);
+      if (worked) { attempt = tried; break; }
       // ai-run could not add the shared gates: the run ends here, never handed to a lane that would run without them.
       if (tried.stop === "GATES_UNREADABLE") { console.error(`[simone] NAMED STOP [GATES_UNREADABLE] ${lane}: the shared gates could not be added; no lane runs ungated`); break; }
       const next = lanes[i + 1];
@@ -1124,13 +1147,8 @@ async function main() {
   const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt, api, lane, model));
   const store = laneStore({ api: bossMachine(fetch, process.env, "/agent-lanes"), place: "mac" });
   await store.reading(planReading());
-  const result = await runSimone({ api, lanes, limits: store, hasCredential: (text) => containsCredential(text, process.env) });
+  const result = await macTurn({ api, lanes, store, hasCredential: (text) => containsCredential(text, process.env) });
   await flushActions();
-  // The same redacted line a cloud turn leaves, for a turn that did something or skipped a sign-in.
-  if (result.state !== "idle" || store.skipped().length) {
-    const { publicLine } = await import("./agent-turn.mjs");
-    await store.turn("simone", publicLine(result.state, result.code, null));
-  }
   if (result.state === "done") console.log(runLine(result));
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");

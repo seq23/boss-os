@@ -9,6 +9,7 @@ export declare const LANE_PLAN: Readonly<Record<string, string>>;
 export declare const PLANS: readonly string[];
 export declare const AUTH_STOPS: readonly string[];
 export declare const LIMIT_STOPS: readonly string[];
+export declare function laneOut(stop: unknown): boolean;
 export declare const OK_REASONS: readonly string[];
 
 export interface LaneRow {

@@ -7,7 +7,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_STOPS, FRESH_MS, LIMIT_MS, checkRow, checkTurn, rowForRateEvent, rowForReading, rowsForProbes, rowsForStop, skipOf } from "../src/shared/boss/laneState.mjs";
 import { laneStore } from "../scripts/ops/lib/lane-store.mjs";
 import { RECHECK_MS, recheck } from "../scripts/ops/lane-recheck.mjs";
-import { runSimone } from "../scripts/ops/simone.mjs";
+import { macTurn, planReading, runSimone } from "../scripts/ops/simone.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const T0 = 1_800_000_000_000;
 
@@ -174,10 +177,49 @@ describe("her plan's own reading", () => {
     expect(rowForRateEvent("not json rate_limit_event", T0)).toBeNull();
   });
 
+  it("reads only a file tagged as her own account: another account's full week skips nothing", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "plan-reading-")), "limits.json");
+    const carried = async (saved: Record<string, unknown>) => {
+      writeFileSync(file, JSON.stringify(saved));
+      const db = table(now);
+      await laneStore({ api: db.api, place: "mac", now }).reading(planReading(file));
+      return [...db.rows.keys()];
+    };
+    expect(await carried(reading(100))).toEqual([]);
+    expect(await carried({ ...reading(100), account: "wp" })).toEqual([]);
+    expect(await carried({ ...reading(100), account: "seq" })).toEqual(["plan:claude"]);
+  });
+
   it("is carried to the table by a turn, and stops the next one", async () => {
     const db = table(now);
     await laneStore({ api: db.api, place: "mac", now }).reading(reading(100));
     expect((await turn(db, "cloud", {})).ran).not.toContain("claude_seat");
+  });
+});
+
+describe("a run that finishes a step and then stops", () => {
+  const stopped = (stop: string) => [{ lane: "claude_seat", run: async () => ({ log: "", successful: false, receipts: ["x"], stop }) }];
+  const run = async (stop: string) => {
+    const db = table(now);
+    await runSimone({ api: claim, lanes: stopped(stop), limits: laneStore({ api: db.api, place: "mac", now }) } as never);
+    return [...db.rows].map(([key, row]) => [key, row.state]);
+  };
+
+  it("is recorded by how it ended: a limit is a limit, a refused sign-in is dead", async () => {
+    expect(await run("CLAUDE_LIMIT")).toEqual([["plan:claude", "limit"]]);
+    expect(await run("SEAT_TOKEN_REFUSED")).toEqual([["mac:claude", "dead"]]);
+    expect(await run("RUN_TIMED_OUT")).toEqual([["mac:claude", "ok"], ["plan:claude", "ok"]]);
+  });
+});
+
+describe("the line a Mac turn leaves", () => {
+  it("names the lane that ran, and no credential", async () => {
+    const db = table(now);
+    const ran: string[] = [];
+    await macTurn({ api: claim, lanes: walk(ran, { claude_seat: "SEAT_TOKEN_REFUSED" }, ["claude_seat", "codex_seat"]), store: laneStore({ api: db.api, place: "mac", now }) });
+    expect(ran).toEqual(["claude_seat", "codex_seat"]);
+    expect(db.turns).toEqual([expect.objectContaining({ agent: "simone", line: expect.stringMatching(/ lane=codex_seat cred=unknown$/) })]);
+    expect(checkTurn(db.turns[0]).refused).toBeUndefined();
   });
 });
 

@@ -47,6 +47,14 @@ describe("a dead sign-in", () => {
     expect(await read()).toEqual([expect.objectContaining({ family: "claude", state: "ok" })]);
   });
 
+  it("raises it again when the card was closed by hand and the sign-in is still dead", async () => {
+    const before = (await cards()).length;
+    await send("/state", { rows: [row()] });
+    await (env as any).DB.prepare("UPDATE alert_cards SET closed_at = 1 WHERE kind = 'sign-in-dead' AND closed_at IS NULL").run();
+    await send("/state", { rows: [row()] });
+    expect((await cards()).slice(before).filter((c) => c.closed_at === null)).toHaveLength(1);
+  });
+
   it("an older answer neither clears it nor closes the card", async () => {
     await send("/state", { rows: [row()] });
     await send("/state", { rows: [row({ state: "ok", reason: "ANSWERED", read_at: Date.now() - 60_000 })] });
