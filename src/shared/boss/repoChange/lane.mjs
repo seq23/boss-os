@@ -106,9 +106,15 @@ export const MAX_REWORKS = 2;
  * later. The exit code alone decides, never the step's words.
  */
 export const NOT_TESTED_RC = 75;
+/** A step's exit code as a whole number, or null when none was reported: a blank is no result, never a 0. */
+export function postLandExit(rc) {
+  if (typeof rc !== "number" && !(typeof rc === "string" && /^\d+$/.test(rc.trim()))) return null;
+  return Number.isInteger(Number(rc)) ? Number(rc) : null;
+}
 export function postLandVerdict(rc) {
-  if (Number(rc) === 0) return "passed";
-  return Number(rc) === NOT_TESTED_RC ? "not_tested" : "failed";
+  const exit = postLandExit(rc);
+  if (exit === 0) return "passed";
+  return exit === NOT_TESTED_RC ? "not_tested" : "failed";
 }
 
 /**

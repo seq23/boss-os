@@ -12,6 +12,7 @@ export const PHASE_TIMEOUT_MIN: { plan: number; build: number; land: number };
 /** Reworks a failed post-land step gets before the owner is written to. One number for the Worker and the Mac runner. */
 export const MAX_REWORKS: number;
 export const NOT_TESTED_RC: number;
+export function postLandExit(rc: unknown): number | null;
 export function postLandVerdict(rc: unknown): "passed" | "not_tested" | "failed";
 export const MAX_NOT_TESTED: number;
 export function proofGivenUp(row: RepoChangeRowLike | null | undefined): boolean;

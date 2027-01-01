@@ -180,6 +180,16 @@ export function helpMentions(helpText, flag) {
   return typeof helpText === "string" && helpText.includes(flag);
 }
 
+/** The direct CLI emits a quota error instead of ai-run's named stop. */
+function codexQuotaRefusal({ code, out, err, timedOut }) {
+  if (code === 0 || timedOut) return null;
+  // Match the CLI diagnostic at the start of an output line, even after a prompt or tool transcript.
+  const notice = `${err}\n${out}`.match(/^\s*(?:ERROR:\s*)?(?:you['’]ve hit your usage limit\b|usage_limit_reached\b)[^\r\n]*/im)?.[0];
+  if (!notice) return null;
+  const reset = notice.trim().match(/\btry again (?:at |(?=in ))(.+?)\.?$/i);
+  return { resets: reset?.[1] ?? "unknown" };
+}
+
 /**
  * The orchestration, with every side effect injected so it is tested without a CLI.
  *
@@ -190,6 +200,7 @@ export function helpMentions(helpText, flag) {
  *
  * The returned object is the runner's usual `{ code, out, err }` plus `servedBy` ("claude" | "codex")
  * and `handedOver`, so the job log and the phase's failure reason can say which model did the work.
+ * A Codex quota refusal carries `codexLimit` so the caller can release the phase for a retry.
  */
 export async function runWithCodexFallback({ runClaude, runCodex, limited, usable, supports, addDirs = [], onLine, phase = null }) {
   const first = await runClaude();
@@ -230,5 +241,6 @@ export async function runWithCodexFallback({ runClaude, runCodex, limited, usabl
     out: `[served by Codex after Claude Code reported: ${limit}]\n${second.out}`,
     servedBy: "codex",
     handedOver: true,
+    codexLimit: codexQuotaRefusal(second),
   };
 }

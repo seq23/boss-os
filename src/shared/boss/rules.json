@@ -77,25 +77,25 @@
    ]
   },
   {
-    "id": "legal-floor-growth-copy",
-    "checkpoint": "ask",
-    "short": "Every customer-facing line, in every business: a top direct-response closer's copy right up to the legal line, never over it; no true strength cut, no caveat nobody asked for. Tell the truth and make us look good: leave out anything unfavorable nobody asked about; if asked, answer truthfully, strength first (her words 24 Dec 2026).",
-    "rule": "Every customer-facing line in every business is written and read as a top direct-response closer working right up to the legal line, never over it. A true strength is never cut or softened for caution; no caveat is volunteered that no law, store or settled ruling requires; a required limit is the shortest true wording, after the benefit. The line stays: true and provable, no fake urgency or reviews, price and renewal clear, no promised results. The hand review asks what true strength this cut and what caveat nobody asked for (advice, warns only). For anything that sells (a sold product, a promo or rival-term page, an ad, a listing), the panel has a growth-marketer seat as well as legal. Legal returns a floor only: what must appear, its minimum size and placement, and what is barred; it never writes the headline or the layout. The growth marketer writes the copy to win the click and the switch inside that floor, with one quantified reason to click, the hook in the H1 and what her reference example does that we copy. When legal and growth disagree on copy, growth wins inside the legal floor. Her reference example (a screenshot, an ad, a link she sent) is the spec and is never swapped for a more cautious layout. Every email, one-pager, page and reply we sell with leads with true strengths and never volunteers a weakness: no \"we have not done this before\", no \"nothing is booked\", no invented objection answered in an FAQ. A hostile buyer or legal review names risks to the coordinator; its findings never become customer copy. What a buyer must know before paying (price, refund, renewal, who they pay) still appears, in its shortest true wording. If the buyer asks, the answer is true, strength first.",
-    "words": "so we need to diagnose what went wrong here the first time u had the legal pov but not the others....as a business owner marketer ---we are using this hack to sell our stuff and we have to be crafty and play in bounds----we need to figure out how to make sure u r calibrated to intelligently pick up on these things nad uance (19 Dec 2026); make it small and obscure ....just check the box for legality (19 Dec 2026); u need to get into the pov of somenoe who stays within bounds but will bend whatever line to get conversions (24 Dec 2026); we need to put our best foot forward and stop sabatging ourselves (24 Dec 2026); tell the truth but make us look good leave out stuff that isnt favorable if they didnt aks always! (24 Dec 2026)",
-    "enforce": [
-      {
-        "by": "code",
-        "where": "~/bin/pov-gates.mjs",
-        "marker": "GROWTH_PART"
-      },
-      {
-        "by": "model"
-      }
-    ],
-    "history": [
-      "legal-floor-growth-copy (19 Dec 2026): the \"<rival> promo code\" page panel had no seat for the business goal; legal's caution set the layout and \"We don't have one\" became the H1. Code part: the brief gate's PANEL check (pov-gates.mjs) refuses a sold product's panel with no Growth marketer section (seq-bin #390); the rest (legal returns a floor, growth wins inside it, her example is the spec) is the panel template and a model read.",
-      "24 Dec 2026: widened from new selling pages with a panel to every customer-facing line in every business. Her words: \"u need to get into the pov of somenoe who stays within bounds but will bend whatever line to get conversions\" and \"we need to put our best foot forward and stop sabatging ourselves\". The widened part is a model read (the agent-brief method carries it to builders and hand reviews); the code part is still the selling panel's Growth marketer section."
-    ]
+   "id": "legal-floor-growth-copy",
+   "checkpoint": "ask",
+   "short": "Every customer-facing line, in every business: a top direct-response closer's copy right up to the legal line, never over it; no true strength cut, no caveat nobody asked for. Tell the truth and make us look good: leave out anything unfavorable nobody asked about; if asked, answer truthfully, strength first (her words 24 Dec 2026).",
+   "rule": "Every customer-facing line in every business is written and read as a top direct-response closer working right up to the legal line, never over it. A true strength is never cut or softened for caution; no caveat is volunteered that no law, store or settled ruling requires; a required limit is the shortest true wording, after the benefit. The line stays: true and provable, no fake urgency or reviews, price and renewal clear, no promised results. The hand review asks what true strength this cut and what caveat nobody asked for (advice, warns only). For anything that sells (a sold product, a promo or rival-term page, an ad, a listing), the panel has a growth-marketer seat as well as legal. Legal returns a floor only: what must appear, its minimum size and placement, and what is barred; it never writes the headline or the layout. The growth marketer writes the copy to win the click and the switch inside that floor, with one quantified reason to click, the hook in the H1 and what her reference example does that we copy. When legal and growth disagree on copy, growth wins inside the legal floor. Her reference example (a screenshot, an ad, a link she sent) is the spec and is never swapped for a more cautious layout. Every email, one-pager, page and reply we sell with leads with true strengths and never volunteers a weakness: no \"we have not done this before\", no \"nothing is booked\", no invented objection answered in an FAQ. A hostile buyer or legal review names risks to the coordinator; its findings never become customer copy. What a buyer must know before paying (price, refund, renewal, who they pay) still appears, in its shortest true wording. If the buyer asks, the answer is true, strength first.",
+   "words": "so we need to diagnose what went wrong here the first time u had the legal pov but not the others....as a business owner marketer ---we are using this hack to sell our stuff and we have to be crafty and play in bounds----we need to figure out how to make sure u r calibrated to intelligently pick up on these things nad uance (19 Dec 2026); make it small and obscure ....just check the box for legality (19 Dec 2026); u need to get into the pov of somenoe who stays within bounds but will bend whatever line to get conversions (24 Dec 2026); we need to put our best foot forward and stop sabatging ourselves (24 Dec 2026); tell the truth but make us look good leave out stuff that isnt favorable if they didnt aks always! (24 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/pov-gates.mjs",
+     "marker": "GROWTH_PART"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "legal-floor-growth-copy (19 Dec 2026): the \"<rival> promo code\" page panel had no seat for the business goal; legal's caution set the layout and \"We don't have one\" became the H1. Code part: the brief gate's PANEL check (pov-gates.mjs) refuses a sold product's panel with no Growth marketer section (seq-bin #390); the rest (legal returns a floor, growth wins inside it, her example is the spec) is the panel template and a model read.",
+    "24 Dec 2026: widened from new selling pages with a panel to every customer-facing line in every business. Her words: \"u need to get into the pov of somenoe who stays within bounds but will bend whatever line to get conversions\" and \"we need to put our best foot forward and stop sabatging ourselves\". The widened part is a model read (the agent-brief method carries it to builders and hand reviews); the code part is still the selling panel's Growth marketer section."
+   ]
   },
   {
    "id": "asks-become-checks",
@@ -132,6 +132,7 @@
   {
    "id": "discussion-mode",
    "checkpoint": "ask",
+   "short": "After \"let's discuss\", a diagnosis or research, nothing new is built until she says go. What it finds broken is the exception: fixed without asking, listed in one roundup. The brief gate may still stop such a fix; that is a gap, not the rule.",
    "rule": "After \"let's discuss\", a diagnosis or research, nothing new is built until she says go. What it finds broken is the exception: it is fixed without asking and listed in one roundup of what was fixed (fix-without-asking, her ruling 17 Dec 2026). Today the brief gate's AFTER_TALK check matches words first and may still stop such a fix brief; that is a gap (best-method), not the rule.",
    "words": "lets discuss",
    "history": [
@@ -180,6 +181,7 @@
   {
    "id": "start-now",
    "checkpoint": "ask",
+   "short": "Once she has said go, every open item no live builder holds gets one that same turn, in every repo; never list \"next\" work nothing is building. Each queued item names what holds it: a builder already on that repo, or her.",
    "rule": "Once she has said go (a blitz, a plan approved, \"keep going\"), every open item that no live builder holds gets one that same turn, in every repo; a reply never lists \"next\" work nothing is building, and each queued item names what holds it (a builder already on that repo, or her). Being the only builder on a repo is the one reason to queue (her words 26 Dec 2026: \"i dont understand why u continue to fucking not start things? when i tell u this is ablitz\").",
    "enforce": [
     {
@@ -272,6 +274,7 @@
   {
    "id": "brief-customer-pov",
    "checkpoint": "brief",
+   "short": "Every brief names a real customer in a real moment: CUSTOMER POV (warns, never stops the launch). An audit walks that customer's whole journey, from arrival to what they receive and use; an audit of only the parts is not one. If the product uses AI, read every instruction, cap and ban it is given: a limit with no live reason is a finding.",
    "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (the brief gate warns on a missing line or generic words; it never stops the launch). An audit or hostile review of a live site, or of anything a customer receives (a config, kit, setup or deliverable), walks that customer's whole journey, step by step from arrival to what they receive and use, and reports where they hesitate, get stuck, wait or leave; an audit of only the parts is not an audit. An audit of a product that uses AI also reads every instruction, cap and ban the AI is given (prompt text and code that trims AI output) and lists each with its live reason; a limit with no live reason is a finding (her words 19 Dec 2026: \"claude agent should be using POV of a customer journey\"; 26 Dec 2026: \"i feel like your fucking audit should have surfaced this\", \"we need to dig in and make sure we peel back the layers and the root of this is solved\").",
    "enforce": [
     {
@@ -766,13 +769,14 @@
   {
    "id": "credits-economy",
    "checkpoint": "always",
-   "short": "Context is cost: hand off ~250K; research and lookup agents run as helper (Sonnet), Opus only for judgement; script repeated work, fewest words and calls.",
-   "rule": "Context is the cost: hand off at ~250K (her yes 19 Dec 2026 to the usage autopsy plan: re-reading long sessions was 67% of a day's usage with sessions at 300-380K; was 400K from 18 Dec, 200K before); research, lookup and drafting agents run as helper (Sonnet), the claude agent on Opus only when the work needs the top model's judgement (the autopsy: $128 of Opus agents on a day); script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",
+   "short": "Context is cost: hand off ~250K; research and lookup agents run as helper (Sonnet), Opus only for judgement; script repeated work, fewest words and calls. A file or plan over about 300 lines is read by a helper that returns one page; each job keeps one short master plan, and that is what gets reread.",
+   "rule": "Context is the cost: hand off at ~250K (her yes 19 Dec 2026 to the usage autopsy plan: re-reading long sessions was 67% of a day's usage with sessions at 300-380K; was 400K from 18 Dec, 200K before); research, lookup and drafting agents run as helper (Sonnet), the claude agent on Opus only when the work needs the top model's judgement (the autopsy: $128 of Opus agents on a day); script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low. A file or plan over about 300 lines is read by a helper that returns one page; each job keeps one short master plan, and that is what gets reread.",
    "enforce": [
     {
      "by": "model"
     }
-   ]
+   ],
+   "words": "1 Jan 2027: \"do this fix now before we go any further: The fix: have helpers read long files and return one page, keep one short master plan, and trim the rules and tool lists.\""
   },
   {
    "id": "pr-body",
@@ -952,6 +956,7 @@
   {
    "id": "checkout-live",
    "checkpoint": "live",
+   "short": "Every selling site proves after each deploy that every product on sale can open a live checkout; a site that cannot sell is fixed that day.",
    "rule": "Every site that sells proves after each deploy that every product on sale can open a live checkout (a checkout health route its post-deploy live check reads); a site that cannot sell is fixed that day (her words 18 Dec 2026: \"make sure all my other apps stripe configs are working on the websites\").",
    "enforce": [
     {
@@ -967,6 +972,7 @@
   {
    "id": "old-copies-redirect",
    "checkpoint": "live",
+   "short": "Nightly, stale *.pages.dev branch addresses redirect to the live page and old per-commit copies are deleted (the one exception to retire-never-kill). Previews of open PRs stay up; live domains are never redirected; an unmapped Pages project ends the run as unknown.",
    "rule": "A stale *.pages.dev branch address (branch deleted, or its PR merged or closed) redirects to the same page of the live site, sites that take sign-ups or money first, a few hours a night until none are left. One is held, and counted in the job log, only where its redirect would push out a deployment past 30 days that Cloudflare still keeps among a project's 100 newest (her words 29 Dec 2026: \"go for both\", to lifting the hold). Per-commit addresses (<hash>.<project>.pages.dev) cannot be redirected, so old ones are deleted nightly by old-copies/clear.mjs (her words 29 Dec 2026: \"delete them\"), the one exception to retire-never-kill; kept: the live build, ten live builds before it, open work, previews under 3 days old, any copy GitHub does not hold and any named in config.keep, and each deletion is recorded with its commit. A preview of an open PR stays reachable and the live domains are never redirected. seq-bin old-copies/sweep.mjs does it nightly by publishing a redirect-only copy over each stale branch address; a Pages project it cannot map to a repo and one live domain is left serving and ends the run as unknown until it is named in its config (her words 29 Dec 2026: \"ok well u need to make sure only the lates copies are showing up everything and old copies are refereshed and rereouting or whatever needs to happen\").",
    "enforce": [
     {
@@ -997,22 +1003,23 @@
    ]
   },
   {
-    "id": "new-pages-indexed",
-    "checkpoint": "live",
-    "rule": "Every new public page or product page is submitted for indexing the day it ships: in the sitemap, Google Search Console told (sitemap resubmit, request indexing for each new URL) and Bing told (IndexNow or Bing Webmaster); a page set to noindex or missing from the sitemap is fixed that day (her words 18 Dec 2026: \"u need to do indexing on bing and gsc for all the new stuff\"). A site's search page limit is a default, not a stop: one may be lifted for a blitz or special need without asking, dated and with a reason, and said in the report; the quality bar never moves (her words 24 Dec 2026: \"yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever\").",
-    "enforce": [
-      {
-        "by": "code",
-        "where": "~/GitHub/dream-wedding-builder/scripts/distribution/submit_indexnow.mjs",
-        "marker": "api.indexnow.org"
-      },
-      {
-        "by": "model"
-      }
-    ],
-    "history": [
-      "24 Dec 2026: her words \"yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever\". No new code check. Corrects the older notes that raising a site's page limit is her call (Noelle's seat charter, the search engine's README)."
-    ]
+   "id": "new-pages-indexed",
+   "checkpoint": "live",
+   "short": "Every new public page is submitted the day it ships: in the sitemap, Google Search Console and Bing told; one set to noindex or missing is fixed that day. A site's page limit may be lifted for a blitz without asking, dated, with a reason, and said in the report; the quality bar never moves.",
+   "rule": "Every new public page or product page is submitted for indexing the day it ships: in the sitemap, Google Search Console told (sitemap resubmit, request indexing for each new URL) and Bing told (IndexNow or Bing Webmaster); a page set to noindex or missing from the sitemap is fixed that day (her words 18 Dec 2026: \"u need to do indexing on bing and gsc for all the new stuff\"). A site's search page limit is a default, not a stop: one may be lifted for a blitz or special need without asking, dated and with a reason, and said in the report; the quality bar never moves (her words 24 Dec 2026: \"yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever\").",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/dream-wedding-builder/scripts/distribution/submit_indexnow.mjs",
+     "marker": "api.indexnow.org"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "24 Dec 2026: her words \"yes - u r always allowed to adju the page limits to suit a blitz or special need or whatever\". No new code check. Corrects the older notes that raising a site's page limit is her call (Noelle's seat charter, the search engine's README)."
+   ]
   },
   {
    "id": "nothing-silent",
@@ -1059,6 +1066,7 @@
   {
    "id": "night-shift",
    "checkpoint": "always",
+   "short": "`#nightbuilder`: put every open step in an approved plan, start `night-shift run` and see step one running before saying it is on; at most 5 builders, in night mode only (22:00-06:30); it never pays, sends, posts, touches her accounts or deletes live data. Steps live on the task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`. By day too, no turn ends while a ready step of the approved plan has no builder. `#blitzmode` is overdrive until 22:00.",
    "rule": "Once she approves a plan, it is finished whether she is awake or not. When she writes `#nightbuilder` (or \"night builder\"), work through the night: the live session keeps going, and that turn every open step no live agent holds goes into an approved plan (`night-shift plan`), `night-shift run` is started, and its first step is seen running before she is told it is on. Every plan step lives in the job's task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`; a step that needs her carries `waits: her` with the page or click, so the rest never waits on it. Night mode is 22:00-06:30 in the Mac's own time zone, or 30 minutes with no reply after a turn ending 🔴 NEEDS YOU: the Stop hook (`night-shift hook`, in every Claude config dir via `night-shift install --all`) starts `~/bin/night-shift`, which runs a fresh plan-seat session per independent step, re-reads the sheet after each, and stops when all steps are done or parked, a step fails twice, or at its cap (12 runs, 06:30). It never pays, sends, posts, touches her accounts or deletes live data. In night builder mode (22:00-06:30, or from her #nightbuilder typed after 17:00) at most 5 builders work at once on the Mac, every session counted: brief-gate refuses the sixth, which is queued and started when one finishes (her words 28 Dec 2026). By day too, a turn that ends while a ready step of that session's approved plan (or of a plan no session has claimed) has no live builder is refused once, whatever its last line says. `#blitzmode` in her prompt switches overdrive on for every session (`#blitzmode off` switches it off; it also ends by itself at the next 22:00, never later than 24 hours): the hold then applies day and night, and a session with builders running or steps unheld is told to wake itself every 10 minutes to take over a stuck builder and start one for any step nobody holds. The report ~/Work/night-shift/<date>.md and a Night shift section in the morning email come at 06:30. Not covered: cloud sessions, a Mac asleep or off, an account not logged in on this Mac, and typing #blitzmode in a .claude-westpeek session (`night-shift blitz on` switches it there).",
    "words": "so #nightbuilder is what i will say when i need u to work thru the night (22 Dec 2026); build 1-5 now - launch abuilder just get it all done (22 Dec 2026); WE HAD THIS ENTIRE PLAN PUT TOGETHER YESTERDAY AFTERNOON AND U JUST LET THIS PLAN GO UNFINISHED FOR HOURS. I FELL ASLEEP AND U SHOUOLDH AVE FINISHED THE FUCKING PLAN REGARDLESS (22 Dec 2026); this should work for any claude account im working in or anything (22 Dec 2026); maybe we just need a mode switch #blitzmode or something where it works overdrive (26 Dec 2026); we need to come up with a rule for #nightbuildermode that we do no more than 5 builders at a time so this doesnt happen again (28 Dec 2026)",
    "enforce": [
@@ -1097,6 +1105,7 @@
   {
    "id": "stuck-alarm",
    "checkpoint": "always",
+   "short": "Anything stuck in West Peek OS climbs Walker, Wren, then Simone. The developer is emailed once per block (subject starts \"🔴 STUCK — NEEDS YOU:\") only when a model reads that nobody but her can act, or no model can answer; otherwise Wren finishes it. A refusal no retry can change blocks on the first try.",
    "rule": "Anything stuck in West Peek OS climbs Walker, Wren, then Simone, timed from when the ladder takes it. The developer (her two addresses) is emailed once per block only when a model reads that nobody but her can act, or when no model can answer, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; otherwise it stays on her Notifications page and Wren finishes it (her words 27 Dec 2026: \"fix it so i don't get them again they should be taken care of\"). A refusal that cannot change on a retry blocks on the first try.",
    "words": "if something is stuck we should get an email (well me the developer should get an emaiL); it should have a subj line that its glaring and obvious and there should be red (14 Dec 2026)",
    "enforce": [
@@ -1110,6 +1119,7 @@
   {
    "id": "chief-is-the-tail",
    "checkpoint": "always",
+   "short": "Every blocked card and failed job goes to the chief of staff (West Peek OS: Wren; Boss OS: Simone), who clears or routes it and checks daily until done. It reaches her only once the chief has tried and recorded she cannot, or when only she can act; money at risk, or Simone or Noelle down, at once. The four full agents never stand down, and a card closes only with proof. The partner tail runs until 15 Jan 2027, no run cap.",
    "rule": "The whole OS rings the chief of staff: every blocked card and failed job goes to Wren, head of all agents (Walker included) and the developer's chief of staff, as a full turn that routes the fix to Porter or Walker or does it, clears the friction and checks daily until done. A failed ring is retried; when Wren cannot clear it she tells the developer. The partner tail (scooter-watch) keeps running until 15 Jan 2027 (her ruling 18 Dec 2026), as often as is needed, with no daily run cap (her words 25 Dec 2026: \"i dont want that it should run as much as is needed\"). In Boss OS the same is Simone's: she is every agent's and worker's boss, checks every day that each job did the work it owed, what is not done has one owner and reaches her from the next working day's check; a job that reports its work stays listed until a later run proves it, one that never has closes after a good run as ran again, work owed not counted, never as fixed; out of AI plan room is a wait until it goes on too long (her words 23 Dec 2026). A stop or failure is Simone's first: she gets a stopped or failed email only once Simone has tried and recorded she cannot clear it (her words 27 Dec 2026: \"it should only reach me if simone cant fixi t\"), or when only she can act (a secret, a setting, a sign-in, her own account or computer). Money at risk, and Simone or Noelle down or stuck, reach her at once. A new sender declares its route or the build fails. The four full agents (Wren, Walker, Simone, Noelle) never stand down: on 24/7, a wait is work they keep and re-check every turn, a card closes only with proof (reply, live change, confirmation sent), never on \"nothing to do\"; they verify what each agent owed really happened and act first on internal alerts (her words 26 Dec 2026: \"walker and wren never stand down they ar always on 24/7 and checking everyone's work and getting alerts\"; \"make same changes to simone and noelle\").",
    "words": "the full agent chief of staff should receive the email and route it to porter and watch that it is fixed and act as an internal tail on the job; i want the entire ffucing westpeek OS to ring their doorbell and be on tehri radar and they should be on call for antyhing and everythign and be checking (14 Dec 2026); wren is head of all agents even scooter's walker and im the developer and wren is my CoS. failed handoffs should be retried but maybe wren is the ultimate person so she can tel lme (18 Dec 2026); i want to keep it until Jan 15 now instead of jan 1 and i dont want it to be wasted and i want to make it credit efficient (18 Dec 2026); simone is their boss so she is responsible bc she should also make sure they are doing their jobs ---it all falls back to her (23 Dec 2026); walker and wren never stand down they ar always on 24/7 and checking everyone's work and getting alerts (i nternally) (26 Dec 2026); go and update job descriptoins ----and make same changes to simone and noelle (26 Dec 2026); if simone is such a full agent she would fix this and step in and this wount never have reached me!!! it should only reach me if simone cant fixi t (27 Dec 2026)",
    "enforce": [
@@ -1229,31 +1239,31 @@
    ]
   },
   {
-    "id": "not-built-quoted",
-    "checkpoint": "reply",
-    "short": "Nothing cut is hidden: ## Not built, quoted word for word in my report, each item with why it was left out (her decision, needs a person, or being built next); being built next keeps the job open, and a job with phases is never called finished while any phase is open.",
-    "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Every item there says why it was left out: her decision (owner: her words or the ruling), needs a person (person: who, and why there is no free way round it) or being built next (next: <task sheet> <step>). Being built next keeps the job open, and a job with phases can't be called finished while any phase is open. Leaving something out on purpose stays fine, with its reason said. Before a review marks an item as already being fixed, it checks what that job actually builds.",
-    "words": "yes add the two checks and i like the make permanent recommendation (24 Dec 2026)",
-    "enforce": [
-      {
-        "by": "code",
-        "where": "~/bin/job-steps",
-        "marker": "def status_line"
-      },
-      {
-        "by": "code",
-        "where": "~/bin/land",
-        "marker": "NOT_BUILT_REASON_MISSING",
-        "warns": "a warning at land, never a stop"
-      },
-      {
-        "by": "model"
-      }
-    ],
-    "history": [
-      "19 Dec 2026: the Heavenly Hello journey review marked the design picker \"known, in flight\" but the design-library job never built customer picking. Her words on the scope check: \"Before a review marks an item as \"already being fixed,\" it has to check what that job actually builds. ---this is good keep this\". She refused a build-every-Not-built rule and a ticket-per-line fix: \"sometime the \"not built\" items make sense for u leaving them out\".",
-      "24 Dec 2026: her words \"yes add the two checks and i like the make permanent recommendation\", to exactly this proposal: \"A job with phases can't be called finished while any phase is open. Every leftover has to say why it was left out: your decision, needs a person, or being built next. 'Being built next' keeps the job open.\" Not a build-everything rule: the 19 Dec line above stands. Code: job-steps never marks a sheet with an open step PASS or DONE; land only warns on a Not built item with no reason."
-    ]
+   "id": "not-built-quoted",
+   "checkpoint": "reply",
+   "short": "Nothing cut is hidden: ## Not built, quoted word for word in my report, each item with why it was left out (her decision, needs a person, or being built next); being built next keeps the job open, and a job with phases is never called finished while any phase is open.",
+   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Every item there says why it was left out: her decision (owner: her words or the ruling), needs a person (person: who, and why there is no free way round it) or being built next (next: <task sheet> <step>). Being built next keeps the job open, and a job with phases can't be called finished while any phase is open. Leaving something out on purpose stays fine, with its reason said. Before a review marks an item as already being fixed, it checks what that job actually builds.",
+   "words": "yes add the two checks and i like the make permanent recommendation (24 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/job-steps",
+     "marker": "def status_line"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "NOT_BUILT_REASON_MISSING",
+     "warns": "a warning at land, never a stop"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "19 Dec 2026: the Heavenly Hello journey review marked the design picker \"known, in flight\" but the design-library job never built customer picking. Her words on the scope check: \"Before a review marks an item as \"already being fixed,\" it has to check what that job actually builds. ---this is good keep this\". She refused a build-every-Not-built rule and a ticket-per-line fix: \"sometime the \"not built\" items make sense for u leaving them out\".",
+    "24 Dec 2026: her words \"yes add the two checks and i like the make permanent recommendation\", to exactly this proposal: \"A job with phases can't be called finished while any phase is open. Every leftover has to say why it was left out: your decision, needs a person, or being built next. 'Being built next' keeps the job open.\" Not a build-everything rule: the 19 Dec line above stands. Code: job-steps never marks a sheet with an open step PASS or DONE; land only warns on a Not built item with no reason."
+   ]
   },
   {
    "id": "no-nags",
@@ -1471,6 +1481,7 @@
   {
    "id": "best-method",
    "checkpoint": "always",
+   "short": "Best method today: a model reads meaning in context first; word lists and regex only when no model can answer. Partner or owner words go to the chief of staff's model first. Code handles structure and hard safety stops. Replace, don't add. Cheapest capable model.",
    "rule": "Best method today: contextual AI reading comes first: a model reads meaning in context, and word lists and regex are only a fallback for when no model can answer (her words 17 Dec 2026: \"regex code word lists —ist htat what you mean? it causes a lot of problems, it can be a fallback but first priority is to use intelligent contextual ai\"). Partner or owner words are read first by the chief of staff's model, never by a word list or regex while a model can answer. Code still handles structure and hard safety stops. Replace, don't add. Cheapest capable model. Today some gates still act on word matches first (the ask hook's keyword flags, the brief gate's AFTER_TALK stop): gaps to move behind a model, not the rule.",
    "words": "\"dont publish anything yet\" should have been read by a chief of staff agent with your intelligence; we got rid of regex i thought (15 Dec 2026); regex code word lists —ist htat what you mean? it causes a lot of problems, it can be a fallback but first priority is to use intelligent contextual ai (17 Dec 2026)",
    "history": [
@@ -1678,6 +1689,7 @@
   {
    "id": "monthly-review",
    "checkpoint": "always",
+   "short": "On the 1st a review proposes keep, tighten, merge, move or retire for each rule and skill (what breaks if it disappears?), for her yes; it turns her 3 most repeated corrections into checks or edits, and trims every prompt an agent loads.",
    "rule": "A monthly review on the 1st proposes keep, tighten, merge, move or retire for each rule (retire-never-kill), for her yes; a new rule replaces an old one. Each rule and skill is asked one question: what breaks if it disappears? (saved link claudemd, 18 Dec 2026); the review also lists the 3 corrections she repeated most that month, each becoming a check or a rule edit, and the size of every prompt an agent loads (CLAUDE.md, skills, agent prompts), trimming what nothing needs.",
    "enforce": [
     {

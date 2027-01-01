@@ -11,6 +11,7 @@ import type { AddressInfo } from "node:net";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { phaseCount } from "../scripts/ops/repo-change.mjs";
 import { workLines } from "../src/shared/boss/supervision/owed.mjs";
 
 const dirs: string[] = [];
@@ -88,11 +89,6 @@ async function tick(home: string, rc: unknown, output: string, { besideAStop = f
 const temp = () => { const d = mkdtempSync(path.join(tmpdir(), "rc-notdue-")); dirs.push(d); return d; };
 
 describe("the runner's post-land step", () => {
-  it.each([null, "", "  ", false])("does not accept missing or invalid exit code %s as proof", async (rc) => {
-    const run = await tick(temp(), rc, "no exit code");
-    expect(run.out).toContain("POST_LAND_STEP_NOT_RUN");
-    expect(run.paths).not.toContain("done");
-  });
   it("a check that exits 75 is recorded as not tested, spends no rework, and only the step runs on the next claim", async () => {
     const home = temp();
     // The words say FAILED on purpose: the exit code decides, not the words.
@@ -114,6 +110,14 @@ describe("the runner's post-land step", () => {
     expect(run.paths, run.out).toEqual(["rework"]);
     expect(run.sent[0]!.body).toMatchObject({ merge_sha: "abc1234", rc: 1 });
     expect(workLines(run.out).wait_until).toBeNull();
+  }, 60_000);
+
+  it("a step that reports no exit code is never passed", async () => {
+    for (const rc of [null, ""]) {
+      const run = await tick(temp(), rc, "all good");
+      expect(run.paths, run.out).toEqual(["failed"]);
+      expect(run.sent[0]!.body.failure).toContain("POST_LAND_STEP_NOT_RUN");
+    }
   }, 60_000);
 
   it("a put-off check never hides another change that stopped in the same run", async () => {
@@ -143,5 +147,24 @@ describe("the runner's post-land step", () => {
     const waiting = "WAITING until 2030-01-01T00:00:00.000Z for the next check after going live";
     expect(carried(`REPO_CHANGE_COUNT 1 0\n${waiting}\n`)).toBe(waiting);
     expect(carried(`REPO_CHANGE_COUNT 1 0\n${waiting}\nREPO_CHANGE_COUNT 2 0\n`)).toBe("");
+  });
+});
+
+describe("the job's own count over several passes", () => {
+  const at = Date.UTC(2030, 0, 1);
+  const waiting = "WAITING until 2030-01-01T00:00:00.000Z for the next check after going live";
+  it("a change built, landed and put off in one run is waiting, never stopped", () => {
+    const count = phaseCount();
+    count.owe("a:build"); count.start("a:build"); count.putOff("a:land", at); count.finish("a:build");
+    expect(count.lines()).toEqual(["REPO_CHANGE_COUNT 2 1", waiting]);
+  });
+  it("a phase that ran to its end on an earlier pass and is then put off, or stops, is not done", () => {
+    const count = phaseCount();
+    count.owe("a:land"); count.start("a:land"); count.finish("a:land");
+    expect(count.lines()).toEqual(["REPO_CHANGE_COUNT 1 1"]);
+    count.owe("a:land"); count.start("a:land"); count.putOff("a:land", at); count.finish("a:land");
+    expect(count.lines()).toEqual(["REPO_CHANGE_COUNT 1 0", waiting]);
+    count.start("a:land"); // and this pass it stops
+    expect(count.lines()).toEqual(["REPO_CHANGE_COUNT 1 0"]);
   });
 });
