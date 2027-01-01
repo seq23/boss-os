@@ -258,7 +258,8 @@ describe("the live TEST of her email", () => {
     const res = await apiJson("/api/alarms/alert", { method: "POST", body: { kind: "job-alert", subject: "delivery check", sender: "TEST", key: "email:check", test: "email" } });
     expect(res.status).toBeLessThan(300);
     const said = async () => (await turns()).flatMap((t) => String(JSON.parse(t.input).body).split("\n"));
-    // Due at once: posting it is what rings Simone, not a later pass.
+    // Due at once, not on the job kind's two-business-hour or next-day deadline.
+    expect((await cards()).find((c) => c.dedupe === "email:check")!.deadline_at).toBeLessThanOrEqual(Date.now());
     expect((await said()).find((l) => l.includes("ref email:check"))).toBeDefined();
     await finishTurns(Date.now());
     await raise({ key: "plain:test" }, Date.now() - 3 * 86_400_000);
