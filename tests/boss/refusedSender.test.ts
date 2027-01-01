@@ -46,7 +46,7 @@ it("a West Peek draft Simone files really leaves on her Send, from the fund's ma
   expect(mails[0]).toContain(`<${DEFAULT_MAILBOX}>\r\n`);
 });
 
-it("a Gmail draft, which nothing can write, is refused in plain words instead of failing on the insert", async () => {
+it("a Gmail draft, which draft_for_her cannot write, is refused in plain words instead of failing on the insert", async () => {
   const boss = await withFakeGoogle();
   const filed = await fileDraft(boss, { ...draft, channel: "gmail_draft" }, "rs_gmail");
   expect(filed).toMatchObject({ ok: false, code: "GMAIL_DRAFT_NOT_SET_UP" });

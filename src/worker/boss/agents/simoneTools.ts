@@ -1206,9 +1206,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 10000 ? readJsonObject(request.task) : null;
     const validated = validateDraftForHer(args);
     if (!validated.ok) return { ok: false, code: validated.code, reason: validated.reason } as const;
-    // Nothing writes a Gmail draft, and boss_commands takes no such kind: say so instead of failing on the insert.
+    // draft_for_her has no Gmail draft writer (wealth/gmailDraft.ts serves her deals drafts only), and boss_commands takes no such kind: say so instead of failing on the insert.
     if (validated.channel === "gmail_draft") {
-      return { ok: false, code: "GMAIL_DRAFT_NOT_SET_UP", reason: "Gmail drafts are not set up. File it for her Send instead: leave out channel." } as const;
+      return { ok: false, code: "GMAIL_DRAFT_NOT_SET_UP", reason: "draft_for_her cannot make a Gmail draft. File it for her Send instead: leave out channel." } as const;
     }
     if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
       return { ok: false, code: "SECRET_OUTPUT" } as const;
