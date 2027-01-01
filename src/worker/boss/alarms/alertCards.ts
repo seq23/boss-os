@@ -172,15 +172,21 @@ export async function ringForAlerts(env: Env, now: number): Promise<{ rung: stri
   ].join("\n");
   await fileSimoneMessage(env, { source: STUCK_SOURCE as "simone_stuck", unit: "alerts", stuck: ids, subject: "Alerts to clear", body },
     `simone-alerts:${now}`, now);
-  await env.DB.prepare(`UPDATE alert_cards SET rung_at = ? WHERE id IN (${ids.map(() => "?").join(",")})`).bind(now, ...ids).run();
+  // Only as it was read: a ref folded in while the turn was being written leaves the card to ring again.
+  const rang = env.DB.prepare(`UPDATE alert_cards SET rung_at = ? WHERE id = ? AND lines = ?`);
+  await env.DB.batch(due.map((c) => rang.bind(now, c.id, c.lines)));
   await logEvent(env.DB, { level: "info", scope: "queue", event: "simone_rung_alerts", lane: "ops", entityId: ids[0]!, detail: { ids } });
   return { rung: ids };
 }
 
-/** Closed once, by whoever settled it. */
-export async function closeAlertCard(env: Env, id: string, by: string, reason: string, now: number): Promise<boolean> {
-  const done = await env.DB.prepare(`UPDATE alert_cards SET closed_at = ?, closed_by = ?, reason = ? WHERE id = ? AND closed_at IS NULL`)
-    .bind(now, by.slice(0, 40), reason.slice(0, 500), id).run();
+/**
+ * Closed once, by whoever settled it. `shownOnly` is Simone's close: a card holding something she has not been
+ * shown (rung_at is empty) stays open.
+ */
+export async function closeAlertCard(env: Env, id: string, by: string, reason: string, now: number, shownOnly = false): Promise<boolean> {
+  const done = await env.DB.prepare(`UPDATE alert_cards SET closed_at = ?, closed_by = ?, reason = ? WHERE id = ? AND closed_at IS NULL
+      AND (rung_at IS NOT NULL OR ? = 0)`)
+    .bind(now, by.slice(0, 40), reason.slice(0, 500), id, shownOnly ? 1 : 0).run();
   if ((done.meta?.changes ?? 0) === 0) return false;
   // Its unsent email goes with it: nothing is asked of her about a settled alert.
   await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE task_id = ? AND sent_at IS NULL`).bind(now, id).run();

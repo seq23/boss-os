@@ -189,6 +189,45 @@ describe("nothing is lost and she hears once", () => {
     expect(await use()).toMatchObject({ ok: false, code: "ALREADY_TOLD" });
     expect(await waiting()).toHaveLength(1);
   });
+
+  const later = NOW + 72 * HOUR;
+  const fill = async () => { for (let n = 0; n <= SENDER_CAP; n += 1) await raise({ key: `job:j${n}`, test: false }, NOW + n); };
+  const holding = async (ref: string) => (await cards()).find((c) => c.lines.includes(ref))!;
+
+  it("refuses her close while a card holds an alert she has not been shown, and rings her with it", async () => {
+    await fill();
+    await ringForAlerts(E, later);
+    const run = (await claimSimone(E, NOW, false, null, false, true))!;
+    await raise({ key: "job:another", test: false }, later + 1);
+    const { id } = await holding("job:another");
+    const clear = (turn = run) => simoneTool(worker(), { id: turn.id, lease: turn.lease, tool: "mark_cleared",
+      task: JSON.stringify({ id, reason: "Read the TEST record." }) }) as Promise<any>;
+    expect(await clear()).toMatchObject({ ok: false, code: "NEW_ALERTS_ADDED" });
+    expect((await cards()).map((c) => c.id)).toContain(id);
+    await finishTurns(later + 2);
+    expect((await ringForAlerts(E, later + 3)).rung).toEqual([id]);
+    expect(await clear((await claimSimone(E, NOW, false, null, false, true))!)).toMatchObject({ ok: true });
+    expect((await cards()).map((c) => c.id)).not.toContain(id);
+  });
+
+  it("leaves a card to ring again when an alert is folded in while its turn is being written", async () => {
+    await fill();
+    // The fold lands after the due cards were read and before they are marked rung.
+    const db = new Proxy(E.DB, { get(target, name) {
+      const value = target[name];
+      if (name !== "prepare") return typeof value === "function" ? value.bind(target) : value;
+      return (sql: string) => {
+        const statement = target.prepare(sql);
+        if (!sql.startsWith("SELECT 1 AS x FROM tasks")) return statement;
+        return { bind: (...args: unknown[]) => ({ first: async () => {
+          await raise({ key: "job:another", test: false }, later);
+          return statement.bind(...args).first();
+        } }) };
+      };
+    } });
+    await ringForAlerts({ ...worker(), DB: db } as any, later);
+    expect((await holding("job:another")).rung_at).toBeNull();
+  });
 });
 
 describe("what Simone is given to work from", () => {
@@ -219,7 +258,8 @@ describe("the live TEST of her email", () => {
     const res = await apiJson("/api/alarms/alert", { method: "POST", body: { kind: "job-alert", subject: "delivery check", sender: "TEST", key: "email:check", test: "email" } });
     expect(res.status).toBeLessThan(300);
     const said = async () => (await turns()).flatMap((t) => String(JSON.parse(t.input).body).split("\n"));
-    // Due at once: posting it is what rings Simone, not a later pass.
+    // Due at once, not on the job kind's two-business-hour or next-day deadline.
+    expect((await cards()).find((c) => c.dedupe === "email:check")!.deadline_at).toBeLessThanOrEqual(Date.now());
     expect((await said()).find((l) => l.includes("ref email:check"))).toBeDefined();
     await finishTurns(Date.now());
     await raise({ key: "plain:test" }, Date.now() - 3 * 86_400_000);
