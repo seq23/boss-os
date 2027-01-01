@@ -957,6 +957,9 @@ describe("a post-land check that is not due yet is not tested, never failed", ()
 
     expect((await post("rework", { merge_sha: "abc1234", rc: 75, reason: "not due" })).status).toBe(409);
     expect((await post("not-tested", { merge_sha: "abc1234", rc: 1, detail: "broke" })).status).toBe(400);
+    for (const post_land of [undefined, { rc: null }, { rc: "" }, { rc: 75 }, { rc: 1 }]) {
+      expect((await post("land", { merge_sha: "abc1234", done_message_id: "m1", live_proof: { post_land } })).status).toBe(409);
+    }
     const res = await post("not-tested", { merge_sha: "abc1234", rc: 75, detail: "`bin/prove-live` exited 75" });
     expect(res.status).toBe(200);
     expect(res.body.data.times_not_tested).toBe(1);

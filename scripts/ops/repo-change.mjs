@@ -41,7 +41,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PHASE_MODELS, PHASE_MAX_TURNS, PHASE_TIMEOUT_MIN, ASK_POLICY, TASK_KIND, EXECUTOR_SCRIPT,
-  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS, postLandVerdict,
+  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS, postLandExit, postLandVerdict,
   REGISTERED_REPOS, isRepair, planWaitsForOwner, openLoopRepairStale, loopIdOfTask, namesPostLandStep, redChecksAction, reworkKind,
 } from "../../src/shared/boss/repoChange/lane.mjs";
 import { GRID_OWNER } from "../../src/shared/boss/grid.mjs";
@@ -861,20 +861,32 @@ async function fail(row, tag, why, log, words) {
  * WHAT THIS RUN OWED AND DID (25 Dec 2026). Owed is every change phase it found claimable; done is a phase that
  * ran to its end without being handed back or failed. repo-change.sh turns the last line into OWED and OUTPUT.
  */
-const owedPhases = new Set();
-const donePhases = new Set();
+export function phaseCount() {
+  const owed = new Set();
+  const done = new Set();
+  const again = new Map(); // `id:phase` of each check that could not look yet, and when it runs again (NaN: not told)
+  return {
+    owe: (key) => owed.add(key),
+    // It is running now: what an earlier pass said of it no longer counts.
+    start: (key) => { again.delete(key); done.delete(key); },
+    // A change landed from the CI watch, or in the same run as its build, was never listed: it is owed from here.
+    putOff: (key, at) => { owed.add(key); again.set(key, at); },
+    finish: (key) => { if (!again.has(key)) done.add(key); },
+    lines: () => {
+      const out = [`REPO_CHANGE_COUNT ${owed.size} ${done.size}`];
+      // Only when every phase left is itself such a check, by name and never by number: work that really stopped must
+      // never read as waiting.
+      const times = [...owed].filter((key) => !done.has(key)).map((key) => again.get(key));
+      if (times.length && times.every((at) => Number.isFinite(at))) {
+        out.push(`WAITING until ${new Date(Math.min(...times)).toISOString()} for the next check after going live`);
+      }
+      return out;
+    },
+  };
+}
+const count = phaseCount();
 let setAside = 0; // release() and fail() calls: a phase that made one did not get its work done
-const recheckAt = new Map(); // `id:phase` of each check that could not look yet, and when it runs again (NaN: not told)
-const countLine = () => {
-  console.log(`REPO_CHANGE_COUNT ${owedPhases.size} ${donePhases.size}`);
-  // Only when every phase left is itself such a check, by name and never by number: work that really stopped must
-  // never read as waiting.
-  const left = [...owedPhases].filter((key) => !donePhases.has(key));
-  const times = left.map((key) => recheckAt.get(key));
-  if (left.length && times.every((at) => Number.isFinite(at))) {
-    console.log(`WAITING until ${new Date(Math.min(...times)).toISOString()} for the next check after going live`);
-  }
-};
+const countLine = () => { for (const line of count.lines()) console.log(line); };
 
 async function release(row, reason, log) {
   setAside += 1;
@@ -1288,7 +1300,7 @@ async function runPhase(claim) {
      */
     const wanted = row.post_land_command ? String(row.post_land_command).trim() : null;
     const postLand = wanted && out.post_land && typeof out.post_land === "object" && typeof out.post_land.command === "string" ? out.post_land : null;
-    if (wanted && (!postLand || !Number.isInteger(Number(postLand.rc)))) {
+    if (wanted && (!postLand || postLandExit(postLand.rc) === null)) {
       writeFileSync(join(dir, "landed-post-land-failed.json"), JSON.stringify(out));
       await failOut("POST_LAND_STEP_NOT_RUN", `${repo} landed as ${out.merge_sha}, and the recorded post-land step \`${wanted}\` was not run (the land phase reported ${out.post_land ? JSON.stringify(out.post_land).slice(0, 200) : "no post_land"}). The merge stands; reply "try again" and only the step runs.`, log);
       return;
@@ -1314,9 +1326,8 @@ async function runPhase(claim) {
       }
       const gaveUp = r.data?.not_proven === true;
       // Given up is this phase's last word (Today shows NOT PROVEN), so nothing is left to restart.
-      // A change landed from the CI watch was never on the claimable list, so it is counted as owed here.
       const nextAt = r.data?.next_check_at ? new Date(r.data.next_check_at).getTime() : NaN;
-      if (!gaveUp) { setAside += 1; owedPhases.add(`${row.id}:land`); recheckAt.set(`${row.id}:land`, nextAt); }
+      if (!gaveUp) count.putOff(`${row.id}:land`, nextAt);
       const line = gaveUp
         ? `NOT PROVEN: ${repo} is merged, but its check after going live could not run in ${r.data.times_not_tested} tries, so it is not tested. It no longer runs by itself. ${row.pr_url}`
         : r.data?.times_not_tested === 1 ? `${repo} is merged, but its check after going live is not tested yet. It runs again by itself; nothing to do.` : null;
@@ -1595,15 +1606,16 @@ async function tick(basePath, overnight) {
   const again = await api(queuePath);
   const todo = again.ok && (!overnight || again.data.scope === "live-outcome-repairs") ? again.data.claimable : claimable;
   if (todo.length) say(`${todo.length} claimable: ${todo.map((t) => `${t.id}:${t.phase}`).join(", ")}`);
-  for (const item of todo) owedPhases.add(`${item.id}:${item.phase}`);
+  for (const item of todo) count.owe(`${item.id}:${item.phase}`);
   if (todo.length) countLine(); // before the work, so a run cut off in the middle reads short
   for (const item of todo) {
     const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
     if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
     const before = setAside;
-    recheckAt.delete(`${item.id}:${item.phase}`); // it is running now: only this run's own word can put it off again
+    const key = `${item.id}:${item.phase}`;
+    count.start(key);
     await runPhase(claim.data);
-    if (setAside === before) donePhases.add(`${item.id}:${item.phase}`);
+    if (setAside === before) count.finish(key);
     countLine();
   }
   return { todo, waiting };
