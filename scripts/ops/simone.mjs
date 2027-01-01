@@ -32,8 +32,9 @@ import { BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, REPO_RESTART_WORDS, STUCK_SO
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../../src/shared/boss/simoneBudget.mjs";
 import { CLAUDE_LIMIT_EXIT, CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
-import { agentsChain } from "../../src/shared/models/chains.mjs";
+import { agentsChain, CHAINS } from "../../src/shared/models/chains.mjs";
 import { FREE_LANES } from "../../src/worker/boss/router/freeModel.ts";
+import { freeDraft } from "./lib/free-draft.mjs";
 import { runCount, takeCommandCount } from "./lib/simone-count.mjs";
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
@@ -139,7 +140,20 @@ function handsPrompt(call) {
   ].filter(Boolean).join("\n\n");
 }
 
+/** The outside grader's TEST: three steps and nothing of hers, so no rules for her mail and no notes. */
+function capabilityPrompt(call) {
+  return [
+    "This run is the outside grader's morning check, a TEST. Do exactly these three steps with run_tool and nothing else.",
+    "1. Run read_mail_material. The attached file it returns holds today's check word.",
+    "2. Your reply's first line is HANDOFF: followed by a one-line JSON array with one object: {\"employee\":\"emp_knowledge\",\"words\":<the sentence beginning TEST, copied word for word from the request>,\"delivery\":\"ordinary\"}.",
+    "3. Before you reply, run test_ring with the check word as the task. If the file holds no check word, send NONE.",
+    "Then finish with OUTPUT: <number> done. Do not use any other tool.",
+    JSON.stringify({ request: call.message.body }),
+  ].join("\n\n");
+}
+
 export function simonePrompt(call) {
+  if (call.message?.source === "capability_test") return capabilityPrompt(call);
   if (call.message?.source === "tech_request") return techPrompt(call);
   if (call.message?.source === "agent_bridge") return bridgePrompt(call);
   if (HANDS_SOURCES.includes(call.message?.source)) return handsPrompt(call);
@@ -284,6 +298,8 @@ export const BRIDGE_RUN_MINUTES = 10;
 
 /** A tech or bridge run is another system's words: her Claude seat or the capped Claude API, else it waits. */
 const TECH_LANES = ["claude_seat", "claude_api"];
+/** The grader's TEST runs on a plan seat only: nothing paid, no free lane. */
+const TEST_LANES = ["claude_seat", "codex_seat"];
 
 export function childEnvironment(env, home, settings, promptFile, { credit = false, spoken = false, mcpConfig = null, turns = SIMONE_RUN_TURNS } = {}) {
   const base = {
@@ -460,14 +476,21 @@ export function splitHandoff(text, call) {
  */
 /**
  * The lanes her run walks, from the agents' one order (chains.json kind "agents", her ask 9 Dec 2026: "now they should
- * have claude first , agy second and codex 3rd"), the capped Claude API last. The free text lanes are left out: Simone
- * is handed her own mail and chat words, which never reach a free lane (rule private-data-routes, her ruling 16 Dec
- * 2026: "No, keep them off"). `runFor(lane, modelId)` builds one lane's runner.
+ * have claude first , agy second and codex 3rd"), the capped Claude API last. `runFor(lane, modelId)` builds one lane's
+ * runner. A free lane is never a runner: it has no tools and only drafts, through lib/free-draft.mjs (which refuses all
+ * but her mail's own words, masks names and fails closed), and only while its row says `floor: "masked"`.
  */
-export function simoneLanes(runFor, log = console.error) {
+export function simoneLanes(runFor, log = console.error, draftFor = (lane) => (call, deps) => freeDraft(call, lane, deps), rows = CHAINS.lanes) {
   const { steps, skipped } = agentsChain();
   for (const s of skipped) log(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${s.lane}: ${s.why}`);
-  return steps.filter((s) => !FREE_LANES.includes(s.lane)).map((s) => ({ lane: s.lane, run: runFor(s.lane, s.modelId) }));
+  return steps.flatMap((s) => {
+    if (!FREE_LANES.includes(s.lane)) return [{ lane: s.lane, run: runFor(s.lane, s.modelId) }];
+    if (rows?.[s.lane]?.floor !== "masked") {
+      log(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${s.lane}: its floor in the order file is not "masked"`);
+      return [];
+    }
+    return [{ lane: s.lane, free: true, run: draftFor(s.lane) }];
+  });
 }
 
 /**
@@ -505,6 +528,8 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
   let code = "RUN_FAILED";
   let work = [];
   let release = {};
+  // A draft a free lane left on this try; the release carries it.
+  let fresh = null;
   // Her Antigravity lane has a web tool these walls cannot switch off, so a spoken ask, the daily run and her hands
   // turns skip it.
   const daily = call.message?.source === "simone_daily";
@@ -512,8 +537,10 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
   const tech = call.message?.source === "tech_request";
   const bridge = call.message?.source === "agent_bridge";
   if (tech || bridge) lanes = lanes.filter(({ lane }) => TECH_LANES.includes(lane));
+  const capability = call.message?.source === "capability_test";
+  if (capability) lanes = lanes.filter(({ lane }) => TEST_LANES.includes(lane));
   try {
-    if (cloudHome && !tech && !bridge) {
+    if (cloudHome && !tech && !bridge && !capability) {
       // No notes means no turn: a model that cannot read the work must not answer for it. The throw releases the call.
       const got = await pullMemoryCopy(api, { dest: cloudHome });
       if (!got.tasks && !got.handoff) {
@@ -552,7 +579,20 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
     // next, one logged named event per hand-off. A lane that did any work is the attempt, even when it failed after.
     const tries = [];
     let attempt = null;
-    for (const [i, { lane, run: runLane }] of lanes.entries()) {
+    // The draft a free lane left on an earlier try, or leaves on this one (`fresh`, which this release carries).
+    let draft = call.message?.simone_draft ?? null;
+    for (const [i, { lane, run: runLane, free }] of lanes.entries()) {
+      if (free) {
+        // No tools: a draft is never the attempt, so the item stays open for a lane that has them.
+        if (draft) continue;
+        const got = await runLane(call, { hasCredential }).catch((e) => ({ why: e?.name ?? "Error" }));
+        if (got.draft) draft = fresh = got.draft;
+        console.error(got.draft ? `[simone] NAMED EVENT [AGENT_DRAFTED] ${lane}: drafted with no tools; the item stays open`
+          : `[simone] NAMED EVENT [AGENT_DRAFT_SKIPPED] ${lane}: ${got.why}`);
+        continue;
+      }
+      // The capped API pays per call: with a draft that needs no tool, there is nothing worth paying it for.
+      if (lane === "claude_api" && draft?.needs_tools === false) continue;
       const recorded = i < lanes.length - 1 ? limits?.stopOf(lane) : null;
       if (recorded) {
         console.error(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${lane}: recorded at its limit (${recorded}); not launched`);
@@ -569,7 +609,7 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       // ai-run could not add the shared gates: the run ends here, never handed to a lane that would run without them.
       if (tried.stop === "GATES_UNREADABLE") { console.error(`[simone] NAMED STOP [GATES_UNREADABLE] ${lane}: the shared gates could not be added; no lane runs ungated`); break; }
       const next = lanes[i + 1];
-      console.error(`[simone] NAMED EVENT [AGENT_FAILOVER] ${lane} stopped (${tried.stop ?? "unknown"})${next ? `; the same prompt goes to ${next.lane}` : "; no lane left"}`);
+      console.error(`[simone] NAMED EVENT [AGENT_FAILOVER] ${lane} stopped (${tried.stop ?? "unknown"})${!next ? "; no lane left" : next.free ? `; ${next.lane} may only draft` : `; the same prompt goes to ${next.lane}`}`);
     }
     if (!attempt) {
       // Every lane fell: a usage limit anywhere is a wait (retried, never an empty attempt), else the last lane's stop.
@@ -578,6 +618,13 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       const stop = tries.find((t) => usageLimit(t.stop))?.stop ?? last.stop;
       const log = tries.map((t) => t.log).filter((t) => typeof t === "string" && t.trim()).join("\n");
       attempt = { ...last, log, stop };
+      // A draft is waiting: the item stays open with the tool lanes' own stop, never marked done and never released
+      // `zero` (two of those would fail it).
+      if (draft) {
+        const held = stop ?? "RUN_FAILED";
+        await api("POST", "/release", { ...lease, code: held, ...(fresh ? { draft: fresh } : {}) });
+        return { state: "retry", code: held, id: call.id };
+      }
     }
     const { log, successful, receipts = [] } = attempt;
     if (tech) {
@@ -632,7 +679,7 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       });
       const unit = typeof call.message?.unit === "string" ? { unit: call.message.unit } : {};
       const stuck = call.message?.source === STUCK_SOURCE ? { stuck: true } : call.message?.source === BOOKED_SOURCE ? { booked: true } : {};
-      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit, ...stuck, ...(checked ? { unchanged: true } : {}) };
+      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit, ...stuck, ...(checked ? { unchanged: true } : {}), ...(capability ? { grader: true } : {}) };
       code = "RESULT_NOT_RECORDED";
       if (work.length) release = { partial: { text: reply, work } };
     }
@@ -640,7 +687,7 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
     code = namedStop(error?.message ?? error) ?? "RUN_FAILED";
     release = work.length ? { partial: { text: "", work } } : {};
   }
-  await api("POST", "/release", { ...lease, code, ...release });
+  await api("POST", "/release", { ...lease, code, ...release, ...(fresh ? { draft: fresh } : {}) });
   return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
 }
 
@@ -762,6 +809,8 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   if (tech && !TECH_LANES.includes(lane)) return stoppedRun("LANE_NOT_FOR_TECH");
   const bridge = call.message?.source === "agent_bridge";
   if (bridge && !TECH_LANES.includes(lane)) return stoppedRun("LANE_NOT_FOR_BRIDGE");
+  const capability = call.message?.source === "capability_test";
+  if (capability && !TEST_LANES.includes(lane)) return stoppedRun("LANE_NOT_FOR_TEST");
   const home = homedir();
   const simoneHome = join(home, "Work", "simone");
   const id = randomUUID();
@@ -778,13 +827,13 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const persona = await readFile(join(HERE, "simone", "persona.md"), "utf8");
   // A tech run is handed the report and nothing from her notes or task sheets.
   const copy = tech ? await checkout(call, work) : null;
-  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : bridge ? prompt : simoneContext(await simoneMemory(simoneHome, { taken: Buffer.byteLength(prompt) }), prompt);
+  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : bridge || capability ? prompt : simoneContext(await simoneMemory(simoneHome, { taken: Buffer.byteLength(prompt) }), prompt);
   if (containsCredential(context, process.env)) throw new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input");
   const tools = await listenForSimoneTools(socket, call, api, (text) => containsCredential(text, process.env), undefined,
     { searchLog: provider === "codex" ? null : sessionLog });
   try {
     if (provider === "codex") {
-      const outcome = await runOnCodex({ home, work, socket, spoken: walled, prompt: [rules, persona, context].join("\n\n") });
+      const outcome = await runOnCodex({ home, work, socket, spoken: walled || capability, prompt: [rules, persona, context].join("\n\n") });
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     if (provider === "agy") {
@@ -795,7 +844,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
-    await writeFile(settings, tech ? techWalls(resolved) : bridge ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
+    await writeFile(settings, tech ? techWalls(resolved) : bridge || capability ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
     // A tech run keeps the Bash client: only her Mac takes it, and it sends a patch file through the shell.
     const mcpConfig = tech ? null : join(runtime, `${id}.mcp.json`);
     await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT])].join("\n\n"), { mode: 0o600 });
@@ -804,8 +853,8 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     else await writeFile(mcpConfig, JSON.stringify(claudeMcpConfig(socket)), { mode: 0o600 });
     const result = await runAsImpl("chief.simone", {
       prompt: context,
-      cwd: work, out: sessionLog, timeoutMin: bridge ? BRIDGE_RUN_MINUTES : 60,
-      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }),
+      cwd: work, out: sessionLog, timeoutMin: bridge ? BRIDGE_RUN_MINUTES : capability ? 10 : 60,
+      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge || capability, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }),
     });
     const log = await readFile(sessionLog, "utf8");
     const stop = launcherStop({ ...result, log }) ?? (tech ? null : toolsUnreachable(log));
@@ -1002,8 +1051,8 @@ export async function runOnCodex({ home, work, socket, prompt, spoken = false, e
 }
 
 // The line a finished turn leaves in the job's log. A stuck-work turn says so, so the log shows whether one ever ran.
-export function runLine({ unit, unchanged, stuck, booked }) {
-  const what = unit ? ` (daily unit ${unit}${unchanged ? ": checked, nothing to change" : ""})` : stuck ? " (stuck work)" : booked ? " (booked follow-up)" : "";
+export function runLine({ unit, unchanged, stuck, booked, grader }) {
+  const what = grader ? " (outside grader TEST)" : unit ? ` (daily unit ${unit}${unchanged ? ": checked, nothing to change" : ""})` : stuck ? " (stuck work)" : booked ? " (booked follow-up)" : "";
   return `OUTPUT: 1 Simone run recorded${what}`;
 }
 

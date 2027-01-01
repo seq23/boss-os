@@ -96,6 +96,8 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "bounces", label: "Bounces", expect: null },
   { name: "notices", label: "Notices", expect: null },
   { name: "operations", label: "Simone’s operating check", expect: null },
+  // The outside grader's line (GraderDoor, 05:45 Central). Never missing-flagged here: your-day says "could not check".
+  { name: "agents", label: "Agent check", expect: null },
   // red-jobs.mjs daily 06:25 (Mac, Kendra): every com.seq job whose last run exited nonzero; an empty all clear.
   { name: "red_jobs", label: "Kendra's red Mac jobs", jobs: Object.freeze(["red-jobs"]), expect: DAILY, catchUp: "red:jobs" },
   // Every real reply to an agent's email, as Decide cards (owner, 28 Nov 2026: office replies never

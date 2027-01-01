@@ -16,3 +16,5 @@ export const STATES: readonly ["have", "missing", "her_ruling"];
 export function centralToday(now?: number): string;
 export function problems(data: unknown, opts: { today: string; read: (path: string) => string | null; mapAgents?: string[] }): string[];
 export function missingCapabilities(data?: unknown): MissingRow[];
+export const LANE_ORDER_FILE: string;
+export function laneOrderProblems(data: unknown, opts: { read: (path: string) => string | null }): string[];

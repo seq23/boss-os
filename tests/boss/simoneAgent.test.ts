@@ -1391,3 +1391,63 @@ it("refuses Simone's helper on a run from mail that was never verified as the ow
   expect(claimed.id).toBe(forged);
   expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool: "helper", task: "x" })).toEqual({ ok: false, code: "HELPER_NOT_AUTHORIZED" });
 });
+
+// p0-chains (1 Jan 2027): a free lane's draft is attached to her emailed item, and the item stays open.
+const draft = { lane: "gemini_free", text: "TEST draft words.", needs_tools: true };
+const mailAsk = { source: "boss_inbound_mail", mail_id: "mail_draft", subject: "A note", body: "Write two lines." } as const;
+
+it("keeps a free lane's draft on her emailed item and leaves it open, never done or answered", async () => {
+  const id = await fileSimoneMessage(env, mailAsk, "draft-mail", 1);
+  const first = (await claimSimone(env, 2))!;
+  expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft }, 3)).toBe(true);
+  expect(await row("SELECT status, json_extract(input, '$.simone_draft.text') AS text FROM tasks WHERE id = ?", id))
+    .toEqual({ status: "queued", text: "TEST draft words." });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 1 });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'reply'", id)).toEqual({ n: 0 });
+  // The next lane with tools claims the same item, draft and all.
+  const again = (await claimSimone(env, 4))!;
+  expect(again).toMatchObject({ id, message: { simone_draft: { ...draft, lease: first.lease } } });
+  // A release under a lease that is not held writes nothing.
+  expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: { ...draft, text: "Stale." } }, 5)).toBe(false);
+  expect(await row("SELECT json_extract(input, '$.simone_draft.text') AS text FROM tasks WHERE id = ?", id)).toEqual({ text: "TEST draft words." });
+});
+
+it.each([
+  ["a page ask", request],
+  ["a console box mailed in", { ...mailAsk, console: "nb" as const }],
+])("attaches no draft to %s", async (_name, message) => {
+  const id = await fileSimoneMessage(env, message as never, "draft-other", 1);
+  const call = (await claimSimone(env, 2))!;
+  expect(call.id).toBe(id);
+  await releaseSimone(env, id, call.lease, "CLAUDE_LIMIT", { draft }, 3);
+  expect(await row("SELECT json_extract(input, '$.simone_draft') AS draft FROM tasks WHERE id = ?", id)).toEqual({ draft: null });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 0 });
+});
+
+it("takes a draft over /release only from a free lane and only whole", async () => {
+  const { createExecutionContext, waitOnExecutionContext } = await import("cloudflare:test");
+  const { default: worker } = await import("../../src/worker/boss/index");
+  const { setSetting } = await import("../../src/worker/boss/lib/settings");
+  const { TOKEN_KEY } = await import("../../src/worker/boss/routes/openLoops");
+  const token = `olt_${"7".repeat(64)}`;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  await setSetting(env.DB, TOKEN_KEY, Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join(""));
+  const id = await fileSimoneMessage(env, mailAsk, "draft-http", 1);
+  const call = (await claimSimone(env, 2))!;
+  async function release(body: unknown) {
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request("https://boss.test/api/simone/release", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+    }), env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res.status;
+  }
+  const base = { id, lease: call.lease, code: "CLAUDE_LIMIT" };
+  for (const bad of [
+    { ...draft, lane: "claude_seat" }, { ...draft, text: " " }, { ...draft, text: "x".repeat(4_001) },
+    { lane: "gemini_free", text: "TEST" }, "words", null,
+  ]) expect(await release({ ...base, draft: bad }), JSON.stringify(bad)?.slice(0, 60)).toBe(400);
+  expect(await row("SELECT status FROM tasks WHERE id = ?", id)).toEqual({ status: "running" });
+  expect(await release({ ...base, draft })).toBe(200);
+  expect(await row("SELECT status, json_extract(input, '$.simone_draft.lane') AS lane FROM tasks WHERE id = ?", id)).toEqual({ status: "queued", lane: "gemini_free" });
+});
