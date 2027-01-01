@@ -1,3 +1,4 @@
 # The Claude Code version her GitHub turns run on (.github/workflows/agent-turn.yml), held as West Peek OS holds its
 # own in scripts/claimer/runner.pin. An exact version, never "latest": moving it is a reviewed PR here.
 claude-code=2.1.352
+codex=0.180.0

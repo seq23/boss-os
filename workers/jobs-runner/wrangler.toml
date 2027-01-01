@@ -35,3 +35,22 @@ class_name = "JobRunner"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["JobRunner"]
+
+# One agent turn (Simone or Noelle), step 3: one object per agent, one container per turn, 60 minutes at most.
+# standard-1 = 1/2 vCPU, 4 GiB. Two at once at most: one per agent.
+[[containers]]
+class_name = "AgentRunner"
+image = "./Dockerfile.agent"
+image_build_context = "../.."
+instance_type = "standard-1"
+max_instances = 2
+# Longer than a turn's 60 minutes, so an update never cuts one off.
+rollout_active_grace_period = 3900
+
+[[durable_objects.bindings]]
+name = "AGENT"
+class_name = "AgentRunner"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AgentRunner"]

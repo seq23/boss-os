@@ -1,0 +1,55 @@
+/**
+ * The parts of an agent turn's container that need a real process or a real file (plan step 3).
+ * HOW IT BREAKS: a stopped turn leaves a process working after its lease is freed; the image runs as
+ * root, carries a secret or takes "latest"; the runner loses the class, the size or the 60-minute room.
+ */
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse } from "smol-toml";
+import { describe, expect, it, vi } from "vitest";
+import { stoppable } from "../scripts/ops/container-agent-turn.mjs";
+
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+describe("stopping a turn's work", () => {
+  it("ends every process it started, one that ignores SIGTERM included", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "turn-stop-")), "pid");
+    const stop = new AbortController();
+    const done = stoppable("sh", ["-c", `trap '' TERM; sleep 30 & echo $! > ${file}; wait`], {}, stop.signal, 200);
+    await vi.waitFor(() => expect(existsSync(file) && readFileSync(file, "utf8").trim()).toBeTruthy());
+    const grandchild = Number(readFileSync(file, "utf8"));
+    expect(alive(grandchild)).toBe(true);
+    stop.abort("SIGTERM");
+    await done;
+    await vi.waitFor(() => expect(alive(grandchild)).toBe(false));
+  }, 10_000);
+
+  it("starts nothing once the turn is already stopping", async () => {
+    const stop = new AbortController();
+    stop.abort("SIGTERM");
+    expect(await stoppable("sh", ["-c", "exit 0"], {}, stop.signal)).toBe(143);
+  });
+});
+
+describe("the agent turn image and its room on the runner", () => {
+  const dockerfile = readFileSync("workers/jobs-runner/Dockerfile.agent", "utf8");
+
+  it("runs without root, holds no secret and takes no moving version", () => {
+    expect(dockerfile).toMatch(/^USER node$/m);
+    expect(dockerfile.indexOf("USER node")).toBeLessThan(dockerfile.indexOf("ENTRYPOINT"));
+    expect(dockerfile).not.toMatch(/TOKEN|SECRET|API_KEY|@latest/);
+    const pinned = /ref: ([0-9a-f]{40})/.exec(readFileSync(".github/workflows/agent-turn.yml", "utf8"))![1]!;
+    expect(dockerfile).toContain(pinned);
+    expect(readFileSync("scripts/ops/runner.pin", "utf8")).toMatch(/^codex=\d+\.\d+\.\d+$/m);
+  });
+
+  it("is one standard-1 container per agent, and an update waits out a turn", () => {
+    const toml = parse(readFileSync("workers/jobs-runner/wrangler.toml", "utf8")) as any;
+    const agent = toml.containers.find((c: any) => c.class_name === "AgentRunner");
+    expect(agent).toMatchObject({ instance_type: "standard-1", max_instances: 2, image: "./Dockerfile.agent" });
+    expect(agent.rollout_active_grace_period).toBeGreaterThan(60 * 60);
+    expect(toml.durable_objects.bindings).toContainEqual({ name: "AGENT", class_name: "AgentRunner" });
+    expect(toml.migrations.flatMap((m: any) => m.new_sqlite_classes)).toContain("AgentRunner");
+  });
+});
