@@ -79,6 +79,8 @@ import { lookAheadSection, lookAheadBroke } from "../../src/shared/boss/mail/loo
 import { gratitudeFromBrain, coachPressure } from "../../src/shared/boss/mail/morningReply.mjs";
 import { stallBanners } from "../../src/shared/boss/duties/stall.mjs";
 import { CENTRAL, dayOf as dayIn, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
+import { weekSection } from "../../src/shared/boss/growth/weekNumbers.mjs";
+import { weekNumbersFor } from "./lib/week-numbers.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const FEED = process.env.PNP_OWNER_FEED_URL ?? "https://porchandparty901.com/api/owner-feed";
@@ -1589,6 +1591,8 @@ export function buildDay(data, now = Date.now()) {
       // "add to my list: …" or "done: …" to change it.
       ...(yours.length ? [{ title: "Yours this week", note: "Reply \"add to my list: …\" or \"done: …\" to change it.", items: yours.map((i) => `${i.what}${i.due_on ? ` (by ${dayWords(i.due_on, { weekday: false })})` : ""}`), empty: null }] : []),
       ...(weekAhead ? [weekAhead] : []),
+      // Monday's growth table (1 Jan 2027): this week against last, per live business (growth/weekNumbers.mjs).
+      ...(monday && data.weekNumbers ? [weekSection(data.weekNumbers)] : []),
       // Valerie's list only when it holds something. A feed that did not load is the team's fix job
       // (main), never a line here; Valerie still gets her own copy at 7 am.
       ...(val?.length ? [{ title: "Porch & Party: To do for Valerie", note: `From the Porch & Party site at ${timeOf(now, data.ownerTz)}. Valerie gets her own copy at 7 am CT.`, boxed: true, items: val, empty: null }] : []),
@@ -2029,7 +2033,8 @@ async function main() {
   // Wait for Camille's briefing (lands about 07:10), sending the moment it does; 07:45 at the latest.
   const toldFile = path.join(SENT_DIR, "told.json");
   let told = { decide: {}, done: [] }; try { told = { ...told, ...JSON.parse(fs.readFileSync(toldFile, "utf8")) }; } catch { /* first run */ }
-  const data = { ...(await read(api, Date.now())), told };
+  const week = weekNumbersFor(parts(Date.now()).weekday === "Monday");
+  const data = { ...(await read(api, Date.now())), told, weekNumbers: await week };
   const briefingNow = Date.now();
   const decision = briefingDecision(data.briefing, briefingNow, {
     inProgress: briefingInProgress(data.tasks, briefingNow),
