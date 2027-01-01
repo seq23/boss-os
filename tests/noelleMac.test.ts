@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
@@ -18,6 +18,8 @@ import { GUARD_DIR, judge, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
 import { readCalendar, readPostResults, readSearchConsole, readStudio, readLinkedIn, weekdaysAfter } from "../scripts/ops/lib/noelle-reads.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { wakeMemory, handoffStop } from "../scripts/ops/lib/noelle-memory.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { RUN_FILE_MAX } from "../scripts/ops/lib/noelle-runfile.mjs";
 import { slotFor } from "../src/shared/boss/growth/noelle.mjs";
 import { softMax } from "../scripts/lib/soft-limit.mjs";
 
@@ -181,9 +183,24 @@ describe("Noelle's wake and handoff", () => {
     expect(prompt.indexOf("Fixture positioning")).toBeLessThan(prompt.indexOf("previous handoff"));
     expect(prompt.indexOf("previous handoff")).toBeLessThan(prompt.indexOf("Latest note"));
     expect(handoffStop(home, memory, "run-2")).toBe("HANDOFF_NOT_WRITTEN");
-    writeFileSync(join(home, "HANDOFF.md"), "Run: run-2\nowner-notes read through 2026-11-27\nNext: fixture");
+    writeFileSync(join(home, "HANDOFF.md"), `Run: run-2\nowner-notes read through ${memory.through}\nNext: fixture`);
     expect(handoffStop(home, memory, "run-2")).toBeNull();
     expect(handoffStop(home, wakeMemory(home), "run-3")).toBe("HANDOFF_NOT_WRITTEN");
+  });
+  it("puts the whole owner file in her run: a rule at the bottom of a long file reaches her", () => {
+    const home = memoryHome();
+    const early = "2020-01-01 archive line\n" + "Older fixture entry.\n".repeat(2_000);
+    writeFileSync(join(home, "owner-notes.md"), `${early}BOTTOM RULE: fixture\n`);
+    const memory = wakeMemory(home);
+    const prompt = personaText({ rules: RULES, persona: PERSONA, memory, runId: "run-1", dir: "/d" });
+    expect(prompt).toContain("BOTTOM RULE: fixture");
+    // read through the day the file changed, never a date that happens to be written at the top of it
+    expect(memory.through).toBe(statSync(join(home, "owner-notes.md")).mtime.toISOString().slice(0, 10));
+  });
+  it("stops, never cuts, when the owner file is too big to read whole", () => {
+    const home = memoryHome();
+    writeFileSync(join(home, "owner-notes.md"), "x".repeat(RUN_FILE_MAX + 1));
+    expect(() => wakeMemory(home)).toThrow(/OWNER_NOTES_UNREAD/);
   });
   it("refuses Edit and Write of the owner file and allows a handoff edit", () => {
     const home = memoryHome();
@@ -434,7 +451,7 @@ describe("every lane of her model plan out", () => {
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-24\nFixture");
     const runId = "noelle-fixture-1";
     const wake = { ...wakeMemory(home), runId };
-    writeFileSync(join(home, "HANDOFF.md"), "Run: noelle-fixture-1\nowner-notes read through 2026-11-24");
+    writeFileSync(join(home, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through ${wake.through}`);
     const calls: string[] = [];
     const api = async (_m: string, p: string) => { calls.push(p); return {}; };
     const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, lanesOut: true });
@@ -497,7 +514,7 @@ describe("monthly review on the existing weekly finish path", () => {
     mkdirSync(join(dir, "notes"));
     writeFileSync(join(dir, "owner-notes.md"), `## ${day}\nFixture`);
     const wake = { ...wakeMemory(dir), runId, monthly: { day, businesses: ["peace-be-still", "horse"] } };
-    writeFileSync(join(dir, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through ${day}`);
+    writeFileSync(join(dir, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through ${wake.through}`);
     const api = vi.fn(async (_method, _path, _body) => ({}));
     const finishReview = (report: object, transcript = [...fetched, ...post, ...search]) => {
       writeFileSync(transcriptFile, transcript.map((entry) => JSON.stringify(entry)).join("\n"));
@@ -541,7 +558,7 @@ describe("H6: a run that did nothing gets one retry today, then a Notices line; 
     mkdirSync(join(home, "notes"), { recursive: true });
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-24\nFixture");
     const wake = { ...wakeMemory(home), runId };
-    writeFileSync(join(home, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through 2026-11-24\nCompleted fixture ${dir}`);
+    writeFileSync(join(home, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through ${wake.through}\nCompleted fixture ${dir}`);
     const sent: Array<[string, string, any]> = [];
     const api = async (m: string, p: string, b: any) => { sent.push([m, p, b]); return p === "/call/reply" ? { replied: true, emailed: true } : p === "/call/release" ? { waits: false } : { notices: b.final ? 1 : 0 }; };
     return { sent, go: () => finish({ dir, log: JSON.stringify({ result: text, num_turns: 4, subtype: "success" }), slot: "14:05", kind: "daily", runId, api, home, wake, transcriptFile, tries, nowMs }) };

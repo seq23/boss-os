@@ -377,8 +377,8 @@ export function personaText({ rules, persona, call = null, dir, memory, runId, r
     "# THE RULES FILE (~/.claude/CLAUDE.md; it binds you, as changed by your charter below)", rules, "",
     persona, "",
     ...(memory ? [
-      `## 1. Sequoia’s owner notes through ${memory.through}`,
-      `Read every entry newer than the date recorded in the handoff. The beginning is below. Read the rest from ~/Work/noelle/owner-notes.md if needed.\n${clip(memory.owner, 6_000)}`,
+      `## 1. Sequoia’s owner notes, the whole file (last changed ${memory.through})`,
+      `All of it is below. Where two entries differ, the newer one wins.\n${memory.owner}`,
       "## 2. Handoff from the previous run", untrusted("handoff", memory.handoff || "(first run)"),
       ...(memory.newest ? [`## Latest note (${memory.newest})`, untrusted("noelle-note", memory.note)] : []),
       `End this run by rewriting ~/Work/noelle/HANDOFF.md with a line Run: ${runId} and a line owner-notes read through ${memory.through}.`,
