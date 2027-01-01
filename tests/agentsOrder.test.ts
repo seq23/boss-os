@@ -7,7 +7,6 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHAINS, agentsChain, apiLastProblems, chainFor } from "../src/shared/models/chains.mjs";
-import { FREE_LANES } from "../src/worker/boss/router/freeModel";
 import { LANE_LIMIT_MS, agyStop, laneLimits, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
 // @ts-expect-error plain .mjs
 import { LANE_AGENTS, herRoots, laneAgent } from "../scripts/ops/lib/noelle-lane.mjs";
@@ -89,11 +88,12 @@ describe("Simone walks the order", () => {
     return { api, calls };
   };
 
-  it("her lanes are the agents order's plan lanes, the Claude API last, and never a free lane (her words: rule private-data-routes)", () => {
+  it("her lanes are the whole agents order, the free ones drafting only, the Claude API last (p0-chains, 1 Jan 2027)", () => {
     const log = vi.fn();
     const lanes = simoneLanes((lane, model) => async () => ({ log: `${lane}:${model}`, successful: false, stop: null }), log);
-    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "claude_api"]);
-    expect(lanes.map((l) => l.lane).filter((l) => (FREE_LANES as readonly string[]).includes(l))).toEqual([]);
+    expect(lanes.map((l) => l.lane)).toEqual(chainFor("agents").map((s) => s.lane));
+    expect(lanes.filter((l) => l.free).map((l) => l.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
+    expect(lanes.at(-1)!.lane).toBe("claude_api");
     expect(log).not.toHaveBeenCalled();
   });
 

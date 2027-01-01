@@ -551,6 +551,10 @@
     {
       "path": "scripts/ops/risk-watch.mjs",
       "why": "reads the OpenRouter credit balance; runs no model"
+    },
+    {
+      "path": "src/shared/boss/fullAgents.mjs",
+      "why": "names the order file the full-agent list points at; runs no model"
     }
   ]
 }
