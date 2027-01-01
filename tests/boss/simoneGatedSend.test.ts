@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { outreachHash } from "../../src/worker/boss/agents/gatedSend";
+import { tryWaitingSend } from "../../src/worker/boss/agents/waitingSend";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
+import { setSetting } from "../../src/worker/boss/lib/settings";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { api, apiJson } from "./helpers";
 
 const BIZ = "keepmyproof";
@@ -206,11 +209,14 @@ describe("Simone's business email", () => {
     await address();
     await sentBefore(1, "someone-else@example.invalid");
     expect(await send({}, await passed({}, { verdict: "FAIL" }))).toMatchObject({ ok: false, code: "GATES_NOT_PASSED" });
-    expect(await send({}, await passed({}, { verdict: "UNKNOWN" }))).toMatchObject({ ok: false, code: "GATES_NOT_PASSED" });
     expect(await send({ body: "Different words." }, await passed())).toMatchObject({ ok: false, code: "GATES_NOT_PASSED" });
     expect(await send({}, await passed({}, { address_valid: false }))).toMatchObject({ ok: false, code: "ADDRESS_NOT_VERIFIED" });
     expect(gmail).toHaveLength(0);
     expect(await rows(`id NOT LIKE 'old_%'`)).toHaveLength(0);
+    // Nobody could read the check: it is not sent either, and it waits instead of being forgotten.
+    expect(await send({}, await passed({}, { verdict: "UNKNOWN" }))).toMatchObject({ ok: false, code: "WAITING_FOR_A_PLAN" });
+    expect(await rows(`id NOT LIKE 'old_%'`)).toMatchObject([{ state: "waiting_check" }]);
+    expect((await tick()).own_sends).toEqual([]);
   });
 
   it("refuses a business that is not on the map or not live", async () => {
@@ -299,5 +305,187 @@ describe("Simone's business email", () => {
     await sentBefore(1, "someone-else@example.invalid", "intro", "porch-and-party");
     expect(await send(pp, await passed(pp))).toMatchObject({ ok: false, code: "NO_BUYER_ON_MAP", requires_tap: true });
     expect(gmail).toHaveLength(0);
+  });
+
+  /* WAITING FOR A PLAN: the gates answer UNKNOWN, the exact email waits, and every check runs again at send time. */
+  const unknown = (args: Record<string, unknown> = {}) => passed(args, { verdict: "UNKNOWN" });
+  const emails = async () => ((await env.DB.prepare(`SELECT id, state, spec, result FROM boss_commands WHERE kind = 'email' AND id NOT LIKE 'old_%'`)
+    .all<{ id: string; state: string; spec: string; result: string }>()).results ?? [])
+    .map((r) => ({ id: r.id, state: r.state, spec: JSON.parse(r.spec), result: JSON.parse(r.result) }));
+  const only = async () => { const all = await emails(); expect(all).toHaveLength(1); return all[0]!; };
+  const job = async (room = true) => (await apiJson("/api/commands/tick", { method: "POST", body: { send_checks: room } })).body.data;
+  const checked = async (id: string, gate: unknown) => (await apiJson(`/api/commands/${id}/checked`, { method: "POST", body: { gate } })).body.data.outcome;
+  const set = (id: string, path: string, value: unknown) => env.DB.prepare(
+    `UPDATE boss_commands SET ${path.startsWith("spec.") ? "spec = json_set(spec, ?, ?)" : "result = json_set(result, ?, ?)"} WHERE id = ?`,
+  ).bind(`$.${path.split(".")[1]}`, value, id).run();
+  /** One stored follow-up, ready to be tried. */
+  async function waitingOne() {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    const out = await send({}, await unknown());
+    await set(out.receipt, "result.next_try", 0);
+    return out.receipt as string;
+  }
+
+  it("stores exactly these words once when nobody could read them, and says they are waiting", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    const out = await send({}, await unknown());
+    expect(out).toMatchObject({ ok: false, code: "WAITING_FOR_A_PLAN", waiting: true });
+    expect(out.until).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+    expect(out.until).toBeLessThanOrEqual(Date.now() + 24 * 3_600_000);
+    expect(await only()).toMatchObject({ id: out.receipt, state: "waiting_check", result: { draft_subject: WORDS.subject, draft_body: WORDS.body } });
+    // Asked again, with the same words or with new ones: still one email to them, and nothing goes.
+    expect(await send({}, await passed())).toMatchObject({ ok: false, code: "ALREADY_WAITING", receipt: out.receipt });
+    const other = { body: "Different words for the same person." };
+    expect(await send(other, await unknown(other))).toMatchObject({ ok: false, code: "ALREADY_WAITING" });
+    await only();
+    expect((await tick()).own_sends).toEqual([]);
+  });
+
+  it("lets the run that asked read it back as waiting", async () => {
+    const id = await waitingOne();
+    const out = await simoneTool(env, { id: call.id, lease: call.lease, tool: "email_sends", task: "" }, Date.now()) as any;
+    expect(out.ok).toBe(true);
+    expect(out.rows.find((r: any) => r.id === id)).toMatchObject({ state: "waiting_check", written_by: "simone" });
+  });
+
+  it("stores nothing when a gate held the words: only an unread check waits", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    expect(await send({}, await passed({}, { verdict: "HELD" }))).toMatchObject({ ok: false, code: "GATES_NOT_PASSED" });
+    expect(await emails()).toEqual([]);
+  });
+
+  it("releases it once after a later check passes, with the words that were checked", async () => {
+    const id = await waitingOne();
+    const work = await job();
+    expect(work.send_checks).toMatchObject([{ id, check: { to: TO, subject: WORDS.subject, text: expect.stringContaining(WORDS.body) } }]);
+    // Claimed and due later: a second run of the job is not handed the same email.
+    expect((await job()).send_checks).toEqual([]);
+    expect(await checked(id, await passed())).toBe("QUEUED");
+    expect(await checked(id, await passed())).toBe("NOT_WAITING");
+    expect(await only()).toMatchObject({ id, state: "outbox" });
+    const sends = (await tick()).own_sends;
+    expect(sends).toMatchObject([{ id, to: TO, subject: WORDS.subject }]);
+    expect(sends[0].text.startsWith(`${WORDS.body}\n`)).toBe(true);
+    await ownSentBy(id);
+    // The task that asked it asks once more: it went already.
+    expect(await send({}, await passed())).toMatchObject({ ok: false, code: "DUPLICATE_RECIPIENT_IN_TASK" });
+    expect((await tick()).own_sends).toEqual([]);
+  });
+
+  it("is not held up by the other sender's email waiting first while she is paused", async () => {
+    const id = await waitingOne();
+    await set(id, "result.next_try", 1);
+    // Noelle's, due before Simone's: the job takes one a tick, so asking for hers would starve Simone's.
+    await env.DB.prepare(`INSERT INTO boss_commands (id, kind, state, spec, result, created_at, updated_at)
+      SELECT 'noelle_waiting', kind, state, json_set(spec,'$.sender','noelle','$.to','other@example.invalid'), json_set(result,'$.next_try',0), created_at, updated_at
+        FROM boss_commands WHERE id = ?`).bind(id).run();
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "paused" }));
+    try {
+      expect((await job()).send_checks).toMatchObject([{ id }]);
+    } finally {
+      await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+    }
+  });
+
+  it("asks for nothing while no plan has room, and backs off each time the check stays unread", async () => {
+    const id = await waitingOne();
+    expect((await job(false)).send_checks).toEqual([]);
+    expect(await only()).toMatchObject({ state: "waiting_check", result: { next_try: 0, attempts: 1 } });
+    const before = Date.now();
+    expect(await checked(id, await unknown())).toBe("WAITING_FOR_A_PLAN");
+    const row = await only();
+    expect(row).toMatchObject({ state: "waiting_check", result: { attempts: 2 } });
+    expect(row.result.next_try).toBeGreaterThanOrEqual(before + 20 * 60_000);
+    expect((await job()).send_checks).toEqual([]);
+  });
+
+  it.each([
+    ["they asked not to be mailed", "RECIPIENT_SUPPRESSED", () => env.DB.prepare(`INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url, mx_verified_at, state, unsub_token, created_at, updated_at)
+      VALUES ('p1', ?, ?, 'example.invalid', 's', 'test', 'u', 1, 'suppressed', 't1', 1, 1)`).bind(BIZ, TO).run()],
+    ["they replied", "THEY_REPLIED", () => env.DB.prepare(`INSERT INTO outreach_prospects (id, business_key, email, email_domain, segment, source, source_url, mx_verified_at, state, unsub_token, created_at, updated_at)
+      VALUES ('p1', ?, ?, 'example.invalid', 's', 'simone_send', 'u', 1, 'replied', 't1', 1, 1)`).bind(BIZ, TO).run()],
+    ["the work was cancelled", "TASK_CANCELLED", () => env.DB.prepare(`UPDATE tasks SET status = 'cancelled' WHERE id = ?`).bind(call.id).run()],
+    ["another email to them went first", "ANOTHER_EMAIL_WENT", () => sentBefore(1, TO)],
+    ["the stored words were changed", "WORDS_CHANGED", () => env.DB.prepare(`UPDATE boss_commands SET result = json_set(result, '$.draft_body', 'Other words.') WHERE state = 'checking' OR state = 'waiting_check'`).run()],
+  ])("sends nothing when, while it waited, %s", async (_why, code, happen) => {
+    const id = await waitingOne();
+    await happen();
+    expect(await checked(id, await passed())).toBe(code);
+    expect((await env.DB.prepare(`SELECT state FROM boss_commands WHERE id = ?`).bind(id).first<{ state: string }>())!.state).toBe("failed");
+    expect((await tick()).own_sends).toEqual([]);
+  });
+
+  it("holds it to tomorrow when the daily cap is already reached", async () => {
+    const id = await waitingOne();
+    for (let i = 0; i < 5; i++) {
+      await env.DB.prepare(`INSERT INTO boss_commands (id, kind, state, spec, created_at, updated_at) VALUES (?, 'email', 'sent', ?, ?, ?)`)
+        .bind(`old_cap_${i}`, JSON.stringify({ own_send: true, business: BIZ, to: `p${i}@example.invalid` }), Date.now(), Date.now()).run();
+    }
+    expect(await checked(id, await passed())).toBe("SIMONE_DAILY_SEND_CAP");
+    const row = await only();
+    expect(row.state).toBe("waiting_check");
+    expect(row.result.next_try).toBeGreaterThan(Date.now());
+  });
+
+  it("keeps a later HOLD final: the same words are not stored to try again", async () => {
+    const id = await waitingOne();
+    expect(await checked(id, await passed({}, { verdict: "HELD" }))).toBe("GATES_NOT_PASSED");
+    expect(await only()).toMatchObject({ state: "failed" });
+    expect(await send({}, await unknown())).toMatchObject({ ok: false, code: "WORDS_WERE_HELD" });
+    await only();
+  });
+
+  it("does not let words held at the first ask wait and try their luck later", async () => {
+    await address();
+    await sentBefore(1, "someone-else@example.invalid");
+    expect(await send({}, await passed({}, { verdict: "HELD" }))).toMatchObject({ code: "GATES_NOT_PASSED" });
+    expect(await send({}, await unknown())).toMatchObject({ ok: false, code: "WORDS_WERE_HELD" });
+    expect(await emails()).toEqual([]);
+  });
+
+  it("still waits for her tap after waiting, when it is the first of its kind", async () => {
+    await address();
+    const out = await send({}, await unknown());
+    expect(out.code).toBe("WAITING_FOR_A_PLAN");
+    expect(await checked(out.receipt, await passed())).toBe("FIRST_OF_KIND");
+    expect(await only()).toMatchObject({ id: out.receipt, state: "shown" });
+    expect((await tick()).own_sends).toEqual([]);
+    expect(gmail).toHaveLength(0);
+  });
+
+  it("stops after 24 hours with a named reason, keeps the row, and shows both states on her screen", async () => {
+    const id = await waitingOne();
+    const listed = async () => ((await apiJson("/api/employees/emp_chief")).body.data.recent_work as any[]).find((r) => r.id === id);
+    expect(await listed()).toMatchObject({ status: "waiting_check", note: expect.stringContaining("has not gone"), title: expect.stringContaining("KeepMyProof") });
+    await set(id, "spec.expires", Date.now() - 1);
+    // Already too late, even before the sweep has run.
+    expect(await checked(id, await passed())).toBe("NOT_WAITING");
+    expect((await job()).send_checks_stopped).toEqual([id]);
+    expect(await only()).toMatchObject({ state: "failed", result: { stop: "SEND_CHECK_EXPIRED", draft_body: WORDS.body } });
+    expect(await listed()).toMatchObject({ status: "failed", note: expect.stringContaining("24 hours") });
+    expect((await tick()).own_sends).toEqual([]);
+  });
+
+  it("does not send late a released email the Mac never carried", async () => {
+    const id = await waitingOne();
+    expect(await checked(id, await passed())).toBe("QUEUED");
+    await set(id, "spec.expires", Date.now() - 1);
+    expect((await tick()).own_sends).toEqual([]);
+    expect(await only()).toMatchObject({ state: "failed" });
+  });
+
+  it("sends nothing when a read fails mid-try, and takes the email up again later", async () => {
+    const id = await waitingOne();
+    const broken = { ...env, DB: new Proxy(env.DB, { get: (db, key) => key !== "prepare" ? Reflect.get(db, key, db)
+      : (sql: string) => { if (sql.includes("FROM tasks")) throw new Error("database unreadable"); return db.prepare(sql); } }) };
+    await expect(tryWaitingSend(broken as any, id, (await passed()) as any)).rejects.toThrow("database unreadable");
+    expect(await only()).toMatchObject({ state: "checking" });
+    expect((await tick()).own_sends).toEqual([]);
+    await env.DB.prepare(`UPDATE boss_commands SET updated_at = ? WHERE id = ?`).bind(Date.now() - 11 * 60_000, id).run();
+    await tick();
+    expect(await only()).toMatchObject({ state: "waiting_check" });
   });
 });

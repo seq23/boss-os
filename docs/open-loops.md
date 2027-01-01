@@ -5,6 +5,14 @@ lives in Boss OS: ☰ More → Open Loops (`/?tab=loops`), the API under `/api/b
 section in Simone's morning email. Code: `src/worker/boss/routes/openLoops.ts`,
 `src/shared/boss/openLoops/openLoops.mjs`, page `src/client/boss/pages/OpenLoops.tsx`.
 
+## The safety net (31 Dec 2026)
+
+The daily run (`netDue`) leaves no team row silent. A day past its day and untouched: one message a day puts up to ten
+rows on Simone's work list. Three days past: FAILED. A `parked` team row with a `next_date` is a wait: nudged, nudged
+again three days later, then (three days more, no answer) moved to `decide` and made hers. An answer is a new due day on
+the row (`loop move <id> --due <day>`: a wait keeps only its due day), or closing it. Late work with a hard day moves both
+(`--on <day> --due <day>`). `repair_for` keeps the last hand-off (`net:<day>`) or nudge (`nudge:<day>#<n>`).
+
 ## Groups (25 Dec 2026)
 
 Each row is in exactly one, decided by `groupOf` in `openLoops.mjs`, in this order:
@@ -13,6 +21,7 @@ Each row is in exactly one, decided by `groupOf` in `openLoops.mjs`, in this ord
 |---|---|
 | Closed | not open (the page shows the last 30 days) |
 | Parked ideas | `parked`, and `growth` |
+| Not working (FAILED) | a team row (not `decide`) three or more days past its day: `next_date` for a check, `due_date` for work |
 | Checks | `proving` (landed, only its live check left), unless its newer live check failed: then Not working |
 | Needs you | owner `sequoia` or section `decide`; behind an open `blocked_by` step it is counted, not drawn |
 | Not working | the last live check failed (`check_result: "failed"`) |

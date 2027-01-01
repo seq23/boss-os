@@ -31,7 +31,11 @@ describe("Danielle never asks her about work Boss OS started itself (2 Nov 2026)
   });
 
   it("a landed repair is one plain morning line", () => {
-    const line = repairDoneLine({ id: "rc_x", repair_kind: "waiting_on" }, { in_plain: { what_we_did: "Filled the thin pages on the site." } });
+    const plan = { in_plain: { what_we_did: "Filled the thin pages on the site." } };
+    const unproven = repairDoneLine({ id: "rc_x", repair_kind: "waiting_on" }, plan);
+    expect(unproven).toBe("Danielle made a fix, not yet proven: Filled the thin pages on the site.");
+    expect(ownerTextProblems(unproven)).toEqual([]);
+    const line = repairDoneLine({ id: "rc_x", repair_kind: "waiting_on" }, plan, Date.now(), true);
     expect(line).toBe("Danielle fixed it: Filled the thin pages on the site.");
     expect(ownerTextProblems(line)).toEqual([]);
     expect(ownerTextProblems(repairDoneLine({ id: "rc_x", repair_kind: "waiting_on" }, { in_plain: { what_we_did: "edited `scripts/x.mjs` --flag" } }))).toEqual([]);

@@ -117,6 +117,23 @@ export function postLandVerdict(rc) {
   return exit === NOT_TESTED_RC ? "not_tested" : "failed";
 }
 
+/** What a proof entry must hold to count: blank, zero, false and empty hold nothing. */
+function holdsSomething(v) {
+  if (typeof v === "string") return v.trim() !== "";
+  if (typeof v === "number") return Number.isFinite(v) && v !== 0;
+  if (typeof v === "boolean") return v;
+  return v && typeof v === "object" ? Object.values(v).some(holdsSomething) : false;
+}
+
+/**
+ * Was a check of the live site or app recorded for a landed change? Only a passing post-land step or a
+ * `live_proof` entry that holds something. None means "landed, not yet proven", never "proven live".
+ */
+export function liveCheckRecorded(liveProof) {
+  if (!liveProof || typeof liveProof !== "object" || Array.isArray(liveProof)) return false;
+  return Object.entries(liveProof).some(([k, v]) => (k === "post_land" ? postLandVerdict(v?.rc) === "passed" : holdsSomething(v)));
+}
+
 /**
  * A check still not tested after this many runs stops running and is shown as NOT PROVEN: never passed, never failed.
  * With the waits below that is about eight days, so a weekly job has had its run.

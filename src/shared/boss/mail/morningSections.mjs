@@ -7,6 +7,8 @@
 
 import { HOME_TZ, civilIn, instantAt } from "../ownerTime.mjs";
 import { BUSINESS_MAP, pausedReason, statusOf } from "../businessMap.mjs";
+import SCHEDULE from "../schedule/manifest.json" with { type: "json" };
+import { rowHoldReason } from "../schedule/heldDuties.mjs";
 import { sectionChannelAsks } from "../growth/channelLock.mjs";
 
 export const MORNING_EMAIL_HOUR = 6;
@@ -48,6 +50,14 @@ export const sectionPausedWhy = (spec, map = BUSINESS_MAP) => {
   return why ? `${spec.business} ${statusOf(spec.business, map)} ${why}` : null;
 };
 export const pausedSections = (specs = MORNING_SECTION_SPECS, map = BUSINESS_MAP) => new Set(specs.filter((s) => sectionPausedWhy(s, map)).map((s) => s.name));
+/**
+ * HOLDS ARE READ FROM THE SCHEDULE (rc_maewa6s74kdn8h1e, 31 Dec 2026): a section's `jobs` are the Schedule rows
+ * that write it. When every one is held (the row's own `paused` sentence, or the business map), the section is
+ * not expected, and is expected again the day the hold comes off. `jobs: []` = written by the Worker's own tick
+ * (no Schedule row), never held.
+ */
+export const heldSections = (specs = MORNING_SECTION_SPECS, manifest = SCHEDULE, map = BUSINESS_MAP) =>
+  new Set(specs.filter((s) => s.jobs?.length && s.jobs.every((id) => rowHoldReason(id, manifest, map))).map((s) => s.name));
 export const MORNING_SECTION_SPECS = Object.freeze([
   // interest-grid.mjs, daily 05:30 on her Mac (com.seq.boss-capital). No email: safe to catch up.
   // The brokerage's: while the business map holds the brokerage paused (her ruling 4 Dec 2026, "we can pause all of
@@ -58,29 +68,29 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // lp-daily.mjs 06:15 (Mac); prospects Mon–Fri 09:30, so the next morning's email (Mac);
   // catchups 06:20 (cloud, job-catchups.yml). Eightraise: Worker hourly tick from 05:00 Central;
   // lp-eightraise.mjs replaces it at 06:25 (Mac) with the live balance when readable.
-  { name: "lp", label: "LP updates", expect: DAILY, catchUpWhy: "lp-daily.mjs can act on live LP replies; never re-run blind before the email" },
+  { name: "lp", label: "LP updates", jobs: Object.freeze(["lp-daily"]), expect: DAILY, catchUpWhy: "lp-daily.mjs can act on live LP replies; never re-run blind before the email" },
   {
-    name: "prospects", label: "Prospect emails", expect: Object.freeze(["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]),
+    name: "prospects", label: "Prospect emails", jobs: Object.freeze(["prospects"]), expect: Object.freeze(["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]),
     catchUpWhy: "lp-prospects.mjs sends prospect outreach; never re-run blind before the email",
   },
-  { name: "catchups", label: "Catch up with", expect: DAILY, catchUpWhy: "moved to the cloud (job-catchups.yml, 1 Nov 2026); not a Mac script to re-run" },
+  { name: "catchups", label: "Catch up with", jobs: Object.freeze(["catchups"]), expect: DAILY, catchUpWhy: "moved to the cloud (job-catchups.yml, 1 Nov 2026); not a Mac script to re-run" },
   // 8Raise is the brokerage's (an alias on the map): its footer line goes and comes back with the brokerage.
   { name: "eightraise", label: "the 8Raise credits", expect: null, business: "8Raise" },
   // risk-watch.mjs daily 10:35 (Mac), so the next morning's email; posts an empty all clear.
-  { name: "risk", label: "Toni's money and mail check", expect: DAILY, catchUpWhy: "risk-watch.mjs can send an alert when money is at risk (sendAs); never re-run blind" },
+  { name: "risk", label: "Toni's money and mail check", jobs: Object.freeze(["risk-watch"]), expect: DAILY, catchUpWhy: "risk-watch.mjs can send an alert when money is at risk (sendAs); never re-run blind" },
   // business-loop-<key>.mjs daily 05:20 (Mac), one duty per business, the business kit (4 Dec 2026): only readings that moved since yesterday;
   // posts an empty all clear. Reads only, sends nothing: safe to catch up.
-  { name: "businesses", label: "Your businesses", expect: DAILY, catchUp: "business-loops -- --auto" },
+  { name: "businesses", label: "Your businesses", jobs: Object.freeze(["business-loop-wkys", "business-loop-time-2-read", "business-loop-industry-guides", "business-loop-youtube", "business-loop-kdp"]), expect: DAILY, catchUp: "business-loops -- --auto" },
   // The same run's full status, one line per business: the feed a screen reads; never in the email.
   { name: "business_status", label: "Business status", expect: null },
   // life-review.mjs Sundays 05:30 (Mac, Imani, duty_life_review): money, people and life admin for the week.
   // Reads her calendars and personal mail through the private reader only; sends nothing: safe to catch up.
-  { name: "life_review", label: "Imani's life review", expect: Object.freeze(["Sunday"]), catchUp: "life-review" },
+  { name: "life_review", label: "Imani's life review", jobs: Object.freeze(["life-review"]), expect: Object.freeze(["Sunday"]), catchUp: "life-review" },
   // hours-measure.mjs Mondays 05:20 (Mac, Simone, duty_hours_measure): her typed messages last week against the
   // 20–30 Nov baseline. Sends nothing: safe to catch up.
-  { name: "hours", label: "your hours last week", expect: Object.freeze(["Monday"]), catchUp: "hours:measure" },
+  { name: "hours", label: "your hours last week", jobs: Object.freeze(["hours-measure"]), expect: Object.freeze(["Monday"]), catchUp: "hours:measure" },
   // archive-audit.mjs Fridays 10:35 (Mac), so Saturday's email; posts an empty all clear. No email: safe to catch up.
-  { name: "archive", label: "Zora's archive check", expect: Object.freeze(["Saturday"]), catchUp: "archive:audit" },
+  { name: "archive", label: "Zora's archive check", jobs: Object.freeze(["archive-audit"]), expect: Object.freeze(["Saturday"]), catchUp: "archive:audit" },
   // One line per email she sent Boss OS (boss-mail-tail-report.mjs): event-driven.
   { name: "tail", label: "Your email jobs", expect: null },
   { name: "bounces", label: "Bounces", expect: null },
@@ -89,13 +99,13 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // The outside grader's line (GraderDoor, 05:45 Central). Never missing-flagged here: your-day says "could not check".
   { name: "agents", label: "Agent check", expect: null },
   // red-jobs.mjs daily 06:25 (Mac, Kendra): every com.seq job whose last run exited nonzero; an empty all clear.
-  { name: "red_jobs", label: "Kendra's red Mac jobs", expect: DAILY, catchUp: "red:jobs" },
+  { name: "red_jobs", label: "Kendra's red Mac jobs", jobs: Object.freeze(["red-jobs"]), expect: DAILY, catchUp: "red:jobs" },
   // Every real reply to an agent's email, as Decide cards (owner, 28 Nov 2026: office replies never
   // reached her). Simone writes it on every tick (scripts/ops/agent-replies.mjs), an empty copy when none.
-  { name: "agent_replies", label: "Replies to your agents' emails", expect: DAILY, catchUp: "agent-replies" },
+  { name: "agent_replies", label: "Replies to your agents' emails", jobs: Object.freeze([]), expect: DAILY, catchUp: "agent-replies" },
   // Mondays 06:00: the weekly Search Readiness check of the grid repo sites (scripts/ops/search-readiness-audit.mjs).
   {
-    name: "grid_repos", label: "your sites' search check", expect: Object.freeze(["Monday"]),
+    name: "grid_repos", label: "your sites' search check", jobs: Object.freeze([]), expect: Object.freeze(["Monday"]),
     catchUp: "sites:audit -- --morning",
     catchUpLongWhy: "the weekly Search Readiness audit (sites:audit) runs long — longer than the window before the email; it is caught up after the email instead",
   },
@@ -105,22 +115,22 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "pnp_marketplace", label: "Marketplace photos", expect: null },
   // Mondays 06:10: "📊 Scorecard: N on track, M need a look" (scripts/ops/scorecard-monday.mjs; owner ruling, 1 Nov 2026).
   // Carries its own `title`; lists only switches, pauses and rows with no number. No email: safe to catch up.
-  { name: "scorecard", label: "the Scorecard", expect: Object.freeze(["Monday"]), catchUp: "scorecard:monday" },
+  { name: "scorecard", label: "the Scorecard", jobs: Object.freeze(["scorecard"]), expect: Object.freeze(["Monday"]), catchUp: "scorecard:monday" },
   // Every morning from 05:00 Central: "Open loops: N, M overdue" + one line per overdue row, written by
   // the Worker's hourly tick (src/worker/boss/routes/openLoops.ts runOpenLoopsDaily; owner ruling, 1 Nov 2026).
   // Carries its own `title`; an empty list is still written, so absence means the tick did not run.
   // Sundays 05:40 Central (cloud, job-landing-times.yml): PR opened to live across every seq23 repo, the week's
   // median, slowest and where the time went (owner, 22 Nov 2026). Reads GitHub only: safe to catch up.
-  { name: "landing", label: "Landing speed", expect: Object.freeze(["Sunday"]), catchUp: "landing:times" },
-  { name: "open_loops", label: "Open loops", expect: DAILY, catchUpWhy: "written by the Worker's hourly tick (runOpenLoopsDaily); not a Mac script to re-run" },
+  { name: "landing", label: "Landing speed", jobs: Object.freeze(["landing-times"]), expect: Object.freeze(["Sunday"]), catchUp: "landing:times" },
+  { name: "open_loops", label: "Open loops", jobs: Object.freeze([]), expect: DAILY, catchUpWhy: "written by the Worker's hourly tick (runOpenLoopsDaily); not a Mac script to re-run" },
   // Every morning from 05:00 Central: "Decided for you: N" + the newest five, written by the Worker's hourly
   // tick (src/worker/boss/routes/decisions.ts runDecidedDaily; owner, 28 Nov 2026). EXPECTED, not event-driven:
   // a copy is written every morning, an empty window included ("Nothing decided for you yesterday"), so a
   // missing copy means the tick did not run, never that nothing was decided.
-  { name: "decided", label: "Decided for you", expect: DAILY, catchUpWhy: "written by the Worker's hourly tick (runDecidedDaily); not a Mac script to re-run" },
+  { name: "decided", label: "Decided for you", jobs: Object.freeze([]), expect: DAILY, catchUpWhy: "written by the Worker's hourly tick (runDecidedDaily); not a Mac script to re-run" },
   // Every morning at 06:00 Central: Simone's Go? cards, one per invitation (duty_invitations, a Worker
   // duty: src/worker/boss/invitations/run.ts; owner-approved 8 Nov 2026). Written even when empty.
-  { name: "invitations", label: "Invitations", expect: DAILY, catchUpWhy: "written by the Worker's invitations duty (duty_invitations); run it from Team → Duties, not a Mac script" },
+  { name: "invitations", label: "Invitations", jobs: Object.freeze(["invitations"]), expect: DAILY, catchUpWhy: "written by the Worker's invitations duty (duty_invitations); run it from Team → Duties, not a Mac script" },
   // Every 14 days: Noelle's growth report, written when her run ends (recordDone in
   // src/worker/boss/growth/noelle.ts, 23 Nov 2026). Fortnightly, so never "expected" on a given day.
   { name: "growth", label: "Growth", expect: null },
@@ -130,25 +140,25 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // Every morning at 05:35 Central (cloud runner, growth-director-daily: scripts/ops/noelle-daily.mjs; the 16 Dec 2026
   // plan, step 1): Noelle's daily check (queues, yesterday's results, wrong facts, next posts banked). Its business is
   // Noelle herself on the map, so while she is off it is neither expected nor shown.
-  { name: "growth_daily", label: "Noelle's daily check", expect: DAILY, business: "Noelle", catchUpWhy: "runs in the cloud (GitHub job growth-director-daily, 05:35 Central); not a Mac script to re-run" },
+  { name: "growth_daily", label: "Noelle's daily check", jobs: Object.freeze(["growth-director-daily"]), expect: DAILY, business: "Noelle", catchUpWhy: "runs in the cloud (GitHub job growth-director-daily, 05:35 Central); not a Mac script to re-run" },
   // Mondays 05:25 Central (cloud runner, weekly-learn: scripts/ops/weekly-learn.mjs; the 16 Dec 2026 operating map,
   // build step 3): Simone's weekly learn (what worked, what did not, bets judged, tools on trial, tools adopted a week ago, test sets, her corrections).
-  { name: "weekly_learn", label: "Simone's weekly learn", expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job weekly-learn, Mondays 05:25 Central); not a Mac script to re-run" },
+  { name: "weekly_learn", label: "Simone's weekly learn", jobs: Object.freeze(["weekly-learn"]), expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job weekly-learn, Mondays 05:25 Central); not a Mac script to re-run" },
   // Mondays: the weekly briefing's email block (21 Dec 2026). Written by the Worker when duty_exec_weekly (Monday 02:30 Central)
   // delivers (duties/deliverWeekly.ts): under 120 words, one button to /?view=weekly. No `business` key: Boss OS's own.
-  { name: "weekly", label: "Weekly briefing", expect: Object.freeze(["Monday"]), catchUpWhy: "written by the Worker's weekly duty (duty_exec_weekly, Mondays 02:30 Central); run it from the Weekly briefing page (Run now), not a Mac script" },
+  { name: "weekly", label: "Weekly briefing", jobs: Object.freeze(["exec-weekly"]), expect: Object.freeze(["Monday"]), catchUpWhy: "written by the Worker's weekly duty (duty_exec_weekly, Mondays 02:30 Central); run it from the Weekly briefing page (Run now), not a Mac script" },
   // Every morning at 05:45 Central (cloud runner, run-log: scripts/ops/run-log.mjs; the 16 Dec 2026 operating map,
   // build step 5): yesterday's runs, Claude API spend and estimated minutes saved, per agent.
-  { name: "run_log", label: "Runs, cost and time saved", expect: DAILY, catchUpWhy: "runs in the cloud (GitHub job run-log, 05:45 Central); not a Mac script to re-run" },
+  { name: "run_log", label: "Runs, cost and time saved", jobs: Object.freeze(["run-log"]), expect: DAILY, catchUpWhy: "runs in the cloud (GitHub job run-log, 05:45 Central); not a Mac script to re-run" },
   // Every morning 06:30 on her Mac (com.seq.night-shift-report, seq-bin night-shift report; 22 Dec 2026): what the overnight
   // plan shift finished with proof, what waits on her, what failed. Written only when a shift ran, so never "expected".
   { name: "night_shift", label: "Night shift", expect: null },
   // Every day 05:15 Central (cloud, search-watch.mjs; 22 Dec 2026): a site that lost its Google views, why, and what was
   // done. No lines on a quiet day, so it takes no room; missing means the watch did not run.
-  { name: "search_watch", label: "Your sites' Google views", expect: DAILY, catchUpWhy: "runs in the cloud (GitHub job search-watch, 05:15 Central); not a Mac script to re-run" },
+  { name: "search_watch", label: "Your sites' Google views", jobs: Object.freeze(["search-watch"]), expect: DAILY, catchUpWhy: "runs in the cloud (GitHub job search-watch, 05:15 Central); not a Mac script to re-run" },
   // Sundays 14:10 Central (cloud, pnp-inbox-test.mjs; 30 Dec 2026): where Gmail filed one TEST email from
   // porchandparty901.com. Its body also keeps the dated history, and Noelle's context reads the same row.
-  { name: "pnp_inbox", label: "Porch & Party email test", expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job pnp-inbox-test, Sundays 2:10 PM Central); it sends a TEST email, so no Mac script re-runs it" },
+  { name: "pnp_inbox", label: "Porch & Party email test", jobs: Object.freeze(["pnp-inbox-test"]), expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job pnp-inbox-test, Sundays 2:10 PM Central); it sends a TEST email, so no Mac script re-runs it" },
 ].map((s) => Object.freeze(s)));
 export const MORNING_SECTIONS = Object.freeze(MORNING_SECTION_SPECS.map((s) => s.name));
 
@@ -163,7 +173,7 @@ export const REPORT_IN_MS = 24 * 3_600_000;
  * On 21 Nov 2026 the late safety tick flagged Friday’s prospects copy even though it was ready
  * for the scheduled email. Judge against 06:40 Central so a delayed tick gives the same answer.
  */
-export function sectionsNotReported(sections, { weekday, now = Date.now(), judgeAt = morningEmailSlot(now), paused = pausedSections() }) {
+export function sectionsNotReported(sections, { weekday, now = Date.now(), judgeAt = morningEmailSlot(now), paused = pausedSections(), held = heldSections() }) {
   const kept = { ...(sections ?? {}) };
   const missing = [];
   for (const s of MORNING_SECTION_SPECS) {
@@ -172,6 +182,8 @@ export function sectionsNotReported(sections, { weekday, now = Date.now(), judge
     const at = Date.parse(kept[s.name]?.at ?? "");
     if (Number.isFinite(at) && judgeAt - at <= REPORT_IN_MS) continue;
     delete kept[s.name];
+    // Every job that writes it is held on the Schedule: not expected (a fresh copy above still shows).
+    if (held.has(s.name)) continue;
     missing.push({ name: s.name, label: s.label });
   }
   return { sections: kept, missing };

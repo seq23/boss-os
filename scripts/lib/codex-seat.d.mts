@@ -26,6 +26,7 @@ export interface FallbackResult extends RunResult {
   handedOver: boolean;
   /** True when Claude's seat is spent on a phase Codex cannot run (land): the phase waits for the reset. */
   waitForSeat?: boolean;
+  waitWhy?: string;
   codexLimit?: { resets: string } | null;
 }
 export declare function runWithCodexFallback(deps: {

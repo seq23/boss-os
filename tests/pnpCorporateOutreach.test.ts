@@ -160,6 +160,25 @@ describe("sequence limits", () => {
     expect(blocked(prospect(), status({ do_not_contact: ["example.test"] }))).toBe("skipped");
     expect(() => contactRules({})).toThrow(); expect(() => assertStatus({ stopped: null })).toThrow();
   });
+  it("do-not-contact blocks a full address, however it is written, and only that mailbox", () => {
+    const listed = (entry: string, email: string) => blocked(prospect(1, { contact_email: email }), status({ do_not_contact: [entry] }));
+    expect(listed(" Office @ Office1.Example.Test ", "office@office1.example.test")).toBe("skipped");
+    expect(listed("office@office1.example.test", "office+events@office1.example.test")).toBe("skipped");
+    expect(listed("office.desk@gmail.com", "officedesk@googlemail.com")).toBe("skipped");
+    expect(listed("other@office1.example.test", "office@office1.example.test")).toBeNull();
+    expect(listed("someone@gmail.com", "office@gmail.com")).toBeNull();
+    for (const entry of ["*@office1.example.test", "@office1.example.test", "www.office1.example.test", "https://office1.example.test/contact", "Office 1"]) expect(listed(entry, "office@office1.example.test"), entry).toBe("skipped");
+    // The listed domain may be the address's, not the company site's.
+    expect(listed("parent.example.test", "office@parent.example.test")).toBe("skipped");
+    expect(planSends([prospect()], status({ do_not_contact: ["office@office1.example.test"] }), NOW)).toEqual([]);
+  });
+  it("a do-not-contact entry that cannot be read in full stops the run with its reason", () => {
+    for (const entry of ["example.test - opted out", "jane at example.test", "a.example.test, b.example.test", "Jane <jane@example.test>"]) {
+      expect(() => blocked(prospect(), status({ do_not_contact: [entry] })), entry).toThrow(/cannot be read/);
+      expect(() => planSends([prospect()], status({ do_not_contact: [entry] }), NOW), entry).toThrow(/cannot be read/);
+    }
+    expect(blocked(prospect(), status({ do_not_contact: ["St. Jude", "Elsewhere, Inc."] }))).toBeNull();
+  });
   it("suppression, takeover and real replies stop the entire domain; OOO does not", () => {
     for (const state of ["suppressed", "taken_over"]) expect(blocked(prospect(), status({ [state]: ["colleague@office1.example.test"] }))).toBe(state);
     expect(blocked(prospect(), status({ replies: [{ email: "colleague@office1.example.test", kind: "question" }] }))).toBe("replied");

@@ -126,6 +126,7 @@
       "morning": "read",
       "invitations": "read",
       "errands": "read",
+      "email_sends": "read",
       "meeting_prep": "read",
       "kdp": "read",
       "kdp_watch": "read",

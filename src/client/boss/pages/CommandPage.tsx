@@ -7,7 +7,7 @@ import { MailThread, MailWords } from "../components/MailThread";
 
 export function commandState(row: any): string {
   if (row.result?.owner_handling) return "Owner is handling this herself";
-  const words: Record<string, string> = { queued: "Simone is preparing it", sent: "Waiting for their reply", replied: "They replied — read their email below", needs_card: "Needs you: card", booked: "The venue confirmed your booking", follow_up: "Your answer is waiting to go", cancel_sent: "Waiting for them to confirm cancellation", cancelled: "Cancelled", done: "Done", failed: "Needs attention" };
+  const words: Record<string, string> = { queued: "Simone is preparing it", sent: "Waiting for their reply", replied: "They replied — read their email below", needs_card: "Needs you: card", booked: "The venue confirmed your booking", follow_up: "Your answer is waiting to go", cancel_sent: "Waiting for them to confirm cancellation", cancelled: "Cancelled", done: "Done", failed: "Needs attention", waiting_check: "Waiting for the send check", checking: "Being checked now" };
   return words[row.state] ?? String(row.state).replace(/_/g, " ");
 }
 export function CommandPage({ id }: { id: string }) {
@@ -35,6 +35,7 @@ export function CommandPage({ id }: { id: string }) {
       {data.spec.prep?.text
         ? <section className="panel" data-testid="filed-prep"><p className="eyebrow">Your prep</p><MailWords text={data.spec.prep.text} /></section>
         : <p role="status">{commandState(data)}</p>}
+      {data.kind === "email" && data.spec.sender && ["waiting_check", "checking", "failed"].includes(data.state) && data.result.why && <p data-testid="send-wait-why">{data.result.why}</p>}
       {line && <p role="status">{line}</p>}
       {/* A prep that was filed and never emailed has no thread: the section is left out, not shown empty. */}
       {(data.mail.threads.length > 0 || !data.spec.prep?.text) && <>

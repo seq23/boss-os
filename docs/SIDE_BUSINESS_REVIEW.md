@@ -2,32 +2,32 @@ Source: https://claude.ai/artifact/3ohvZx7uCRdWqaHXSJm9Ab
 
 Repo copy; the page is the living version; refreshed when it changes.
 
-Re-verified in the repo on Friday 4 December 2026 against the sources named below (Zora's Friday archive audit found the 20 November copy 14 days old). The claude.ai page is behind this copy until a session that can write it carries this over.
+Re-verified in the repo on Thursday 31 December 2026. The claude.ai page is behind this copy until a session that can write it carries this over.
 
 # Side Business Review
 
-*Spry Labs side businesses, the Divine 9 · as of Friday 4 December 2026*
+*Spry Labs side businesses, the Divine 9 · as of Thursday 31 December 2026*
 
 ## What this copy was verified against
 
-- **Status, lead and her rulings:** the business map, `src/shared/boss/business-map.json` (as of 4 Dec 2026). Its own words: ownership and priority questions are answered from that file only. Each business below carries the map's status word, and `tests/outboundEmailMap.test.ts` fails when the two disagree.
-- **Search and leads:** the search audit run on 4 Dec 2026 at 05:33 CT (`~/.boss-os/search-readiness/latest.json`, definition read from `origin/main`, 30 sites), Search Console windows 4 Nov–1 Dec against 7 Oct–3 Nov.
-- **Business facts:** the brains as pulled on 4 Dec 2026 at 20:23 CT (`spry`, `time-2-read`, `wkys`, and the five app brains split out of `spry` that day), Numbers and Settled decisions.
+- **Status, lead and rulings:** the business map, `src/shared/boss/business-map.json` at build base `f8e1bc5b`. The status test compares each business below with the map.
+- **Search and leads:** the 30 Dec 2026 audit at 01:28 Central, `~/.boss-os/search-readiness/latest.json`. Search Console compares 30 Nov–27 Dec with 2–29 Nov. The combined totals cover the Divine 9 domains read in that run, including levels.time-2-read.com.
+- **Business facts:** Spry, Time-2-Read, We Keep You Spry and the five app brains, pulled 31 Dec 2026 at 06:46 Central. Each measurement keeps its own date.
 - **Which businesses count:** the Divine 9 list in `src/shared/boss/searchReadiness/sites.json` (`_groups.divine_9`): ten names, nine businesses, because How We Know and Whisper Almanac count as one.
-- **Stores:** read live on 4 Dec 2026, the App Store's public lookup for each app id and each app's Google Play page.
+- **Stores:** U.S. App Store lookup and all five Google Play package pages read on 31 Dec 2026. Public lookup cannot show private review status. [Apple lookup](https://itunes.apple.com/lookup?id=6834891489,6834891267,6834891698,6837331126,6834891654&country=us).
 - **Floors and day-30 / day-60 reads:** the Scorecard (`src/shared/boss/scorecard/manifest.json`, ☰ More → Scorecard).
 
-A line this copy could not re-read is written "not read" with the reason, never carried forward from November.
+A current reading is marked "not read" when the source could not establish it. Dated historical readings appear in the chronology.
 
 ## Side businesses: what is live, what to watch
 
-Nine businesses on the Divine 9 list, all under Spry Labs, the trade name of Redwood Reserve Holdings LLC (Wyoming), the company behind every app (29 Nov). The goal is **$10K a month per Divine 9 business by Q4 2027** (28 Nov). The three library sites are a support system, not a business. **Growth work is paused until her meeting about Noelle** (4 Dec): no new growth, marketing, posting, SEO or traffic builds; repairs continue and the jobs already on autopilot keep running. **Money: still none to speak of.** Time-2-Read has 0 paying subscribers; A Player Mode has 0 subscriptions; We Keep You Spry's clients and revenue are not recorded. **Stores:** all five apps are public on Google Play; Peace Be Still is the one app live on the App Store. **Search grew again:** the Divine 9 sites Google showed 24,630 times and sent 70 clicks from 4 Nov to 1 Dec, against 6,106 and 31 the four weeks before. **Nobody acts yet:** 0 leads counted on every tracked Divine 9 site in those four weeks.
+Growth resumed on 5 Dec. Noelle remains off until switched on by the owner. The map's three focus businesses are **We Keep You Spry, KeepMyProof and Peace Be Still**. The public store check confirmed **five apps on Google Play and three in the U.S. App Store**. The audited Divine 9 domains recorded **54,873 and 73** impressions and clicks respectively, up from **22,463 and 66**. We Keep You Spry recorded 20 assessment or engagement requests and The Accident Guides recorded two provider contact requests. Paid conversions for those actions were not read.
 
 - **9** businesses (Time-2-Read, Industry Guides, KeepMyProof, ApprovalPrep, Dream Wedding, A Player Mode, How We Know with Whisper Almanac, Peace Be Still, We Keep You Spry)
-- **5** phone apps (Peace Be Still, A Player Mode, ApprovalPrep, Dream Wedding, KeepMyProof): 5 public on Google Play, 1 live on the App Store, 4 waiting on Apple
+- **5** phone apps (Peace Be Still, A Player Mode, ApprovalPrep, Dream Wedding, KeepMyProof): 5 public on Google Play, 3 returned by Apple’s U.S. lookup
 - **3** Pinterest accounts, fed by their own sites' pin feeds
 - **2** YouTube channels (How We Know, Whisper Almanac), **paused until further notice** (4 Dec), with the Shorts lane; **@Local_girl_23**, the comparison channel, is Noelle's from her restart (27 Dec)
-- **24** Kindle books in seven lines, 15 live (monthly KDP count, 1 Dec); **new publishing paused** until Noelle's overhaul (29 Nov)
+- **24** Kindle books in seven lines, 15 live (monthly KDP count, 1 Dec); **publishing paused** (business map, 5 Dec)
 - **$0** paid advertising, by her ruling (8 Nov and 18 Nov)
 
 ## Business by business
@@ -41,15 +41,15 @@ Status (business map): **parked**. Parked by her ruling 5 Dec 2026: its loop, gr
 #### Live now
 
 - **List price $12.99 a month or $99 a year** (in the brain since 25 Oct), 7-day trial.
-- **Paying subscribers 0, MRR $0.00, free signups 0 in November and 0 so far in December** (brain Numbers, 2 Dec).
+- **Paying subscribers 0, MRR $0.00, free signups 0 in November and 0 so far in December** (brain Numbers, 30 Dec).
 - **Trial starts and trial → paid: not read** — needs a live Time-2-Read Stripe restricted key (`T2R_STRIPE_LIVE_RESTRICTED_KEY`); the vault's key is test mode.
-- **Groups and institutions (Monique's duty):** 128 groups emailed, 0 in talks, 0 codes in use, 1 human reply (brain, 2 Dec). The groups outreach failed on 4 Dec ("fetch failed"). Time4Learning is the first homeschool partner target. Schools and districts stay off until Phase 8.
-- **Search (4 Dec run):** time-2-read.com shown 685 times (was 311), 12 clicks, 0 signups counted — **red: "people come, nobody acts"**. heygetonmylevel.com 29 impressions, 1 click, its leads not tracked yet (its links to time-2-read.com carry no ref tag), red on page quality (4 of 5 sampled pages weak).
+- **Groups and institutions (Monique's duty):** 128 groups emailed, 0 in talks, 0 codes in use, 1 human reply (brain, 2 Dec). Latest pipeline entry: 2 Dec. Current pipeline beyond that snapshot: not read, no newer entry in the brain.
+- **Search (30 Dec run):** time-2-read.com had 1,209 impressions (was 669), 11 clicks (was 12), and 0 counted actions. levels.time-2-read.com had 25 impressions (was 0), 0 clicks (was 0), with no count for its main action.
 - **heygetonmylevel.com:** parked, no active work (1 Nov); a free bonus for Time-2-Read subscribers, never an outreach target.
 
 #### Next
 
-- Partnerships move from Monique to Noelle the day Noelle is switched on (business map).
+- Partnership work resumes only when Time-2-Read is unparked.
 - Trial numbers the day a live Stripe key is in the vault.
 
 ### Industry Guides
@@ -60,19 +60,19 @@ Status (business map): **live**. Lead: Monique (guide outreach moves to Noelle t
 
 #### Live now
 
-- **Search (4 Dec run, 4 Nov–1 Dec against 7 Oct–3 Nov):**
+- **Search (30 Dec run):**
 
-| Site | Impressions | Clicks | Leads (request form or intake) |
+| Site | Impressions | Clicks | Counted actions |
 |---|---|---|---|
-| theaccidentguides.com | 6,161 (was 1,631) | 0 | 0 |
-| memphisseniorcarehomes.com | 5,163 (was 1,535 over 23 days) | 6 | 0 intakes finished |
-| dentistryguides.com | 1,167 (was 767) | 6 | 0 (was 1) |
-| neuroevalguides.com | 592 (was 98) | 7 | 0 (was 1) |
-| hormonesivhair.com | 420 (was 76) | 0 | 0 |
-| uscisexam.com | 118 (was 23) | 0 | 0 |
-| theindustryguides.com | 11 (was 12) | 0 | not tracked yet (no counted link from the hub to the guides' forms) |
+| theaccidentguides.com | 4,497 (was 5,942) | 1 | 2 |
+| memphisseniorcarehomes.com | 40,304 (was 3,719) | 20 | 0 |
+| dentistryguides.com | 1,408 (was 1,093) | 3 | 0 |
+| neuroevalguides.com | 1,054 (was 520) | 11 | 0 |
+| hormonesivhair.com | 846 (was 376) | 0 | 0 |
+| uscisexam.com | 118 (was 108) | 0 | 0 |
+| theindustryguides.com | 13 (was 11) | 0 | not tracked yet |
 
-- **theindustryguides.com is red on page quality** (3 of 5 sampled pages weak). The other six pass every outcome check.
+- **Page quality:** two of five sampled pages on theindustryguides.com failed in the 30 Dec audit.
 - **Injury firms:** no outreach to personal-injury firms in CA, CO, KY, MI, RI or TX; Florida held (research 1 Nov).
 - **Kindle:** 1 book (uscisexam), 0 live.
 - **Paid listings, seats and senior leads sold: not tracked yet** (the brain's Numbers are `[MISSING]`).
@@ -89,9 +89,9 @@ Status (business map): **live**. Lead: Noelle. One of the first three growth bet
 
 #### Live now
 
-- **Google Play: public** (in production since 27 Nov; the D-U-N-S wait is over). **App Store:** 1.0 waiting for review.
+- **Google Play: public.** App Store review status: not read. The U.S. lookup returned no listing for this app ID.
 - **The App Store lead is the private photo vault** (15 Nov); divorce and custody is the second product page.
-- **Search (4 Dec run):** 6,621 impressions and 17 clicks. **Red: "people come, nobody acts"** — 0 visits counted to the free printable checklists. The count is thin by design: the site stays "no analytics" (6 Nov).
+- **Search (30 Dec run):** keepmyproof.com had 15 impressions (was 6,634), 0 clicks (was 17), with no count for its main action.
 - Kindle: 6 books, 2 live.
 
 #### Next
@@ -108,8 +108,8 @@ Status (business map): **live**. Lead: Noelle.
 
 - **Positioned** as the self-service alternative to a monthly credit repair company (3 Nov; "credit repair" only as the thing it replaces, with the disclaimer beside it).
 - **Free:** the Letter Studio and a 2-page credit dispute letter. Paid kit files are out of the public repo.
-- **App:** public on Google Play; App Store 1.0 waiting for review. Credit Letter Kit $19.99, Explanation Kit $14.99, bundle $49.99 ($29.99 upgrade).
-- **Search (4 Dec run):** 26 impressions (was 52), 0 clicks, 0 kits sold. **Red on page quality** (4 of 5 sampled pages weak).
+- **App:** public on Google Play. App Store review status: not read. The U.S. lookup returned no listing for this app ID. Credit Letter Kit $19.99, Explanation Kit $14.99, bundle $49.99 ($29.99 upgrade).
+- **Search (30 Dec run):** approvalprep.com had 122 impressions (was 29), 3 clicks (was 0), and 0 counted actions.
 - Kindle: 7 books, 7 live.
 
 #### Next
@@ -125,13 +125,9 @@ Status (business map): **live**. Lead: Noelle.
 #### Live now
 
 - Free planner: plan first, email second, one welcome email only to people who ticked the box (10 Nov). Paid products are served from private storage, not the public repo (13 Nov).
-- **App:** public on Google Play; App Store 1.0 waiting for review.
-- **Search (4 Dec run):** weddingplannerfree.com 45 impressions, the three tool sites 146 together (144 of them weddingtimelinetemplate.com); 0 clicks, 0 orders. **weddingplannerfree.com is red on page quality** (3 of 5 sampled pages weak).
+- **App:** public on Google Play and the U.S. App Store (version 1.0.3).
+- **Search (30 Dec run):** weddingplannerfree.com had 2,086 impressions (was 0), 3 clicks (was 0), and 0 counted actions. weddingbudgetspreadsheet.com had 6 impressions (was 0), 0 clicks (was 0), and 0 counted actions. weddingseatingchartmaker.com had 3 impressions (was 2), 0 clicks (was 0), and 0 counted actions. weddingtimelinetemplate.com had 228 impressions (was 131), 0 clicks (was 0), and 0 counted actions.
 - Kindle: 6 books, 3 live.
-
-#### Next
-
-- App Store approval.
 
 ### A Player Mode
 
@@ -141,10 +137,10 @@ Status (business map): **live**. Lead: Noelle.
 
 #### Live now
 
-- **Founding 100 at $9.99 a month, 0 sold.** Plans: Executive Roundtable $9.99 for 3 months then $24.99, Suite $39.99, Autopilot $79.99 (brain playbook).
-- **Stores:** public on Google Play; App Store 1.0.1 resubmitted 20 Nov and waiting for review (not in the App Store's public lookup on 4 Dec).
-- **Search (4 Dec run):** aplayermode.com 463 impressions (was 137), 10 clicks — **red: "people come, nobody acts"**, 0 visits to the Spry Executive OS download page. billionairehighperformancecoach.com 1,537 impressions, 8 clicks, 0 paid sales, **red on page quality**. The download page is protected: fixed only when really broken.
-- Pinterest: the drip failed on 1 Dec (brain playbook). Kindle: 1 book, 1 live.
+- **Founding 100 at $9.99 a month.** Current subscriptions: not read. The latest count in the brain is dated 16 Oct. Plans: Executive Roundtable $9.99 for 3 months then $24.99, Suite $39.99, Autopilot $79.99 (brain playbook).
+- **Stores:** public on Google Play and the U.S. App Store (version 1.0.4).
+- **Search (30 Dec run):** aplayermode.com had 1,415 impressions (was 422), 11 clicks (was 11), and 0 counted actions. billionairehighperformancecoach.com had 177 impressions (was 1,674), 4 clicks (was 8), and 0 counted actions.
+- Pinterest drip status: not read. The brain’s last result is dated 1 Dec. Kindle: 1 book, 1 live.
 - **A Player Mode MRR: not read** (`[MISSING]` in the brain).
 
 #### Next
@@ -160,7 +156,7 @@ Status (business map): **paused** until further notice (her ruling, 4 Dec), with
 #### Live now
 
 - Nothing new is made or posted while paused.
-- **Search (4 Dec run):** howweknowdeep.com 108 impressions (was 64), 0 clicks; **no longer red**. Its leads are not tracked yet (a counted link to the channel).
+- **Search (30 Dec run):** howweknowdeep.com had 149 impressions (was 104), 1 click (was 0), with no count for its main action.
 
 ### Whisper Almanac
 
@@ -170,7 +166,7 @@ Status (business map): **paused** until further notice (her ruling, 4 Dec).
 
 #### Live now
 
-- **whisperalmanac.com is live** (23 Nov) and on the grid, no longer a named gap: 25 impressions, 0 clicks; its leads are not tracked yet.
+- **Search (30 Dec run):** whisperalmanac.com had 144 impressions (was 17), 0 clicks (was 0), with no count for its main action.
 - The Partner Programme deadline of 1 Feb 2027 (the bar for new channels rises then) stands in the brain; nothing moves toward it while paused.
 
 ### Peace Be Still
@@ -181,8 +177,8 @@ Status (business map): **live**. Lead: Noelle. One of the first three growth bet
 
 #### Live now
 
-- **Live on the App Store since 23 Nov** (version 1.0.2 in the public lookup on 4 Dec) and **public on Google Play** since 23 Nov. Launched with a partial library and a Spanish journey.
-- **Search (4 Dec run):** 863 impressions and 2 clicks in its first weeks; 0 sign-ups counted.
+- **Live in the U.S. App Store** (version 1.1.0) and **public on Google Play**. Launched with a partial library and a Spanish journey.
+- **Search (30 Dec run):** peacebestillapp.com had 9 impressions (was 863), 0 clicks (was 2), and 0 counted actions.
 - **The counted action is still the coming-soon waitlist** (sites.json and the Scorecard both read the waitlist table), although the app is live. Watch line below.
 
 ### We Keep You Spry
@@ -194,8 +190,8 @@ Status (business map): **live**. Lead: Noelle. One of the first three growth bet
 #### Live now
 
 - **Site live**; the live site is the design and copy target (4 Dec). Its one counted action is an Assessment or engagement request through the site form.
-- **Search (4 Dec run):** 450 impressions and 1 click in its first weeks; 0 requests counted. 22 of the run's failing checks are wekeepyouspry.com's, all new-site items.
-- **Active clients and monthly gross revenue: not read** (`[MISSING]` in its brain). This is the gap worth naming: it is the only business with a paying-client offer, and this copy cannot say whether any money is in.
+- **Search (30 Dec run):** wekeepyouspry.com had 1,045 impressions (was 149), 5 clicks (was 0), and 20 counted actions.
+- **Active clients and monthly gross revenue: not read.** The brain has no recorded values.
 
 #### Next
 
@@ -203,15 +199,15 @@ Status (business map): **live**. Lead: Noelle. One of the first three growth bet
 
 ### Spry Labs units outside the Divine 9
 
-- **KET** (micro-drama app): **parked** until Fri 11 Dec 2026 (4 Dec); no builds, jobs or spend before then.
+- **KET** (micro-drama app): **parked** until 1 Feb 2027 (business map, 18 Dec).
 - **@Local_girl_23** (YouTube comparison channel): **live**, Noelle's from her restart (27 Dec): the daily upload runs by itself (last video made publishes 30 Jan 2027); the weekly video maker is paused, hers to repair, test and turn on.
-- **Noelle** (Growth Director) is **off until her word**, asked every Friday (business map).
+- **Noelle** (Growth Director) is **off until the owner switches her on** (business map, 11 Dec).
 
 ### The support systems
 
 *authority-backlink-network · professionalresourcelibrary.com, founderoperatorlibrary.com, memphisvendorlibrary.com · not a business; it serves the others (her ruling, 10 Nov)*
 
-- **Two red on 4 Dec:** professionalresourcelibrary.com 137 impressions, down 61% from 347 (suspected: a ranking shift spread across many pages, not a site fault); memphisvendorlibrary.com 0, down 100% from 127 (confirmed: its top losing pages have left Google's index). founderoperatorlibrary.com rose to 634.
+- **Search (30 Dec run):** professionalresourcelibrary.com had 82 impressions (was 139), 0 clicks (was 0), with no count for its main action. memphisvendorlibrary.com had 0 impressions (was 0), 0 clicks (was 0), with no count for its main action. founderoperatorlibrary.com had 1,835 impressions (was 534), 1 click (was 0), with no count for its main action.
 
 ### Outreach
 
@@ -235,12 +231,22 @@ Status (business map): **live**. Lead: Noelle. One of the first three growth bet
 
 ## What to watch
 
-- **Every Monday, the search audit** (Simone's morning email, "The grid repos"). Open on 4 Dec, Divine 9 and support sites: page quality on theindustryguides.com, approvalprep.com, weddingplannerfree.com, heygetonmylevel.com and billionairehighperformancecoach.com; "people come, nobody acts" on aplayermode.com, time-2-read.com and keepmyproof.com; drops on professionalresourcelibrary.com and memphisvendorlibrary.com. "49 checks failing: 23 on new sites (22 of them wekeepyouspry.com), 8 slipped back, 18 still open."
+- **KeepMyProof:** impressions fell from 6,634 to 15 and clicks from 17 to zero across the audit windows. The December 30 audit confirms the drop. Current indexing cause: not read, the audit does not include an inspection of the losing pages.
+- **Search audit:** 23 failing checks across the entire audited grid, versus 49 on 4 Dec. Of the 23, two are on new sites, six slipped back and 15 are still open.
 - **Peace Be Still's counted action:** the grid and the Scorecard's `peace-be-still-app` row still count waitlist sign-ups although the app went live on 23 Nov; installs and paid members are not read. Reported here, not changed by this copy.
-- **Leads, not visits:** still not tracked on theindustryguides.com, heygetonmylevel.com, howweknowdeep.com, whisperalmanac.com and the three libraries.
+- **Leads, not visits:** still not tracked on theindustryguides.com, levels.time-2-read.com, howweknowdeep.com, whisperalmanac.com and the three libraries.
 - **The Scorecard's day-30 and day-60 floors** for every initiative (☰ More → Scorecard). Money is not judged before 1 Jul 2027 (4 Dec).
-- **Store approvals:** four apps waiting on Apple.
+- **Store approvals:** KeepMyProof and ApprovalPrep were absent from the U.S. public lookup. Private review status for both was not read.
 - **Money numbers still unread:** Time-2-Read trials (needs the live Stripe key), Industry Guides listings and senior leads, A Player Mode MRR, We Keep You Spry clients and revenue.
+
+## Since 4 December
+
+- **5 Dec** — Growth resumed. Kindle publishing is paused and the two YouTube channels are managed together, with both channels still paused.
+- **5 Dec** — Time-2-Read moved to parked. Its scheduled work stays stopped until it is unparked.
+- **11 Dec** — Noelle stays off until the owner switches her on.
+- **18 Dec** — KET’s parked date moved to 1 February 2027.
+- **30 Dec** — The latest search audit recorded 20 We Keep You Spry requests and found KeepMyProof’s Google visibility still sharply down.
+- **31 Dec** — The store read confirmed A Player Mode and Dream Wedding alongside Peace Be Still in the U.S. App Store, and all five on Google Play.
 
 ## Since 20 November
 
