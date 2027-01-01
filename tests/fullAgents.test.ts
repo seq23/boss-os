@@ -18,15 +18,17 @@ const WITH_A_GAP = structuredClone(FULL_AGENTS) as unknown as { agents: Record<s
 WITH_A_GAP.agents.Noelle!.send_publish = { state: "missing", loop: "f71t6a", due: "2027-01-15", why: "test fixture" };
 
 /** The REAL gate script, run in a throwaway copy of the files it reads, over the list with the gap. */
-function gateOnTheGap(today: string) {
+function gateOnTheGap(today: string, change: (root: string) => void = () => {}) {
   const root = mkdtempSync(join(tmpdir(), "full-agent-gap-"));
   const proofs = Object.values(WITH_A_GAP.agents).flatMap((caps) =>
     Object.values(caps).flatMap((c) => (c as { proof?: { path: string }[] }).proof?.map((p) => p.path) ?? []));
-  for (const path of [GATE, "src/shared/boss/fullAgents.mjs", "src/shared/boss/business-map.json", ...proofs]) {
+  const order = (WITH_A_GAP as unknown as { lane_order: { path: string; proof: { path: string }[] } }).lane_order;
+  for (const path of [GATE, "src/shared/boss/fullAgents.mjs", "src/shared/boss/business-map.json", ...proofs, order.path, ...order.proof.map((p) => p.path)]) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     cpSync(path, join(root, path));
   }
   writeFileSync(join(root, "src/shared/boss/full-agents.json"), JSON.stringify(WITH_A_GAP));
+  change(root);
   const run = spawnSync(process.execPath, [join(root, GATE)], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: today } });
   rmSync(root, { recursive: true, force: true });
   return run;
@@ -81,6 +83,24 @@ describe("the full-agent list", () => {
     expect(run.status).toBe(1);
     expect(run.stdout).toContain("Noelle.send_publish: PAST DUE (was due 2027-01-15, Open Loops f71t6a)");
     expect(run.stdout).toMatch(/NAMED STOP \[FULL_AGENT_GAP\] 1 problem/);
+  });
+
+  // p0-chains (1 Jan 2027): the contract points at the agents' one order and types no lane.
+  it("the real gate goes red on a lane typed into the contract, a renamed cited function, or an unreadable order", () => {
+    const rewrite = (path: string, from: string, to: string) => (root: string) => {
+      const text = readFileSync(join(root, path), "utf8");
+      expect(text).toContain(from);
+      writeFileSync(join(root, path), text.replace(from, to));
+    };
+    for (const [change, says] of [
+      [rewrite("src/shared/boss/full-agents.json", '"kind":"agents"', '"kind":"agents","note":"then gemini_free"'), /LANE_NAMED|LANE_ORDER_SHAPE/],
+      [rewrite("scripts/ops/simone.mjs", "export function simoneLanes", "export function herLanes"), /no longer holds/],
+      [(root: string) => writeFileSync(join(root, "src/shared/models/chains.json"), "{not json"), /LANE_ORDER_UNREAD/],
+    ] as const) {
+      const run = gateOnTheGap("2027-01-15", change);
+      expect(run.status).toBe(1);
+      expect(run.stdout).toMatch(says);
+    }
   });
 
   it("Noelle's sending and publishing is claimed with the code that does it", () => {

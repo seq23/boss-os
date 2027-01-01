@@ -1,10 +1,12 @@
+import type { FreeDraft, FreeDraftDeps, FreeDraftResult } from "./lib/free-draft.mjs";
+
 export interface SimoneCall {
   id: string;
   lease: number;
   pendingHandoffs?: { employee: string; words: string }[];
   constraints?: string[];
   roster: { id: string; name: string; role: string; department: string }[];
-  message: { body: string; context?: string; source?: string; simone_done?: { lease: number; text: string; work: string[] }[]; unit?: string };
+  message: { body: string; context?: string; source?: string; simone_done?: { lease: number; text: string; work: string[] }[]; unit?: string; simone_draft?: FreeDraft };
 }
 
 export function codexAgentArgs(output: string, socket: string, options?: { spoken?: boolean }): string[];
@@ -62,7 +64,7 @@ export function runSimone(options: {
   api: (method: string, path: string, body?: unknown) => Promise<{ call?: SimoneCall; replied?: boolean; refused?: boolean; released?: boolean }>;
   run?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
-  lanes?: { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
+  lanes?: SimoneLane[];
   hasCredential?: (text: string) => boolean;
   github?: boolean;
   landTech?: (call: SimoneCall, pr: number, head: string | null) => Promise<string | null>;
@@ -70,7 +72,12 @@ export function runSimone(options: {
   limits?: { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void } | null;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string; code?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
 
-export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void): { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
+/** A lane with tools runs the turn; a free lane only drafts (lib/free-draft.mjs). */
+export type SimoneLane =
+  | { lane: string; free?: false; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }
+  | { lane: string; free: true; run: (call: SimoneCall, deps: FreeDraftDeps) => Promise<FreeDraftResult> };
+export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void,
+  draftFor?: (lane: string) => (call: SimoneCall, deps: FreeDraftDeps) => Promise<FreeDraftResult>, rows?: Record<string, { floor?: string }>): SimoneLane[];
 export const AGY_PRINT_TIMEOUT_S: number;
 export function agyStop(o: { code: number | null; out?: string; err?: string; timedOut?: boolean }): string | null;
 export function agyLaneEnv(o: { home: string; settings: string; promptFile: string; lane: string; model: string }): Record<string, string>;
