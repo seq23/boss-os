@@ -5,6 +5,9 @@
 // language library (compromise) tags as a person, and any capitalised word its dictionary does not hold.
 // Its limit: a name typed all in lower case, or spelled like an ordinary word, can pass when no header carries it.
 import nlp from "compromise";
+import { blankNumbers, parsedSource, walkValues } from "./blankNumbers.mjs";
+
+export { blankNumbers };
 
 /** `private: MASKED` on a read: her mail. A free lane gets it with names masked; `private: true` still gets none. */
 export const MASKED = "mask-names";
@@ -13,8 +16,6 @@ const STAND_IN_NOTE = "Stand-ins like [Name 1] or [Email 1] replace real names a
 const PERSON = ["Person", "FirstName", "MaleName", "FemaleName", "LastName"];
 /** A mail's own header words: the dictionary does not hold them, and they are nobody's name. */
 const HEADER_WORDS = new Set(["email", "re", "fwd", "cc", "bcc", "attachment"]);
-/** Keys whose values are machine ids an answer is checked against. */
-const ID_KEYS = new Set(["id", "targets", "threadId", "targetMessageId", "messageId", "internalDate"]);
 const EMAIL = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 const DISPLAY = /([^<>"\n,:;()[\]{}]{2,60}?)["']?\s*<\s*[^<>\s@]+@[^<>\s]+>/gu;
 const WORD = /[\p{L}][\p{L}\p{M}'’-]*/gu;
@@ -51,26 +52,18 @@ function collect(words, text, unknownCapitals) {
   }
 }
 
-function walk(value, visit, key) {
-  if (typeof value === "string") return ID_KEYS.has(key) ? value : visit(value);
-  if (Array.isArray(value)) return value.map((v) => walk(v, visit, key));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, visit, k)]));
-  return value;
-}
-
 /**
- * Mask one read. `source` may be JSON (only its values change) or plain text; `instruction` is our own prompt, where
+ * Mask one read, numbers shaped like an SSN, card or bank account blanked with it. `source` may be JSON (only its values change) or plain text; `instruction` is our own prompt, where
  * only known and tagged names are replaced; `names` are senders the caller already knows. Throws rather than returning
  * text it could not mask, so a caller skips the free lane.
  */
 export function maskNames({ instruction = "", source = "", names = [] }) {
   if (typeof instruction !== "string" || typeof source !== "string") throw new TypeError("maskNames takes text");
-  let json;
-  try { const parsed = JSON.parse(source); if (parsed && typeof parsed === "object") json = parsed; } catch { /* plain text */ }
+  const json = parsedSource(source);
 
   const words = new Set();
   for (const name of names) if (name) { addName(words, name); collect(words, String(name), false); }
-  if (json) walk(json, (s) => { collect(words, s, true); return s; });
+  if (json) walkValues(json, (s) => { collect(words, s, true); return s; });
   else collect(words, source, true);
   collect(words, instruction, false);
 
@@ -101,10 +94,10 @@ export function maskNames({ instruction = "", source = "", names = [] }) {
     });
     // A stand-in already written is never rewritten by a later name ("Email", "Name").
     for (const pattern of patterns) out = out.split(/(\[(?:Name|Email) \d+\])/).map((part, i) => (i % 2 ? part : part.replace(pattern, (hit) => standIn("Name", hit)))).join("");
-    return out;
+    return blankNumbers(out);
   };
 
-  const maskedSource = json ? JSON.stringify(walk(json, mask)) : mask(source);
+  const maskedSource = json ? JSON.stringify(walkValues(json, mask)) : mask(source);
   const maskedInstruction = mask(instruction);
   return {
     instruction: standIns.size ? `${maskedInstruction}\n\n${STAND_IN_NOTE}` : maskedInstruction,
