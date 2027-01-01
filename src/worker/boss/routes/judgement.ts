@@ -189,6 +189,10 @@ judgement.post("/", async (c) => {
    * item she approves, that reports success, and that starts nothing — the defect this repository
    * produces most often, at the one place it would be least visible.
    */
+  // The bridge writes its own cards from the task itself. One raised here would carry words nobody checked.
+  if (resumeKind === "agent_bridge_task") {
+    throw badRequest("The bridge writes its own cards", "A card for an outside-agent task comes from the task, never from this door.");
+  }
   if (!RESUME_HANDLERS[resumeKind]) {
     throw badRequest(
       `"${resumeKind}" is not a resume kind this system has`,

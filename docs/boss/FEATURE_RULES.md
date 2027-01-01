@@ -1447,7 +1447,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
    again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
-   there. The reader of her emailed words sees every part of a hand-off in full.
+   there, and it cannot answer a bridge card on the ordinary approvals route either. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
    she sees them.
@@ -1495,20 +1495,32 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
     Allow on Dot's sign-in page, entering Dot's sign-in client, and saving another passkey each need her passkey
     with Face ID, Touch ID or the device code. One tap is for one exact
     request (the task and the words she was shown, or the switch and its value), is used once and lasts two minutes.
-    Turning things off, refusing, revoking and disconnecting never need it. Words handed to the bridge by a job
+    Turning things off, refusing, revoking, disconnecting and holding a task never need it. Words handed to the bridge by a job
     are never counted as her yes.
 18. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
-    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once. A passkey saved with a setup code starts the bridge over:
-    earlier passkeys and keys stop working and every switch is off, which is also the way back from a lost phone. A
-    new passkey is shown on the Settings screen and emailed to her. What this cannot stop: someone who can deploy code
-    or write the database (a Cloudflare token that can edit this Worker), or who controls her Mac and gets her to
-    touch Touch ID for something she did not see.
+    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once; ten wrong codes in an hour stop it for the rest of that hour
+    and email her. A passkey saved with a setup code starts the bridge over: earlier passkeys and keys stop working,
+    every switch is off and no earlier yes stands, which is also the way back from a lost phone. A new passkey is shown
+    on the Settings screen and emailed to her. What this cannot stop: jobs hold Cloudflare tokens today (the reach of
+    each has not been checked), and one that can edit this Worker or its database beats the tap: it can deploy code,
+    write the approval row, or set its own setup code and save its own passkey (that also needs the passcode, which
+    jobs hold). Edit rights on this Worker and its database belong on the deploy token only, and no bridge agent is
+    ever given such a token. Nor can it stop someone who controls her Mac and gets her to touch Touch ID for
+    something she did not see.
 19. **A restore only tightens.** It never brings back a passkey, a tap or a live key, or turns a switch on; a task
     that was not refused goes back to unread and needs her tap again.
 
-Not built yet: her bridge screens and approval card, and connecting Muse, Duet or Dot.
-No agent is connected until those are built. She has not saved a passkey, so approvals, new keys and switches stay
-off. Noelle stays off until Sequoia switches her on.
+Not built yet: no outside agent is connected until she saves a passkey on her own device, turns the bridge and
+that agent on, and gives it a key or signs it in. Noelle stays off until Sequoia switches her on.
+
+**Her screens.** Team, Agents, "Outside agents": groups Needs you, Stuck, Moving and Done this week, never the same
+task in two. A task page shows the brief, what done means, the proof and the history as sentences. Words an agent wrote
+are labelled with who wrote them (and say when someone changed what was first sent), shown as plain text, and stay on the bridge's own tables and screens. The approval
+card (in Approvals and Decide, never part of a bulk tap) has Approve, Change and No, says what leaves Boss OS, and
+refuses a tap on words that changed, a task moved to someone else (it gets a new card) or a task already settled.
+"Go ahead" on a task paused before its yes is that yes, so the button and the card say so before the tap. A flag sent
+only to the leads makes no card for her. The ordinary judgement route cannot write a bridge card. A read that fails says it could not check. Switches: the
+whole bridge and one per agent, on the board and on On and off, each asked twice. Dot's box also links to "Disconnect Dot", only when that page exists.
 
 ## The outside grader
 
