@@ -149,10 +149,11 @@ export async function mintComposeToken(
   }
 }
 
-/** RFC 5322, plain text, UTF-8. No From (Gmail sets it), no To (she puts the address in). */
-export function draftMime(subject: string, body: string, to?: string | null, cc?: string[] | null): string {
+/** RFC 5322, plain text, UTF-8. From only when the caller writes as another address of the mailbox; To likewise. */
+export function draftMime(subject: string, body: string, to?: string | null, cc?: string[] | null, from?: string | null): string {
   const encodedSubject = `=?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`;
   return [
+    ...(from ? [`From: ${from}`] : []),
     // A To line only when the caller names one (an outreach reply to a business that wrote back).
     // The brokerage letters still carry none: she puts that address in herself.
     ...(to ? [`To: ${to}`] : []),
@@ -171,7 +172,7 @@ export function draftMime(subject: string, body: string, to?: string | null, cc?
  */
 export async function createGmailDraft(
   env: Env,
-  letter: { subject: string; body: string; to?: string | null; cc?: string[] | null },
+  letter: { subject: string; body: string; from?: string | null; to?: string | null; cc?: string[] | null },
   fetchImpl: typeof fetch = fetch,
   toMailbox?: string,
 ): Promise<GmailDraftOutcome> {
@@ -225,7 +226,7 @@ export async function createGmailDraft(
     const res = await fetchImpl(DRAFTS_ENDPOINT, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ message: { raw: b64url(draftMime(letter.subject, letter.body, letter.to, letter.cc)) } }),
+      body: JSON.stringify({ message: { raw: b64url(draftMime(letter.subject, letter.body, letter.to, letter.cc, letter.from)) } }),
       signal: controller.signal,
     });
     const text = await res.text();

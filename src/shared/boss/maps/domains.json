@@ -137,11 +137,11 @@
       "dns": "main",
       "mail": "none",
       "mail_words": "No mail.",
-      "site": "theaccidentguides",
-      "redirects_to": "theaccidentguides.com",
-      "tier": "retire",
-      "tier_why": "Only forwards to theaccidentguides.com.",
-      "note": "Not used yet.",
+      "site": "memphisseniorcarehomes",
+      "redirects_to": "memphisseniorcarehomes.com",
+      "tier": "keep",
+      "tier_why": "The Memphis community list email is to be sent from it; visitors are forwarded to memphisseniorcarehomes.com.",
+      "note": "No mailbox or mail records yet, so nothing is sent from it.",
       "expires": "2027-04-08"
     },
     {

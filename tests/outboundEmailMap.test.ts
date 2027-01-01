@@ -441,6 +441,7 @@ describe("the outbound inventory agrees with its sending jobs", () => {
     "Folded into Spry Labs weekly": "spry-weekly",
     "GitHub Actions": "github",
     "GitHub Actions (inert)": "inert",
+    "Cloudflare (inert)": "inert",
     "Cloudflare cron": "cloud-cron",
     "Cloudflare on event": "cloud-event",
     "Claude session": "session",

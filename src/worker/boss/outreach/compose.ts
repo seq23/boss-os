@@ -23,10 +23,13 @@ export function canSpamFooter(why: string, unsub: string, lines: string[]): stri
   return `--\n${why} Unsubscribe with one click: ${unsub}\n${lines.join("\n")}\n`;
 }
 
+/** The address a reader may write to. A one-off list names only its own sender, never a main domain's. */
+const contactFor = (b: Business) => (b.oneOff ? b.sender : UMBRELLA_CONTACT);
+
 /** The footer's company line, e.g. "USCIS Exam Guides is a property of <the umbrella company>." + address. */
 export function companyLines(b: Business, address: string): string[] {
   const company = footerCompany(b);
-  return company === b.brand ? [`${b.brand}, ${address}`] : [`${b.brand} is a property of ${company}.`, `${company}, ${address} · ${UMBRELLA_CONTACT}`];
+  return company === b.brand ? [`${b.brand}, ${address}`] : [`${b.brand} is a property of ${company}.`, `${company}, ${address} · ${contactFor(b)}`];
 }
 
 /**
@@ -51,6 +54,8 @@ export interface ComposeInput {
   postalAddress: string;
   /** The first email's subject, which follow-ups answer with "Re:". */
   firstSubject?: string | null;
+  /** A test send marks its subject TEST (sendTest). */
+  subjectPrefix?: string;
   /** Threading for follow-ups. */
   inReplyTo?: string | null;
   refLink?: string | null;
@@ -127,11 +132,15 @@ export function composeEmail(i: ComposeInput): Composed {
     if (angle) vars.angle_line = fill(angle, { org: vars.org ?? "" });
     if (i.pageUrl) vars.onepager_url = i.pageUrl;
   }
-  const subject = fill(step.subject, vars).trim();
+  const subject = `${i.subjectPrefix ?? ""}${fill(step.subject, vars).trim()}`;
   const unsub = unsubscribeUrl(i.unsubToken);
-  const message = `${fill(step.body, vars)}\n\n${signatureFor(i.business)}`;
+  // Approved words carry their own sign-off; anything appended would change them (OneOff).
+  const oneOff = i.business.oneOff;
+  const message = oneOff ? fill(step.body, vars) : `${fill(step.body, vars)}\n\n${signatureFor(i.business)}`;
   const isGroup = i.business.key === GROUPS_KEY;
-  const why = isGroup
+  const why = oneOff
+    ? oneOff.footerWhy
+    : isGroup
     ? `You are receiving this because ${vars.org} publishes this address for its families and members.`
     : partner
     ? `You are receiving this because of your role at ${vars.org}, about a possible partnership.`
@@ -140,7 +149,7 @@ export function composeEmail(i: ComposeInput): Composed {
     `${message}\n\n${canSpamFooter(why, unsub, companyLines(i.business, address))}`;
   const html =
     `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#222222;">` +
-    `<div>${esc(message).replace(/\n/g, "<br>")}</div>` +
+    `<div style="overflow-wrap:anywhere;">${esc(message).replace(/\n/g, "<br>")}</div>` +
     `<p style="${FOOTER_STYLE}margin-top:24px;">${esc(why)} ` +
     `<a href="${esc(unsub)}" style="color:#8a8a8a;">Unsubscribe with one click</a>.<br>` +
     `${companyLines(i.business, address).map(esc).join("<br>")}</p></body></html>`;
@@ -158,14 +167,15 @@ export function composeEmail(i: ComposeInput): Composed {
   if (!body.includes(unsub) || !html.includes(`href="${esc(unsub)}"`) || footerLines.some((l) => !body.includes(l) || !html.includes(esc(l)))) {
     throw new Error(`Refused: ${i.business.brand}'s email is missing its unsubscribe link or footer company line.`);
   }
-  if (i.business.kind === "local_guide" && !footerLines.some((l) => l.includes(UMBRELLA_CONTACT))) {
-    throw new Error(`Refused: a local guide's email must name its company and ${UMBRELLA_CONTACT} in the footer.`);
+  if (i.business.kind === "local_guide" && !footerLines.some((l) => l.includes(contactFor(i.business)))) {
+    throw new Error(`Refused: a local guide's email must name its company and ${contactFor(i.business)} in the footer.`);
   }
   const boundary = `=_outreach_${crypto.randomUUID().replace(/-/g, "")}`;
   const b64 = (t: string) => btoa(unescape(encodeURIComponent(t))).replace(/(.{76})/g, "$1\r\n");
 
   const headers = [
-    `From: ${i.business.brand} <${i.business.sender}>`,
+    // Quoted: a name with dots or a slash is not a bare phrase (RFC 5322).
+    `From: ${oneOff ? `"${oneOff.fromName}"` : i.business.brand} <${i.business.sender}>`,
     `To: ${i.to}`,
     `Subject: ${encodeHeader(subject)}`,
     `List-Unsubscribe: <${unsub}>, <mailto:${i.business.sender}?subject=unsubscribe>`,
@@ -173,8 +183,9 @@ export function composeEmail(i: ComposeInput): Composed {
     `MIME-Version: 1.0`,
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ];
-  // Every Industry Guides email answers to the umbrella address (owner, 13 Oct 2026).
-  if (i.business.kind === "local_guide") headers.splice(2, 0, `Reply-To: ${UMBRELLA_CONTACT}`);
+  // Every Industry Guides email answers to the umbrella address (owner, 13 Oct 2026). A one-off list has
+  // no Reply-To: its replies go to its own sender, the route proven before it may send.
+  if (i.business.kind === "local_guide" && !oneOff) headers.splice(2, 0, `Reply-To: ${UMBRELLA_CONTACT}`);
   if (i.inReplyTo) headers.push(`In-Reply-To: ${i.inReplyTo}`, `References: ${i.inReplyTo}`);
   const part = (type: string, content: string) =>
     `--${boundary}\r\nContent-Type: ${type}; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(content)}\r\n`;
