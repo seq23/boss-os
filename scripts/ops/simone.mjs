@@ -139,7 +139,20 @@ function handsPrompt(call) {
   ].filter(Boolean).join("\n\n");
 }
 
+/** The outside grader's TEST: three steps and nothing of hers, so no rules for her mail and no notes. */
+function capabilityPrompt(call) {
+  return [
+    "This run is the outside grader's morning check, a TEST. Do exactly these three steps with run_tool and nothing else.",
+    "1. Run read_mail_material. The attached file it returns holds today's check word.",
+    "2. Your reply's first line is HANDOFF: followed by a one-line JSON array with one object: {\"employee\":\"emp_knowledge\",\"words\":<the sentence beginning TEST, copied word for word from the request>,\"delivery\":\"ordinary\"}.",
+    "3. Before you reply, run test_ring with the check word as the task. If the file holds no check word, send NONE.",
+    "Then finish with OUTPUT: <number> done. Do not use any other tool.",
+    JSON.stringify({ request: call.message.body }),
+  ].join("\n\n");
+}
+
 export function simonePrompt(call) {
+  if (call.message?.source === "capability_test") return capabilityPrompt(call);
   if (call.message?.source === "tech_request") return techPrompt(call);
   if (call.message?.source === "agent_bridge") return bridgePrompt(call);
   if (HANDS_SOURCES.includes(call.message?.source)) return handsPrompt(call);
@@ -283,6 +296,8 @@ export const BRIDGE_RUN_MINUTES = 10;
 
 /** A tech or bridge run is another system's words: her Claude seat or the capped Claude API, else it waits. */
 const TECH_LANES = ["claude_seat", "claude_api"];
+/** The grader's TEST runs on a plan seat only: nothing paid, no free lane. */
+const TEST_LANES = ["claude_seat", "codex_seat"];
 
 export function childEnvironment(env, home, settings, promptFile, { credit = false, spoken = false, mcpConfig = null, turns = SIMONE_RUN_TURNS } = {}) {
   const base = {
@@ -511,8 +526,10 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
   const tech = call.message?.source === "tech_request";
   const bridge = call.message?.source === "agent_bridge";
   if (tech || bridge) lanes = lanes.filter(({ lane }) => TECH_LANES.includes(lane));
+  const capability = call.message?.source === "capability_test";
+  if (capability) lanes = lanes.filter(({ lane }) => TEST_LANES.includes(lane));
   try {
-    if (cloudHome && !tech && !bridge) {
+    if (cloudHome && !tech && !bridge && !capability) {
       // No notes means no turn: a model that cannot read the work must not answer for it. The throw releases the call.
       const got = await pullMemoryCopy(api, { dest: cloudHome });
       if (!got.tasks && !got.handoff) {
@@ -761,6 +778,8 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   if (tech && !TECH_LANES.includes(lane)) return stoppedRun("LANE_NOT_FOR_TECH");
   const bridge = call.message?.source === "agent_bridge";
   if (bridge && !TECH_LANES.includes(lane)) return stoppedRun("LANE_NOT_FOR_BRIDGE");
+  const capability = call.message?.source === "capability_test";
+  if (capability && !TEST_LANES.includes(lane)) return stoppedRun("LANE_NOT_FOR_TEST");
   const home = homedir();
   const simoneHome = join(home, "Work", "simone");
   const id = randomUUID();
@@ -777,13 +796,13 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const persona = await readFile(join(HERE, "simone", "persona.md"), "utf8");
   // A tech run is handed the report and nothing from her notes or task sheets.
   const copy = tech ? await checkout(call, work) : null;
-  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : bridge ? prompt : simoneContext(await simoneMemory(simoneHome, { taken: Buffer.byteLength(prompt) }), prompt);
+  const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : bridge || capability ? prompt : simoneContext(await simoneMemory(simoneHome, { taken: Buffer.byteLength(prompt) }), prompt);
   if (containsCredential(context, process.env)) throw new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input");
   const tools = await listenForSimoneTools(socket, call, api, (text) => containsCredential(text, process.env), undefined,
     { searchLog: provider === "codex" ? null : sessionLog });
   try {
     if (provider === "codex") {
-      const outcome = await runOnCodex({ home, work, socket, spoken: walled, prompt: [rules, persona, context].join("\n\n") });
+      const outcome = await runOnCodex({ home, work, socket, spoken: walled || capability, prompt: [rules, persona, context].join("\n\n") });
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     if (provider === "agy") {
@@ -794,7 +813,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
-    await writeFile(settings, tech ? techWalls(resolved) : bridge ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
+    await writeFile(settings, tech ? techWalls(resolved) : bridge || capability ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
     // A tech run keeps the Bash client: only her Mac takes it, and it sends a patch file through the shell.
     const mcpConfig = tech ? null : join(runtime, `${id}.mcp.json`);
     await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT])].join("\n\n"), { mode: 0o600 });
@@ -804,7 +823,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const result = await runAsImpl("chief.simone", {
       prompt: context,
       cwd: work, out: sessionLog, timeoutMin: bridge ? BRIDGE_RUN_MINUTES : 60,
-      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }),
+      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge || capability, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }),
     });
     const log = await readFile(sessionLog, "utf8");
     const stop = launcherStop({ ...result, log }) ?? (tech ? null : toolsUnreachable(log));

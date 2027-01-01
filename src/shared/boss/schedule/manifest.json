@@ -659,6 +659,10 @@
       "owner": "Simone",
       "kind": "plumbing"
     },
+    "boss-os-grader": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
     "boss-os-wrangler-toml": {
       "owner": "Kendra",
       "kind": "plumbing"
@@ -2610,6 +2614,32 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
+      }
+    },
+    {
+      "id": "boss-os-grader",
+      "kind": "research",
+      "name": "Agent check from outside",
+      "what": "Each morning a separate check asks Simone, Noelle, Wren and Walker to prove they can still read, hand on and send. Report only for the first 14 days.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "daily 06:45"
+      ],
+      "since": "2027-01-03",
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "workers/grader/wrangler.toml",
+        "crons": [
+          "*/15 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its run record is red when an agent fails it."
       }
     },
     {

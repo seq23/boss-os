@@ -13,6 +13,7 @@ import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { recipientLines } from "../../../shared/boss/mail/replyNeed.mjs";
 import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store";
 import { SIMONE } from "../agents/simoneAuthority";
+import { GRADER_ADDRESS } from "../../../grader/grade";
 import { ASSISTANT_MAILBOXES, ASSISTANT_SENDERS, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
 import { isSuppressed } from "../outreach/suppression";
 import { noelleRunning } from "../lib/noelleRunning";
@@ -231,6 +232,14 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
   await save(env, id, { state: "sent", result: { ...result, message_id: out.messageId, sent_at: now } }, now);
   await audit(env.DB, { actor: "owner", lane: "ops", entityType: "boss_command", entityId: id, action: "email_sent_on_her_word", detail: { from: spec.from_mailbox, message_id: out.messageId } });
   return { sent: true, line: `Sent to ${spec.recipient_name ? `${spec.recipient_name} (${spec.to})` : spec.to} from ${spec.from_mailbox}.` };
+}
+
+/** The TEST mail Simone rings the outside grader with: fixed sender and recipient, today's nonce, nothing of hers. */
+export async function sendTestRing(env: Env, nonce: string, word: string) {
+  return sendOne(env, {
+    from: "simone@sequoiataylor.com", to: GRADER_ADDRESS, subject: `TEST ${nonce} ${word}`,
+    text: "TEST: the outside grader's morning check. Nothing to do.",
+  });
 }
 
 /**
