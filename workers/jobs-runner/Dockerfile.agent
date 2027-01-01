@@ -1,7 +1,7 @@
 # The agent turn image (step 3). Versions are pinned; no secret is built in; it runs without root.
 # A turn's container gets only that turn's values when it starts (src/shared/boss/schedule/agentRunner.mjs).
 FROM node:24-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bash bubblewrap socat \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bash bubblewrap socat jq curl python3 gh \
   && rm -rf /var/lib/apt/lists/*
 
 # Claude Code through the same pinned installer her GitHub turns use (the image build is root, so no sudo).
