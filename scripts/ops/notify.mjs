@@ -27,6 +27,7 @@
  * since its silence is indistinguishable from there being nothing to say.
  *
  *   npm run notify -- --from Simone --subject "KDP: needs you" --body "One or two sentences."
+ *   Add --key job:<name> so the alert card names the job for Simone (no spaces, no "@").
  *
  * `--from` is the employee who owns the work. Omitted, it sends as Boss OS itself, which is correct
  * only for system mail that no employee owns.
@@ -392,9 +393,9 @@ export function throughTheDoor(sender, payload) {
   };
 }
 
-export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null, alert = null } = {}) {
+export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null, alert = null, alertKey = null } = {}) {
   // Raised before any reason this email might not go. `plain` keeps an outsider's words off the card.
-  await raiseCard(sender, { kind: alert, subject: plain?.subject ?? payload?.subject, key: eventId }, fetchImpl, seen);
+  await raiseCard(sender, { kind: alert, subject: plain?.subject ?? payload?.subject, key: alertKey ?? eventId }, fetchImpl, seen);
   if (!(Array.isArray(payload?.to) ? payload.to : [payload?.to]).some((a) => String(a ?? "").trim())) {
     console.error(NO_OWNER_ADDRESS);
     return new Response(JSON.stringify({ message: NO_OWNER_ADDRESS }), { status: 422, headers: { "content-type": "application/json" } });
@@ -546,7 +547,7 @@ async function bossCookieFor(fetchImpl) {
  */
 const CARD_WAIT_MS = 10_000;
 async function raiseCard(sender, { kind, subject, key }, fetchImpl, seen) {
-  const once = `card:${kind}:${subject}`;
+  const once = `card:${kind}:${key ?? ""}:${subject}`;
   if (seen.has(once)) return;
   if (!process.env.BOSS_PASSCODE) {
     console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": no BOSS_PASSCODE in the environment. The email still goes.`);
@@ -593,7 +594,7 @@ export async function sendAsEmployee(who, msg, fetchImpl = fetch) {
   if (senders.length === 0) return { ok: false, error: "no Resend key in the environment (BOSS_OS_MAIL_KEY / BOSS_OS_FALLBACK_MAIL_KEY)" };
   let last = "";
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { context: msg.context ?? null, alert: msg.alert });
+    const res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { context: msg.context ?? null, alert: msg.alert, alertKey: msg.alertKey });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? null;
       if (sender.fallback) console.log(FALLBACK_STOP);
@@ -754,7 +755,7 @@ async function main() {
   for (const sender of SENDERS) {
     const { from, key } = sender;
     // A hand-run note states its layout like every sender: a Note, and the subject is why she is getting it.
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: ownerTo(), subject, text: body.slice(0, 4000), files: filesAt(args("file")), owner: { layout: "note", why: subject } }), fetch, { alert: arg("alert") || "job-alert" });
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: ownerTo(), subject, text: body.slice(0, 4000), files: filesAt(args("file")), owner: { layout: "note", why: subject } }), fetch, { alert: arg("alert") || "job-alert", alertKey: arg("key") });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? "";
       console.log(`Notified from ${from}: ${subject}${id ? ` (${id})` : ""}`);

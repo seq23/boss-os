@@ -22,7 +22,7 @@ export const UNKNOWN_KIND = "unclassified";
 
 const kind = (lane, urgency, what, uncapped = false) => Object.freeze({ lane, urgency, what, uncapped });
 
-/** Open cards one sender may hold of one kind; the next alert is folded into the newest. Lead forms are never folded. */
+/** Open cards one sender may hold of one kind; the next alert is folded into the newest. Outages and lead forms are never folded. */
 export const SENDER_CAP = 5;
 
 /** Sent with a kind so the sender list stays complete, but not part of the alert door. */
@@ -30,8 +30,8 @@ export const NOT_ALERTS = Object.freeze(["youtube-comments"]);
 
 export const ALERT_KINDS = Object.freeze({
   // Outages and lead forms are Simone's. Any job raises these through POST /api/boss/alarms/alert.
-  "checkout-down": kind("system", "urgent", "A selling site cannot open a checkout. Get its checkout working, or delegate it."),
-  "site-down": kind("system", "urgent", "A site is not serving. Get it serving, or delegate it."),
+  "checkout-down": kind("system", "urgent", "A selling site cannot open a checkout. Get its checkout working, or delegate it.", true),
+  "site-down": kind("system", "urgent", "A site is not serving. Get it serving, or delegate it.", true),
   "site-check": kind("system", "site", "A check on a site failed. Open the site, find why and get it fixed."),
   "lead-watch": kind("system", "urgent", "A lead form is not bringing leads through. Check the form and the lead's record.", true),
   "form-mailer": kind("system", "urgent", "A form's mail did not go out. Check the form and get the message through.", true),

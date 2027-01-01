@@ -14,7 +14,7 @@ import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
 import { heldNotices, LAST_START, putToHer, toldBefore, triesSoFar } from "./stuckWork";
 import { STUCK_TRIES } from "../../../shared/boss/simoneStuck.mjs";
 import { logEvent } from "../lib/log";
-import { closeAlertCard, recordRef } from "../alarms/alertCards";
+import { alsoHolds, closeAlertCard, recordRef } from "../alarms/alertCards";
 import { ALERT_KINDS, alertKind } from "../../../shared/boss/alertRing.mjs";
 import { SIMONE } from "./simone";
 import { handOffCard } from "../routes/tasks";
@@ -400,8 +400,8 @@ async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tr
   return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed." } as const;
 }
 
-const openAlert = (env: Env, id: string) => env.DB.prepare(`SELECT kind, sender, dedupe, subject FROM alert_cards WHERE id = ? AND closed_at IS NULL`)
-  .bind(id).first<{ kind: string; sender: string; dedupe: string; subject: string }>();
+const openAlert = (env: Env, id: string) => env.DB.prepare(`SELECT kind, sender, dedupe, subject, test, lines FROM alert_cards WHERE id = ? AND closed_at IS NULL`)
+  .bind(id).first<{ kind: string; sender: string; dedupe: string; subject: string; test: number; lines: string }>();
 
 /** What only she can do about an alert. The card stays open until it is really settled. */
 async function alertNeedsHer(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
@@ -412,7 +412,11 @@ async function alertNeedsHer(ctx: Ctx, id: string, needs: string, need: string, 
   const held = (await heldNotices(env)).filter((n) => n.task_id === id);
   if ((await toldBefore(env, id, false, held))?.blocked) return refuse("ALREADY_TOLD");
   const line = (s: string) => s.replace(/\s+/g, " ").trim();
-  await putToHer(env, { id, card: { title: ALERT_KINDS[alertKind(row.kind)]!.what, lane: "ops" }, held, needs, need: line(need), tried: line(tried),
+  const ref = recordRef(row.dedupe, row.subject, !!row.test);
+  // What happened, without the instruction to Simone that follows it in the routing table.
+  const happened = ALERT_KINDS[alertKind(row.kind)]!.what.split(/(?<=[.!?])\s+/)[0]!.replace(/[.!?]$/, "");
+  const title = `${row.test ? "TEST " : ""}${happened}${ref ? ` (ref ${ref})` : ""}`;
+  await putToHer(env, { id, card: { title, lane: "ops" }, held, needs, need: line(need), tried: line(tried),
     run: ctx.runId, her: true, now: ctx.now });
   await logEvent(env.DB, { level: "warn", scope: "queue", event: "stuck_put_to_her", lane: "ops", entityId: id, detail: { by: "Simone", run: ctx.runId, needs } });
   return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed. The alert stays open." } as const;
@@ -424,9 +428,9 @@ async function fileAlertRepair(ctx: Ctx, id: string) {
   const key = `task:alert:${id}`;
   // The words are the kind's own, the sender's name and the record's ref, never the alert's subject, and a sender is
   // named only when it is shaped like a name or address: a repair brief is built from this text.
-  const ref = recordRef(row.dedupe, row.subject);
+  const ref = recordRef(row.dedupe, row.subject, !!row.test);
   const from = /^[A-Za-z0-9_.@-]+$/.test(row.sender ?? "") ? row.sender : "a job";
-  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${from}${ref ? `, ref ${ref}` : ""}): ${ctx.reason}`,
+  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${from}${ref ? `, ref ${ref}` : ""}${alsoHolds(row.lines)}): ${ctx.reason}`,
     subject_id: id, hers: false, owner: SIMONE, repair: true }, ctx.now);
   const filed = await ctx.env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
   await logEvent(ctx.env.DB, { level: "info", scope: "queue", event: "alert_repair_filed", lane: "ops", entityId: id, detail: { by: "Simone", run: ctx.runId, repair: filed?.task_id ?? null } });

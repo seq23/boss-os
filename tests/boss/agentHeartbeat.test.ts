@@ -13,6 +13,7 @@ import { getSetting, setSetting } from "../../src/worker/boss/lib/settings";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { all, apiJson, insertTask } from "./helpers";
 import { TECH_HOLDS } from "../../src/shared/boss/techDoor.mjs";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 
 const map = vi.hoisted(() => ({ noelle: "live" }));
 vi.mock("../../src/shared/boss/businessMap.mjs", async (load) => {
@@ -180,6 +181,18 @@ describe("quiet pages once per block", () => {
     await beat(E.DB, "simone", "wake", NOW + HOUR);
     expect((await check(NOW + HOUR)).found).toEqual([]);
     expect(mail.sent).toHaveLength(0);
+  });
+
+  it("still watches her when her switch cannot be read, and not when it says stopped", async () => {
+    await watched(NOW - DAY);
+    await beat(E.DB, "simone", "wake", NOW);
+    await beat(E.DB, "noelle", "call/claim", NOW - 6 * HOUR);
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "stopped" }));
+    expect((await check(NOW)).found).toEqual([]);
+    await watched(NOW - DAY);
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, "{broken");
+    expect((await check(NOW)).told).toEqual(["noelle:quiet"]);
+    await E.DB.prepare("DELETE FROM settings WHERE key = ?").bind(NOELLE_CONTROL_KEY).run();
   });
 
   it("does not page while she has everything stopped", async () => {

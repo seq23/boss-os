@@ -22,8 +22,13 @@ import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 export const URGENT_MS = 60 * 60_000;
 const BATCH = 20;
 const HOUR = 60 * 60_000;
-/** A card whose list is this long takes no more: the next alert opens a new card, which then takes the rest. */
-const LINES_MAX = 200_000;
+/**
+ * A card whose list is this long takes no more: the next alert opens a new card, which then takes the rest. Small
+ * enough that Simone's turn names every ref a card holds.
+ */
+const LINES_MAX = 4_000;
+/** Shaped like an id: no spaces and no "@", so it cannot carry a sentence or an address. */
+const REF = /^(?=.*[0-9_:])[A-Za-z0-9_:./#-]{1,200}$/;
 
 /** Two hours of Monday to Friday, 09:00 to 17:00 Central, counted from `now`. */
 function twoBusinessHours(now: number): number {
@@ -85,7 +90,8 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
   const subject = `${test ? "TEST " : ""}${line(input.subject, 160)}`;
   // A night-shift ref holds two slugs of up to 80 each, so a key has room for both.
   const key = line(input.key, 200) || line(input.subject, 160);
-  const dedupe = `${test ? "test:" : ""}${key}`;
+  const dedupe = key;
+  const flag = test ? 1 : 0;
   const sender = line(input.sender, 40) || null;
   const owner = alertOwner(kind, { senderSeat: seatOf(sender) });
   const { urgency, uncapped } = ALERT_KINDS[kind]!;
@@ -93,26 +99,30 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
   const closed = deadline === null ? now : null;
   const heard = (card: Card) => ({ id: card.id, kind, owner: card.owner, boss: card.boss, openedAt: card.opened_at, deadlineAt: card.deadline_at, again: true });
   if (closed === null) {
-    const same = await env.DB.prepare(`UPDATE alert_cards SET seen = seen + 1, last_at = ? WHERE kind = ? AND dedupe = ? AND closed_at IS NULL
-      RETURNING ${RETURNED}`).bind(now, kind, dedupe).first<Card>();
+    const same = await env.DB.prepare(`UPDATE alert_cards SET seen = seen + 1, last_at = ? WHERE kind = ? AND test = ? AND dedupe = ? AND closed_at IS NULL
+      RETURNING ${RETURNED}`).bind(now, kind, flag, dedupe).first<Card>();
     if (same) return heard(same);
     if (!uncapped) {
-      const mine = `kind = ? AND sender IS ? AND closed_at IS NULL AND (dedupe LIKE 'test:%') = ?`;
-      const folded = await env.DB.prepare(`UPDATE alert_cards SET seen = seen + 1, last_at = ?, lines = lines || ?
+      const mine = `kind = ? AND sender IS ? AND closed_at IS NULL AND test = ?`;
+      const entry = ` · ${key === line(input.subject, 160) ? `"${key}"` : key}\n`;
+      // A card already rung is rung again for a ref it has not held before, and not for the same one repeating.
+      const folded = await env.DB.prepare(`UPDATE alert_cards SET seen = seen + 1, last_at = ?,
+          lines = CASE WHEN instr(lines, ?) > 0 THEN lines ELSE lines || ? END,
+          rung_at = CASE WHEN instr(lines, ?) > 0 THEN rung_at ELSE NULL END
         WHERE id = (SELECT id FROM alert_cards WHERE ${mine} AND length(lines) < ${LINES_MAX} ORDER BY opened_at DESC, rowid DESC LIMIT 1)
           AND (SELECT COUNT(*) FROM alert_cards WHERE ${mine}) >= ${SENDER_CAP}
         RETURNING ${RETURNED}`)
-        .bind(now, `${new Date(now).toISOString()} · ${key}\n`, kind, sender, test ? 1 : 0, kind, sender, test ? 1 : 0).first<Card>();
+        .bind(now, entry, `${new Date(now).toISOString()}${entry}`, entry, kind, sender, flag, kind, sender, flag).first<Card>();
       if (folded) return heard(folded);
     }
   }
   const id = newId("alc");
   // The same alert arriving twice at once is still one card: the open-key index decides, not the read above.
-  const card = (await env.DB.prepare(`INSERT INTO alert_cards (id, kind, dedupe, owner, boss, sender, subject, opened_at, last_at, deadline_at, closed_at, closed_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (kind, dedupe) WHERE closed_at IS NULL DO UPDATE SET seen = seen + 1, last_at = excluded.last_at
+  const card = (await env.DB.prepare(`INSERT INTO alert_cards (id, kind, dedupe, owner, boss, sender, subject, opened_at, last_at, deadline_at, closed_at, closed_by, test)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (kind, test, dedupe) WHERE closed_at IS NULL DO UPDATE SET seen = seen + 1, last_at = excluded.last_at
     RETURNING ${RETURNED}`)
-    .bind(id, kind, dedupe, owner, BOSS_SEAT, sender, subject, now, now, deadline, closed, closed === null ? null : "record").first<Card>())!;
+    .bind(id, kind, dedupe, owner, BOSS_SEAT, sender, subject, now, now, deadline, closed, closed === null ? null : "record", flag).first<Card>())!;
   if (card.id !== id) return heard(card);
   await logEvent(env.DB, { level: "info", scope: "queue", event: "alert_card", lane: "ops", entityId: id, detail: { kind, owner, deadline } });
   return { id, kind, owner, boss: BOSS_SEAT, openedAt: now, deadlineAt: deadline, again: false };
@@ -120,24 +130,30 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
 
 /**
  * The record a card is about, for Simone to look up: only a key the caller gave (never the subject), and only one
- * shaped like an id (no spaces and no "@", so it cannot carry a sentence or an address).
+ * shaped like an id.
  */
-export function recordRef(dedupe: string, subject: string): string | null {
-  const test = dedupe.startsWith("test:");
-  const key = test ? dedupe.slice(5) : dedupe;
-  if (key.slice(0, 160) === (test ? subject.slice(5) : subject)) return null;
-  return /^(?=.*[0-9_:])[A-Za-z0-9_:./#-]{1,200}$/.test(key) ? key : null;
+export function recordRef(dedupe: string, subject: string, test = false): string | null {
+  if (dedupe.slice(0, 160) === (test ? subject.slice(5) : subject)) return null;
+  return REF.test(dedupe) ? dedupe : null;
+}
+
+/** What else is folded into a card, said with it: closing the card closes these too. */
+export function alsoHolds(lines: string): string {
+  const entries = [...new Set(lines.split("\n").filter(Boolean).map((l) => l.slice(l.indexOf(" · ") + 3)))];
+  const refs = entries.filter((e) => REF.test(e));
+  const unnamed = entries.length - refs.length;
+  return `${refs.length ? ` · also holds refs ${refs.join(", ")}` : ""}${unnamed ? ` · also holds ${unnamed} with no ref` : ""}`;
 }
 
 /** Give Simone one turn holding every card that is due her. One turn at a time. */
 export async function ringForAlerts(env: Env, now: number): Promise<{ rung: string[] }> {
   const dayStart = simoneDayStart(now);
-  const { results } = await env.DB.prepare(`SELECT id, kind, owner, seen, dedupe, subject, deadline_at FROM alert_cards
+  const { results } = await env.DB.prepare(`SELECT id, kind, owner, seen, dedupe, subject, test, lines, deadline_at FROM alert_cards
     WHERE closed_at IS NULL AND (
       (rung_at IS NULL AND (owner = boss OR deadline_at <= ?))
       OR (deadline_at <= ? AND rung_at < MAX(deadline_at, ?)))
     ORDER BY rung_at IS NOT NULL, deadline_at LIMIT ${BATCH}`)
-    .bind(now, now, dayStart).all<{ id: string; kind: string; owner: string; seen: number; dedupe: string; subject: string; deadline_at: number }>();
+    .bind(now, now, dayStart).all<{ id: string; kind: string; owner: string; seen: number; dedupe: string; subject: string; test: number; lines: string; deadline_at: number }>();
   const due = results ?? [];
   if (!due.length) return { rung: [] };
   const busy = await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE employee_id = ? AND status IN ('queued','running') AND created_at >= ?
@@ -146,9 +162,9 @@ export async function ringForAlerts(env: Env, now: number): Promise<{ rung: stri
   const ids = due.map((c) => c.id);
   const body = [
     "Alerts that are yours now. Each line is a record made by code: an id, a kind, its owner, whether it is past its deadline and, when the sender gave one, the ref of the record it is about.",
-    "For each: look at what the records say. If it needs a fix, file_repair with its id. When it is settled, mark_cleared with its id and what you saw. If only she can act, cannot_clear. A card you cannot settle stays open and comes back to you tomorrow.",
+    "A card may hold more than one ref: clearing it clears them all, so check each. For each: look at what the records say. If it needs a fix, file_repair with its id. When it is settled, mark_cleared with its id and what you saw. If only she can act, cannot_clear. A card you cannot settle stays open and comes back to you tomorrow.",
     "",
-    ...due.map((c) => `${c.id}${recordRef(c.dedupe, c.subject) ? ` · ref ${recordRef(c.dedupe, c.subject)}` : ""} · ${c.kind} · owner ${c.owner} · ${c.deadline_at <= now ? "past its deadline" : "open"}${c.seen > 1 ? ` · raised ${c.seen} times` : ""}${c.dedupe.startsWith("test:") ? " · TEST alert, nothing is broken: close it" : ""} · ${ALERT_KINDS[alertKind(c.kind)]!.what}`),
+    ...due.map((c) => `${c.id}${recordRef(c.dedupe, c.subject, !!c.test) ? ` · ref ${recordRef(c.dedupe, c.subject, !!c.test)}` : ""}${alsoHolds(c.lines)} · ${c.kind} · owner ${c.owner} · ${c.deadline_at <= now ? "past its deadline" : "open"}${c.seen > 1 ? ` · raised ${c.seen} times` : ""}${c.test ? " · TEST alert, nothing is broken: close it" : ""} · ${ALERT_KINDS[alertKind(c.kind)]!.what}`),
   ].join("\n");
   await fileSimoneMessage(env, { source: STUCK_SOURCE as "simone_stuck", unit: "alerts", stuck: ids, subject: "Alerts to clear", body },
     `simone-alerts:${now}`, now);
@@ -162,12 +178,14 @@ export async function closeAlertCard(env: Env, id: string, by: string, reason: s
   const done = await env.DB.prepare(`UPDATE alert_cards SET closed_at = ?, closed_by = ?, reason = ? WHERE id = ? AND closed_at IS NULL`)
     .bind(now, by.slice(0, 40), reason.slice(0, 500), id).run();
   if ((done.meta?.changes ?? 0) === 0) return false;
+  // Its unsent email goes with it: nothing is asked of her about a settled alert.
+  await env.DB.prepare(`UPDATE boss_task_notices SET sent_at = ? WHERE task_id = ? AND sent_at IS NULL`).bind(now, id).run();
   await clearAlarm(env, `task:alert:${id}`, "The alert was cleared.", now);
   return true;
 }
 
 export async function listAlertCards(env: Env, now: number) {
-  const { results } = await env.DB.prepare(`SELECT id, kind, owner, boss, sender, subject, opened_at, last_at, seen, lines, deadline_at, rung_at, closed_at, closed_by, reason
+  const { results } = await env.DB.prepare(`SELECT id, kind, owner, boss, sender, subject, test, opened_at, last_at, seen, lines, deadline_at, rung_at, closed_at, closed_by, reason
     FROM alert_cards WHERE closed_at IS NULL OR opened_at >= ? ORDER BY closed_at IS NOT NULL, opened_at DESC LIMIT 200`)
     .bind(now - 7 * 86_400_000).all();
   return results ?? [];

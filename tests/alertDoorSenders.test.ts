@@ -2,13 +2,16 @@
  * NO SENDER GOES AROUND THE ALERT DOOR. Reads the Mac scripts from disk, which the Workers test pool cannot do, so it
  * lives here and not in tests/boss/alertDoor.test.ts.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ALERT_KINDS, NOT_ALERTS } from "../src/shared/boss/alertRing.mjs";
 import { sendAsEmployee } from "../scripts/ops/notify.mjs";
+import { sendAs } from "../scripts/ops/lib/duty-kit.mjs";
 
 describe("no sender goes around the door", () => {
   const ops = new URL("../scripts/ops/", import.meta.url);
@@ -59,5 +62,93 @@ describe("a card that cannot be raised", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/* Every address here is made up, and every call a script makes is answered by this file: nothing leaves the machine. */
+const FAKE_FETCH = `
+import { appendFileSync, readFileSync } from "node:fs";
+const items = JSON.parse(readFileSync(process.env.FAKE_ITEMS, "utf8"));
+globalThis.fetch = async (input, init = {}) => {
+  const url = String(input?.url ?? input);
+  appendFileSync(process.env.FAKE_LOG, JSON.stringify({ url, method: init.method ?? "GET", body: init.body ? String(init.body) : null }) + "\\n");
+  if (url.endsWith("/auth/unlock")) return new Response("{}", { status: 200, headers: { "set-cookie": "s=1" } });
+  if (url.endsWith("/task-notices/pending")) return Response.json({ data: { items } });
+  if (url.includes("/api/boss/tasks/")) return Response.json({ error: "not_found" }, { status: 404 });
+  return Response.json({ id: "re_fixture", data: {} });
+};
+`;
+
+/** Runs one real ops script as its own process, with the fake above for a network, and returns what it asked for. */
+async function run(script: string, args: string[], items: unknown[] = []) {
+  const dir = await mkdtemp(join(tmpdir(), "alert-run-"));
+  try {
+    const [preload, list, log] = ["fake.mjs", "items.json", "calls.jsonl"].map((f) => join(dir, f)) as [string, string, string];
+    writeFileSync(preload, FAKE_FETCH);
+    writeFileSync(list, JSON.stringify(items));
+    writeFileSync(log, "");
+    const done = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL(`../scripts/ops/${script}`, import.meta.url)), ...args], {
+      encoding: "utf8", timeout: 60_000,
+      env: { PATH: process.env.PATH, HOME: dir, FAKE_ITEMS: list, FAKE_LOG: log, BOSS_OS_ORIGIN: "https://boss.invalid",
+        BOSS_NOTIFY_TO: "owner@example.com", BOSS_OS_MAIL_KEY: "re_fixture_key_for_the_send_gate", BOSS_PASSCODE: "fixture" },
+    });
+    const calls = readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { url: string; method: string; body: string | null });
+    const mails = calls.filter((c) => c.method === "POST" && /resend\.com\/emails$/.test(c.url)).map((c) => JSON.parse(c.body!));
+    const carded = calls.filter((c) => c.url.endsWith("/api/boss/alarms/alert")).map((c) => JSON.parse(c.body!));
+    return { mails, carded, calls, status: done.status, said: `${done.stdout}${done.stderr}` };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+describe("an alert Simone could not clear reaches her", () => {
+  const notice = (n: number) => ({ id: `tnt_fixture${n}`, task_id: `alc_fixture${n}`, kind: "stopped", from_name: "Simone", lane: "ops",
+    subject: "Alert: TEST Money is at risk", needs_her: 1, created_at: 1,
+    body: "\"TEST Money is at risk\" needs you.\n\nWhat Simone tried: Read the TEST record.\nWhat is needed from you: Say whether to pay.",
+    tried: JSON.stringify({ needs: "her_decision", need: "Say whether to pay.", tried: "Read the TEST record.", run: "tsk_fixture", at: 1 }) });
+
+  it("sends one email for each card, and never reads a card as a task that is gone", async () => {
+    const got = await run("task-notices.mjs", [], [notice(1), notice(2)]);
+    expect(got.status, got.said).toBe(0);
+    expect(got.mails, got.said).toHaveLength(2);
+    for (const mail of got.mails) expect(mail.subject).toContain("Alert: TEST Money is at risk");
+    expect(got.calls.filter((c) => c.url.includes("/api/boss/tasks/"))).toEqual([]);
+  });
+
+  it("the command line hands its ref to the card", async () => {
+    const got = await run("notify.mjs", ["--from", "Simone", "--key", "job:fixture", "--subject", "TEST a job could not run", "--body", "TEST. Nothing is wrong; these words are invented."]);
+    expect(got.carded.map((c) => c.key), got.said).toEqual(["job:fixture"]);
+  });
+});
+
+describe("a sender's ref reaches the card", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const posted = async (send: (fake: typeof fetch) => Promise<unknown>) => {
+    const dir = await mkdtemp(join(tmpdir(), "ref-"));
+    for (const [k, v] of [["VITEST", ""], ["NODE_ENV", ""], ["BOSS_OS_MAIL_KEY", "re_fixture_key_for_the_send_gate"],
+      ["BOSS_PASSCODE", "fixture"], ["BOSS_OS_HELD_MAIL_DIR", dir], ["BOSS_OS_SENT_MAIL_DIR", dir]] as const) vi.stubEnv(k, v);
+    const carded: any[] = [];
+    const fake = (async (url: unknown, init: any) => {
+      if (String(url).endsWith("/api/boss/alarms/alert")) carded.push(JSON.parse(init.body));
+      return Response.json({ id: "re_fixture", data: {} });
+    }) as typeof fetch;
+    try {
+      await send(fake);
+      return carded.map((c) => c.key);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+  const words = (subject: string) => ({ to: "owner@example.com", subject, text: "TEST. Nothing is wrong; these words are invented." });
+
+  it("through sendAs", async () => {
+    expect(await posted((fake) => sendAs("Toni", { ...words("TEST money ref"), alert: "money-at-risk", alertKey: "risk:fixture" }, fake))).toEqual(["risk:fixture"]);
+  });
+
+  it("raises a card for each ref when two share a subject", async () => {
+    expect(await posted(async (fake) => {
+      for (const alertKey of ["job:first", "job:second"]) await sendAsEmployee("Simone", { ...words("TEST the same words"), owner: { layout: "note", why: "TEST" }, alert: "job-alert", alertKey } as any, fake);
+    })).toEqual(["job:first", "job:second"]);
   });
 });

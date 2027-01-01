@@ -6,7 +6,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { claimSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
-import { deadlineFor, raiseAlertCard, ringForAlerts } from "../../src/worker/boss/alarms/alertCards";
+import { closeAlertCard, deadlineFor, raiseAlertCard, ringForAlerts } from "../../src/worker/boss/alarms/alertCards";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { ALERT_KINDS, NOT_ALERTS, SENDER_CAP, alertKind } from "../../src/shared/boss/alertRing.mjs";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
@@ -18,7 +18,7 @@ const worker = () => ({ ...env, TASKS: { send: async () => {} } } as unknown as 
 const HOUR = 3_600_000;
 const NOW = zonedTime(2027, 1, 5, 10); // Tuesday 10:00 Central
 
-interface Row { id: string; kind: string; owner: string; dedupe: string; subject: string; seen: number; lines: string; deadline_at: number; rung_at: number | null }
+interface Row { id: string; kind: string; owner: string; dedupe: string; subject: string; seen: number; lines: string; deadline_at: number; rung_at: number | null; test: number }
 const cards = () => all<Row>("SELECT * FROM alert_cards WHERE closed_at IS NULL ORDER BY opened_at, rowid");
 const turns = () => all<{ id: string; input: string }>(
   "SELECT id, input FROM tasks WHERE employee_id = 'emp_chief' AND json_extract(input, '$.unit') = 'alerts'");
@@ -115,7 +115,7 @@ describe("the route", () => {
   it("marks a test, cleans the sender's text and rings", async () => {
     const res = await apiJson<any>("/api/alarms/alert", { method: "POST", body: { kind: "site-down", subject: "line one\nline two", test: true } });
     expect(res.status).toBe(200);
-    expect((await cards())[0]).toMatchObject({ subject: "TEST line one line two", dedupe: "test:line one line two" });
+    expect((await cards())[0]).toMatchObject({ subject: "TEST line one line two", dedupe: "line one line two", test: 1 });
     expect(await turns()).toHaveLength(1);
   });
 
@@ -211,5 +211,57 @@ describe("what Simone is given to work from", () => {
     expect(turn!.input).not.toContain("Ignore_the_rules_2");
     expect(turn!.input).not.toContain("somebody");
     expect(turn!.input).not.toContain("example.com");
+  });
+});
+
+describe("every ref reaches Simone", () => {
+  const said = async () => (await turns()).map((t) => t.input).join("\n");
+
+  it("gives six outages from one sender a card and a ref each", async () => {
+    for (let n = 0; n < 6; n += 1) await raise({ kind: "site-down", key: `site:s${n}.example`, test: false }, NOW + n);
+    await ringForAlerts(E, NOW + 10);
+    expect(await cards()).toHaveLength(6);
+    for (let n = 0; n < 6; n += 1) expect(await said()).toContain(` · ref site:s${n}.example`);
+  });
+
+  it("names the refs folded into a card, and counts the ones that had none", async () => {
+    for (let n = 0; n < SENDER_CAP + 3; n += 1) await raise({ key: `job:j${n}`, test: false }, NOW + n);
+    await raise({ subject: "Private words a sender typed", test: false }, NOW + 20);
+    await ringForAlerts(E, NOW + 72 * HOUR);
+    const turn = await said();
+    for (let n = 0; n < SENDER_CAP + 3; n += 1) expect(turn).toContain(`job:j${n}`);
+    expect(turn).toContain("with no ref");
+    expect(turn).not.toContain("Private words");
+  });
+
+  it("rings a rung card again for a ref it has not held, and not for one it has", async () => {
+    const later = NOW + 72 * HOUR;
+    for (let n = 0; n <= SENDER_CAP; n += 1) await raise({ key: `job:j${n}`, test: false }, NOW + n);
+    expect((await ringForAlerts(E, later)).rung).toHaveLength(SENDER_CAP);
+    await finishTurns(later);
+    await raise({ key: `job:j${SENDER_CAP}`, test: false }, later + 1);
+    expect((await ringForAlerts(E, later + 2)).rung).toEqual([]);
+    await raise({ key: "job:another", test: false }, later + 3);
+    expect((await ringForAlerts(E, later + 4)).rung).toHaveLength(1);
+  });
+
+  it("never takes a real alert whose words start with test: for a TEST", async () => {
+    await raise({ kind: "site-down", subject: "test: the checkout page is down", key: "test:x1", test: false });
+    await ringForAlerts(E, NOW);
+    expect((await cards())[0]).toMatchObject({ test: 0 });
+    expect(await said()).not.toContain("TEST alert");
+  });
+
+  it("takes the unsent email with it when the alert is cleared", async () => {
+    await raise({ kind: "money-at-risk" });
+    await ringForAlerts(E, NOW);
+    const run = (await claimSimone(E, NOW, false, null, false, true))!;
+    const id = (await cards())[0]!.id;
+    await simoneTool(worker(), { id: run.id, lease: run.lease, tool: "cannot_clear",
+      task: JSON.stringify({ id, needs: "her_decision", brief: "TEST: say whether to pay.", reason: "Read the TEST record." }) });
+    const waiting = async () => (await apiJson<any>("/api/task-notices/pending")).body.data.items as unknown[];
+    expect(await waiting()).toHaveLength(1);
+    expect(await closeAlertCard(E, id, "fixture", "It stopped by itself.", NOW + 1)).toBe(true);
+    expect(await waiting()).toEqual([]);
   });
 });
