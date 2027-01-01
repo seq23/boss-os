@@ -86,6 +86,8 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_PASSCODE?: string;
   /** What scheduled jobs sign in to Boss OS with, in place of the passcode (32+ random bytes). */
   BOSS_JOB_KEY?: string;
+  /** Her own one-time secret for the Agent Bridge passkey. Passed through by bossMount.toBossEnv. */
+  BRIDGE_PASSKEY_SETUP_CODE?: string;
   BOSS_SESSION_SECRET?: string;
   /** WHO MAY INSTRUCT BOSS OS: the owner's addresses, comma list. Absent = nobody (settings/ownerAddresses.mjs). */
   BOSS_EXTRA_OWNER_SENDERS?: string;

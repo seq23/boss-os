@@ -4,7 +4,9 @@ import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { ok, badRequest, notFound, conflict } from "../lib/http";
+import { AppError, ok, badRequest, notFound, conflict } from "../lib/http";
+import { isBridgeApproval, requireTap, TAP_HEADER } from "../agentBridge/passkey";
+import { HERS_ONLY, openedByHer } from "../auth";
 import { getNumber } from "../lib/settings";
 import { isLane } from "../../../shared/boss/lanes";
 import { executeDecision, type ApprovalRow } from "../approvals/execute";
@@ -282,7 +284,16 @@ approvals.post("/:id/decide", async (c) => {
    * duty draft's thread — takes exactly this path with no HTTP call from the Worker to itself.
    * The route validates the body and the batch; `decideApproval` does the rest.
    */
-  const { approval: row, execution } = await decideApproval(c.env, { id, decision: decision as Decision, note: note ?? null, batch, decidedBy: "boss" });
+  // A bridge card takes no answer from a job's session, and a yes on it needs a tap bound to this exact request.
+  let tapped = false;
+  if (await isBridgeApproval(c.env.DB, id)) {
+    if (!openedByHer(c.get("session"))) throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+    if (decision === "approved") {
+      await requireTap(c.env, c.req.header(TAP_HEADER), { method: "POST", path: c.req.path, body: parsed }, Date.now());
+      tapped = true;
+    }
+  }
+  const { approval: row, execution } = await decideApproval(c.env, { id, decision: decision as Decision, note: note ?? null, batch, decidedBy: "boss", tapped });
   return ok(c, { approval: row, execution, batch_id: batch?.id ?? null });
 });
 

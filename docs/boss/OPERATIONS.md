@@ -1466,6 +1466,13 @@ client too, so ChatGPT cannot start again: `DELETE /api/boss/agent-bridge/owner/
 for that vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or
 card and no business mailbox.
 
+**Her passkey (before anything can be switched on).** Add the Worker secret `BRIDGE_PASSKEY_SETUP_CODE` (20
+characters or more, only she does this) in Cloudflare, then on her phone: Boss OS, Settings, Agent Bridge passkey,
+enter the code, Face ID. From then on every step below that switches something on, makes a key, enters Dot's client
+or approves work needs that passkey tap on a Boss OS screen; a bare API call or a job's session is refused. Switching
+off, refusing, revoking and disconnecting need no tap. A lost phone: save a new code and register again (the bridge
+starts over: old keys stop and every switch is off).
+
 **Connect Muse or Duet** (a token she pastes): `POST /api/boss/agent-bridge/owner/tokens` with `{"agent":"muse"}`
 or `{"agent":"duet"}`. The token is shown once, in that answer only: paste it into the agent's secure prompt, never
 into a chat, file or log. Then switch on the agent and the bridge.

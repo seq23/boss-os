@@ -16,6 +16,8 @@ import {
   agentOn, bridgeOn, BridgeError, mintToken, refuse, revokeToken, setSwitch, spendLimits, tokenAgent, type Agent,
 } from "../agentBridge/core";
 import { OWN_HOSTS } from "../agentBridge/evidence";
+import { passkeyState, register, registerOptions, TAP_HEADER, tapOptions } from "../agentBridge/passkey";
+import { AppError } from "../lib/http";
 import { oauthCaller, RESOURCE_METADATA, TOOL_SCOPES } from "../agentBridge/oauth";
 import { callTool, SHAPES } from "../agentBridge/tools";
 import { syncCardsSoon } from "../agentBridge/cards";
@@ -246,6 +248,9 @@ async function input<T>(c: Ctx, shape: z.ZodType<T>): Promise<T> {
   const parsed = shape.safeParse(await c.req.json().catch(() => null));
   return parsed.success ? parsed.data : refuse(400, "bad_input", "that request is not the right shape");
 }
+const badShape = (): never => {
+  throw new AppError(400, "That request is not the right shape");
+};
 
 /** The board (design 17), with token ids and dates so one can be revoked: never a token's value or hash. */
 agentBridge.get("/owner/board", async (c) => {
@@ -313,6 +318,30 @@ agentBridge.delete("/owner/tokens/:id", async (c) => {
   } catch (e) {
     return refusal(c, e);
   }
+});
+/*
+ * Passkeys (agentBridge/passkey.ts). `tapGuard` in index.ts asks every other write here for a tap; these three
+ * check their own proof (the setup code, or a tap on a passkey already saved). Their refusals go to the app's
+ * error handler, so the screen gets the plain sentence and what to do.
+ */
+agentBridge.get("/owner/passkeys", async (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, data: await passkeyState(c.env.DB, c.env) });
+});
+agentBridge.post("/owner/taps", async (c) => {
+  const { method, path, body } = await input(c, z.strictObject({ method: z.enum(["POST", "DELETE"]), path: z.string().max(300), body: z.unknown() })).catch(badShape);
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, data: await tapOptions(c.env, { method, path, body: body ?? null }, Date.now()) });
+});
+agentBridge.post("/owner/passkeys/options", async (c) => {
+  const body = await input(c, z.strictObject({ code: z.string().max(200).optional() })).catch(badShape);
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, data: await registerOptions(c.env, body, c.req.header(TAP_HEADER), Date.now()) });
+});
+agentBridge.post("/owner/passkeys", async (c) => {
+  const { response } = await input(c, z.strictObject({ response: z.looseObject({ id: z.string().max(1400), response: z.looseObject({}) }) })).catch(badShape);
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, data: await register(c.env, response as unknown as Parameters<typeof register>[1], Date.now()) });
 });
 /** Her own tasks and withdrawals go through the same rules as anyone's (create_task, withdraw_task, …). */
 agentBridge.post("/owner/tools/:tool", async (c) => {

@@ -6,6 +6,7 @@ import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
 import { asList } from "../components/panels";
 import { VoiceKey } from "../components/VoiceKey";
+import { BridgePasskeys } from "../components/BridgePasskeys";
 
 type Panel = "overview" | "cost" | "audit" | "health" | "diagnostics" | "governance";
 
@@ -45,6 +46,7 @@ export function Settings({ onLock }: { onLock: () => void }) {
       {panel === "overview" && (
         <>
           <VoiceKey />
+          <BridgePasskeys />
           <OpenAiFirst onError={setError} />
           <p className="eyebrow">Cost mode</p>
           {modes.map((m) => (

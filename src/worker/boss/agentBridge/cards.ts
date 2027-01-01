@@ -66,9 +66,6 @@ export async function liveCards(db: D1Database): Promise<LiveCard[]> {
   });
 }
 
-export const isBridgeCard = async (db: D1Database, approvalId: string): Promise<boolean> =>
-  !!(await db.prepare("SELECT 1 FROM judgement_calls WHERE approval_id = ? AND resume_kind = ?").bind(approvalId, RESUME_KIND).first());
-
 /** When the task's words or its doer last changed. Advice written before that was about something else. */
 const changedAt = (task: string) => `COALESCE((SELECT MAX(at) FROM agent_bridge_audit WHERE task_id = ${task} AND outcome = 'ok'
     AND tool IN ('create_task', 'delegate_task', 'reassign_task', 'card_change', 'answer_hold')), 0)`;

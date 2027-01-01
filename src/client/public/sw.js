@@ -150,6 +150,8 @@ self.addEventListener("fetch", (event) => {
 
   // Institutional state is never served from cache.
   if (url.pathname.startsWith("/api/")) return;
+  // The sign-in page script keeps one name across deploys (vite.config.ts), so it is never served from cache.
+  if (url.pathname === "/bridge-tap.js") return;
 
   if (event.request.mode === "navigate") {
     event.respondWith(

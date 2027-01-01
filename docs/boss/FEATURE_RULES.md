@@ -1429,8 +1429,7 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
 6. **Her yes where it is hers.** A task that needs her waits for her, as one record; an approval is for that exact
    text and lasts seven days. Only words she wrote herself count as her yes: words anyone else changed wait for her
    again. Every write to her side of the bridge needs a session opened with the passcode: a session opened with a job key only reads
-   there, and it cannot answer a bridge card on the ordinary approvals route either. Jobs hold the passcode too, so no agent is connected until approvals and new keys also need a tap only
-   she can make. The reader of her emailed words sees every part of a hand-off in full.
+   there, and it cannot answer a bridge card on the ordinary approvals route either. The reader of her emailed words sees every part of a hand-off in full.
 7. **A hold stays held.** Reassigning a held task is refused; she or Simone lifts a hold. Reassigning a task starts
    it fresh for the new agent: the last agent's result, proof and reasons are cleared from it and kept where only
    she sees them.
@@ -1473,8 +1472,24 @@ It is a different thing from `/api/boss/bridge`, which is unchanged. The rules a
    consent cannot write. Revoke, disconnect and switching off work on the next call, also in the middle of a claimed
    task; a switch or store that cannot be read refuses.
 
-Not built yet: connecting Muse, Duet or Dot. No agent is connected until those
-are built. Noelle stays off until Sequoia switches her on.
+17. **Her tap, and only hers.** Jobs hold the passcode too, so signing in is not enough: approving bridge work (on
+    the bridge or the general approval screen), making a new key, turning the bridge or any agent's switch on, and
+    Allow on Dot's sign-in page, entering Dot's sign-in client, and saving another passkey each need her passkey
+    with Face ID, Touch ID or the device code. One tap is for one exact
+    request (the task and the words she was shown, or the switch and its value), is used once and lasts two minutes.
+    Turning things off, refusing, revoking and disconnecting never need it. Words handed to the bridge by a job
+    are never counted as her yes.
+18. **Until she has a passkey, those stay off.** The first one needs a setup code only she sets
+    (`BRIDGE_PASSKEY_SETUP_CODE`), and each code works once. A passkey saved with a setup code starts the bridge over:
+    earlier passkeys and keys stop working and every switch is off, which is also the way back from a lost phone. A
+    new passkey is shown on the Settings screen and emailed to her. What this cannot stop: someone who can deploy code
+    or write the database (a Cloudflare token that can edit this Worker), or who controls her Mac and gets her to
+    touch Touch ID for something she did not see.
+19. **A restore only tightens.** It never brings back a passkey, a tap or a live key, or turns a switch on; a task
+    that was not refused goes back to unread and needs her tap again.
+
+Not built yet: no outside agent is connected until she saves a passkey on her own device, turns the bridge and
+that agent on, and gives it a key or signs it in. Noelle stays off until Sequoia switches her on.
 
 **Her screens.** Team, Agents, "Outside agents": groups Needs you, Stuck, Moving and Done this week, never the same
 task in two. A task page shows the brief, what done means, the proof and the history as sentences. Words an agent wrote
