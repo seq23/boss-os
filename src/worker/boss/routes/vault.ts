@@ -6,6 +6,7 @@ import { audit, auditStatement } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
 import { CHURN_TABLES, SNAPSHOT_KEEP, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
+import { dropBridgeCards, unapproveAll } from "../agentBridge/core";
 
 export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -1425,6 +1426,7 @@ vault.post("/restore", async (c) => {
   // commit is the only correct answer, and it has the bonus that a restore
   // either lands completely or not at all. A half-applied restore would be
   // worse than no restore.
+  await dropBridgeCards(c.env.DB, parsed.tables);
   const applied: Record<string, number> = {};
   const statements: D1PreparedStatement[] = [c.env.DB.prepare(`PRAGMA defer_foreign_keys = ON`)];
 
@@ -1483,15 +1485,8 @@ vault.post("/restore", async (c) => {
   if (applied.agent_bridge_tokens) statements.push(c.env.DB.prepare("UPDATE agent_bridge_tokens SET revoked_at = ? WHERE revoked_at IS NULL").bind(Date.now()));
   if (applied.agent_bridge_settings) statements.push(c.env.DB.prepare("DELETE FROM agent_bridge_settings"));
   if (applied.agent_bridge_agents) statements.push(c.env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0, training_off_at = NULL"));
-  // Nor does an old yes come back: every approval is unread again, and above green it waits for her own card.
-  // A held task stays held and returns to triage when it is let go. A refusal stays a refusal.
-  if (applied.agent_bridge_tasks) {
-    statements.push(c.env.DB.prepare(`UPDATE agent_bridge_tasks SET approval = CASE WHEN approval = 'refused' THEN 'refused' ELSE 'unread' END,
-      approval_by = NULL, approval_at = NULL, approval_hash = NULL, her_tap_needed = 1, crossed = 0, cleared = '{}',
-      lease_holder = NULL, lease_expires_at = NULL, paused_lease_ms = NULL,
-      prior_status = CASE WHEN status = 'held' THEN 'triage' ELSE prior_status END,
-      status = CASE WHEN status IN ('open','claimed','checking','returned') THEN 'triage' ELSE status END`));
-  }
+  // Nor does an old yes come back.
+  if (applied.agent_bridge_tasks) statements.push(unapproveAll(c.env.DB));
 
   // The restore's record and its audit row are the LAST statements of the same transaction: a
   // restore never lands unrecorded, and a record never claims a restore that rolled back. Last,
