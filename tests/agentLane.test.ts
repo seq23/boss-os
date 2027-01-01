@@ -125,7 +125,7 @@ describe("the public log", () => {
   });
 
   it("hands Simone's runner the shared lane state, so a sign-in known to be out is not launched", async () => {
-    const env = { AGENT_TURN_ID: "tsk_fixture", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "t" };
+    const env = { AGENT_TURN_ID: "tsk_fixture", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-invented-0123456789" };
     const api = async (_m: string, path: string) => path === "/claim" ? { call: { id: "tsk_fixture", lease: 1, roster: [], message: { body: "TEST", context: "" } } } : { released: true, replied: true };
     const ran: string[] = [];
     const lanes = ["claude_seat", "codex_seat"].map((lane) => ({ lane, run: async () => { ran.push(lane); return { log: "", successful: true, receipts: ["x"] }; } }));
