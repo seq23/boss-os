@@ -2620,12 +2620,12 @@
       "id": "boss-os-grader",
       "kind": "research",
       "name": "Agent check from outside",
-      "what": "Each morning a separate check asks Simone, Noelle, Wren and Walker to prove they can still read, hand on and send. Report only for the first 14 days.",
+      "what": "Looks every 15 minutes, and from 5:45 each morning asks Simone, Noelle, Wren and Walker to prove they can still read, hand on and send. Report only for the first 14 days.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "cloudflare",
       "slots": [
-        "daily 05:45"
+        "every 15m"
       ],
       "since": "2027-01-03",
       "emails": false,
