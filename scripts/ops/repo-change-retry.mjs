@@ -48,7 +48,7 @@ export async function retryChange({ api, id, log = console.log }) {
     tag = stopTag(before.failure);
     await api.post(`/repo-changes/${id}/retry`, { reason: "the fault behind its stop is fixed", via: "command" }); // says a command sent it, not her tap
     const after = await api.get(`/repo-changes/${id}`);
-    if (after?.phase === "failed") { log(`NAMED STOP [RETRY_NOT_TAKEN] ${id} ${after?.phase ? "still reads failed" : "could not be read back"}`); return 1; }
+    if (!after?.phase || after.phase === "failed") { log(`NAMED STOP [RETRY_NOT_TAKEN] ${id} ${after?.phase ? "still reads failed" : "could not be read back"}`); return 1; }
     log(`${id}: retried, now ${after.phase}`);
   } catch (e) { log(`NAMED STOP [RETRY_REFUSED] ${id}: ${e.message}`); return 1; }
   try {
