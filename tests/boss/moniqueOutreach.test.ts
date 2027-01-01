@@ -17,6 +17,8 @@ import {
   GUIDES_SENDER, MAX_FOLLOW_UPS, NEURO_QUALIFY, assertOutreachMailboxAllowed, assertOutreachSetupTarget, assertSenderAllowed, businessByKey, BUSINESSES, OUTREACH_MAILBOX, testRecipients, startHold,
 } from "../../src/worker/boss/outreach/catalog";
 import CATALOG_SOURCE from "../../src/worker/boss/outreach/catalog.ts?raw";
+import EMAIL_MAP from "../../src/shared/boss/emailMap/manifest.json";
+import { RESUME_HANDLERS } from "../../src/worker/boss/approvals/resume";
 const OUTREACH_SOURCES = import.meta.glob("../../src/worker/boss/outreach/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 import REFERRALS_SOURCE from "../../src/worker/boss/outreach/referrals.ts?raw";
 import GMAIL_SOURCE from "../../src/worker/boss/outreach/gmail.ts?raw";
@@ -1796,6 +1798,11 @@ const held = async () => (await env.DB.prepare(`SELECT email FROM outreach_prosp
 const realSends = (g: { sends: { to: string; raw: string }[] }) => g.sends.filter((s) => s.to !== testRecipients()[0]);
 
 describe("the Memphis community list lands off", () => {
+  it("is marked inert on the Email Map only while it has no send date, so a date forces a live row that needs its ship-review PASS", () => {
+    const onMap = (EMAIL_MAP as { rows: { id: string; runs: string }[] }).rows.find((r) => r.id === "memphis-community-list")!;
+    expect(onMap.runs === "inert").toBe(SHIPPED.notBefore === null);
+  });
+
   it("as shipped has no send date, so nothing goes whatever else is ready", async () => {
     await reset();
     await env.DB.prepare(`DELETE FROM outreach_prospects WHERE business_key = ?`).bind(KEY).run();
@@ -1957,6 +1964,18 @@ describe("the Memphis community list (a one-off campaign)", () => {
     expect(realSends(g).map((s) => s.to)).toEqual([office(1)]);
   }, 30_000);
 
+  it("takes the unsubscribe mail our own header makes, empty body and all, without asking a model", async () => {
+    await firstSends(2);
+    // No model answer is set up: one that had to be asked would hold the reply and suppress nobody.
+    modelReplies({});
+    const bare: Inbound = { ...mail("bare", 0, JAN5_9AM + 3 * HOUR, ""), subject: "Unsubscribe" };
+    const g = withMx({ inbound: [bare] });
+    await runOutreachTick(await tickEnv(), JAN5_9AM + 4 * HOUR, g.fetchImpl);
+    expect(await suppressedList()).toEqual([office(0)]);
+    await dayTicks(g, 7, 10);
+    expect(realSends(g).map((s) => s.to)).toEqual([office(1)]);
+  }, 30_000);
+
   it("stops the follow-up for a person who answers with a new email", async () => {
     await firstSends(2);
     modelReplies({ yes: { classification: "interested", replyNeed: "invites", excerpt: "Send it over." } });
@@ -2041,12 +2060,33 @@ describe("the Memphis community list (a one-off campaign)", () => {
     const g = withMx({ inbound: [{ id: "q1", threadId: "th-ask", from: "Office <office@church.example>", subject: `Re: ${SUBJECT}`, body: "One of your phone numbers is old." }] });
     await runOutreachTick(await tickEnv(), JAN5_9AM + 3_600_000, g.fetchImpl);
     const card = await row<any>(
-      `SELECT j.question, j.resume_detail FROM outreach_replies r JOIN judgement_calls j ON j.approval_id = r.approval_id WHERE r.gmail_message_id = 'q1'`,
+      `SELECT j.id, j.question, j.resume_detail FROM outreach_replies r JOIN judgement_calls j ON j.approval_id = r.approval_id WHERE r.gmail_message_id = 'q1'`,
     );
     expect(card, "every reply to the list reaches her").toBeTruthy();
     const draft = JSON.parse(card.resume_detail).body as string;
     expect(draft).toBe("Thank you for writing back.\n\nS.L. Taylor\nThe Industry Guides\nmemphisseniorcarehomes.com");
     expect(card.question).not.toMatch(/\$|free month|featured|listing/i);
     expect(realSends(g)).toHaveLength(0);
+
+    // Approved: the draft is written from the address that wrote to them, not the mailbox's own.
+    let mime = "";
+    vi.stubGlobal("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "t", expires_in: 3600 });
+      if (url.endsWith("/drafts")) {
+        const raw = (JSON.parse(String(init?.body)) as { message: { raw: string } }).message.raw;
+        mime = atob(raw.replace(/-/g, "+").replace(/_/g, "/"));
+        return Response.json({ id: "r1", message: { id: "m1", labelIds: ["DRAFT"] } });
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as typeof fetch);
+    try {
+      const out = await RESUME_HANDLERS.outreach_interested!(await tickEnv(), { id: card.id } as never, "approve" as never, null as never, JAN5_9AM + 2 * 3_600_000);
+      expect(out.detail).toContain(`written from "S.L. Taylor / The Industry Guides" <${LIST.sender}>`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(mime).toContain(`From: "S.L. Taylor / The Industry Guides" <${LIST.sender}>\r\n`);
+    expect(mime).toMatch(/^To: .*office@church\.example/m);
   });
 });

@@ -1,6 +1,6 @@
 -- The Memphis community list lands OFF (1 Jan 2027). Its approved words and 57-address list wait for
--- the owner's word: nothing goes until this pause is lifted, and never before 5 Jan 2027 9:00 Central
--- (catalog.ts `notBefore`). Touches this one new key only; every other business keeps its own switch.
+-- the owner's word: nothing goes until this pause is lifted and a send date is set (catalog.ts
+-- `notBefore`, unset today). Touches this one new key only; every other business keeps its own switch.
 INSERT INTO outreach_domain_state (business_key, paused_at, pause_reason, updated_at)
 VALUES ('memphiscommunitylist', CAST(strftime('%s','now') AS INTEGER) * 1000,
         'Off until your word: the Memphis community list waits for your test email and your go.',

@@ -720,7 +720,10 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     const failedRecipient = msg.headers["content-type"]?.toLowerCase().includes("report-type=delivery-status")
       || msg.headers["x-failed-recipients"] ? bouncedAddress(msg.body, msg.headers) : null;
     let meaning: ReplyMeaning | null = null;
-    if (!failedRecipient) {
+    // Our own List-Unsubscribe header asks for exactly this subject (compose.ts), and the mail it makes can be
+    // empty: an opt-out in code, no model asked.
+    const optOut = (msg.headers["subject"] ?? "").trim().toLowerCase() === "unsubscribe";
+    if (!failedRecipient && !optOut) {
       // Orphan messages in the delivery-notice search must carry a DSN field to affect outreach.
       if (!prospect) continue;
       // Read on the capped Claude API first, then free lanes with names masked (classify.ts readOnClaudeApi).
@@ -734,7 +737,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
       if (result.status !== "ok") { holdReply(held, prospect, result.status); continue; }
       meaning = result.meaning;
     }
-    const cls: ReplyClass = meaning?.classification ?? "bounce";
+    const cls: ReplyClass = meaning?.classification ?? (optOut && !failedRecipient ? "unsubscribe" : "bounce");
     let subject = from;
     if (cls === "bounce") {
       const failed = failedRecipient ?? prospect?.email ?? null;
@@ -905,12 +908,12 @@ async function raiseOneOffReply(
     title: `${b.brand}: ${p.org_name ?? from} wrote back`,
     question:
       `${p.org_name ?? from} (${from}) replied to the community list email:\n\n${quoteOf(meaning.excerpt, 500)}\n\n` +
-      `Suggested next step: ${b.nextStep}\n\nApprove and the reply below goes to your drafts in st@time-2-read.com, to everyone on their email. Add your answer before you send it:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
+      `Suggested next step: ${b.nextStep}\n\nApprove and the reply below goes to your drafts, written from ${b.sender}, to everyone on their email. Add your answer before you send it:\n${recipientLines(recipients).join("\n")}\n\n${reply}`,
     resumeKind: "outreach_interested",
     employeeId: "emp_relationship",
     lane: "ops",
     risk: "low",
-    resumeDetail: { prospect_id: p.id, to: recipients.to.join(", "), cc: recipients.cc, subject: `Re: ${p.last_subject ?? b.brand}`, body: reply, business_key: b.key },
+    resumeDetail: { prospect_id: p.id, from: `"${b.oneOff!.fromName}" <${b.sender}>`, to: recipients.to.join(", "), cc: recipients.cc, subject: `Re: ${p.last_subject ?? b.brand}`, body: reply, business_key: b.key },
   }, now);
   return raised.approvalId;
 }

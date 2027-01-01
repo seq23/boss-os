@@ -23,10 +23,10 @@ export function canSpamFooter(why: string, unsub: string, lines: string[]): stri
   return `--\n${why} Unsubscribe with one click: ${unsub}\n${lines.join("\n")}\n`;
 }
 
-/** The footer's company line, e.g. "USCIS Exam Guides is a property of <the umbrella company>." + address. */
 /** The address a reader may write to. A one-off list names only its own sender, never a main domain's. */
 const contactFor = (b: Business) => (b.oneOff ? b.sender : UMBRELLA_CONTACT);
 
+/** The footer's company line, e.g. "USCIS Exam Guides is a property of <the umbrella company>." + address. */
 export function companyLines(b: Business, address: string): string[] {
   const company = footerCompany(b);
   return company === b.brand ? [`${b.brand}, ${address}`] : [`${b.brand} is a property of ${company}.`, `${company}, ${address} · ${contactFor(b)}`];

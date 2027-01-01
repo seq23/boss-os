@@ -11,8 +11,9 @@ import { gmailPayloadText, type GmailPart } from "../../../shared/boss/mail/gmai
  * second and last exception and holds it to: the pinned mailbox, compose and readonly scopes only,
  * no forbidden domain anywhere in it, and `assertSenderAllowed` before every send.
  *
- * Reading is narrow on purpose: only messages in threads outreach started, and bounce notices. A
- * message in that mailbox that belongs to no outreach thread is never fetched.
+ * Reading is narrow on purpose. A message is opened only if it is in a thread outreach started, is a bounce
+ * notice, comes from an address outreach has written to (a reply or opt-out sent as a fresh email), or is
+ * the test inbox writing to a one-off sender (the proof that replies arrive). No other message is opened.
  */
 import { stageSentMail } from "../mail/history";
 import { throughOwnerDoor } from "../mail/ownerDoor";
