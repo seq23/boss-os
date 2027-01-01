@@ -172,6 +172,11 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           client.end(JSON.stringify({ ok: false, code: "BRIDGE_RUN_CANNOT_DO_THIS" }));
           return;
         }
+        // The grader's TEST: the two tools Boss OS allows it, and none of the ones that run here on the Mac.
+        if (call?.message?.source === "capability_test" && tool !== "read_mail_material" && tool !== "test_ring") {
+          client.end(JSON.stringify({ ok: false, code: "CAPABILITY_TEST_CANNOT_DO_THIS" }));
+          return;
+        }
         if (tech && !techToolAllowed(tech.repo, tool, task)) {
           client.end(JSON.stringify({ ok: false, code: "TECH_CANNOT_DO_THIS" }));
           return;

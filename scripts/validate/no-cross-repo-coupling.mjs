@@ -113,6 +113,14 @@ export function stripComments(source) {
 const BOSS_SUBTREE = "src/worker/boss/";
 const BOSS_MOUNT = "src/worker/bossMount.ts";
 
+/**
+ * The outside grader is its own Worker (workers/grader/wrangler.toml), not this one. Its five names are
+ * exact: its own book, two settings, and one RPC door into each OS (no database, bucket or KV). Any other
+ * binding in its folder, and any of these names outside it, is still a violation.
+ */
+const GRADER_WORKER = "src/grader/";
+const GRADER_BINDINGS = /env\.(BOOK|BOSS|WPOS|PHASE_SWITCH|FORCE_RED)\b/g;
+
 export function checkSources(files) {
   const violations = [];
   for (const [rel, rawSource] of Object.entries(files)) {
@@ -143,7 +151,8 @@ export function checkSources(files) {
     // Remove the declared non-storage bindings before looking for a foreign one, so a
     // legitimate credential reference cannot mask an illegitimate storage binding later in
     // the same file.
-    const withoutDeclared = source.replace(new RegExp(DECLARED_NON_STORAGE_BINDINGS.source, "g"), " ");
+    let withoutDeclared = source.replace(new RegExp(DECLARED_NON_STORAGE_BINDINGS.source, "g"), " ");
+    if (rel.startsWith(GRADER_WORKER)) withoutDeclared = withoutDeclared.replace(GRADER_BINDINGS, " ");
     const foreignBinding = withoutDeclared.match(FOREIGN_BINDING);
     const bossTranslates = rel.startsWith(BOSS_SUBTREE) || rel === BOSS_MOUNT;
     if (foreignBinding && !bossTranslates) {
@@ -166,6 +175,7 @@ function selfTest() {
   const clean = {
     "src/worker/index.ts": "await env.WP_OS_DB.prepare('SELECT 1').first();\nreturn env.ASSETS.fetch(request);",
     "src/worker/boss/router/openrouter.ts": "const key = env.OPENROUTER_API_KEY;\nawait env.DB.prepare('SELECT 1').first();",
+    "src/grader/index.ts": "await env.BOSS.stats(a, b); await env.WPOS.evidence(c); env.BOOK.getByName('book');",
     // A declared non-storage setting is not another system's storage.
     "src/worker/effects/browserClient.ts": "const id = env.CF_ACCESS_CLIENT_ID;",
     // Boss intake's own private sender configuration, also read by Mac-side Node callers.
@@ -194,6 +204,8 @@ function selfTest() {
       "src/shared/boss/grid.mjs": 'import x from "../../../west-peek-network-os/lib.mjs";',
     },
     "foreign binding": { ...clean, "src/worker/services/sneaky.ts": "await env.NETWORK_OS_DB.prepare('SELECT 1').all();" },
+    "a database binding in the grader Worker": { ...clean, "src/grader/index.ts": "await env.PARTNER_DB.prepare('SELECT 1').all();" },
+    "a grader door name outside the grader Worker": { ...clean, "src/worker/services/sneaky.ts": "await env.WPOS.stats();" },
     "a Network OS hostname anywhere": { ...clean, "src/worker/services/sneaky.ts": 'await get("https://network-os.example.com/api/contacts");' },
     // A declared setting must not become a hiding place for a storage binding.
     "foreign storage binding alongside a declared setting": {
