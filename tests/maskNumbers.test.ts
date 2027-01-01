@@ -109,6 +109,10 @@ describe("shapes split, labelled or linked", () => {
     ["account number a few words on", "account number for the wire is 1234567", "account number for the wire is [number removed]"],
     ["account number then a colon", "account number at Example Bank: 1234567", "account number at Example Bank: [number removed]"],
     ["account said in brackets", "1234567 (my account)", "[number removed] (my account)"],
+    ["account at a named bank", "my account at Example Bank is 1234567", "my account at Example Bank is [number removed]"],
+    ["account after a note and a colon", "Account (checking, Example Bank): 1234567", "Account (checking, Example Bank): [number removed]"],
+    ["account said to be a named one", "1234567 is my Example checking account", "[number removed] is my Example checking account"],
+    ["card after a number that fails the checksum", "2027/411111/11111/11111", `2027/${OUT}`],
     ["camel-case account in a query", "bankAccountNumber=1234567", `bankAccountNumber=${OUT}`],
     ["SSN inside a link", "https://example.com/f?n=000-12-3456&x=1", `https://example.com/f?n=${OUT}&x=1`],
     ["SSN encoded inside a link", "https://example.com/f?n=000%2012%203456", `https://example.com/f?n=${OUT}`],
@@ -121,6 +125,13 @@ describe("shapes split, labelled or linked", () => {
     ["card before a currency", "4111111111111111 USD", `${OUT} USD`],
     ["SSN before a share count word", "000123456 shares", `${OUT} shares`],
     ["spaced digits that are no phone", "123 456 7890", OUT],
+    ["dashed phone said to be the account number", "account number is 901-555-0142", `account number is ${OUT}`],
+    ["account in a link path", "https://x.example/acct/12345678", `https://x.example/acct/${OUT}`],
+    ["account in a table", "|Account|1234567|", `|Account|${OUT}|`],
+    ["account after a bold label", "**Account:** 1234567", `**Account:** ${OUT}`],
+    ["account behind crosses", "Account Number: XXXX1234567", `Account Number: XXXX${OUT}`],
+    ["nine digits in five and four said to be an SSN", "12345-6789 is my SSN", `${OUT} is my SSN`],
+    ["SSN with mixed marks", "123.45 6789", OUT],
   ])("blanks a %s", (_shape, text, want) => {
     expect(blankNumbers(`Ref ${text} ok`)).toBe(`Ref ${want} ok`);
   });
@@ -128,9 +139,21 @@ describe("shapes split, labelled or linked", () => {
   it.each([
     "12500000 shares", "12500000 common shares", "shares: 12500000", "25000000 USD", "25 000 000 EUR", "25000000€",
     "12345678 options", "901 555 0142", "(901) 555 0142", "1 901 555 0142", "2024, 2025, 2026, 2027", "2024/2025",
-    "opened account 2027-01-01", "account 2027", "card ending 1111", "35.149534, -90.048981",
+    "opened account 2027-01-01", "accounting code is 123456", "account balance: $250000", "For account help, phone: 901 555 0142", "Account review, shares: 12500000", "the account holds: 12500000 shares", "social media budget is 250000", "account 2027", "card ending 1111", "35.149534, -90.048981",
     "https://example.com/j/12345678901",
   ])("keeps %s", (text) => {
+    expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
+  });
+
+  // Invented statement, invoice, CSV and address rows: nothing in them is private.
+  it.each([
+    "02/17/2027 6,523.66 31,397.29", "2027-07-06, 2027-05-02", "2027-06-09 8,859.97 25,086.44", "2027-06-09 89.00 7,879.28",
+    "INV 5897 2027-07-11 41,405.34", "41442 2027-03-04", "93833-921 79,428,333", "151 23330.76", "9501-51093.21-71088.88",
+    "970.51 2027-02-18", "435.43 1489.21", "6299, 810, 788, 465", "55470, 1453, 5152", "289 521 3105/720 855 3654",
+    "TX 70212 862-555-0142", "78701-1234 901-555-0142", "2027-01-15 901-555-0142", "02/15/2027 901 555 0142",
+    "+1 901 555 0142 2027-01-15", "balance in account: 125000.50", "account 250000 USD", "account is 901-555-0142",
+    "card: 901.555.0142",
+  ])("keeps the row %s", (text) => {
     expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
   });
 
@@ -158,6 +181,7 @@ describe("shapes split, labelled or linked", () => {
     ["SSN", { ssn: 123456789 }],
     ["tax id", { tax_id: 123456000 }],
     ["number under an account", { account: { number: 1234567 } }],
+    ["value under an account", { bank: { account: { value: 123456789 } } }],
     ["card in a list", { values: [4111111111111111] }],
     ["number too long to hold exactly", { n: 41111111111111110000 }],
     ["number nothing names", { ref: 123456789 }],
