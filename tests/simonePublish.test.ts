@@ -90,6 +90,28 @@ describe("posting once, recording it and telling her", () => {
     expect(again.mail).not.toHaveBeenCalled();
   });
 
+  it("lets Boss OS's receipt go only when nothing can have left", async () => {
+    const released = (s: ReturnType<typeof setup>) => s.asked.filter((a) => a.gate.not_sent === true).length;
+    const clear = setup(undefined, async () => ({ code: "LINKEDIN_KEY_REFUSED", why: "401", clear: true }));
+    await clear.go();
+    expect(released(clear)).toBe(1);
+
+    book([]);
+    const unclear = setup(undefined, async () => ({ code: "LINKEDIN_POST_REFUSED", why: "502", clear: false }));
+    await unclear.go();
+    expect(released(unclear)).toBe(0);
+
+    book([]);
+    const lost = setup(undefined, async () => { throw new Error("socket hang up"); });
+    await lost.go();
+    expect(released(lost)).toBe(0);
+
+    writeFileSync(ledger, "{ not json");
+    const broken = setup();
+    await broken.go();
+    expect(released(broken)).toBe(1);
+  });
+
   it("keeps the claim when the post may have left, drops it when nothing can have, and posts nothing over a broken record", async () => {
     const lost = setup(undefined, async () => { throw new Error("socket hang up"); });
     expect(await lost.go()).toMatchObject({ ok: false, code: "POST_UNCLEAR" });
