@@ -19,7 +19,7 @@ export function checkResult(l: Partial<Loop> | null | undefined): CheckResult | 
 export function resultToStore(row: Loop, verdict: { verdict: string; at: number }): CheckResult | null;
 export function nextCheckResult(row: Partial<Loop> | null | undefined, patch: Record<string, unknown> | null | undefined, section: string): CheckResult | null;
 export function isCheckFlag(l: Partial<Loop> | null | undefined): boolean;
-export function groupOf(l: Partial<Loop> | null | undefined, byId?: Map<string | undefined, Partial<Loop>>): LoopGroup;
+export function groupOf(l: Partial<Loop> | null | undefined, byId?: Map<string | undefined, Partial<Loop>>, today?: string): LoopGroup;
 export function checkDay(l: Partial<Loop> | null | undefined, today: string): CheckDay;
 export function isLaterWork(l: Partial<Loop> | null | undefined, today: string): boolean;
 export function boardOf<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string): Board<T>;
