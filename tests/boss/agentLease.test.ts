@@ -1,19 +1,24 @@
 /**
- * The shared lease and the cloud turn around it (plan step 3).
+ * The shared lease and the container turn around it: third in line, after her Mac and GitHub.
  * HOW IT BREAKS, each proven here:
- *   - two turns at once: her Mac and the cloud start together, one works;
+ *   - two places claim one ask: one lease, one winner, claimers racing;
  *   - silent death: the item is given back and the lease freed once it stops renewing;
+ *   - a stop before the ask ran (no sandbox, stale code): back with no try counted and no wait;
  *   - lease store unreachable: stop, never run unleased;
- *   - off switch: with no setting nothing starts in the cloud;
- *   - meter unreadable or at the cap: background turns go to the Mac, her own asks still run.
+ *   - off switch: with no setting nothing starts;
+ *   - budget reached or not known: no container, it says why, the ask stays queued;
+ *   - a form one run pressed is never pressed again by a later run.
  */
 import { env as testEnv } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
+import { claimSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/boss/agents/simone";
 import { LEASE_MS, leaseRow, renewLease, takeLease } from "../../src/worker/boss/agents/cloud/lease";
-import { CAP_DOLLARS, DOLLARS_PER_SECOND } from "../../src/worker/boss/agents/cloud/meter";
-import { cloudHas, endTurn, macClaim, wake } from "../../src/worker/boss/agents/cloud/turns";
+import { DOLLARS_PER_SECOND } from "../../src/worker/boss/agents/cloud/meter";
+import { CONTAINER_KEY, endTurn, reapCloud, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { putCloudflareUsage } from "../../src/worker/boss/router/modelLedger";
+import { CLOUDFLARE_OVERAGE_CAP_CENTS } from "../../src/shared/models/ledger.mjs";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
+import { BUSINESS_MAP, findEntry } from "../../src/shared/boss/businessMap.mjs";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { OPERATING_STOP } from "../../src/worker/boss/lib/operatingStop";
 import { setSetting } from "../../src/worker/boss/lib/settings";
@@ -22,7 +27,7 @@ import { api, insertTask, row, uid } from "./helpers";
 
 const env = testEnv as unknown as Env;
 const ask = { source: "boss_page", subject: "Fixture", body: "Check the team's work." } as const;
-const daily = { source: "simone_daily", subject: "Fixture daily", body: "The daily pass." } as const;
+const second = { ...ask, subject: "Second fixture" } as const;
 
 /** A runner that records what it was asked to start. */
 function runner(status = 202) {
@@ -30,140 +35,179 @@ function runner(status = 202) {
   const JOBS_RUNNER = { fetch: async (req: Request) => { calls.push(await req.json()); return new Response("{}", { status }); } };
   return { calls, env: { ...env, JOBS_RUNNER } as unknown as Env };
 }
-const place = (where: "cloud" | "mac") => setSetting(env.DB, "agents_first_place", where);
-const status = async (id: string) => (await row<{ status: string }>(`SELECT status FROM tasks WHERE id = ?`, id))?.status;
-const macRoute = (e: Env) => macClaim(e, "simone", () => claimSimone(e));
+const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+/** Cloudflare use as her Mac last read it. */
+const reading = (at = Date.now()) => putCloudflareUsage(env.DB, "main", { [today()]: 0 }, at);
+/** The switch on, and a fresh reading. */
+async function on() {
+  await setSetting(env.DB, CONTAINER_KEY, "on");
+  await reading();
+}
+const taskOf = async (id: string) => (await row<{ status: string; attempts: number }>(`SELECT status, attempts FROM tasks WHERE id = ?`, id))!;
+const status = async (id: string) => (await taskOf(id)).status;
+const runningCount = async () => (await row<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE status = 'running'`))!.n;
+const githubClaim = (e: Env, now = Date.now()) => claimSimone(e, now, false, uid("ghturn"), false, true, null, true);
+const runRow = async (turn: string) => JSON.parse((await row<{ detail: string }>(`SELECT detail FROM task_events WHERE id = ?`, `tev_run_${turn}`))!.detail) as { dollars: number; answered: number };
+const breaking = (needle: string) => new Proxy(env.DB, {
+  get(db, key) {
+    if (key === "prepare") return (sql: string) => { if (sql.includes(needle)) throw new Error("store down"); return db.prepare(sql); };
+    const v = Reflect.get(db, key);
+    return typeof v === "function" ? v.bind(db) : v;
+  },
+});
 
-describe("one agent, one worker", () => {
-  it("cloud and Mac start together: one works, the other does nothing", async () => {
-    await place("cloud");
+describe("one ask, one place", () => {
+  it("two containers start together: one gets the lease", async () => {
+    await on();
     const r = runner();
     await fileSimoneMessage(env, ask);
-    await fileSimoneMessage(env, { ...ask, subject: "Second fixture" });
-    const [woke, mac] = await Promise.all([wake(r.env, "simone"), macRoute(r.env)]);
-    const cloudWorked = woke === "started";
-    expect([cloudWorked, mac !== null].filter(Boolean)).toHaveLength(1);
-    expect(r.calls).toHaveLength(cloudWorked ? 1 : 0);
-    const running = await row<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE status = 'running'`);
-    expect(running?.n).toBe(1);
+    await fileSimoneMessage(env, second);
+    const woke = await Promise.all([startContainerTurn(r.env, "simone"), startContainerTurn(r.env, "simone")]);
+    expect(woke.sort()).toEqual(["busy", "started"]);
+    expect(r.calls).toHaveLength(1);
+    expect(await runningCount()).toBe(1);
   });
 
-  it("a live cloud turn keeps the Mac out, through the Mac's real claim door", async () => {
-    await place("cloud");
+  for (const [where, claim] of [["her Mac", claimSimone], ["GitHub", githubClaim]] as const) {
+    it(`the container and ${where} claim together: one works, the other does nothing`, async () => {
+      await on();
+      const r = runner();
+      await fileSimoneMessage(env, ask);
+      await fileSimoneMessage(env, second);
+      const [woke, other] = await Promise.all([startContainerTurn(r.env, "simone"), claim(env)]);
+      expect([woke === "started", other !== null].filter(Boolean)).toHaveLength(1);
+      expect(r.calls).toHaveLength(woke === "started" ? 1 : 0);
+      expect(await runningCount()).toBe(1);
+    });
+  }
+
+  it("a live container turn keeps the Mac and GitHub out, and switching it off does not let them in early", async () => {
+    await on();
     const r = runner();
     const token = `olt_${"a1".repeat(32)}`;
     await setSetting(env.DB, TOKEN_KEY, await sha256(token));
     await fileSimoneMessage(env, ask);
-    await fileSimoneMessage(env, { ...ask, subject: "Second fixture" });
-    expect(await wake(r.env, "simone")).toBe("started");
+    await fileSimoneMessage(env, second);
+    expect(await startContainerTurn(r.env, "simone")).toBe("started");
     const res = await api("/api/simone/claim", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: {} });
     expect(((await res.json()) as any).data.call).toBeNull();
-    // Held back after the switch goes back to the Mac too, while that turn is still live.
-    await place("mac");
-    expect(await macRoute(r.env)).toBeNull();
+    expect(await githubClaim(env)).toBeNull();
+    await setSetting(env.DB, CONTAINER_KEY, "off");
+    expect(await claimSimone(env)).toBeNull();
+    expect(await runningCount()).toBe(1);
   });
 
-  it("a Mac turn already running keeps the cloud out", async () => {
-    await place("cloud");
-    const r = runner();
-    await fileSimoneMessage(env, ask);
-    await fileSimoneMessage(env, { ...ask, subject: "Second fixture" });
-    expect(await macRoute(r.env)).not.toBeNull();
-    expect(await wake(r.env, "simone")).toBe("busy");
-    expect(r.calls).toHaveLength(0);
+  it("a Mac turn or a GitHub turn already running keeps the container out", async () => {
+    for (const claim of [claimSimone, githubClaim]) {
+      await on();
+      const r = runner();
+      const first = await fileSimoneMessage(env, ask);
+      await fileSimoneMessage(env, second);
+      const call = (await claim(env))!;
+      expect(call.id).toBe(first);
+      expect(await startContainerTurn(r.env, "simone")).toBe("busy");
+      expect(r.calls).toHaveLength(0);
+      await env.DB.prepare(`UPDATE tasks SET status = 'done' WHERE employee_id = 'emp_chief'`).run();
+    }
   });
 
-  it("with no setting nothing starts in the cloud and the Mac claims as before", async () => {
+  it("with no setting, or any word but on, nothing starts and her Mac claims as before", async () => {
+    await reading();
     const r = runner();
     const id = await fileSimoneMessage(r.env, ask);
-    expect(await wake(r.env, "simone")).toBe("off");
-    expect(await cloudHas(r.env, "simone", Date.now())).toBe(false);
+    expect(await startContainerTurn(r.env, "simone")).toBe("off");
+    for (const value of ["off", "ON", "true", "1", ""]) {
+      await setSetting(env.DB, CONTAINER_KEY, value);
+      expect(await startContainerTurn(r.env, "simone")).toBe("off");
+    }
     expect(r.calls).toHaveLength(0);
-    expect((await macRoute(r.env))?.id).toBe(id);
+    expect((await claimSimone(env))?.id).toBe(id);
   });
 
   it("an unreachable lease store stops the turn: nothing is claimed and nothing starts", async () => {
-    await place("cloud");
+    await on();
     const r = runner();
     const id = await fileSimoneMessage(env, ask);
-    const DB = new Proxy(env.DB, {
-      get(db, key) {
-        if (key === "prepare") return (sql: string) => { if (sql.includes("duty_claims")) throw new Error("lease store down"); return db.prepare(sql); };
-        const v = Reflect.get(db, key);
-        return typeof v === "function" ? v.bind(db) : v;
-      },
-    });
-    const down = { ...r.env, DB } as unknown as Env;
-    await expect(wake(down, "simone")).rejects.toThrow("lease store down");
-    await expect(macRoute(down)).rejects.toThrow("lease store down");
-    expect(await cloudHas(down, "simone", Date.now())).toBe(false);
+    const down = { ...r.env, DB: breaking("duty_claims") } as unknown as Env;
+    await expect(startContainerTurn(down, "simone")).rejects.toThrow("store down");
+    await expect(claimSimone(down)).rejects.toThrow("store down");
     expect(r.calls).toHaveLength(0);
     expect(await status(id)).toBe("queued");
   });
 
   it("only its holder renews, and not after it ran out", async () => {
     const now = Date.now();
-    expect(await takeLease(env, "simone", "turn-a", "cloud", now)).toBe(true);
-    expect(await takeLease(env, "simone", "turn-b", "cloud", now + 1)).toBe(false);
+    expect(await takeLease(env, "simone", "turn-a", now)).toBe(true);
+    expect(await takeLease(env, "simone", "turn-b", now + 1)).toBe(false);
     expect(await renewLease(env.DB, "simone", "turn-b", now + 1)).toBe(false);
     expect(await renewLease(env.DB, "simone", "turn-a", now + 60_000)).toBe(true);
     expect(await renewLease(env.DB, "simone", "turn-a", now + 60_000 + LEASE_MS + 1)).toBe(false);
   });
 });
 
-describe("a cloud turn that ends", () => {
-  it("a silent death frees the item once the lease runs out", async () => {
-    await place("cloud");
+describe("a container turn that ends", () => {
+  it("a silent death frees the item once the lease runs out, and not before", async () => {
+    await on();
     const r = runner();
     const id = await fileSimoneMessage(env, ask);
     const now = Date.now();
-    expect(await wake(r.env, "simone", now)).toBe("started");
-    expect(await wake(r.env, "simone", now + LEASE_MS - 1)).toBe("busy");
+    expect(await startContainerTurn(r.env, "simone", now)).toBe("started");
+    expect(await reapCloud(r.env, "simone", now + LEASE_MS - 1)).toBe(false);
     expect(await status(id)).toBe("running");
-    await place("mac");
-    await macClaim(r.env, "simone", async () => null, now + LEASE_MS + 1);
+    expect(await reapCloud(r.env, "simone", now + LEASE_MS + 1)).toBe(true);
     expect(await status(id)).toBe("queued");
     expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
+    expect((await claimSimone(env, now + LEASE_MS + 2))?.id).toBe(id);
   });
 
   it("only the turn that holds the lease can end it, and what it did not answer goes back", async () => {
-    await place("cloud");
+    await on();
     const r = runner();
     const id = await fileSimoneMessage(env, ask);
-    await wake(r.env, "simone");
-    expect(await endTurn(r.env, "simone", uid("turn"))).toBe(false);
+    await startContainerTurn(r.env, "simone");
+    expect(await endTurn(r.env, "simone", uid("turn"), true)).toBe(false);
     expect(await status(id)).toBe("running");
-    expect(await endTurn(r.env, "simone", r.calls[0].turn_id)).toBe(true);
+    expect(await endTurn(r.env, "simone", r.calls[0].turn_id, true)).toBe(true);
     expect(await status(id)).toBe("queued");
-    expect(await endTurn(r.env, "simone", r.calls[0].turn_id)).toBe(false);
+    // Said ok, but left the ask unanswered: that is not an answer.
+    expect((await runRow(r.calls[0].turn_id)).answered).toBe(0);
+    expect(await endTurn(r.env, "simone", r.calls[0].turn_id, true)).toBe(false);
   });
 
-  it("a runner that does not start leaves the item queued and the lease free", async () => {
-    await place("cloud");
+  it("a stop before the ask ran gives it back with no try counted, no wait and no cost", async () => {
+    await on();
+    const r = runner();
+    const id = await fileSimoneMessage(env, ask);
+    const now = Date.now();
+    await startContainerTurn(r.env, "simone", now);
+    expect((await taskOf(id)).attempts).toBe(1);
+    expect(await endTurn(r.env, "simone", r.calls[0].turn_id, false, now + 60_000, false)).toBe(true);
+    expect(await taskOf(id)).toEqual({ status: "queued", attempts: 0 });
+    // The container did run, so it cost.
+    expect((await runRow(r.calls[0].turn_id)).dollars).toBeGreaterThan(0);
+    expect(await startContainerTurn(r.env, "simone", now + 61_000)).toBe("started");
+  });
+
+  it("a runner that does not start leaves the item queued, the lease free and no cost", async () => {
+    await on();
     const r = runner(503);
     const id = await fileSimoneMessage(env, ask);
-    expect(await wake(r.env, "simone")).toBe("not_started");
-    expect(await status(id)).toBe("queued");
-    expect((await macRoute(r.env))?.id).toBe(id);
+    expect(await startContainerTurn(r.env, "simone")).toBe("not_started");
+    expect(await taskOf(id)).toEqual({ status: "queued", attempts: 0 });
+    expect((await runRow(r.calls[0].turn_id)).dollars).toBe(0);
+    expect((await claimSimone(env))?.id).toBe(id);
   });
 
   it("nothing to claim starts no container", async () => {
-    await place("cloud");
+    await on();
     const r = runner();
-    expect(await wake(r.env, "simone")).toBe("nothing");
+    expect(await startContainerTurn(r.env, "simone")).toBe("nothing");
     expect(r.calls).toHaveLength(0);
-  });
-
-  it("a new ask wakes the runner in the same request", async () => {
-    await place("cloud");
-    const r = runner();
-    const id = await fileSimoneMessage(r.env, ask);
-    expect(r.calls).toHaveLength(1);
-    expect(r.calls[0]).toMatchObject({ agent: "simone", id });
+    expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
   });
 });
 
-describe("the month's cap", () => {
+describe("the shared Cloudflare budget", () => {
   /** A finished turn that cost `dollars` this month. */
   async function spend(dollars: number) {
     const task = await insertTask({ status: "done" });
@@ -172,33 +216,74 @@ describe("the month's cap", () => {
     await env.DB.prepare(put).bind(`tev_turn_${turn}`, task, Date.now(), "container_turn", "{}").run();
     await env.DB.prepare(put).bind(`tev_run_${turn}`, task, Date.now(), "container_run", JSON.stringify({ seconds: dollars / DOLLARS_PER_SECOND })).run();
   }
+  const said = async () => (await row<{ body: string }>(`SELECT body FROM morning_sections WHERE section = 'notices'`))?.body ?? "";
+  async function refused(e: Env, why: string) {
+    const id = await fileSimoneMessage(env, ask);
+    expect(await startContainerTurn(e, "simone")).toBe("no_budget");
+    expect(await taskOf(id)).toEqual({ status: "queued", attempts: 0 });
+    expect(await said()).toContain(why);
+    expect(await said()).toContain("stays queued");
+  }
 
-  it("at the cap a background turn goes to the Mac and her own ask still runs", async () => {
-    await place("cloud");
+  it("at the limit no container starts, it says why, and the ask stays queued", async () => {
+    await on();
     const r = runner();
-    await spend(CAP_DOLLARS);
-    const id = await fileSimoneMessage(env, daily);
-    expect(await wake(r.env, "simone")).toBe("held_for_mac");
-    expect(await status(id)).toBe("queued");
+    await spend(CLOUDFLARE_OVERAGE_CAP_CENTS / 100);
+    await refused(r.env, "at the $10.00 limit");
     expect(r.calls).toHaveLength(0);
-    const own = await fileSimoneMessage(env, ask);
-    expect(await wake(r.env, "simone")).toBe("started");
-    expect(r.calls[0].id).toBe(own);
+    // Her Mac still gets it.
+    expect(await claimSimone(env)).not.toBeNull();
   });
 
-  it("an unreadable meter reads as not known: a background turn goes to the Mac", async () => {
-    await place("cloud");
+  it("under the limit it starts", async () => {
+    await on();
     const r = runner();
-    const id = await fileSimoneMessage(env, daily);
-    const DB = new Proxy(env.DB, {
-      get(db, key) {
-        if (key === "prepare") return (sql: string) => { if (sql.includes("SUM(secs)")) throw new Error("meter down"); return db.prepare(sql); };
-        const v = Reflect.get(db, key);
-        return typeof v === "function" ? v.bind(db) : v;
-      },
-    });
-    expect(await wake({ ...r.env, DB } as unknown as Env, "simone")).toBe("held_for_mac");
-    expect(await status(id)).toBe("queued");
+    await spend(CLOUDFLARE_OVERAGE_CAP_CENTS / 100 - 0.02);
+    await fileSimoneMessage(env, ask);
+    expect(await startContainerTurn(r.env, "simone")).toBe("started");
+  });
+
+  it("use never read, or read more than two days ago, is not known: no container", async () => {
+    await setSetting(env.DB, CONTAINER_KEY, "on");
+    const r = runner();
+    await refused(r.env, "has not been read");
+    await reading(Date.now() - 49 * 3_600_000);
+    expect(await startContainerTurn(r.env, "simone")).toBe("no_budget");
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("an unreadable meter is not known: no container", async () => {
+    await on();
+    const r = runner();
+    await refused({ ...r.env, DB: breaking("SUM(secs)") } as unknown as Env, "meter could not be read");
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("an unreadable Cloudflare reading is not known: no container", async () => {
+    await on();
+    const r = runner();
+    await refused({ ...r.env, DB: breaking("FROM cloudflare_ai_usage") } as unknown as Env, "could not be read");
+    expect(r.calls).toHaveLength(0);
+  });
+});
+
+describe("a form she had Simone send", () => {
+  const form = "ab".repeat(32);
+
+  it("is pressed by one run only: a later run of the same ask reads the receipt", async () => {
+    const { simoneTool } = await import("./brokerCall");
+    const id = await fileSimoneMessage(env, { ...ask, body: "Book dinner for four on Thursday." });
+    const press = (lease: number, sending = form) => simoneTool(env, { id, lease, tool: "browse", task: "{}", sending });
+    const first = (await claimSimone(env))!;
+    expect(await press(first.lease)).toEqual({ ok: true });
+    expect(await press(first.lease)).toEqual({ ok: true });
+    // The container died after pressing; the ask is picked up again.
+    await releaseSimone(env, id, first.lease, "CLOUD_STOPPED", {});
+    await env.DB.prepare(`UPDATE tasks SET status = 'queued' WHERE id = ?`).bind(id).run();
+    const again = (await claimSimone(env))!;
+    expect(again.lease).toBeGreaterThan(first.lease);
+    expect(await press(again.lease)).toEqual({ ok: false, code: "SENT_UNCONFIRMED" });
+    expect(await press(again.lease, "cd".repeat(32))).toEqual({ ok: true });
   });
 });
 
@@ -211,7 +296,7 @@ describe("the doors", () => {
   };
 
   it("renew and end are the machine token's only, and a stop of everything ends the lease's renewals", async () => {
-    await takeLease(env, "simone", "turn-a", "cloud", Date.now());
+    await takeLease(env, "simone", "turn-a", Date.now());
     const turn = { agent: "simone", turn_id: "turn-a" };
     expect((await door("/api/agents-cloud/lease/renew", turn, "Bearer nope")).status).toBe(401);
     expect((await door("/api/agents-cloud/end", turn, "Bearer nope")).status).toBe(401);
@@ -222,9 +307,21 @@ describe("the doors", () => {
     expect((await door("/api/agents-cloud/end", turn)).data).toEqual({ ended: true });
   });
 
-  it("tells the Mac Noelle is busy while a cloud turn has her", async () => {
+  for (const [said, answered] of [[true, 1], ["true", 0], [undefined, 0]] as const) {
+    it(`an end that says ok: ${JSON.stringify(said)} counts as ${answered ? "answered" : "not answered"}`, async () => {
+      await on();
+      const r = runner();
+      const id = await fileSimoneMessage(env, ask);
+      await startContainerTurn(r.env, "simone");
+      await env.DB.prepare(`UPDATE tasks SET status = 'done' WHERE id = ?`).bind(id).run();
+      expect((await door("/api/agents-cloud/end", { agent: "simone", turn_id: r.calls[0].turn_id, ok: said })).data).toEqual({ ended: true });
+      expect((await runRow(r.calls[0].turn_id)).answered).toBe(answered);
+    });
+  }
+
+  it("tells the Mac Noelle is busy while a container turn has her", async () => {
     expect((await door("/api/growth/noelle/call/claim", {})).data).toEqual({ call: null, busy: false });
-    await takeLease(env, "noelle", "turn-n", "cloud", Date.now());
+    await takeLease(env, "noelle", "turn-n", Date.now());
     expect((await door("/api/growth/noelle/call/claim", {})).data).toEqual({ call: null, busy: true });
   });
 });
@@ -236,17 +333,47 @@ describe("Noelle", () => {
   });
   const control = (state: string) => setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state }));
 
-  it("never starts while her switch is not run, and a call goes back when its turn ends", async () => {
-    await place("cloud");
+  // The shipped map, with her entry switched to live: what the file will say the day she is on.
+  const live = () => {
+    const map = structuredClone(BUSINESS_MAP);
+    const raw = [...map.agents, ...(map.switches ?? [])].find((e: any) => e.name === "Noelle");
+    raw.status = "live";
+    expect(findEntry("Noelle", map)?.status).toBe("live");
+    return map;
+  };
+
+  it("never starts while the business map has her off, whatever her switch reads", async () => {
+    await on();
     const r = runner();
     const id = await call();
-    await control("stopped");
-    expect(await wake(r.env, "noelle")).toBe("off");
-    expect(r.calls).toHaveLength(0);
+    expect(findEntry("Noelle")?.status).toBe("off");
+    expect(await startContainerTurn(r.env, "noelle")).toBe("off");
     await control("run");
-    expect(await wake(r.env, "noelle")).toBe("started");
+    expect(await startContainerTurn(r.env, "noelle")).toBe("off");
+    expect(r.calls).toHaveLength(0);
+    expect(await status(id)).toBe("queued");
+  });
+
+  it("never starts while her switch is not run, even once the map has her on", async () => {
+    await on();
+    const r = runner();
+    const id = await call();
+    for (const state of ["paused", "stopped"]) {
+      await control(state);
+      expect(await startContainerTurn(r.env, "noelle", Date.now(), live())).toBe("off");
+    }
+    expect(r.calls).toHaveLength(0);
+    expect(await status(id)).toBe("queued");
+  });
+
+  it("once run, a call goes back when its turn ends", async () => {
+    await on();
+    const r = runner();
+    const id = await call();
+    await control("run");
+    expect(await startContainerTurn(r.env, "noelle", Date.now(), live())).toBe("started");
     expect(await status(id)).toBe("running");
-    expect(await endTurn(r.env, "noelle", r.calls[0].turn_id)).toBe(true);
+    expect(await endTurn(r.env, "noelle", r.calls[0].turn_id, false)).toBe(true);
     expect(await status(id)).toBe("queued");
   });
 });

@@ -121,7 +121,7 @@ export function recordLanded(pr, head, env = process.env, now = Date.now()) {
  */
 export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = defaultLedgerFile(),
   tasksDir = defaultTasksDir(), readClassOf = readClass, verdictOf = readVerdict, hasCredential = () => false, owner, readAskOf,
-  detach = startShip, heldBy, record } = {}) {
+  detach = startShip, heldBy, record, offMac = Boolean(process.env.BOSS_AGENT_HOME) } = {}) {
   const { action, pr, head } = args;
   const starts = action === "land" || action === "ship";
   const ship = action === "ship";
@@ -132,6 +132,9 @@ export async function simoneLand(args, { gh, git, exec, repoUrl, ledgerFile = de
   const words = OWNER_SOURCES.includes(owner?.source) ? String(owner.words ?? "").trim() : "";
   if (ship && !words) return failure("SHIP_NEEDS_HER_WORDS");
   if (args.repo !== LAND_REPO) return failure("GITHUB_REPO_NOT_AUTHORIZED");
+  // A merge and deploy starts on her Mac alone: off it (GitHub or the container) the record of what was already
+  // started dies with the turn, so a retry could start the same one again.
+  if (starts && offMac) return failure("MAC_ONLY", { why: "Her Mac is away, and landing runs there. Tell her it waits for the Mac." });
   const key = `${LAND_REPO}#${pr}`;
   const mine = readLedger(ledgerFile)[key];
   if (!mine?.branch?.startsWith("simone/")) return failure("LAND_NOT_HER_PR");

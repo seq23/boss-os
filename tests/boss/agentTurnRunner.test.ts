@@ -9,7 +9,8 @@
 import { env as testEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { fileSimoneMessage } from "../../src/worker/boss/agents/simone";
-import { wake } from "../../src/worker/boss/agents/cloud/turns";
+import { CONTAINER_KEY, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { putCloudflareUsage } from "../../src/worker/boss/router/modelLedger";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import type { Env } from "../../src/worker/boss/env";
 import { agentTurnSpec, beginTurn, turnAlarm, TURN_MINUTES } from "../../src/shared/boss/schedule/agentRunner.mjs";
@@ -43,17 +44,18 @@ function fakeCtx() {
 }
 
 describe("the container of one agent turn", () => {
-  it("is given what the wake sends, its own two secrets and nothing else", async () => {
-    await setSetting(env.DB, "agents_first_place", "cloud");
+  it("is given what the start sends, its own two secrets and nothing else", async () => {
+    await setSetting(env.DB, CONTAINER_KEY, "on");
+    await putCloudflareUsage(env.DB, "main", { [new Date().toISOString().slice(0, 10)]: 0 });
     await fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body: "Check the team's work." });
     const f = fakeCtx();
     const JOBS_RUNNER = {
       fetch: async (req: Request) => new Response("{}", { status: (await beginTurn(f.ctx, HELD, await req.json())).status }),
     };
-    expect(await wake({ ...env, JOBS_RUNNER } as unknown as Env, "simone")).toBe("started");
+    expect(await startContainerTurn({ ...env, JOBS_RUNNER } as unknown as Env, "simone")).toBe("started");
     const given = f.container.start.mock.calls[0]![0].env;
     expect(Object.keys(given).sort()).toEqual([
-      "AGENT_NAME", "AGENT_TURN_ID", "AGENT_TURN_LEASE", "AGENT_TURN_TOKEN", "BOSS_OPEN_LOOPS_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
+      "AGENT_NAME", "AGENT_PLACE", "AGENT_TURN_ID", "AGENT_TURN_LEASE", "AGENT_TURN_TOKEN", "BOSS_OPEN_LOOPS_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
     ]);
     expect(given.AGENT_NAME).toBe("simone");
     expect(f.container.setInactivityTimeout).toHaveBeenCalledWith(TURN_MINUTES * 60_000);

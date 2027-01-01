@@ -1445,6 +1445,7 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
    and nothing said so). The next hourly check opens Simone's card, first in her queue, and emails the developer,
    since only she can set a secret; one alert per block, never within 12 hours of the last (item 3); it closes when a
    turn on the same side (GitHub or her Mac) answers.
+10. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue.
 
 
 ## The Agent Bridge

@@ -27,7 +27,7 @@ import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
 import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
-import { fastWake } from "./cloud/turns";
+import { NOT_HELD_SQL, notHeld } from "./cloud/held";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -152,8 +152,6 @@ export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: 
        WHERE id = ? AND authorised = 1 AND outcome = 'RECEIVED'`,
     ).bind(arrival.objectKey, message.mail_id)] : []),
   ]);
-  // A new ask wakes the cloud runner in this same request (off unless agents_first_place is cloud).
-  if (!filed) await fastWake(env, "simone");
   return !arrival || linked?.meta.changes ? id : null;
 }
 
@@ -209,6 +207,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
+           AND ${NOT_HELD_SQL}
          ORDER BY json_extract(input, '$.state') IS NOT 'refused',
            json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
            json_extract(input, '$.source') = 'agent_bridge',
@@ -217,7 +216,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
   ).bind(
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
-    Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
+    Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS, ...notHeld("simone", now, turn),
   ).first<ClaimedTask>();
   if (!row) return null;
   // The try is counted at the claim, so a run that dies still counts (simoneTechRun.ts gives it back when nothing failed).

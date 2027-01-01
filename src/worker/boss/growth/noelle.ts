@@ -43,6 +43,7 @@ import { getSetting, setSetting } from "../lib/settings";
 import { operatingStopped } from "../lib/operatingStop";
 import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { GITHUB_RETRY_MS } from "../agents/agentTurn";
+import { NOT_HELD_SQL, notHeld } from "../agents/cloud/held";
 import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
@@ -544,6 +545,9 @@ export const CALL_STALE_MS = 3 * 3_600_000;
  */
 const GITHUB_HOLD_SQL = `SELECT 1 FROM tasks g WHERE g.employee_id = '${DIRECTOR}' AND g.status = 'running'
   AND json_valid(g.input) AND json_extract(g.input, '$.agent_dispatch') IS NOT NULL AND json_extract(g.input, '$.agent_github_at') > ?`;
+/** A call of hers is running and was claimed inside the stale window. Bind `now - CALL_STALE_MS`. The container's lease reads it. */
+export const CALL_RUNNING_SQL = `SELECT 1 FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running' AND ${CALL_SOURCE_SQL}
+  AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id AND e.event = 'noelle_call_claimed'), 0) >= ?`;
 const SAME_TURN_SQL = `(CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_dispatch') END) IS ?`;
 const ANOTHER_RUNNER = "another runner holds this call";
 
@@ -590,9 +594,10 @@ export async function claimCall(env: Env, deviceId: string, now = Date.now(), tu
   for (const r of rows) {
     const won = turn
       ? await db.prepare(`${take}, input = json_set(input, '$.agent_dispatch', ?, '$.agent_github_at', ?) WHERE id = ? AND status = 'queued'
-          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running' AND ${CALL_SOURCE_SQL})`).bind(now, turn, now, r.id).run()
-      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL})`)
-        .bind(now, r.id, now - CALL_STALE_MS).run();
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running' AND ${CALL_SOURCE_SQL}) AND ${NOT_HELD_SQL}`)
+        .bind(now, turn, now, r.id, ...notHeld("noelle", now, turn)).run()
+      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL}) AND ${NOT_HELD_SQL}`)
+        .bind(now, r.id, now - CALL_STALE_MS, ...notHeld("noelle", now, null)).run();
     if (!won.meta?.changes) continue; // another tick took it, or the other lane holds her
     await db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'noelle_call_claimed',?)`)
       .bind(newId("tev"), r.id, now, JSON.stringify({ device_id: deviceId.slice(0, 80), try: Number(r.attempts ?? 0) + 1 })).run();

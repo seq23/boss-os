@@ -34,37 +34,55 @@ export function stoppable(cmd, args, options, signal, graceMs = 10_000) {
 }
 
 /** Main as it is now, never the image's older copy. */
-async function refresh(app, signal) {
+async function refresh(app, signal, start) {
   const lock = () => createHash("sha256").update(readFileSync(join(app, "package-lock.json"))).digest("hex");
-  const run = (cmd, args) => stoppable(cmd, args, { cwd: app }, signal);
+  const run = (cmd, args) => start(cmd, args, { cwd: app }, signal);
   const before = lock();
   if ((await run("git", ["fetch", "-q", "--depth", "1", "origin", "main"])) !== 0) return false;
   if ((await run("git", ["reset", "-q", "--hard", "FETCH_HEAD"])) !== 0) return false;
   return before === lock() || (await run("npm", ["ci", "--no-audit", "--no-fund"])) === 0;
 }
 
-async function main(env = process.env) {
+/** The probe the image is proven with (agent-image-proof.sh): user namespaces, or no sandbox and so no turn. */
+export const SANDBOX_PROBE = ["bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--unshare-pid", "--unshare-net", "true"]];
+
+export async function main(env = process.env, { fetchImpl = fetch, run = stoppable, log = (line) => console.log(line), onSignal = (name, fn) => process.on(name, fn) } = {}) {
   const app = env.BOSS_OS_REPO || "/app";
-  const api = bossMachine((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(20_000) }), env, "/agents-cloud");
+  let api;
+  try {
+    api = bossMachine((url, init) => fetchImpl(url, { ...init, signal: AbortSignal.timeout(20_000) }), env, "/agents-cloud");
+  } catch {
+    log("NAMED STOP [NO_MACHINE_TOKEN] the container was started without its Boss OS token");
+    return 3;
+  }
   const turn = { agent: env.AGENT_NAME, turn_id: env.AGENT_TURN_TOKEN };
+  // False until the turn itself starts: an ask given back before that has not had a try.
+  let ran = false;
   return runLeased({
     renew: async () => (await api("POST", "/lease/renew", turn))?.held,
-    end: () => api("POST", "/end", turn),
-    log: (line) => console.log(line),
+    end: (ok) => api("POST", "/end", { ...turn, ok, ran }),
+    log,
     onStopSignal: (halt) => {
-      process.on("SIGTERM", () => halt("SIGTERM"));
-      process.on("SIGINT", () => halt("SIGINT"));
+      onSignal("SIGTERM", () => halt("SIGTERM"));
+      onSignal("SIGINT", () => halt("SIGINT"));
     },
     work: async (signal) => {
-      if (!(await refresh(app, signal))) {
-        console.log("NAMED STOP [CODE_NOT_REFRESHED] could not fetch main; not run on stale code");
+      const probed = await run(...SANDBOX_PROBE, {}, signal);
+      if (signal.aborted) return 143;
+      if (probed !== 0) {
+        log("NAMED STOP [SANDBOX_UNAVAILABLE] this machine cannot start the sandbox; no turn was run and the ask was given back");
+        return 9;
+      }
+      if (!(await refresh(app, signal, run))) {
+        log("NAMED STOP [CODE_NOT_REFRESHED] could not fetch main; not run on stale code");
         return 9;
       }
       const result = join(mkdtempSync(join(tmpdir(), "agent-turn-")), "result");
-      const code = await stoppable(process.execPath, ["scripts/ops/agent-turn.mjs"], { cwd: app, env: { ...env, AGENT_TURN_RESULT: result } }, signal);
-      let line = "retry AGENT_TURN_UNAVAILABLE";
-      try { line = readFileSync(result, "utf8").split("\n")[0] || line; } catch { /* the turn died before writing it */ }
-      console.log(line);
+      ran = true;
+      const code = await run(process.execPath, ["scripts/ops/agent-turn.mjs"], { cwd: app, env: { ...env, AGENT_TURN_RESULT: result } }, signal);
+      let lines = [];
+      try { lines = readFileSync(result, "utf8").split("\n").filter(Boolean).slice(0, 2); } catch { /* the turn died before writing it */ }
+      for (const line of lines.length ? lines : ["retry AGENT_TURN_UNAVAILABLE"]) log(line);
       return code;
     },
   });

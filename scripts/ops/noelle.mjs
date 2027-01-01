@@ -882,7 +882,7 @@ async function cmdTask(verb, task, business, instruction, file) {
 
 async function cmdCallClaim(runsDir) {
   const { call, busy } = await bossMachine()("POST", "/call/claim", { device_id: `mac:${process.env.USER ?? "mac"}` });
-  // BUSY: her GitHub run holds a call; the runner starts nothing of hers until it is done.
+  // BUSY: her GitHub or container run has her; the runner starts nothing of hers until it is done.
   if (!call) { console.log(busy ? "BUSY" : "NONE"); return; }
   const dir = join(runsDir, `call-${call.task_id}-${call.try}`);
   mkdirSync(dir, { recursive: true });

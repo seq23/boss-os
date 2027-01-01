@@ -27,3 +27,14 @@ export async function closeReceipt(db: D1Database, item: string, action: string,
 export async function dropReceipt(db: D1Database, item: string, action: string): Promise<void> {
   await db.prepare(`DELETE FROM settings WHERE key = ? AND value = 'sending'`).bind(keyOf(item, action)).run();
 }
+
+/**
+ * A form she had Simone send, claimed by the run about to press it. True only for that run: a retry of the same item
+ * (a new lease) reads another run's receipt and does not press again.
+ */
+export async function claimSend(db: D1Database, item: string, lease: number, now: number): Promise<boolean> {
+  const value = `sending:${lease}`;
+  const key = keyOf(item, "browse_send");
+  await db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING`).bind(key, value, now).run();
+  return (await db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(key).first<{ value: string }>())?.value === value;
+}

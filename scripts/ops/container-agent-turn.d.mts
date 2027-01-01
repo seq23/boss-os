@@ -5,3 +5,15 @@ export function stoppable(
   signal: AbortSignal,
   graceMs?: number,
 ): Promise<number>;
+
+export const SANDBOX_PROBE: [string, string[]];
+
+export function main(
+  env?: Record<string, string | undefined>,
+  deps?: {
+    fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+    run?: typeof stoppable;
+    log?: (line: string) => void;
+    onSignal?: (name: string, fn: () => void) => void;
+  },
+): Promise<number>;

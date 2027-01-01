@@ -13,7 +13,8 @@ const everyMs = (fn, ms) => {
 
 /**
  * renew() resolves true (still ours) or false (not ours) and rejects when it could not be asked.
- * work(signal) resolves its exit code and stops when the signal aborts. Returns the exit code.
+ * work(signal) resolves its exit code and stops when the signal aborts. end(ok) is told whether the work finished
+ * unstopped with exit 0. Returns the exit code.
  */
 export async function runLeased({ renew, end, work, log, onStopSignal = () => {}, now = Date.now, every = everyMs }) {
   const stop = new AbortController();
@@ -48,7 +49,7 @@ export async function runLeased({ renew, end, work, log, onStopSignal = () => {}
   } finally {
     untick();
     // After the work has stopped, never before: ending frees the lease for someone else.
-    await Promise.resolve().then(end).catch(() => log("NAMED STOP [END_NOT_TAKEN] the lease will run out by itself"));
+    await Promise.resolve().then(() => end(!stop.signal.aborted && code === 0)).catch(() => log("NAMED STOP [END_NOT_TAKEN] the lease will run out by itself"));
   }
   return stop.signal.aborted ? 1 : code;
 }

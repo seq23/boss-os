@@ -27,6 +27,8 @@ export function agentTurnSpec(turn, env) {
       AGENT_TURN_ID: id,
       AGENT_TURN_LEASE: String(lease),
       AGENT_TURN_TOKEN: turnId,
+      // Read by agent-turn.mjs: its prompt names the place, and the lanes that need a sign-in say they have none.
+      AGENT_PLACE: "container",
     },
   };
 }

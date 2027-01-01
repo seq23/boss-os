@@ -30,6 +30,7 @@ export function simoneLand(
     owner?: { words?: string; source?: string };
     readAskOf?: (ask: { words: string; title: string; body: string; diff: string }) => unknown;
     detach?: (argv: string[]) => unknown;
+    offMac?: boolean;
     record?: (pr: number, head: string) => unknown;
   },
 ): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; state?: string; status?: string; paths?: number; why?: string; land?: string }>;

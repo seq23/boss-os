@@ -12,7 +12,7 @@ import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
 import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleMayRun, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
-import { macClaim } from "../agents/cloud/turns";
+import { containerHolds } from "../agents/cloud/lease";
 import { claimBridgeRun, endBridgeRun, noelleBridgeTool } from "../agentBridge/noelleRun";
 import { BridgeError } from "../agentBridge/core";
 import { noelleDigest } from "../agentBridge/digest";
@@ -279,10 +279,9 @@ growthRoutes.post("/noelle/call/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   if (await operatingStopped(c.env.DB)) return ok(c, { call: null });
   const body = await c.req.json<any>().catch(() => ({}));
-  let ours = false;
-  const call = await macClaim(c.env, "noelle", () => { ours = true; return claimCall(c.env, String(body?.device_id ?? "mac")); });
-  // `busy`: her GitHub run or a cloud turn has her, so the Mac starts nothing of hers (agents/noelleFallback.ts).
-  return ok(c, call ? { call } : { call: null, busy: !ours || (await noelleOnGithub(c.env)) });
+  const call = await claimCall(c.env, String(body?.device_id ?? "mac"));
+  // `busy`: her GitHub run or a container turn has her, so the Mac starts nothing of hers (agents/noelleFallback.ts).
+  return ok(c, call ? { call } : { call: null, busy: (await noelleOnGithub(c.env)) || (await containerHolds(c.env.DB, "noelle")) });
 });
 /** The one call a GitHub run was started for (scripts/ops/agent-turn.mjs): paused or stopped puts it back unread. */
 growthRoutes.post("/noelle/call/claimed", async (c) => {

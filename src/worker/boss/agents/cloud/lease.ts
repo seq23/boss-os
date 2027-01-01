@@ -1,65 +1,64 @@
 /**
- * One shared lease per agent, so her Mac and the cloud runner never work the same agent at once.
- * No new table: one row per agent in duty_claims (0416), taken by one statement. A read or write that
- * fails throws, and every caller treats that as "no lease", so nothing runs unleased.
+ * One lease per agent for the container, the third place an agent can run: her Mac is first, GitHub second.
+ * No new table: one row per agent in duty_claims (0416), taken by one statement. While it is live every
+ * other claim door reads it inside its own claim statement (held.ts). A read or write that fails throws,
+ * and every caller treats that as "no lease", so nothing runs unleased.
  */
 import type { Env } from "../../env";
-import { getSetting } from "../../lib/settings";
+import { CALL_RUNNING_SQL, CALL_STALE_MS } from "../../growth/noelle";
 import { SIMONE, SIMONE_LEASE_MS } from "../simone";
+import { leaseKey, NOT_HELD_SQL, notHeld, type Agent } from "./held";
 
-export type Agent = "simone" | "noelle";
-export type Runner = "mac" | "cloud";
+export { leaseKey, type Agent } from "./held";
 export const isAgent = (a: unknown): a is Agent => a === "simone" || a === "noelle";
 
 export const LEASE_MS = 10 * 60_000;
 export const RENEW_EVERY_MS = 2 * 60_000;
 
-/** `agents_first_place`: cloud only when it says so; absent or anything else is the Mac. */
-export const PLACE_KEY = "agents_first_place";
-export async function firstPlace(db: D1Database): Promise<Runner> {
-  return (await getSetting(db, PLACE_KEY)) === "cloud" ? "cloud" : "mac";
-}
-
-export const leaseKey = (agent: Agent) => `agent-lease@${agent}`;
-
-/** A Simone turn already running anywhere (a Mac run holds no row here) keeps the cloud out. */
-const SIMONE_RUNNING = `SELECT 1 FROM tasks WHERE employee_id = ?6 AND status = 'running' AND started_at > ?7
+/** A Simone turn already running on her Mac or GitHub (neither holds a row here) keeps the container out. */
+const SIMONE_RUNNING = `SELECT 1 FROM tasks WHERE employee_id = ? AND status = 'running' AND started_at > ?
   AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'`;
 
 /**
- * Take the agent's lease for `holder`, or false. An expired cloud lease is not taken over here: it is
+ * Take the agent's lease for this container turn, or false. An expired lease is not taken over here: it is
  * given back first (reapCloud), so its item is never left behind.
  */
-export async function takeLease(env: Env, agent: Agent, holder: string, runner: Runner, now: number, ttl = LEASE_MS): Promise<boolean> {
-  const guarded = agent === "simone" && runner === "cloud";
+export async function takeLease(env: Env, agent: Agent, turn: string, now: number): Promise<boolean> {
+  const [running, binds] = agent === "simone"
+    ? [SIMONE_RUNNING, [SIMONE, now - SIMONE_LEASE_MS]]
+    : [CALL_RUNNING_SQL, [now - CALL_STALE_MS]];
   const taken = await env.DB.prepare(
     `INSERT INTO duty_claims (claim_key, duty_id, local_job, period, runner, state, claimed_at, expires_at, attempts)
-     SELECT ?1, 'agent-lease', ?2, 0, ?3, 'claimed', ?4, ?5, 1
-      WHERE ${guarded ? `NOT EXISTS (${SIMONE_RUNNING})` : "1 = 1"}
+     SELECT ?, 'agent-lease', ?, 0, 'cloud', 'claimed', ?, ?, 1 WHERE NOT EXISTS (${running})
      ON CONFLICT(claim_key) DO UPDATE SET local_job = excluded.local_job, runner = excluded.runner, state = 'claimed',
        claimed_at = excluded.claimed_at, expires_at = excluded.expires_at, settled_at = NULL, attempts = duty_claims.attempts + 1
-      WHERE duty_claims.state != 'claimed' OR (duty_claims.runner = 'mac' AND duty_claims.expires_at <= ?4)`,
-  ).bind(leaseKey(agent), holder, runner, now, now + ttl, ...(guarded ? [SIMONE, now - SIMONE_LEASE_MS] : [])).run();
+      WHERE duty_claims.state != 'claimed'`,
+  ).bind(leaseKey(agent), turn, now, now + LEASE_MS, ...binds).run();
   return taken.meta.changes > 0;
 }
 
-/** Keep a lease this holder still has. False means it is lost: stop work. */
-export async function renewLease(db: D1Database, agent: Agent, holder: string, now: number): Promise<boolean> {
+/** Keep a lease this turn still has. False means it is lost: stop work. */
+export async function renewLease(db: D1Database, agent: Agent, turn: string, now: number): Promise<boolean> {
   const kept = await db.prepare(
     `UPDATE duty_claims SET expires_at = ? WHERE claim_key = ? AND local_job = ? AND state = 'claimed' AND expires_at > ?`,
-  ).bind(now + LEASE_MS, leaseKey(agent), holder, now).run();
+  ).bind(now + LEASE_MS, leaseKey(agent), turn, now).run();
   return kept.meta.changes > 0;
 }
 
-/** Let go of a lease this holder has; another holder's row is never touched. */
-export async function releaseLease(db: D1Database, agent: Agent, holder: string, now: number): Promise<boolean> {
+/** Let go of a lease this turn has; another turn's row is never touched. */
+export async function releaseLease(db: D1Database, agent: Agent, turn: string, now: number): Promise<boolean> {
   const done = await db.prepare(
     `UPDATE duty_claims SET state = 'released', settled_at = ? WHERE claim_key = ? AND local_job = ? AND state = 'claimed'`,
-  ).bind(now, leaseKey(agent), holder).run();
+  ).bind(now, leaseKey(agent), turn).run();
   return done.meta.changes > 0;
+}
+
+/** A live container turn has this agent, so her Mac is told she is busy. */
+export async function containerHolds(db: D1Database, agent: Agent, now = Date.now()): Promise<boolean> {
+  return !(await db.prepare(`SELECT 1 AS free WHERE ${NOT_HELD_SQL}`).bind(...notHeld(agent, now, null)).first());
 }
 
 export async function leaseRow(db: D1Database, agent: Agent) {
   return db.prepare(`SELECT local_job AS holder, runner, state, expires_at FROM duty_claims WHERE claim_key = ?`)
-    .bind(leaseKey(agent)).first<{ holder: string; runner: Runner; state: string; expires_at: number }>();
+    .bind(leaseKey(agent)).first<{ holder: string; runner: string; state: string; expires_at: number }>();
 }
