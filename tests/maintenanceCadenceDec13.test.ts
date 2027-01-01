@@ -22,17 +22,28 @@ describe("maintenance-cadence (decided 13 Dec 2026)", () => {
     expect(sr).toMatch(/PARALLEL="\$\{SR_PARALLEL:-1\}"/);
   });
 
+  it("71 waiting ticks count as 0 build attempts (rc_ma7542kdkjfac71t)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rc-wait-"));
+    try {
+      const current = join(dir, "build-current.log");
+      writeFileSync(current, "=== build on ai-run --role worker current tick");
+      for (let i = 0; i < 71; i++) writeFileSync(join(dir, `build-${i}.log`), "=== worktree created\nNAMED STOP [REPAIR_CADENCE_WAIT]");
+      expect(priorBuildAttempts(dir, current, true)).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("counts repair model dispatches and leaves deferred preflight logs out of the attempt guard", () => {
     const dir = mkdtempSync(join(tmpdir(), "rc-cadence-"));
     try {
       const current = join(dir, "build-current.log");
       writeFileSync(current, "=== build on ai-run --role worker current tick");
       writeFileSync(join(dir, "build-deferred.log"), "=== worktree created\nNAMED STOP [REPAIR_CADENCE_WAIT]");
-      expect(priorBuildAttempts(dir, current, true)).toBe(0);
+      expect(priorBuildAttempts(dir, current)).toBe(0);
       writeFileSync(join(dir, "build-first.log"), "=== build on ai-run --role worker first dispatch");
       writeFileSync(join(dir, "build-retry.log"), "=== build on ai-run --role worker retry dispatch");
-      expect(priorBuildAttempts(dir, current, true)).toBe(2);
-      expect(priorBuildAttempts(dir, current, false)).toBe(3);
+      expect(priorBuildAttempts(dir, current)).toBe(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

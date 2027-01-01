@@ -969,7 +969,9 @@ Owner-approved: a job that does not need her Mac runs on GitHub Actions, so a cl
   each section. `your-day` treats an expected section with no copy from the last 24 hours as missing:
   yesterday's copy is not shown, one line near the top says "⚠ Not in today's email: …", and one
   repair task opens per section (none while one is open). Producers with nothing to say post an empty
-  all clear (risk-watch, archive-audit), so absence means the job did not run or its post failed.
+  all clear (risk-watch, archive-audit), so absence means the job did not run or its post failed. A section whose
+  every job (`jobs` in the registry, Schedule row ids) is held on the Schedule is not expected, and is expected again when the
+  hold comes off; a fresh copy of a held section still shows.
 - **Stay on the Mac, and why**: capital-nudge (reads the interest ledger and CONTACTS.json, which by
   her rule never leave the Mac); pnp-outreach (its research runs through the Codex / Claude Code seats);
   the LP family — lp (lp-daily), prospects, prospect-discovery, scooter-sheet — share `~/.boss-os/lp`
@@ -1444,12 +1446,14 @@ re-pin with `npm run research-tools:install` (a new pin needs a new read of the 
 
 ## The Agent Bridge: connect, revoke, stop
 
-The rules are in [`FEATURE_RULES.md`](FEATURE_RULES.md) "The Agent Bridge". It ships switched off and there is no
-screen for it yet, so nothing is connected today. Every owner route below needs her signed-in session.
+The rules are in [`FEATURE_RULES.md`](FEATURE_RULES.md) "The Agent Bridge". It ships switched off and no outside
+agent is connected. Every owner route below needs her signed-in session.
 
-**Stop it.** `POST /api/boss/agent-bridge/owner/switch` with `{"target":"bridge","on":false}` closes it for every
-agent. `"target"` can also be one agent (`muse`, `duet`, `dot`, `noelle`, `simone`). The operating stop also turns
-the bridge off.
+**Stop it.** On and off, "Outside agents (the bridge)", then "Stop everything"; the same button and one per agent are
+on Team, Agents, "Outside agents". Each asks once before it moves. By route: `POST /api/boss/agent-bridge/owner/switch`
+with `{"target":"bridge","on":false}` (`"target"` can also be one agent: `muse`, `duet`, `dot`, `noelle`, `simone`).
+The operating stop also turns the bridge off. Work already started may go on in the other company's app; the
+confirmation links the place to pause it there.
 
 **Revoke a token.** `DELETE /api/boss/agent-bridge/owner/tokens/<token id>`. It stops working on the next call,
 also in the middle of a claimed task; the claim runs out by itself. Dot's sign-in is one of these, with an id that
@@ -1460,7 +1464,7 @@ in to Boss OS and press **Disconnect Dot**. Every key Dot has stops at once, wit
 connecting again takes her passcode. In ChatGPT, also remove the connection (Settings, then Plugins). To remove the
 client too, so ChatGPT cannot start again: `DELETE /api/boss/agent-bridge/owner/oauth-client`.
 
-**Before connecting any outside agent** (her call, after the screens exist, never before): the written legal call
+**Before connecting any outside agent** (her call): the written legal call
 for that vendor; on the agent's account, training off, approval on for sends, posts and purchases, no wallet or
 card and no business mailbox.
 
@@ -1490,7 +1494,8 @@ To connect again (after 90 days, a disconnect, or an alert that the sign-in ende
 allow it again. To stop
 Dot only, switch `dot` off; switching it back on lets the same sign-in work until it expires or is revoked.
 
-**Where to look.** `GET /api/boss/agent-bridge/owner/board` and `/owner/tasks/<id>`. The hourly tick is
+**Where to look.** Team, Agents, "Outside agents": what needs her, what is stuck, what is moving, what finished this
+week, and each agent's week. A task that needs her opens the same approval card in Decide. The hourly tick is
 `agent-bridge-tick` on the Schedule.
 
 **Noelle's bridge runs** ride her own Mac schedule (no job of their own): on a tick inside her window with no call

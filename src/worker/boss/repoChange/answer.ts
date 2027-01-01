@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, MAX_NOT_TESTED, proofGivenUp, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
+import { tokenIn, readReply, needsPreview, isForced, canLand, REPO_CHANGE_SEAT, MAX_NOT_TESTED, proofGivenUp, liveCheckRecorded, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
 import { logReplyDecision } from "../intake/firstRead";
 import { blockReplyDoor } from "../../../shared/boss/service/waits.mjs";
 import { businessOfRepo, correctionIn } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -338,18 +338,26 @@ export async function retryRow(
    * if the row moved (the batch is one transaction). `guard` is a caller's own walls, checked in the
    * same statement, so a hold written after the read still wins. null = nothing was changed.
    */
+  const retryDetail = {
+    repo_change_id: row.id, resumed_at: phase, previous_failure: row.failure, reason: input.reason,
+    mail_id: input.mailId ?? null, by: input.by, pre_approved_phrase: row.pre_approved_phrase,
+    follow_up: followUp ? followUp.slice(0, 2000) : null,
+  };
   const [moved] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE repo_changes SET phase = ?, instruction = ?, failure = NULL, claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, ${clear} updated_at = ?
         WHERE id = ? AND phase = 'failed' AND updated_at = ?${input.guard ? ` AND ${input.guard.sql}` : ""}`,
     ).bind(phase, instruction, input.now, row.id, row.updated_at, ...(input.guard?.binds ?? [])),
+    // Written with the phase change: a build claim reads who retried as soon as the row can run.
+    env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail)
+      SELECT ?, ?, ?, 'repo_change_retried', ? WHERE changes() = 1`)
+      .bind(newId("tev"), row.task_id, input.now, JSON.stringify(retryDetail)),
     env.DB.prepare(
       `UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?
         AND EXISTS (SELECT 1 FROM repo_changes WHERE id = ? AND phase = ? AND updated_at = ?)`,
     ).bind(row.task_id, row.id, phase, input.now),
   ]);
   if (!moved?.meta?.changes) return null;
-  await taskEvent(env, row.task_id, "repo_change_retried", { repo_change_id: row.id, resumed_at: phase, previous_failure: row.failure, reason: input.reason, mail_id: input.mailId ?? null, by: input.by, pre_approved_phrase: row.pre_approved_phrase, follow_up: followUp ? followUp.slice(0, 2000) : null });
   await audit(env.DB, { actor: "boss", lane: "ops", entityType: "repo_change", entityId: row.id, action: "retried", detail: { task_id: row.task_id, resumed_at: phase, previous_failure: row.failure, reason: input.reason, by: input.by } });
   return { phase };
 }
@@ -399,7 +407,7 @@ export async function notProvenChanges(db: D1Database): Promise<{ id: string; te
   return results.map((r) => ({ id: r.id, text: `NOT PROVEN: the ${r.repo ?? "package"} change is merged, but its check after going live could not run in ${r.proof_not_tested_count} tries, so it is not tested. Ask Claude to check it and close the change${r.pr_url ? `: ${r.pr_url}` : "."}` }));
 }
 
-export function describePhase(row: { phase: string; pr_url?: string | null; preview_url?: string | null; proof_check_at?: number | null; proof_not_tested_count?: number | null; superseded_at?: number | null }): string {
+export function describePhase(row: { phase: string; live_proof_json?: string | null; pr_url?: string | null; preview_url?: string | null; proof_check_at?: number | null; proof_not_tested_count?: number | null; superseded_at?: number | null }): string {
   if (proofGivenUp(row)) return "merged; NOT PROVEN: its post-land check was never able to run";
   switch (row.phase) {
     case "plan": return "waiting for the Mac to write the plan";
@@ -411,11 +419,16 @@ export function describePhase(row: { phase: string; pr_url?: string | null; prev
     case "land": return row.proof_check_at ? "merged; its post-land check is not tested yet and will run again" : "green and waiting for the Mac to land it";
     case "done":
       // Closed by hand is never proof: only a change that finished on its own passed its live check.
-      if (!row.superseded_at) return "landed and proven live";
+      if (!row.superseded_at) return liveCheckRecorded(parsed(row.live_proof_json)) ? "landed and proven live" : "landed, not yet proven: no live check was recorded";
       return row.proof_check_at || row.proof_not_tested_count ? "merged and closed by hand; its live check was never run" : "closed; the work was done another way";
     case "failed": return "stopped with a named reason";
     default: return row.phase;
   }
+}
+
+/** The recorded live check, or nothing: a value that cannot be read is no proof. */
+function parsed(json: string | null | undefined): unknown {
+  try { return json ? JSON.parse(json) : null; } catch { return null; }
 }
 
 export function safeList(json: string | null | undefined): unknown[] {

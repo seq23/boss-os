@@ -199,8 +199,8 @@ export async function settle(env: Env, taskId: string, now: number): Promise<voi
   const record = cross === "ok" ? ", cleared = json_set(cleared, '$.title', title, '$.brief', brief, '$.criteria', criteria)"
     : cross === "private" ? ", cleared = json_remove(cleared, '$.title', '$.brief', '$.criteria')" : "";
   const put = (set: string, args: unknown[]) => db.batch([
-    db.prepare(`UPDATE agent_bridge_tasks SET ${set}${record} WHERE id = ? AND status = 'triage' AND approval = 'unread' AND title = ? AND brief = ? AND criteria = ?`)
-      .bind(...args, t.id, t.title, t.brief, t.criteria),
+    db.prepare(`UPDATE agent_bridge_tasks SET ${set}${record} WHERE id = ? AND status = 'triage' AND approval = 'unread' AND assignee = ? AND title = ? AND brief = ? AND criteria = ?`)
+      .bind(...args, t.id, t.assignee, t.title, t.brief, t.criteria),
     auditIf(db, { at: now, actor: "system", tool: "triage_read", task_id: t.id, outcome: String(args[0]) }),
   ]);
   if (cross === "unknown") return void (await put("stop_code = ?", ["unread"]));
@@ -272,15 +272,15 @@ async function addTask(env: Env, who: string, tool: string, a: Args, now: number
   return { id: taskId, status: made.status, approval: made.approval, assignee: made.assignee, stop: made.stop_code };
 }
 
-/** Her yes or no on a task that waits for her. The hash is what she was shown: other words, no decision. */
-export async function decide(env: Env, taskId: string, approve: boolean, hash: string, now: number): Promise<Result> {
+/** Her yes or no on a task that waits for her. The hash is what she was shown: other words, or another doer, no decision. */
+export async function decide(env: Env, taskId: string, approve: boolean, hash: string, now: number, shownDoer?: string): Promise<Result> {
   const db = env.DB;
   const t = (await taskById(db, taskId)) ?? refuse(404, "no_task", "no such task");
   if (hash !== (await approvalHash(t))) refuse(409, "changed", "the task changed since it was shown");
   const set = approve
-    ? "status = 'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?, state_at = ?"
+    ? "status = 'open', approval = 'approved', approval_by = 'sequoia', approval_at = ?, her_tap_needed = 0, state_at = ?"
     : "status = 'refused', approval = 'refused', approval_by = 'sequoia', closed_at = ?, state_at = ?";
-  await move(db, "sequoia", "decide", t.id, now, set, [now, now], "status = 'triage' AND approval = 'needs_sequoia' AND approval_hash = ?", [hash]);
+  await move(db, "sequoia", "decide", t.id, now, set, [now, now], "status = 'triage' AND approval = 'needs_sequoia' AND approval_hash = ? AND assignee = ?", [hash, shownDoer ?? t.assignee]);
   return { id: t.id, status: approve ? "open" : "refused" };
 }
 

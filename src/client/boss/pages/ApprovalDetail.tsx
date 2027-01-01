@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
+import { BridgeCard } from "../components/BridgeCard";
 import { usd } from "../../../shared/boss/types";
 
 /**
@@ -51,6 +52,10 @@ export function ApprovalDetail({ id, onBack, onDecided }: {
   const a = data.approval;
   const decided = a.status !== "pending" && a.status !== "deferred";
   const payload = safeParse(a.payload);
+  // The bridge's card draws itself: its words live only in the bridge, never in the approval.
+  if (payload?.resume_kind === "agent_bridge_task") {
+    return <><button className="link-back" onClick={onBack}>← Back to Inbox</button><BridgeCard approvalId={id} pinned /></>;
+  }
 
   return (
     <>

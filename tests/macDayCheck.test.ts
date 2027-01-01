@@ -65,9 +65,10 @@ describe("mac-day:check", () => {
     expect(macDayProblems({ "com.seq.resume-paused": plist("com.seq.resume-paused", at(0, 5)) }, m)).toEqual([]);
     expect(macDayProblems({ "com.seq.resume-paused": plist("com.seq.resume-paused", at(8, 5)) }, m).join("\n")).toContain("inside 07:00-09:59");
   });
-  it("lets Simone's light check run through the rest, and nothing else", () => {
+  it("lets Simone's light check and the repo-change lane run through the rest, and nothing else", () => {
     const light = (l: string) => macDayProblems({ [l]: g(plist(l, at(8, 0)), "LIGHT") }, M([[l, "LIGHT"]])).join("\n");
     expect(light("com.seq.boss-simone-commands")).not.toContain("inside 07:00-09:59");
+    expect(light("com.seq.boss-repo-change")).not.toContain("inside 07:00-09:59");
     expect(light("com.seq.other")).toContain("inside 07:00-09:59");
   });
   it("the rows' own claims: a MORNING row's slot + 2x its stated worst must end by 06:30", () => {

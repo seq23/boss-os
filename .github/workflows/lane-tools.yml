@@ -10,6 +10,8 @@ on:
       - "scripts/ops/simone*/**"
       - "scripts/ops/lib/**"
       - "scripts/ops/lane-tools-proof.mjs"
+      - "scripts/ops/install-claude.sh"
+      - "scripts/ops/runner.pin"
   push:
     branches: [main]
 
@@ -33,7 +35,7 @@ jobs:
           sudo apt-get install -y -qq bubblewrap socat > /dev/null
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
           if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
-          npm install -g @anthropic-ai/claude-code > /dev/null
+          bash scripts/ops/install-claude.sh
           for tool in node claude; do
             found="$(command -v "$tool")"
             [ "$found" = "/usr/local/bin/$tool" ] || sudo ln -sf "$found" "/usr/local/bin/$tool"

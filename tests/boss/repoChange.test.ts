@@ -10,7 +10,8 @@
  */
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiJson, insertTask, row } from "./helpers";
+import { apiJson, insertTask, row, uid } from "./helpers";
+import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/simone";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
@@ -341,6 +342,8 @@ describe("the phases, and the two facts every landing rests on", () => {
     expect(rc.phase).toBe("done");
     expect(rc.merge_sha).toBe("abc1234def");
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, taskId)).status).toBe("done");
+    expect((await row<any>(`SELECT output FROM tasks WHERE id = ?`, taskId)).output).toMatch(/abc1234def; proven live/);
+    expect(describePhase(rc)).toBe("landed and proven live");
   });
 
   it("a red check is a named stop, held for Simone and emailed to nobody", async () => {
@@ -465,6 +468,10 @@ describe("a package that is not publish-ready lands only after she has seen the 
     expect(land.status).toBe(201);
     expect(land.body.data.phase).toBe("land");
     const done = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "deadbeef1", live_proof: {}, done_message_id: "re_done_p" } });
+    const landedRow = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
+    // An empty proof is a merge, never "proven live".
+    expect((await row<any>(`SELECT output FROM tasks WHERE id = ?`, landedRow.task_id)).output).toMatch(/not yet proven/);
+    expect(describePhase(landedRow)).toBe("landed, not yet proven: no live check was recorded");
     expect(done.status).toBe(200);
   });
 
@@ -723,6 +730,42 @@ describe("pre-approval in the request: she said pick everything", () => {
   });
 });
 
+
+describe("only her retry starts the build count again", () => {
+  it("claims carry her retry's time; an agent's or a command's retry leaves it alone", async () => {
+    const res = await freshDanielleMail({ subject: "#danielle count", body: `Update hicks-consulting-canonical from ${FOLDER}. Your call.` });
+    const rc = await row<any>(`SELECT id, task_id FROM repo_changes WHERE task_id = ?`, res.taskId);
+    const fail = () => apiJson(`/api/repo-changes/${rc.id}/failed`, { method: "POST", body: { failure: "NAMED STOP [PHASE_DID_NOT_COMPLETE] claude exited 1", notified_message_id: "re_f" } });
+    const retriedAt = async () => (await claim(rc.id)).body.data.retried_at;
+
+    expect(await retriedAt()).toBeNull();
+    await fail();
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { via: "command" } })).status).toBe(200);
+    expect(await retriedAt()).toBeNull();
+
+    await fail();
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {} })).status).toBe(200);
+    const hers = await row<{ ts: number }>(`SELECT MAX(ts) AS ts FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'`, rc.task_id);
+    expect(await retriedAt()).toBe(hers!.ts);
+
+    // A job key's session posts the same retry with no mark at all: the row restarts, the count does not.
+    await fail();
+    const token = uid("ses");
+    await env.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any), by: "job_key" }));
+    await row(`UPDATE task_events SET ts = ts - 5000 WHERE task_id = ? AND event = 'repo_change_retried' RETURNING id`, rc.task_id);
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: {}, headers: { cookie: `boss_session=${token}` } })).status).toBe(200);
+    expect(await retriedAt()).toBe(hers!.ts - 5000);
+    hers!.ts -= 5000;
+
+    await fail();
+    for (const by of ["Simone", "Noelle", "A new agent"]) {
+      await row(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'repo_change_retried', ?) RETURNING id`,
+        `tev_count_${by}`, rc.task_id, hers!.ts + 1000, JSON.stringify({ repo_change_id: rc.id, by }));
+    }
+    expect((await apiJson(`/api/repo-changes/${rc.id}/retry`, { method: "POST", body: { via: "command" } })).status).toBe(200);
+    expect(await retriedAt()).toBe(hers!.ts);
+  });
+});
 
 describe("retry is her door for a failed row", () => {
   it("a failed change goes back to plan, keeps her instruction and pre-approval, and is claimable again; a live one cannot be retried", async () => {
@@ -991,7 +1034,8 @@ describe("a post-land check that is not due yet is not tested, never failed", ()
     // Closed by hand is never a proof record.
     expect((await apiJson(`/api/repo-changes/${id}/supersede`, { method: "POST", body: { reason: "closed by hand" } })).status).toBe(200);
     expect(describePhase(await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id))).toBe("merged and closed by hand; its live check was never run");
-    expect(describePhase({ phase: "done" })).toBe("landed and proven live");
+    for (const live_proof_json of [undefined, null, "{}", "not json", "[]"]) expect(describePhase({ phase: "done", live_proof_json })).toBe("landed, not yet proven: no live check was recorded");
+    expect(describePhase({ phase: "done", live_proof_json: JSON.stringify({ "https://example.org/": 200 }) })).toBe("landed and proven live");
   });
 });
 

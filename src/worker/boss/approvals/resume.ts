@@ -6,6 +6,7 @@ import { editDuty } from "../duties/ownerEdits";
 import { brokerageMailbox } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { createGmailDraft } from "../wealth/gmailDraft";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
+import { bridgeCardResume } from "../agentBridge/cardActions";
 
 /**
  * WHAT HER "APPROVED" ACTUALLY SETS IN MOTION.
@@ -76,6 +77,9 @@ export type ResumeHandler = (
 ) => Promise<ResumeResult>;
 
 export const RESUME_HANDLERS: Record<string, ResumeHandler> = {
+  /** An outside agent's task that needs her. Wrapped because the bridge's own modules reach this file. */
+  agent_bridge_task: (env, j, verdict, note, now) => bridgeCardResume(env, j, verdict, note, now),
+
   /**
    * The letter to a buyer she reviewed — and the hard line about what "approved" means here.
    *

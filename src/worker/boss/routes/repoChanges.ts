@@ -28,9 +28,10 @@ import { repoChangeById, taskEvent, describePhase, safeList, recordForce, retryR
 import {
   claimablePhase, claimIsLive, canLand, canEnterBuild, canPreview, needsPreview, isForced, RUNNABLE_PHASES, PHASE_MODELS, PHASE_MAX_TURNS,
   CLAIM_LEASE_MS, TASK_KIND, EXECUTOR_SCRIPT, REPO_CHANGE_SEAT, gridRepoNames,
-  MAX_REWORKS, NOT_TESTED_RC, postLandVerdict, proofRecheckDelayMs, MAX_NOT_TESTED, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction, changeToken,
+  MAX_REWORKS, NOT_TESTED_RC, postLandVerdict, liveCheckRecorded, proofRecheckDelayMs, MAX_NOT_TESTED, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction, changeToken,
 } from "../../../shared/boss/repoChange/lane.mjs";
 import { newId } from "../lib/id";
+import { openedByHer } from "../auth";
 import { propertyForRepo } from "../../../shared/boss/grid.mjs";
 import { constraintsOnRecord } from "../service/constraints";
 import { businessOfRepo } from "../../../shared/boss/repoChange/corrections.mjs";
@@ -171,6 +172,14 @@ repoChanges.post("/:id/claim", async (c) => {
    */
   const rewriteReasons = phase === "preview" ? ""
     : await rewriteReasonsBlock(c.env.DB, REPO_CHANGE_SEAT, businessOfRepo(row.repo), roleFor(`repo_change.${phase}`) === BRAIN);
+  // Only her own retry starts the build count again: her passcode session, or her emailed reply (recorded by its
+  // address). Anyone else, named or new, never does.
+  const retry = await c.env.DB
+    .prepare(`SELECT MAX(ts) AS retried_at FROM task_events WHERE task_id = ? AND event = 'repo_change_retried'
+      AND json_extract(detail, '$.repo_change_id') = ?
+      AND (json_extract(detail, '$.by') = 'owner session' OR json_extract(detail, '$.by') LIKE '%@%')`)
+    .bind(row.task_id, row.id)
+    .first<{ retried_at: number | null }>();
   const claimed = await c.env.DB
     .prepare(`UPDATE repo_changes SET claimed_at = ?, claimed_by = ?, claimed_phase = ?, updated_at = ?
       WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}
@@ -191,6 +200,7 @@ repoChanges.post("/:id/claim", async (c) => {
     // `repo-change.mjs` puts them in the same practices block every cloud run carries.
     constraints: await constraintsOnRecord(c.env.DB),
     rewrite_reasons: rewriteReasons,
+    retried_at: retry?.retried_at ?? null,
   }, 201);
 });
 
@@ -466,6 +476,8 @@ repoChanges.post("/:id/land", async (c) => {
   const doneMessageId = text(b?.done_message_id, 200);
   if (!doneMessageId && !doneLine) throw badRequest("A land report needs done_message_id", isRepair(row) ? "A repair reports done_line: the one line it put in the morning email." : "The DONE email must have gone before the row says done.");
   const now = Date.now();
+  // "Proven live" is said only where a check of the live thing was recorded; a merge alone is not one.
+  const proven = liveCheckRecorded(b?.live_proof) ? "proven live" : "landed, not yet proven: no live check was recorded";
   await c.env.DB.batch([
     c.env.DB.prepare(
       `UPDATE repo_changes SET phase = 'done', merge_sha = ?, landed_at = ?, live_proof_json = ?, proof_check_at = NULL, done_at = ?, done_message_id = ?, run_log = COALESCE(?, run_log),
@@ -473,7 +485,7 @@ repoChanges.post("/:id/land", async (c) => {
         WHERE id = ? AND phase = 'land'`,
     ).bind(mergeSha, now, b?.live_proof ? JSON.stringify(b.live_proof).slice(0, 60_000) : null, now, doneMessageId, text(b?.run_log, 500), now, row.id),
     c.env.DB.prepare(`UPDATE tasks SET status = 'done', output = ?, finished_at = ? WHERE id = ?`)
-      .bind(JSON.stringify({ text: doneLine ? `Landed ${row.pr_url} as ${mergeSha}; proven live. Morning line: ${doneLine}` : `Landed ${row.pr_url} as ${mergeSha}; proven live.`, model: "repo-change.sh on her Mac", repo_change_id: row.id }), now, row.task_id),
+      .bind(JSON.stringify({ text: doneLine ? `Landed ${row.pr_url} as ${mergeSha}; ${proven}. Morning line: ${doneLine}` : `Landed ${row.pr_url} as ${mergeSha}; ${proven}.`, model: "repo-change.sh on her Mac", repo_change_id: row.id }), now, row.task_id),
   ]);
   await taskEvent(c.env, row.task_id, "completed", { repo_change_id: row.id, merge_sha: mergeSha, pr_url: row.pr_url });
   await audit(c.env.DB, { actor: "system", lane: "ops", entityType: "repo_change", entityId: row.id, action: "landed", detail: { task_id: row.task_id, merge_sha: mergeSha, pr_url: row.pr_url } });
@@ -586,7 +598,9 @@ repoChanges.post("/:id/retry", async (c) => {
   if (!row) throw notFound("No repo change with that id");
   if (row.phase !== "failed") throw conflict(`${row.id} is ${describePhase(row)}; only a failed change can be retried`);
   // `follow_up`: what to change, typed on the change's own page (the written reply, without the email).
-  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: "owner session" });
+  // Read from the session, never from what the caller says: a job key signs in too, and its retry is not hers.
+  const hers = openedByHer(c.get("session")) && b?.via !== "command";
+  const retried = await retryRow(c.env, row, { now: Date.now(), reason: text(b?.reason, 500), followUp: text(b?.follow_up, 2000), by: hers ? "owner session" : "repo-change:retry" });
   if (!retried) throw conflict(`${row.id} changed while you were looking at it; open it again`);
   return ok(c, { id: row.id, phase: retried.phase, previous_failure: row.failure });
 });

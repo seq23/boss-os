@@ -9,6 +9,7 @@ import { crossing } from "./checks";
 import { endExpired } from "./oauth";
 import { card, deliver, messageVerdict, publicOnly, settle, type Task } from "./tools";
 import { noelleRunTrouble } from "./noelleRun";
+import { syncCards, unrecommended } from "./cards";
 
 export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ skipped?: boolean; attention: string[] }> {
   const db = env.DB;
@@ -106,8 +107,12 @@ export async function agentBridgeTick(env: Env, now = Date.now()): Promise<{ ski
   if (run.stopped) attention.push(`noelle_run_stopped ${run.stopped.code}`);
   if (run.idle) attention.push("noelle_no_run");
 
+  attention.push(...(await unrecommended(db, now)).map((id) => `recommend ${id}`));
+
   if (attention.length && (await agentOn(env, "simone"))) await fileRun(env, attention, now);
 
+  // Last, so a card that cannot be written fails this pass loudly without holding up anything above.
+  await syncCards(env, now);
   return { attention };
 }
 
@@ -127,7 +132,10 @@ async function fileRun(env: Env, attention: string[], now: number): Promise<void
   const day = new Date(now).toISOString().slice(0, 10);
   const open = await env.DB.prepare("SELECT 1 AS x FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = ? AND status IN ('queued','running') LIMIT 1")
     .bind(SIMONE_SOURCE).first();
-  const text = `Agent Bridge: these need you. Use only your bridge tools; start with bridge_list_inbox.\n${[...attention].sort().slice(0, 20).join("\n")}`;
+  const ask = attention.some((a) => a.startsWith("recommend "))
+    ? " For each 'recommend' line, send Sequoia one short message with bridge_send_message on that task: what you would choose and why."
+    : "";
+  const text = `Agent Bridge: these need you. Use only your bridge tools; start with bridge_list_inbox.${ask}\n${[...attention].sort().slice(0, 20).join("\n")}`;
   // The same list is told once a day: a run that changed nothing is not worth a second one.
   const told = await env.DB.prepare("SELECT 1 AS x FROM tasks WHERE json_valid(input) AND json_extract(input, '$.source') = ? AND json_extract(input, '$.body') = ? AND created_at >= ? LIMIT 1")
     .bind(SIMONE_SOURCE, text, Date.parse(day)).first();

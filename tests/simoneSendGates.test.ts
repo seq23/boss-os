@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { neverBounceSaysValid, outreachGate, runSendGates } from "../scripts/ops/lib/simone-send-gates.mjs";
+import { neverBounceSaysValid, outreachGate, planRoom, runSendGates } from "../scripts/ops/lib/simone-send-gates.mjs";
+import { runSendChecks } from "../scripts/ops/simone-commands.mjs";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 
 /** A stand-in for ~/bin/pov-gates.mjs: writes `record` to --out (or nothing) and exits `code`. */
@@ -154,5 +155,38 @@ describe("the tool broker", () => {
     const { sent, answer } = await throughBroker(async () => { throw new Error("boom"); });
     expect(sent[1].gate).toMatchObject({ sha256: "abc", verdict: "UNKNOWN", address_valid: false });
     expect(answer.check).toBeUndefined();
+  });
+});
+
+describe("an email that waits is checked only when a plan has room", () => {
+  const now = 1_800_000_000_000;
+  const spent = `${now / 1000 + 600}\tspent`;
+
+  it("says no room only while every lane's note says spent", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "lanes-"));
+    try {
+      expect(await planRoom({ dir, now })).toBe(true);
+      writeFileSync(join(dir, "claude"), spent);
+      expect(await planRoom({ dir, now })).toBe(true);
+      writeFileSync(join(dir, "codex"), spent);
+      expect(await planRoom({ dir, now })).toBe(false);
+      expect(await planRoom({ dir, now: now + 601_000 })).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("sends the verdict back, reads a check that threw as UNKNOWN, and logs no word of the email", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const posted: Array<[string, any]> = [];
+    const api = { post: async (path: string, body: unknown) => { posted.push([path, body]); return { outcome: "WAITING_FOR_A_PLAN" }; } };
+    const check = { sha256: "abc", to: "venue@example.invalid", subject: "A quiet subject", body: "Quiet words." };
+    try {
+      expect(await runSendChecks([{ id: "c1", check }], api, { gate: async () => { throw new Error(check.body); } })).toBe(1);
+      expect(posted).toEqual([["/commands/c1/checked", { gate: { sha256: "abc", verdict: "UNKNOWN", address_valid: false, why: "the check could not be run" } }]]);
+      expect(log.mock.calls).toEqual([["SEND_CHECK c1: WAITING_FOR_A_PLAN"]]);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

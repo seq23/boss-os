@@ -797,6 +797,7 @@ describe("what she can read and press", { timeout: 60_000 }, () => {
     const shown = await look(cookie);
     expect(shown.status).toBe(200);
     expect(shown.text).toContain("Dot is allowed in.");
+    expect(shown.text).toContain("Connecting again takes your passcode and your passkey.");
     expect(shown.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     const grants = async () => (await env.OAUTH_KV!.list({ prefix: "grant:" })).keys;
     expect(await grants()).toHaveLength(1);

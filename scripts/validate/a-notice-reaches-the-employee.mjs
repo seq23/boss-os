@@ -80,7 +80,7 @@ export async function theRealBuildPrompt() {
   const out = join(mkdtempSync(join(tmpdir(), "notices-")), "consumer.mjs");
   await build({
     entryPoints: [join(ROOT, CONSUMER)],
-    bundle: true, format: "esm", platform: "neutral", outfile: out, logLevel: "silent",
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "silent",
     external: ["cloudflare:*"],
   });
   const mod = await import(out);

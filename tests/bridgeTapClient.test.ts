@@ -127,6 +127,15 @@ describe("Allow on Dot's sign-in page", () => {
     expect(prompt.sign).not.toHaveBeenCalled();
   });
 
+  it("signed out since the page opened: says how to get back, with no prompt and nothing posted", async () => {
+    serving(answer(401, { ok: false, error: "Locked" }));
+    const page = signInPage();
+    await page.press(page.allow);
+    expect(page.said.at(-1)).toBe("You are signed out. Nothing was connected. Open Boss OS, sign in, then press Connect again in ChatGPT.");
+    expect(page.posted).toEqual([]);
+    expect(prompt.sign).not.toHaveBeenCalled();
+  });
+
   it("no network posts nothing and says so", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     const page = signInPage();

@@ -9,3 +9,6 @@ export const TAP_HEADER = "x-bridge-tap";
  * the same request again; any other refusal is shown as it is.
  */
 export const NEEDS_TAP_HINT = "Use your passkey on your own phone or computer.";
+
+/** The shortest setup code accepted; the screen says it before she makes one. */
+export const MIN_CODE = 20;
