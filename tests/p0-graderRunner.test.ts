@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 import { runAgent, runLine, simonePrompt, splitHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { simoneWhy } from "../src/shared/boss/decisions/decisions.mjs";
 
 const body = "Hand emp_knowledge this, word for word: TEST abc: this is a morning check. Nothing to do.";
 const call = { id: "tsk_test", lease: 1, roster: [{ id: "emp_knowledge", name: "Invented" }], message: { body, source: "capability_test" } } as unknown as SimoneCall;
@@ -89,5 +90,21 @@ describe("the grader's TEST turn", () => {
   it("says in the Mac's log that the turn it recorded was the TEST", () => {
     expect(runLine({ grader: true })).toBe("OUTPUT: 1 Simone run recorded (outside grader TEST)");
     expect(runLine({})).not.toContain("TEST");
+  });
+});
+
+describe("the regression card the outside check files", () => {
+  const card = { id: "t1", lease: 1, roster: [], constraints: [], message: { source: "grader_regression", subject: "Regression", body: "Filed by the outside grader (code), not by Sequoia. An invented line." } } as unknown as SimoneCall;
+
+  it("is never offered a handoff, nor called the owner's instructions", () => {
+    const prompt = simonePrompt(card);
+    expect(prompt).toContain("It cannot be handed to a colleague: work it yourself.");
+    expect(prompt).not.toContain("HANDOFF:");
+    expect(prompt).not.toContain("Instructions from the authenticated owner");
+    expect(simonePrompt({ ...card, message: { ...card.message, source: "tell_simone" } })).toContain("HANDOFF:");
+  });
+
+  it("is not written up as something she asked for", () => {
+    expect(simoneWhy(card.message)).toBe("The morning’s outside check filed this job, and Simone’s run found it needed doing.");
   });
 });

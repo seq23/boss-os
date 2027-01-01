@@ -1264,6 +1264,9 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 - "Try again" and "Change" write from what she asked for and the previous words; an assistant's address is never
   rewritten in her name.
 - The West Peek mailbox is the default From only for West Peek's own mail (`FROM_REQUIRED`).
+- A From her Send cannot use is refused when filed (`FROM_CANNOT_SEND`), and so is a Gmail draft, which
+  `draft_for_her` has no writer for (`GMAIL_DRAFT_NOT_SET_UP`). Every From and every use of `sendOne` is listed in
+  `tests/sendOneSenders.test.ts`.
 - A draft whose card did not go out is shown by the next command run, for three days.
 - Tests: `tests/boss/simoneGatedSend.test.ts`, `tests/simoneChiefOfStaff.test.ts`.
 
@@ -1563,7 +1566,11 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
    send anywhere else, message a colleague, keep notes or ask her anything. The ring goes from the one mailbox
    Simone sends from on her word.
 6. The first run keeps the past 14 days of run records as the baseline. For 14 days a crossed threshold is only
-   reported; after that it files a card to Simone naming the phase's switch.
+   reported; after that it files a card to Simone naming the phase's switch. With no baseline figure the line says
+   the threshold is unknown, never that it held.
+   That card is code's, never her word: it cannot send, and she cannot hand it to a colleague. Her tries on it are
+   capped, and "Decided for you" says the outside check filed it.
+   A TEST can be claimed on the day it was filed only; the next filing closes an old one.
 7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
    unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
    Schedule); one that has never reported is said in that email as could not check.

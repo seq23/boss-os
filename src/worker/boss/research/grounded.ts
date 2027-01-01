@@ -18,6 +18,7 @@
  *     figure and no citation is removed (`sourcedSummary`).
  *
  */
+import { blankNumbers } from "../../../shared/boss/mail/blankNumbers.mjs";
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { routeCompletion } from "../router";
@@ -299,7 +300,7 @@ export async function runGroundedResearch(
       if (engine === "brave") {
         // The search phrase is written by the free model from this part alone (never a name).
         const q = await routeCompletion(env, { ...base, maxOutputTokens: 60, messages: [{ role: "user", content: queryPrompt(brief, s) }] }).catch(() => null);
-        const query = cleanQuery(q?.text) || s.ask.slice(0, 200);
+        const query = cleanQuery(q?.text) || blankNumbers(s.ask).slice(0, 200);
         const found = await braveSearch(env.BRAVE_SEARCH_API_KEY, query);
         // Brave's 402 (credits gone) or 429 (rate) is a capped rung, not a failure: the walk moves on.
         if (!found.ok && /\b(402|429)\b/.test(found.detail)) {

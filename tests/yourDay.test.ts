@@ -7,7 +7,7 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { approvalAsk, brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
+import { approvalAsk, waitingDraftsLine, brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
 import { briefingForYou } from "../src/shared/boss/mail/forYouLine.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
@@ -746,5 +746,38 @@ describe("her real morning, read line by line (21 Dec 2026)", () => {
     const e = buildDay({ ...quiet, morning: { notices } }, NOW);
     expect(e.text).toContain("The sign-up form saves its answer: checked, working.");
     expect(e.text).not.toMatch(/grep|count of 1/);
+  });
+});
+
+describe("emailed asks with a backup draft still waiting are one line (1 Jan 2027)", () => {
+  const job = (id: string, status: string, input: object, created_at = 2) => ({ id, status, created_at, title: "A synthetic ask", input: JSON.stringify({ source: "boss_inbound_mail", simone_draft: { text: "A draft." }, ...input }) });
+  const textOf = (openJobs: unknown) => JSON.stringify(buildDay({ ...DATA, openJobs }, NOW).text);
+
+  it("counts only open, drafted, emailed asks she has not held or taken over, and links the oldest", () => {
+    const line = waitingDraftsLine([
+      job("tsk_synnewer", "queued", {}, 5), job("tsk_synolder", "running", {}, 1),
+      job("tsk_synheld", "queued", { held_by_her: true }), job("tsk_syntaken", "queued", { taken_over: true }),
+      job("tsk_syndone", "done", {}), job("tsk_synstop", "cancelled", {}),
+      job("tsk_synnodraft", "queued", { simone_draft: undefined }), job("tsk_synduty", "queued", { source: "duty" }),
+    ])!;
+    expect(line.text).toBe("2 emailed asks have a backup draft waiting to be finished.");
+    expect(line.links[0]!.url).toMatch(/\/\?task=tsk_synolder$/);
+    expect(textOf([job("tsk_synone", "queued", {})])).toContain("1 emailed ask has a backup draft waiting to be finished.");
+  });
+
+  it("no drafts is no line; a full list of 100 is a floor", () => {
+    expect(waitingDraftsLine([])).toBeNull();
+    expect(textOf([])).not.toContain("backup draft");
+    expect(waitingDraftsLine(Array.from({ length: 100 }, (_, i) => job(`tsk_synq${i}`, "queued", {})))!.text).toBe("At least 100 emailed asks have a backup draft waiting to be finished.");
+  });
+
+  it("the real read asks for every open job, and a failed read is said, never a silent zero", async () => {
+    const { read } = await import("../scripts/ops/your-day.mjs");
+    const base = async (p: string) => (p === "/today" ? { blocks: [] } : p.startsWith("/tasks") || p === "/approvals" ? [] : p === "/lp/replies" ? { rows: [] } : {});
+    const up = await read({ get: async (p: string) => (p === "/tasks?status=queued" ? [job("tsk_synq", "queued", {})] : base(p)) }, NOW);
+    expect(up.openJobs.map((t: any) => t.id)).toEqual(["tsk_synq"]);
+    const down = await read({ get: async (p: string) => { if (p === "/tasks?status=running") throw new Error("503"); return base(p); } }, NOW);
+    expect(down.openJobs).toBeNull();
+    expect(waitingDraftsLine(down.openJobs)!.text).toBe("The emailed asks still waiting could not be counted this morning.");
   });
 });

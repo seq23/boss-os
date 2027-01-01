@@ -226,6 +226,22 @@ function inputOf(task) {
   try { return typeof task?.input === "string" ? JSON.parse(task.input) : (task?.input ?? {}); } catch { return {}; }
 }
 
+/** One line: emailed asks whose backup draft still waits to be finished. `null` jobs means they could not be read. */
+export function waitingDraftsLine(jobs) {
+  if (jobs === undefined) return null;
+  if (jobs === null) return { text: "The emailed asks still waiting could not be counted this morning.", links: [] };
+  const drafts = jobs.filter((t) => {
+    const i = inputOf(t);
+    return ["queued", "running"].includes(t.status) && i.source === "boss_inbound_mail" && Boolean(i.simone_draft?.text) && !i.held_by_her && !i.taken_over;
+  });
+  if (!drafts.length) return null;
+  const oldest = drafts.reduce((a, b) => (Number(b.created_at) < Number(a.created_at) ? b : a));
+  // The list is capped at 100 jobs each, so a full one is a floor, never the count.
+  const atLeast = ["queued", "running"].some((s) => jobs.filter((t) => t.status === s).length >= 100) ? "At least " : "";
+  const text = drafts.length === 1 ? `${atLeast}1 emailed ask has a backup draft waiting to be finished.` : `${atLeast}${drafts.length} emailed asks have a backup draft waiting to be finished.`;
+  return { text, links: [{ label: drafts.length === 1 ? "Open it \u203a" : "Open the oldest \u203a", url: `${ORIGIN}/?task=${encodeURIComponent(oldest.id)}` }] };
+}
+
 /** The task an approval is about, by its origin or its payload. */
 function approvalTaskId(a) {
   if (a?.origin_type === "tasks" && a.origin_id) return a.origin_id;
@@ -1348,6 +1364,7 @@ export function buildDay(data, now = Date.now()) {
     doneRaw.push({ key: `self-waiting:${today}`, text: `${what}, and Danielle is getting ${one ? "it" : "them"} moving again.`, links: [] });
   }
   const stopsLine = teamStopsLine(teamStopped);
+  const draftsLine = waitingDraftsLine(data.openJobs);
   const prospects = prospectSection(data.prospects ?? null, now, data.prospectRows ?? []);
   // Today's one action: the first decision, else the oldest "still yours" (18 Nov 2026: the if-then is filled in).
   // Title-free (21 Dec 2026: "answer decision 1 (Reply from ...)" put a card title where a verb belongs).
@@ -1521,7 +1538,7 @@ export function buildDay(data, now = Date.now()) {
   const lateBriefing = raw ? null : briefingLateLine(data.briefing, now, data.ownerTz);
   const faultTexts = [
     // The outside grader's red line, first: it names each agent and what it could not do.
-    ...(data.agentCheck?.red ? [data.agentCheck.line] : []),
+    ...(data.agentCheck?.red ? [{ whole: data.agentCheck.line }] : []),
     // A stop only she can clear is a red block above everything (below); one the team can clear is a Systems line.
     ...(data.stallBanners ?? []).filter((b) => !b.unchecked && !b.hers).map((b) => b.title),
     ...outcomeNow.filter(isNotWorking).map((l) => l.text),
@@ -1572,7 +1589,7 @@ export function buildDay(data, now = Date.now()) {
       ...(deals.length ? [{ title: `New deals since yesterday (${deals.length})`, note: deals.length > dealMax ? `The ${dealMax} newest are here; all ${deals.length} are on the Deals screen.` : null, rows: { columns: [{ key: "company", label: "Company" }, { key: "side", label: "Side" }, { key: "size", label: "Size @ price" }, { key: "from", label: "From" }], data: dealRowsAll.slice(0, dealMax) }, link: m.deals?.link ?? null, empty: null }] : []),
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
-      ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
+      ...(doneShown.length || draftsLine ? [{ title: "Moving without you", tone: "done", items: [...doneShown, ...(draftsLine ? [draftsLine] : [])], empty: null }] : []),
       ...(nightShiftSection ? [nightShiftSection] : []),
       { title: "Systems", items: [...(data.agentCheck && !data.agentCheck.red ? [{ text: data.agentCheck.line }] : []), ...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...(fullAgentsSection ? [{ text: fullAgentsLine(data.fullAgentsMissing) }] : []), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
       // Her weekly and monthly reports, one line each and never dropped: the whole of each is on its own screen.
@@ -1904,6 +1921,9 @@ export async function read(api, now) {
   const held = await api.get("/tasks?status=awaiting_approval").catch((e) => { console.error(`your-day: the held jobs were not read (${e.message})`); return []; });
   const seenTasks = new Set(tasks.map((t) => t.id));
   for (const t of held ?? []) if (!seenTasks.has(t.id)) { seenTasks.add(t.id); tasks.push(t); }
+  // Every open job, for the waiting-draft count. Kept apart from `tasks`, so no other line changes.
+  const openJobs = await Promise.all([api.get("/tasks?status=queued"), api.get("/tasks?status=running")]).then(([q, r]) => [...(q ?? []), ...(r ?? [])])
+    .catch((e) => { console.error(`your-day: the open jobs were not read (${e.message})`); return null; });
   const withDue = tasks.map((t) => { let input = {}; try { input = typeof t.input === "string" ? JSON.parse(t.input) : (t.input ?? {}); } catch { input = {}; } return { ...t, due: input?.due ?? null }; });
   // The bounce agent's last day (rule 4): one "done" line. A failed read is said in the log, not to her.
   const bounceFixes = await api.get("/outreach/bounce-fixes").catch((e) => { console.error(`your-day: bounce fixes not read (${e.message})`); return null; });
@@ -1967,7 +1987,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { agentCheck: agentCheckLine(await api.get("/morning/sections?section=agents").then((d) => d?.rows ?? []).catch((e) => { console.error(`your-day: the agent check not read (${e.message})`); return null; }), now), fullAgentsMissing: missingCapabilities(), stallBanners: stalls, weekAhead, calendarFailed, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { agentCheck: agentCheckLine(await api.get("/morning/sections?section=agents").then((d) => d?.rows ?? []).catch((e) => { console.error(`your-day: the agent check not read (${e.message})`); return null; }), now), fullAgentsMissing: missingCapabilities(), stallBanners: stalls, weekAhead, calendarFailed, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, openJobs, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {

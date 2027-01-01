@@ -41,7 +41,7 @@ export async function govWrite(credentials: WorkerReadingCredentials, input: Gov
   const safe = publicOnly(input.fields);
   if (!safe.ok) return { ok: false, stop: "GOV_WRITE_PRIVATE_REFUSED", why: safe.why };
   const instruction = `${input.instruction}\n\nWrite in plain words a busy owner reads on a phone. Never state a number, a status, a certification or a reference that is not in the source; write {{price}}, {{date}} or {{name}} where one belongs.`;
-  const r = await read("gemini_free", { worker: "camille", instruction, source: safe.text.slice(0, 12_000), maxOutputTokens: input.maxOutputTokens ?? 400 }, credentials);
+  const r = await read("gemini_free", { worker: "camille", instruction, source: safe.text.slice(0, 12_000), maxOutputTokens: input.maxOutputTokens ?? 400, keepNumbers: true }, credentials);
   if (r.status === "ok") {
     if (r.provider !== "gemini") return { ok: false, stop: "GOV_WRITE_UNAVAILABLE", why: `answered by ${r.provider}, not free Gemini` };
     return { ok: true, text: r.text.trim(), model: (CHAINS.models.gemini_free as string[])[0]!, lane: "gemini_free", costMode: GOV_COST_MODE };

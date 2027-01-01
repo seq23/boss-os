@@ -7,7 +7,7 @@
  *    authorised task, capped per day, one message per recipient per task, NEVER in Sequoia's name,
  *    NEVER asking for money, NEVER from or to spry.vc, and ALWAYS logged on Decided for you.
  *  - `draft_for_her`: files a word-for-word draft for Sequoia's tap (Send / Change / Try again in
- *    Decide, or Gmail Drafts for personal Gmail). NEVER sends without her tap.
+ *    Decide). A Gmail draft is refused: this tool has no writer for one. NEVER sends without her tap.
  */
 
 import { findEntry } from "../businessMap.mjs";
@@ -109,8 +109,8 @@ export function simoneSendDecision({ to, subject, taskId, recipientName = null, 
 
 /**
  * Validate a `draft_for_her` request (PR 4: drafts for Sequoia's yes).
- * Never sends — only validates the draft that will be shown in Decide (Send / Change / Try again)
- * or queued for Gmail Drafts (requires Sequoia's Google "Allow" for personal gmail.compose).
+ * Never sends — only validates the draft that will be shown in Decide (Send / Change / Try again).
+ * The gmail_draft channel passes here and is refused by the tool, which has no writer for it.
  */
 export function validateDraftForHer(input) {
   const channel = input?.channel === "gmail_draft" ? "gmail_draft" : "decide";
@@ -135,7 +135,7 @@ export function validateDraftForHer(input) {
     return { ok: false, code: "FROM_REQUIRED", reason: "Say which of her mailboxes it goes from (from), or name the business (business) when it is West Peek's. Never send other mail from the West Peek mailbox by default." };
   }
   if (channel === "decide" && !WORKSPACE_MAILBOXES.includes(from)) {
-    return { ok: false, code: "FROM_CANNOT_SEND", reason: `Her tap cannot send from ${from}. It can send from: ${WORKSPACE_MAILBOXES.join(", ")}. For any other address, use channel gmail_draft.` };
+    return { ok: false, code: "FROM_CANNOT_SEND", reason: `Her tap cannot send from ${from}. It can send from: ${WORKSPACE_MAILBOXES.join(", ")}. Her Send cannot use any other address yet.` };
   }
   if (!EMAIL_RE.test(to)) {
     return { ok: false, code: "INVALID_RECIPIENT", reason: "A valid recipient email address is required." };
