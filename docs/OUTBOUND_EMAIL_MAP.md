@@ -17,6 +17,13 @@ Scope of this audit table: Boss OS and the side businesses it runs. The Email Ma
 
 Not senders: Cloudflare Email Routing is inbound only: hello@theindustryguides.com → industry-guides-mail-fanout Worker → the Industry Guides inbox (Gmail) and st@time-2-read.com (13 Oct 2026; Email Routing allows one destination per rule, so a tiny Worker in boss-os, src/mail-fanout/index.ts, forwards to both, and the outreach engine sees the guides' replies in st@'s mailbox); Buffer is social.
 
+## The AI line
+
+An email an agent sends on its own ends with one small line saying an AI assistant sent it; Boss OS refuses the send
+without it (`src/shared/boss/mail/aiLine.mjs`, 1 Jan 2027). Words she or a partner approved go as written. The
+class of every send file is in `tests/aiLineSenders.test.ts`; the rule is "The AI line on email an agent sends" in
+`docs/boss/FEATURE_RULES.md`. Sites in other repos that send their own mail are not covered by this gate.
+
 ## Resend teams
 
 Verified 12 Oct 2026 by a read-only domains probe.

@@ -84,6 +84,8 @@ describe("Simone's business email", () => {
       .first<{ unsub_token: string; state: string }>())!;
     expect(token.state).toBe("done");
     for (const line of ["AI assistant for KeepMyProof.", "100 Invented Street", token.unsub_token]) expect(work.own_sends[0].text).toContain(line);
+    // The AI line is the very last line, under the footer and the leave link (1 Jan 2027).
+    expect(work.own_sends[0].text.trimEnd().split("\n").pop()).toBe("Sent by Simone, an AI assistant for KeepMyProof.");
     // A way to the thing written about. Her own mailbox takes the replies, so no other name is brought in.
     expect(work.own_sends[0].text).toContain("KeepMyProof: https://keepmyproof.com\n");
     expect(work.own_sends[0].text).not.toContain("Replies go to Simone");
