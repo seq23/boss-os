@@ -6,7 +6,8 @@
  * once a day until it is closed. A sender over the cap has further alerts folded into its newest open card.
  *
  * A card is DATA, never a task. The turn it rings is a stopped-work turn (limited tools, no mail and no
- * sending tool), and it is given ids, kinds and the table's own words only: never a subject or a body.
+ * sending tool), and it is given ids, kinds, the table's own words and the record id the sender gave as its key:
+ * never a subject or a body.
  */
 import { clearAlarm } from "./kendra";
 import type { Env } from "../env";
@@ -116,15 +117,26 @@ export async function raiseAlertCard(env: Env, input: AlertInput, now: number) {
   return { id, kind, owner, boss: BOSS_SEAT, openedAt: now, deadlineAt: deadline, again: false };
 }
 
+/**
+ * The record a card is about, for Simone to look up: only a key the caller gave (never the subject), and only one
+ * shaped like an id (no spaces and no "@", so it cannot carry a sentence or an address).
+ */
+export function recordRef(dedupe: string, subject: string): string | null {
+  const test = dedupe.startsWith("test:");
+  const key = test ? dedupe.slice(5) : dedupe;
+  if (key === (test ? subject.slice(5) : subject)) return null;
+  return /^(?=.*[0-9_:])[A-Za-z0-9_:./#-]{1,80}$/.test(key) ? key : null;
+}
+
 /** Give Simone one turn holding every card that is due her. One turn at a time. */
 export async function ringForAlerts(env: Env, now: number): Promise<{ rung: string[] }> {
   const dayStart = simoneDayStart(now);
-  const { results } = await env.DB.prepare(`SELECT id, kind, owner, seen, dedupe, deadline_at FROM alert_cards
+  const { results } = await env.DB.prepare(`SELECT id, kind, owner, seen, dedupe, subject, deadline_at FROM alert_cards
     WHERE closed_at IS NULL AND (
       (rung_at IS NULL AND (owner = boss OR deadline_at <= ?))
       OR (deadline_at <= ? AND rung_at < MAX(deadline_at, ?)))
     ORDER BY rung_at IS NOT NULL, deadline_at LIMIT ${BATCH}`)
-    .bind(now, now, dayStart).all<{ id: string; kind: string; owner: string; seen: number; dedupe: string; deadline_at: number }>();
+    .bind(now, now, dayStart).all<{ id: string; kind: string; owner: string; seen: number; dedupe: string; subject: string; deadline_at: number }>();
   const due = results ?? [];
   if (!due.length) return { rung: [] };
   const busy = await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE employee_id = ? AND status IN ('queued','running') AND created_at >= ?
@@ -132,10 +144,10 @@ export async function ringForAlerts(env: Env, now: number): Promise<{ rung: stri
   if (busy) return { rung: [] };
   const ids = due.map((c) => c.id);
   const body = [
-    "Alerts that are yours now. Each line is a record made by code: an id, a kind, its owner and whether it is past its deadline.",
+    "Alerts that are yours now. Each line is a record made by code: an id, a kind, its owner, whether it is past its deadline and, when the sender gave one, the ref of the record it is about.",
     "For each: look at what the records say. If it needs a fix, file_repair with its id. When it is settled, mark_cleared with its id and what you saw. If only she can act, cannot_clear. A card you cannot settle stays open and comes back to you tomorrow.",
     "",
-    ...due.map((c) => `${c.id} · ${c.kind} · owner ${c.owner} · ${c.deadline_at <= now ? "past its deadline" : "open"}${c.seen > 1 ? ` · raised ${c.seen} times` : ""}${c.dedupe.startsWith("test:") ? " · TEST alert, nothing is broken: close it" : ""} · ${ALERT_KINDS[alertKind(c.kind)]!.what}`),
+    ...due.map((c) => `${c.id}${recordRef(c.dedupe, c.subject) ? ` · ref ${recordRef(c.dedupe, c.subject)}` : ""} · ${c.kind} · owner ${c.owner} · ${c.deadline_at <= now ? "past its deadline" : "open"}${c.seen > 1 ? ` · raised ${c.seen} times` : ""}${c.dedupe.startsWith("test:") ? " · TEST alert, nothing is broken: close it" : ""} · ${ALERT_KINDS[alertKind(c.kind)]!.what}`),
   ].join("\n");
   await fileSimoneMessage(env, { source: STUCK_SOURCE as "simone_stuck", unit: "alerts", stuck: ids, subject: "Alerts to clear", body },
     `simone-alerts:${now}`, now);

@@ -14,7 +14,7 @@ import { SIMONE_MANAGED_SEATS } from "./simoneAuthority";
 import { heldNotices, LAST_START, putToHer, toldBefore, triesSoFar } from "./stuckWork";
 import { STUCK_TRIES } from "../../../shared/boss/simoneStuck.mjs";
 import { logEvent } from "../lib/log";
-import { closeAlertCard } from "../alarms/alertCards";
+import { closeAlertCard, recordRef } from "../alarms/alertCards";
 import { ALERT_KINDS, alertKind } from "../../../shared/boss/alertRing.mjs";
 import { SIMONE } from "./simone";
 import { handOffCard } from "../routes/tasks";
@@ -400,8 +400,8 @@ async function cannotClear(ctx: Ctx, id: string, needs: string, need: string, tr
   return { ok: true, receipt: id, note: "She is emailed once, with what you tried and what is needed." } as const;
 }
 
-const openAlert = (env: Env, id: string) => env.DB.prepare(`SELECT kind, sender FROM alert_cards WHERE id = ? AND closed_at IS NULL`)
-  .bind(id).first<{ kind: string; sender: string }>();
+const openAlert = (env: Env, id: string) => env.DB.prepare(`SELECT kind, sender, dedupe, subject FROM alert_cards WHERE id = ? AND closed_at IS NULL`)
+  .bind(id).first<{ kind: string; sender: string; dedupe: string; subject: string }>();
 
 /** What only she can do about an alert. The card stays open until it is really settled. */
 async function alertNeedsHer(ctx: Ctx, id: string, needs: string, need: string, tried: string) {
@@ -422,8 +422,9 @@ async function fileAlertRepair(ctx: Ctx, id: string) {
   const row = await openAlert(ctx.env, id);
   if (!row) return refuse("NOTHING_HELD");
   const key = `task:alert:${id}`;
-  // The words are the kind's own, never the alert's subject: a repair brief is built from this text.
-  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${row.sender}): ${ctx.reason}`,
+  // The words are the kind's own and the record's ref, never the alert's subject: a repair brief is built from this text.
+  const ref = recordRef(row.dedupe, row.subject);
+  await raiseAlarm(ctx.env, { key, kind: "output_floor", text: `${ALERT_KINDS[alertKind(row.kind)]!.what} (from ${row.sender}${ref ? `, ref ${ref}` : ""}): ${ctx.reason}`,
     subject_id: id, hers: false, owner: SIMONE, repair: true }, ctx.now);
   const filed = await ctx.env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
   await logEvent(ctx.env.DB, { level: "info", scope: "queue", event: "alert_repair_filed", lane: "ops", entityId: id, detail: { by: "Simone", run: ctx.runId, repair: filed?.task_id ?? null } });

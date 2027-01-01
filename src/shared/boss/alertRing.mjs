@@ -38,7 +38,7 @@ export const ALERT_KINDS = Object.freeze({
 
   // A worker's own job.
   "job-alert": kind("worker", "normal", "A job sent a notice by hand. Read the job's log and make the job work."),
-  "publish-note": kind("worker", "normal", "A publish step needs attention. Read the publish record and finish it."),
+  "publish-note": kind("worker", "record", "A publishing note: a post went out, or one waits for her yes."),
 
   // The machine.
   "mac-quiet": kind("system", "urgent", "The Mac has stopped reporting, so its jobs are not running. Find which jobs are waiting."),

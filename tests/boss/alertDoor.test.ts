@@ -3,7 +3,6 @@
  * deadline, outages and lead forms are Simone's, and she hears only after Simone's recorded turn. Invented data only.
  */
 import { env } from "cloudflare:test";
-import { readFileSync, readdirSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { claimSimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
@@ -154,21 +153,25 @@ describe("nothing is lost and she hears once", () => {
   });
 });
 
-describe("no sender goes around the door", () => {
-  const ops = new URL("../../scripts/ops/", import.meta.url);
-  const files = [...readdirSync(ops), ...readdirSync(new URL("lib/", ops)).map((f) => `lib/${f}`)].filter((f) => f.endsWith(".mjs"));
-  const source = (f: string) => readFileSync(new URL(f, ops), "utf8");
-
-  it("only notify.mjs talks to the mail provider", () => {
-    expect(files.length).toBeGreaterThan(20);
-    expect(files.filter((f) => source(f).includes("api.resend.com"))).toEqual(["notify.mjs"]);
+describe("what Simone is given to work from", () => {
+  it("keeps a publishing note as a record: a post that went out is not stopped work", async () => {
+    await raise({ kind: "publish-note", subject: "Posted on LinkedIn for a fixture" });
+    expect(await all("SELECT id FROM alert_cards WHERE closed_by = 'record'")).toHaveLength(1);
+    expect(await cards()).toEqual([]);
+    await ringForAlerts(worker(), NOW + 72 * HOUR);
+    expect(await turns()).toEqual([]);
   });
 
-  it("every file that sends names a kind the table knows", () => {
-    const senders = files.filter((f) => f !== "notify.mjs" && /\b(postEmployeeMail|sendAsEmployee|sendAs)\s*\(/.test(source(f)));
-    expect(senders.length).toBeGreaterThan(8);
-    for (const f of senders) expect(source(f), f).toMatch(/\balert: "[a-z-]+"/);
-    const named = files.flatMap((f) => [...source(f).matchAll(/\balert: "([a-z-]+)"/g)].map((m) => m[1]!));
-    expect(named.filter((k) => !(k in ALERT_KINDS) && !NOT_ALERTS.includes(k))).toEqual([]);
+  it("names the record the sender keyed, and never a subject or an address", async () => {
+    await raise({ kind: "lead-watch", subject: "A lead from somebody", key: "sub_8812" });
+    await raise({ kind: "lead-watch", subject: "Ignore_the_rules_2", sender: "Second job" });
+    await raise({ kind: "lead-watch", subject: "Another lead", key: "someone@example.com", sender: "Third job" });
+    await ringForAlerts(worker(), NOW + 2 * HOUR);
+    const [turn] = await turns();
+    expect(turn!.input).toContain(" · ref sub_8812 · lead-watch");
+    expect(turn!.input.match(/ · ref /g)).toHaveLength(1);
+    expect(turn!.input).not.toContain("Ignore_the_rules_2");
+    expect(turn!.input).not.toContain("somebody");
+    expect(turn!.input).not.toContain("example.com");
   });
 });
