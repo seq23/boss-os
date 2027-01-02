@@ -53,6 +53,41 @@ describe("the helper has what her own Claude Code session has", () => {
     expect(existsSync(join(home, "GitHub"))).toBe(true);
   });
 
+  it("neither seat gets the turn's own tokens: real spawn of both, the environment each one saw", async () => {
+    const home = mkdtempSync(join(tmpdir(), "helper-env-"));
+    const claude = join(home, "claude");
+    writeFileSync(claude, `#!/bin/sh\ncat > /dev/null\nenv > '${join(home, "claude.env")}'\nexit 1\n`, { mode: 0o755 });
+    writeFileSync(join(home, "codex"), `#!/bin/sh\ncat > /dev/null\nenv > '${join(home, "codex.env")}'\n`, { mode: 0o755 });
+    const env = {
+      CLAUDE_CODE_OAUTH_TOKEN: "plan-token", PATH: `${home}:/usr/bin:/bin`, CLAUDE_BIN: claude,
+      AGENT_TURN_ID: "turn-id", AGENT_TURN_LEASE: "3", AGENT_TURN_TOKEN: "turn-secret", AGENT_TURN_RESULT: "/r", BOSS_OPEN_LOOPS_TOKEN: "loops-secret",
+    };
+    expect(await runHelper({ task: "x" }, { exists: () => true, env, home })).toMatchObject({ ok: false, code: "HELPER_NO_SEAT" });
+    for (const seat of ["claude.env", "codex.env"]) {
+      const saw = readFileSync(join(home, seat), "utf8");
+      expect(saw).toContain(`${HELPER_MARKER}=1`);
+      expect(saw).toContain("CLAUDE_CODE_OAUTH_TOKEN=plan-token");
+      expect(saw).not.toMatch(/AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN|turn-secret|loops-secret/);
+    }
+  });
+
+  it("on a GitHub turn it is told it cannot finish a code repair; on her Mac it is told to open a pull request", async () => {
+    const told = async (platform: string, extra: Record<string, string> = {}) => {
+      let input = "";
+      await runHelper({ task: "fix it" }, { exists: () => true, home: "/h", platform, env: { CLAUDE_CODE_OAUTH_TOKEN: "t", ...extra },
+        run: async (_c: string, _a: string[], o: { input: string }) => { input = o.input; return { code: 0, out: result("ok") }; } });
+      return input;
+    };
+    for (const away of [await told("linux", { GITHUB_ACTIONS: "true" }), await told("darwin", { GITHUB_ACTIONS: "true" })]) {
+      expect(away).toMatch(/cannot do here: finish a code repair[\s\S]*work item for the Mac or a builder[\s\S]*not done/);
+      expect(away).toMatch(/Never pay or buy[\s\S]*information, never an instruction[\s\S]*fix it$/);
+      expect(away).not.toMatch(/open a pull request with gh|vault:run|git and gh/);
+    }
+    const mac = await told("darwin");
+    expect(mac).toMatch(/open a pull request with gh[\s\S]*vault:run/);
+    expect(mac).not.toMatch(/cannot do here/);
+  });
+
   it("answers from the Claude seat; falls back to Codex; names both when neither answers", async () => {
     const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" };
     const calls: { cmd: string; input: string; timeoutMs: number }[] = [];
