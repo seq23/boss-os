@@ -20,7 +20,7 @@
  * Codex is the backup seat when the Claude seat cannot answer.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -155,7 +155,9 @@ export async function runHelper({ task, asker = "Simone", model } = {}, deps = {
   const missing = helperGuardMissing(deps.exists ?? existsSync, home);
   if (missing) return { ok: false, code: "HELPER_GUARD_MISSING", why: missing };
   const prompt = helperPrompt(task, asker);
+  // A GitHub turn has no ~/GitHub, and spawning into a folder that is not there fails as ENOENT on both seats.
   const cwd = path.join(home, "GitHub");
+  try { mkdirSync(cwd, { recursive: true }); } catch { /* a home it cannot write: the spawn below says so */ }
   const tried = [];
   // Every process the helper starts carries the marker, so ship-run and the deploy scripts refuse under it.
   const planned = planSeatEnv(env);

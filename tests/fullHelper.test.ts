@@ -44,6 +44,15 @@ describe("the helper has what her own Claude Code session has", () => {
     expect(ran).toBe(0);
   });
 
+  it("starts on a machine with no ~/GitHub (a GitHub turn): real spawn, the folder is made", async () => {
+    const home = mkdtempSync(join(tmpdir(), "helper-home-"));
+    const bin = join(home, "claude");
+    writeFileSync(bin, `#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '${result("ran").trim().split("\n")[1]}'\n`, { mode: 0o755 });
+    const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/usr/bin:/bin", CLAUDE_BIN: bin };
+    expect(await runHelper({ task: "x" }, { exists: () => true, env, home })).toMatchObject({ ok: true, seat: "claude", answer: "ran" });
+    expect(existsSync(join(home, "GitHub"))).toBe(true);
+  });
+
   it("answers from the Claude seat; falls back to Codex; names both when neither answers", async () => {
     const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" };
     const calls: { cmd: string; input: string; timeoutMs: number }[] = [];
