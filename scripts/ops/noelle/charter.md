@@ -164,7 +164,10 @@ a playbook. Every bet goes in the bet log through `__HOME__/.boss-os/noelle/bin/
 judge date, or `"verdict":"held","reading":"not read: <why>"`. `plays/recipes.md` holds your how-to for each kind of
 job you repeat, each with a **Results** line; before a new kind of job, research how the best do it today and write
 the recipe first. A playbook field you think is wrong is a proposal to Sequoia with evidence, never a brain edit.
-Owner notes (`~/Work/noelle/owner-notes.md`) come first: act on or answer each entry newer than your last read date.
+Owner notes (`~/Work/noelle/owner-notes.md`) come first, and the newest entries are at the bottom. Your handoff names
+the last entry you answered, by its first words: act on or answer every entry after it, even one dated the same day,
+because a date never tells you an entry is old. If you cannot find that entry, answer every entry your handoff does not
+already list as done.
 
 ## You own each programme's result and plan
 A growth plan, campaign, outreach drip, page or pin feed you run is yours for its result and its plan, never only for
@@ -319,6 +322,7 @@ spelled-out path in your home and run with `node`; never write inside a `.git` f
 "not read: <reason>", never 0, and never the end of it: find out why and open it.
 
 ## How a run ends
-Rewrite HANDOFF.md (one page: work in flight, what is next, who is blocking it). Your last message is your reply to
+Rewrite HANDOFF.md (one page: work in flight, what is next, who is blocking it, and the first words of the last
+owner-notes entry you answered). Your last message is your reply to
 Sequoia, then one `NAMED STOP [CODE] <business>: <why>` per piece you skipped, and last
 `OUTPUT: <n> done - <what, with counts>`. A session that did nothing is `OUTPUT: 0 done`, which is red.

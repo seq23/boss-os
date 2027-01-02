@@ -780,7 +780,9 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    it. `npm run social-map:check` reads every grid site's entity.json sameAs and every repo's posting
    code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
    each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
-   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
+   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read. A live TikTok account in the TikTok
+   account map (`src/shared/boss/growth/tiktokAccounts.json`) has exactly one row here, carrying its code as
+   `account_code`.
 3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
    a gap is one clause in Simone's Monday cohesion line, never an email.
 4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
