@@ -10,7 +10,7 @@
  *   - a form one run pressed is never pressed again by a later run.
  */
 import { env as testEnv } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/index";
 import { MAIL_ALARM_CRON } from "../../src/worker/boss/intake/mailAlarm";
 import { claimSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/boss/agents/simone";
@@ -171,8 +171,15 @@ describe("a container turn that ends", () => {
     const waits: Promise<unknown>[] = [];
     const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
     const chassis = { ...(env as any), WP_OS_DB: env.DB, WP_OS_DOCUMENTS: (env as any).VAULT, WP_OS_KV: (env as any).SESSIONS };
-    await worker.scheduled!({ cron: MAIL_ALARM_CRON, scheduledTime: now + LEASE_MS + 1, noRetry: () => {} } as unknown as ScheduledController, chassis, ctx);
-    await Promise.allSettled(waits);
+    // The tick reads the clock, not scheduledTime.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(now + LEASE_MS + 1);
+      await worker.scheduled!({ cron: MAIL_ALARM_CRON, scheduledTime: Date.now(), noRetry: () => {} } as unknown as ScheduledController, chassis, ctx);
+      await Promise.allSettled(waits);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(await status(id)).toBe("queued");
     expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
   });

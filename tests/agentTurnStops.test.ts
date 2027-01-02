@@ -131,7 +131,7 @@ describe("the sign-in lanes the container does not have yet", () => {
       let prompt = "";
       const api = async (_method: string, path: string) => (path === "/call/claimed" ? { call: { task_id: "c1", title: "Fixture call", body: "Check the numbers." } } : path === "/context" ? {} : { replied: true });
       await noelleTurn({ ...env, AGENT_PLACE: place }, { api, runAsImpl: async (_key: string, options: { prompt: string }) => { prompt = options.prompt; return { code: 0, out: "Fixture answer." }; } });
-      expect(prompt).toContain(`This run is ${said}, not her Mac.`);
+      expect(prompt).toContain(`This run is ${said}, not her Mac`);
     }
   });
 });

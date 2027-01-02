@@ -134,6 +134,9 @@ const invokers = [
   ...readdirSync(join(ROOT, "docs/boss")).filter((f) => f.endsWith(".md")).map((f) => read(`docs/boss/${f}`)),
   // A GitHub workflow step runs a script as surely as a launch agent does (cloud-slot.mjs, 22 Nov 2026).
   ...readdirSync(join(ROOT, ".github/workflows")).filter((f) => /\.ya?ml$/.test(f)).map((f) => read(`.github/workflows/${f}`)),
+  // An image's ENTRYPOINT is what starts a script in the private runner (container-agent-turn.mjs, 1 Jan 2027).
+  ...readdirSync(join(ROOT, "workers/jobs-runner")).filter((f) => f.startsWith("Dockerfile") && !f.endsWith(".dockerignore"))
+    .map((f) => read(`workers/jobs-runner/${f}`)),
 ].join("\n");
 
 const opsScripts = readdirSync(join(ROOT, "scripts/ops")).filter((f) => /\.(mjs|sh)$/.test(f));
