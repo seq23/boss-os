@@ -2,7 +2,7 @@
 name: launch-anything
 description: The one playbook for starting anything new, in the order the work happens, with every step of a new site's launch and its proof. Use before the first file, page, prompt or job of a new site or app (including one for a client or a rush), a new agent or employee, a new program or idea inside an existing repo, or a new repo. One shared core, then a short branch for the kind of launch.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/launch-anything at 44afcd58f6cc). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Launch anything
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/launch-anything at 5536e2cd9845). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Launch anything
 
 Rules: follow the repo's `AGENTS.md` and the OS's own rules file; this skill is only the order of work. Enforcement lives
 in code: the five lines are checked on every PR by seq-bin's `five-lines.yml` (`pov-gates.mjs pr-lines`), and each
