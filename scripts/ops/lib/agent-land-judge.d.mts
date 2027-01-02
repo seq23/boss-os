@@ -15,3 +15,4 @@ export function judgeDiff(
 ): Promise<{ ok: true; reads: string } | Refusal>;
 export function changedFiles(nameStatus: unknown): ChangedFile[] | null;
 export function isCodeTest(path: string): boolean;
+export function changesTheLander(path: string, repo: unknown): boolean;
