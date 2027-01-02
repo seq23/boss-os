@@ -145,11 +145,13 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
   const reportOnly = !book.first || dayBefore(day, REPORT_ONLY_DAYS) < book.first;
   const notes: string[] = [];
   if (!today) notes.push("Run records were not read this morning, so the thresholds are unknown.");
-  const measured = Object.keys(book.baseline ?? {}).length > 0;
-  if (!measured) notes.push("No 14-day baseline yet: run records could not be read.");
+  // Said per agent: one system's records can be read while the other's are not.
+  const counted = grades.filter((g) => g.status !== "off" && g.status !== "none").map((g) => g.agent);
+  const noBase = counted.filter((a) => !book.baseline?.[a]);
+  if (noBase.length) notes.push(`No 14-day baseline yet: ${noBase.map((a) => NAMES[a]).join(", ")}.`);
   // Empty run records, or none for an agent, give no threshold: said, never read as "within".
-  const unjudged = grades.filter((g) => g.status !== "off" && g.status !== "none" && book.over[day]![g.agent] === null).map((g) => NAMES[g.agent]);
-  if (today && measured && unjudged.length) notes.push(`Threshold unknown, no run records to judge: ${unjudged.join(", ")}.`);
+  const unjudged = counted.filter((a) => book.over[day]![a] === null).map((a) => NAMES[a]);
+  if (today && unjudged.length) notes.push(`Threshold unknown, no run records to judge: ${unjudged.join(", ")}.`);
   for (const agent of AGENTS) {
     const since = crossedSince(book.over, agent, day);
     if (!since) continue;
