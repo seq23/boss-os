@@ -11,7 +11,7 @@ afterEach(() => { restore?.(); restore = undefined; });
 const MAIL = "Fictional fixture: Juniper Sample LP offered $73.25 per share. Summarise the email.";
 const MARKED = " <!-- confidential -->Brain-only fixture<!-- /confidential -->";
 
-it("routes the same synthetic deal email intact to Workers AI and free Gemini and cuts the marked brain section", async () => {
+it("routes the same synthetic deal email whole to Workers AI and with names masked to free Gemini, and cuts the marked brain section", async () => {
   await env.DB.prepare(`INSERT INTO prospects (id, email, name, source, created_at, updated_at, committed_at)
     VALUES ('prs_routing_fixture', 'juniper@example.test', 'Juniper Sample LP', 'test', 0, 0, 1)`).run();
   await env.DB.prepare("UPDATE execution_backends SET status = 'enabled' WHERE id = 'bk_workers_ai'").run();
@@ -36,7 +36,12 @@ it("routes the same synthetic deal email intact to Workers AI and free Gemini an
       messages: [{ role: "user", content: MAIL + MARKED }],
     });
     expect(result).toMatchObject({ providerId: provider, freeTier: true, costMicros: 0 });
-    expect(calls.get(provider)).toContain(MAIL);
+    // Her ruling, 25 Dec 2026: a model that may train on prompts gets private work with the names masked, nothing more.
+    if (provider === "prv_workers_ai") expect(calls.get(provider)).toContain(MAIL);
+    else {
+      expect(calls.get(provider)).toContain("Sample LP offered $73.25 per share. Summarise the email.");
+      expect(calls.get(provider)).not.toContain("Juniper");
+    }
     expect(calls.get(provider)).not.toContain("Brain-only fixture");
     expect(await row("SELECT model_access FROM routing_decisions WHERE task_id = ?", provider))
       .toMatchObject({ model_access: "public_model_approved" });
