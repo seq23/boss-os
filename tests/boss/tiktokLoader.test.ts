@@ -204,6 +204,7 @@ describe("off means nothing leaves", () => {
     expect((await flip("off")).body.data["dream-wedding"]).toMatchObject({ state: "turning_off", left: 1 });
     const cards = () => all("SELECT id FROM alert_cards WHERE kind = 'tiktok-queue'");
     await tiktokTick(E, Date.now() + 11 * 60_000);
+    await E.DB.prepare("UPDATE alert_cards SET closed_at = ? WHERE kind = 'tiktok-queue'").bind(Date.now()).run(); // she closed the card: the same switch never rings again
     await tiktokTick(E, Date.now() + 12 * 60_000);
     expect(await cards()).toHaveLength(1);
     fake.deleteFails = false;
