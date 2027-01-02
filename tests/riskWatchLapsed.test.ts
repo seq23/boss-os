@@ -4,20 +4,20 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BILLING_MAIL, LET_GO, calledOff, isLetGo, lapseCards, lapseCount, lapsedReadings, noticeReadings, planRisk, settledTitles, unreadKeys } from "../scripts/ops/risk-watch.mjs";
+import { BILLING_MAIL, LET_GO, askLater, calledOff, isLetGo, keepRenewals, lapseCards, lapseCount, lapsedReadings, noticeReadings, planRisk, renewalDomains, renewalHeld, renewalReading, saidToday, settledTitles, unasked, unreadKeys } from "../scripts/ops/risk-watch.mjs";
 import { classifyToniThread, mailboxReading, scanToniConnector, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
 import { appendToSection } from "../src/shared/boss/mail/morningSections.mjs";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
-const mail = (id: string, over: object) => ({ id, at: NOW - 10 * 86_400_000, date: "2026-12-11", kind: "renewal", lapsed: "yes", from_domain: "registrar.test", vendor: "Registrar", subject: "Action required", detail: "Domain example.com expired on Dec 11, 2026", ...over });
+const mail = (id: string, over: object) => ({ id, at: NOW - 10 * 86_400_000, date: "2026-12-11", kind: "renewal", lapsed: "yes", from_domain: "registrar.test", vendor: "Registrar", subject: "Action required", detail: "Domain example.com expired on Dec 11, 2026", domains: ["example.com"], ...over });
 
-const letGoTitles = [...LET_GO].flatMap((d) => [`Renew ${d}?`, `${d} has expired`]);
+const letGoTitles = [...LET_GO].flatMap((d) => [`Renew ${d}?`, `${d} has expired`, `Could not tell if ${d} has already expired`]);
 
 describe("a lapsed domain", () => {
   it("an address she moved off and let go is never raised, and a card already carried for it leaves (her words, 21 Dec 2026)", () => {
     const old = [...LET_GO][0]!;
     expect(LET_GO.has("heygetonmylevel.com")).toBe(true);
-    expect(lapsedReadings([mail("a", { detail: `Domain ${old} expired on Dec 11, 2026`, subject: `Your domain ${old} has expired` })])).toEqual([]);
+    expect(lapsedReadings([mail("a", { detail: `Domain ${old} expired on Dec 11, 2026`, subject: `Your domain ${old} has expired`, domains: [old] })])).toEqual([]);
     expect(isLetGo(`www.${old}`)).toBe(true);
     expect(isLetGo("time-2-read.com")).toBe(false);
     expect(settledTitles({})).toContain(`${old} has expired`);
@@ -56,16 +56,17 @@ describe("a lapsed domain", () => {
 const AFTER = "example.com expires 5 Jan; after it has expired a fee applies";
 const headerRow = { id: "m1", from: "Registrar <notices@registrar.test>", subject: "About your domain", at: NOW - 3_600_000, snippet: AFTER };
 const answering = (lapsed: string | undefined, detail = AFTER) => async (input: { source: string; json?: { name: string } }) => {
-  const ids = JSON.parse(input.source).messages.map((m: { id: string }) => m.id);
+  const source = JSON.parse(input.source);
+  const ids: string[] = source.targets ?? source.messages.map((m: { id: string }) => m.id);
   const text = input.json?.name === "toni_triage"
     ? { messages: ids.map((id: string) => ({ id, worth: true })) }
-    : { notices: ids.map((id: string) => ({ id, kind: "renewal", vendor: "Registrar", detail, ...(lapsed === undefined ? {} : { lapsed }) })) };
+    : { notices: ids.map((id: string) => ({ id, kind: "renewal", vendor: "Registrar", detail, domains: ["example.com"], ...(lapsed === undefined ? {} : { lapsed }) })) };
   return { status: "ok", provider: "fake", text: JSON.stringify(text) };
 };
 const scan = (read: unknown, previous: object = {}) => scanToniMailbox({
   token: async () => "fixture", rule: BILLING_MAIL, now: NOW, previous,
   list: async () => [["t1", new Set(["m1"])]] as [string, Set<string>][],
-  load: async () => { throw new Error("no thread is opened"); },
+  load: async () => [{ id: "m1", internalDate: NOW - 3_600_000, headers: { from: headerRow.from, subject: headerRow.subject }, body: "x" }],
   headers: async () => [headerRow], read: read as never,
 });
 const cards = (notices: unknown[]) => planRisk((noticeReadings(notices as any[], "her mail", "charges:x", NOW) as any[])
@@ -81,6 +82,7 @@ describe("whether something has expired is read by a model", () => {
   });
   it("a real expiry is reported however it is worded, with no word for code to match", async () => {
     const got = await scan(answering("yes", "example.com is no longer registered to you since 11 Dec"));
+    expect(got.why).toBeNull();
     expect(cards(got.notices)).toEqual(["example.com has expired"]);
   });
   it("an unsure, missing or unknown answer is 'could not tell', never expired and never dropped", async () => {
@@ -177,10 +179,10 @@ describe("whether something has expired is read by a model", () => {
     expect(settledTitles({}, [later], lapseCards([later], cards))).not.toContain("example.com has expired");
   });
   it("a card with no domain is settled by the same title it was made with", () => {
-    const said = { detail: "Your domains have expired", vendor: "Registrar" };
+    const said = { detail: "Your domains have expired", vendor: "Registrar", domains: [] };
     const notices = [mail("a", said)];
     const title = planRisk(lapsedReadings(notices).map((r: any) => ({ ...r, was: "none" }))).decide[0]!.title;
-    expect(title).toBe("Something at Registrar has expired");
+    expect(title).toBe("Something at Registrar (email of Fri 11 Dec, 6:00 AM CT) has expired");
     expect(settledTitles({}, [mail("a", { ...said, lapsed: "no" })], lapseCards(notices))).toContain(title);
   });
   it("a 'could not tell' card leaves once its own message is read yes or no, or the domain is said to have expired", () => {
@@ -208,5 +210,163 @@ describe("whether something has expired is read by a model", () => {
     const rows = [mail("a", { date: "2026-12-11" }), mail("b", { date: "2026-12-20", lapsed: "unsure" })];
     expect(lapsedReadings(rows).map((r: any) => r.key)).toEqual(["lapsed:example.com"]);
     expect(lapseCount([...rows, mail("c", { kind: "receipt" })])).toBe("LAPSE-CHECK: 2 renewal notice(s) judged by a model: 1 expired, 1 could not tell.");
+  });
+});
+
+/** A registry moves an expiry on by itself (RFC 3915, auto-renew grace), so a later date is never proof of payment. */
+const day = (d: string) => Date.parse(`${d}T12:00:00Z`);
+const name = "example.com";
+const at = (registry: string, today: string, held: object = {}) => renewalReading(name, day(registry), day(today), held) as any;
+
+describe("a renewal date", () => {
+  const owed = { due: "2027-01-07" };
+  it("moved before the day it was due is a renewal", () => {
+    const r = at("2028-01-07", "2027-01-02", owed);
+    expect(r.state).toBe("ok");
+    expect(r.held.due).toBe("2028-01-07");
+  });
+  it("moved on or after that day proves nothing, and stays past on every later run", () => {
+    const first = at("2028-01-07", "2027-01-07", owed);
+    expect(first.state).toBe("past");
+    expect(first.held.due).toBe("2027-01-07");
+    expect(first.line).toContain("check the registrar");
+    const later = at("2028-01-07", "2027-03-01", first.held);
+    expect(later.state).toBe("past");
+    expect(later.held.due).toBe("2027-01-07");
+  });
+  it("a payment read clears it, and that receipt never pays for the year after", () => {
+    const receipts = [day("2027-01-10")];
+    const paid = at("2028-01-07", "2027-01-11", { ...owed, receipts });
+    expect(paid.state).toBe("ok");
+    expect(paid.held.due).toBe("2028-01-07");
+    expect(at("2029-01-07", "2028-01-07", { ...paid.held, receipts }).state).toBe("past");
+  });
+  it("a payment read before the registry moved is remembered until it does", () => {
+    const early = at("2027-01-07", "2027-01-02", { ...owed, receipts: [day("2027-01-01")] });
+    expect(early.state).toBe("ok");
+    expect(early.line).toContain("renewed");
+    const moved = at("2028-01-07", "2027-01-20", early.held);
+    expect(moved.state).toBe("ok");
+    expect(moved.held.due).toBe("2028-01-07");
+    expect(moved.held.paid).toBeUndefined();
+  });
+  it("the domain map's expires, moved on a year, clears it; a few days of difference does not", () => {
+    const past = at("2028-01-07", "2027-01-08", { ...owed, listed: "2027-01-07" });
+    expect(past.state).toBe("past");
+    expect(past.held.mapped).toBe("2027-01-07");
+    expect(at("2028-01-07", "2027-01-09", { ...past.held, listed: "2028-01-07" }).state).toBe("ok");
+    expect(at("2028-01-07", "2027-01-09", { ...past.held, listed: "2027-01-20" }).state).toBe("past");
+  });
+  it("a state saved before the due date was kept: the map's date is what was owed", () => {
+    expect(at("2028-01-07", "2027-01-08", { listed: "2027-01-07" }).state).toBe("past");
+    expect(at("2028-01-07", "2027-01-08").state).toBe("ok");
+    expect(at("2027-01-07", "2027-01-08").state).toBe("past");
+  });
+  it("an unreadable registry is 'could not check' and keeps what was known", () => {
+    const r = renewalReading(name, null, day("2027-01-08"), owed) as any;
+    expect(r.state).toBe("stop");
+    expect(keepRenewals({ [name]: { due: "2027-01-07" } }, [r])).toEqual({ [name]: { due: "2027-01-07" } });
+    expect(keepRenewals({ [name]: { due: "2027-01-07" } }, [at("2028-01-07", "2027-01-02", owed)])[name].due).toBe("2028-01-07");
+  });
+  it("only a domain purchase receipt that names the domain counts", () => {
+    const got = renewalHeld(name, { [name]: { due: "2027-01-07" } }, [
+      mail("a", { kind: "receipt", domain_purchase: true, domains: [`www.${name}`] }),
+      mail("b", { kind: "receipt", domains: [name] }),
+      mail("c", { kind: "receipt", domain_purchase: true, domains: ["example.org"] }),
+      mail("d", {}),
+    ]) as any;
+    expect(got.due).toBe("2027-01-07");
+    expect(got.receipts).toHaveLength(1);
+  });
+  it("past is said every morning, never as a card, and 'back to normal' only once it is ok", () => {
+    const past = at("2028-01-07", "2027-01-09", owed);
+    const said = saidToday([past], []);
+    expect(said).toHaveLength(1);
+    const plan = planRisk(said.map((r: any) => ({ ...r, was: "past" })));
+    expect(plan.lines).toEqual([past.line]);
+    expect(plan.decide).toEqual([]);
+    const back = planRisk([{ key: `renewal:${name}`, state: "ok", was: "past", line: "x" }]).lines;
+    expect(back).toHaveLength(1);
+    expect(back[0]).toMatch(/is back to normal/);
+  });
+});
+
+describe("a name she let go", () => {
+  const rows = JSON.parse(readFileSync(new URL("../src/shared/boss/maps/domains.json", import.meta.url), "utf8")).rows;
+  const retired = rows.filter((r: any) => r.tier === "retire").map((r: any) => r.domain) as string[];
+  it("every retired row is silent: not asked of a registry, not carded, and leaving the list says nothing", () => {
+    expect(retired.length).toBeGreaterThan(0);
+    for (const d of retired) {
+      expect(renewalDomains([d, `www.${d}`]), d).toEqual([]);
+      expect(lapsedReadings([mail("a", { domains: [d] })]), d).toEqual([]);
+      expect(planRisk([{ key: `renewal:${d}`, state: "cleared", was: "alert" }]).lines, d).toEqual([]);
+    }
+  });
+});
+
+describe("a name already on her list for a later day", () => {
+  const d = "theaccidentguides.com";
+  const alert = { key: `renewal:${d}`, state: "alert", was: "ok", line: `${d} renews in 0 days.` };
+  it("is stated and not asked until that day, and is still unasked in the saved state", () => {
+    expect(askLater(alert.key, day("2027-01-07"))).toBe(true);
+    expect(askLater(alert.key, day("2027-01-08"))).toBe(false);
+    const before = planRisk([alert], { now: day("2027-01-07") });
+    expect(before.lines).toEqual([alert.line]);
+    expect(before.decide).toEqual([]);
+    const states = { [alert.key]: "alert", [`renewal:${name}`]: "alert" };
+    expect(unasked(states, day("2027-01-07"))).toEqual({ [`renewal:${name}`]: "alert" });
+    expect(unasked(states, day("2027-01-08"))).toEqual(states);
+    expect(planRisk([alert], { now: day("2027-01-08") }).decide).toHaveLength(1);
+  });
+});
+
+describe("a notice that names no domain", () => {
+  const reader = (full: object[] | null) => (async (input: { source: string; json?: { name: string } }) => {
+    const source = JSON.parse(input.source);
+  const ids: string[] = source.targets ?? source.messages.map((m: { id: string }) => m.id);
+    if (input.json?.name === "toni_triage") return { status: "ok", provider: "fake", text: JSON.stringify({ messages: ids.map((id: string) => ({ id, worth: true })) }) };
+    const preview = input.json?.name === "toni_preview_notices";
+    if (!preview && full === null) return { status: "unavailable", provider: "fake", why: "503" };
+    const domains = preview ? [] : full!.map((x: any) => x.domain);
+    return { status: "ok", provider: "fake", text: JSON.stringify({ notices: ids.map((id: string) => ({ id, kind: "renewal", vendor: "Registrar", detail: "Your domains have expired", lapsed: "yes", domains })) }) };
+  }) as never;
+
+  it("is read in full, and one card is raised for each domain she still holds", async () => {
+    const got = await scan(reader([{ domain: "example.com" }, { domain: "example.org" }, { domain: [...LET_GO][0] }]));
+    expect(got.why).toBeNull();
+    expect(cards(got.notices)).toEqual(["example.com has expired", "example.org has expired"]);
+  });
+  it("with no model for the full read it is 'could not check', never a settled answer", async () => {
+    const got = await scan(reader(null));
+    const line = mailboxReading("charges:x", { label: "her mail", ...got });
+    expect(line.state).toBe("stop");
+  });
+  it("saved before the domains were read, it is read in full now", async () => {
+    const saved = { id: "m1", at: headerRow.at, kind: "renewal", subject: "s", detail: "Your domains have expired", date: "2026-12-21", lapsed: "yes", vendor: "Registrar", from_domain: "registrar.test" };
+    const got = await scan(reader([{ domain: "example.com" }]), { receipts: { m1: saved } });
+    expect(cards(got.notices)).toEqual(["example.com has expired"]);
+  });
+});
+
+describe("a second expiry from the same company", () => {
+  const unnamed = (id: string, over: object = {}) => mail(id, { domains: [], ...over });
+  it("raises its own card", () => {
+    const keys = lapsedReadings([unnamed("a"), unnamed("b", { at: NOW - 86_400_000 })]).map((r: any) => r.key);
+    expect(keys).toEqual(["lapsed:msg:a", "lapsed:msg:b"]);
+  });
+  it("a card made under the company's name stays with its own message, and a card she closed is not raised again", () => {
+    const old = { "lapsed:registrar.test": { titles: ["Something at Registrar has expired"], ids: ["a"] } };
+    const got = lapsedReadings([unnamed("a"), unnamed("b")], old) as any[];
+    expect(got.map((r) => r.key)).toEqual(["lapsed:registrar.test", "lapsed:msg:b"]);
+    expect(got[0].thing).toBe("Something at Registrar");
+  });
+  it("the old card settles once its message is read with names, and the names carry it", () => {
+    const old = { "lapsed:registrar.test": { titles: ["Something at Registrar has expired"], ids: ["a"] } };
+    const named = [mail("a", {})];
+    const next = lapseCards(named, old);
+    expect(calledOff(named, next)).toContain("Something at Registrar has expired");
+    expect(calledOff(named, next)).not.toContain("example.com has expired");
+    expect(next["lapsed:example.com"]!.ids).toEqual(["a"]);
+    expect(calledOff([], lapseCards([], next))).toEqual(["Something at Registrar has expired"]);
   });
 });
