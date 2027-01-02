@@ -39,17 +39,20 @@ const businessNamed = (name: string) => {
 };
 
 /**
- * Every person's name taken out in code: a task can later be read by a model that learns from what it reads. A word the
- * news page's own public headline carries stays, or "Charles Schwab opens a desk" reads as "a named person opens a desk".
+ * Every person's name taken out in code: a task can later be read by a model that learns from what it reads. A name the
+ * source's own title carries whole stays, or "Charles Schwab opens a desk" reads as "a named person opens a desk". It is
+ * judged as the whole name: "Morgan Stanley" in a headline never keeps half of "Jennifer Morgan".
  */
 function unnamed(fields: string[], headline: string): string[] {
   // One field a line: run together, the word that opens a field is glued to the one before it and no name is seen there.
   const masked = maskNames({ instruction: JSON.stringify(fields, null, 1) });
   const out = JSON.parse(masked.instruction.split("\n\n")[0]!) as string[];
-  const isPublic = (name: string) => headline.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u).includes(name.toLowerCase());
-  return out.map((f) => f
-    .replace(/\[Name \d+\]/g, (hit) => { const name = masked.restore(hit); return isPublic(name) ? name : hit; })
-    .replace(/\[(?:Name|Email) \d+\](?:\s+\[Name \d+\])*/g, "a named person"));
+  const wordsOf = (t: string) => ` ${t.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u).map((w) => w.replace(/['’]s$/, "")).filter(Boolean).join(" ")} `;
+  const title = wordsOf(headline);
+  return out.map((f) => f.replace(/\[(?:Name|Email) \d+\](?:\s+\[Name \d+\])*/g, (run) => {
+    const name = masked.restore(run);
+    return !run.includes("[Email") && title.includes(wordsOf(name)) ? name : "a named person";
+  }));
 }
 
 /** The same page with and without its tracking tail is one page. */

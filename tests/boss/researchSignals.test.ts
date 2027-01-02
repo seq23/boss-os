@@ -57,6 +57,9 @@ describe("which signals are worth sending", () => {
     const [firm] = readSignals([sig({ title: "TEST Charles Schwab opens a desk", why: "Jennifer Morgan told us" })], [{ url: "https://example.com/a", name: "Charles Schwab opens a secondaries desk" }], DAY).signals;
     expect(firm!.title).toBe("TEST Charles Schwab opens a desk");
     expect(firm!.why).toBe("a named person told us");
+    // Judged whole: a headline that shares one word with a private person never keeps half their name.
+    for (const [headline, why, reads] of [["Morgan Stanley opens a secondaries desk", "Jennifer Morgan told us", "a named person told us"], ["Charles Schwab opens a desk", "Robert Charles passed on this", "a named person passed on this"], ["Charles Schwab's desk opens", "Charles Schwab opens a desk", "Charles Schwab opens a desk"]])
+      expect(readSignals([sig({ why })], [{ url: "https://example.com/a", name: headline }], DAY).signals[0]!.why).toBe(reads);
     for (const field of ["title", "why", "against", "action"]) expect(readSignals([sig({ [field]: "x <!-- confidential --> y" })], SOURCES, DAY)).toEqual({ signals: [], refused: ["1: PRIVATE_TEXT"] });
   });
 });

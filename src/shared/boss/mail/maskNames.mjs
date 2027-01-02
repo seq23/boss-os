@@ -53,18 +53,22 @@ function collect(words, text, unknownCapitals) {
 }
 
 /**
- * Put the names back however the model wrote the stand-in: [Name 2], [Name 2's], \\[Name 2\\], [Name 2, Name 3] or a bare
- * "Name 2". A bare one is left alone when the words that were sent already said it ("Name 1" in a form).
+ * Put the names back however the model wrote the stand-in: [Name 2], [Name 2's], \\[Name 2\\], [Name_2], [Names 2 and 3], or a
+ * bare "Name 2" with its capital. A bare one is left alone when the words that were sent already said it ("Name 1" in a
+ * form), and ordinary words are never read as one ("Reply to her email", then a list's own "2.").
  */
 function restoreNames(answer, originals, sent) {
-  const back = (text) => text.replace(/(?<![\p{L}\p{N}])(name|email)\s*(\d+)(?!\d)/giu, (hit, kind, n) => originals.get(`${kind.toLowerCase()}${n}`) ?? hit);
+  const IN_BRACKETS = /(?:(name|email)s?[\s_#-]*)?(\d+)/giu;
   const whole = answer.replace(/\\?\[([^[\]\n\\]{1,120})\\?\]/gu, (hit, inside) => {
-    const named = back(inside);
-    const rest = inside.replace(/(?:name|email)\s*\d+(?:['’]s)?/giu, "").replace(/\band\b|[\s,;&/]/giu, "");
+    let kind = "";
+    const named = inside.replace(IN_BRACKETS, (one, k, n) => { kind = (k ?? kind).toLowerCase(); return originals.get(`${kind}${n}`) ?? one; });
+    const rest = inside.replace(IN_BRACKETS, "").replace(/['’]s\b|\band\b|[\s,;&/]/giu, "");
     return named !== inside && !rest ? named.trim() : hit;
   });
-  const said = new Set([...sent.matchAll(/(?<![\p{L}\p{N}])(?:name|email)\s*\d+(?!\d)/giu)].map(([m]) => m.toLowerCase().replace(/\s+/g, "")));
-  return whole.replace(/(?<![\p{L}\p{N}])(?:name|email)\s+\d+(?!\d)/giu, (hit) => (said.has(hit.toLowerCase().replace(/\s+/g, "")) ? hit : back(hit)));
+  const BARE = /(?<![\p{L}\p{N}_])(?:Name[ \t]\d+(?!\d)|Email[ \t]\d+(?=@))/gu;
+  const key = (text) => text.toLowerCase().replace(/\s+/g, "");
+  const said = new Set([...sent.matchAll(BARE)].map(([m]) => key(m)));
+  return whole.replace(BARE, (hit) => (said.has(key(hit)) ? hit : originals.get(key(hit)) ?? hit));
 }
 
 /**

@@ -261,8 +261,13 @@ describe("names come back however the model wrote the stand-in", () => {
   const who = (n: number) => sent.restore(`[Name ${n}]`);
   it("puts them back in brackets, with 's, in a list, escaped or bare", () => {
     expect([who(1), who(2)].sort()).toEqual(["Jane", "Priya"]);
-    for (const [wrote, reads] of [["[Name 1's] note", `${who(1)}'s note`], ["(Name 2)", `(${who(2)})`], ["\\[Name 2\\]", who(2)], ["[Name 1, Name 2]", `${who(1)}, ${who(2)}`], ["Name 2 agreed", `${who(2)} agreed`]])
+    for (const [wrote, reads] of [["[Name 1's] note", `${who(1)}'s note`], ["(Name 2)", `(${who(2)})`], ["\\[Name 2\\]", who(2)], ["[Name 1, Name 2]", `${who(1)}, ${who(2)}`], ["Name 2 agreed", `${who(2)} agreed`], ["[Name_2]", who(2)], ["[Name #2]", who(2)], ["[Names 1 and 2]", `${who(1)} and ${who(2)}`]])
       expect(sent.restore(wrote!)).toBe(reads);
+  });
+  it("never reads ordinary words, a list's own number or a citation as a stand-in", () => {
+    const mail = maskNames({ source: "From: Jane Roe <jane@example.com>\nTo: Priya Shah <priya@example.com>\n\nHello Porter" });
+    for (const same of ["1. Reply to her email\n2. Confirm the time", "1. Ask for his name\n2. Book the room", "Send an email 1 day before the meeting", "Email 2 references today", "Name\n2. Book", "as filed [2]", "file_Name 2"])
+      expect(mail.restore(same), same).toBe(same);
   });
   it("leaves the mail's own words, a link and a number nobody gave alone", () => {
     for (const same of ["Name 7 is blank", "[a link](https://example.com)", "[Name 99]"]) expect(sent.restore(same)).toBe(same);
