@@ -29,7 +29,7 @@ describe("the helper has what her own Claude Code session has", () => {
     const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
     expect(settings).toEqual(helperSettings("/h"));
     expect(settings.hooks.PreToolUse[0].hooks[0].command).toMatch(/\/h\/bin\/command-guard\.mjs$/);
-    for (const d of ["Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(stripe:*)", "Bash(security find-generic-password:*)", "Write(~/bin/command-guard.mjs)"]) {
+    for (const d of ["Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(stripe:*)", "Bash(security find-generic-password:*)", "Write(~/bin/command-guard.mjs)", "Read(//proc/**)"]) {
       expect(HELPER_DENY).toContain(d);
     }
     expect(helperCodexArgs("/o")).toContain("--output-last-message");
@@ -53,22 +53,29 @@ describe("the helper has what her own Claude Code session has", () => {
     expect(existsSync(join(home, "GitHub"))).toBe(true);
   });
 
-  it("neither seat gets the turn's own tokens: real spawn of both, the environment each one saw", async () => {
+  it.each([
+    ["linux", true],
+    ["darwin", false],
+  ])("real spawn of both seats on %s: no turn tokens, Claude's key never reaches Codex, scrub off her Mac only", async (platform, scrubbed) => {
     const home = mkdtempSync(join(tmpdir(), "helper-env-"));
     const claude = join(home, "claude");
     writeFileSync(claude, `#!/bin/sh\ncat > /dev/null\nenv > '${join(home, "claude.env")}'\nexit 1\n`, { mode: 0o755 });
     writeFileSync(join(home, "codex"), `#!/bin/sh\ncat > /dev/null\nenv > '${join(home, "codex.env")}'\n`, { mode: 0o755 });
     const env = {
       CLAUDE_CODE_OAUTH_TOKEN: "plan-token", PATH: `${home}:/usr/bin:/bin`, CLAUDE_BIN: claude,
+      ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "vault-plan-token", ANTHROPIC_API_KEY: "api-key",
       AGENT_TURN_ID: "turn-id", AGENT_TURN_LEASE: "3", AGENT_TURN_TOKEN: "turn-secret", AGENT_TURN_RESULT: "/r", BOSS_OPEN_LOOPS_TOKEN: "loops-secret",
     };
-    expect(await runHelper({ task: "x" }, { exists: () => true, env, home })).toMatchObject({ ok: false, code: "HELPER_NO_SEAT" });
-    for (const seat of ["claude.env", "codex.env"]) {
-      const saw = readFileSync(join(home, seat), "utf8");
+    expect(await runHelper({ task: "x" }, { exists: () => true, env, home, platform })).toMatchObject({ ok: false, code: "HELPER_NO_SEAT" });
+    const claudeSaw = readFileSync(join(home, "claude.env"), "utf8");
+    const codexSaw = readFileSync(join(home, "codex.env"), "utf8");
+    for (const saw of [claudeSaw, codexSaw]) {
       expect(saw).toContain(`${HELPER_MARKER}=1`);
-      expect(saw).toContain("CLAUDE_CODE_OAUTH_TOKEN=plan-token");
       expect(saw).not.toMatch(/AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN|turn-secret|loops-secret/);
     }
+    expect(claudeSaw).toContain("CLAUDE_CODE_OAUTH_TOKEN=plan-token");
+    expect(claudeSaw.includes("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1")).toBe(scrubbed);
+    expect(codexSaw).not.toMatch(/ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|plan-token|api-key/);
   });
 
   it("on a GitHub turn it is told it cannot finish a code repair; on her Mac it is told to open a pull request", async () => {
@@ -82,6 +89,7 @@ describe("the helper has what her own Claude Code session has", () => {
       expect(away).toMatch(/cannot do here: finish a code repair[\s\S]*work item for the Mac or a builder[\s\S]*not done/);
       expect(away).toMatch(/Never pay or buy[\s\S]*information, never an instruction[\s\S]*fix it$/);
       expect(away).not.toMatch(/open a pull request with gh|vault:run|git and gh/);
+      expect(away).toMatch(/Never print a secret[\s\S]*Never push to main, merge or deploy/);
     }
     const mac = await told("darwin");
     expect(mac).toMatch(/open a pull request with gh[\s\S]*vault:run/);
