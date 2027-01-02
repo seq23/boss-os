@@ -1939,7 +1939,7 @@
       "id": "boss-os-wake-tick",
       "kind": "always",
       "name": "Agent wake tick",
-      "what": "Every minute, starts a GitHub turn when Simone or Noelle's Mac has not taken waiting work, and gives Simone a short look after four quiet hours. No model.",
+      "what": "Every minute, starts a GitHub turn when Simone or Noelle's Mac has not taken waiting work, and gives Simone one quick look after four quiet hours. No model.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "cloudflare",
