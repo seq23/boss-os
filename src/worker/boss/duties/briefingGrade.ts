@@ -15,6 +15,8 @@
  * CODE NEVER DECIDES WHAT A SENTENCE MEANT. The grade is a model's answer to each question; code
  * only checks that all twelve came back, and treats a grade that did not come back as unknown.
  */
+import { DEPARTMENTS } from "../../../shared/boss/departments.mjs";
+import { MAX_SIGNALS } from "./researchSignals";
 
 export const GRADER_QUESTIONS: ReadonlyArray<{ n: number; text: string }> = [
   { n: 1, text: "Could the reader act on the first screen alone (the headline, the summary and the first section)?" },
@@ -63,6 +65,13 @@ Write two sections into delivers.json's \`sections\` array, immediately AFTER th
 2. key "since_last_issue", heading "Since the Last Issue".
    - Read LAST_ISSUE.md and today's issue. Bullets for: what resolved, what moved (with the new figure and its date), what is still open, and what the last issue got wrong or overstated. Call something "still open" only after checking today's \`sources\` and sections for its answer; if they answer it, it resolved, and say so with the source. If LAST_ISSUE.md says there is none, one bullet says this is the first issue.
    - Never repeat today's headlines here; point to them. so_what: one sentence. sources: as above for any figure.
+
+Then add one top-level key to delivers.json, \`signals\`: work for her team, never shown in the issue. Most days it is [].
+   - A signal is ONE dated development from today's issue that a department below should act on, or decide about, because of a LIVE business in READER.md. A headline that is only interesting is not a signal. At most ${MAX_SIGNALS}, strongest first.
+   - Each: { "title": what changed, in plain words; "business": its name as READER.md lists it; "department": an id below; "why": the consequence for that business; "against": the best reason to ignore it; "action": one thing that department could do; "confidence": high, medium or low; "review_by": YYYY-MM-DD; "source": its 1-based number in \`sources\` }.
+   - It is read by other seats than yours: name no person, client, investor, deal size or figure from READER.md. The news and the business's name are enough.
+   - Never one for a paused, parked or off business, a personal securities trade, or something LAST_ISSUE.md says was already sent.
+   - The departments: ${DEPARTMENTS.map((d) => `${d.id} (${d.result.toLowerCase()})`).join("; ")}.
 
 Change nothing else in delivers.json. Keep it one valid JSON object, then read it back and confirm it parses. If a claim cannot be supported from the files, leave it out and add it to \`gaps\` as { wanted, why }.
 Reply with one line.`;

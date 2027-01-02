@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { deliverSignals } from "./researchSignals";
 import {
   withheldForSourcing, missingSections, groundInsight, reportStanding, sectionKeyOf,
 } from "../today/briefing";
@@ -57,6 +58,8 @@ export interface DeliveredReport {
   watching?: unknown;
   sources?: unknown;
   corrections?: unknown;
+  /** Work for her team (researchSignals.ts). Never shown in the issue. */
+  signals?: unknown;
   day_id?: unknown;
 }
 
@@ -849,6 +852,10 @@ export async function deliverExecutiveReport(
       floor_pass: floor.pass, floor_misses: floor.misses, floor_measured: floor.measured,
     },
   });
+
+  if (honest !== "failed") {
+    await deliverSignals(env, { signals: args.report?.signals, sources: args.report?.sources, forDay, taskId: args.taskId, now });
+  }
 
   return stored.id;
 }

@@ -1172,6 +1172,10 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
    "Since the last issue" are not written (item 1's gap lines say so) and no second reader grades or repairs the issue (the header says
    it was not graded). It runs with AI credits off and no commands or file writes. A link is kept only when it resolves to the
    publisher's own page and answers; a claim resting only on a dropped link is dropped with it.
+8. **Camille's signals** (her yes 1 Jan 2027: "these are the only 3 to put back in"). Step 2 also names at most three things in
+   the day's news a department should act on. Each becomes one task for that department's owner, who answers act, defer, reject or
+   hold, with a reason. Each rests on a source in that issue. None goes to a paused business, and the same source is not sent to
+   the same department again for 14 days. No extra model run and no email; a morning with none is normal.
 
 ## The weekly briefing: Monday's issue on private-company secondaries
 
