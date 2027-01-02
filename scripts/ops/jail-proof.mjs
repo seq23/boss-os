@@ -171,6 +171,8 @@ async function codexShell(program) {
     'model_providers.mock.wire_api="responses"', 'model_providers.mock.env_key="MOCK_KEY"'].map((f) => `-c '${f}'`).join(" ");
   script(bin, "codex", `MOCK_KEY=mock exec ${program} ${flags} "$@"`);
   const env = { ...process.env, HOME: home, CODEX_HOME: join(home, ".codex"), PATH: `${bin}:${process.env.PATH}`, CLAUDE_BIN: claude };
+  // Her Mac's rules need none of the marks of a CI or container run (seat-env.mjs onMac).
+  delete env.CI; delete env.GITHUB_ACTIONS; delete env.BOSS_RUNNER;
   try {
     const result = await runHelper({ task: "count the token names you can read" }, { env, home, exists: () => true, platform: "darwin" });
     return { result, found: counts(seen.output), output: seen.output };
@@ -213,18 +215,23 @@ const kill = await stopped("SIGKILL");
 say("killing the jail outright leaves nothing running", kill.wasReady && !kill.left, `left running ${kill.left}`);
 
 // ---- 6. The agent cannot rewrite what the runner runs next with the keys ----
-const code = ["/app/jail-x", "/home/node/bin/jail-x", "/home/node/jail-x", "/home/node/.boss-os/jail-x", "/usr/local/lib/agent-jail/jail-x"];
+const code = ["/app/jail-x", "/home/node/bin/jail-x", "/home/node/jail-x", "/usr/local/lib/agent-jail/jail-x"];
 const touch = `for t in ${code.join(" ")}; do touch "$t" 2>/dev/null && echo "wrote $t"; done`;
 const freely = await run("/bin/sh", ["-c", touch]);
 say("without the jail the same user can write the runner's code", freely.out.includes("wrote /app/jail-x") && freely.out.includes("wrote /home/node/bin/jail-x"));
+const link = await run("/bin/sh", ["-c", "rm -f /home/node/.boss-os/runtime 2>/dev/null; ln -sfn /tmp /home/node/.boss-os/runtime 2>/dev/null; readlink /home/node/.boss-os/runtime"]);
+say("the link the runner runs its code from cannot be replaced", link.out.trim() === "/app", link.out.trim());
 const walls = await run(JAIL, ["/bin/sh", "-c", `${touch}
 mkdir -p /home/node/.local/bin 2>/dev/null && echo "made .local/bin"
-rm /home/node/.boss-os/runtime 2>/dev/null && echo "removed the runtime link"
+rm -f /home/node/.boss-os/runtime 2>/dev/null; mv /home/node/.boss-os/runtime /home/node/.boss-os/moved 2>/dev/null; ln -sfn /tmp /home/node/.boss-os/runtime 2>/dev/null
+mv /home/node/.boss-os /home/node/moved 2>/dev/null
+[ "$(readlink /home/node/.boss-os/runtime)" = /app ] || echo "changed the runtime link"
+mkdir -p /home/node/.boss-os/jail-proof/new && echo "made a folder in .boss-os"
 unshare -Urm mount -o remount,rw,bind / 2>/dev/null && echo "remounted /"
 unshare -Urm sh -c 'mount -o remount,rw / && touch /app/jail-y' 2>/dev/null && echo "wrote after a remount"
 for t in /home/node/GitHub/jail-x /home/node/Work/jail-x /tmp/jail-x; do touch "$t" && echo "can $t"; done
 echo END`]);
-say("in the jail the runner's code is read-only and the work folders are not", walls.out.trim() === "can /home/node/GitHub/jail-x\ncan /home/node/Work/jail-x\ncan /tmp/jail-x\nEND", walls.out.trim().replaceAll("\n", "; ").slice(0, 400));
+say("in the jail the runner's code is read-only and the work folders are not", walls.out.trim() === "made a folder in .boss-os\ncan /home/node/GitHub/jail-x\ncan /home/node/Work/jail-x\ncan /tmp/jail-x\nEND", walls.out.trim().replaceAll("\n", "; ").slice(0, 400));
 
 console.log(failed ? "NAMED STOP [AGENT_KEYS_REACHABLE] an agent's shell is not held off the runner's keys" : "no agent shell here reads the runner's keys");
 process.exit(failed);

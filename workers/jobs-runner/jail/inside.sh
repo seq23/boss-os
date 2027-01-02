@@ -10,12 +10,10 @@ home="$(getent passwd "$AGENT_JAIL_UID" | cut -d: -f6)"
 [ -n "$home" ] || exit 126
 keep() { mkdir -p "$1" && mount --bind "$1" "$1"; }
 # /tmp first: a home under it keeps its own mounts on top.
-for folder in /tmp "$home/GitHub" "$home/Work" "$home/.claude" "$home/.codex" "$home/.gemini" "$home/.cache" "$home/.npm"; do
+# ~/.boss-os is writable only while it is sticky and another account's: then the link to the code in it stays put.
+[ -k "$home/.boss-os" ] && [ ! -O "$home/.boss-os" ] || exit 126
+for folder in /tmp "$home/GitHub" "$home/Work" "$home/.claude" "$home/.codex" "$home/.gemini" "$home/.cache" "$home/.npm" "$home/.boss-os"; do
   keep "$folder"
-done
-# The runner's run folders (never the link to the code).
-for folder in "$home"/.boss-os/*; do
-  if [ -d "$folder" ] && [ ! -L "$folder" ]; then mount --bind "$folder" "$folder"; fi
 done
 mount -o remount,bind,ro /
 # The folder we started in was opened before the mounts: open it again.

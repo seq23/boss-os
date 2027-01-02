@@ -39,7 +39,10 @@ RUN git init -q /tmp/seq-bin && cd /tmp/seq-bin \
   && git fetch -q --depth 1 https://github.com/seq23/seq-bin.git 0a69bc90cde22138fd8f4043c1179eb77f7fafd1 \
   && git checkout -q FETCH_HEAD && rm -rf .git && mkdir -p /home/node/bin && cp -a . /home/node/bin/ && rm -rf /tmp/seq-bin
 
-RUN mkdir -p /app /home/node/.boss-os && ln -s /app /home/node/.boss-os/runtime && chown -R node:node /app /home/node
+# ~/.boss-os takes the agents' new folders (their action log among them) and is sticky and root's, with the link to the
+# code root's too: the node user can add to it, and cannot move or replace the link the runner runs its code from.
+RUN mkdir -p /app /home/node/.boss-os && ln -s /app /home/node/.boss-os/runtime && chown -R node:node /app /home/node \
+  && chown -h root:root /home/node/.boss-os/runtime && chown root:node /home/node/.boss-os && chmod 1775 /home/node/.boss-os
 USER node
 ENV HOME=/home/node USER=node BOSS_OS_REPO=/app BOSS_AGENT_HOME=/app PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 RUN git clone -q --depth 1 https://github.com/seq23/boss-os.git /app

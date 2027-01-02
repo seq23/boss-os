@@ -63,6 +63,8 @@ describe("the agent turn image and its room on the runner", () => {
     expect(line).toContain("for tool in claude codex agy;");
     expect(dockerfile).toContain("COPY workers/jobs-runner/jail /usr/local/lib/agent-jail");
     expect(dockerfile).toContain("exec /usr/local/lib/agent-jail/agent-jail.mjs /usr/local/lib/agent-jail/real/%s");
+    // The jail leaves ~/.boss-os writable for the agents' action log: root's and sticky, so the link to the code stays.
+    expect(dockerfile).toContain("chown -h root:root /home/node/.boss-os/runtime && chown root:node /home/node/.boss-os && chmod 1775 /home/node/.boss-os");
     expect(dockerfile.indexOf("for tool in claude codex agy;")).toBeGreaterThan(dockerfile.indexOf("/tmp/agy/antigravity /usr/local/bin/agy"));
     expect(dockerfile.indexOf("for tool in claude codex agy;")).toBeLessThan(dockerfile.indexOf("USER node"));
     expect(readFileSync(".github/workflows/agent-image.yml", "utf8")).toContain("workers/jobs-runner/jail/**");
