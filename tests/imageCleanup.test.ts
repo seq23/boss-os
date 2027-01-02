@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain Node script
-import { main } from "../../scripts/ops/image-cleanup.mjs";
+import { main } from "../scripts/ops/image-cleanup.mjs";
 
 const ACCOUNT = "acct0000";
 const JOBS = "boss-jobs-runner-jobrunner";
