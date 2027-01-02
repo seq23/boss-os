@@ -26,7 +26,7 @@ const reads = { expert: "the guard is `sound` and $(fully tested)", buyer: "the 
 const verdict = (over: object = {}) => JSON.stringify({ class: "none", reads, ...over });
 const BODY = "Review class: none — an internal fix only";
 
-async function tick({ state = "OPEN", unanswered = 0, body = BODY, reply = verdict(), fetched = HEAD, result = { merge_sha: "abc1234", needs_secrets: [], live_proof: {} } as object } = {}) {
+async function tick({ state = "OPEN", unanswered = 0, body = BODY, reply = verdict(), fetched = HEAD, result = { merge_sha: "abc1234", needs_secrets: [], live_proof: {} } as object, step = null as string | null, leftover = false } = {}) {
   const home = mkdtempSync(path.join(tmpdir(), "rc-reads-"));
   dirs.push(home);
   const bin = path.join(home, "bin");
@@ -34,6 +34,11 @@ async function tick({ state = "OPEN", unanswered = 0, body = BODY, reply = verdi
   mkdirSync(bin, { recursive: true });
   mkdirSync(work, { recursive: true });
   if (unanswered) writeFileSync(path.join(work, "land-unanswered.json"), JSON.stringify({ times: unanswered }));
+  // An earlier tick on a merged PR that wrote its result and died before reporting it.
+  if (leftover) {
+    writeFileSync(path.join(work, "land.json"), JSON.stringify(result));
+    writeFileSync(path.join(work, "land-merged.json"), JSON.stringify({ sha: "feed123" }));
+  }
   mkdirSync(path.join(home, "repos", "how-we-know", ".git"), { recursive: true });
   writeFileSync(path.join(home, "repos", "how-we-know", "RUNBOOK.md"), "# Invented runbook\n");
   writeFileSync(path.join(home, "result.json"), JSON.stringify(result));
@@ -54,7 +59,7 @@ async function tick({ state = "OPEN", unanswered = 0, body = BODY, reply = verdi
       const url = req.url ?? "";
       if (req.method === "POST" && url.includes("/repo-changes/")) posts.push({ path: url.split("/").pop()!, body: JSON.parse(raw || "{}") });
       const data = url.endsWith("/claimable") ? { claimable: claimed ? [] : [{ id: row.id, phase: "land" }], waiting: [] }
-        : url.endsWith("/claim") ? (claimed = true, row) : {};
+        : url.endsWith("/claim") ? (claimed = true, { ...row, post_land_command: step }) : {};
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ data }));
     });
@@ -147,9 +152,34 @@ describe("the repo lane's land phase", () => {
     expect(run.sent[0]!.body.failure).toMatch(/^NAMED STOP \[MAIN_RED\] merged, nothing was deployed/);
   }, 60_000);
 
+  it("keeps a merged change's stopped deploy a land stop when a post-land step is recorded", async () => {
+    const result = { merge_sha: "feed123", blocked: { tag: "MAIN_RED", why: "merged, nothing was deployed" }, needs_secrets: [], live_proof: {} };
+    for (const leftover of [false, true]) {
+      const run = await tick({ state: "MERGED", step: "node push.mjs", result, leftover });
+      // No rework and no `landed-post-land-failed.json`, so the retry runs `land` again, and so the deploy.
+      expect(run.paths, run.out).toEqual(["failed"]);
+      expect(run.sent[0]!.body.failure).toMatch(/^NAMED STOP \[MAIN_RED\] merged, nothing was deployed/);
+      expect(run.read(`work/${row.id}/landed-post-land-failed.json`)).toBeNull();
+      expect(run.marked()).toBe(true);
+    }
+  }, 60_000);
+
+  it("logs `land start` only when `land` is going to run, and a different line when it is not", async () => {
+    for (const [given, state] of [[{}, "reads"], [{ state: "MERGED" }, "merged"]] as const) {
+      const run = await tick(given);
+      expect(run.out).toContain(`land start ${row.id}: ${state}`);
+      expect(run.out).not.toContain("land not started");
+    }
+    for (const [given, state] of [[{ reply: verdict({ class: "money" }) }, "refused"], [{ state: "CLOSED" }, "closed"], [{ reply: "no verdict" }, "unread"]] as const) {
+      const run = await tick(given);
+      expect(run.out).toContain(`land not started ${row.id}: ${state}`);
+      expect(run.out).not.toContain("land start");
+    }
+  }, 60_000);
+
   it("a change to what lands by itself is never landed by itself", () => {
     for (const path of ["scripts/ops/repo-change.mjs", "scripts/ops/repo-change-prompt.md", "scripts/ops/lib/agent-land-judge.mjs", "scripts/validate/the-repo-lane-lands-only-on-green.mjs"]) expect(changesTheLander(path, "boss-os"), path).toBe(true);
-    for (const path of ["land", "pov-gates.mjs"]) expect(changesTheLander(path, "seq-bin"), path).toBe(true);
+    for (const path of ["land", "land-after", "pov-gates.mjs", "quality-gates.mjs", "quiet-lib.sh", "device-gate-merge", "outcome-read", "job-steps", "post-land-check", "default-check", "gha-push-paths", "land-surfaces.json", "live-repos.json", "pr-body-template.md", "gh", "ai-run", "tmm-ship"]) expect(changesTheLander(path, "seq-bin"), path).toBe(true);
     expect(changesTheLander("land", "how-we-know")).toBe(false);
     expect(changesTheLander("src/worker/index.ts", "boss-os")).toBe(false);
   });

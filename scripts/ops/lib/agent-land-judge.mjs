@@ -25,7 +25,8 @@ const failure = (code, why) => ({ ok: false, code, why });
 /** What starts, limits or performs a landing nobody watches: a change to it is landed by a person, never by itself. */
 const LANDER = {
   "boss-os": /^scripts\/(?:ops\/(?:repo-change[\w.-]*|lib\/agent-land-judge\.mjs|(?:[\w-]+\/)*builder-permissions\.json)|validate\/the-repo-lane-lands-only-on-green\.mjs|(?:[\w-]+\/)*production-gate\.mjs)$/,
-  "seq-bin": /^(?:land|land-after|pov-gates\.mjs)$/,
+  // `land`, what it runs, sources or reads to gate and deploy, and what those run.
+  "seq-bin": /^(?:land|land-after|(?:pov|quality)-gates\.mjs|quiet-lib\.sh|device-gate-merge|outcome-read|job-steps|post-land-check|default-check|gha-push-paths|(?:land-surfaces|live-repos)\.json|pr-body-template\.md|gh|ai-run|tmm-ship)$/,
 };
 export const changesTheLander = (path, repo) => Boolean(LANDER[String(repo ?? "").split("/").pop()]?.test(path));
 
