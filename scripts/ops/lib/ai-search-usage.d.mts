@@ -10,6 +10,5 @@ export function readInstances(accountId: string | undefined, token: string | und
 export function readUsage(accountId: string | undefined, token: string | undefined, since: string, until: string, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>): Promise<{ ingest: IngestRow[] | null; queries: QueryRow[] | null; why: string | null }>;
 export function priceIngestion(rows: IngestRow[], from: string, to: string, opts?: { free?: number; centsPerMillion?: number; billedFrom?: string }): { byInstance: Record<string, { tokens: number; cents: number }>; tokens: number; cents: number };
 export function searchesByInstance(rows: QueryRow[], from: string, to: string): Record<string, number>;
-export function projectAiSearchCents(tokensSoFar: number, ratePerDay: number, daysDone: number, daysInMonth: number, opts?: { free?: number; centsPerMillion?: number }): { soFarCents: number; projectedTokens: number; projectedCents: number };
 export function liveDailyRate(instances: AiSearchInstance[], ingest: IngestRow[], until: string, days?: number): number;
 export function usd(cents: number): string;
