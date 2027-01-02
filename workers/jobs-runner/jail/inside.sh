@@ -17,6 +17,12 @@ keep() { mkdir -p "$1" && mount --bind "$1" "$1"; }
 for folder in /tmp "$home/Work" "$home/.claude" "$home/.codex" "$home/.gemini" "$home/.cache" "$home/.npm" "$home/.boss-os"; do
   keep "$folder"
 done
+# A CLI's sign-in folder is that CLI's alone: every other program gets an empty, read-only one in its place. The program
+# is the real one agent-jail.mjs names ($1). Claude signs in by a variable only its own process has.
+program="${1##*/}"
+for signin in codex:.codex agy:.gemini; do
+  [ "$program" = "${signin%%:*}" ] || mount -t tmpfs -o ro,mode=0755 tmpfs "$home/${signin#*:}"
+done
 # The runner's own folder (scripts/ops/lib/private-dir.mjs): covered, so a jailed program sees none of it but the folder of
 # the turn it was started for, read-only. Only the owner's own run is started with that turn's name (AGENT_TOOLS_TURN);
 # the runner starts a helper without it, and the name alone uncovers nothing for a jail already inside a covered one.

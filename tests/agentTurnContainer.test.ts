@@ -99,6 +99,11 @@ describe("what a jailed program can write", () => {
     expect(kept).toContain("/tmp");
     expect(kept.filter((folder) => /GitHub|agent-private/.test(folder))).toEqual([]);
   });
+  it("covers each CLI's sign-in folder for every other program", () => {
+    const inside = readFileSync("workers/jobs-runner/jail/inside.sh", "utf8");
+    expect(/^for signin in (.+); do$/m.exec(inside)?.[1]).toBe("codex:.codex agy:.gemini");
+    expect(inside).toContain('[ "$program" = "${signin%%:*}" ] || mount -t tmpfs -o ro,');
+  });
 });
 
 describe("her tools socket in the image", () => {

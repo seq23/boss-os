@@ -331,5 +331,21 @@ const turned = await main(
 );
 say("now: a turn on that main installs nothing and runs the image's own code", turned === 0 && !existsSync(installed) && lines.join("\n").includes("IMAGE_CODE_RUN"), `exit ${turned}, install script ran ${existsSync(installed)}`);
 
+// 7f. A CLI's sign-in folder is its own program's alone (made-up files; the jail tells programs apart by their name).
+const signIns = ["/home/node/.codex/made-up-sign-in", "/home/node/.gemini/made-up-sign-in"];
+for (const [at, file] of signIns.entries()) {
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, `made-up-${["codex", "agy"][at]}\n`);
+}
+const cat = `cat ${signIns.join(" ")} 2>/dev/null; echo END`;
+const standIns = mkdtempSync(join(tmpdir(), "signin-"));
+const readAs = async (name) => (await run(JAIL, [script(standIns, name, cat)])).out.trim().replaceAll("\n", " ");
+const [asClaude, asCodex, asAgy] = [await readAs("claude"), await readAs("codex"), await readAs("agy")];
+say("now: Claude's jail, and any other program's, reads neither sign-in folder", asClaude === "END" && (await readAs("shell")) === "END", asClaude);
+say("now: Codex reads its own sign-in and not Antigravity's, and Antigravity the other way round", asCodex === "made-up-codex END" && asAgy === "made-up-agy END", `codex: ${asCodex}; agy: ${asAgy}`);
+const planting = await run(JAIL, ["/bin/sh", "-c", `echo x 2>/dev/null > ${signIns[0]}.planted && echo WROTE; echo END`]);
+say("now: a program without the sign-in cannot write that folder either", planting.out.trim() === "END", planting.out.trim().replaceAll("\n", " "));
+for (const file of signIns) rmSync(file);
+
 console.log(failed ? "NAMED STOP [AGENT_KEYS_REACHABLE] an agent's shell is not held off the runner's keys" : "no agent shell here reads the runner's keys");
 process.exit(failed);
