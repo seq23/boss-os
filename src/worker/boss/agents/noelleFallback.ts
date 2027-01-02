@@ -8,8 +8,8 @@ import { githubDue, macLane, type WakeReason } from "./wakeTimes";
  * not taken in 2 minutes, or at once when its check has stopped, a GitHub run answers (agent-turn.yml). The claim is the
  * lease, so the Mac and GitHub never both run her. She has no cloud text rung. Paused or stopped: nothing is claimed.
  */
-export async function routeNoelleWhenMacIsDown(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch, reason?: WakeReason) {
-  if (!(await noelleMayRun(env))) return "refused";
+export async function routeNoelleWhenMacIsDown(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch, reason?: WakeReason, mayRun: (env: Env) => Promise<boolean> = noelleMayRun) {
+  if (!(await mayRun(env))) return "refused";
   const away = await macLane(env.DB, "noelle", now) === "alive" ? "mac_online" : null;
   if (!canDispatch(env)) return away ?? "waits_for_mac";
   const due = await githubDue(env, "noelle", now);

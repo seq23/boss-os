@@ -1405,7 +1405,8 @@ SIMONE_CMD_LABEL="com.seq.boss-simone-commands"
 
 # ─── The agents' one-minute check (1 Jan 2027): no model, starts the jobs above only when something waits ──
 chmod +x "$REPO/scripts/ops/install-agent-wake.sh"
-BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-agent-wake.sh"
+# Exit 3 is "the Worker is not live with the wake check yet": the other jobs still install.
+BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-agent-wake.sh" || { [ $? -eq 3 ] || exit 1; }
 
 # ─── The tail on her Boss OS mail ────────────────────────────────────────────
 #

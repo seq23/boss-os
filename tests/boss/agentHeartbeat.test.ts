@@ -394,6 +394,7 @@ describe("a refused sign-in is told the first time", () => {
     expect(await all("SELECT id FROM tasks WHERE title = 'Simone cannot sign in to Claude' AND status = 'queued'")).toHaveLength(1);
 
     await noteSeatRefused(E.DB, "simone", "github", "SEAT_TOKEN_REFUSED", NOW + MIN);
+    await bothBeat(NOW + HOUR);
     expect((await check(NOW + HOUR)).told).toEqual([]);
     expect(mail.sent).toHaveLength(1);
 

@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import { appToken } from "../cron/githubApp";
 import { getSetting, setSetting } from "../lib/settings";
-import { DISPATCH_FAILED_WAIT_MS, dispatchFailedKey, recordWake, type WakeReason } from "./wakeTimes";
+import { countStart, DISPATCH_FAILED_WAIT_MS, dispatchFailedKey, recordWake, STARTS_AN_HOUR, startsThisHour, type WakeReason } from "./wakeTimes";
 
 export { GITHUB_RETRY_MS } from "./wakeTimes";
 
@@ -48,6 +48,13 @@ export async function dispatchAgentTurn(env: Env, turn: AgentTurn, now = Date.no
 /** Whether there is any credential to start a run with: without one no run is started (Simone's turn goes to the text-only cloud rung, Noelle's waits). */
 export const canDispatch = (env: Env) => Boolean(env.GITHUB_SEQ23_PAT || env.BOSS_CLOCK_GITHUB_APP_ID);
 
+/** A call GitHub holds takes a release, reply or handoff only from the run that carries its turn's token. */
+export async function heldByAnotherTurn(db: D1Database, id: string, lease: number, turn: unknown) {
+  return Boolean(await db.prepare(`SELECT 1 FROM tasks WHERE id = ? AND attempts = ?
+    AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_dispatch') END IS NOT ?`)
+    .bind(id, lease, typeof turn === "string" ? turn : null).first());
+}
+
 /** What one agent's call queue lends the failover: one GitHub turn at a time, claimed before the run is started. */
 export type FailoverLane = {
   agent: AgentTurn["agent"];
@@ -67,6 +74,8 @@ export async function startFailoverTurn(env: Env, lane: FailoverLane, now = Date
   // GitHub would not take the last run: a one-minute tick must not claim and undo the same call every minute.
   const failedAt = Number(await getSetting(env.DB, dispatchFailedKey(lane.agent)));
   if (failedAt && now - failedAt < DISPATCH_FAILED_WAIT_MS) return null;
+  const starts = await startsThisHour(env.DB, lane.agent, "github", now);
+  if (starts.length >= STARTS_AN_HOUR) return null;
   const turn = crypto.randomUUID();
   const call = await lane.claim(turn);
   if (!call) return null;
@@ -75,6 +84,7 @@ export async function startFailoverTurn(env: Env, lane: FailoverLane, now = Date
   await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_failover', ?) ON CONFLICT(id) DO NOTHING")
     .bind(`tev_${call.id}_failover_${call.lease}_${now}`, call.id, now, detail).run();
   if (started) {
+    await countStart(env.DB, lane.agent, "github", starts, now);
     await recordWake(env.DB, call.id, { reason: lane.reason ?? "check", lane: "github", found: 1 }, now);
     return "dispatched";
   }

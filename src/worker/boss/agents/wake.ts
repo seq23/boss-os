@@ -18,7 +18,7 @@ import { routeSimoneWhenMacIsDown } from "./simoneFallback";
 import { routeNoelleWhenMacIsDown } from "./noelleFallback";
 import {
   fastPickup, GITHUB_RETRY_MS, GITHUB_START_MS, LOOK_AFTER_KEY, LOOK_AFTER_MS, LOOK_RETRY_MS, LOOK_SWITCH_KEY, LOOKS_A_DAY,
-  macKey, macLane, recordWake, rungKey, TICK_KEY, type WakeAgent,
+  countStart, macKey, macLane, recordWake, rungKey, STARTS_AN_HOUR, startsThisHour, TICK_KEY, type WakeAgent,
 } from "./wakeTimes";
 
 const NOELLE_ID = "emp_growth";
@@ -38,8 +38,9 @@ export async function giveBackUnstarted(env: Env, now = Date.now()) {
   for (const { id } of rows) {
     // `agent_github_at` stays: her Mac or the cloud rung takes it now, and GitHub only after its retry wait.
     const back = await env.DB.prepare(
-      `UPDATE tasks SET status = 'queued', started_at = NULL, attempts = MAX(attempts - 1, 0),
-         input = json_remove(input, '$.agent_dispatch', '$.agent_unstarted')
+      // The lease number is never handed out twice, so a late report from this run matches nothing; agent_unrun is not a try.
+      `UPDATE tasks SET status = 'queued', started_at = NULL,
+         input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
        WHERE id = ? AND status = 'running' AND json_extract(input, '$.agent_unstarted') = 1`,
     ).bind(id).run();
     if (!back.meta.changes) continue;
@@ -79,16 +80,19 @@ export async function tendLook(env: Env, now = Date.now()): Promise<"filed" | "o
   if (off) return "off";
 
   const waiting = await db.prepare(
-    `SELECT 1 FROM tasks WHERE employee_id = ? AND ${OF_SIMONE}
+    // Open asks only, through (employee_id, status): her finished work is never read by the minute check.
+    `SELECT 1 FROM tasks WHERE employee_id = ? AND status IN ('queued', 'running') AND ${OF_SIMONE}
        AND ((status = 'queued' AND (${IS_LOOK} OR (${SIMONE_AVAILABLE} AND ${realAsk()}))) OR (status = 'running' AND ${IS_LOOK} AND started_at > ?)) LIMIT 1`,
   ).bind(SIMONE, day, now - SIMONE_LEASE_MS).first();
   if (waiting) return "waiting";
 
   const minutes = Number(await getSetting(db, LOOK_AFTER_KEY));
   const after = minutes > 0 ? minutes * 60_000 : LOOK_AFTER_MS;
+  // Two bounded reads, each through an index (idx_tasks_done; idx_tasks_employee). One OR over both reads every task she ever had.
   const recent = await db.prepare(
-    `SELECT 1 FROM tasks WHERE employee_id = ? AND ${OF_SIMONE} AND ((status = 'done' AND finished_at > ?) OR (${IS_LOOK} AND created_at > ?)) LIMIT 1`,
-  ).bind(SIMONE, now - after, now - LOOK_RETRY_MS).first();
+    `SELECT 1 WHERE EXISTS (SELECT 1 FROM tasks WHERE employee_id = ? AND status = 'done' AND finished_at > ? AND ${OF_SIMONE})
+       OR EXISTS (SELECT 1 FROM tasks WHERE employee_id = ? AND created_at > ? AND ${OF_SIMONE} AND ${IS_LOOK})`,
+  ).bind(SIMONE, now - after, SIMONE, now - LOOK_RETRY_MS).first();
   if (recent) return "not_due";
   const today = await db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE employee_id = ? AND ${IS_LOOK} AND created_at >= ?`)
     .bind(SIMONE, day).first<{ n: number }>();
@@ -162,8 +166,9 @@ export async function wakeCheck(env: Env, report: MacReport, now = Date.now()): 
     const rows = (agent === "simone"
       ? await env.DB.prepare(
         `SELECT id, attempts FROM tasks WHERE employee_id = ? AND ${OF_SIMONE} AND ${SIMONE_AVAILABLE} AND status = 'queued'
-           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?) ORDER BY created_at LIMIT 50`,
-      ).bind(SIMONE, simoneDayStart(now)).all<{ id: string; attempts: number | null }>()
+           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?)
+           AND COALESCE(CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_after') END, 0) <= ? ORDER BY created_at LIMIT 50`,
+      ).bind(SIMONE, simoneDayStart(now), now).all<{ id: string; attempts: number | null }>()
       : await env.DB.prepare(
         `SELECT id, attempts FROM tasks WHERE employee_id = ? AND status = 'queued' AND json_valid(input)
            AND json_extract(input, '$.source') IN (${CALL_SOURCES.map(() => "?").join(", ")}) AND COALESCE(json_extract(input, '$.noelle_cloud'), 0) = 0
@@ -173,9 +178,13 @@ export async function wakeCheck(env: Env, report: MacReport, now = Date.now()): 
     try { rung = JSON.parse(await getSetting(env.DB, rungKey(agent)) ?? "{}"); } catch { /* an unreadable record rings again */ }
     const keys = rows.map((r) => ({ id: r.id, key: `${r.id}:${r.attempts ?? 0}` }));
     const fresh = keys.filter(({ key }) => !(now - (rung[key] ?? 0) < GITHUB_RETRY_MS));
+    const starts = fresh.length ? await startsThisHour(env.DB, agent, "mac", now) : [];
+    // At the hour's cap nothing is marked rung, so the item goes as soon as the hour frees up.
+    if (starts.length >= STARTS_AN_HOUR) continue;
     await setSetting(env.DB, rungKey(agent), JSON.stringify(Object.fromEntries(keys.map(({ key }) => [key, fresh.some((f) => f.key === key) ? now : rung[key]]))));
     if (!fresh.length) continue;
     wake.push(agent);
+    await countStart(env.DB, agent, "mac", starts, now);
     await recordWake(env.DB, fresh[0]!.id, { reason: "check", lane: "mac", found: fresh.length }, now);
   }
   return { wake };

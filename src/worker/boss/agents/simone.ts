@@ -25,7 +25,8 @@ import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
 import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
-import { macLane, type Due } from "./wakeTimes";
+import { ASK_BACKOFF_MS, ASK_FAULT_TRIES, macLane, type Due } from "./wakeTimes";
+import { SEAT_REFUSED } from "./seatRefused";
 import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
 export { SIMONE } from "./simoneAuthority";
@@ -185,7 +186,7 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null, waits = due !== null) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -217,6 +218,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
+           AND (? = 0 OR COALESCE(json_extract(input, '$.agent_after'), 0) <= ?)
            AND (? = 0 OR created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END)
            AND (? = 1 OR NOT EXISTS (SELECT 1 FROM tasks o WHERE o.employee_id = ? AND o.id != tasks.id AND o.status = 'running' AND o.started_at > ?
              AND CASE WHEN json_valid(o.input) THEN json_extract(o.input, '$.agent') END = 'simone'
@@ -224,12 +226,13 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
          ORDER BY json_extract(input, '$.look') IS 1, json_extract(input, '$.state') IS NOT 'refused',
            json_extract(input, '$.source') IN ('simone_daily', 'simone_booked'), json_extract(input, '$.source') = 'simone_stuck',
            json_extract(input, '$.source') = 'agent_bridge',
-           json_extract(input, '$.source') = 'tech_request', attempts, created_at, id LIMIT 1
+           json_extract(input, '$.source') = 'tech_request', attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0), created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
     Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
+    Number(waits), now,
     Number(due !== null), due?.urgentBefore ?? 0, due?.routineBefore ?? 0,
     Number(cloud || only !== null), SIMONE, now - SIMONE_LEASE_MS, Number(turn !== null && !macGone),
   ).first<ClaimedTask>();
@@ -245,21 +248,20 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
 /** The call a GitHub run was started for: still running, on that lease, and marked with that run's turn. Else null. */
 export async function claimedSimone(env: Env, id: string, lease: number, turn: string, now = Date.now()) {
   if (await operatingStopped(env.DB)) return null;
-  const row = await env.DB.prepare(
-    `SELECT id, input, attempts, created_at FROM tasks WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running'
-       AND attempts = ? AND json_extract(input, '$.agent_dispatch') = ?`,
-  ).bind(id, SIMONE, lease, turn).first<ClaimedTask>();
+  // One statement: the run is marked started (never given back after this, wake.ts) only if it still holds the call.
+  const row = (await env.DB.prepare(
+    `UPDATE tasks SET input = json_remove(input, '$.agent_unstarted') WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running'
+       AND attempts = ? AND json_extract(input, '$.agent_dispatch') = ? RETURNING id, input, attempts, created_at`,
+  ).bind(id, SIMONE, lease, turn).run<ClaimedTask>()).results?.[0];
   if (!row) return null;
-  // The run has started: it is no longer given back as one that never did (wake.ts).
-  await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.agent_unstarted') WHERE id = ?`).bind(row.id).run();
   return simoneCall(env, row, now, false, await onRecord(env));
 }
 
 /** Puts a call back as it was before a GitHub claim whose run never started: no try counted, no cooldown. */
 export async function undoDispatchClaim(env: Env, id: string, lease: number) {
   await env.DB.prepare(
-    `UPDATE tasks SET status = 'queued', started_at = NULL, attempts = attempts - 1,
-       input = json_remove(input, '$.agent_dispatch', '$.agent_github_at', '$.agent_unstarted')
+    `UPDATE tasks SET status = 'queued', started_at = NULL,
+       input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_github_at', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
        WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
   ).bind(id, SIMONE, lease).run();
 }
@@ -350,7 +352,12 @@ export async function fileVoiceAsk(env: Env, ask: { body: string; id?: string },
       ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_intake`, now, id),
   ]);
   const row = await stored();
-  if (row) return row.body === ask.body ? "saved" : "conflict";
+  if (row) {
+    // Her spoken ask is an event too (wake.ts): rung when it was first saved, not again on Siri's retry.
+    if (row.body === ask.body) await import("./wake").then(({ ringOnEvent }) => ringOnEvent(env, now))
+      .catch((e) => console.error(`wake: ${id} not rung (${e instanceof Error ? e.message : String(e)})`));
+    return row.body === ask.body ? "saved" : "conflict";
+  }
   const hour = await db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE ${VOICE_ROWS} AND created_at > ?`)
     .bind(SIMONE, now - 3_600_000).first<{ n: number }>();
   return (hour?.n ?? 0) >= VOICE_HOURLY_CAP ? "capped" : "unsaved";
@@ -385,7 +392,16 @@ export interface SimoneRelease {
   zero?: boolean;
   /** A free lane drafted with no tools: attached to her emailed item, which stays open. */
   draft?: SimoneDraft;
+  /** Put back by a lane that never ran it (the text-only cloud rung): no failed run and no backoff. */
+  handback?: boolean;
 }
+
+/** The runs that count as tries: a lease number given back unused (agent_unrun) is not one. */
+const RAN = "attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0)";
+const FAULTS = "COALESCE(json_extract(input, '$.agent_faults'), 0)";
+const STOPS = "COALESCE(json_extract(input, '$.agent_stops'), 0)";
+/** A limit, a refused sign-in or work waiting for her Mac is not the ask failing. */
+const NOT_THE_ASKS_FAULT = ["CLAUDE_LIMIT", "CODEX_LIMIT", "MAC_ONLY", "WAITING_FOR_MAC"];
 
 /*
  * The step cap stops the RUN; the attempts budget stops the JOB (28 Nov 2026: the first daily wake
@@ -409,7 +425,7 @@ export interface SimoneRelease {
  */
 const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') IN ('simone_daily', 'simone_stuck', 'simone_booked', 'agent_bridge', 'capability_test', 'grader_regression') AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT', 'MAC_ONLY')))`;
 
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, draft }: SimoneRelease = {}, now = Date.now()) {
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, draft, handback = false }: SimoneRelease = {}, now = Date.now()) {
   // A tech request has its own counting and never writes to the owner.
   const tech = await releaseTech(env, id, lease, code, now);
   if (tech !== null) return tech;
@@ -427,7 +443,12 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
   // Nor to a run her newer words reached: that draft answered the older ones.
   const ofMail = `json_extract(input, '$.source') = 'boss_inbound_mail' AND json_extract(input, '$.console') IS NULL AND json_extract(input, '$.steer_pending') IS NULL`;
   const db = env.DB;
+  const fault = !handback && !NOT_THE_ASKS_FAULT.includes(code) && !SEAT_REFUSED.test(code);
+  const wait = `CASE ${STOPS} ${ASK_BACKOFF_MS.slice(0, -1).map((ms, i) => `WHEN ${i} THEN ${ms}`).join(" ")} ELSE ${ASK_BACKOFF_MS.at(-1)} END`;
   const writes = await db.batch([
+    // Backoff first: the next statement reads the fault count this one wrote.
+    ...(handback || code === "MAC_ONLY" ? [] : [db.prepare(`UPDATE tasks SET input = json_set(input, '$.agent_stops', ${STOPS} + 1,
+        '$.agent_faults', ${FAULTS} + ?, '$.agent_after', ? + ${wait}) WHERE ${held}`).bind(Number(fault), now, id, SIMONE, lease)]),
     ...(drafted ? [
       db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'draft', ? FROM tasks
         WHERE ${held} AND ${ofMail} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_draft_${lease}`, now, drafted, id, SIMONE, lease),
@@ -445,16 +466,17 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
     // A GitHub run found work only her Mac can do: the call waits for her Mac and no GitHub run takes it again.
     ...(code === "MAC_ONLY" ? [db.prepare(`UPDATE tasks SET input = json_set(input, '$.agent_mac_only', 1) WHERE ${held}`).bind(id, SIMONE, lease)] : []),
     db.prepare(
-      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed'
-           WHEN ${spent} AND attempts >= ? THEN 'failed' ELSE 'queued' END,
-         started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
+      `UPDATE tasks SET status = CASE WHEN ${capped} AND ${RAN} >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed'
+           WHEN ${spent} AND ${RAN} >= ? THEN 'failed' WHEN ? = 1 AND ${FAULTS} >= ${ASK_FAULT_TRIES} THEN 'failed' ELSE 'queued' END,
+         started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' WHEN ? = 1 AND ${FAULTS} >= ${ASK_FAULT_TRIES} THEN 'ASK_KEEPS_STOPPING' ELSE ? END,
          input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
          WHERE ${held}`,
-    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), code, code, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), code, code, SIMONE_RUN_ATTEMPTS, Number(fault), SIMONE_TOOL_STEPS, Number(fault), code, Number(zero), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
   if (released && zero) await tellNothingTwice(env, id, lease, code);
-  else if (released) await tellAttemptsSpent(env, id, lease, code);
+  // An empty run that was the ask's fifth failure is the named block, not "nothing twice".
+  if (released) await tellAttemptsSpent(env, id, lease, zero ? "ASK_KEEPS_STOPPING" : code);
   return released;
 }
 
@@ -483,13 +505,14 @@ async function tellNothingTwice(env: Env, id: string, lease: number, code: strin
 
 /** The attempts budget spent on a stop: one plain line, so a pass that ended for good is never silent. */
 async function tellAttemptsSpent(env: Env, id: string, lease: number, code: string) {
-  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled, json_extract(input, '$.unit') AS unit FROM tasks
-    WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND error != 'SIMONE_STEP_CAP'`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null; scheduled: string | null; unit: string | null }>();
+  const task = await env.DB.prepare(`SELECT id, lane, title, error, ${RAN} AS ran, json_extract(input, '$.source') AS source, json_extract(input, '$.scheduled') AS scheduled, json_extract(input, '$.unit') AS unit FROM tasks
+    WHERE id = ? AND status = 'failed' AND attempts = ? AND error IN (?, 'ASK_KEEPS_STOPPING') AND error != 'SIMONE_STEP_CAP'`)
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; error: string; ran: number; source: string | null; scheduled: string | null; unit: string | null }>();
   if (!task || task.source === "tech_request") return;
   await noticeOnce(env, {
-    task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
-    lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,
+    task, fromName: "Simone", kind: `stop:${task.error}`, subject: "NOT WORKING: Simone’s run stopped for good",
+    lines: [`Simone ran “${task.title.slice(0, 160)}” ${task.ran} times and it stopped each time (last: ${task.error}).`,
+      ...(task.error === "ASK_KEEPS_STOPPING" ? ["NAMED STOP [ASK_KEEPS_STOPPING]: it waits, blocked, for the chief of staff."] : []),
       task.source === STUCK_SOURCE ? stillOpen(task.unit)
         : task.scheduled ? "This turn is not tried again; a repeating follow-up still runs at its next time."
         : task.source === "simone_daily" ? "It is not retried today; tomorrow’s daily pass starts fresh." : "It is stopped, not done, and is not retried."],

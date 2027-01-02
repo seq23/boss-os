@@ -28,10 +28,17 @@ export async function wakeOnce({ boss, run = launchctl, uid = process.getuid() }
   return answer.wake.length;
 }
 
+/** The installer's gate: does the LIVE Worker answer this door? An empty report stamps nothing and starts nothing. */
+export async function probeDoor(boss) {
+  const answer = await boss("POST", "/wake-check", {});
+  if (!Array.isArray(answer?.wake)) throw new Error("NAMED STOP [WAKE_CHECK_UNREADABLE] the Worker does not answer the wake check");
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    const woke = await wakeOnce({ boss: bossMachine(fetch, process.env, "/simone") });
-    console.log(`OUTPUT ${woke} wakes ${new Date().toISOString()}`);
+    const boss = bossMachine(fetch, process.env, "/simone");
+    if (process.argv.includes("--probe")) { await probeDoor(boss); console.log("DOOR ANSWERS"); }
+    else console.log(`OUTPUT ${await wakeOnce({ boss })} wakes ${new Date().toISOString()}`);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     console.error(why.startsWith("NAMED STOP") ? why : `NAMED STOP [WAKE_CHECK_FAILED] ${why}`);

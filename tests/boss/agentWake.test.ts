@@ -7,10 +7,12 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import root from "../../src/worker/index";
 import wrangler from "../../wrangler.toml?raw";
-import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
+import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
+import { fileVoiceAsk } from "../../src/worker/boss/agents/simone";
 import { giveBackUnstarted, noelleSwitchedOn, tendLook, wakeCheck, wakeTick } from "../../src/worker/boss/agents/wake";
-import { dispatchFailedKey, FAST_KEY, LOOK_AFTER_KEY, LOOK_SWITCH_KEY, macKey, TICK_KEY, WAKE_CRON } from "../../src/worker/boss/agents/wakeTimes";
+import { setOperatingStop } from "../../src/worker/boss/lib/operatingStop";
+import { ASK_BACKOFF_MS, ASK_FAULT_TRIES, dispatchFailedKey, FAST_KEY, LOOK_AFTER_KEY, LOOK_SWITCH_KEY, macKey, STARTS_AN_HOUR, startsKey, TICK_KEY, WAKE_CRON } from "../../src/worker/boss/agents/wakeTimes";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { setSetting, getSetting } from "../../src/worker/boss/lib/settings";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
@@ -145,7 +147,8 @@ describe("GitHub or D1 down", () => {
     expect(await route(NOW, github())).toBe("dispatched");
     expect(await giveBackUnstarted(gh, NOW + 9 * MIN)).toBe(0);
     expect(await giveBackUnstarted(gh, NOW + 11 * MIN)).toBe(1);
-    expect(await task(id)).toMatchObject({ status: "queued", attempts: 0 });
+    expect(await task(id)).toMatchObject({ status: "queued", attempts: 1 });
+    expect(await row("SELECT json_extract(input, '$.agent_unrun') AS unrun FROM tasks WHERE id = ?", id)).toEqual({ unrun: 1 });
     expect((await all("SELECT id FROM task_events WHERE task_id = ? AND detail = 'NAMED STOP [AGENT_RUN_NEVER_STARTED]'", id))).toHaveLength(1);
     await macAt(NOW + 11 * MIN);
     expect(await macClaim(NOW + 11 * MIN)).toMatchObject({ id });
@@ -167,7 +170,8 @@ describe("GitHub or D1 down", () => {
     await macAt(NOW - HOUR);
     const down = github(500);
     await route(NOW, down);
-    expect(await task(id)).toMatchObject({ status: "queued", attempts: 0 });
+    expect(await task(id)).toMatchObject({ status: "queued", attempts: 1 });
+    expect(await row("SELECT json_extract(input, '$.agent_unrun') AS unrun FROM tasks WHERE id = ?", id)).toEqual({ unrun: 1 });
     expect(await getSetting(E.DB, dispatchFailedKey("simone"))).toBe(String(NOW));
     const up = github();
     await route(NOW + 4 * MIN, up);
@@ -281,6 +285,25 @@ describe("the Worker's one-minute cron", () => {
     expect(ticked).toBeLessThanOrEqual(Date.now());
     expect(wrangler).toMatch(/crons = \[[^\]]*"\* \* \* \* \*"/);
   });
+
+  it("returns before the hourly lanes: not one of them runs every minute", async () => {
+    // With her stop on, reaching the hourly lanes writes their run record, so the record shows whether the tick got there.
+    const chassis = { ...E, WP_OS_DB: E.DB, WP_OS_DOCUMENTS: E.VAULT, WP_OS_KV: E.SESSIONS, DB: undefined };
+    const run = async (cron: string) => {
+      const ctx = createExecutionContext();
+      await root.scheduled!({ cron, scheduledTime: Date.now(), noRetry: () => {} } as unknown as ScheduledController, chassis as any, ctx);
+      await waitOnExecutionContext(ctx);
+      return (await all("SELECT job FROM cloud_job_dispatches WHERE job = 'boss-os-wrangler-toml'")).length;
+    };
+    await E.DB.prepare("DELETE FROM cloud_job_dispatches WHERE job = 'boss-os-wrangler-toml'").run();
+    await setOperatingStop(E.DB, true, Date.now());
+    try {
+      expect(await run(WAKE_CRON)).toBe(0);
+      expect(await run("0 * * * *")).toBeGreaterThan(0); // the same read does see the hourly lanes
+    } finally {
+      await setOperatingStop(E.DB, false, Date.now());
+    }
+  });
 });
 
 describe("the quiet look", () => {
@@ -359,5 +382,117 @@ describe("the quiet look", () => {
     const body = JSON.parse((await looks())[0]!.input).body as string;
     expect(body).toContain(`[[task:${secret}]] failed 2h`);
     expect(body).not.toContain("SECRET");
+  });
+});
+
+describe("an ask that keeps stopping", () => {
+  const detail = (id: string) => row<{ status: string; error: string; after: number }>(
+    "SELECT status, error, json_extract(input, '$.agent_after') AS after FROM tasks WHERE id = ?", id);
+
+  it("waits 1, 5, 15 and 60 minutes, then is blocked by name after 5 tries and says so", async () => {
+    const id = await ask(NOW);
+    let at = NOW;
+    for (let n = 1; n <= ASK_FAULT_TRIES; n++) {
+      const call = (await claimSimone(gh, at, false))!;
+      expect(call.id).toBe(id);
+      await releaseSimone(gh, id, call.lease, "RUN_FAILED", {}, at);
+      if (n < ASK_FAULT_TRIES) {
+        expect(await detail(id)).toMatchObject({ status: "queued", after: at + ASK_BACKOFF_MS[n - 1]! });
+        at += ASK_BACKOFF_MS[n - 1]!;
+      }
+    }
+    expect(await detail(id)).toMatchObject({ status: "failed", error: "ASK_KEEPS_STOPPING" });
+    const notices = await all<{ body: string }>("SELECT body FROM boss_task_notices WHERE task_id = ?", id);
+    expect(notices.map((n) => n.body).join(" ")).toContain("ASK_KEEPS_STOPPING");
+  });
+
+  it("is not taken by a wake before its wait is over", async () => {
+    const id = await ask(NOW);
+    const call = (await claimSimone(gh, NOW, false))!;
+    await releaseSimone(gh, id, call.lease, "RUN_FAILED", {}, NOW);
+    const early = await claimSimone(gh, NOW + MIN - 1, false, null, false, false, null, false, false, null, true);
+    expect(early).toBeFalsy();
+    expect((await claimSimone(gh, NOW + MIN, false, null, false, false, null, false, false, null, true))?.id).toBe(id);
+  });
+
+  it("a GitHub run given back before it started is not one of its tries", async () => {
+    const id = await routine(NOW);
+    let at = NOW;
+    for (let n = 0; n < 4; n++) {
+      expect((await claimSimone(gh, at, false, `turn-${n}`))?.id).toBe(id);
+      expect(await giveBackUnstarted(gh, at + HOUR)).toBe(1);
+      at += 2 * HOUR;
+    }
+    let real = 0;
+    while ((await task(id))?.status === "queued" && real < 10) {
+      const call = (await claimSimone(gh, at, false))!;
+      await releaseSimone(gh, id, call.lease, "RUN_FAILED", {}, at);
+      at += HOUR;
+      real++;
+    }
+    expect(real).toBe(3);
+  });
+});
+
+describe("the most starts in an hour", () => {
+  const full = (agoMs: number) => JSON.stringify(Array.from({ length: STARTS_AN_HOUR }, () => NOW - agoMs));
+
+  it("her Mac: no 13th start inside the hour, and the next hour starts again", async () => {
+    await ask(NOW);
+    await setSetting(E.DB, startsKey("simone", "mac"), full(30 * MIN));
+    expect(await wakeCheck(gh, { simone: idleWake }, NOW)).toEqual({ wake: [] });
+    await setSetting(E.DB, startsKey("simone", "mac"), full(HOUR));
+    expect(await wakeCheck(gh, { simone: idleWake }, NOW)).toEqual({ wake: ["simone"] });
+    expect(JSON.parse((await getSetting(E.DB, startsKey("simone", "mac")))!)).toEqual([NOW]);
+  });
+
+  it("GitHub: no 13th run inside the hour, and nothing is claimed for one", async () => {
+    const id = await ask(NOW - 10 * MIN);
+    await macAt(NOW - HOUR);
+    await setSetting(E.DB, startsKey("simone", "github"), full(30 * MIN));
+    const fetchImpl = github();
+    await routeSimoneWhenMacIsDown(gh, NOW, undefined, fetchImpl as any, { text: false });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await task(id)).toEqual({ status: "queued", attempts: 0 });
+    await setSetting(E.DB, startsKey("simone", "github"), full(HOUR));
+    await routeSimoneWhenMacIsDown(gh, NOW, undefined, fetchImpl as any, { text: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((await getSetting(E.DB, startsKey("simone", "github")))!)).toEqual([NOW]);
+  });
+});
+
+describe("only the turn holding the call may report it", () => {
+  it("release, reply and handoff without this run's token are refused; with it they count", async () => {
+    const token = `olt_${"e".repeat(64)}`;
+    await setSetting(E.DB, TOKEN_KEY, await sha256Hex(token));
+    const id = await ask(NOW - 10 * MIN);
+    await macAt(NOW - HOUR);
+    const fetchImpl = github();
+    await routeSimoneWhenMacIsDown(gh, NOW, undefined, fetchImpl as any, { text: false });
+    const sent = JSON.parse(String(fetchImpl.mock.calls[0]![1]!.body)).inputs;
+    const post = async (path: string, body: Record<string, unknown>) => (await apiJson<any>(`/api/simone${path}`, {
+      method: "POST", body: { id, lease: Number(sent.lease), ...body }, headers: { authorization: `Bearer ${token}` },
+    })).body.data;
+    for (const turn of [{}, { turn: "not-this-run" }]) {
+      expect(await post("/release", { code: "RUN_FAILED", ...turn })).toEqual({ released: false });
+      expect(await post("/reply", { text: "Done.", work: ["looked"], ...turn })).toEqual({ replied: false });
+      expect(await post("/handoff", { assignments: [], ...turn })).toEqual({ replied: false });
+    }
+    expect((await task(id))?.status).toBe("running");
+    expect(await post("/release", { code: "RUN_FAILED", turn: sent.turn })).toEqual({ released: true });
+  });
+});
+
+describe("an ask by voice", () => {
+  it("rings GitHub at once when her Mac's check has stopped", async () => {
+    await macAt(NOW - HOUR);
+    const fetchImpl = github();
+    vi.stubGlobal("fetch", fetchImpl);
+    try {
+      expect(await fileVoiceAsk(gh, { body: "What time does the venue open?" }, NOW)).toBe("saved");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

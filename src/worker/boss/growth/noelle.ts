@@ -605,20 +605,19 @@ export async function claimCall(env: Env, deviceId: string, now = Date.now(), tu
 /** The call a GitHub run was started for: still running, on that lease, and marked with that run's turn. Else null. */
 export async function claimedNoelle(env: Env, id: string, lease: number, turn: string) {
   if (!turn) return null;
-  const row = await env.DB.prepare(
-    `SELECT t.id, t.title, t.input, t.attempts FROM tasks t WHERE t.id = ? AND t.employee_id = '${DIRECTOR}' AND t.status = 'running'
-       AND ${CALL_SOURCE_SQL} AND t.attempts = ? AND json_extract(t.input, '$.agent_dispatch') = ?`,
-  ).bind(id, lease, turn).first<any>();
+  // One statement: marked started (the tick no longer takes it back, agents/wake.ts) only if the run still holds it.
+  const row = (await env.DB.prepare(
+    `UPDATE tasks AS t SET input = json_remove(input, '$.agent_unstarted') WHERE t.id = ? AND t.employee_id = '${DIRECTOR}' AND t.status = 'running'
+       AND ${CALL_SOURCE_SQL} AND t.attempts = ? AND json_extract(t.input, '$.agent_dispatch') = ? RETURNING id, title, input, attempts`,
+  ).bind(id, lease, turn).run<any>()).results?.[0];
   if (!row) return null;
-  // The run asked for its call, so it started: the tick no longer takes it back (agents/wake.ts).
-  await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.agent_unstarted') WHERE id = ? AND employee_id = '${DIRECTOR}'`).bind(id).run();
   return callPayload(row, lease);
 }
 
 /** Puts a call back when its GitHub run never started: no try counted; `agent_github_at` stays, so the next run is an hour off. */
 export async function undoGithubClaim(env: Env, id: string, lease: number) {
   await env.DB.prepare(
-    `UPDATE tasks SET status = 'queued', attempts = MAX(attempts - 1, 0), input = json_remove(input, '$.agent_dispatch', '$.agent_unstarted')
+    `UPDATE tasks SET status = 'queued', input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
        WHERE id = ? AND employee_id = '${DIRECTOR}' AND status = 'running' AND attempts = ?`,
   ).bind(id, lease).run();
 }
@@ -674,8 +673,8 @@ export async function releaseCall(env: Env, body: any, now = Date.now()) {
     const macOnly = /\[MAC_ONLY\]/.test(stop);
     const { agent_dispatch: _turn, ...rest } = held;
     await env.DB.batch([
-      env.DB.prepare(`UPDATE tasks SET status = 'queued', attempts = MAX(attempts - 1, 0), input = ? WHERE id = ? AND status = 'running' AND ${SAME_TURN_SQL}`)
-        .bind(JSON.stringify({ ...rest, agent_github_fails: Number(held.agent_github_fails ?? 0) + 1, ...(macOnly ? { noelle_mac_only: true } : {}) }), id, held.agent_dispatch),
+      env.DB.prepare(`UPDATE tasks SET status = 'queued', input = ? WHERE id = ? AND status = 'running' AND ${SAME_TURN_SQL}`)
+        .bind(JSON.stringify({ ...rest, agent_unrun: Number(held.agent_unrun ?? 0) + 1, agent_github_fails: Number(held.agent_github_fails ?? 0) + 1, ...(macOnly ? { noelle_mac_only: true } : {}) }), id, held.agent_dispatch),
       env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
         .bind(newId("tev"), id, now, macOnly ? "noelle_call_mac_only" : "noelle_call_stopped", JSON.stringify({ stop })),
     ]);
@@ -693,13 +692,13 @@ export async function releaseCall(env: Env, body: any, now = Date.now()) {
     return { released: true, cloud: true, waits: false };
   }
   const limit = /\[CLAUDE_LIMIT\]|\[HELD_UNTIL\]/.test(stop);
-  if (!limit && Number(t.attempts ?? 0) >= CALL_TRIES) {
+  if (!limit && Number(t.attempts ?? 0) - Number(held.agent_unrun ?? 0) >= CALL_TRIES) {
     const r = await replyCall(env, { task_id: id, text: `I could not do this after ${CALL_TRIES} tries. What stopped me: ${stop.replace(/\s+/g, " ")}\n\nSend it again once that is fixed.\n\nNoelle` }, now);
     return { released: false, gave_up: true, replied: r.replied };
   }
   await env.DB.batch([
     // A GitHub run out of usage gives the call back whole: no try spent, and no GitHub turn left on it.
-    env.DB.prepare(`UPDATE tasks SET status = 'queued'${limit ? ", attempts = MAX(attempts - 1, 0)" : ""}${held.agent_dispatch ? ", input = json_remove(input, '$.agent_dispatch')" : ""} WHERE id = ? AND status = 'running'`).bind(id),
+    env.DB.prepare(`UPDATE tasks SET status = 'queued', input = ${limit ? `json_set(json_remove(input, '$.agent_dispatch'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)` : "json_remove(input, '$.agent_dispatch')"} WHERE id = ? AND status = 'running'`).bind(id),
     env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
       .bind(newId("tev"), id, now, limit ? "noelle_call_waits" : "noelle_call_stopped", JSON.stringify({ stop })),
   ]);

@@ -7,7 +7,7 @@
  * minutes, and her Mac is away after 10), `agent_look` = "off", `agent_look_after_minutes` (a live test shortens it).
  */
 import type { Env } from "../env";
-import { getSetting } from "../lib/settings";
+import { getSetting, setSetting } from "../lib/settings";
 import { newId } from "../lib/id";
 
 /** wrangler.toml [triggers]: the Worker's one-minute tick. */
@@ -27,6 +27,12 @@ export const LOOK_AFTER_MS = 4 * 3_600_000;
 /** A look that failed is not tried again before this, and a look still waiting this long is dropped. */
 export const LOOK_RETRY_MS = 3_600_000;
 export const LOOKS_A_DAY = 6;
+/** An ask whose run stopped waits longer each time before it is taken again: 1, 5, 15, then 60 minutes. */
+export const ASK_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000] as const;
+/** This many failed runs and the ask is blocked, by name, for the chief of staff. */
+export const ASK_FAULT_TRIES = 5;
+/** The most turns an agent is started for on one runner (her Mac, GitHub) in any hour. */
+export const STARTS_AN_HOUR = 12;
 export const NO_FINISH_ALARM_MS = 8 * 3_600_000;
 export const CHECK_SILENT_ALARM_MS = 15 * 60_000;
 
@@ -61,6 +67,22 @@ export async function githubDue(env: Env, agent: WakeAgent, now: number): Promis
   if (lane === "missing") return { urgentBefore: now, routineBefore: now };
   return { urgentBefore: now - (fast ? URGENT_MAC_MS : ROUTINE_MAC_MS), routineBefore: now - ROUTINE_MAC_MS };
 }
+
+export type Runner = "mac" | "github";
+export const startsKey = (agent: WakeAgent, runner: Runner) => `agent_wake_starts:${agent}:${runner}`;
+
+/** The starts of the last hour. A failed read throws (nothing is started); an unreadable record counts as none. */
+export async function startsThisHour(db: D1Database, agent: WakeAgent, runner: Runner, now: number): Promise<number[]> {
+  const raw = await getSetting(db, startsKey(agent, runner));
+  try {
+    const at: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(at) ? at.filter((t): t is number => typeof t === "number" && now - t < 3_600_000) : [];
+  } catch {
+    return [];
+  }
+}
+export const countStart = (db: D1Database, agent: WakeAgent, runner: Runner, before: number[], now: number) =>
+  setSetting(db, startsKey(agent, runner), JSON.stringify([...before, now]));
 
 /** One wake, on the call's own history. A failed write is logged and never stops the wake. */
 export async function recordWake(db: D1Database, taskId: string, wake: { reason: WakeReason; lane: "mac" | "github" | "queued"; found: number }, now = Date.now()) {

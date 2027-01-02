@@ -131,7 +131,7 @@ export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs
   if (!call) return "idle";
   const result = await runCloudCall(env, call, now, rungs).catch(() => "FALLBACK_UNAVAILABLE");
   if (result !== "answered" && result !== "handed_off" && result !== "refused") {
-    await releaseSimone(env, call.id, call.lease, result);
+    await releaseSimone(env, call.id, call.lease, result, { handback: true });
   }
   return result;
 }

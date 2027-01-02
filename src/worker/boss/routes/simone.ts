@@ -21,6 +21,7 @@ import { operatingInputs, operatingReport, storeOperatingReport } from "../agent
 import { beat } from "../agents/heartbeat";
 import { FREE_LANES } from "../router/freeModel";
 import { clearSeatRefused, noteSeatRefused, seatLane } from "../agents/seatRefused";
+import { heldByAnotherTurn } from "../agents/agentTurn";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { getSettings, setSetting } from "../lib/settings";
@@ -104,7 +105,7 @@ simone.post("/claim", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   await beat(c.env.DB, "simone", "claim");
   const b = await c.req.json<{ tech?: unknown; stuck?: unknown; booked?: unknown; bridge?: unknown }>().catch(() => null);
-  return ok(c, { call: await claimSimone(c.env, Date.now(), false, null, b?.tech === true, b?.stuck === true, null, b?.booked === true, b?.bridge === true) });
+  return ok(c, { call: await claimSimone(c.env, Date.now(), false, null, b?.tech === true, b?.stuck === true, null, b?.booked === true, b?.bridge === true, null, true) });
 });
 
 /** A tech repair run is over: a PR number or none, and a hold code. The Worker reads GitHub itself before DONE. */
@@ -158,6 +159,7 @@ simone.post("/release", async (c) => {
   const d = b.draft;
   if (d !== undefined && (typeof d !== "object" || d === null || !(FREE_LANES as readonly string[]).includes(d.lane as string) ||
     typeof d.text !== "string" || !d.text.trim() || d.text.length > 4_000 || typeof d.needs_tools !== "boolean")) throw badRequest("A draft needs a free lane, its words and whether a tool is needed.");
+  if (await heldByAnotherTurn(c.env.DB, b.id, b.lease, (b as { turn?: unknown }).turn)) return ok(c, { released: false });
   const lane = await seatLane(c.env.DB, b.id);
   const released = await releaseSimone(c.env, b.id, b.lease, b.code, {
     ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
@@ -176,6 +178,7 @@ simone.post("/reply", async (c) => {
       b.text.length > 20_000 || !Array.isArray(b.work) || b.work.length > 100 ||
       (b.stop !== undefined && (b.stop !== "ACTION_RESTRICTED" || b.assignments !== undefined)) ||
       b.work.some((item) => typeof item !== "string" || item.length > 200)) throw badRequest("A task, lease, reply and work receipts are required.");
+  if (await heldByAnotherTurn(c.env.DB, b.id, b.lease, (b as { turn?: unknown }).turn)) return ok(c, { replied: false });
   const lane = await seatLane(c.env.DB, b.id);
   const result = b.assignments === undefined
     ? { replied: await replySimone(c.env, b) }
@@ -231,6 +234,7 @@ simone.post("/handoff", async (c) => {
   await beat(c.env.DB, "simone", "handoff");
   const b = await c.req.json<{ id: string; lease: number; assignments: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease)) throw badRequest("A Simone task and lease are required.");
+  if (await heldByAnotherTurn(c.env.DB, b.id, b.lease, (b as { turn?: unknown }).turn)) return ok(c, { replied: false });
   return ok(c, await finishSimoneHandoff(c.env, b));
 });
 

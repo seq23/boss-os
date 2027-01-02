@@ -399,7 +399,7 @@ export default {
           .catch((err) => console.error("Simone’s follow-ups could not be filed", err)));
         ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
-        ctx.waitUntil(noelleSwitchedOn(toBossEnvForCron(env)).then((on) => on ? routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime()) : "off")
+        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleSwitchedOn)
           .catch(() => console.error("Noelle’s failover could not finish")));
         ctx.waitUntil(
           runBossDutyClock(toBossEnvForCron(env), now.getTime())

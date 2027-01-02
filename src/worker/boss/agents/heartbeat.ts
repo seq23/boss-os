@@ -165,8 +165,8 @@ async function stuck(env: Env, agent: AgentKey, now: number): Promise<string | n
   const { results } = await env.DB.prepare(
     `SELECT t.title, t.attempts FROM tasks t
       WHERE t.employee_id = ?
-        AND ((t.status = 'failed' AND t.attempts >= 2)
-          OR (t.status = 'queued' AND t.attempts >= ? AND COALESCE(t.error, '') NOT IN (${WAITS.map(() => "?").join(",")})))
+        AND ((t.status = 'failed' AND t.attempts - COALESCE(CASE WHEN json_valid(t.input) THEN json_extract(t.input, '$.agent_unrun') END, 0) >= 2)
+          OR (t.status = 'queued' AND t.attempts - COALESCE(CASE WHEN json_valid(t.input) THEN json_extract(t.input, '$.agent_unrun') END, 0) >= ? AND COALESCE(t.error, '') NOT IN (${WAITS.map(() => "?").join(",")})))
         AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id), t.finished_at, t.started_at, t.created_at) > ?
       ORDER BY t.attempts DESC, t.created_at LIMIT 5`,
   ).bind(AGENTS[agent].employee, AGENTS[agent].stuckQueuedTries, ...WAITS, now - RECENT_MS).all<{ title: string; attempts: number }>();

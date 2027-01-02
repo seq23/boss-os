@@ -1,12 +1,18 @@
 #!/bin/bash
 # The agents' one-minute check on her Mac (scripts/ops/agent-wake.mjs): no model, every 60 seconds, day and night.
 # Called by install-agent-launchd.sh; safe to run on its own.
+# NEVER AHEAD OF THE DEPLOY: the installer runs from a merged checkout, maybe before the Worker is live. Nothing is
+# installed (exit 3) until the live Worker answers the wake check. Run it again after the deploy.
 set -euo pipefail
-"${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" --seed >/dev/null
 REPO="${BOSS_OS_REPO:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"  # the checkout this script lives in, symlinks followed (launchd: the runtime)
 LABEL="com.seq.boss-agent-wake"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOGS="$HOME/Library/Logs/agent-wake"
+if ! (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/agent-wake.mjs --probe); then
+  echo "NOT INSTALLED: $LABEL — the live Worker did not answer /wake-check. After the deploy: bash $REPO/scripts/ops/install-agent-wake.sh" >&2
+  exit 3
+fi
+"${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" --seed >/dev/null
 mkdir -p "$LOGS"
 
 # Not behind mac-window (its Schedule row says why): the job it starts keeps its own guard, and wrapping would write a
