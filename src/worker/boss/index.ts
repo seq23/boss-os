@@ -98,6 +98,7 @@ import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "
 import { decisions, runDecidedDaily } from "./routes/decisions";
 import { weeklyBriefing } from "./routes/weeklyBriefing";
 import { alarms } from "./routes/alarms";
+import { agentLanes, AGENT_LANE_PATHS } from "./routes/agentLanes";
 import { runBrainsCohesion } from "./brains/store";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -181,6 +182,8 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
   if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path) || AGENT_CLOUD_MACHINE_PATHS.has(c.req.path)) return next();
+  // The agents' lane state and turn lines (her Mac and the GitHub runner): the same token, checked in routes/agentLanes.ts.
+  if (AGENT_LANE_PATHS.has(c.req.path)) return next();
   // West Peek OS's tech requests for Simone: the door checks its own caller for every method (agents/simoneTech.ts).
   if (c.req.path === TECH_DOOR_PATH) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
@@ -360,6 +363,8 @@ app.route("/api/decisions", decisions);
 app.route("/api/weekly-briefing", weeklyBriefing);
 // Kendra's alarms (5 Nov 2026): output floors, stuck tasks, owner emails that fail (routes/alarms.ts).
 app.route("/api/alarms", alarms);
+// Dead sign-ins and plan limits, shared by her Mac and GitHub (plan step p0-deadskip): routes/agentLanes.ts.
+app.route("/api/agent-lanes", agentLanes);
 // The Hicks quarterly website update: the notice the errand-reminders tick sends her, and its config.
 app.route("/api/clients/hicks-update", hicksUpdateRoutes);
 // Camille's Monday contracts and grants digest: the outbox the errand-reminders tick sends, lanes, bidder records.
