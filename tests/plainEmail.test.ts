@@ -27,7 +27,7 @@ import { INBOX, LIVE_LINES, jargonShapes, COMMAND_CORPUS } from "../scripts/vali
 const ROOT = join(__dirname, "..");
 
 /** The TikTok loader's browsing email as it is really composed, English and Spanish. */
-const browsing: Array<{ who: string; subject: string; text: string; owner?: unknown }> = [];
+const browsing: Array<{ who: string; subject: string; text: string; owner?: any }> = [];
 for (const language of ["en", "es"]) {
   await askToBrowse(
     { account: "DW1", business: "dream-wedding", language, topic: "wedding planning" },
@@ -50,7 +50,7 @@ const TODAY: Array<{ subject: string; text: string }> = [
  * its body's opening, with fake data). Keyed by path: `every sender is listed` fails when a file
  * that sends mail is not here.
  */
-const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string; owner?: unknown }>> = {
+const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string; owner?: any }>> = {
   "scripts/ops/tiktok-load.mjs": browsing,
   "scripts/ops/notify.mjs": [{ who: "Simone", subject: "KDP: needs you", text: "Amazon asked for a new cover file for The Example Book. Reply approved and I upload the one in your Drive." }],
   "scripts/ops/simone-commands.mjs": [
