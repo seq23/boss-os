@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { moneyWords } from "../src/shared/boss/growth/moneyWords.mjs";
 import { numbersLine, floorValues, fortnightReport } from "../src/shared/boss/growth/ledger.mjs";
+// @ts-expect-error plain .mjs
 import { headline } from "../src/shared/boss/growth/weekNumbers.mjs";
 import { valueWords, floorWords } from "../src/shared/boss/scorecard/scorecard.mjs";
 import { numberTrigger } from "../src/shared/boss/growth/focus.mjs";
