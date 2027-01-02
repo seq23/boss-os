@@ -6,6 +6,9 @@ import { ProviderCallError, statusIsRetryable, type ProviderAdapter } from "./ty
 /** The pool key this Worker's ANTHROPIC_API_KEY is (chains.json claudeApiPool.keys.seq.secret). */
 const WORKER_KEY = "seq";
 
+/** An answer cut at the limit or refused: asked again it is the same and is billed again, so a caller never retries it. */
+export const CLAUDE_API_CUT = "CLAUDE_API_CUT";
+
 /**
  * Anthropic's billing refusal (a 400 invalid_request_error whose message is about the credit balance), read from the
  * error object the API documents; anything else is an ordinary error. Exported for its test.
@@ -147,7 +150,7 @@ export const anthropic: ProviderAdapter = {
       .join("");
     // A refusal, or an answer cut at the limit, is never read as the asked shape.
     if (req.json && json?.stop_reason && json.stop_reason !== "end_turn") {
-      throw new ProviderCallError(`Anthropic stopped before finishing the answer (${String(json.stop_reason).slice(0, 40)})`, null, false);
+      throw new ProviderCallError(`[${CLAUDE_API_CUT}] Anthropic stopped before finishing the answer (${String(json.stop_reason).slice(0, 40)})`, null, false);
     }
     // An empty completion reported as a success hands the caller a blank reply labelled as an
     // answer, which on this route is a coach that said nothing while appearing to have spoken.

@@ -80,12 +80,16 @@ const MONEY_OUT = [CLAUDE_API_POOL.stop, CLAUDE_API_POOL.creditStop, CLAUDE_API_
  * thread WITH EVERY NAME MASKED (her words 25 Dec 2026: "mask names and move on"; rule private-data-routes). With no free
  * answer either it fails closed, never a guess: the cap or the credit reached is `allowance-exhausted` (the rest of the
  * tick's replies wait), no key or a failed or timed-out call is `unavailable`; the reply stays unread and the next tick
- * reads it again. A paid answer that breaks the shape is `uncertain`, and no free lane is asked.
+ * reads it again. A paid answer that breaks the shape is `uncertain`, and no free lane is asked; one cut short or refused is
+ * `uncertain` once the free lanes have tried.
  */
 export const readOnClaudeApi: ReplyReader = async (input, credentials) => {
   const paid = await readPaid(input, credentials);
   if (paid.status !== "unavailable" && paid.status !== "allowance-exhausted") return paid;
-  return (await readFreeMasked(input, credentials)) ?? paid;
+  const free = await readFreeMasked(input, credentials);
+  if (free) return free;
+  // Cut or refused once is cut or refused every hour, and each try is billed: final, like an answer that broke the shape.
+  return paid.status === "unavailable" && paid.why?.includes("[CLAUDE_API_CUT]") ? { status: "uncertain", why: paid.why } : paid;
 };
 
 /** The free lanes' read of the thread, names masked before it leaves and put back here; null when they give no answer. */

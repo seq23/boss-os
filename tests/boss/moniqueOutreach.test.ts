@@ -142,7 +142,7 @@ function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null, hos
     const meaning = { excerpt: target.body, groupSize: null, asksPrice: false, ...replies[target.id] };
     return Response.json({
       id: `msg_outreach_${crypto.randomUUID()}`, type: "message", role: "assistant", model: request.model,
-      content: [{ type: "tool_use", id: "toolu_outreach", name: request.tool_choice.name, input: meaning }],
+      stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(meaning) }],
       usage: { input_tokens: 900, output_tokens: 80 },
     });
   });

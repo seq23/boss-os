@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anthropic, creditOut } from "../../src/worker/boss/router/anthropic";
 import { claudeApiGate, claudeApiState, cloudflareMonth, herKeyEmergency, mayOptionalCloudflareWorkRun, putCloudflareMonth, recordClaudeApiSpend, runModelUsageWeekly } from "../../src/worker/boss/router/modelLedger";
 import { cappedClaudeApi } from "../../src/worker/boss/router/claudeApi";
+import { fileRefusedReads } from "../../src/worker/boss/alarms/kendra";
+import { classifyReply } from "../../src/worker/boss/outreach/classify";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
 import { readLadder, setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { setSetting } from "../../src/worker/boss/lib/settings";
@@ -703,8 +705,8 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
 });
 
 describe("a paid read Anthropic refuses for good is never silent", () => {
-  const call = () => {
-    const api = cappedClaudeApi({ ...env, ANTHROPIC_API_KEY: "k" }, { db: env.DB, caller: "outreach_reply", kind: "first_read" });
+  const call = (caller = "outreach_reply") => {
+    const api = cappedClaudeApi({ ...env, ANTHROPIC_API_KEY: "k" }, { db: env.DB, caller, kind: "first_read" });
     if (!api.ready) throw new Error(api.detail);
     return api.call({ model: "claude-sonnet-5-5", prompt: "hi", maxOutputTokens: 50 });
   };
@@ -725,5 +727,40 @@ describe("a paid read Anthropic refuses for good is never silent", () => {
     says(200, answer);
     expect(await call()).toBe("yes");
     expect(await alarms()).toMatchObject([{ status: "closed" }]);
+  });
+
+  const open = async () => (await env.DB.prepare(`SELECT alarm_key, hers, task_id FROM system_alarms WHERE status = 'open' AND alarm_key LIKE 'output:claude-api-refused:%' ORDER BY alarm_key`).all()).results;
+
+  it("the refused read asks Anthropic once and files nothing itself; the daily run files one repair", async () => {
+    const fetched = vi.fn(async () => new Response(JSON.stringify({ error: { message: "bad request" } }), { status: 400 }));
+    vi.stubGlobal("fetch", fetched);
+    await expect(call()).rejects.toThrow("400");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(await open()).toEqual([{ alarm_key: "output:claude-api-refused:outreach_reply", hers: 0, task_id: null }]);
+    expect(await fileRefusedReads(env as any)).toHaveLength(1);
+    expect((await open())[0]?.task_id).toBeTruthy();
+    expect(await fileRefusedReads(env as any)).toEqual([]);
+  });
+
+  it("a key Anthropic does not accept is one alarm for every caller, hers, with no repair; a good answer closes it", async () => {
+    says(401, { error: { message: "invalid x-api-key" } });
+    await expect(call()).rejects.toThrow("401");
+    await expect(call("first_read")).rejects.toThrow("401");
+    expect(await open()).toEqual([{ alarm_key: "output:claude-api-refused:every-read", hers: 1, task_id: null }]);
+    expect(await fileRefusedReads(env as any)).toEqual([]);
+    says(200, answer);
+    await call();
+    expect(await open()).toEqual([]);
+  });
+
+  it("an outreach reply that is cut or refused is final, never paid for again each hour; an outage is still retried", async () => {
+    const mail = { id: "m1", threadId: "t1", body: "Please tell me more", headers: { from: "a@example.com", subject: "Re: hi" } } as any;
+    const read = () => classifyReply(mail, [mail], { ...env, ANTHROPIC_API_KEY: "k" } as any);
+    for (const stop_reason of ["max_tokens", "refusal"]) {
+      says(200, { ...answer, id: `msg_${crypto.randomUUID()}`, stop_reason });
+      expect(await read()).toEqual({ status: "uncertain" });
+    }
+    says(529, { error: { message: "overloaded" } });
+    expect(await read()).toEqual({ status: "unavailable" });
   });
 });

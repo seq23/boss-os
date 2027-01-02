@@ -55,14 +55,24 @@ const refusedForGood = (err: unknown): err is ProviderCallError =>
 
 /**
  * Every paid read was refused and nobody was told, because each caller moves on to its next lane (found 2 Jan 2027). A
- * refusal opens one alarm with a repair; the next paid answer closes it. It never changes what the caller gets.
+ * refusal opens one alarm; the next paid answer closes it. Only the row is written here: filing its repair reads with a
+ * model, which inside this read would ask the same refused API again and spend the caller's time, so Kendra's daily run
+ * files it if the alarm is still open (kendra.ts fileRefusedReads). A key or model problem (401, 403, 404) is one alarm
+ * for every caller, and a key Anthropic does not accept is hers to replace. It never changes what the caller gets.
  */
 async function refusalAlarm(env: unknown, caller: string, model: string, err: ProviderCallError | null): Promise<void> {
-  const key = `output:claude-api-refused:${caller}`;
   try {
-    const { clearAlarm, raiseAlarm } = await import("../alarms/kendra");
-    if (!err) { await clearAlarm(env as Env, key, "the paid Claude API answered again"); return; }
-    await raiseAlarm(env as Env, { key, kind: "output_floor", text: `The paid Claude API refuses the Worker's ${caller} read on ${model} (${err.status}), so its callers use their next lane: ${err.message.slice(0, 200)}` });
+    const { REFUSED_READ_KEY, clearAlarm, raiseAlarm } = await import("../alarms/kendra");
+    const own = `${REFUSED_READ_KEY}${caller}`, shared = `${REFUSED_READ_KEY}every-read`;
+    if (!err) {
+      for (const key of [own, shared]) await clearAlarm(env as Env, key, "the paid Claude API answered again");
+      return;
+    }
+    const all = [401, 403, 404].includes(err.status ?? 0);
+    await raiseAlarm(env as Env, {
+      key: all ? shared : own, kind: "output_floor", hers: err.status === 401 || err.status === 403, repair: false,
+      text: `The paid Claude API refuses the Worker's ${all ? "reads" : `${caller} read`} on ${model} (${err.status}), so its callers use their next lane: ${err.message.slice(0, 200)}`,
+    });
   } catch (e) {
     console.error(`claude api: the refusal alarm was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`);
   }
