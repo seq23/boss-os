@@ -68,6 +68,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/agent-turn") return agentTurn(req, env.AGENT);
+    if (req.method === "POST" && url.pathname === "/agent-turn/stop") return agentTurn(req, env.AGENT, true);
     if (req.method !== "POST" || url.pathname !== "/run") return json(404, { error: "not found" });
     const body = (await req.json().catch(() => null)) as { job?: unknown; key?: unknown } | null;
     const job = typeof body?.job === "string" ? body.job : "";

@@ -372,6 +372,7 @@ describe("the doors", () => {
   };
 
   it("renew and end are the machine token's only, and a stop of everything ends the lease's renewals", async () => {
+    await setSetting(env.DB, CONTAINER_KEY, "on");
     await takeLease(env, "simone", "turn-a", Date.now());
     const turn = { agent: "simone", turn_id: "turn-a" };
     expect((await door("/api/agents-cloud/lease/renew", turn, "Bearer nope")).status).toBe(401);

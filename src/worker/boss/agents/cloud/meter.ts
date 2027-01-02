@@ -58,7 +58,8 @@ export async function spent(db: D1Database, now: number, since: number = now): P
 /**
  * Why no turn may start, or null when one may. The month's figure and the limit are the same ones every other
  * optional Cloudflare work asks (every per-use charge, her $30 a month with the plan inside it), so there is one
- * meter. That figure is read on her Mac daily; the container turns that ended since it was read are added here.
+ * meter. The Worker reads that figure (router/cloudflareRead.ts), and her Mac's daily risk-watch does too; the
+ * container turns that ended since it was read are added here.
  */
 export async function budgetRefusal(db: D1Database, now: number): Promise<string | null> {
   const month = await mayOptionalCloudflareWorkRun(db, now);

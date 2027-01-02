@@ -29,6 +29,8 @@ export function agentTurnSpec(turn, env) {
       AGENT_TURN_TOKEN: turnId,
       // Read by agent-turn.mjs: its prompt names the place, and the lanes that need a sign-in say they have none.
       AGENT_PLACE: "container",
+      // TEST turn 2 only: Boss OS says so for one ask she marked TEST (cloud/turns.ts), and it ends with this container.
+      ...(turn.no_fetch === true ? { AGENT_TEST_NO_FETCH: "1" } : {}),
     },
   };
 }
@@ -55,6 +57,18 @@ export async function beginTurn(ctx, env, turn, now = Date.now()) {
     (err) => console.error(`NAMED STOP [RUNNER_EXIT] agent turn: ${Number(err?.exitCode ?? -1)}`),
   ));
   return { status: 202, detail: "started" };
+}
+
+/**
+ * Her switch went off. destroy() stops the container at once, with no grace period, and resolves once it is gone
+ * (developers.cloudflare.com/durable-objects/api/container/), so a 200 means nothing of this turn is still working.
+ */
+export async function stopTurn(ctx) {
+  const container = ctx.container;
+  if (!container) return { status: 500, detail: "NAMED STOP [RUNNER_NO_CONTAINER] this Durable Object has no container" };
+  if (!container.running) return { status: 200, detail: "nothing running" };
+  await container.destroy("switched off");
+  return { status: 200, detail: "stopped" };
 }
 
 /** The time limit: a container that outlives its own turn's 60 minutes is destroyed. */
