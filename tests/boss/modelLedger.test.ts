@@ -6,19 +6,20 @@
  *   - a path with no ledger, a model with no price, or a ledger that cannot be read: refused;
  *   - $150: one Notices line a month, never two; the month is the credit month in Central (from 00:00 on the 27th);
  *   - the Mac's POSTs are treated as lies: negative, huge, future, Worker-sourced or unsigned rows change nothing;
- *   - Workers AI: both accounts counted, the main lane off past $10 or with no reading in 2 days, one Notices line;
+ *   - Workers AI: both accounts counted, the main lane off past $25 or with no reading in 2 days, one Notices line;
  *   - Monday: one usage line, calls per lane per kind and how many reached the Claude API.
  */
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anthropic, creditOut } from "../../src/worker/boss/router/anthropic";
-import { claudeApiGate, claudeApiState, herKeyEmergency, putCloudflareUsage, recordClaudeApiSpend, runModelUsageWeekly, workersAiMainRefusal } from "../../src/worker/boss/router/modelLedger";
+import { claudeApiGate, claudeApiState, cloudflareMonth, herKeyEmergency, mayOptionalCloudflareWorkRun, putCloudflareMonth, recordClaudeApiSpend, runModelUsageWeekly } from "../../src/worker/boss/router/modelLedger";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
 import { readLadder, setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
 import { modelLedger } from "../../src/worker/boss/routes/modelLedger";
 import { Hono } from "hono";
+import { cloudflareCycle } from "../../src/shared/models/ledger.mjs";
 import type { Env } from "../../src/worker/env";
 
 const NOW = Date.parse("2026-12-10T18:00:00Z");
@@ -40,7 +41,7 @@ const req = { modelSlug: "claude-sonnet-4-5-20250929", messages: [{ role: "user"
 const ctx = (db: D1Database = env.DB) => ({ baseUrl: "https://api.anthropic.com/v1", apiKey: "k", claudeApiLedger: { db, source: "worker" as const, caller: "test:route" } });
 
 beforeEach(async () => {
-  await env.DB.exec("DELETE FROM claude_api_ledger; DELETE FROM model_calls; DELETE FROM cloudflare_ai_usage; DELETE FROM morning_sections WHERE section = 'notices'; DELETE FROM settings WHERE key LIKE 'claude_api%' OR key LIKE 'cloudflare_ai_over:%' OR key LIKE 'model_usage_week:%';");
+  await env.DB.exec("DELETE FROM claude_api_ledger; DELETE FROM model_calls; DELETE FROM cloudflare_month; DELETE FROM morning_sections WHERE section = 'notices'; DELETE FROM settings WHERE key LIKE 'claude_api%' OR key LIKE 'cloudflare_over:%' OR key LIKE 'model_usage_week:%';");
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -219,8 +220,15 @@ describe("POST /api/boss/model-ledger (the Mac's way in)", () => {
     const gate = await (await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/model-ledger/claude-api", { headers: { cookie } }), outer)).json<any>();
     expect(gate.data).toMatchObject({ totalCents: 8.26, stopCents: 20000, warnCents: 15000, enforced: true, allow: true });
     expect((await post("/calls", { rows: [{ id: "call:unknown-lane", at: Date.now(), lane: "gpt_paid", kind: "3", source: "any-model" }] }, cookie)).status).toBe(400);
-    expect((await post("/cloudflare-usage", { account: "third", neuronsByDay: { "2026-12-01": 1 } }, cookie)).status).toBe(400);
-    expect((await post("/cloudflare-usage", { account: "main", neuronsByDay: { "2026-12-01": -1 } }, cookie)).status).toBe(400);
+    const good = { cycle: cloudflareCycle().first, usedCents: 137, projectedCents: 411, unread: [] };
+    for (const bad of [{ cycle: "2020-01-12" }, { usedCents: -1 }, { usedCents: "0" }, { projectedCents: null }, { unread: "none" }, { unread: ["x".repeat(121)] }]) {
+      expect((await post("/cloudflare-month", { ...good, ...bad }, cookie)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await post("/cloudflare-month", good)).status).toBe(401);
+    expect(await cloudflareMonth(env.DB)).toBeNull();
+    expect((await post("/cloudflare-month", good, cookie)).status).toBe(201);
+    const read = await (await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/model-ledger/cloudflare-month", { headers: { cookie } }), outer)).json<any>();
+    expect(read.data).toMatchObject({ month: { usedCents: 137, projectedCents: 411, unread: [] }, optionalWork: { run: true } });
   });
 });
 
@@ -259,7 +267,7 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
     expect(res.status, "router /calls").toBe(401);
     expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM model_calls`).first("n")).toBe(0);
     expect((await call("/claude-api", { headers: { authorization: "Bearer " } })).status).toBe(401);
-    for (const path of ["/calls", "/cloudflare-usage"]) {
+    for (const path of ["/calls", "/cloudflare-month"]) {
       expect((await call(path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows: [] }) })).status, path).toBe(401);
     }
     expect(await rows()).toEqual([]);
@@ -338,36 +346,69 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
   });
 });
 
-describe("Workers AI on both accounts against her $10", () => {
-  const day = new Date().toISOString().slice(0, 10);
+describe("optional Cloudflare work against her $30 month (every charge, both accounts)", () => {
   const binding = () => ({ run: vi.fn(async () => ({ response: "yes" })) });
   const input = { worker: "monique" as const, instruction: "Answer yes or no.", source: "x", maxOutputTokens: 16 };
+  const put = (usedCents: number, projectedCents: number, unread: string[] = [], now = Date.now()) => putCloudflareMonth(env.DB, { usedCents, projectedCents, unread }, now);
 
-  it("the main lane runs only with a fresh reading under $10; both accounts add up; one Notices line past it", async () => {
-    expect(await workersAiMainRefusal(env.DB)).toMatch(/not been read in the last 2 days/);
-    expect(await workersAiMainRefusal(undefined)).toMatch(/no ledger/);
-    await putCloudflareUsage(env.DB, "main", { [day]: 500_000 });
-    expect(await workersAiMainRefusal(env.DB)).toBeNull();
+  it("runs only with a whole reading under $25 of usage; at $25 the extra lane is off and one line says so", async () => {
+    expect((await mayOptionalCloudflareWorkRun(env.DB)).why).toMatch(/not all been read yet/);
+    expect(await mayOptionalCloudflareWorkRun(undefined)).toMatchObject({ run: false });
+    await put(1200, 2499);
+    expect(await mayOptionalCloudflareWorkRun(env.DB)).toEqual({ run: true, why: null });
     const ai = binding();
     await expect(readWorkerSource(input, { AI: ai, DB: env.DB })).resolves.toMatchObject({ status: "ok", provider: "workers-ai" });
     expect(ai.run).toHaveBeenCalledTimes(1);
-    expect(await env.DB.prepare(`SELECT lane, kind, source FROM model_calls`).first()).toEqual({ lane: "workers_ai_main", kind: "3", source: "worker" });
-    // $5.39 + $5.39: neither account alone is past $10, together they are.
-    const r = await putCloudflareUsage(env.DB, "cf2", { [day]: 500_000 });
-    expect(r.told).toBe(true);
-    expect(await workersAiMainRefusal(env.DB)).toMatch(/past the \$10 allowed/);
+    // $25.00 of usage projected, with only $12 used so far.
+    expect((await put(1200, 2500)).told).toBe(true);
+    expect((await mayOptionalCloudflareWorkRun(env.DB)).why).toMatch(/\$25\.00 of per-use charges against \$25/);
     const off = binding();
     await expect(readWorkerSource(input, { AI: off, DB: env.DB })).resolves.toEqual({ status: "unavailable" });
     expect(off.run).not.toHaveBeenCalled();
-    expect((await putCloudflareUsage(env.DB, "main", { [day]: 600_000 })).told).toBe(false);
-    const lines = await notices();
-    expect(lines.filter((l) => l.key.startsWith("cloudflare-ai:over:"))).toHaveLength(1);
-    expect(lines[0]!.text).toContain("main account $5.39, second account $5.39");
+    expect((await put(2600, 2700)).told).toBe(false);
+    const lines = (await notices()).filter((l) => l.key.startsWith("cloudflare:over:"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.text).toContain("$30");
   });
 
-  it("a reading older than 2 days turns the main lane off: unread overage is never treated as none", async () => {
-    await putCloudflareUsage(env.DB, "main", { [day]: 1000 }, Date.now() - 49 * 3_600_000);
-    expect(await workersAiMainRefusal(env.DB)).toMatch(/not been read/);
+  it("what is used counts even when the projection is lower", async () => {
+    await put(2500, 900);
+    expect((await mayOptionalCloudflareWorkRun(env.DB)).run).toBe(false);
+  });
+
+  it("a part-read month is never stored as inside the budget; a part already at $25 stops at once", async () => {
+    expect(await put(0, 0, ["Workers AI (main account)"])).toMatchObject({ stored: false, told: false });
+    expect((await mayOptionalCloudflareWorkRun(env.DB)).run).toBe(false);
+    await put(100, 100);
+    // A later part-read does not refresh the whole one: it ages out after 2 days.
+    await put(0, 0, ["R2 files (main account)"]);
+    expect(await cloudflareMonth(env.DB)).toMatchObject({ usedCents: 100, unread: [] });
+    expect(await put(2500, 2500, ["R2 files (main account)"])).toMatchObject({ stored: true, told: true });
+    expect((await mayOptionalCloudflareWorkRun(env.DB)).run).toBe(false);
+  });
+
+  it("a reading older than 2 days turns it off: an unread month is never treated as inside", async () => {
+    // Noon on the 20th: both readings sit in one bill month.
+    const now = Date.parse("2027-01-20T12:00:00Z");
+    await put(100, 100, [], now - 49 * 3_600_000);
+    expect((await mayOptionalCloudflareWorkRun(env.DB, now)).why).toMatch(/last 2 days/);
+    await put(100, 100, [], now - 47 * 3_600_000);
+    expect((await mayOptionalCloudflareWorkRun(env.DB, now)).run).toBe(true);
+  });
+
+  it("a new bill month starts unread, and comes back on its first whole reading after a month that was over", async () => {
+    const last = Date.parse("2027-01-11T23:00:00Z"), next = Date.parse("2027-01-12T01:00:00Z");
+    await put(3000, 3000, [], last);
+    expect((await mayOptionalCloudflareWorkRun(env.DB, last)).run).toBe(false);
+    // The 12th: last month's total is not this month's, in either direction.
+    expect((await mayOptionalCloudflareWorkRun(env.DB, next)).why).toMatch(/not all been read yet/);
+    await put(0, 0, [], next);
+    expect((await mayOptionalCloudflareWorkRun(env.DB, next)).run).toBe(true);
+  });
+
+  it("a ledger that cannot be read refuses", async () => {
+    const broken = { prepare: () => { throw new Error("D1_ERROR"); } } as unknown as D1Database;
+    expect(await mayOptionalCloudflareWorkRun(broken)).toMatchObject({ run: false, why: expect.stringMatching(/could not be read/) });
   });
 });
 

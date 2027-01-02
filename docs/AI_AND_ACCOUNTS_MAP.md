@@ -11,7 +11,7 @@ Cloudflare's free allowance is 10,000 neurons a day per account on Workers Free 
 
 - **Provider:** Cloudflare; account id starts `8d147e`
 - **Lanes:** `workers_ai_main`; models: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `@cf/google/gemma-4-26b-a4b-it`
-- **Limit:** On Workers Paid since 16 Sep 2026. 10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her cap on overage: $10 a month is fine, over that she is told that day.
+- **Limit:** On Workers Paid since 16 Sep 2026. 10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her budget: $30 a month for everything on Cloudflare ($5 plan + $25 usage), at $25 of usage (used or heading there, every charge on both accounts) she is told that day and Boss OS's own extra Workers AI lane turns off; sites, files and databases are never stopped.
 - **At the limit:** Nothing stops it by itself: Workers Paid keeps answering and bills the overage. Only search-loop's own reader stops early (own sites at 9,000 neurons, friend sites at 6,000). Alex has no neuron ceiling of its own, only a per-visitor rate limit.
 - **Who pays:** She does (card on the account), after the 10,000 free neurons.
 - **Today:** not read (run with --live)
