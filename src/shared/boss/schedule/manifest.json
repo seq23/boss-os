@@ -9389,12 +9389,12 @@
       "id": "authority-backlink-network-deploy-publications",
       "kind": "always",
       "name": "Deploy the publications",
-      "what": "Every 3 hours: puts the three publications' newest pages live on their own Cloudflare account.",
+      "what": "Every day at 1:17 pm, and after any job that changes a page: puts the three publications' newest pages live on their own Cloudflare account.",
       "business": "spry",
       "brand": "Authority network",
       "system": "github",
       "slots": [
-        "daily 00:17-21:17/180m"
+        "daily 13:17"
       ],
       "emails": false,
       "heavy": false,
@@ -9402,7 +9402,7 @@
         "repo": "authority-backlink-network",
         "file": ".github/workflows/deploy-publications.yml",
         "crons": [
-          "CRON_TZ=America/Chicago 17 */3 * * *"
+          "CRON_TZ=America/Chicago 17 13 * * *"
         ]
       },
       "output": {
