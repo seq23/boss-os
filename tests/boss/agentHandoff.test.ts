@@ -330,6 +330,16 @@ describe("the text answer is not held back for a container that cannot take the 
     expect((await task(id)).agent_capped).toBeUndefined();
   });
 
+  it("marks nothing when the turn's lease was lost, not run out of time", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    // It never renewed: the lease ran out long before this check.
+    expect(await renewLease(env.DB, "simone", w.calls[0].turn_id, now + 20 * MIN)).toBe(false);
+    expect((await task(id)).agent_capped).toBeUndefined();
+  });
+
   it("keeps such an ask with the container when the text answer could never take it", async () => {
     const now = Date.now();
     const id = await due(now);
