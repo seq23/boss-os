@@ -143,6 +143,33 @@ describe("shapes split, labelled or linked", () => {
     ["account at a named bank before a currency code", "account at Example Bank: 12345678 USD", `account at Example Bank: ${OUT} USD`],
     ["SSN before a signed amount", "Jane Doe 123456789 $-1,250.00", `Jane Doe ${OUT} $-1,250.00`],
     ["SSN before an amount led by its currency code", "Jane Doe 123456789 USD 1,250.00", `Jane Doe ${OUT} USD 1,250.00`],
+    // A currency mark before an oddly written amount opens that amount: the number before it is not money.
+    ["number before a currency code and a dollar amount", "Jane 123456789 USD $1,250.00", `Jane ${OUT} USD $1,250.00`],
+    ["number before a plus-signed amount", "Jane 123456789 $+1,250.00", `Jane ${OUT} $+1,250.00`],
+    ["number before an amount that starts with its dot", "Jane 123456789 $.50", `Jane ${OUT} $.50`],
+    ["number before a currency code and a colon", "Jane 123456789 USD: 1,250.00", `Jane ${OUT} USD: 1,250.00`],
+    ["number before a column of amounts far to the right", "Jane 123456789 USD        1,250.00", `Jane ${OUT} USD        1,250.00`],
+    ["number before a dollar sign with its country", "Jane 123456789 USD US$1,250.00", `Jane ${OUT} USD US$1,250.00`],
+    ["number before a signed amount two marks on", "Jane 123456789 USD = +1,250.00", `Jane ${OUT} USD = +1,250.00`],
+    // What looks like two phones, a phone after a ZIP, a phone or a tracking number, but could be something else.
+    ["pair of ten-digit groups that are no phones", "123-456-7890 123-456-7890", OUT],
+    ["run of phones with more digits after it", "901-555-0142 901-555-0199 4111", OUT],
+    ["pair of phone shapes said to be an account", "account 901-555-0142 901-555-0199", `account ${OUT}`],
+    ["spaced digits on the line after a ZIP", "38103\n901 555 0142", OUT],
+    ["three phone shapes said to be an account", "account 901-555-0142 901-555-0199 901-555-0123", `account ${OUT}`],
+    ["phone shape under a number said to be an account", "account 38103\n901-555-0142", `account ${OUT}`],
+    ["long number before two phones", "123456789 901-555-0142 901-555-0199", OUT],
+    ["ten digits after a margin call", "margin call 2345678901", `margin call ${OUT}`],
+    ["ten digits after account and phone together", "account/phone: 9015550142", `account/phone: ${OUT}`],
+    ["ten digits after phone that are no phone number", "phone: 1234567890", `phone: ${OUT}`],
+    ["twelve digits after phone", "phone: 901555014277", `phone: ${OUT}`],
+    ["ten digits after a word that only ends in phone", "saxophone 9015550142", `saxophone ${OUT}`],
+    ["ten digits with no label", "9015550142", OUT],
+    ["twelve digits with no label", "123456789012", OUT],
+    ["twelve digits after account and tracking", "account tracking number: 123456789012", `account tracking number: ${OUT}`],
+    ["thirteen digits after tracking", "tracking number: 1234567890123", `tracking number: ${OUT}`],
+    ["tracking number that goes on", "tracking 123456789012 3456", `tracking ${OUT}`],
+    ["row of three, two and four digits, an SSN's shape", "Chairs 150 25 3750", `Chairs ${OUT}`],
   ])("blanks a %s", (_shape, text, want) => {
     expect(blankNumbers(`Ref ${text} ok`)).toBe(`Ref ${want} ok`);
   });
@@ -169,6 +196,14 @@ describe("shapes split, labelled or linked", () => {
     "Account information: 1234567",
     // After the words that may open the gap: a social page, a share count, a short amount and an amount with cents.
     "the social for May is 1234567", "account for shares: 12500000", "account for May is 250000 USD", "the account for May is 125000.50",
+    // Two or more phones in a row.
+    "901-555-0142 901-555-0199", "415 555 0142 415 555 0199", "901.555.0142\n901.555.0199", "901-555-0142 - 901-555-0199",
+    "(901) 555-0142 901-555-0199 901-555-0123",
+    // A phone on the line after a ZIP.
+    "38103\n901-555-0142", "38103-1234\n(901) 555-0142", "Memphis, TN 38103,\r\n901.555.0142",
+    // Ten digits the words right before them call a phone, twelve they call a tracking number.
+    "phone: 9015550142", "Tel 9015550142", "Mobile #9015550142", "call me at 19015550142", "Phone number is 9015550142",
+    "tracking number: 123456789012", "Tracking # 123456789012", "tracking 123456789012",
   ])("keeps the row %s", (text) => {
     expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
   });

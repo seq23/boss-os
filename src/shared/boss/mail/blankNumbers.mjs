@@ -20,7 +20,8 @@ const YEAR = "(?:19|20)\\d{2}";
 const MONTH = "(?:0?[1-9]|1[0-2])";
 const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
 // A currency code or sign with a figure after it (or a blanked-out amount) opens the next amount, not this one's.
-const OPENS_AMOUNT = "\\s{0,2}[-−(]?\\s?[\\d\\u0001]";
+const AMOUNT_MARK = "(?:(?:USD|EUR|GBP|CAD|AUD|CHF|JPY)(?!\\p{L})|[A-Z]{0,3}[$€£]|[:=~+(\\p{Pd}\\u2212])";
+const OPENS_AMOUNT = `(?:${WS}{0,40}${AMOUNT_MARK}){0,4}${WS}{0,40}\\.?[\\d\\u0001]`;
 const UNITS = `(?:shares?|units|options|warrants|RSUs?|dollars|euros|pounds)(?!\\p{L})|(?:(?:USD|EUR|GBP|CAD|AUD|CHF|JPY)(?!\\p{L})|[$€£])(?!${OPENS_AMOUNT})`;
 
 // A phone in the 3-3-4 form, dashed, dotted or spaced.
@@ -74,22 +75,41 @@ const ONE_KIND = [
 ];
 const CARD_DIGITS = ONE_KIND.map((sep) => new RegExp(`(?<!\\d)[2-6]\\d{3}(?:(?:${sep})?\\d){9,15}(?!\\d)`, "gu"));
 
+// The words that call a number an account, card or ID.
+const LABEL = "(?:acct|account|(?<!\\p{L})(?:a\\/c|routing|aba|iban|card|ssn|social(?: security)?|ein|tin|tax[ _-]?id))s?";
+
 // Dates, money and a phone that follows a date or a ZIP: a row of a statement or an address. The two loose rules
 // (digits in groups, and the checksum) never join digits across one.
 const A_DATE = `(?:${YEAR}[-/.]${MONTH}[-/.]${DAY}|${DAY}[-/.]${DAY}[-/.]${YEAR})`;
 const AFTER_DATE_OR_ZIP = `(?<=(?:${A_DATE}|(?<![\\d.-])\\d{5}(?:-\\d{4})?),?[ \\t]{1,3})`;
+// More ordinary things: each is left only when it cannot be an account, card or ID. A label right before it
+// ("account", "card", "ssn") always wins, so it is blanked as before.
+const NOT_LABELLED = `(?<!${LABEL}\\D{0,80})`;
+const NANP = "[2-9]\\d{2}[ .\\p{Pd}\\u2212][2-9]\\d{2}[ .\\p{Pd}\\u2212]\\d{4}";
+const A_PHONE = `(?:1[ .\\p{Pd}])?(?:\\([2-9]\\d{2}\\) ?[2-9]\\d{2}[ .\\p{Pd}\\u2212]\\d{4}|${NANP})`;
+// Two phones or more in a row: twenty digits at least, longer than any card or account.
+const PHONE_ROW = `(?<![\\d.\\p{Pd}])(?=\\(?\\d)(?<!\\d{3}${SEP})${NOT_LABELLED}${A_PHONE}(?:(?:${WS}{0,3}${DASH_OR_DOT}${WS}{0,3}|${WS}{1,3})${A_PHONE}){1,40}(?!\\d|${SEP}\\d)`;
+// A dashed or dotted phone on the line under a ZIP.
+const UNDER_ZIP = `(?<=(?<![\\d.-])${NOT_LABELLED}\\d{5}(?:-\\d{4})?,?[ \\t]{0,3}\\r?\\n[ \\t]{0,3})(?:1${DASH_OR_DOT})?[2-9]\\d{2}${DASH_OR_DOT}[2-9]\\d{2}${DASH_OR_DOT}\\d{4}(?!\\d|${SEP}\\d)`;
+// Unbroken digits the word right before them names: ten called a phone, twelve called a tracking number.
+const SAID = "(?: {0,3}(?:(?:numbers?|num|no|id)(?!\\p{L})|#))?(?: {1,3}is(?!\\p{L}))?[ \\t]{0,3}[:#.]?[ \\t]{0,3}";
+const ENDS = "(?![\\p{L}\\p{N}_]|[.,]\\d|[ \\t.\\p{Pd}]{1,3}\\d)";
+const NAMED_PHONE = `(?<=${NOT_LABELLED}(?<!\\p{L})(?:phone|telephone|tel|mobile|cell|fax|call (?:me|us)(?: at)?)${SAID})1?[2-9]\\d{2}[2-9]\\d{6}${ENDS}`;
+const TRACKING = `(?<=${NOT_LABELLED}(?<!\\p{L})tracking${SAID})\\d{12}${ENDS}`;
 const ROW_PARTS = new RegExp(
   [
     `(?<!\\d[-/.]?)${A_DATE}(?![-/.]?\\d)`,
     "(?<![\\d.,])\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?(?![\\d]|[.,]\\d)",
     "(?<![\\d.])\\d+\\.\\d{2}(?!\\d|\\.\\d)",
     `${AFTER_DATE_OR_ZIP}(?:${PHONES.join("|")})`,
+    PHONE_ROW,
+    UNDER_ZIP,
+    `(?=\\d)(?:${NAMED_PHONE}|${TRACKING})`,
   ].join("|"),
-  "gu",
+  "giu",
 );
 
 // Six digits or more that the words right beside them call an account, card or ID. A date is not one.
-const LABEL = "(?:acct|account|(?<!\\p{L})(?:a\\/c|routing|aba|iban|card|ssn|social(?: security)?|ein|tin|tax[ _-]?id))s?";
 // Between the label and its number: "number", "no", "ending in", "is", punctuation or a bracket.
 const NAMED = "(?:[ _-]{0,4}(?:numbers?|num|nbr|no|id|ending(?: in)?)(?!\\p{L}))?(?: {0,4}is(?!\\p{L}))?(?:[\\s_:#=.([\"'\\p{Pd}\\/|*]|%20|%3D|\\+){0,6}(?:[Xx*\\u2022]{2,20}[\\p{Pd} ]{0,2})?";
 // Or "account number", then a few words on the same line, then "is" or a colon.
