@@ -89,7 +89,7 @@ export async function readOperatingStop(env: Env, words: string): Promise<Operat
 export const STOP_UNREAD_LINE = `No model could check this email for a stop just now. If you meant to pause Boss OS, reply “${STOP_CONFIRM_WORDS}” and it pauses at once.`;
 
 /** Her one line when a stop could not be confirmed on a turn already running in the cloud. */
-export const STILL_STOPPING = "A turn in the cloud is still stopping. It ends at its next check-in, usually within 3 minutes and 9 at the longest, and its work goes back to the queue.";
+export const STILL_STOPPING = "A turn in the cloud is still stopping. It ends at its next check-in, usually within 3 minutes and 15 at the longest, and its work goes back to the queue.";
 
 /**
  * The one writer of her stop, so every way she says it ends a running container turn too. A stop destroys it and

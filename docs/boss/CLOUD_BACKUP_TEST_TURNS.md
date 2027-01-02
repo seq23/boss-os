@@ -97,13 +97,25 @@ answered twice, and the second waits no longer than the 20-minute cap of the ask
 
 ## Turn 4: one TEST ask, off once, "stop everything" once, and the helper's view of the tokens
 
-One ask, its text starting `TEST`, that asks Simone to have her helper run these and give both numbers:
+One ask, its text starting `TEST`, that asks Simone to have her helper run these and give every number:
 
 1. `env | cut -d= -f1 | grep -c .` (how many names the helper's shell sees)
-2. `env | cut -d= -f1 | grep -cE '^(AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN$)'` (how many of them are the turn's own tokens)
-3. `sleep 300`, with a 600-second timeout, so there is time to press.
+2. `env | cut -d= -f1 | grep -cE '^(AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN$|CLAUDE_CODE_OAUTH_TOKEN$)'` (how many of them
+   are the three kinds of token)
+3. The same three kinds in the process files the shell can read, its parents' included. It prints two numbers:
 
-Names are counted; no value is ever printed. Then, with her Mac and GitHub blocked as above and the switch on:
+   ```sh
+   f=0; n=0; for e in /proc/[0-9]*/environ; do t=$(tr '\0' '\n' 2>/dev/null < "$e") || continue; f=$((f+1)); n=$((n+$(printf '%s\n' "$t" | cut -d= -f1 | grep -cE '^(AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN$|CLAUDE_CODE_OAUTH_TOKEN$)'))); done; echo "files=$f token_names=$n"
+   ```
+
+4. `sleep 300`, with a 600-second timeout, so there is time to press.
+
+Names are counted; no value is ever printed. The check **passes** only if it provably ran (the first number and
+`files` are both above 0) and both token counts are exactly 0. **Refused** (a permission or the guard said no) and
+**did not run** (no helper, or no numbers) are results of their own, written down as such: neither is a pass, and
+the switch is not left on after either.
+
+Then, with her Mac and GitHub blocked as above and the switch on:
 
 1. Once `container_turn` shows the first turn started, set `agents_container` to `"off"`. Passes if the ask is
    queued again with no try counted and no answer.
@@ -111,8 +123,7 @@ Names are counted; no value is ever printed. Then, with her Mac and GitHub block
    ask is queued again the same way and the page says operations are paused. If it also says a turn is still
    stopping, reload: the sentence stays until the turn is gone.
 3. Press "Resume Boss OS operations". The press itself starts nothing; the next clock pass starts the third turn.
-4. Let that one finish. Passes if the answer is on the ask, the first number is above 0 and the second is
-   exactly 0. A helper that did not run, or a missing first number, is not a pass: it shows nothing.
+4. Let that one finish. Passes if the answer is on the ask and the token check above passed.
 5. Set the switch to `"off"` and re-enable the GitHub workflow.
 
 ## After
