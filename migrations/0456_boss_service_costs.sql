@@ -15,4 +15,9 @@ CREATE TABLE IF NOT EXISTS service_costs (
   PRIMARY KEY (service_id, every)
 );
 
+INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VALUES
+  ('service_costs', 'metering', 'CLOUD_SYNC', 'LOCAL_ONLY',
+   'What she pays for each service, with receipt dates. Shown behind her sign-in only; never sent to a model.')
+ON CONFLICT(entity) DO NOTHING;
+
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0456_boss_service_costs');
