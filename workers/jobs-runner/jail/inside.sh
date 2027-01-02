@@ -31,14 +31,16 @@ private="$home/.agent-private"
 turn="${AGENT_TOOLS_TURN:-}"
 case "$turn" in *[!A-Za-z0-9-]*) exit 126 ;; esac
 unset AGENT_TOOLS_TURN
+# -n: this jail cannot write the mount table under /run, and mount calls a move it could not note there a failure
+# (exit 16, seen in the image). https://man7.org/linux/man-pages/man8/mount.8.html
 if [ -n "$turn" ] && [ -d "$private/$turn" ]; then
-  mount --bind "$private/$turn" /mnt
-  mount -t tmpfs -o mode=0755 tmpfs "$private"
+  mount -n --bind "$private/$turn" /mnt
+  mount -n -t tmpfs -o mode=0755 tmpfs "$private"
   mkdir "$private/$turn"
-  mount --move /mnt "$private/$turn"
-  mount -o remount,bind,ro "$private/$turn"
+  mount -n --move /mnt "$private/$turn"
+  mount -n -o remount,bind,ro "$private/$turn"
 else
-  mount -t tmpfs -o mode=0755 tmpfs "$private"
+  mount -n -t tmpfs -o mode=0755 tmpfs "$private"
 fi
 mount -o remount,bind,ro "$private"
 mount -o remount,bind,ro /
