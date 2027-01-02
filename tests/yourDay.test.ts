@@ -11,6 +11,7 @@ import { approvalAsk, waitingDraftsLine, brainsSectionFor, neverMissTwice, quali
 import { briefingForYou } from "../src/shared/boss/mail/forYouLine.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
+import { morningSection } from "../src/shared/boss/openLoops/openLoops.mjs";
 import { writeMorningSection, addMorningLines, readMorningSections, clearToldSections, morningSectionProblems, MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
 
 // Friday 23 Oct 2026, 07:15 Central (12:15 UTC) — after Camille's report landed.
@@ -355,6 +356,18 @@ describe("your open loops: hers only, the same row once, five at most, three mor
     const e = day([{ text: "Codex stopped (Stopped:) on a synthetic queue job: 06-example (due Wed Nov 11). Did this happen?", links: [{ label: "Open ›", url: `${PAGE}&loop=olp_synsys` }] }, row(2)]);
     expect(e.text).not.toMatch(/Codex|queue job/);
     expect(e.text).toContain("Loop 2 (due");
+  });
+  it("from the writer to the email: a typed row stays whatever its title says, and a FAILED row reaches her", () => {
+    const loop = (id: string, over: Record<string, unknown>) => ({ id, status: "open", section: "not_finished", business: "personal", owner: "sequoia", due_date: "2026-10-22", next_date: "2026-10-22", row_type: null, ...over });
+    const sec = morningSection([
+      loop("olp_typed", { title: "Decide whether the invented agent is hired", row_type: "decide" }),
+      loop("olp_untyped", { title: "An invented untyped agent note" }),
+      loop("olp_lapsed", { title: "An invented team chore", owner: "claude", due_date: "2026-10-10", next_date: "2026-10-10" }),
+    ] as any, "2026-10-23", { origin: "https://boss.sequoiataylor.com" });
+    const e = day(sec.lines);
+    expect(e.text).toContain("Decide whether the invented agent is hired (due");
+    expect(e.text).toContain("- Failed: An invented team chore");
+    expect(e.text).not.toContain("untyped agent note");
   });
   it("the same row posted five times is one line", () => {
     const e = day([1, 2, 3, 4, 5].map((n) => ({ ...row(1, `olp_syndup${n}`) })).concat([row(2)]));
