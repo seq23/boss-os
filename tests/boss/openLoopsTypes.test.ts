@@ -42,7 +42,7 @@ describe("Open Loops types: where a row shows", () => {
     const c = boardCounts(board);
     expect([c.needs, c.work]).toEqual([1, 1]);
     expect(boardWords(c)).toBe("1 to decide · 0 projects · checks: 0, 0 failed · 1 not sorted");
-    expect(rowType({ row_type: "errand" })).toBe(null);
+    expect(rowType({ row_type: "errand" as never })).toBe(null); // a stored value this build does not know
   });
 
   it("counts projects and checks, failed ones inside the checks", () => {

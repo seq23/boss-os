@@ -47,7 +47,15 @@ const friday = () => {
 const SMALL_PHONE = { name: "small phone", width: 320, height: 640 } as const;
 for (const vp of [SMALL_PHONE, PHONE]) {
   test.describe(`Open Loops her view (${vp.name})`, () => {
-    test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: vp.width, height: vp.height }); });
+    // Any console or page error fails the walk; only the test that breaks the read on purpose expects one.
+    const blips: string[] = [];
+    test.beforeEach(async ({ page }) => {
+      blips.length = 0;
+      page.on("console", (m) => { if (m.type() === "error") blips.push(m.text()); });
+      page.on("pageerror", (e) => blips.push(String(e)));
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+    });
+    test.afterEach(({}, info) => { if (!info.title.startsWith("when the list cannot be read")) expect(blips).toEqual([]); });
 
     test("Decide, Projects and Checks first; unsorted work and long builds after, agent work behind one toggle", async ({ page }, info) => {
       await unlock(page);
@@ -122,6 +130,12 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await page.goto("/boss?tab=loops");
       await page.getByTestId("open-loops-add").click();
       await expect(page.getByTestId("open-loop-type")).toHaveValue("decide");
+      const who = page.getByTestId("open-loop-editor").getByLabel("Who");
+      await expect(who).toHaveValue("sequoia");
+      await page.getByTestId("open-loop-type").selectOption("check");
+      await expect(who).toHaveValue("claude");
+      await page.getByTestId("open-loop-type").selectOption("project");
+      await expect(who).toHaveValue("sequoia");
       await expectNoSidewaysScroll(page);
     });
 
@@ -178,9 +192,6 @@ for (const vp of [SMALL_PHONE, PHONE]) {
     });
 
     test("needs decision (5 Dec 2026): its own block; Bring back puts the row on the list with today's day", async ({ page }) => {
-      const errors: string[] = [];
-      page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-      page.on("pageerror", (e) => errors.push(String(e)));
       await unlock(page);
       const title = `E2E where does this go ${vp.width}-${Date.now()}`;
       seedLoop({ title, finish_line: "Placed", owner: "sequoia", section: "decide" });
@@ -195,7 +206,6 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       const row = ((await (await page.request.get("/api/boss/open-loops")).json()).data.loops as any[]).find((l) => l.title === title);
       expect(row).toMatchObject({ section: "not_finished", state: "open", group: "needs" });
       expect(row.next_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(errors).toEqual([]);
     });
   });
 }
