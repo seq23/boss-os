@@ -76,6 +76,151 @@ describe("numbers shaped like an SSN, card or account", () => {
   });
 });
 
+// The shapes the #1323 review still found readable, and the numbers it found blanked for nothing. One row each.
+describe("shapes split, labelled or linked", () => {
+  it.each([
+    ["SSN split by slashes", "000/12/3456", OUT],
+    ["SSN split by underscores", "000_12_3456", OUT],
+    ["SSN split by commas", "000,12,3456", OUT],
+    ["SSN split by commas and spaces", "000, 12, 3456", OUT],
+    ["card split by slashes", "4111/1111/1111/1111", OUT],
+    ["card split by underscores", "4111_1111_1111_1111", OUT],
+    ["card split by commas", "4111,1111,1111,1111", OUT],
+    ["card 4-6-5 split by slashes", "3782/822463/10005", OUT],
+    ["card grouped in fours with no checksum", "1234/5678/9012/3456", OUT],
+    ["card in an uneven split that passes the checksum", "411111/11111/11111", OUT],
+    ["card after another number", "12/411111/11111/11111", `12/${OUT}`],
+    ["card split by middle dots", "4111·1111·1111·1111", OUT],
+    ["card quoted over two mail lines", "4111 1111\n> 1111 1111", OUT],
+    ["card with soft hyphens", "4111\u00ad1111\u00ad1111\u00ad1111", OUT],
+    ["acct_ number", "acct_12345678", `acct_${OUT}`],
+    ["EIN", "12-3456789", OUT],
+    ["EIN with an en dash", "12–3456789", OUT],
+    ["EIN split by a slash", "12/3456789", OUT],
+    ["seven-digit account", "account 1234567", `account ${OUT}`],
+    ["account number with a colon", "Account number: 1234567", `Account number: ${OUT}`],
+    ["account hash", "Acct #123-4567", `Acct #${OUT}`],
+    ["routing said with is", "routing no. is 123 4567", `routing no. is ${OUT}`],
+    ["account said after the number", "1234567 is my checking account", `${OUT} is my checking account`],
+    ["account in pairs after a label", "acct no. 12 34 56 78", "acct no. [number removed]"],
+    ["spaced EIN after its label", "EIN 12 3456789", "EIN [number removed]"],
+    ["plural account numbers", "account numbers 1234567", "account numbers [number removed]"],
+    ["account in brackets", "account (1234567)", "account ([number removed])"],
+    ["account number a few words on", "account number for the wire is 1234567", "account number for the wire is [number removed]"],
+    ["account number then a colon", "account number at Example Bank: 1234567", "account number at Example Bank: [number removed]"],
+    ["account said in brackets", "1234567 (my account)", "[number removed] (my account)"],
+    ["account at a named bank", "my account at Example Bank is 1234567", "my account at Example Bank is [number removed]"],
+    ["account after a note and a colon", "Account (checking, Example Bank): 1234567", "Account (checking, Example Bank): [number removed]"],
+    ["account said to be a named one", "1234567 is my Example checking account", "[number removed] is my Example checking account"],
+    ["card after a number that fails the checksum", "2027/411111/11111/11111", `2027/${OUT}`],
+    ["camel-case account in a query", "bankAccountNumber=1234567", `bankAccountNumber=${OUT}`],
+    ["SSN inside a link", "https://example.com/f?n=000-12-3456&x=1", `https://example.com/f?n=${OUT}&x=1`],
+    ["SSN encoded inside a link", "https://example.com/f?n=000%2012%203456", `https://example.com/f?n=${OUT}`],
+    ["unbroken SSN inside a link", "https://example.com/u/000123456/edit", `https://example.com/u/${OUT}/edit`],
+    ["labelled account inside a link", "https://example.com/?acct=1234567", `https://example.com/?acct=${OUT}`],
+    ["card inside a link", "https://example.com/?c=4111111111111111", `https://example.com/?c=${OUT}`],
+    ["plus card", "+4111 1111 1111 1111", OUT],
+    ["plus card unbroken", "+4111111111111111", OUT],
+    ["plus card that fails the checksum", "+4111111111111112", OUT],
+    ["card before a currency", "4111111111111111 USD", `${OUT} USD`],
+    ["SSN before a share count word", "000123456 shares", `${OUT} shares`],
+    ["spaced digits that are no phone", "123 456 7890", OUT],
+    ["dashed phone said to be the account number", "account number is 901-555-0142", `account number is ${OUT}`],
+    ["account in a link path", "https://x.example/acct/12345678", `https://x.example/acct/${OUT}`],
+    ["account in a table", "|Account|1234567|", `|Account|${OUT}|`],
+    ["account after a bold label", "**Account:** 1234567", `**Account:** ${OUT}`],
+    ["account behind crosses", "Account Number: XXXX1234567", `Account Number: XXXX${OUT}`],
+    ["nine digits in five and four said to be an SSN", "12345-6789 is my SSN", `${OUT} is my SSN`],
+    ["SSN with mixed marks", "123.45 6789", OUT],
+    ["SSN before a dollar amount", "Jane Doe 123456789 $1,250.00", `Jane Doe ${OUT} $1,250.00`],
+    ["wired account before a dollar amount", "Wire to 1234567890 $5,000.00", `Wire to ${OUT} $5,000.00`],
+    ["checking account before a dollar amount", "Checking 12345678 $125.00", `Checking ${OUT} $125.00`],
+    ["labelled account before a currency code", "Account 12345678 USD", `Account ${OUT} USD`],
+    ["labelled ten-digit account before a currency code", "Acct 1234567890 EUR", `Acct ${OUT} EUR`],
+    ["labelled SSN before a currency code", "SSN 123456789 USD", `SSN ${OUT} USD`],
+    ["routing number before a currency code", "Routing 121000021 USD", `Routing ${OUT} USD`],
+    ["account a few words on before a currency code", "account for the wire is 12345678 USD", `account for the wire is ${OUT} USD`],
+    ["account at a named bank before a currency code", "account at Example Bank: 12345678 USD", `account at Example Bank: ${OUT} USD`],
+    ["SSN before a signed amount", "Jane Doe 123456789 $-1,250.00", `Jane Doe ${OUT} $-1,250.00`],
+    ["SSN before an amount led by its currency code", "Jane Doe 123456789 USD 1,250.00", `Jane Doe ${OUT} USD 1,250.00`],
+  ])("blanks a %s", (_shape, text, want) => {
+    expect(blankNumbers(`Ref ${text} ok`)).toBe(`Ref ${want} ok`);
+  });
+
+  it.each([
+    "12500000 shares", "12500000 common shares", "shares: 12500000", "25000000 USD", "25 000 000 EUR", "25000000€",
+    "12345678 options", "901 555 0142", "(901) 555 0142", "1 901 555 0142", "2024, 2025, 2026, 2027", "2024/2025",
+    "opened account 2027-01-01", "accounting code is 123456", "account balance: $250000", "For account help, phone: 901 555 0142", "Account review, shares: 12500000", "the account holds: 12500000 shares", "social media budget is 250000", "account 2027", "card ending 1111", "35.149534, -90.048981",
+    "https://example.com/j/12345678901",
+  ])("keeps %s", (text) => {
+    expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
+  });
+
+  // Invented statement, invoice, CSV and address rows: nothing in them is private.
+  it.each([
+    "02/17/2027 6,523.66 31,397.29", "2027-07-06, 2027-05-02", "2027-06-09 8,859.97 25,086.44", "2027-06-09 89.00 7,879.28",
+    "INV 5897 2027-07-11 41,405.34", "41442 2027-03-04", "93833-921 79,428,333", "151 23330.76", "9501-51093.21-71088.88",
+    "970.51 2027-02-18", "435.43 1489.21", "6299, 810, 788, 465", "55470, 1453, 5152", "289 521 3105/720 855 3654",
+    "TX 70212 862-555-0142", "78701-1234 901-555-0142", "2027-01-15 901-555-0142", "02/15/2027 901 555 0142",
+    "+1 901 555 0142 2027-01-15", "balance in account: 125000.50", "account 250000 USD", "account is 901-555-0142",
+    "card: 901.555.0142",
+    // A label does not reach past other words to a number of its own.
+    "Account: Acme Corp, Invoice #: 482913", "Accounts receivable: 250000", "Account balance: 1234567",
+    "Account information: 1234567",
+    // After the words that may open the gap: a social page, a share count, a short amount and an amount with cents.
+    "the social for May is 1234567", "account for shares: 12500000", "account for May is 250000 USD", "the account for May is 125000.50",
+  ])("keeps the row %s", (text) => {
+    expect(blankNumbers(`See ${text} today`)).toBe(`See ${text} today`);
+  });
+
+  it("changes nothing but the number, so a quote of the rest still matches", () => {
+    const around = (middle: string) => `“Smart”… Acme™ ½ off,\u00a0ｆｕｌｌ cafe\u0301 𝟒\r\n\t${middle} — done…`;
+    expect(blankNumbers(around("000-12-3456"))).toBe(around(OUT));
+    expect(blankNumbers(around("４１１１１１１１１１１１１１１１"))).toBe(around(OUT));
+    expect(blankNumbers(around("𝟎𝟎𝟎-𝟏𝟐-𝟑𝟒𝟓𝟔"))).toBe(around(OUT));
+  });
+
+  it.each([
+    ["a share count", { shares: 12500001 }],
+    ["an amount", { amountUsd: 25000001 }],
+    ["a round figure under any key", { target: 50000000 }],
+    ["a time", { createdAt: 1735689600123 }],
+    ["an account balance", { account_balance: 12345678 }],
+    ["a tax", { tax: 250000 }],
+  ])("keeps %s a JSON source stores as a number", (_what, json) => {
+    expect(blankSource(JSON.stringify(json))).toBe(JSON.stringify(json));
+  });
+
+  it.each([
+    ["account number", { accountNumber: 1234567 }],
+    ["round account number", { account: 12345000 }],
+    ["SSN", { ssn: 123456789 }],
+    ["tax id", { tax_id: 123456000 }],
+    ["number under an account", { account: { number: 1234567 } }],
+    ["value under an account", { bank: { account: { value: 123456789 } } }],
+    ["card in a list", { values: [4111111111111111] }],
+    ["number too long to hold exactly", { n: 41111111111111110000 }],
+    ["number nothing names", { ref: 123456789 }],
+    ["account written as text", { account: "1234567" }],
+  ])("blanks a JSON %s", (_what, json) => {
+    const out = blankSource(JSON.stringify(json));
+    expect(out).toContain(OUT);
+    expect(out).not.toMatch(/\d{6}/);
+  });
+
+  it("does not hang on a very long text", () => {
+    const long = [
+      "a".repeat(100_000), "1".repeat(100_000), `1${" ".repeat(100_000)}1`, "2000 ".repeat(20_000), "123 ".repeat(25_000),
+      "1 000 ".repeat(20_000), "account ".repeat(12_000), "4111/".repeat(20_000), "a1".repeat(50_000),
+      `https://example.com/${"=123456789".repeat(10_000)}`, "é…".repeat(50_000),
+    ];
+    const started = Date.now();
+    for (const text of long) blankNumbers(text);
+    // Well under a second when every repeat is bounded; a quadratic pattern takes minutes.
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 30_000);
+});
+
 describe("the free door: no read reaches a free lane with its numbers in", () => {
   const answer = () => Response.json({ candidates: [{ content: { parts: [{ text: "sorted" }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 } });
   const key = { GEMINI_API_KEY: "fixture-google" };

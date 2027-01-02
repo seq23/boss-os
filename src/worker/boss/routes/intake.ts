@@ -7,7 +7,8 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { isLane } from "../../../shared/boss/lanes";
-import { classify, KIND_TO_DEPARTMENT } from "../intake/classify";
+import { classify } from "../intake/classify";
+import { departmentForKind } from "../../../shared/boss/departments.mjs";
 import { INTAKE_KINDS } from "../../../shared/boss/governance";
 import { handleBossInboundMail, consoleMessageId } from "../intake/inboundMail";
 import { BOSS_INTAKE_MAILBOX, SIMONE_MAILBOX } from "../../../shared/boss/intake/mail.mjs";
@@ -76,15 +77,14 @@ intake.post("/assessments", async (c) => {
   const lane = isLane(b.lane) ? b.lane : "ops";
 
   const classification = classify({ title: b.request, prompt: b.detail ?? null, lane });
-  const department = KIND_TO_DEPARTMENT[classification.intakeKind];
+  const department = departmentForKind(classification.intakeKind);
 
   const existingEmployee = await c.env.DB
     .prepare(
       `SELECT id, name FROM employees
-        WHERE lane = ? AND department = ? AND lifecycle IN ('active','provisional') AND status = 'active'
-        ORDER BY created_at LIMIT 1`,
+        WHERE lane = ? AND id = ? AND lifecycle IN ('active','provisional') AND status = 'active'`,
     )
-    .bind(lane, department)
+    .bind(lane, department?.owner ?? "")
     .first<{ id: string; name: string }>();
 
   const existingTemplate = await c.env.DB
@@ -109,13 +109,13 @@ intake.post("/assessments", async (c) => {
     rationale = `The ${existingTemplate.name} template already covers ${classification.intakeKind} work in this lane.`;
   } else if (existingEmployee && !allFive) {
     outcome = "use_existing_employee";
-    rationale = `${existingEmployee.name} already owns ${department} work. No new employee is needed.`;
+    rationale = `${existingEmployee.name} already owns ${department?.name} work. No new employee is needed.`;
   } else if (allFive && !existingEmployee) {
     outcome = "new_agent_justified";
     rationale = "The work is recurring, distinct, permission-sensitive, memory-bounded, and risk-bearing, and no existing employee covers it.";
   } else if (allFive && existingEmployee) {
     outcome = "use_existing_employee";
-    rationale = `Every criterion is met, but ${existingEmployee.name} already covers ${department}. Extend its charter rather than adding an employee.`;
+    rationale = `Every criterion is met, but ${existingEmployee.name} already covers ${department?.name}. Extend its charter rather than adding an employee.`;
   } else if (flags.recurring) {
     outcome = "new_duty";
     rationale = "Recurring work that an existing employee can carry as a standing duty.";
