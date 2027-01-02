@@ -30,7 +30,7 @@ import {
   KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
-import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
+import { dutyHoldReason } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { watchSimone } from "../agents/supervision";
 import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { checkGithubLane, type LaneProof } from "../agents/laneProof";
@@ -444,14 +444,14 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // Rule 0: the migration declared a floor on every duty; reading none means the guard sees nothing.
   if (out.duties === 0) throw new Error("NAMED STOP [NO_FLOORS] no live duty declares an output floor, so nothing can be judged");
 
-  const heldByMap = heldDutyIds();
   for (const d of duties ?? []) {
     const key = `output:${d.id}`;
     // A JOB THE BUSINESS MAP HOLDS IS PAUSED, NOT SHORT (25 Dec 2026: the KDP read's alarm stayed open a week into
-    // its pause). Its runner skips it, so no run could ever clear it. The map is the one switch: live again, judged again.
-    const held = heldByMap.get(d.id);
+    // its pause). Its runner skips it, so no run could ever clear it. Paused on the map or on its own Schedule row
+    // (1 Jan 2027: jobs paused on her word had old runs that said nothing). Live again, judged again.
+    const held = dutyHoldReason(d.id);
     if (held) {
-      const why = held.line.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
+      const why = held.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
       if (await clearAlarm(env, key, `the job is paused: ${why}`, now)) out.floors.cleared.push(d.id);
       continue;
     }

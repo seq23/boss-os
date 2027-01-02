@@ -42,10 +42,12 @@ export const outputLine = (count, metric) => `OUTPUT ${Math.max(0, Math.trunc(Nu
 
 /**
  * Is one run below its floor? A failed run, a run that printed no OUTPUT line, and a count under the
- * floor are all low. A floor of 0 (a job that only checks) is never low on output. Pure.
+ * floor are all low. A floor of 0 (a job that may honestly find nothing) is never low on its count, but a run
+ * that failed, or that never said what it did, is a missed result there too (1 Jan 2027, her "Kendra tracks missed
+ * results": the site-audit repair had failed four runs in a row and no alarm could see it). Pure.
  */
 export function runIsLow(run, floor) {
-  if (!(Number(floor) > 0)) return false;
+  if (!(Number(floor) > 0)) return !!run && (run.outcome === "failed" || run.output_count === null || run.output_count === undefined);
   if (run?.outcome === "failed") return true;
   // An honest zero (16 Nov 2026, alarm output:duty_brokerage_sourcing): the run passed its own
   // delivery floor by filing "nothing new" with its searches and the names it turned down on record.
@@ -66,23 +68,25 @@ export function runIsLow(run, floor) {
  * corrected to 0 (migration 0396, which also moved `output_since` forward) kept its alarm open until
  * a run that proves nothing arrived. A duty with no floor has nothing to miss: that clears with no run.
  * A real floor with NO run on record never clears: that would be a green with nothing behind it.
+ * A floor of 0 alarms only on missed results (runIsLow), and its newest good run clears it.
  */
 export const CLEAR_NO_FLOOR = "this job has no output floor to miss";
 export const CLEAR_HONEST_ZERO = "the newest run found nothing new and filed its searches";
 export const CLEAR_MET = "the newest run met its floor";
+export const CLEAR_SAID = "the newest run finished and said what it did";
 
 export function floorVerdict(duty, runs) {
   const floor = Number(duty?.output_floor);
   const needed = Math.max(1, Number(duty?.output_runs) || DEFAULT_OUTPUT_RUNS);
   const list = Array.isArray(runs) ? runs : [];
   const newest = list[0] ?? null;
-  if (!(floor > 0)) return { alarm: false, low: 0, needed, newest, clear: CLEAR_NO_FLOOR };
+  if (!(floor > 0) && !newest) return { alarm: false, low: 0, needed, newest, clear: CLEAR_NO_FLOOR };
   let low = 0;
   for (const r of list) {
     if (!runIsLow(r, floor)) break;
     low += 1;
   }
-  const clear = newest && low === 0 ? (newest.honest_zero === true ? CLEAR_HONEST_ZERO : CLEAR_MET) : null;
+  const clear = newest && low === 0 ? (!(floor > 0) ? CLEAR_SAID : newest.honest_zero === true ? CLEAR_HONEST_ZERO : CLEAR_MET) : null;
   return { alarm: low >= needed, low, needed, newest, clear };
 }
 
@@ -102,6 +106,12 @@ export function producedWords(run, metric) {
 /** Kendra's sentence: "<job> ran but produced <n> <metric> (needs <floor>)". Pure. */
 export function floorAlarmText(duty, verdict) {
   const metric = duty.output_metric || "results";
+  if (!(Number(duty.output_floor) > 0)) {
+    const runs = `${verdict.low} run${verdict.low === 1 ? "" : "s"} in a row`;
+    return verdict.newest?.outcome === "failed"
+      ? `${duty.name} has missed its result ${runs}: the newest run failed.`
+      : `${duty.name} has missed its result ${runs}: the newest run finished but never said what it did.`;
+  }
   return `${duty.name} ran but produced ${producedWords(verdict.newest, metric)} (needs ${duty.output_floor}), ` +
     `${verdict.low} run${verdict.low === 1 ? "" : "s"} in a row.`;
 }

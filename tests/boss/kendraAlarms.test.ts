@@ -6,7 +6,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 // The business map's holds are this file's own, so a business going live or paused never turns these red.
 const heldByMap = vi.hoisted(() => new Map<string, { rowId: string; line: string }>());
-vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set() }));
+vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set(), dutyHoldReason: (id: string) => heldByMap.get(id)?.line ?? null }));
 import { runKendraChecks, raiseAlarm, herAlarms, runsFor, morningEmailCheck, MORNING_ALARM_KEY } from "../../src/worker/boss/alarms/kendra";
 import { isResearchWork } from "../../src/worker/boss/queue/freeRung";
 import { noticeOnce } from "../../src/worker/boss/service/notices";
@@ -80,6 +80,19 @@ describe("A: the P&P outreach replay", () => {
       heldByMap.clear();
     }
     expect((await runKendraChecks(E, t0 + 52 * H)).floors.opened).toContain(duty);
+  });
+
+  it("a job that may honestly find nothing still alarms when it fails twice in a row, and its next good run closes it", async () => {
+    const duty = "duty_site_audit_repair";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 0 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    await ran(duty, "ahrefs-audit-fix", "failed", null, t0);
+    expect((await runKendraChecks(E, t0 + H)).floors.opened).not.toContain(duty);
+    await ran(duty, "ahrefs-audit-fix", "failed", null, t0 + 24 * H);
+    expect((await runKendraChecks(E, t0 + 25 * H)).floors.opened).toContain(duty);
+    expect((await alarm(`output:${duty}`)).text).toMatch(/has missed its result 2 runs in a row: the newest run failed\.$/);
+    await ran(duty, "ahrefs-audit-fix", "ok", 0, t0 + 48 * H);
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.cleared).toContain(duty);
   });
 
   it("ignores runs from before the floor existed", async () => {
