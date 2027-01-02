@@ -2117,7 +2117,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .loops-business { font-family: var(--body); font-size: 16px; font-weight: 600; color: var(--ink); margin: 6px 0 0; }
 .loops-nudge { align-self: flex-start; font-size: 13px; color: var(--gold-deep); border: 1px solid var(--gold); background: var(--card-2); border-radius: 6px; padding: 2px 8px; }
 .loops-actions { flex-wrap: wrap; }
-.loops-actions .done-btn, .loops-confirm .done-btn, .loops-add { min-height: 44px; }
+.loops-board .done-btn, .loops-actions .done-btn, .loops-confirm .done-btn, .loops-add { min-height: 44px; }
 .loops-quiet { color: var(--muted); }
 .loops-add { align-self: flex-start; margin-top: 10px; }
 .loops-long { flex-direction: row; align-items: flex-start; gap: 8px; }
