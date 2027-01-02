@@ -100,6 +100,23 @@ export const PHASE_TIMEOUT_MIN = { plan: 25, build: 90, land: 210 };
 export const MAX_REWORKS = 2;
 
 /**
+ * NOT TESTED IS NOT FAILED (rule nothing-silent). A post-land step that exits 75 (EX_TEMPFAIL, the code
+ * `duty-run.sh` and `land` already use for "not yet" and "could not verify") could not look: its proof
+ * is not due or could not be read. It is recorded as not tested, spends no rework, and runs again
+ * later. The exit code alone decides, never the step's words.
+ */
+export const NOT_TESTED_RC = 75;
+export function postLandVerdict(rc) {
+  if (Number(rc) === 0) return "passed";
+  return Number(rc) === NOT_TESTED_RC ? "not_tested" : "failed";
+}
+
+/** How long until a not-tested step runs again. Each run is a model session, so it slows to daily. */
+export function proofRecheckDelayMs(timesNotTested) {
+  return (Number(timesNotTested) <= 4 ? 6 : 24) * 3_600_000;
+}
+
+/**
  * RED CHECKS ARE REWORK TOO (owner, 2 Nov 2026: "just fixed it all"). A pull request whose checks go
  * red before it lands goes back to BUILD on the SAME branch and PR, with the failing checks' output as
  * the brief — the same `rework_count` budget as a failed post-land step. Which kind of rework a row is
@@ -668,9 +685,10 @@ export function previewApproved(row) {
  * 2026; the two recorded facts are what make it a decision she made and not a default she fell into.
  * A change that needs a preview ALSO needs her second "approved", after the preview email.
  */
-export function canLand(row) {
+export function canLand(row, now = Date.now()) {
   if (!row) return { ok: false, why: "no row" };
   if (row.phase !== "land") return { ok: false, why: `phase is ${row.phase}, not land` };
+  if (Number(row.proof_check_at ?? 0) > now) return { ok: false, why: `merged; the post-land check is not tested yet and runs again after ${new Date(Number(row.proof_check_at)).toISOString()}` };
   if (!row.pr_url || !row.pr_number) return { ok: false, why: "no pull request on the record" };
   if (!row.checks_green_at) return { ok: false, why: "no recorded green check — land on green needs the green to be on the record" };
   if (!row.answered_at || !row.answers_text) return { ok: false, why: "no recorded plan approval — her reply is the approval and it is not on the record" };

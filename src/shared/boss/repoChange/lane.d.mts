@@ -11,6 +11,9 @@ export const PHASE_MAX_TURNS: { plan: number; build: number; land: number };
 export const PHASE_TIMEOUT_MIN: { plan: number; build: number; land: number };
 /** Reworks a failed post-land step gets before the owner is written to. One number for the Worker and the Mac runner. */
 export const MAX_REWORKS: number;
+export const NOT_TESTED_RC: number;
+export function postLandVerdict(rc: unknown): "passed" | "not_tested" | "failed";
+export function proofRecheckDelayMs(timesNotTested: number): number;
 export const CLAIM_LEASE_MS: number;
 export const ASK_POLICY: { ask: readonly string[]; decide: readonly string[] };
 
@@ -91,7 +94,7 @@ export function needsPreview(row: RepoChangeRowLike | null | undefined): boolean
 export function previewApproved(row: RepoChangeRowLike | null | undefined): boolean;
 export function canPreview(row: RepoChangeRowLike | null | undefined): GuardVerdict;
 export function canEnterBuild(row: RepoChangeRowLike | null | undefined): GuardVerdict;
-export function canLand(row: RepoChangeRowLike | null | undefined): GuardVerdict;
+export function canLand(row: RepoChangeRowLike | null | undefined, now?: number): GuardVerdict;
 export function claimablePhase(row: RepoChangeRowLike | null | undefined): "plan" | "build" | "preview" | "land" | null;
 export function claimIsLive(row: RepoChangeRowLike | null | undefined, now?: number): boolean;
 export const REPAIR_KINDS: readonly string[];

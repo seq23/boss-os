@@ -41,7 +41,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PHASE_MODELS, PHASE_MAX_TURNS, PHASE_TIMEOUT_MIN, ASK_POLICY, TASK_KIND, EXECUTOR_SCRIPT,
-  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS,
+  canEnterBuild, canLand, canPreview, needsPreview, isForced, changeToken, gridRepoNames, APPROVED_DEFAULTS_TEXT, PREVIEW_DEFAULTS_TEXT, FORCED_TEXT, MAX_REWORKS, postLandVerdict,
   REGISTERED_REPOS, isRepair, planWaitsForOwner, openLoopRepairStale, loopIdOfTask, namesPostLandStep, redChecksAction, reworkKind,
 } from "../../src/shared/boss/repoChange/lane.mjs";
 import { GRID_OWNER } from "../../src/shared/boss/grid.mjs";
@@ -1288,7 +1288,29 @@ async function runPhase(claim) {
       await failOut("POST_LAND_STEP_DIFFERS", `${repo} landed as ${out.merge_sha}; the post-land step run was \`${postLand.command}\` and the recorded one is \`${wanted}\`. Only the recorded step counts.`, log);
       return;
     }
-    if (postLand && Number(postLand.rc) !== 0) {
+    /*
+     * NOT TESTED IS NOT FAILED. Exit 75 means the step could not look yet: no rework, no stop, no DONE
+     * email. The merge is kept on disk so the next claim runs only the step (ALREADY_LANDED).
+     */
+    if (postLand && postLandVerdict(postLand.rc) === "not_tested") {
+      writeFileSync(join(dir, "landed-post-land-failed.json"), JSON.stringify(out));
+      markReported();
+      const detail = `\`${postLand.command}\` exited ${postLand.rc} (not tested) after ${repo} landed as ${out.merge_sha}. Output: ${String(postLand.output_tail ?? "").slice(0, 1500)}`;
+      const r = await api(`/${row.id}/not-tested`, { device_id: DEVICE, merge_sha: out.merge_sha, rc: Number(postLand.rc), detail, run_log: log });
+      if (!r.ok) {
+        say(`NAMED STOP [NOT_TESTED_NOT_RECORDED] ${r.status} ${r.error ?? ""} — ${detail.slice(0, 200)}`);
+        await release(row, `post-land check not tested, and Boss OS did not record it: ${detail}`, log);
+        return;
+      }
+      setAside += 1;
+      if (r.data?.times_not_tested === 1) {
+        try { addMorningLines("notices", { lines: [`${repo} is live, but its check after going live is not tested yet. It runs again by itself; nothing to do.`] }); }
+        catch (e) { say(`NAMED STOP [MORNING_LINE_NOT_WRITTEN] ${e?.message ?? e}`); }
+      }
+      say(`NOT TESTED for ${row.id}: runs again after ${new Date(Number(r.data?.next_check_at)).toISOString()}; no rework used. ${detail.slice(0, 200)}`);
+      return;
+    }
+    if (postLand && postLandVerdict(postLand.rc) === "failed") {
       /*
        * HER EMPLOYEE'S REWORK, NOT HER EMAIL (21 Sep 2026, rc_m32h8ze2a4hk37pc). The step that
        * failed is the employee's own script against the change she just landed: the fix is hers to
@@ -1300,7 +1322,7 @@ async function runPhase(claim) {
       const attempt = `\`${postLand.command}\` exited ${postLand.rc} after ${repo} landed as ${out.merge_sha}. Output: ${tail}`;
       const reworks = Number(row.rework_count ?? 0);
       if (reworks < MAX_REWORKS) {
-        const r = await api(`/${row.id}/rework`, { device_id: DEVICE, merge_sha: out.merge_sha, reason: attempt, run_log: log });
+        const r = await api(`/${row.id}/rework`, { device_id: DEVICE, merge_sha: out.merge_sha, rc: Number(postLand.rc), reason: attempt, run_log: log });
         if (r.ok) {
           markReported();
           // The next build starts clean: the old worktree (on the merged branch) and this land's

@@ -942,6 +942,38 @@ describe("a retry is a resume of her original instruction, never a new one", () 
   });
 });
 
+describe("a post-land check that is not due yet is not tested, never failed", () => {
+  it("the Worker records it, spends no rework, holds the claim until the next check, and refuses it as a rework", async () => {
+    const task = await insertTask();
+    const id = `rc_${task}`;
+    const now = Date.now();
+    await env.DB.prepare(`INSERT INTO repo_changes
+      (id, task_id, instruction, origin, phase, plan_text, answered_at, answers_text, publish_ready, pr_url, pr_number, checks_green_at, post_land_command, created_at, updated_at)
+      VALUES (?, ?, 'Invented change.', 'owner', 'land', '# Plan', ?, 'approved', 1, 'https://github.com/seq23/how-we-know/pull/1', 1, ?, 'bin/prove-live', ?, ?)`)
+      .bind(id, task, now, now, now, now).run();
+    const post = (path: string, body: Record<string, unknown>) => apiJson(`/api/repo-changes/${id}/${path}`, { method: "POST", body: { device_id: DEVICE, ...body } });
+    expect((await claim(id)).status).toBe(201);
+
+    expect((await post("rework", { merge_sha: "abc1234", rc: 75, reason: "not due" })).status).toBe(409);
+    expect((await post("not-tested", { merge_sha: "abc1234", rc: 1, detail: "broke" })).status).toBe(400);
+    const res = await post("not-tested", { merge_sha: "abc1234", rc: 75, detail: "`bin/prove-live` exited 75" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.times_not_tested).toBe(1);
+
+    const held = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
+    expect(held).toMatchObject({ phase: "land", rework_count: 0, claimed_at: null, failure: null, proof_note: "`bin/prove-live` exited 75" });
+    expect(held.proof_check_at).toBeGreaterThan(now);
+    expect(claimablePhase(held)).toBeNull();
+    expect(canLand(held, held.proof_check_at + 1).ok).toBe(true);
+    const early = await claim(id);
+    expect(early.status).toBe(409);
+    expect(JSON.stringify(early.body)).toMatch(/not tested yet/);
+
+    await env.DB.prepare(`UPDATE repo_changes SET proof_check_at = ? WHERE id = ?`).bind(Date.now() - 1, id).run();
+    expect((await claim(id)).body.data.phase).toBe("land");
+  });
+});
+
 describe("a repo she names in words registers as a step of the job (22 Oct 2026)", () => {
   it("reads 'in the X repo', 'repo called X' and 'repository named X', and refuses filler words", () => {
     expect(repoNamedIn("please fix the footer in the studio-site repo")).toEqual({ repo: "studio-site", github_repo: "seq23/studio-site" });

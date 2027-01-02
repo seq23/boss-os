@@ -273,6 +273,8 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   `/:id/rework` (fresh branch `work/rc-<id>-fix<n>`), bounded by `MAX_REWORKS = 2` in `lane.mjs`; only
   the third failure emails her. Check every shape the model can write for a failure (a block-shaped
   result once bypassed the rework branch, #46).
+- A post-land step that exits 75 is not tested, never failed: `/:id/not-tested` records it, spends no
+  rework and holds the row in `land` until the next check (every 6 hours four times, then daily).
 - Owned deliverables have a named owner and a terminal condition, escalate blocks at once and again,
   report completion, and survive their own machinery failing; a check over zero items hard-fails.
 

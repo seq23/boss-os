@@ -28,7 +28,7 @@ import { repoChangeById, taskEvent, describePhase, safeList, recordForce, retryR
 import {
   claimablePhase, claimIsLive, canLand, canEnterBuild, canPreview, needsPreview, isForced, RUNNABLE_PHASES, PHASE_MODELS, PHASE_MAX_TURNS,
   CLAIM_LEASE_MS, TASK_KIND, EXECUTOR_SCRIPT, REPO_CHANGE_SEAT, gridRepoNames,
-  MAX_REWORKS, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction, changeToken,
+  MAX_REWORKS, NOT_TESTED_RC, postLandVerdict, proofRecheckDelayMs, isRepair,REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction, changeToken,
 } from "../../../shared/boss/repoChange/lane.mjs";
 import { newId } from "../lib/id";
 import { propertyForRepo } from "../../../shared/boss/grid.mjs";
@@ -464,7 +464,7 @@ repoChanges.post("/:id/land", async (c) => {
   const now = Date.now();
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `UPDATE repo_changes SET phase = 'done', merge_sha = ?, landed_at = ?, live_proof_json = ?, done_at = ?, done_message_id = ?, run_log = COALESCE(?, run_log),
+      `UPDATE repo_changes SET phase = 'done', merge_sha = ?, landed_at = ?, live_proof_json = ?, proof_check_at = NULL, done_at = ?, done_message_id = ?, run_log = COALESCE(?, run_log),
               claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?
         WHERE id = ? AND phase = 'land'`,
     ).bind(mergeSha, now, b?.live_proof ? JSON.stringify(b.live_proof).slice(0, 60_000) : null, now, doneMessageId, text(b?.run_log, 500), now, row.id),
@@ -475,6 +475,33 @@ repoChanges.post("/:id/land", async (c) => {
   await audit(c.env.DB, { actor: "system", lane: "ops", entityType: "repo_change", entityId: row.id, action: "landed", detail: { task_id: row.task_id, merge_sha: mergeSha, pr_url: row.pr_url } });
   await logEvent(c.env.DB, { level: "info", scope: "duties", event: "repo_change_landed", lane: "ops", entityId: row.id, detail: { merge_sha: mergeSha, pr_url: row.pr_url } });
   return ok(c, { id: row.id, phase: "done", merge_sha: mergeSha });
+});
+
+/**
+ * NOT TESTED — the merge stands and the post-land step could not look yet (exit 75). The row stays in
+ * `land` with the claim given back, spends no rework, and is not claimable until `proof_check_at`.
+ */
+repoChanges.post("/:id/not-tested", async (c) => {
+  const b = await c.req.json<any>().catch(() => null);
+  const row = await mustBeClaimed(c.env, c.req.param("id"), b, "land");
+  if (row.phase !== "land") throw conflict(`${row.id} is ${describePhase(row)}; only a merged change has a post-land step to check`);
+  const mergeSha = text(b?.merge_sha, 64);
+  if (!mergeSha || !/^[0-9a-f]{7,40}$/i.test(mergeSha)) throw badRequest("A not-tested report needs merge_sha", "The merge that stands.");
+  if (postLandVerdict(b?.rc) !== "not_tested") throw badRequest(`A not-tested report needs rc ${NOT_TESTED_RC}`, "Only the step's own exit code says it could not look.");
+  const detail = text(b?.detail, 4000);
+  if (!detail) throw badRequest("A not-tested report needs detail", "The post-land step's command, exit code and output.");
+  const count = Number(row.proof_not_tested_count ?? 0) + 1;
+  const now = Date.now();
+  const nextAt = now + proofRecheckDelayMs(count);
+  await c.env.DB
+    .prepare(`UPDATE repo_changes SET proof_check_at = ?, proof_not_tested_count = ?, proof_note = ?, run_log = COALESCE(?, run_log),
+                claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?
+              WHERE id = ? AND phase = 'land'`)
+    .bind(nextAt, count, detail, text(b?.run_log, 500), now, row.id)
+    .run();
+  await taskEvent(c.env, row.task_id, "repo_change_not_tested", { repo_change_id: row.id, merge_sha: mergeSha, times: count, next_check_at: nextAt, detail: detail.slice(0, 2000) });
+  await logEvent(c.env.DB, { level: "info", scope: "duties", event: "repo_change_not_tested", lane: "ops", entityId: row.id, detail: { merge_sha: mergeSha, times: count, next_check_at: nextAt } });
+  return ok(c, { id: row.id, phase: "land", times_not_tested: count, next_check_at: nextAt });
 });
 
 /**
@@ -492,6 +519,7 @@ repoChanges.post("/:id/rework", async (c) => {
   if (row.phase !== "land") throw conflict(`${row.id} is ${describePhase(row)}; only a landed change whose post-land step failed can be reworked`);
   const mergeSha = text(b?.merge_sha, 64);
   if (!mergeSha || !/^[0-9a-f]{7,40}$/i.test(mergeSha)) throw badRequest("A rework needs merge_sha", "The merge whose post-land step failed; the merge stands.");
+  if (b?.rc !== undefined && postLandVerdict(b.rc) !== "failed") throw conflict(`${row.id}: a post-land step that exited ${Number(b.rc)} did not fail, so it is not reworked`, `Exit ${NOT_TESTED_RC} is not tested: report it to /not-tested.`);
   const reason = text(b?.reason, 4000);
   if (!reason) throw badRequest("A rework needs a reason", "The post-land step's command, exit code and output — that is the brief for the fix.");
   const count = Number(row.rework_count ?? 0);
@@ -505,7 +533,7 @@ repoChanges.post("/:id/rework", async (c) => {
     c.env.DB.prepare(
       `UPDATE repo_changes SET phase = 'build', rework_count = ?, rework_note = ?, reworked_merge_shas = ?,
               branch = NULL, pr_url = NULL, pr_number = NULL, built_at = NULL, build_written_by = NULL, proof_json = NULL,
-              checks_state = NULL, checks_green_at = NULL, checks_detail = NULL, failure = NULL, run_log = COALESCE(?, run_log),
+              checks_state = NULL, checks_green_at = NULL, checks_detail = NULL, proof_check_at = NULL, proof_not_tested_count = 0, proof_note = NULL, failure = NULL, run_log = COALESCE(?, run_log),
               claimed_at = NULL, claimed_by = NULL, claimed_phase = NULL, updated_at = ?
         WHERE id = ? AND phase = 'land'`,
     ).bind(count + 1, reason, JSON.stringify(shas), text(b?.run_log, 500), now, row.id),
