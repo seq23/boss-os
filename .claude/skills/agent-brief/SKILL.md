@@ -2,7 +2,7 @@
 name: agent-brief
 description: Writing the brief for any agent that builds, fixes or reviews something (Claude subagent, build-phases, an OS's own builder), in any repo or project. Use BEFORE launching a build agent (and a review agent). The brief is written from the fresh reviewer's point of view, so the builder works to the exact checks it will be failed on.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/agent-brief at 44afcd58f6cc). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. -->
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/agent-brief at 5536e2cd9845). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. -->
 # Agent brief: built from the reviewer's point of view (her ruling 21 Nov 2026)
 
 Her words: "if the point of each brief is to get ready for review, we should use the reviewer's POV to build the brief."
@@ -73,6 +73,14 @@ ENDING: after the review passes, `land-after <pr> --reads="expert: … | buyer: 
 RULES: own worktree; heavy runs on GitHub (a full test suite: commit, then `ci-run`, which pushes the branch and waits on that commit's runs, green or a named stop; `~/bin/heavy` only for one quick test file); send each usable piece to `main` when it exists; locally only the typecheck and changed-file tests, in one call; one blocking wait only where `land-after` cannot do it (a loop with a hard time limit that checks a PR or run state; never `pgrep -f "<text>"`, which matches the loop's own command line and never ends: 21 Nov 2026 left 12 such loops running); no agents of its own; the same check failing twice is root-caused, never re-run; no money; nothing merged, deployed, sent or submitted unless the brief says so; a found problem is fixed now (its own PR if big), never parked as a row on the OS's open-items list: only her decision, money or her-only accounts become rows (her ruling 22 Nov 2026); a row there waiting on someone else (Apple, a reviewer, a PR) is PARKED with its trigger in the next step, never re-dated to tomorrow (her ruling 22 Nov 2026).
 REPORT: ≤10 lines: what is done, the proof, what is not done and why, and a 🔴/✅ last line.
 ```
+
+## Plan writer's self-check, before any reviewer sees a plan (her words 30 Dec 2026: "this checker taking 2 hours is stupid")
+A plan writer's brief carries these four checks, and its report lists each with its result. Reviewers never get a plan that fails one.
+1. Every step has owner, reviewer, after: (or after: none), proof and dates; every after: names a real step; no loop.
+2. Every file:line the plan cites exists on that repo's origin/main (`git show origin/main:<path>`).
+3. Every step that cites a PR has the status gh shows: merged means done, open means not done.
+4. No step is also an open row on another task sheet (`grep` ~/Work/tasks).
+And the writer grades the draft against each reviewer's full checklist, not only the last round's findings.
 
 ## Step 3: hostile-review the brief before launch (build briefs only)
 For any build expected to take more than ~30 minutes, or that touches money, data, deletion, a store or public surface: one fresh agent reads the brief plus Step 1 and answers, in ≤8 lines, "as the reviewer, what would I fail that this brief doesn't ask for?" The coordinator folds the answers in, then launches. A small fix or a review brief skips this step.
