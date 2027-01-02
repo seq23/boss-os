@@ -9,11 +9,12 @@
  */
 export const NOELLE_CONTROL_KEY = "noelle_control";
 export const CONTROL_STATES = Object.freeze(["run", "paused", "stopped"]);
-export const DEFAULT_CONTROL = Object.freeze({ state: "run", redirect: "", caps: {} });
+/** No row is no yes: a kill switch nobody has set is off. */
+export const DEFAULT_CONTROL = Object.freeze({ state: "stopped", redirect: "", caps: {} });
 export const REDIRECT_MAX = 4000;
 const CAP_KEYS = Object.freeze({ prsPerRun: [0, 300], requestsPerRun: [0, 300] });
 
-/** The stored value, read leniently: a missing row is the default; anything malformed is stopped. */
+/** The stored value, read leniently: a missing row and anything malformed are both stopped. */
 export function readControl(raw) {
   if (raw === null || raw === undefined || raw === "") return { ...DEFAULT_CONTROL };
   let v;
@@ -49,8 +50,10 @@ export function applyControl(current, change, by, now = Date.now()) {
     }
     next.caps = caps;
   }
+  // Sequoia pressing Run means run: a leftover limit of nothing would leave Noelle on and unable to act. Other limits stay.
+  if (by === "owner" && change.state === "run" && change.caps === undefined) next.caps = Object.fromEntries(Object.entries(next.caps).filter(([, v]) => v !== 0));
   // Only Sequoia turns Noelle on (2 Dec 2026). Simone may hold, redirect or cap her, and a note on a missing switch is not a yes.
-  if (by === "simone" && next.state === "run" && !(current && readControl(current).state === "run")) return { error: "ONLY_SEQUOIA_TURNS_HER_ON" };
+  if (by === "simone" && next.state === "run" && readControl(current).state !== "run") return { error: "ONLY_SEQUOIA_TURNS_HER_ON" };
   delete next.unreadable;
   return { value: { state: next.state, redirect: next.redirect, caps: next.caps, by, at: now } };
 }
