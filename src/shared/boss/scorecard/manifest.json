@@ -2385,7 +2385,7 @@
         "reader": "d1",
         "params": {
           "db": "boss-os",
-          "sql": "SELECT SUM(r.value) AS n FROM growth_readings r JOIN (SELECT measure, MAX(day) AS day FROM growth_readings WHERE kind = 'money' AND value IS NOT NULL GROUP BY measure) t ON t.measure = r.measure AND t.day = r.day"
+          "sql": "SELECT SUM(r.value) AS n FROM growth_readings r JOIN (SELECT measure, MAX(day) AS day FROM growth_readings WHERE kind = 'money' AND value IS NOT NULL AND NOT (measure = 'pnp-money' AND day < '2027-01-02') GROUP BY measure) t ON t.measure = r.measure AND t.day = r.day"
         }
       },
       "versionB": {

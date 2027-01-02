@@ -35,6 +35,7 @@
  * or in `exempt` with a kind and a reason. A new job with neither fails tests/scorecard.test.ts.
  */
 import { dayOf } from "../schedule/clock.mjs";
+import { moneyWords } from "../growth/moneyWords.mjs";
 
 export const STATES = Object.freeze(["On track", "Too early", "Making version B", "Trying version B", "Pause proposed", "Paused", "Recorded", "No number"]);
 /** Days a version B may stay unmade before it is a repair. */
@@ -269,11 +270,11 @@ export function isStuck(metric, key, raw, history, weeks = 3) {
 
 export function floorWords(metric) {
   if (metric.floor.op === "rising") return "rising";
-  return `${metric.floor.value}${metric.unit ?? ""}`;
+  return valueWords(metric, metric.floor.value);
 }
 export function valueWords(metric, v) {
   if (v == null) return "—";
-  return `${v}${metric.unit ?? ""}`;
+  return metric.unit === "$" ? moneyWords(v) : `${v}${metric.unit ?? ""}`;
 }
 
 /**

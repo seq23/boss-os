@@ -221,6 +221,14 @@ describe("the words", () => {
     expect(headline([mk("requests", 3, 3)])).toBe("Nothing moved: every number matches the week before.");
     expect(headline([mk("requests", 3, 3), { ...mk("clicks", 0, 0), unread: "x" }])).toBe("No change in the numbers that were read.");
   });
+  it("says a week with more refunds than payments with the minus before the dollar, in the headline and the table", () => {
+    const week = mk("money in, less refunds", -30, 100, true);
+    expect(headline([week])).toBe("Biggest move: Synthetic money in, less refunds, down from $100 to -$30.");
+    const section = JSON.stringify(weekSection({ windows: w, rows: [week] }));
+    expect(section).toContain("-$30");
+    expect(section).not.toContain("$-30");
+    expect(weekSection({ windows: w, rows: [week] })!.rows).toEqual([expect.arrayContaining(["-$30", "$100"])]);
+  });
   it("a business with no data is one line, not a wall of zeros", () => {
     const section = weekSection({ windows: w, rows: [mk("requests", 0, 0), mk("clicks", 0, 0)] })!;
     expect(section.rows).toBeNull();
