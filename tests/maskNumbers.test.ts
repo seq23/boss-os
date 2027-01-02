@@ -255,3 +255,18 @@ describe("the free door: no read reaches a free lane with its numbers in", () =>
     expect(sent()).toContain("Solicitation 12345678");
   });
 });
+
+describe("names come back however the model wrote the stand-in", () => {
+  const sent = maskNames({ source: "Jane met Priya. Field Name 7 is blank." });
+  const who = (n: number) => sent.restore(`[Name ${n}]`);
+  it("puts them back in brackets, with 's, in a list, escaped or bare", () => {
+    expect([who(1), who(2)].sort()).toEqual(["Jane", "Priya"]);
+    for (const [wrote, reads] of [["[Name 1's] note", `${who(1)}'s note`], ["(Name 2)", `(${who(2)})`], ["\\[Name 2\\]", who(2)], ["[Name 1, Name 2]", `${who(1)}, ${who(2)}`], ["Name 2 agreed", `${who(2)} agreed`]])
+      expect(sent.restore(wrote!)).toBe(reads);
+  });
+  it("leaves the mail's own words, a link and a number nobody gave alone", () => {
+    for (const same of ["Name 7 is blank", "[a link](https://example.com)", "[Name 99]"]) expect(sent.restore(same)).toBe(same);
+    const own = maskNames({ source: "Jane, fill in Name 1." });
+    expect(own.restore("Name 1 is empty, [Name 1]")).toBe("Name 1 is empty, Jane");
+  });
+});

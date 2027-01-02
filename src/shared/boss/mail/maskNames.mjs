@@ -53,6 +53,21 @@ function collect(words, text, unknownCapitals) {
 }
 
 /**
+ * Put the names back however the model wrote the stand-in: [Name 2], [Name 2's], \\[Name 2\\], [Name 2, Name 3] or a bare
+ * "Name 2". A bare one is left alone when the words that were sent already said it ("Name 1" in a form).
+ */
+function restoreNames(answer, originals, sent) {
+  const back = (text) => text.replace(/(?<![\p{L}\p{N}])(name|email)\s*(\d+)(?!\d)/giu, (hit, kind, n) => originals.get(`${kind.toLowerCase()}${n}`) ?? hit);
+  const whole = answer.replace(/\\?\[([^[\]\n\\]{1,120})\\?\]/gu, (hit, inside) => {
+    const named = back(inside);
+    const rest = inside.replace(/(?:name|email)\s*\d+(?:['’]s)?/giu, "").replace(/\band\b|[\s,;&/]/giu, "");
+    return named !== inside && !rest ? named.trim() : hit;
+  });
+  const said = new Set([...sent.matchAll(/(?<![\p{L}\p{N}])(?:name|email)\s*\d+(?!\d)/giu)].map(([m]) => m.toLowerCase().replace(/\s+/g, "")));
+  return whole.replace(/(?<![\p{L}\p{N}])(?:name|email)\s+\d+(?!\d)/giu, (hit) => (said.has(hit.toLowerCase().replace(/\s+/g, "")) ? hit : back(hit)));
+}
+
+/**
  * Mask one read, numbers shaped like an SSN, card or bank account blanked with it. `source` may be JSON (only its values change) or plain text; `instruction` is our own prompt, where
  * only known and tagged names are replaced; `names` are senders the caller already knows. Throws rather than returning
  * text it could not mask, so a caller skips the free lane.
@@ -102,6 +117,6 @@ export function maskNames({ instruction = "", source = "", names = [] }) {
   return {
     instruction: standIns.size ? `${maskedInstruction}\n\n${STAND_IN_NOTE}` : maskedInstruction,
     source: maskedSource,
-    restore: (answer) => String(answer).replace(/\[\s*(name|email)\s*(\d+)\s*\]/giu, (hit, kind, n) => originals.get(`${kind.toLowerCase()}${n}`) ?? hit),
+    restore: (answer) => restoreNames(String(answer), originals, `${instruction}\n${source}`),
   };
 }

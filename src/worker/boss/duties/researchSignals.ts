@@ -38,10 +38,17 @@ const businessNamed = (name: string) => {
   return n ? BUSINESSES.find((e) => e.key === n || text(e.label, 80).toLowerCase() === n || (e.aliases ?? []).some((a: string) => a.toLowerCase() === n)) : undefined;
 };
 
-/** Every person's name taken out in code: a task can later be read by a model that learns from what it reads. */
-function unnamed(fields: string[]): string[] {
-  const out = JSON.parse(maskNames({ instruction: JSON.stringify(fields) }).instruction.split("\n\n")[0]!) as string[];
-  return out.map((f) => f.replace(/\[(?:Name|Email) \d+\](?:\s+\[Name \d+\])*/g, "a named person"));
+/**
+ * Every person's name taken out in code: a task can later be read by a model that learns from what it reads. A word the
+ * news page's own public headline carries stays, or "Charles Schwab opens a desk" reads as "a named person opens a desk".
+ */
+function unnamed(fields: string[], headline: string): string[] {
+  const masked = maskNames({ instruction: JSON.stringify(fields) });
+  const out = JSON.parse(masked.instruction.split("\n\n")[0]!) as string[];
+  const isPublic = (name: string) => headline.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u).includes(name.toLowerCase());
+  return out.map((f) => f
+    .replace(/\[Name \d+\]/g, (hit) => { const name = masked.restore(hit); return isPublic(name) ? name : hit; })
+    .replace(/\[(?:Name|Email) \d+\](?:\s+\[Name \d+\])*/g, "a named person"));
 }
 
 /** The same page with and without its tracking tail is one page. */
@@ -65,7 +72,7 @@ export function readSignals(raw: unknown, sources: unknown, forDay: string): { s
     const no = (why: string) => { refused.push(`${i + 1}: ${why}`); };
     const dept = DEPARTMENTS.find((d) => d.id === s.department);
     const business = businessNamed(text(s.business, 80));
-    const source = list[Number(s.source) - 1] as { url?: unknown } | undefined;
+    const source = list[Number(s.source) - 1] as { url?: unknown; title?: unknown; name?: unknown } | undefined;
     const url = pageUrl(text(source?.url, 600));
     const why = text(s.why, 500), action = text(s.action, 300), review = text(s.review_by, 10);
     if (!title || !why || !action) { no("SIGNAL_INCOMPLETE"); continue; }
@@ -78,7 +85,7 @@ export function readSignals(raw: unknown, sources: unknown, forDay: string): { s
     const words = [title, why, action, text(s.against, 400)];
     if (words.some((w) => /<!--\s*\/?confidential/i.test(w))) { no("PRIVATE_TEXT"); continue; }
     let clean: string[];
-    try { clean = unnamed(words); } catch { no("NAMES_NOT_MASKED"); continue; }
+    try { clean = unnamed(words, text(source?.title ?? source?.name, 300)); } catch { no("NAMES_NOT_MASKED"); continue; }
     signals.push({
       n: i + 1, department: dept.id, owner: dept.owner, business: String(business.label ?? ""), title: clean[0]!, why: clean[1]!, action: clean[2]!,
       against: clean[3]!, review_by: review, source_url: url,

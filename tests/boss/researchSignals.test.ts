@@ -53,6 +53,10 @@ describe("which signals are worth sending", () => {
     const [s] = readSignals([sig(names)], SOURCES, DAY).signals;
     expect(JSON.stringify(s)).not.toMatch(/Jennifer|Morgan|Robert|Ellis/);
     expect(s!.title).toContain("a named person backs a browser rule");
+    // A company the public headline names keeps its name; a person it does not name still loses theirs.
+    const [firm] = readSignals([sig({ title: "TEST Charles Schwab opens a desk", why: "Jennifer Morgan told us" })], [{ url: "https://example.com/a", name: "Charles Schwab opens a secondaries desk" }], DAY).signals;
+    expect(firm!.title).toBe("TEST Charles Schwab opens a desk");
+    expect(firm!.why).toBe("a named person told us");
     for (const field of ["title", "why", "against", "action"]) expect(readSignals([sig({ [field]: "x <!-- confidential --> y" })], SOURCES, DAY)).toEqual({ signals: [], refused: ["1: PRIVATE_TEXT"] });
   });
 });
