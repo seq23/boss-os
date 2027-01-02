@@ -32,7 +32,7 @@ export function stoppable(cmd, args, options, signal, graceMs = 10_000) {
   });
 }
 
-/** All the fetch, the install and the probe are given. Install scripts are other people's code: no secret. */
+/** All the fetch and the probe are given: the probe runs main's code, so it gets no secret. */
 export const plainEnv = (env) => ({ PATH: env.PATH ?? "", HOME: env.HOME ?? "" });
 
 /** How long GitHub is given to hand over main: a shallow fetch of this repo takes seconds. */
@@ -107,7 +107,7 @@ export async function main(env = process.env, { fetchImpl = fetch, run = stoppab
       if (blocked) log("NAMED EVENT [TEST_FETCH_BLOCKED] this TEST turn was told not to fetch from GitHub");
       const refreshed = blocked ? "unreachable" : await refresh(app, signal, run, env, fetchLimit);
       if (signal.aborted) return 143;
-      // Which saved commit this turn runs on; empty when it runs main as it is now.
+      // Which saved commit this turn runs on; empty when it runs main as it is now, or the code in the image.
       let offline = "";
       const recent = Boolean(saved) && Date.now() - saved.at <= SAVED_CODE_MAX_AGE_MS;
       const own = recent ? `${saved.sha} of ${new Date(saved.at).toISOString().slice(0, 10)}` : "";

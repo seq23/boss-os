@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pushHold, readLedger, recordLanded, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
+import { defaultLedgerFile, pushHold, readLedger, recordLanded, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
 import { rowProblem } from "../src/shared/boss/agents/actionCheck.mjs";
 import { bodyProblem, landTechPr } from "../scripts/ops/simone/github.mjs";
 
@@ -296,6 +296,15 @@ describe("a tech repair lands only what nobody must see first", () => {
 });
 
 describe("Off her Mac", () => {
+  it("keeps the list of her own pull requests in the runner's own folder where there is one", () => {
+    const home = mkdtempSync(join(tmpdir(), "ledger-home-"));
+    vi.stubEnv("HOME", home);
+    try {
+      expect(defaultLedgerFile()).toBe(join(home, ".boss-os", "simone", "prs.json"));
+      mkdirSync(join(home, ".agent-private"));
+      expect(defaultLedgerFile()).toBe(join(home, ".agent-private", "prs.json"));
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("starts no land and no ship: the record of a started one would die with the turn", async () => {
     const head = commit("docs/hello.md", "after\n", `Fix\n\n${TRAILER}\n`);
     publish();

@@ -130,9 +130,9 @@ Then, with her Mac and GitHub blocked as above and the switch on:
 
 - Set `agents_container` to `"off"` and confirm a new TEST ask starts no container turn.
 - Check the month's Cloudflare reading moved by about the `container_run` dollars, and stays inside $30.
-- The backup in the container is Claude, then Codex. Codex answers only once she has signed it into the
-  container, which also means taking it out of `SIGN_IN_LANES` in `scripts/ops/agent-turn.mjs`; until
-  then the container is Claude only.
+- The backup in the container is Claude only today. Codex is in the code and is skipped (`SIGN_IN_LANES` in
+  `scripts/ops/agent-turn.mjs`): the container is new for every turn, her sign-ins never go to GitHub, and
+  nothing yet hands a Codex sign-in to it. That step is not built.
 - Antigravity is not in the backup. Its sign-in is one she makes in a browser on a machine; the container
   is new for every turn and her sign-ins never go to GitHub, so nothing delivers one. There is no small fix.
 - Only when turns 1 to 4 pass is it left `"on"`.
@@ -147,8 +147,15 @@ backup container's jail. What it can reach:
 - **The runner's keys: none of them**, in its environment or in any process it can see.
 - **It can read** the whole image, the runner's code included, and read and write `/tmp`, `~/Work`, `~/.claude`,
   `~/.cache`, `~/.npm` and `~/.boss-os`. That includes what Simone's own turn writes in those places: Claude's
-  session record under `~/.claude` and the run log under `~/.boss-os`, which hold what she read in the turn
-  (her mail included), and whatever the runner's other programs put in `/tmp`.
+  own session record under `~/.claude`, her notes under `~/Work` and the files in her run folder under
+  `~/.boss-os`, any of which can hold what she read in the turn (her mail included), and whatever the runner's
+  other programs put in `/tmp`.
+- **It can add to, change or delete the action log** (the list of tool calls the runner later files in Boss OS,
+  under `~/.boss-os`), so that log is not proof of what a backup turn did.
+- **Out of its reach** (it can neither change these nor leave a link at their names): what the runner writes for
+  a turn and later reads or trusts (settings, her rules, the session log, `codex.log`, Noelle's settings), the
+  list of her own pull requests that `ship` and `land` check, `ai-run`'s notes of which model is out, and the
+  tools in `~/bin`. Codex's answer is read from what it printed, not from a file.
 - **It has the network.** Anything it can read, it can send out. A prompt injected into something it reads can
   ask it to.
 - **It can talk to her.** Its answer goes back to Simone, who still has her tools, and it can write the folders
@@ -193,3 +200,23 @@ coordinator has read one list and `--delete` is added to that step.
   Mac's wrangler sign-in: 64 images of the runner, 36.91 GB, 59 listed to go.
 - The deploy step uses the runner's own token, and its first read worked: deploy run 53285068108 (2 Jan 2027)
   listed 66 images, 38.54 GB, 60 to go. Worker versions from the fourth newest back are among those 60.
+
+## What is left before the switch (as of the planted-links change)
+
+**The coordinator**
+
+1. Land that change and see "Deploy the jobs runner" go green on main (it rebuilds the backup image).
+2. Set the runner's two secrets: `npm run vault:sync:runner`. The Worker's two are already there (its spend
+   read worked, item 3 above).
+3. Confirm Noelle is off.
+4. Run TEST turns 1 to 4, with the switch back to `"off"` and the GitHub workflow enabled after each.
+5. Separately: the old-image cleanup she approved on 2 Jan 2027, as its own change, with the keep and delete
+   list read before anything is deleted.
+
+**Sequoia**
+
+1. Her signed-in session for each switch-on for a TEST turn, for naming turn 2's ask, and for "Stop
+   everything" and "Resume" in turn 4.
+2. Accept that the backup is Claude only until a Codex sign-in step is built.
+3. The final switch-on, once turns 1 to 4 pass.
+

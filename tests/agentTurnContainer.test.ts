@@ -3,6 +3,7 @@
  * HOW IT BREAKS: a stopped turn leaves a process working after its lease is freed; the image runs as
  * root, carries a secret or takes "latest"; the runner loses the class, the size or the 60-minute room.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +73,11 @@ describe("the agent turn image and its room on the runner", () => {
     expect(readFileSync("scripts/ops/agent-image-proof.sh", "utf8")).toContain("node scripts/ops/jail-proof.mjs");
   });
 
+  // The proof runs only inside the built image, so a mistake that stops it parsing shows nowhere else before then.
+  it("has a jail proof Node can parse", () => {
+    execFileSync(process.execPath, ["--check", "scripts/ops/jail-proof.mjs"], { stdio: "pipe" });
+  });
+
   it("refuses every Claude session in the image /proc, and proves the jail with the line the TEST turn runs", () => {
     const managed = JSON.parse(readFileSync("workers/jobs-runner/jail/managed-settings.json", "utf8"));
     expect(managed.permissions.deny).toContain("Read(//proc/**)");
@@ -111,15 +117,16 @@ describe("her tools socket in the image", () => {
     const home = mkdtempSync("/tmp/tt-"); // short: the run's unix socket lives under it
     if (image) mkdirSync(join(home, ".agent-private"));
     vi.stubEnv("HOME", home);
-    let seen = { turn: "", settings: "", socketThere: false };
+    let seen = { turn: "", settings: "", socketThere: false, written: [] as string[], cooldown: "" };
     const message = { body: "hello", source: "boss_page" };
     await runAgent({ id: "tsk", lease: 1, roster: [], message } as never, "PROMPT", async () => ({ ok: true }), "claude_seat", null, {
-      runAsImpl: async (_who: string, options: { env: Record<string, string> }) => {
+      runAsImpl: async (_who: string, options: { out: string; env: Record<string, string> }) => {
         const turn = options.env.AGENT_TOOLS_TURN ?? "";
         const settings = String(/--settings (\S+)/.exec(options.env.AI_RUN_CLAUDE_ARGS!)![1]);
         const server = JSON.parse(readFileSync(String(/--mcp-config (\S+)/.exec(options.env.AI_RUN_CLAUDE_ARGS!)![1]), "utf8"));
         const socket = join(home, ".agent-private", turn, "tools.sock");
-        seen = { turn, settings, socketThere: Boolean(turn) && existsSync(socket) && JSON.stringify(server).includes(socket) };
+        const rules = String(/--append-system-prompt-file (\S+)/.exec(options.env.AI_RUN_CLAUDE_ARGS!)![1]);
+        seen = { turn, settings, socketThere: Boolean(turn) && existsSync(socket) && JSON.stringify(server).includes(socket), written: [options.out, rules], cooldown: options.env.AI_RUN_COOLDOWN_DIR ?? "" };
         return { code: 0, stdout: "", stderr: "" };
       },
     } as never);
@@ -134,7 +141,10 @@ describe("her tools socket in the image", () => {
     expect(cloud.turn).toMatch(/^[0-9a-f-]{36}$/);
     expect(cloud.socketThere).toBe(true);
     expect(cloud.settings).toBe(join(cloud.home, ".agent-private", cloud.turn, "settings.json"));
+    // Her session log (ai-run appends to it again on failover) and her rules (the system prompt): the same folder.
+    expect(cloud.written).toEqual(["session.jsonl", "persona.md"].map((name) => join(cloud.home, ".agent-private", cloud.turn, name)));
     expect(cloud.left).toEqual([]);
+    expect(cloud.cooldown).toBe(join(cloud.home, ".agent-private", "lane-cooldown"));
     expect(process.env.AGENT_TOOLS_TURN).toBeUndefined();
   });
 
@@ -142,5 +152,6 @@ describe("her tools socket in the image", () => {
     const mac = await herRun(false);
     expect(mac.turn).toBe("");
     expect(mac.settings).toContain(join(mac.home, ".boss-os", "simone"));
+    expect(mac.written[0]).toMatch(/\.boss-os\/simone\/[0-9a-f-]{36}\.jsonl$/);
   });
 });

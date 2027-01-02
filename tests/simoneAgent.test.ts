@@ -182,7 +182,7 @@ it("the retired KDP watch keeps its locked args and may never send mail", async 
 
 it("opens a fresh Codex fallback with its own broker, cached search and isolated command access", async () => {
   const { codexAgentArgs } = await import("../scripts/ops/simone.mjs");
-  const args = codexAgentArgs("/fixture/result", "/fixture/tools.sock");
+  const args = codexAgentArgs("/fixture/tools.sock");
   expect(args).toContain("--ignore-user-config");
   expect(args).toContain("--ephemeral");
   expect(args).toContain('web_search="cached"');
@@ -432,7 +432,7 @@ it("gives Simone's runner no tool that reaches an arbitrary URL", () => {
   expect(settings.permissions.deny).toContain("mcp__claude-in-chrome");
   expect(settings.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false });
   expect(settings.sandbox.network.allowedDomains).toEqual([]);
-  const codex = codexAgentArgs("/out", "/sock").join(" ");
+  const codex = codexAgentArgs("/sock").join(" ");
   expect(codex).toContain('web_search="cached"');
   expect(codex).toContain("permissions.simone.network.enabled=false");
   // A WebFetch in a log is not counted as work: it cannot be hers.

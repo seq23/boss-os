@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { playbookFrom } from "../noelle-linkedin.mjs";
 import { liveBrainMd } from "../noelle-weekly.mjs";
-import { scratchDir } from "./private-dir.mjs";
+import { cooldownDir, scratchDir } from "./private-dir.mjs";
 
 /** Four model reads, each with one retry: longer than this and nothing is sent. */
 export const GATES_TIMEOUT_MS = 30 * 60_000;
@@ -27,7 +27,7 @@ const CHECK_LANES = ["claude", "codex"];
  * checked against a spent plan. No note, or one that cannot be read, is worth a try: the check itself
  * answers UNKNOWN if the lane turns out spent, and the email goes on waiting.
  */
-export async function planRoom({ dir = process.env.AI_RUN_COOLDOWN_DIR || join(homedir(), ".boss-os", "lane-cooldown"), now = Date.now() } = {}) {
+export async function planRoom({ dir = cooldownDir(), now = Date.now() } = {}) {
   for (const lane of CHECK_LANES) {
     const note = await readFile(join(dir, lane), "utf8").catch(() => "");
     if (!(Number(note.split("\t")[0]) * 1000 > now)) return true;
