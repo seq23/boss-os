@@ -15,6 +15,6 @@ export async function askToBrowse(ask, { mark, to, send }) {
     },
   });
   // Boss OS must answer that it recorded the ask; otherwise the next load sends it again, and says so.
-  if (sent.ok) sent.marked = await mark(ask.account).then((r) => r?.ok === true, () => false);
+  if (sent.ok) sent.marked = await Promise.resolve().then(() => mark(ask.account)).then((r) => r?.ok === true, () => false);
   return sent;
 }

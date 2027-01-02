@@ -113,6 +113,10 @@ const WORKSPACE_BEARER = "src/worker/boss/agents/simoneAccounts.ts";
 const SWITCH_READER_BEARER = "src/worker/boss/switches/read.ts";
 // Its read back after a stop: GETs of GitHub workflow runs only.
 const STOP_READER_BEARER = "src/worker/boss/switches/stopRead.ts";
+// The TikTok loader's Buffer adapter: Buffer is a posting service, not a model. Exempt only while every
+// address written in it is Buffer's own. SDK imports and model host checks still apply to it.
+const BUFFER_BEARER = "src/worker/boss/growth/tiktokBuffer.ts";
+const onlyBufferHosts = (source) => [...source.matchAll(/https?:\/\/([^/"'`\s]*)/g)].every(([, host]) => host === "api.buffer.com" || host === "uploads.buffer.com");
 
 export function checkSources(files, checkStale = false) {
   const violations = [];
@@ -125,7 +129,7 @@ export function checkSources(files, checkStale = false) {
     if (MODEL_HOSTNAMES.test(source)) {
       violations.push(`${rel}: model API hostname outside Boss OS's model router`);
     }
-    if (![WORKSPACE_BEARER, SWITCH_READER_BEARER, STOP_READER_BEARER].includes(rel) && /\bfetch\s*\(/.test(source) && BEARER.test(source)) {
+    if (![WORKSPACE_BEARER, SWITCH_READER_BEARER, STOP_READER_BEARER].includes(rel) && !(rel === BUFFER_BEARER && onlyBufferHosts(source)) && /\bfetch\s*\(/.test(source) && BEARER.test(source)) {
       violations.push(`${rel}: fetch + Bearer authorization outside Boss OS's model router (bearer-token model call)`);
     }
   }
@@ -158,6 +162,8 @@ function selfTest() {
   const failures = [];
   if (checkSources({ [SWITCH_READER_BEARER]: 'await fetch("https://api.github.com/x", { headers: { authorization: "Bearer " + t } });' }).length !== 0) failures.push("the job-state reader was flagged");
   if (checkSources({ [STOP_READER_BEARER]: 'await fetch("https://api.github.com/x", { headers: { authorization: "Bearer " + t } });' }).length !== 0) failures.push("the stop reader was flagged");
+  const buffer = 'const API = "https://api.buffer.com";\nawait fetch(API, { headers: { authorization: `Bearer ${key}` } });';
+  if (checkSources({ [BUFFER_BEARER]: buffer }).length !== 0) failures.push("the Buffer adapter was flagged");
   if (checkSources(clean).length !== 0) failures.push("clean fixture was flagged (the router must be the allowed path)");
 
   const cases = {
@@ -168,6 +174,9 @@ function selfTest() {
     "model host in the job-state reader": { ...clean, [SWITCH_READER_BEARER]: 'await fetch("https://api.anthropic.com/v1/messages")' },
     "model host in the stop reader": { ...clean, [STOP_READER_BEARER]: 'await fetch("https://api.anthropic.com/v1/messages")' },
     "bearer-token model call in the client": { ...clean, "src/client/sneaky.tsx": 'await fetch(url, { headers: { authorization: "Bearer " + key } });' },
+    "a model call added to the Buffer adapter": { [BUFFER_BEARER]: `${buffer}\nawait fetch("https://api.openai.com/v1/responses", {});` },
+    "another host added to the Buffer adapter": { [BUFFER_BEARER]: `${buffer}\nawait fetch("https://models.example.com/v1/chat", {});` },
+    "the same Buffer code in another file": { "src/worker/boss/growth/other.ts": buffer },
     "a router file in a look-alike folder": { ...clean, "src/worker/boss/routerx/openai.ts": 'await fetch("https://api.openai.com/v1")' },
   };
   for (const [name, files] of Object.entries(cases)) {

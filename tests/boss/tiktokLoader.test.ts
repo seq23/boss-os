@@ -452,5 +452,8 @@ describe("each safety part, on its own", () => {
     expect((await with_(async () => ({ ok: true }))).marked).toBe(true);
     expect((await with_(async () => ({ ok: false }))).marked).toBe(false);
     expect((await with_(async () => { throw new Error("offline"); })).marked).toBe(false);
+    // A mark that answers nothing, or throws before it returns a promise, is "not recorded", never a crash.
+    expect((await with_((() => {}) as any)).marked).toBe(false);
+    expect((await with_((() => { throw new Error("offline"); }) as any)).marked).toBe(false);
   });
 });
