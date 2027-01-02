@@ -70,6 +70,8 @@ export function OpenLoops() {
   const waiting = board.waiting.filter((l) => l.id !== friday.picked?.id);
   const fridayWords = dayWords(friday.day);
   const projects = board.projects.filter((l) => l.id !== friday.picked?.id);
+  // A project waiting on a step is still a project: "none to pick" and "no projects" would both be untrue.
+  const held = waiting.filter((l) => rowType(l) === "project");
   const titleById = new Map(data.loops.map((l) => [l.id, titleOf(l)]));
   const pick = (id: string, on: boolean) => api.pickFriday(id, on).then(() => { setPickError(null); return load(); }).catch((e) => setPickError(saveError(e)));
   const row = (kind: Kind) => (l: Loop) => <Row key={l.id} loop={l} kind={kind} data={data} friday={friday.day} onChanged={load} />;
@@ -116,7 +118,11 @@ export function OpenLoops() {
             )}
         </div>
       ) : friday.choices.length === 0 ? (
-        <p className="brain-hint" data-testid="open-loops-friday">No projects to pick from yet. Give a row the type Project and it shows here.</p>
+        <p className="brain-hint" data-testid="open-loops-friday">
+          {held.length === 0
+            ? "No projects to pick from yet. Give a row the type Project and it shows here."
+            : `Nothing to pick yet: every project is waiting on an earlier step. ${held.map((l) => `${titleOf(l)} is after ${titleById.get(l.blocked_by ?? "") ?? "an earlier step"}`).join("; ")}.`}
+        </p>
       ) : (
         <details className="brain-expander loops-fold" data-testid="open-loops-friday" open={data.today === friday.day || undefined}>
           <summary>Pick one ({friday.choices.length}) ▾</summary>
@@ -133,7 +139,7 @@ export function OpenLoops() {
       {pickError && <p className="brain-card-line" role="alert">{pickError}</p>}
 
       <h2 className="email-map-business-name loops-parked-h">{friday.picked ? "Other projects" : "Projects"} ({projects.length})</h2>
-      {projects.length === 0 && <p className="brain-hint">{friday.picked ? "No other projects." : "No projects yet."}</p>}
+      {projects.length === 0 && <p className="brain-hint">{held.length > 0 ? "None ready: they are waiting on earlier steps." : friday.picked ? "No other projects." : "No projects yet."}</p>}
       <div className="brain-cards" data-testid="open-loops-projects">{projects.map(row("work"))}</div>
 
       <h2 className="email-map-business-name loops-parked-h">{checksWords(counts)}</h2>

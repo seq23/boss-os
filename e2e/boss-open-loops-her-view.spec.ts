@@ -251,6 +251,8 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       await expect(loops.getByRole("heading", { name: /^Not sorted yet/ })).toHaveCount(0);
       await expect(loops.getByText("E2E count growth row")).toHaveCount(0);
       await toggle.click();
+      // Growth rows keep their own closed, counted fold inside the agent work.
+      await page.getByTestId("open-loops-growth").locator("summary").click();
       await expect(loops.getByText("E2E count growth row")).toBeVisible();
 
       // An unsorted agent row and a parked one: both are in the one count.
@@ -267,6 +269,18 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       await toggle.click();
       await expect(loops.getByText("E2E count agent row")).toBeVisible();
       await expect(loops.getByText("E2E count parked row")).toBeVisible();
+    });
+
+    test("when every project is waiting on a step, This Friday says so and on what", async ({ page }) => {
+      await unlock(page);
+      await onlyRows(page, [
+        { title: "E2E the step before", owner: "sequoia", row_type: "decide", next_date: null },
+        { title: "E2E the held project", owner: "sequoia", row_type: "project", blocked_by: "count-0" },
+      ]);
+      await page.goto("/boss?tab=loops");
+      await expect(page.getByTestId("open-loops-friday")).toHaveText("Nothing to pick yet: every project is waiting on an earlier step. E2E the held project is after E2E the step before.");
+      await expect(page.getByTestId("open-loops")).not.toContainText("No projects");
+      await expectNoSidewaysScroll(page);
     });
 
     test("a row of hers waiting on an earlier step is a card she can edit or close", async ({ page }) => {
