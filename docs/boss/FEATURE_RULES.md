@@ -1462,12 +1462,12 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
     is her Mac first, then GitHub. Events ring at once. A code check with no model runs every minute on the Mac and in
     the Worker. An urgent item (her own asks, partner words, high risk) waits 2 minutes for the Mac, a routine one 10;
     with two Mac check-ins missed, GitHub takes it at once. An unchanged item wakes her once, then after an hour. A run
-    GitHub accepts and never starts is given back after 10 minutes. A full model look is filed only after 4 hours with
+    GitHub accepts and never starts is given back after 10 minutes (5 when the backup can take it, item 11). A full model look is filed only after 4 hours with
     no finished turn: never two waiting, behind every real ask, at most 6 a day, a failed one not retried within an
     hour, and it emails nobody by itself. Noelle gets no look, and no wake at all while she is off. The numbers and the
     two switches (`agent_wake_fast`, `agent_look`) are in `agents/wakeTimes.ts`. Code: `agents/wake.ts`,
     `scripts/ops/agent-wake.mjs`. Test: `tests/boss/agentWake.test.ts`.
-11. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue.
+11. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue. GitHub hands off to it (1 Jan 2027): a run that has not started in 5 minutes, or at once while GitHub is refusing or down, and only for an ask her Mac has already had its time on. One runner holds a turn at a time; a lost run gets one backup try; 12 backup starts an hour at most, and 5 minutes off after a failed one. While it can take an ask, the text-only cloud answer waits. There is no second timer. Noelle only once her switch reads run and the business map has her live. Code: `agents/cloud/turns.ts`, `agents/wake.ts`. Test: `tests/boss/agentHandoff.test.ts`.
 
 
 ## The Agent Bridge

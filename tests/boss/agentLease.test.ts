@@ -17,6 +17,7 @@ import { claimSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/
 import { LEASE_MS, leaseRow, renewLease, takeLease } from "../../src/worker/boss/agents/cloud/lease";
 import { DOLLARS_PER_SECOND } from "../../src/worker/boss/agents/cloud/meter";
 import { CONTAINER_KEY, endTurn, reapCloud, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { macKey } from "../../src/worker/boss/agents/wakeTimes";
 import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
 import { CLOUDFLARE_OVERAGE_CAP_CENTS } from "../../src/shared/models/ledger.mjs";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
@@ -45,6 +46,8 @@ const reading = (at = Date.now() - 60_000, usedCents = 0, projectedCents = usedC
 async function on() {
   await setSetting(env.DB, CONTAINER_KEY, "on");
   await reading();
+  // Her Mac away and no GitHub to start a run with (this env has no credential): the container takes a due ask.
+  for (const agent of ["simone", "noelle"] as const) await setSetting(env.DB, macKey(agent), String(Date.now() - 3_600_000));
 }
 const taskOf = async (id: string) => (await row<{ status: string; attempts: number }>(`SELECT status, attempts FROM tasks WHERE id = ?`, id))!;
 const status = async (id: string) => (await taskOf(id)).status;

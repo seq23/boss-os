@@ -1,0 +1,254 @@
+/**
+ * GitHub hands off to the container: her Mac, then GitHub, then the container, one runner at a time.
+ * HOW IT BREAKS, each proven here:
+ *   - a GitHub run that never starts holds the ask: handed on at 5 minutes, only when the container can take it;
+ *   - GitHub refuses (its limit, or down): the container does not wait for a run that cannot come;
+ *   - double start: two ticks, or a late GitHub run, never work the same ask;
+ *   - the container is tried once per lost run, is left alone after a failed start, and is capped by the hour;
+ *   - off, which is how it lands, changes nothing.
+ */
+import { env as testEnv } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { claimedSimone, claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
+import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
+import { giveBackUnstarted, wakeTick } from "../../src/worker/boss/agents/wake";
+import { dispatchFailedKey, DISPATCH_FAILED_WAIT_MS, macKey, startsKey, STARTS_AN_HOUR } from "../../src/worker/boss/agents/wakeTimes";
+import { CONTAINER_KEY, endTurn, handOff, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
+import { setSetting } from "../../src/worker/boss/lib/settings";
+import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
+import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
+import type { Env } from "../../src/worker/boss/env";
+import { insertTask, row, uid } from "./helpers";
+
+const env = testEnv as unknown as Env;
+const MIN = 60_000;
+const ask = { source: "boss_page", subject: "Fixture", body: "Check the team's work." } as const;
+
+/** The Worker with a jobs runner that records its starts; `github` true also gives it the means to start a GitHub run. */
+function worker({ status = 202, github = true } = {}) {
+  const calls: any[] = [];
+  const JOBS_RUNNER = { fetch: async (req: Request) => { calls.push(await req.json()); return new Response("{}", { status }); } };
+  return { calls, env: { ...env, JOBS_RUNNER, ...(github ? { GITHUB_SEQ23_PAT: "test-pat" } : {}) } as unknown as Env };
+}
+async function on(now: number) {
+  await setSetting(env.DB, CONTAINER_KEY, "on");
+  await putCloudflareMonth(env.DB, { usedCents: 0, projectedCents: 0, unread: [] }, now - MIN);
+}
+const macAt = (agent: "simone" | "noelle", at: number) => setSetting(env.DB, macKey(agent), String(at));
+const macAway = (agent: "simone" | "noelle", now: number) => macAt(agent, now - 60 * MIN);
+const task = async (id: string) => {
+  const t = (await row<{ status: string; input: string }>(`SELECT status, input FROM tasks WHERE id = ?`, id))!;
+  return { status: t.status, ...(JSON.parse(t.input) as Record<string, unknown>) };
+};
+/** A call a GitHub run claimed at `at` and never started. */
+async function lostRun(at: number) {
+  const id = await fileSimoneMessage(env, ask, undefined, at);
+  const turn = uid("ghturn");
+  const call = (await claimSimone(env, at, false, turn, false, true, null, true))!;
+  expect(call.id).toBe(id);
+  return { id, turn, lease: call.lease };
+}
+
+describe("a GitHub run that never starts", () => {
+  it("is handed to the container at 5 minutes, not before, and the two are never both on it", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    const w = worker();
+    const run = await lostRun(now);
+    expect(await giveBackUnstarted(w.env, now + 4 * MIN)).toBe(0);
+    expect(await handOff(w.env, "simone", now + 4 * MIN)).toBe("idle");
+    expect(w.calls).toHaveLength(0);
+    expect(await giveBackUnstarted(w.env, now + 5 * MIN)).toBe(1);
+    expect(await handOff(w.env, "simone", now + 5 * MIN)).toBe("started");
+    expect(w.calls).toHaveLength(1);
+    const held = await task(run.id);
+    expect(held.status).toBe("running");
+    // GitHub's own wait stays, the run is not counted as unstarted again, and the mark is spent.
+    expect(held.agent_github_at).toBe(now);
+    expect(held.agent_unstarted).toBeUndefined();
+    expect(held.agent_handoff).toBeUndefined();
+    // The GitHub run wakes up late: it gets nothing.
+    expect(await claimedSimone(w.env, run.id, run.lease, run.turn, now + 6 * MIN)).toBeNull();
+    expect((await row<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE status = 'running'`))!.n).toBe(1);
+  });
+
+  it("is handed on by the one-minute tick itself", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    const w = worker();
+    await lostRun(now);
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    expect(await wakeTick(w.env, now + 5 * MIN, fetchImpl as any)).toMatchObject({ give_back: 1, simone_container: "started" });
+    expect(w.calls).toHaveLength(1);
+  });
+
+  it("keeps GitHub its full 10 minutes while the container is off, and starts nothing", async () => {
+    const now = Date.now();
+    await macAway("simone", now);
+    const w = worker();
+    await lostRun(now);
+    expect(await giveBackUnstarted(w.env, now + 9 * MIN)).toBe(0);
+    expect(await giveBackUnstarted(w.env, now + 11 * MIN)).toBe(1);
+    expect(await handOff(w.env, "simone", now + 11 * MIN)).toBe("off");
+    expect(w.calls).toHaveLength(0);
+  });
+
+  it("two ticks at once start one container", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    const w = worker();
+    await lostRun(now);
+    await giveBackUnstarted(w.env, now + 5 * MIN);
+    const woke = await Promise.all([handOff(w.env, "simone", now + 5 * MIN), handOff(w.env, "simone", now + 5 * MIN)]);
+    expect(woke.filter((x) => x === "started")).toHaveLength(1);
+    expect(w.calls).toHaveLength(1);
+  });
+
+  it("stays as it was when the container does not start, and is tried again later", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    const w = worker({ status: 500 });
+    const run = await lostRun(now);
+    await giveBackUnstarted(w.env, now + 5 * MIN);
+    expect(await handOff(w.env, "simone", now + 5 * MIN)).toBe("not_started");
+    expect(await task(run.id)).toMatchObject({ status: "queued", agent_github_at: now, agent_handoff: now + 5 * MIN });
+    expect(await handOff(w.env, "simone", now + 5 * MIN + DISPATCH_FAILED_WAIT_MS)).toBe("not_started");
+    expect(w.calls).toHaveLength(2);
+  });
+
+  it("is her Mac's if her Mac gets there first, and no longer marked for the container", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    const w = worker();
+    const run = await lostRun(now);
+    await giveBackUnstarted(w.env, now + 5 * MIN);
+    expect((await claimSimone(w.env, now + 5 * MIN))!.id).toBe(run.id);
+    expect((await task(run.id)).agent_handoff).toBeUndefined();
+    expect(await handOff(w.env, "simone", now + 5 * MIN)).not.toBe("started");
+    expect(w.calls).toHaveLength(0);
+  });
+
+  it("gets one container try: one that ends without an answer goes back to the usual order", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    const w = worker();
+    const run = await lostRun(now);
+    await giveBackUnstarted(w.env, now + 5 * MIN);
+    await handOff(w.env, "simone", now + 5 * MIN);
+    expect(await endTurn(w.env, "simone", w.calls[0].turn_id, false, now + 6 * MIN)).toBe(true);
+    expect((await task(run.id)).status).toBe("queued");
+    expect(await handOff(w.env, "simone", now + 30 * MIN)).toBe("idle");
+    expect(w.calls).toHaveLength(1);
+  });
+});
+
+describe("GitHub refusing", () => {
+  /** Her Mac away, an ask old enough to be due. */
+  async function due(now: number) {
+    await on(now);
+    await macAway("simone", now);
+    return fileSimoneMessage(env, ask, undefined, now - 15 * MIN);
+  }
+
+  it("hands a due ask to the container at once; a working GitHub keeps it", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker();
+    expect(await handOff(w.env, "simone", now)).toBe("idle");
+    await setSetting(env.DB, dispatchFailedKey("simone"), String(now - DISPATCH_FAILED_WAIT_MS));
+    expect(await handOff(w.env, "simone", now)).toBe("idle");
+    await setSetting(env.DB, dispatchFailedKey("simone"), String(now));
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    expect((await task(id)).status).toBe("running");
+  });
+
+  it("still gives her Mac its time first", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAt("simone", now);
+    const id = await fileSimoneMessage(env, ask, undefined, now);
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("nothing");
+    expect((await task(id)).status).toBe("queued");
+    expect(w.calls).toHaveLength(0);
+  });
+
+  it("leaves the container alone for a while after a failed start", async () => {
+    const now = Date.now();
+    await due(now);
+    const w = worker({ github: false, status: 500 });
+    expect(await handOff(w.env, "simone", now)).toBe("not_started");
+    expect(await handOff(w.env, "simone", now + MIN)).toBe("held_off");
+    expect(w.calls).toHaveLength(1);
+    expect(await handOff(w.env, "simone", now + DISPATCH_FAILED_WAIT_MS)).toBe("not_started");
+    expect(w.calls).toHaveLength(2);
+  });
+
+  it("leaves it alone too when the run could not run the ask", async () => {
+    const now = Date.now();
+    await due(now);
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    expect(await endTurn(w.env, "simone", w.calls[0].turn_id, false, now + MIN, false)).toBe(true);
+    expect(await handOff(w.env, "simone", now + 2 * MIN)).toBe("held_off");
+    expect(w.calls).toHaveLength(1);
+  });
+
+  it(`stops at ${STARTS_AN_HOUR} container starts in an hour`, async () => {
+    const now = Date.now();
+    await due(now);
+    await setSetting(env.DB, startsKey("simone", "cloud"), JSON.stringify(Array(STARTS_AN_HOUR).fill(now - MIN)));
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("capped");
+    expect(w.calls).toHaveLength(0);
+    expect(await handOff(w.env, "simone", now + 60 * MIN)).not.toBe("capped");
+  });
+
+  it("holds the text-only answer back while the container can take the ask", async () => {
+    const now = Date.now();
+    await due(now);
+    const w = worker({ github: false });
+    const fetchImpl = vi.fn();
+    expect(await routeSimoneWhenMacIsDown(w.env, now, [], fetchImpl as any)).toBe("waits_for_container");
+    await setSetting(env.DB, CONTAINER_KEY, "off");
+    expect(await routeSimoneWhenMacIsDown(w.env, now, [], fetchImpl as any)).not.toBe("waits_for_container");
+  });
+});
+
+describe("Noelle's lost run", () => {
+  const live = () => {
+    const map = structuredClone(BUSINESS_MAP);
+    [...map.agents, ...(map.switches ?? [])].find((e: any) => e.name === "Noelle")!.status = "live";
+    return map;
+  };
+  const lostCall = (at: number) => insertTask({
+    status: "running", employee_id: "emp_growth", lane: "ops", title: "Fixture call", intake_kind: "one_off",
+    input: JSON.stringify({ source: "boss_page", agent_github_at: at, agent_unstarted: 1, agent_dispatch: "turn-n" }),
+  });
+
+  it("is handed on early only when her switch is run and the map has her on", async () => {
+    const now = Date.now();
+    await on(now);
+    const id = await lostCall(now);
+    const w = worker();
+    // Off on the map, as shipped: her switch reading run is not enough.
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
+    expect(await giveBackUnstarted(w.env, now + 5 * MIN)).toBe(0);
+    // On the map but paused by her: not either.
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "paused" }));
+    expect(await giveBackUnstarted(w.env, now + 5 * MIN, live())).toBe(0);
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
+    expect(await giveBackUnstarted(w.env, now + 5 * MIN, live())).toBe(1);
+    expect(await handOff(w.env, "noelle", now + 5 * MIN)).toBe("off");
+    expect((await task(id)).status).toBe("queued");
+    expect(w.calls).toHaveLength(0);
+    expect(await startContainerTurn(w.env, "noelle", now + 5 * MIN, live())).not.toBe("off");
+  });
+});
