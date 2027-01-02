@@ -217,8 +217,12 @@ siteAudit.post("/site-audit-findings", async (c) => {
       refused.push(`finding ${i + 1}: says no repository serves ${domainOfRow({ domain: text(f?.domain, 200), project })}, but ${listed.repo} does (${listed.source}). Report it against ${listed.repo}.`);
       continue;
     }
-    // An off-limits row for a repository the fixer may change is stale policy, not a finding.
-    if (disposition === "off_limits" && repo && mayAutoFix(repo)) {
+    /*
+     * An off-limits row for a repository the fixer may change is stale policy, not a finding, EXCEPT on one brief of
+     * the Search Readiness list (`checklist:<domain>`): the fixer is told to record a held or protected brief exactly
+     * that way (ahrefs-audit-fix.sh), and refusing it turned a whole week's report red (2 Jan 2027, 3 of 91 rows).
+     */
+    if (disposition === "off_limits" && repo && mayAutoFix(repo) && !project.startsWith("checklist:")) {
       refused.push(`finding ${i + 1}: calls ${repo} off limits, but it is not on the fixer's list (repoPolicy.mjs). Fix it there.`);
       continue;
     }

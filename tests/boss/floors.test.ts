@@ -472,3 +472,34 @@ describe("golden replay: the best example of each deliverable still passes, and 
     expect(JSON.parse(kept!.measured).new_rows).toBe(0);
   });
 });
+
+/** 31 Dec 2026: the tool scout found 2 new and 1 repeat, and failed; it was asked for "three or fewer" and never shown the list. */
+describe("the tool scout can reach its own floor", () => {
+  it("is asked for five, and is shown the names already on the list, newest first", async () => {
+    const { materialiseDueDuties } = await import("../../src/worker/boss/duties/materialise");
+    const { env } = await import("cloudflare:test");
+    const row = (id: string, name: string, at: number) => env.DB.prepare(
+      `INSERT INTO tool_suggestions (id, name, url, serves, what_it_does, status, created_at, updated_at) VALUES (?,?,?, 'ops', 'x', 'new', ?, ?)`,
+    ).bind(id, name, `https://${id}.example`, at, at).run();
+    await row("tol_listed_a", "Older Listed Tool", 1);
+    await row("tol_listed_b", "Newer\nListed Tool", Date.parse("2026-11-20T15:00:00Z"));
+    await env.DB.prepare(`UPDATE standing_duties SET suspended = 1`).run();
+    await env.DB.prepare(`UPDATE standing_duties SET next_due_at = 0, suspended = 0, last_run_at = NULL, owner_prompt = NULL WHERE id = 'duty_tool_scout'`).run();
+    await materialiseDueDuties(env as any, Date.parse("2026-11-23T15:00:00Z"));
+    const t = await env.DB.prepare(`SELECT input FROM tasks WHERE id = (SELECT last_task_id FROM standing_duties WHERE id = 'duty_tool_scout')`).first<{ input: string }>();
+    const prompt = String(JSON.parse(t!.input).prompt);
+    expect(prompt).toContain("Aim for five new tools");
+    const [older, newer] = [prompt.indexOf("- Older Listed Tool"), prompt.indexOf("- Newer Listed Tool")];
+    expect(newer).toBeGreaterThan(0);
+    expect(older).toBeGreaterThan(newer);
+    const d = await env.DB.prepare(`SELECT success_criteria AS s FROM standing_duties WHERE id = 'duty_tool_scout'`).first<{ s: string }>();
+    expect(d!.s).not.toMatch(/or fewer/);
+  });
+
+  it("a list that cannot be read, or another kind, adds nothing", async () => {
+    const { alreadyListed } = await import("../../src/worker/boss/duties/floors");
+    const down = { DB: { prepare: () => ({ all: async () => { throw new Error("down"); } }) } } as any;
+    expect(await alreadyListed(down, "tool_suggestions")).toBeNull();
+    expect(await alreadyListed(down, "sourcing_candidates")).toBeNull();
+  });
+});
