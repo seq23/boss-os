@@ -44,12 +44,13 @@ describe("the grader's mail rule", () => {
 });
 
 describe("the grader's Schedule row", () => {
-  it("deploys without West Peek's door: no binding to it, so a missing door cannot fail a Boss OS deploy", () => {
+  it("binds each OS's own grader door and nothing else", () => {
     const toml = readFileSync(new URL("../workers/grader/wrangler.toml", import.meta.url), "utf8");
     const live = toml.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
-    expect(live).not.toMatch(/west-peek-os|WPOS|GraderDoor"\s*\n[^[]*west/);
-    // Its one live door is Boss OS's own.
-    expect(live.match(/\[\[services\]\]/g)).toHaveLength(1);
+    expect(live).toContain('binding = "BOSS"\nservice = "boss-os"\nentrypoint = "GraderDoor"');
+    expect(live).toContain('binding = "WPOS"\nservice = "west-peek-os"\nentrypoint = "GraderDoor"');
+    expect(live.match(/\[\[services\]\]/g)).toHaveLength(2);
+    expect(live).not.toMatch(/d1_databases|r2_buckets|kv_namespaces/);
   });
 
   // A grader that never started has no run to watch: her morning email says "could not check"

@@ -73,8 +73,13 @@ const MISSED: Record<Power, string> = {
   ring: "could not send a TEST mail",
 };
 
+/** What West Peek OS says of a chief's turns: read from turns already run, never asked for. */
+export type Turn = "recent" | "none" | "seat_used_up" | "failing";
+
+const NO_TURN = { none: "has finished no turn since yesterday", failing: "its last turns all failed" };
+
 /** `cards` is null when the evidence could not be read: "could not check", never a pass and never a fail. */
-export function grade(run: Run | undefined, agent: Agent, cards: readonly string[] | null): Grade {
+export function grade(run: Run | undefined, agent: Agent, cards: readonly string[] | null, turn?: Turn): Grade {
   if (!run) return { agent, status: "unread", why: "the check did not run in time to ask it" };
   if (run.off) return { agent, status: "off" };
   if (run.none) return { agent, status: "none" };
@@ -87,8 +92,15 @@ export function grade(run: Run | undefined, agent: Agent, cards: readonly string
     card: mine.length > 0,
     ring: Boolean(run.ring),
   };
-  const why = POWERS.filter((p) => !powers[p]).map((p) => MISSED[p]).join("; ");
-  return { agent, status: why ? "red" : "green", powers, ...(why ? { why } : {}), ...(why && run.drill ? { drill: true } : {}) };
+  // West Peek's door tests the powers without a model turn, so a chief whose turns stopped is judged here too.
+  const chief = agent === "wren" || agent === "walker";
+  const dead = chief && (turn === "none" || turn === "failing") ? NO_TURN[turn] : "";
+  const why = [...POWERS.filter((p) => !powers[p]).map((p) => MISSED[p]), dead].filter(Boolean).join("; ");
+  if (!why && chief && turn !== "recent") {
+    return { agent, status: "unread", powers, why: turn === "seat_used_up" ? "its model seats are used up" : "whether it is taking turns could not be read" };
+  }
+  // A drill is only the word left out: a chief that is also taking no turns is a real red.
+  return { agent, status: why ? "red" : "green", powers, ...(why ? { why } : {}), ...(why && run.drill && !dead ? { drill: true } : {}) };
 }
 
 /** Green mornings in a row ending on `day`. A missing morning breaks the run. */

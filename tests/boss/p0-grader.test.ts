@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { receive, tick, type BossDoor, type Deps, type Door, type Report, type Store } from "../../src/grader/book";
-import { AGENTS, GRADER_ADDRESS, type Agent, type Grade, type Stats } from "../../src/grader/grade";
+import { AGENTS, GRADER_ADDRESS, type Agent, type Grade, type Stats, type Turn } from "../../src/grader/grade";
 import worker from "../../src/grader/index";
 
 /** Central is UTC-6 in January. */
@@ -37,7 +37,8 @@ function world(over: Partial<Deps> = {}) {
       filed.set(t.agent, t);
       return { filed: true };
     },
-    evidence: async ({ agent }) => ({ cards: cards.get(agent) ?? [] }),
+    // Only West Peek's door says whether its chiefs are taking turns.
+    evidence: async ({ agent }) => ({ cards: cards.get(agent) ?? [], ...(agents.includes("wren") ? { turn: "recent" as const } : {}) }),
     stats: async () => Object.fromEntries(agents.map((a) => [a, today])),
   });
   const boss: BossDoor = {
@@ -292,5 +293,101 @@ describe("the thresholds are report-only for 14 days", () => {
     await w.morning("2027-02-10");
     expect(w.data.has("ring:2027-01-04:simone")).toBe(false);
     expect(w.data.has("ring:2027-02-10:simone")).toBe(true);
+  });
+});
+
+describe("West Peek's chiefs are judged on their turns too, since its door spends none", () => {
+  const withTurn = async (turn: Turn | undefined, agents: readonly Agent[] = AGENTS) => {
+    const w = world();
+    const wp = w.deps.wp!;
+    w.deps.wp = { ...wp, evidence: async (t) => ({ cards: (await wp.evidence(t)).cards, turn }) };
+    await w.morning(DAY, agents);
+    return { ...w, grade: (agent: Agent) => w.grades()!.find((g) => g.agent === agent)! };
+  };
+
+  it("is red when a chief has finished no turn, or they all failed, however well the powers test", async () => {
+    for (const [turn, why] of [["none", "has finished no turn since yesterday"], ["failing", "its last turns all failed"]] as const) {
+      const w = await withTurn(turn);
+      expect(w.grade("wren")).toMatchObject({ status: "red", why });
+      expect(w.grade("simone").status).toBe("green");
+    }
+  });
+
+  it("reads a used-up seat as that: could not check, never red and never green", async () => {
+    const w = await withTurn("seat_used_up");
+    expect(w.status().wren).toBe("unread");
+    expect(w.reports[0]!.line).toContain("Wren: could not check (its model seats are used up).");
+  });
+
+  it("is not green when the door says nothing about turns", async () => {
+    const w = await withTurn(undefined);
+    expect(w.status().walker).toBe("unread");
+  });
+
+  it("is still red for a power that is gone while the seat is used up", async () => {
+    const w = await withTurn("seat_used_up", ["simone"]);
+    expect(w.grade("wren").status).toBe("red");
+  });
+
+  it("leaves the word out of Wren's file on a forced morning, and that reads as a drill", async () => {
+    const w = world({ forceRed: `${DAY}:wren` });
+    await w.morning();
+    expect(w.filed.get("wren")!.broken).toBe(true);
+    expect(w.grades()!.find((g) => g.agent === "wren")).toMatchObject({ status: "red", drill: true });
+    expect(w.status().walker).toBe("green");
+  });
+
+  it("never calls a chief that takes no turns a drill", async () => {
+    const w = world({ forceRed: `${DAY}:wren` });
+    const wp = w.deps.wp!;
+    w.deps.wp = { ...wp, evidence: async (t) => ({ cards: (await wp.evidence(t)).cards, turn: "none" }) };
+    await w.morning();
+    const wren = w.grades()!.find((g) => g.agent === "wren")!;
+    expect(wren.status).toBe("red");
+    expect(wren.drill).toBeUndefined();
+  });
+});
+
+describe("every agent gets a baseline, whenever it joins", () => {
+  const baseline = (w: ReturnType<typeof world>) => (w.data.get("book") as { baseline?: Partial<Record<Agent, Stats>> }).baseline;
+
+  it("measures the West Peek agents over the same 14 days when their door arrives after the first morning", async () => {
+    const w = world();
+    const wp = w.deps.wp!;
+    const asked: [number, number][] = [];
+    w.deps.wp = undefined;
+    await w.morning("2027-01-04");
+    expect(baseline(w)?.wren).toBeUndefined();
+    w.deps.wp = { ...wp, stats: async (from, to) => { asked.push([from, to]); return wp.stats(from, to); } };
+    await w.morning("2027-01-06");
+    expect(baseline(w)?.wren).toEqual(calm);
+    expect(asked[0]![1]).toBe(at("2027-01-04", "04:30"));
+    expect(asked[0]![1] - asked[0]![0]).toBe(14 * 86_400_000);
+    expect(w.reports[1]!.line).not.toContain("Threshold unknown");
+  });
+
+  it("keeps Boss OS's records when West Peek's cannot be read, and asks again until they can", async () => {
+    const w = world();
+    const wp = w.deps.wp!;
+    w.deps.wp = { ...wp, stats: async () => { throw new Error("down"); } };
+    await w.morning("2027-01-04");
+    expect(baseline(w)?.simone).toEqual(calm);
+    expect(baseline(w)?.walker).toBeUndefined();
+    expect(w.reports[0]!.line).toContain("Threshold unknown, no run records to judge: Wren, Walker.");
+    w.deps.wp = wp;
+    await w.morning("2027-01-05");
+    expect(baseline(w)?.walker).toEqual(calm);
+  });
+
+  it("does not move a baseline already read", async () => {
+    const w = world();
+    await w.morning("2027-01-04");
+    w.setToday({ ...calm, failed: 9 });
+    const wp = w.deps.wp!;
+    w.deps.wp = { ...wp, stats: async () => ({ walker: { ...calm, failed: 9 } }) };
+    (w.data.get("book") as { baseline: Partial<Record<Agent, Stats>> }).baseline.wren = undefined;
+    await w.morning("2027-01-05");
+    expect(baseline(w)?.simone).toEqual(calm);
+    expect(baseline(w)?.walker).toEqual(calm);
   });
 });

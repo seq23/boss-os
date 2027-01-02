@@ -1575,5 +1575,16 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
    unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
    Schedule); one that has never reported is said in that email as could not check.
 8. One forced red, set by `FORCE_RED` in `workers/grader/wrangler.toml`, proves the alarm on a set day.
+9. Wren and Walker are tested through West Peek OS's own door (`GraderDoor`, a service binding; West Peek OS
+   `docs/OPERATIONS.md`, "The outside grader's door"). No model turn is spent: each power is the code a chief's own turn
+   uses. Only pass or fail evidence and counts cross: never a name, a card's words, mail text or LP data. Copied from
+   Boss OS's door; the two systems share nothing else.
+10. Because that door spends no turn, a chief is also judged on the turns already run in the last 26 hours: none, or all
+    failing, is red however well the powers test. Seats used up, or a door that says nothing about turns, is "could not
+    check": never red, never green.
+11. Each agent's baseline is filled when its run records are first read, over the same 14 days as everyone's. A door
+    that is down or arrives late is asked again; it never leaves an agent without a threshold for good, and never hides
+    the other system's records.
+12. West Peek OS is deployed with `GraderDoor` before the grader deploys, or wrangler refuses the binding.
 
-Not built: Wren's and Walker's door (`GraderDoor`) in West Peek OS; Noelle's TEST path.
+Not built: Noelle's TEST path.
