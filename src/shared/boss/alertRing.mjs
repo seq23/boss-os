@@ -34,6 +34,7 @@ export const ALERT_KINDS = Object.freeze({
   "site-down": kind("system", "urgent", "A site is not serving. Get it serving, or delegate it.", true),
   "site-check": kind("system", "site", "A check on a site failed. Open the site, find why and get it fixed."),
   "draft-waiting": kind("system", "urgent", "An ask she emailed has waited a day and is not done; a backup model may have drafted it, and a draft is never sent. The ref is mail-task:<task id>. Read that task, do the work, and answer her.", true),
+  "sign-in-dead": kind("system", "urgent", "An AI sign-in was refused and the agents are skipping it. The ref is lane:<place>:<family>. Get the sign-in renewed; the card closes by itself once the sign-in answers.", true),
   "lead-watch": kind("system", "urgent", "A lead form is not bringing leads through. Check the form and the lead's record.", true),
   "form-mailer": kind("system", "urgent", "A form's mail did not go out. Check the form and get the message through.", true),
   // Uncapped: a folded card's ref never reaches Simone.

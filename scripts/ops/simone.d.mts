@@ -69,7 +69,7 @@ export function runSimone(options: {
   github?: boolean;
   landTech?: (call: SimoneCall, pr: number, head: string | null) => Promise<string | null>;
   readSecond?: (ask: any) => Promise<any>;
-  limits?: { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void } | null;
+  limits?: { stopOf(lane: string): unknown; mark(lane: string, stop?: string): unknown; clear(lane: string): unknown; rateEvent?(log: unknown): unknown } | null;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string; code?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
 
 /** A lane with tools runs the turn; a free lane only drafts (lib/free-draft.mjs). */
@@ -85,5 +85,5 @@ export function runOnAgy(o: {
   home: string; id: string; work: string; lane?: string; model: string | null; socket: string; rules: string; persona: string; context: string;
   spawnImpl?: unknown; bin?: string;
 }): Promise<SimoneAttempt>;
-export const LANE_LIMIT_MS: number;
-export function laneLimits(file: string, now?: () => number): { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void };
+export function planReading(file?: string): unknown;
+export function macTurn(options: { api: (method: string, path: string, body?: unknown) => Promise<any>; lanes: { lane: string; run: (...args: any[]) => any }[]; store: unknown; hasCredential?: (text: string) => boolean }): Promise<{ state: string; code?: string }>;
