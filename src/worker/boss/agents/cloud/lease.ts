@@ -51,13 +51,22 @@ export async function takeLease(env: Env, agent: Agent, turn: string, now: numbe
 
 /**
  * Keep a lease this turn still has. False means it is lost: stop work. Also false once the next check would fall
- * past the turn's 20 minutes, so a working container stops by then and its ask is given back.
+ * past the turn's 20 minutes, so a working container stops by then and its ask is given back. An ask stopped
+ * that way is marked `agent_capped`: her next try at it is the text answer's, not another container's (simone.ts).
  */
 export async function renewLease(db: D1Database, agent: Agent, turn: string, now: number): Promise<boolean> {
+  const oldest = now + RENEW_EVERY_MS - ASK_TURN_MS;
   const kept = await db.prepare(
     `UPDATE duty_claims SET expires_at = ? WHERE claim_key = ? AND local_job = ? AND state = 'claimed' AND expires_at > ? AND claimed_at >= ?`,
-  ).bind(now + LEASE_MS, leaseKey(agent), turn, now, now + RENEW_EVERY_MS - ASK_TURN_MS).run();
-  return kept.meta.changes > 0;
+  ).bind(now + LEASE_MS, leaseKey(agent), turn, now, oldest).run();
+  if (kept.meta.changes > 0) return true;
+  // Only a live lease refused for its age: a lost lease marks nothing. A mark that cannot be written still stops.
+  await db.prepare(
+    `UPDATE tasks SET input = json_set(input, '$.agent_capped', ?) WHERE status = 'running'
+       AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_dispatch') END = ?
+       AND EXISTS (SELECT 1 FROM duty_claims WHERE claim_key = ? AND local_job = ? AND state = 'claimed' AND expires_at > ? AND claimed_at < ?)`,
+  ).bind(now, turn, leaseKey(agent), turn, now, oldest).run().catch(() => {});
+  return false;
 }
 
 /** Let go of a lease this turn has; another turn's row is never touched. */

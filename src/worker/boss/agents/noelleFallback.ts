@@ -20,7 +20,7 @@ export async function routeNoelleWhenMacIsDown(env: Env, now = Date.now(), fetch
       const call = await claimCall(env, "github", now, turn, due.urgentBefore);
       return call ? { id: call.task_id, lease: call.try } : null;
     },
-    undo: (id, lease) => undoGithubClaim(env, id, lease),
+    undo: (id, lease) => undoGithubClaim(env, id, lease, now),
     whenFailed: "the call waits for her Mac",
     reason,
   }, now, fetchImpl)) ?? away ?? "idle";
