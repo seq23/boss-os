@@ -5,6 +5,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { load, readSwitch, turnOn } from "../../src/worker/boss/growth/tiktokLoader";
+import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import { judgeRefusal, recordWarning, watchTiktok, type Judge } from "../../src/worker/boss/growth/tiktokWatch";
 import { runKendraChecks } from "../../src/worker/boss/alarms/kendra";
 import { live } from "../../src/worker/boss/growth/tiktokBuffer";
@@ -268,6 +269,20 @@ describe("a platform warning pauses posting", () => {
     await recordWarning(E, "peace-be-still", "third notice", T + 7 * DAY, live);
     expect([await want(), await want("peace-be-still")]).toEqual(["off", "off"]);
     expect((await warnings()).map((w) => w.all_pause)).toEqual([0, 0, 1]);
+  });
+
+  it("a restore of a copy taken before a warning forgets neither the warning nor the miss already told", async () => {
+    const snap = await takeSnapshot(E, "before-warning");
+    await on(); await owed({ due: T - 3 * HOUR });
+    await watch();
+    await recordWarning(E, "dream-wedding", "first notice", T, live);
+    const seen = () => all<{ key: string; told_at: number | null }>("SELECT key, told_at FROM tiktok_watch ORDER BY key");
+    const before = [await warnings(), await seen()];
+    expect(before[0]).toHaveLength(1);
+    expect((before[1] as { told_at: number | null }[]).filter((r) => r.told_at)).not.toEqual([]);
+    const done = await apiJson<any>("/api/vault/restore", { method: "POST", body: { snapshot_id: snap.id, mode: "replace", confirm: "REPLACE" } });
+    expect(done.body.data.status).toBe("applied");
+    expect([await warnings(), await seen()]).toEqual(before);
   });
 
   it("two apps with one warning each, more than seven days apart, stay separate", async () => {

@@ -14,8 +14,9 @@ export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 /**
  * A restore never deletes or replaces rows in these, it only adds the ones they lack: two have a trigger that
  * refuses it, and tiktok_loads is the once-only ledger, where an older copy would forget a video was already loaded.
+ * The TikTok watch's two tables are the same: an older copy would forget a warning, or that a miss was already told.
  */
-export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions", "agent_bridge_audit", "tiktok_loads"]);
+export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions", "agent_bridge_audit", "tiktok_loads", "tiktok_warnings", "tiktok_watch"]);
 
 /**
  * Snapshot coverage.
@@ -455,6 +456,8 @@ const SNAPSHOT_TABLES = [
   "agent_bridge_passkeys", "agent_bridge_taps",
   // The TikTok loader's ledger (0462): forgotten, it would let the same video be posted twice.
   "tiktok_loads",
+  // What the TikTok watch judged and the platform warnings it holds (0463).
+  "tiktok_watch", "tiktok_warnings",
 ] as const;
 
 /** A restore never deletes or writes these: an old copy could bring back a passkey she retired, or a spent tap. */
