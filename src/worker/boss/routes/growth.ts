@@ -26,6 +26,7 @@ import { admitTask } from "../tasks/admit";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
+import { HERS_ONLY, openedByHer } from "../auth";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
@@ -179,8 +180,10 @@ growthRoutes.get("/noelle/control", async (c) => {
 });
 growthRoutes.post("/noelle/control/set", async (c) => {
   const body = await c.req.json<any>().catch(() => null);
-  const r = applyControl(await getSetting(c.env.DB, NOELLE_CONTROL_KEY), body, "owner");
+  const r = applyControl(await getSetting(c.env.DB, NOELLE_CONTROL_KEY), body, openedByHer(c.get("session")) ? "owner" : "job");
   if (!r.value) throw badRequest("That control change was refused", `${r.error}: send { state: run|paused|stopped, redirect?, caps? }`);
+  // Jobs sign in too, and may hold her; only Sequoia's own passcode session turns Noelle on.
+  if (r.value.state === "run" && r.value.by !== "owner") throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
   await setSetting(c.env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
   return ok(c, r.value);
 });

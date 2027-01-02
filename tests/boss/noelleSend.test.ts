@@ -58,7 +58,7 @@ function reply(from: string, to: string, body = "Yes please, send it over.") {
 const commandCount = async () => (await rows(`1 = 1`)).length;
 
 beforeEach(async () => {
-  await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
   await address();
   await sentBefore();
 });

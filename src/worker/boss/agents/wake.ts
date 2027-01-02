@@ -115,7 +115,7 @@ const queuedFor = (env: Env, employee: string) => env.DB.prepare("SELECT 1 FROM 
 
 /**
  * Only her own written switch turns Noelle on for a wake or a GitHub dispatch: no row, an unreadable one or a failed read
- * is OFF (she alone switches Noelle on). noelleMayRun (growth/noelle.ts) reads no row as "run"; that reader is unchanged.
+ * is OFF (she alone switches Noelle on). noelleMayRun (growth/noelle.ts) says the same.
  */
 export async function noelleSwitchedOn(env: Env) {
   try {

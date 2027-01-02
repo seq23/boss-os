@@ -9,6 +9,9 @@ import { beforeAll } from "vitest";
  */
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  // No switch on file means Noelle is off (noelleControl.mjs). These suites are about Noelle at work, so she is turned on
+  // here as Sequoia turns her on; the tests of the switch itself clear or set it.
+  await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('noelle_control', '{"state":"run","redirect":"","caps":{}}', 0)`).run();
   // Its own budget, not Vitest's 10 s hook default: every migration file is applied to an empty D1 once per test
   // file, and on a CI runner starting all its workers at once, the first file took longer than 10 s under
   // @cloudflare/vitest-plugin. Nothing here asserts speed, and no other hook or test gets more time from this.
