@@ -1166,10 +1166,10 @@
       "sender": "Noelle", "owner": "Simone",
       "from": "Your fund inbox", "to": "You (your two developer addresses)",
       "as_her": true,
-      "when": "Once per account, when the account first has a channel",
-      "runs": "cloud-cron", "trigger": "Boss OS Worker schedule",
-      "pause": "Turn on the operating stop in Boss OS (it holds the scheduled checks)",
-      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/growth/tiktokLoader.ts", "src/worker/boss/mail/alertSend.ts"] }]
+      "when": "Once per account, the first time a video is offered for it",
+      "runs": "mac", "trigger": "The TikTok loader, run by hand (scripts/ops/tiktok-load.mjs)",
+      "pause": "Turn TikTok off for that business: a load is then refused before this is asked",
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/tiktok-load.mjs", "scripts/ops/lib/tiktok-browse.mjs"] }]
     },
     {
       "id": "boss-bridge-passkey", "business": "personal",

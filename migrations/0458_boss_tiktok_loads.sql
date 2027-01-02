@@ -24,4 +24,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS tiktok_loads_script ON tiktok_loads (business,
 INSERT OR IGNORE INTO settings (key, value, updated_at)
 VALUES ('tiktok_yes:dream-wedding:hand-and-chat', '{"by":"Sequoia, 1 Jan 2027"}', 1798822800000);
 
+INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VALUES
+  ('tiktok_loads', 'growth', 'CLOUD_SYNC', 'LOCAL_ONLY',
+   'Which video went to which of her TikTok accounts, with its caption and post time, so none is ever posted twice. Read by the loader and the off switch; never sent to a model.')
+ON CONFLICT(entity) DO NOTHING;
+
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0458_boss_tiktok_loads');

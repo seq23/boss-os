@@ -28,7 +28,7 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { HERS_ONLY, openedByHer } from "../auth";
-import { approveFormat, businesses, load, markBrowsed, turnOff, turnOn, type LoadRecord } from "../growth/tiktokLoader";
+import { approveFormat, businesses, load, markBrowseAsked, markBrowsed, turnOff, turnOn, type LoadRecord } from "../growth/tiktokLoader";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
@@ -484,7 +484,7 @@ growthRoutes.post("/tiktok/load", async (c) => {
   if (!file || typeof file === "string" || !record) throw badRequest("Send multipart: file (the video) and record (JSON).");
   if (file.size > TIKTOK_MAX_BYTES) throw new AppError(413, "The video is over 95 MB");
   const done = await load(c.env, record, await file.arrayBuffer());
-  if (done.result === "refused") throw new AppError(409, done.why!);
+  if (done.result === "refused") return c.json({ ok: false, error: done.why, ask: done.ask }, 409);
   if (done.result === "unknown") throw new AppError(503, done.why!);
   return ok(c, done);
 });
@@ -506,6 +506,12 @@ growthRoutes.post("/tiktok/yes", async (c) => {
   const b = await c.req.json<{ business?: string; format?: string }>().catch(() => ({}) as { business?: string; format?: string });
   if (!(await approveFormat(c.env, b.business ?? "", b.format ?? ""))) throw badRequest("Send a business on the account map and a format name");
   return ok(c, { approved: true });
+});
+
+growthRoutes.post("/tiktok/browse-asked", async (c) => {
+  const b = await c.req.json<{ account?: string }>().catch(() => ({}) as { account?: string });
+  if (!(await markBrowseAsked(c.env, b.account ?? ""))) throw badRequest("That account is not on the account map");
+  return ok(c, { marked: true });
 });
 
 growthRoutes.post("/tiktok/browsed", async (c) => {

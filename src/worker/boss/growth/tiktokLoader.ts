@@ -11,8 +11,6 @@ import MAP from "../../../shared/boss/growth/tiktokAccounts.json";
 import { getSetting, setSetting } from "../lib/settings";
 import { asked } from "../switches/stopRead";
 import { raiseAlertCard } from "../alarms/alertCards";
-import { sendDeveloperAlert } from "../mail/alertSend";
-import { ownerEmail } from "../../../shared/boss/mail/ownerLayout.mjs";
 import { channelsOf, createPost, deletePost, listPosts, readPost, uploadVideo, type Fetch } from "./tiktokBuffer";
 
 export interface Account {
@@ -72,7 +70,9 @@ async function channelFor(env: Env, a: Account, f: Fetch): Promise<{ key: string
 // ---------------------------------------------------------------- the load
 
 export interface LoadRecord { account: string; script: string; caption: string; madeWithAi: boolean; format: string; dueAt?: string; manual?: boolean }
-export interface Loaded { result: "scheduled" | "already" | "manual" | "refused" | "unknown"; why?: string; bufferId?: string | null }
+/** What the loader script needs to email the one ask to browse a new account (scripts/ops/lib/tiktok-browse.mjs). */
+export interface BrowseAsk { account: string; business: string; language: string; topic: string }
+export interface Loaded { result: "scheduled" | "already" | "manual" | "refused" | "unknown"; why?: string; bufferId?: string | null; ask?: BrowseAsk }
 
 interface Row { id: string; account: string; business: string; script: string; video_sha: string; caption: string; state: string; buffer_id: string | null; created_at: number; updated_at: number }
 
@@ -83,7 +83,7 @@ const setRow = (db: D1Database, id: string, state: string, now: number, bufferId
   db.prepare(`UPDATE tiktok_loads SET state = ?, buffer_id = COALESCE(?, buffer_id), note = ?, updated_at = ? WHERE id = ?`).bind(state, bufferId, note, now, id).run();
 
 /** Every rule a video must pass before Buffer is touched. Each refusal names its reason. */
-async function gate(env: Env, r: LoadRecord, now: number, f: Fetch): Promise<{ account: Account; due: number | null } | { why: string }> {
+async function gate(env: Env, r: LoadRecord, now: number): Promise<{ account: Account; due: number | null } | { why: string; ask?: BrowseAsk }> {
   if (!r || typeof r.account !== "string" || typeof r.script !== "string" || typeof r.caption !== "string" || typeof r.format !== "string") return { why: "Send account, script, caption, format, madeWithAi and dueAt" };
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/i.test(r.script) || !/^[a-z0-9][a-z0-9-]{2,59}$/.test(r.format)) return { why: "The script number or format name is not one" };
   if (typeof r.madeWithAi !== "boolean") return { why: "Say whether the video was made with AI" };
@@ -100,8 +100,8 @@ async function gate(env: Env, r: LoadRecord, now: number, f: Fetch): Promise<{ a
     return { why: `Sequoia has not approved a first "${r.format}" video for ${a.business}` };
   }
   if ((await getSetting(env.DB, `tiktok_browsed:${a.code}`)) === null) {
-    await browseMail(env, a, now, f);
-    return { why: `${a.code} needs its 2 to 3 minutes of human browsing before a first post` };
+    const sent = (await getSetting(env.DB, `tiktok_browse_mail:${a.code}`)) !== null;
+    return { why: `${a.code} needs its 2 to 3 minutes of human browsing before a first post`, ...(sent ? {} : { ask: { account: a.code, business: a.business, language: a.language, topic: browseTopic(a) } }) };
   }
   if (r.manual === true) return { account: a, due: null };
   const due = Date.parse(r.dueAt ?? "");
@@ -110,8 +110,8 @@ async function gate(env: Env, r: LoadRecord, now: number, f: Fetch): Promise<{ a
 }
 
 export async function load(env: Env, r: LoadRecord, video: ArrayBuffer, now = Date.now(), f: Fetch = (u, i) => fetch(u, i)): Promise<Loaded> {
-  const g = await gate(env, r, now, f);
-  if ("why" in g) return no(g.why);
+  const g = await gate(env, r, now);
+  if ("why" in g) return { ...no(g.why), ask: g.ask };
   const a = g.account;
   if (!video.byteLength) return no("The video file is empty");
   const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", video))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -240,24 +240,7 @@ async function sweep(env: Env, business: string, s: Switch, now: number, f: Fetc
 
 // ---------------------------------------------------------------- the tick and her two marks
 
-async function browseMail(env: Env, a: Account, now: number, f: Fetch): Promise<void> {
-  const mailed = `tiktok_browse_mail:${a.code}`;
-  if ((await getSetting(env.DB, mailed)) !== null) return;
-  const subject = `2 to 3 minutes of browsing for TikTok account ${a.code} (${a.business})`;
-  try {
-    await sendDeveloperAlert(env, ownerEmail({
-      who: "Noelle", layout: "note", subject,
-      why: "A new TikTok account needs a person to browse before it posts for the first time.",
-      act: `Open ${a.code}'s cloud phone in Multilogin, browse ${browseTopic(a)} for 2 to 3 minutes, then mark ${a.code} done on the TikTok screen in Boss OS.`,
-      happened: `${a.code} (${a.business}, ${a.language}) is connected and has not been browsed yet. It will not post until it is marked done.`,
-    }), { where: "tiktok_browse", employee: "emp_chief" }, f as typeof fetch, now);
-    await setSetting(env.DB, mailed, String(now));
-  } catch (err) {
-    console.error(`tiktok browsing email for ${a.code} not sent`, err instanceof Error ? err.message : err);
-  }
-}
-
-/** Runs on the Worker's existing schedule: finishes switches that are not proven off, and asks for browsing. */
+/** Runs on the Worker's existing schedule: finishes switches that are not proven off. */
 export async function tiktokTick(env: Env, now = Date.now(), f: Fetch = (u, i) => fetch(u, i)): Promise<void> {
   const stopped = (await asked(env.DB)).everything !== null;
   for (const business of businesses()) {
@@ -269,10 +252,14 @@ export async function tiktokTick(env: Env, now = Date.now(), f: Fetch = (u, i) =
       console.error(`tiktok switch for ${business} not checked`, err instanceof Error ? err.message : err);
     }
   }
-  for (const a of accounts().filter((x) => x.state === "live" && x.channelId && !x.hold && x.posting !== "paused")) {
-    if ((await getSetting(env.DB, `tiktok_browsed:${a.code}`)) === null) await browseMail(env, a, now, f);
-  }
 }
+
+/** The once-only mark, set by the loader script after its email was accepted. */
+export const markBrowseAsked = async (env: Env, code: string, now = Date.now()) => {
+  if (!accounts().some((a) => a.code === code)) return false;
+  await setSetting(env.DB, `tiktok_browse_mail:${code}`, String(now));
+  return true;
+};
 
 export const markBrowsed = async (env: Env, code: string, now = Date.now()) => {
   if (!accounts().some((a) => a.code === code)) return false;

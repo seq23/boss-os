@@ -1360,7 +1360,8 @@ Pinned by `tests/boss/tiktokLoader.test.ts`. Code: `src/worker/boss/growth/tikto
 3. **The first video waits for the owner's yes.** Her words, 1 Jan 2027: "any new format needs my approval after
    the first one". A format she has approved goes without asking again.
 4. **A new account is browsed first.** Her words: "noelle should send me an email to do 2-3 min of human browsing".
-   One email per account; the account posts nothing until it is marked done.
+   One email per account, sent by the loader (`scripts/ops/tiktok-load.mjs`) the first time a video is offered for it; the account posts nothing
+   until it is marked done.
 
 ## Noelle: when she works
 

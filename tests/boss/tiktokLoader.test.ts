@@ -9,6 +9,7 @@ import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { tiktokTick } from "../../src/worker/boss/growth/tiktokLoader";
 import MAP from "../../src/shared/boss/growth/tiktokAccounts.json";
 import { all, apiJson, row, stubFetch, uid } from "./helpers";
+import { askToBrowse } from "../../scripts/ops/lib/tiktok-browse.mjs";
 
 const E = env as any;
 const accounts = MAP.accounts as any[];
@@ -247,31 +248,25 @@ describe("only her sign-in turns on, approves or marks browsed", () => {
 });
 
 describe("the browsing ask for a new account", () => {
-  async function serviceAccount() {
-    const pair = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-    const der = (await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer;
-    const b64 = btoa(String.fromCharCode(...new Uint8Array(der))).replace(/(.{64})/g, "$1\n");
-    return JSON.stringify({ client_email: "bot@test.iam.gserviceaccount.com", private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n` });
-  }
-
-  it("is mailed once per account, and again only when the send failed", async () => {
-    E.GSC_SERVICE_ACCOUNT_JSON = await serviceAccount();
+  it("is asked for until one email was accepted, then never again", async () => {
+    await flip("on");
     await E.DB.prepare("DELETE FROM settings WHERE key = ?").bind(`tiktok_browsed:${dw.code}`).run();
+    const ask = async () => (await send(record())).body.ask;
+    const mark = (account: string) => apiJson("/api/growth/tiktok/browse-asked", { method: "POST", body: { account }, by: "job_key" });
+    const sent: string[] = [];
     let down = true;
-    let sends = 0;
-    const gmail = (async (url: any) => {
-      if (String(url).includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "t", expires_in: 3600 });
-      if (!String(url).endsWith("/messages/send")) throw new Error(`unexpected ${url}`);
-      if (down) return new Response("no", { status: 503 });
-      sends++;
-      return Response.json({ id: "m1" });
-    }) as typeof fetch;
-    await tiktokTick(E, Date.now(), gmail);
-    expect(await row("SELECT 1 AS n FROM settings WHERE key LIKE 'tiktok_browse_mail:%'")).toBeFalsy();
+    const mail = async (who: string, msg: any) => {
+      sent.push(`${who}: ${msg.owner.act}`);
+      return down ? { ok: false, error: "503" } : { ok: true };
+    };
+    const first = await ask();
+    expect(first).toMatchObject({ account: dw.code, business: "dream-wedding" });
+    await askToBrowse(first, { mark, send: mail, to: "owner@example.com" });
+    expect(await ask()).toEqual(first);
     down = false;
-    await tiktokTick(E, Date.now(), gmail);
-    await tiktokTick(E, Date.now(), gmail);
-    expect(sends).toBe(1);
-    delete E.GSC_SERVICE_ACCOUNT_JSON;
+    await askToBrowse(first, { mark, send: mail, to: "owner@example.com" });
+    expect(await ask()).toBeUndefined();
+    expect(sent.at(-1)).toContain(`Noelle: Open ${dw.code}'s profile in Multilogin`);
+    expect(calls).toEqual([]);
   });
 });
