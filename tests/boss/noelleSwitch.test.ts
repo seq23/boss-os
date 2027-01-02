@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { noelleRunning, noelleStop } from "../../src/worker/boss/lib/noelleRunning";
 import { setSetting } from "../../src/worker/boss/lib/settings";
-import { claimCall } from "../../src/worker/boss/growth/noelle";
+import { claimCall, noelleWatch, releaseCall } from "../../src/worker/boss/growth/noelle";
+import { setReplyChecker } from "../../src/worker/boss/growth/replies";
+import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
@@ -118,3 +120,114 @@ describe("a call waiting for her, while the switch says no", () => {
   });
 });
 
+
+// ---------------------------------------------------------------- what still ran while she was stopped (review of #1376)
+
+const STOPPED = JSON.stringify({ state: "stopped" });
+const RUN = JSON.stringify({ state: "run", redirect: "", caps: {} });
+const draftRow = (id: string, status: string, over: Record<string, unknown> = {}) => {
+  const r: Record<string, unknown> = { id, platform: "threads", account: "approvalprep", business: "approvalprep", place: "threads",
+    thread_url: `https://www.threads.net/@a/post/${id}`, why_seen: "a question we can answer", reply_to_id: "99", draft_text: "An honest answer.",
+    status, created_at: Date.now(), updated_at: Date.now(), ...over };
+  return env.DB.prepare(`INSERT INTO reply_drafts (${Object.keys(r).join(", ")}) VALUES (${Object.keys(r).map(() => "?").join(", ")})`).bind(...Object.values(r)).run();
+};
+const all = async (sql: string) => ((await env.DB.prepare(sql).all<any>()).results ?? []);
+const raw = async (path: string, body: unknown) => {
+  const r = await handleRequest(new Request(`https://boss.sequoiataylor.com/api/boss/growth${path}`, {
+    method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body),
+  }), outer);
+  return { status: r.status, text: await r.text() };
+};
+const clear = () => env.DB.exec("DELETE FROM reply_drafts; DELETE FROM noelle_actions; DELETE FROM noelle_runs; DELETE FROM boss_task_notices WHERE from_name = 'Noelle';");
+
+describe("the nightly watch while she is stopped", () => {
+  const WED = Date.parse("2026-12-02T18:00:00Z");
+  const SUN = Date.parse("2026-12-06T18:00:00Z");
+  const OFF_MAP = { agents: [{ name: "Noelle", status: "off", trigger: "her word" }] };
+  const noFetch = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+  let checked = 0;
+  /** Three days running on one stop, and drafts waiting to be checked, booked and closed. */
+  const seed = async () => {
+    await clear();
+    // Yesterday and the two days before: the stop is three days old, and today has no run of hers.
+    for (const day of ["2026-11-29", "2026-11-30", "2026-12-01"]) await env.DB.prepare(`INSERT INTO noelle_runs (id, day, slot, kind, state, stops, calls, line, reads, created_at, updated_at)
+      VALUES (?,?,'14:37','daily','stopped','["NO_PLAN"]',0,'x','[]',0,0)`).bind(`run-${day}`, day).run();
+    await draftRow("unread", "drafted");
+    for (const i of [1, 2, 3, 4, 5]) await draftRow(`ok${i}`, "checked", { platform: "reddit", account: i < 4 ? "founder" : "approvalprep", reply_to_id: null, thread_url: `https://www.reddit.com/r/s/comments/t${i}/q`, google_rank: i });
+    await draftRow("booked", "booked", { sitting_day: "2026-12-06" });
+  };
+  beforeEach(() => { checked = 0; setReplyChecker(async () => { checked++; return { verdict: "pass", reasons: [] }; }); });
+  afterEach(async () => { setReplyChecker(null); await clear(); });
+
+  it.each([["Wednesday", WED], ["Sunday", SUN]])("%s: no model call, no booking, no draft moved, no notice; the off line is still written", async (_name, now) => {
+    await seed();
+    await sw(STOPPED);
+    const before = await all("SELECT id, status, sitting_day FROM reply_drafts ORDER BY id");
+    await noelleWatch(E, now, noFetch, OFF_MAP);
+    expect(checked).toBe(0);
+    expect(await all("SELECT id, status, sitting_day FROM reply_drafts ORDER BY id")).toEqual(before);
+    expect(await all("SELECT item FROM noelle_actions")).toEqual([]);
+    expect(await all("SELECT id FROM boss_task_notices WHERE from_name = 'Noelle'")).toEqual([]);
+    expect(JSON.stringify(await all("SELECT body FROM morning_sections WHERE section = 'growth'"))).toMatch(/off/i);
+  });
+
+  it("the same days, set to run: the draft is checked, the sitting is weighed, the old stop is raised and Sunday closes", async () => {
+    await seed();
+    await sw(RUN);
+    await noelleWatch(E, WED, noFetch, OFF_MAP);
+    expect(checked).toBe(1);
+    // Two threads clear the per-place cap, under the four it books at: the weighing itself is recorded.
+    expect(await all("SELECT item FROM noelle_actions")).toHaveLength(1);
+    expect(await all("SELECT id FROM boss_task_notices WHERE from_name = 'Noelle'")).toHaveLength(1);
+    await noelleWatch(E, SUN, noFetch, OFF_MAP);
+    expect(await all("SELECT id FROM reply_drafts WHERE id = 'booked' AND status = 'booked'")).toEqual([]);
+  });
+});
+
+describe("the doors that hand out or write as Noelle, while she is stopped", () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  it("no Threads reply is handed out to publish, and none is claimed", async () => {
+    await draftRow("rpl_probe", "checked");
+    await sw(STOPPED);
+    expect(await machine("/noelle/replies/next")).toEqual({ draft: null, why: "NOELLE_STOPPED" });
+    expect(await all("SELECT status FROM reply_drafts")).toEqual([{ status: "checked" }]);
+    await sw(RUN);
+    expect((await machine("/noelle/replies/next")).draft).toMatchObject({ id: "rpl_probe" });
+  });
+
+  it.each(["/noelle/replies", "/noelle/notice", "/noelle/backlinks", "/noelle/bet", "/noelle/brain", "/noelle/strategy", "/noelle/plan", "/noelle/call/reply"])(
+    "%s refuses while stopped, and not for that reason while she runs", async (path) => {
+      const id = await call({ status: "running" });
+      const body = { task_id: id, text: "Done.", business: "approvalprep", edit: {}, seed: "x", slug: "spry", section: "Numbers", drafts: [] };
+      await sw(STOPPED);
+      const off = await raw(path, body);
+      expect([off.status, off.text.includes("NOELLE_NOT_RUNNING] NOELLE_STOPPED")]).toEqual([409, true]);
+      expect((await task(id))?.status).toBe("running");
+      expect(await all("SELECT id FROM boss_task_notices WHERE from_name = 'Noelle'")).toEqual([]);
+      await sw(RUN);
+      expect((await raw(path, body)).text).not.toContain("NOELLE_NOT_RUNNING");
+    });
+
+  it("what records or hands back stays open while stopped", async () => {
+    await sw(STOPPED);
+    for (const path of ["/noelle/done", "/noelle/ledger", "/noelle/call/release", "/noelle/replies/release", "/noelle/replies/posted"]) {
+      const r = await raw(path, {});
+      expect([path, r.status === 409, r.text.includes("NOELLE_NOT_RUNNING")]).toEqual([path, false, false]);
+    }
+  });
+
+  it("a call already handed back to the ladder gets no answer while stopped, and her own run claims it once she is on", async () => {
+    const id = await call();
+    expect(await claimCall(E, "mac")).toMatchObject({ task_id: id });
+    expect(await releaseCall(E, { task_id: id, stop: "NAMED STOP [CLOUD_ANSWER] both out of usage" })).toMatchObject({ released: true, cloud: true });
+    await sw(STOPPED);
+    await handleTask(E, { taskId: id, lane: "ops" });
+    expect(await task(id)).toMatchObject({ status: "queued" });
+    expect(await all(`SELECT id FROM backend_runs WHERE task_id = '${id}'`)).toEqual([]);
+    expect(await all(`SELECT event FROM task_events WHERE task_id = '${id}' AND event = 'started'`)).toEqual([]);
+    await sw(RUN);
+    expect(await claimCall(E, "mac")).toMatchObject({ task_id: id });
+  });
+});

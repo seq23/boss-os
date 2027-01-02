@@ -12,6 +12,8 @@ import { parseControl } from "../scripts/ops/noelle-broker.mjs";
 import { readSwitch, run as dailyRun } from "../scripts/ops/noelle-daily.mjs";
 // @ts-ignore plain ESM script
 import { main as weeklyMain, switchGate } from "../scripts/ops/noelle-weekly.mjs";
+// @ts-ignore plain ESM script
+import { cmdThreadsPost } from "../scripts/ops/noelle.mjs";
 
 const row = (v: unknown) => JSON.stringify(v);
 
@@ -127,6 +129,39 @@ describe("her weekly run asks the switch before it plans, publishes or sends", (
   });
 });
 
+describe("the Threads reply reads the switch right before it goes public", () => {
+  /** Boss and Threads as one fake: the draft is claimed and the container made, then /control answers. */
+  const post = (control: unknown) => {
+    const asked: string[] = [];
+    const fetchImpl = (async (input: unknown) => {
+      const url = new URL(String(input));
+      const path = url.hostname === "graph.threads.net" ? `threads${url.pathname}` : url.pathname.replace("/api/boss/growth/noelle", "");
+      asked.push(path);
+      if (path === "/control") return control === null ? new Response("{}", { status: 503 }) : Response.json({ data: control });
+      if (path === "/replies/next") return Response.json({ data: { draft: { id: "rpl_x", account: "approvalprep", draft_text: "An honest answer.", reply_to_id: "99" } } });
+      if (url.hostname === "graph.threads.net") return Response.json({ id: "900", permalink: "https://www.threads.net/@a/post/900" });
+      return Response.json({ data: {} });
+    }) as unknown as typeof fetch;
+    const done = cmdThreadsPost(fetchImpl, { BOSS_OPEN_LOOPS_TOKEN: "olt_test", THREADS_TOKEN_AP: "t" } as never);
+    return { asked, done };
+  };
+
+  it.each([["stopped", { state: "stopped", reason: "NOELLE_STOPPED" }], ["running with a reason", { state: "run", reason: "BOSS_STOPPED" }], ["unreadable", null]])(
+    "%s: nothing is published and the draft is handed back", async (_name, control) => {
+      const p = post(control);
+      await expect(p.done).rejects.toThrow("NAMED STOP [NOELLE_OFF]");
+      expect(p.asked).not.toContain("threads/v1.0/me/threads_publish");
+      expect(p.asked).toContain("/replies/release");
+    });
+
+  it("set to run, the same reply is published and recorded", async () => {
+    const p = post({ state: "run", reason: "" });
+    await p.done;
+    expect(p.asked).toContain("threads/v1.0/me/threads_publish");
+    expect(p.asked).toContain("/replies/posted");
+  });
+});
+
 // ---------------------------------------------------------------- everything that can act for her
 
 const ROOT = join(__dirname, "..");
@@ -134,7 +169,7 @@ const walk = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileT
   .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 const text = (file: string) => readFileSync(join(ROOT, file), "utf8");
 /** A place a public post can be written to: a file that names one is on the list whether or not it says "Noelle". */
-const PUBLISH = /api\.buffer\.com|uploads\.buffer\.com|api\.linkedin\.com|api\.pinterest\.com|googleapis\.com\/upload\/youtube|graph\.facebook\.com|open\.tiktokapis|api\.x\.com|api\.twitter\.com|bsky\.social|oauth\.reddit\.com/;
+const PUBLISH = /api\.buffer\.com|uploads\.buffer\.com|api\.linkedin\.com|api\.pinterest\.com|googleapis\.com\/upload\/youtube|graph\.facebook\.com|open\.tiktokapis|api\.x\.com|api\.twitter\.com|bsky\.social|oauth\.reddit\.com|graph\.threads\.net/;
 const SCRIPT_NAMES_HER = /['"`]noelle['"`]|\/noelle\/|noelle[-a-z]*\.(mjs|sh)/;
 const WORKER_NAMES_HER = /['"`]noelle['"`]|NOELLE_ID|emp_growth|agent_noelle|emp_noelle|\/noelle\/|sender === .noelle|growth\/noelle"|agents\/noelle[A-Z]|\.\/noelle[A-Z]?[a-zA-Z]*"/;
 const found = () => [
@@ -143,8 +178,8 @@ const found = () => [
   ...walk(".github/workflows").filter((f) => /noelle/i.test(text(f))),
 ].sort();
 
-/** Runs or acts for her: the words in the file that hold it to the switch. */
-const GATED: Record<string, string> = {
+/** Runs or acts for her: the words in the file that hold it to the switch, one per way out. */
+const GATED: Record<string, string | string[]> = {
   ".github/workflows/agent-turn.yml": "agent-turn.mjs",
   ".github/workflows/job-growth-director-daily.yml": "noelle-daily.mjs",
   "scripts/ops/agent-turn.mjs": "/call/claimed",
@@ -154,7 +189,7 @@ const GATED: Record<string, string> = {
   "scripts/ops/noelle-linkedin.mjs": 'state !== "run"',
   "scripts/ops/noelle-rehearse.mjs": '"/control"',
   "scripts/ops/noelle-weekly.mjs": "await switchGate(",
-  "scripts/ops/noelle.mjs": "/call/claim",
+  "scripts/ops/noelle.mjs": ["/call/claim", 'gate?.state !== "run"'],
   "scripts/ops/noelle.sh": "noelle.mjs control",
   "src/worker/boss/agentBridge/core.ts": "noelleRunning(",
   "src/worker/boss/agents/cloud/turns.ts": "noelleRunning(",
@@ -167,9 +202,10 @@ const GATED: Record<string, string> = {
   "src/worker/boss/agents/noelleSend.ts": "await noelleStop(",
   "src/worker/boss/agents/waitingSend.ts": "noelleRunning(",
   "src/worker/boss/agents/wake.ts": "noelleRunning(",
-  "src/worker/boss/growth/noelle.ts": "!await noelleRunning(env)",
+  "src/worker/boss/growth/noelle.ts": ["!await noelleRunning(env)", "stopped ? [] : escalations("],
   "src/worker/boss/lib/noelleRunning.ts": "switchStop(",
-  "src/worker/boss/routes/growth.ts": "noelleRunning(",
+  "src/worker/boss/queue/consumer.ts": "noelleRunning(env)",
+  "src/worker/boss/routes/growth.ts": ["noelleRunning(", "await machineAndRunning(c)", "const why = await noelleStop(c.env)"],
   "src/worker/index.ts": "undefined, noelleRunning)",
 };
 
@@ -181,7 +217,8 @@ const EXEMPT: [string, string[]][] = [
   ["her own sign-in or a probe of the sandbox, started by hand", ["scripts/ops/noelle-agy-signin.mjs", "scripts/ops/noelle-proof0.sh", "scripts/ops/noelle-proof0-read.mjs"]],
   ["Simone's or a shared job, not Noelle acting; anything it wakes reads the switch itself", ["scripts/ops/simone.mjs", "scripts/ops/simone/github.mjs", "scripts/ops/simone/ship-run.mjs", "scripts/ops/simone-agy-signin.mjs", "scripts/ops/lib/simone-browser.mjs", "scripts/ops/lib/simone-publish.mjs", "scripts/ops/lib/simone-send-gates.mjs", "scripts/ops/agent-wake.mjs", "scripts/ops/container-agent-turn.mjs", "scripts/ops/install-agent-launchd.sh", "scripts/ops/credential-check.mjs", "scripts/ops/lane-recheck.mjs", "scripts/ops/channels-init.mjs", "scripts/ops/weekly-learn.mjs", "scripts/ops/pnp-corporate-outreach.mjs", "scripts/ops/repo-lockdown.mjs", "scripts/ops/agent-eval/cases.mjs", "scripts/ops/agent-eval/eval.mjs", "scripts/validate/claude-runs-locked.mjs", "scripts/validate/keys-stay-on-main.mjs", "scripts/validate/noelle-picture-budget.mjs"]],
   ["mentions her job or her run, and starts nothing of hers", [".github/workflows/ci.yml", ".github/workflows/cloud-job.yml", ".github/workflows/job-weekly-learn.yml"]],
-  ["records, counts, lists or routes; the act itself is behind a file on the gated list", ["src/worker/boss/agentBridge/cards.ts", "src/worker/boss/agentBridge/checks.ts", "src/worker/boss/agentBridge/digest.ts", "src/worker/boss/agentBridge/noelleRun.ts", "src/worker/boss/agentBridge/screens.ts", "src/worker/boss/agentBridge/tick.ts", "src/worker/boss/agentBridge/tools.ts", "src/worker/boss/agents/actionLog.ts", "src/worker/boss/agents/agentTurn.ts", "src/worker/boss/agents/cloud/held.ts", "src/worker/boss/agents/cloud/lease.ts", "src/worker/boss/agents/gatedPublish.ts", "src/worker/boss/agents/wakeTimes.ts", "src/worker/boss/alarms/alertCards.ts", "src/worker/boss/duties/materialise.ts", "src/worker/boss/growth/bets.ts", "src/worker/boss/growth/noellePlan.ts", "src/worker/boss/growth/replies.ts", "src/worker/boss/growth/run.ts", "src/worker/boss/intake/inboundMail.ts", "src/worker/boss/lib/operatingStop.ts", "src/worker/boss/queue/consumer.ts", "src/worker/boss/router/freeModel.ts", "src/worker/boss/routes/stopState.ts", "src/worker/boss/switches/flip.ts", "src/worker/boss/tasks/admit.ts"]],
+  ["records, counts, lists or routes; the act itself is behind a file on the gated list", ["src/worker/boss/agentBridge/cards.ts", "src/worker/boss/agentBridge/checks.ts", "src/worker/boss/agentBridge/digest.ts", "src/worker/boss/agentBridge/noelleRun.ts", "src/worker/boss/agentBridge/screens.ts", "src/worker/boss/agentBridge/tick.ts", "src/worker/boss/agentBridge/tools.ts", "src/worker/boss/agents/actionLog.ts", "src/worker/boss/agents/agentTurn.ts", "src/worker/boss/agents/cloud/held.ts", "src/worker/boss/agents/cloud/lease.ts", "src/worker/boss/agents/gatedPublish.ts", "src/worker/boss/agents/wakeTimes.ts", "src/worker/boss/alarms/alertCards.ts", "src/worker/boss/duties/materialise.ts", "src/worker/boss/growth/bets.ts", "src/worker/boss/growth/noellePlan.ts", "src/worker/boss/growth/run.ts", "src/worker/boss/intake/inboundMail.ts", "src/worker/boss/lib/operatingStop.ts", "src/worker/boss/router/freeModel.ts", "src/worker/boss/routes/stopState.ts", "src/worker/boss/switches/flip.ts", "src/worker/boss/tasks/admit.ts"]],
+  ["no switch read of its own: her reply drafts, reached only through routes/growth.ts and the watch in growth/noelle.ts, which read it before anything is written, checked, booked or handed out; her session's posted and skip buttons stay open", ["src/worker/boss/growth/replies.ts"]],
 ];
 
 describe("every runner that can act for Noelle reads her switch", () => {
@@ -204,7 +241,12 @@ describe("every runner that can act for Noelle reads her switch", () => {
   });
 
   it.each(Object.entries(GATED))("%s holds itself to the switch", (file, words) => {
-    expect(text(file)).toContain(words);
+    for (const held of [words].flat()) expect(text(file)).toContain(held);
+  });
+
+  it("the reply drafts are reached only through the two files that read the switch for them", () => {
+    const into = walk("src").filter((f) => /\.tsx?$/.test(f) && /(growth\/|\.\/)replies["']/.test(text(f)));
+    expect(into.sort()).toEqual(["src/worker/boss/growth/noelle.ts", "src/worker/boss/routes/growth.ts"]);
   });
 
   it("every `noelle:` command in package.json runs a listed file", () => {

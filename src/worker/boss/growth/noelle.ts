@@ -40,7 +40,7 @@ import { foldedSignals, homeBrains, sessionPlaybooks } from "../../../shared/bos
 import { listBets } from "./bets";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
-import { noelleRunning } from "../lib/noelleRunning";
+import { noelleRunning, noelleStop } from "../lib/noelleRunning";
 import { GITHUB_RETRY_MS } from "../agents/agentTurn";
 import type { Handoff } from "../agents/wakeTimes";
 import { NOT_HELD_SQL, notHeld } from "../agents/cloud/held";
@@ -405,11 +405,16 @@ export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof 
   if (dow === 0 && !missed?.off) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
   // Her replies (29 Nov 2026, growth/replies.ts): drafts the model could not read are checked again; Wednesday books
   // Sunday's 10:00 sitting (her calendar + this line, in Thursday's email); Sunday night closes it (carry once, drop).
-  const replies = await import("./replies");
-  await replies.recheckDrafted(env, now);
-  if (dow === SITTING.bookOn) lines.push(await replies.bookSitting(env, now));
-  if (dow === SITTING.weekday) await replies.closeSitting(env, now);
-  for (const x of escalations(runs.filter((r) => r.day <= today))) {
+  // Stopped, all of it waits: no model call, no calendar block, no draft moved, and no "Noelle" notice asking
+  // her about a stop from before. The morning line above still says she is off. Read once, for the whole beat.
+  const stopped = await noelleStop(env);
+  if (!stopped) {
+    const replies = await import("./replies");
+    await replies.recheckDrafted(env, now);
+    if (dow === SITTING.bookOn) lines.push(await replies.bookSitting(env, now));
+    if (dow === SITTING.weekday) await replies.closeSitting(env, now);
+  }
+  for (const x of stopped ? [] : escalations(runs.filter((r) => r.day <= today))) {
     const key = `noelle:escalate:${x.stop}:${today}`;
     const have = await db.prepare(`SELECT 1 FROM boss_task_notices WHERE task_id = ? LIMIT 1`).bind(key).first();
     if (have) continue;
