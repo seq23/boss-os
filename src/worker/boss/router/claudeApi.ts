@@ -1,5 +1,6 @@
+import type { Env } from "../env";
 import { WIRING_BY_PROVIDER, adapterCredential } from "./backends";
-import type { JsonOutput } from "./types";
+import { ProviderCallError, type JsonOutput } from "./types";
 
 /**
  * One call: the model id (from chains.json), the prompt, the shape asked for and the caller's deadline. `system` holds the
@@ -29,12 +30,50 @@ export function cappedClaudeApi(env: unknown, ledger: { db: D1Database; caller: 
   return {
     ready: true,
     detail: cred.detail,
-    call: async ({ model, prompt, system, json, maxOutputTokens, signal }) => (await wiring.adapter.complete(
-      {
-        modelSlug: model, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
-        maxOutputTokens, temperature: 0, json, signal,
-      } as never,
-      { baseUrl: wiring.baseUrl, apiKey: cred.apiKey, claudeApiLedger: { db: ledger.db, source: "worker", caller: ledger.caller, kind: ledger.kind } },
-    )).text,
+    call: async ({ model, prompt, system, json, maxOutputTokens, signal }) => {
+      try {
+        const { text } = await wiring.adapter.complete(
+          {
+            modelSlug: model, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
+            maxOutputTokens, temperature: 0, json, signal,
+          } as never,
+          { baseUrl: wiring.baseUrl, apiKey: cred.apiKey, claudeApiLedger: { db: ledger.db, source: "worker", caller: ledger.caller, kind: ledger.kind } },
+        );
+        await refusalAlarm(env, ledger.caller, model, null);
+        return text;
+      } catch (err) {
+        if (refusedForGood(err)) await refusalAlarm(env, ledger.caller, model, err);
+        throw err;
+      }
+    },
   };
+}
+
+/** Anthropic said no to the request itself, so the next one is refused too. Never the cap or the credit: those say so by name. */
+const refusedForGood = (err: unknown): err is ProviderCallError =>
+  err instanceof ProviderCallError && !err.retryable && err.status !== null && err.status >= 400 && err.status < 500 && !err.message.includes("NAMED STOP");
+
+/**
+ * Every paid read was refused and nobody was told, because each caller moves on to its next lane (found 2 Jan 2027). A
+ * refusal opens one alarm; the next paid answer closes it. Only the row is written here: filing its repair reads with a
+ * model, which inside this read would ask the same refused API again and spend the caller's time, so Kendra's daily run
+ * files it if the alarm is still open (kendra.ts fileRefusedReads). A key or model problem (401, 403, 404) is one alarm
+ * for every caller, and a key Anthropic does not accept is hers to replace. It never changes what the caller gets.
+ */
+async function refusalAlarm(env: unknown, caller: string, model: string, err: ProviderCallError | null): Promise<void> {
+  try {
+    const { REFUSED_READ_KEY, clearAlarm, raiseAlarm } = await import("../alarms/kendra");
+    const own = `${REFUSED_READ_KEY}${caller}`, shared = `${REFUSED_READ_KEY}every-read`;
+    if (!err) {
+      for (const key of [own, shared]) await clearAlarm(env as Env, key, "the paid Claude API answered again");
+      return;
+    }
+    const all = [401, 403, 404].includes(err.status ?? 0);
+    await raiseAlarm(env as Env, {
+      key: all ? shared : own, kind: "output_floor", hers: err.status === 401 || err.status === 403, repair: false,
+      text: `The paid Claude API refuses the Worker's ${all ? "reads" : `${caller} read`} on ${model} (${err.status}), so its callers use their next lane: ${err.message.slice(0, 200)}`,
+    });
+  } catch (e) {
+    console.error(`claude api: the refusal alarm was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`);
+  }
 }

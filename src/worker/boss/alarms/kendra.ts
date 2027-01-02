@@ -129,6 +129,22 @@ export async function refileFolded(env: Env, now = Date.now()): Promise<string[]
   return filed;
 }
 
+/** Alarms for a paid Claude read refused for good (router/claudeApi.ts), which opens them without a repair. */
+export const REFUSED_READ_KEY = "output:claude-api-refused:";
+
+/** One repair for each refused-read alarm still open at the daily run that has none yet; a refusal since answered is closed. */
+export async function fileRefusedReads(env: Env): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT id, alarm_key, kind, text, subject_id, first_at FROM system_alarms
+     WHERE status = 'open' AND hers = 0 AND task_id IS NULL AND substr(alarm_key, 1, ?1) = ?2 ORDER BY first_at, id`)
+    .bind(REFUSED_READ_KEY.length, REFUSED_READ_KEY)
+    .all<{ id: string; alarm_key: string; kind: string; text: string; subject_id: string | null; first_at: number }>();
+  const filed: string[] = [];
+  for (const a of results) {
+    if (await admitRepair(env, { id: a.id, key: a.alarm_key, kind: a.kind, text: a.text, subject_id: a.subject_id, at: a.first_at })) filed.push(a.text.slice(0, 140));
+  }
+  return filed;
+}
+
 /** One repair task for an open alarm, its id kept on the row. A refusal is logged; the row keeps the id it had. */
 async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promise<boolean> {
   const { id, text } = a;

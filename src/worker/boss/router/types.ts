@@ -41,7 +41,7 @@ export interface CompletionRequest {
   /**
    * ANSWER AS ONE JSON OBJECT IN THIS SHAPE (eng sweep row 8, 22 Nov 2026). Each adapter asks its
    * provider's own structured-output feature (OpenAI and OpenRouter `response_format`, Gemini
-   * `responseJsonSchema`, Workers AI and Fireworks `response_format`, Anthropic a forced tool), so a
+   * `responseJsonSchema`, Workers AI and Fireworks `response_format`, Anthropic `output_config.format`), so a
    * caller reads fields instead of fishing labels out of prose. The text comes back as the JSON;
    * `readJsonObject` is the one reader, and the router passes over a free answer it cannot read.
    */

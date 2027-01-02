@@ -6,6 +6,9 @@ import { ProviderCallError, statusIsRetryable, type ProviderAdapter } from "./ty
 /** The pool key this Worker's ANTHROPIC_API_KEY is (chains.json claudeApiPool.keys.seq.secret). */
 const WORKER_KEY = "seq";
 
+/** An answer cut at the limit or refused: asked again it is the same and is billed again, so a caller never retries it. */
+export const CLAUDE_API_CUT = "CLAUDE_API_CUT";
+
 /**
  * Anthropic's billing refusal (a 400 invalid_request_error whose message is about the credit balance), read from the
  * error object the API documents; anything else is an ordinary error. Exported for its test.
@@ -16,6 +19,27 @@ export function creditOut(status: number, body: string): boolean {
     const e = (JSON.parse(body) as { error?: { type?: string; message?: string } })?.error;
     return e?.type === "invalid_request_error" && /credit balance/i.test(String(e?.message ?? ""));
   } catch { return false; }
+}
+
+/** Room for the model's own thinking on top of the answer the caller asked for. Only tokens used are billed. */
+const THINKING_ALLOWANCE = 4096;
+
+/**
+ * The caller's shape in the form Claude's JSON outputs accept: every object closed, and no number or list limits (a 400
+ * there). The limits still hold: each reader checks its own values. Property names are never touched. Pure.
+ */
+export function claudeSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(claudeSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "maxItems", "uniqueItems"].includes(k)) continue;
+    if (k === "minItems" && Number(v) > 1) { out[k] = 1; continue; }
+    if (k === "enum" || k === "const" || k === "required" || k === "default") { out[k] = v; continue; }
+    out[k] = k === "properties" ? Object.fromEntries(Object.entries(v as object).map(([name, shape]) => [name, claudeSchema(shape)])) : claudeSchema(v);
+  }
+  if (out.properties) out.additionalProperties = false;
+  return out;
 }
 
 /**
@@ -84,12 +108,13 @@ export const anthropic: ProviderAdapter = {
       },
       body: JSON.stringify({
         model: req.modelSlug,
-        max_tokens: req.maxOutputTokens,
-        temperature: req.temperature,
+        // These models think before they answer, and thinking counts against max_tokens, so it gets its own room on top.
+        max_tokens: req.maxOutputTokens + THINKING_ALLOWANCE,
         ...(system ? { system } : {}),
         messages,
-        // Structured output: one forced tool whose input is the asked shape (types.ts `json`).
-        ...(req.json ? { tools: [{ name: req.json.name, description: "Give the answer in this shape.", input_schema: req.json.schema }], tool_choice: { type: "tool", name: req.json.name } } : {}),
+        // Least thinking, and the answer as JSON in the asked shape (types.ts `json`). A forced tool and `temperature` are
+        // both a 400 on Claude 5.5 and later, so every shaped read on this lane was refused (found 2 Jan 2027).
+        output_config: { effort: "low", ...(req.json ? { format: { type: "json_schema", schema: claudeSchema(req.json.schema) } } : {}) },
       }),
     });
 
@@ -119,11 +144,14 @@ export const anthropic: ProviderAdapter = {
       at: Date.now(), source: "worker", caller: ledger.caller, kind: ledger.kind ?? null, model: req.modelSlug,
       inTokens, outTokens, cents: claudeApiCents(req.modelSlug, inTokens, outTokens) ?? 0, key: WORKER_KEY,
     }]).catch((e) => console.error(`model ledger: the Claude API spend was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
-    const tool = req.json ? (json?.content ?? []).find((b: any) => b?.type === "tool_use" && b?.input && typeof b.input === "object") : null;
-    const text = tool ? JSON.stringify(tool.input) : (json?.content ?? [])
+    const text = (json?.content ?? [])
       .filter((b: any) => b?.type === "text")
       .map((b: any) => b.text)
       .join("");
+    // A refusal, or an answer cut at the limit, is never read as the asked shape.
+    if (req.json && json?.stop_reason && json.stop_reason !== "end_turn") {
+      throw new ProviderCallError(`[${CLAUDE_API_CUT}] Anthropic stopped before finishing the answer (${String(json.stop_reason).slice(0, 40)})`, null, false);
+    }
     // An empty completion reported as a success hands the caller a blank reply labelled as an
     // answer, which on this route is a coach that said nothing while appearing to have spoken.
     if (!text) {
