@@ -44,7 +44,7 @@ describe("a lapsed domain", () => {
     expect(lapsedReadings([mail("a", { lapsed: "no", detail: "Domain example.com renews on Jan 9, 2027", subject: "Your renewal" }), mail("b", { kind: "receipt", detail: "Paid $20" }), mail("c", { lapsed: "no", detail: "Domain example.com expires on Jan 9, 2027", subject: "Coming up" })])).toEqual([]);
   });
   it("a reading that is ok again settles its own card, and one still alerting does not", () => {
-    expect(settledTitles({ "cloudflare-overage": "ok", "renewal:example.com": "ok", "renewal:example.org": "alert" })).toEqual([...letGoTitles, "Cloudflare is heading past your $10 this month", "Renew example.com?"]);
+    expect(settledTitles({ "cloudflare-overage": "ok", "renewal:example.com": "ok", "renewal:example.org": "alert" })).toEqual([...letGoTitles, "Cloudflare is heading past your $30 this month", "Cloudflare is heading past your $10 this month", "Renew example.com?"]);
     expect(settledTitles({ "cloudflare-overage": "alert" })).toEqual(letGoTitles);
   });
 });

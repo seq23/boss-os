@@ -3,7 +3,7 @@ import { chainFor, GEMINI_KEY_POOL, CHAINS, COOLDOWN_MS } from "../../../shared/
 import { chainRemainingMs, nextAttemptDeadlineMs } from "./deadlines.ts";
 import { gemini, GEMINI_HOST } from "./gemini.ts";
 import { openrouter, OPENROUTER_HOST } from "./openrouter.ts";
-import { recordModelCalls, workersAiMainRefusal } from "./modelLedger.ts";
+import { recordModelCalls, mayOptionalCloudflareWorkRun } from "./modelLedger.ts";
 import { ProviderCallError, readJsonObject, type CompletionResult, type JsonOutput, type ProviderAdapter, type WorkersAiBinding } from "./types.ts";
 import { workersAi } from "./workersAi.ts";
 
@@ -21,9 +21,9 @@ import { workersAi } from "./workersAi.ts";
  *   answers 429 cools for `cooldownMinutes` while the read moves to the next key, so one key is never hammered.
  * - `workers_ai_cf2`: the second Cloudflare account (`CF2_ACCOUNT_ID` + `CF2_WORKERS_AI_TOKEN`) has no Workers Paid
  *   plan, so it stops itself at 10,000 neurons a day. A CF2 id equal to the main account turns it off.
- * - `workers_ai_main`: the main account is Workers Paid and bills past its allowance (her cap: $10 a month, ruling
- *   30 Nov 2026). Reached only through the Worker's own AI binding, and only while the model ledger (modelLedger.ts)
- *   holds a reading of both accounts' overage from the last 2 days that is under $10; otherwise skipped by name.
+ * - `workers_ai_main`: the main account is Workers Paid and bills past its allowance (her budget: $30 a month for
+ *   everything on Cloudflare, ruling 1 Jan 2027). Reached only through the Worker's own AI binding, and only while
+ *   mayOptionalCloudflareWorkRun (modelLedger.ts) says yes; otherwise skipped by name.
  * - `openrouter_free`: `:free` slugs only, `max_price` 0 (openrouter.ts), so a priced endpoint is refused.
  */
 export const MAIN_CLOUDFLARE_ACCOUNT_ID = "8d147e242033699dd37c6f5a451f48d2";
@@ -50,9 +50,9 @@ export interface WorkerReadingCredentials {
   CF2_WORKERS_AI_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   OPENROUTER_API_KEY?: string;
-  /** The Worker's own Workers AI binding (main account, metered): only with `DB`, where the overage is read. */
+  /** The Worker's own Workers AI binding (main account, billed): only with `DB`, where the month's total is read. */
   AI?: WorkersAiBinding;
-  /** Boss OS's D1: the model ledger (main-account overage, answered calls by lane and kind). */
+  /** Boss OS's D1: the model ledger (the Cloudflare month's total, answered calls by lane and kind). */
   DB?: D1Database;
 }
 
@@ -169,8 +169,8 @@ async function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: Wo
   }
   if (lane === "workers_ai_main") {
     if (!credentials.AI) return { status: "unavailable", why: "workers_ai_main: no main-account AI binding here", skipped: true };
-    const no = await workersAiMainRefusal(credentials.DB);
-    if (no) return { status: "unavailable", why: `workers_ai_main: ${no}`, skipped: true };
+    const may = await mayOptionalCloudflareWorkRun(credentials.DB);
+    if (!may.run) return { status: "unavailable", why: `workers_ai_main: ${may.why}`, skipped: true };
     return [{ adapter: workersAi, modelSlug: CHAINS.models.workers_ai as string, context: { baseUrl: "", ai: credentials.AI }, label: "workers_ai_main" }];
   }
   // openrouter_free

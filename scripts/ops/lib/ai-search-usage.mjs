@@ -112,20 +112,6 @@ export function searchesByInstance(rows, from, to) {
   return out;
 }
 
-/**
- * This month's AI Search overage in cents: what is used so far, and the month's end at `ratePerDay` more tokens for
- * each day left. The rate is the caller's (the sites still on, over their last 7 days): a month-to-date average
- * would carry sites paused since. Pure.
- */
-export function projectAiSearchCents(tokensSoFar, ratePerDay, daysDone, daysInMonth, { free = AI_SEARCH_FREE_TOKENS_PER_MONTH, centsPerMillion = AI_SEARCH_CENTS_PER_MILLION } = {}) {
-  const projected = Number(tokensSoFar) + Math.max(0, Number(ratePerDay)) * Math.max(0, daysInMonth - daysDone);
-  return {
-    soFarCents: (Math.max(0, Number(tokensSoFar) - free) * centsPerMillion) / 1e6,
-    projectedTokens: projected,
-    projectedCents: (Math.max(0, projected - free) * centsPerMillion) / 1e6,
-  };
-}
-
 /** Tokens a day the sites still on re-read: each unpaused instance's tokens over the `days` days to `until`. Pure. */
 export function liveDailyRate(instances, ingest, until, days = 7) {
   const live = new Set((instances ?? []).filter((i) => !i.paused).map((i) => i.id));

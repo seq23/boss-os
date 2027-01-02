@@ -82,7 +82,7 @@ takes a drafted item only when a tool action is waiting, inside `claude_api_cap_
 ## The ledger and the cap (`ledger.mjs`, migration 0389)
 
 - **Where it is written.** D1 `claude_api_ledger` (one row per use, cents, Central calendar month), `model_calls`
-  (answered calls by lane and kind) and `cloudflare_ai_usage` (Workers AI neurons per account per UTC day).
+  (answered calls by lane and kind) and `cloudflare_month` (one Cloudflare cost total per bill month, which `mayOptionalCloudflareWorkRun` reads).
 - **Every claude_api path writes it and asks it first.** The Worker's Anthropic adapter (`router/anthropic.ts`,
   refuses without `claudeApiLedger` in its context); `any-model.mjs` (`apiCredit` through `macLedger`); ai-run's
   credit run and talk (the vault's credit gate, `scripts/vault/credit-gate.mjs`, before the key is handed over;
@@ -97,7 +97,8 @@ takes a drafted item only when a tool action is waiting, inside `claude_api_cap_
 - **Her monthly budget is a setting, not code** (her ask 6 Dec 2026). `PUT /api/boss/system/settings/claude_api_cap_dollars`
   with whole dollars ("300") moves `stopCents`, and `warnCents` sits $50 below it. Delete the setting (or set nothing) and
   chains.json's default ($200 / $150) applies. A value outside 1 to 500 is refused when set, and ignored if found.
-- **Workers AI.** Toni's risk watch reads both accounts' neurons daily and posts them; past $10 of overage across
-  both accounts in a month the `workers_ai_main` lane stops and one Notices line goes out. No reading in 2 days
-  also stops it.
+- **Cloudflare's month.** Her budget is $30 a month for everything on Cloudflare, the $5 plan included (ruling 1 Jan
+  2027). Toni's risk watch prices both accounts' per-use charges for the bill month (from the 12th) and posts one total.
+  Past $25 of them, used or on pace, the `workers_ai_main` lane stops and one Notices line goes out. No whole read in
+  2 days also stops it. Live sites, R2 and D1 are never stopped.
 - **Monday.** One Notices line: calls per lane per kind last week, and how many reached the Claude API.
