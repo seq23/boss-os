@@ -151,6 +151,7 @@ describe("shapes split, labelled or linked", () => {
     ["number before a column of amounts far to the right", "Jane 123456789 USD        1,250.00", `Jane ${OUT} USD        1,250.00`],
     ["number before a dollar sign with its country", "Jane 123456789 USD US$1,250.00", `Jane ${OUT} USD US$1,250.00`],
     ["number before a signed amount two marks on", "Jane 123456789 USD = +1,250.00", `Jane ${OUT} USD = +1,250.00`],
+    ["number before an amount in the next table cell", "Jane 123456789 USD | 1,250.00", `Jane ${OUT} USD | 1,250.00`],
     // What looks like two phones, a phone after a ZIP, a phone or a tracking number, but could be something else.
     ["pair of ten-digit groups that are no phones", "123-456-7890 123-456-7890", OUT],
     ["run of phones with more digits after it", "901-555-0142 901-555-0199 4111", OUT],

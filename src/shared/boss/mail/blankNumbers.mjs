@@ -20,7 +20,7 @@ const YEAR = "(?:19|20)\\d{2}";
 const MONTH = "(?:0?[1-9]|1[0-2])";
 const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
 // A currency code or sign with a figure after it (or a blanked-out amount) opens the next amount, not this one's.
-const AMOUNT_MARK = "(?:(?:USD|EUR|GBP|CAD|AUD|CHF|JPY)(?!\\p{L})|[A-Z]{0,3}[$€£]|[:=~+(\\p{Pd}\\u2212])";
+const AMOUNT_MARK = "(?:(?:USD|EUR|GBP|CAD|AUD|CHF|JPY)(?!\\p{L})|[A-Z]{0,3}[$€£]|[:=~+(\\[|*/\\p{Pd}\\u2212])";
 const OPENS_AMOUNT = `(?:${WS}{0,40}${AMOUNT_MARK}){0,4}${WS}{0,40}\\.?[\\d\\u0001]`;
 const UNITS = `(?:shares?|units|options|warrants|RSUs?|dollars|euros|pounds)(?!\\p{L})|(?:(?:USD|EUR|GBP|CAD|AUD|CHF|JPY)(?!\\p{L})|[$€£])(?!${OPENS_AMOUNT})`;
 
