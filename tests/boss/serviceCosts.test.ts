@@ -69,7 +69,7 @@ describe("what each service costs", () => {
   });
 
   it("says what is known about one bill, its age, and when a renewal day has passed", () => {
-    const say = (over: object) => costWords(row(over) as any, "2027-01-02");
+    const say = (over: Record<string, unknown>) => costWords(row(over) as any, "2027-01-02");
     expect(say({ every: "year", renews_on: "2027-09-16" })).toMatch(/a year.*paid up until Sep 16, 2027.*checked Jan 1, 2027/);
     expect(say({ renews_on: "2026-06-01" })).toContain("was due to renew Jun 1, 2026");
     expect(say({ proof: "stated", note: "Cancelling soon" })).toMatch(/Cancelling soon.*no receipt seen/);
