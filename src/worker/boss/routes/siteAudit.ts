@@ -40,7 +40,7 @@ import { ok, badRequest } from "../lib/http";
 import { nextDueAt } from "../duties/cadence";
 import { mayAutoFix, whyNoAutoFix, DISPOSITIONS } from "../../../shared/boss/siteAudit/repoPolicy.mjs";
 import { carriesAddress, searchEvidenceGap, findingItemId } from "../../../shared/boss/siteAudit/evidence.mjs";
-import { repoForDomain, domainOfRow } from "../../../shared/boss/siteAudit/domainRepos.mjs";
+import { repoForDomain, domainOfRow, siteHasHold } from "../../../shared/boss/siteAudit/domainRepos.mjs";
 import { fillBlankFields } from "../../../shared/boss/siteAudit/defaultActions.mjs";
 
 export const siteAudit = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -218,11 +218,12 @@ siteAudit.post("/site-audit-findings", async (c) => {
       continue;
     }
     /*
-     * An off-limits row for a repository the fixer may change is stale policy, not a finding, EXCEPT on one brief of
-     * the Search Readiness list (`checklist:<domain>`): the fixer is told to record a held or protected brief exactly
-     * that way (ahrefs-audit-fix.sh), and refusing it turned a whole week's report red (2 Jan 2027, 3 of 91 rows).
+     * An off-limits row for a repository the fixer may change is stale policy, not a finding, EXCEPT on a site the grid
+     * manifest holds or protects in part: the fixer is told to record those exactly that way (ahrefs-audit-fix.sh and its
+     * prompt), and refusing it turned a whole week's report red (2 Jan 2027, 3 of 91 rows). Any other site stays refused,
+     * or a false "off limits" would archive a real finding and clear it from Today.
      */
-    if (disposition === "off_limits" && repo && mayAutoFix(repo) && !project.startsWith("checklist:")) {
+    if (disposition === "off_limits" && repo && mayAutoFix(repo) && !siteHasHold({ domain: text(f?.domain, 200), project }, repo)) {
       refused.push(`finding ${i + 1}: calls ${repo} off limits, but it is not on the fixer's list (repoPolicy.mjs). Fix it there.`);
       continue;
     }
