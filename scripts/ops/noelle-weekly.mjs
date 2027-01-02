@@ -407,7 +407,7 @@ export const heldMailArgs = ({ label, week, items, address }) => {
         body: `${run.day ? `Say yes and on ${run.said} I plan ${k === 1 ? "it" : "them"} into the week of ${dayName(after)}` : `Say yes and I plan ${k === 1 ? "it" : "them"} into next week`}; every post still comes back to you for a yes before it goes live. With no reply, nothing posts.`,
       }],
       // Who is writing: Noelle is an AI assistant, said plainly (review sr_mxak7cakbenn), on the last line (1 Jan 2027).
-      footer: "A reply to this email reaches her.",
+      footer: "A reply to this email reaches Noelle.",
       aiLine: aiLineFor("Sequoia Taylor", "Noelle"),
     },
   };

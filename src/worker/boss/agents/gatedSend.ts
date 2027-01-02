@@ -31,7 +31,7 @@ import { isSuppressed, normaliseEmail } from "../outreach/suppression";
 import { getSetting, setSetting } from "../lib/settings";
 import { effectivePostalAddress } from "../outreach/engine";
 import { canSpamFooter, companyLines, unsubscribeUrl } from "../outreach/compose";
-import { aiLineFor, placeAiLine } from "../../../shared/boss/mail/aiLine.mjs";
+import { aiLineFor, placeAiLine, takeAiLine } from "../../../shared/boss/mail/aiLine.mjs";
 import { businessByKey } from "../outreach/catalog";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 import sites from "../../../shared/boss/maps/sites.json";
@@ -203,7 +203,7 @@ export async function sendOutreach(
   /** File the words as a draft that only her tap sends. */
   const holdForHer = async (code: string, reason: string, text: string, unsubscribe_url: string) => {
     const id = waiting?.id ?? `cmd_${(await sha256Hex(`send_outreach:${input.taskId}:${to}`)).slice(0, 32)}`;
-    const spec = { from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: text.slice(body.length).trim(), her_ask: ask, purpose };
+    const spec = { from_mailbox: who.mailbox, to,recipient_name: recipientName, business: entry.key, business_label: entry.label, outreach_type: type, held_for: code, unsubscribe_url, footer: footerOf(unsubscribe_url), her_ask: ask, purpose };
     const result = { draft_subject: subject, draft_text: text, shown_at: now };
     let filed: boolean;
     if (waiting) {
@@ -231,6 +231,9 @@ export async function sendOutreach(
   // The reader needs a way to the thing being written about. Only a live site of this business, never a guessed one.
   const site = sites.rows.find((s) => s.id === entry.key && s.status === "live");
   const link_line = site?.url && !body.includes(site.domain ?? site.url) ? `${entry.label}: ${site.url}\n\n` : "";
+  // Kept beside a held email and put back under every new version. Built from its parts, never cut from the finished
+  // letter by length: an AI line the writer typed is lifted out of the body, and the cut then lost the opt-out link.
+  const footerOf = (link: string) => placeAiLine(`${link_line}${canSpamFooter("", link, lines)}`, takeAiLine(body).line ?? ai).trim();
   const withFooter = (link: string) => `${placeAiLine(`${body}\n\n${link_line}${canSpamFooter("", link, lines)}`, ai)}\n`;
 
   /** The recipient's own unsubscribe link, one per address. 'done' keeps the outreach engine from ever sequencing the row. */

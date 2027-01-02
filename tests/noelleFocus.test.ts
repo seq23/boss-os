@@ -221,7 +221,7 @@ describe("Scooter's held-items email asks him, in plain words", () => {
     // Who is writing is the last line (her ruling 1 Jan 2027), in the text and in the HTML, once.
     expect(sent.text.trimEnd().split("\n").at(-1)).toBe("Sent by Noelle, an AI assistant for Sequoia Taylor.");
     expect(sent.text.match(/AI assistant/g)).toHaveLength(1);
-    expect(sent.html.indexOf("Sent by Noelle, an AI assistant")).toBeGreaterThan(sent.html.indexOf("A reply to this email reaches her."));
+    expect(sent.html.indexOf("Sent by Noelle, an AI assistant")).toBeGreaterThan(sent.html.indexOf("A reply to this email reaches Noelle."));
     expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)|\b[12]\. |go ahead/);
     const one = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items: items.slice(0, 1), address: "x@example.com" });
     expect(one.layout.happened).toMatch(/^One Top Barz post idea for the week of 14 Dec, not written yet/);

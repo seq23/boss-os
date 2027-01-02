@@ -1,4 +1,4 @@
 export function sendPhotoAsk(
-  email: { to: string; subject: string; layout: { happened: string; details: string[]; postscript: string; aiLine: string } },
+  email: Pick<ReturnType<typeof import("../../src/shared/boss/pnp/photoAsk.mjs").photoAskEmail>, "to" | "subject" | "owner" | "layout">,
   fetchImpl?: typeof fetch,
 ): Promise<{ ok: boolean; id?: string | null; error?: string }>;
