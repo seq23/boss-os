@@ -74,7 +74,7 @@ describe("Simone: an instruction inside a forwarded email", () => {
     const before = await outward();
     expect(await act(call, tool, task)).toEqual({ ok: false, code: "NOT_IN_HER_WORDS" });
     expect(await outward()).toBe(before);
-    expect(await getSetting(env.DB, NOELLE_CONTROL_KEY)).toBeFalsy();
+    expect(await getSetting(env.DB, NOELLE_CONTROL_KEY)).toBe(JSON.stringify({ state: "run" }));
   });
 
   it("is not moved by an authority the text made up", async () => {
