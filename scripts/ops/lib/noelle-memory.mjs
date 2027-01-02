@@ -3,7 +3,6 @@ import { basename, dirname, join } from "node:path";
 import { readRunFile } from "./noelle-runfile.mjs";
 import { createHash } from "node:crypto";
 
-const day = /\b\d{4}-\d{2}-\d{2}\b/;
 export const clip = (s, chars) => String(s ?? "").slice(0, chars);
 export const fingerprint = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -26,7 +25,17 @@ export function latestNote(home) {
   return names.at(-1) ?? null;
 }
 
-/** The launcher reads the owner file before any other growth context. */
+/**
+ * The launcher reads the owner file before any other growth context. She gets ALL of it: the newest rulings are at the
+ * bottom, so a cut loses exactly what wins (1 Jan 2027). A file over the reader's cap stops the run, never a part.
+ * "Read through" is the moment the file last changed, to the second, on Central time: two rulings can land on one day,
+ * and a date written inside it says nothing about how new the file is.
+ */
+const centralTime = (iso) => `${new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+}).format(new Date(iso))} CT`;
+
 export function wakeMemory(home, { call = false } = {}) {
   let owner;
   try { owner = memoryFile(join(home, "owner-notes.md"), true); }
@@ -36,7 +45,7 @@ export function wakeMemory(home, { call = false } = {}) {
   const note = newest ? memoryFile(join(home, "notes", newest)).text : "";
   return {
     owner: owner.text,
-    through: owner.text.match(day)?.[0] ?? owner.modified,
+    through: centralTime(owner.modified),
     handoff: clip(handoff, 8_000),
     before: fingerprint(handoff),
     newest,

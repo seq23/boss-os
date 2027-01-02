@@ -780,7 +780,9 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    it. `npm run social-map:check` reads every grid site's entity.json sameAs and every repo's posting
    code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
    each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
-   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
+   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read. A live TikTok account in the TikTok
+   account map (`src/shared/boss/growth/tiktokAccounts.json`) has exactly one row here, carrying its code as
+   `account_code`.
 3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
    a gap is one clause in Simone's Monday cohesion line, never an email.
 4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
@@ -835,6 +837,15 @@ removed). Pinned by `tests/schedulePaused.test.ts`.
 Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling
 and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
 does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
+
+## The department map
+
+Her words, 1 Jan 2027: "add the department map to step 5 for both". Boss OS has nine departments in
+`src/shared/boss/departments.mjs`, each with one owner seat and one result, and every live seat is in exactly one.
+Work nobody was named for goes to the owner of its department, then to the lane's oldest seat. Code compares seat and
+department ids, never the name she reads, and a work item's department is its owner's (nothing is stored on it). A new
+seat or a new kind of work goes on the map in the same PR. Naming a department gives a seat no new power. West Peek OS
+keeps its own map in its own repo. Pinned by `tests/boss/departments.test.ts`.
 
 ## The Schedule: every scheduled job, every system
 
