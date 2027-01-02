@@ -464,6 +464,22 @@ describe("what the past line may claim", () => {
     const got = await run({ ...BILLING_MAIL, receiptsInFull: true }) as any;
     expect(renewalHeld(name, {}, got.notices).receipts).toHaveLength(1);
   });
+  it("a new receipt whose preview named another domain is still read in full while one is waited on", async () => {
+    const row = (domain: string) => ({ id: "m1", kind: "receipt", vendor: "Registrar", detail: "d", lapsed: "no", domains: [domain], domain_purchase: true });
+    const read = (async (input: { json?: { name: string } }) => {
+      if (input.json?.name === "toni_triage") return { status: "ok", provider: "fake", text: JSON.stringify({ messages: [{ id: "m1", worth: true }] }) };
+      return { status: "ok", provider: "fake", text: JSON.stringify({ notices: [row(input.json?.name === "toni_preview_notices" ? "example.org" : name)] }) };
+    }) as never;
+    const skim = await scan(read) as any;
+    expect(renewalHeld(name, {}, skim.notices).receipts).toHaveLength(0);
+    const got = await scanToniMailbox({
+      token: async () => "fixture", rule: { ...BILLING_MAIL, receiptsInFull: true } as never, now: NOW, previous: {},
+      list: async () => [["t1", new Set(["m1"])]] as [string, Set<string>][],
+      load: async () => [{ id: "m1", internalDate: NOW - 3_600_000, headers: { from: headerRow.from, subject: headerRow.subject }, body: "x" }],
+      headers: async () => [headerRow], read,
+    } as never) as any;
+    expect(renewalHeld(name, {}, got.notices).receipts).toHaveLength(1);
+  });
   it("a name waits on a payment from its date until one is proved", () => {
     const saved = { "a.com": { due: "2027-01-01" }, "b.com": { due: "2027-01-01", paid: true }, "c.com": { due: "2027-02-01" } };
     expect(unproved(saved, ["a.com", "b.com", "c.com"], day("2027-01-02"))).toEqual(["a.com"]);
