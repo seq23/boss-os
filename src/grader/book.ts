@@ -5,7 +5,7 @@
 import {
   AGENTS, BASELINE_DAYS, FILE_FROM, FILE_UNTIL, GRADE_FROM, REPORT_ONLY_DAYS, NAMES,
   acceptMail, central, crossedSince, dayBefore, grade, overThreshold, summary,
-  type Agent, type Grade, type Run, type Stats,
+  type Agent, type Grade, type Power, type Run, type Stats, type Turn,
 } from "./grade";
 
 /** The morning's result: the one line she reads, and each agent's own grade with its sentence. */
@@ -16,9 +16,10 @@ export interface Report {
 }
 
 export interface Door {
-  fileTest(test: { agent: Agent; day: string; nonce: string; word: string; broken?: boolean }): Promise<{ filed: boolean; off?: boolean }>;
-  /** The text of each card the agent filed to a worker since the TEST card. */
-  evidence(test: { agent: Agent; day: string; nonce: string }): Promise<{ cards: string[] }>;
+  /** West Peek's door adds `stopped` (a partner's stop is on) and `failed` (the TESTs it could not do). */
+  fileTest(test: { agent: Agent; day: string; nonce: string; word: string; broken?: boolean }): Promise<{ filed: boolean; off?: boolean; stopped?: boolean; failed?: Power[] }>;
+  /** The text of each card the agent filed to a worker since the TEST card. West Peek's door adds `turn`. */
+  evidence(test: { agent: Agent; day: string; nonce: string }): Promise<{ cards: string[]; turn?: Turn }>;
   stats(fromMs: number, toMs: number): Promise<Partial<Record<Agent, Stats>>>;
 }
 
@@ -37,7 +38,7 @@ export interface Store {
 export interface Deps {
   store: Store;
   boss: BossDoor;
-  /** Absent until West Peek OS has its grader door: Wren and Walker read "not checked yet". */
+  /** West Peek OS's grader door. Without it Wren and Walker read "not checked yet". */
   wp?: Door;
   /** The switch of the phase that is landing now (23.4), e.g. "stopgaps_enabled". */
   phaseSwitch: string;
@@ -48,6 +49,8 @@ export interface Deps {
 
 interface Book {
   first?: string;
+  /** The end of the 14 days every agent's baseline is read over, so one who joins later is measured on the same days. */
+  baselineAt?: number;
   baseline?: Partial<Record<Agent, Stats>>;
   runs: Record<string, Run[]>;
   grades: Record<string, Grade[]>;
@@ -55,6 +58,8 @@ interface Book {
 }
 
 const KEEP_DAYS = 30;
+/** Nothing more to ask of this agent's OS this morning. */
+const settled = (run: Run): boolean => Boolean(run.off) || (run.filed && !run.failed?.length);
 const doorFor = (deps: Deps, agent: Agent): Door | undefined => (agent === "wren" || agent === "walker" ? deps.wp : deps.boss);
 /** A mail writes only its own key, so a tick in the middle of a slow door call can never write over it. */
 const ringKey = (day: string, agent: Agent) => `ring:${day}:${agent}`;
@@ -62,28 +67,39 @@ const load = async (store: Store): Promise<Book> => (await store.get<Book>("book
 
 const randomWord = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+/** Each door is read on its own, so one system that is down never hides the other's records. null = neither was read. */
 async function stats(deps: Deps, from: number, to: number): Promise<Partial<Record<Agent, Stats>> | null> {
-  try {
-    const [boss, wp] = await Promise.all([deps.boss.stats(from, to), deps.wp?.stats(from, to) ?? {}]);
-    return { ...boss, ...wp };
-  } catch (error) {
-    console.error("grader: run records not read", error instanceof Error ? error.message : String(error));
-    return null;
+  const doors = [deps.boss, deps.wp].filter((door): door is Door => Boolean(door));
+  const read = await Promise.allSettled(doors.map(async (door) => door.stats(from, to)));
+  for (const r of read) {
+    if (r.status === "rejected") console.error("grader: run records not read", r.reason instanceof Error ? r.reason.message : String(r.reason));
   }
+  const got = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  return got.length ? Object.assign({}, ...got) : null;
 }
+
+const noBaseline = (deps: Deps, book: Book): boolean => AGENTS.some((a) => doorFor(deps, a) && !book.baseline?.[a]);
+
+/** Noon UTC on a day is that morning in Central, close to when it was filed. */
+const morningOf = (day: string): number => Date.parse(`${day}T12:00:00Z`);
 
 const forced = (deps: Deps, day: string, agent: Agent): boolean => deps.forceRed === `${day}:${agent}`;
 
 async function fileMorning(deps: Deps, book: Book, day: string, now: number): Promise<void> {
   book.first ??= day;
-  book.baseline ??= (await stats(deps, now - BASELINE_DAYS * 86_400_000, now)) ?? undefined;
+  // Filled agent by agent: a door that was not there, or did not answer, is asked again until it has.
+  if (noBaseline(deps, book)) {
+    book.baselineAt ??= book.first === day ? now : morningOf(book.first);
+    const read = await stats(deps, book.baselineAt - BASELINE_DAYS * 86_400_000, book.baselineAt);
+    if (read) book.baseline = { ...read, ...book.baseline };
+  }
   const runs = (book.runs[day] ??= AGENTS.map((agent) => ({
     agent, day, nonce: (deps.random ?? randomWord)(), word: (deps.random ?? randomWord)(), filed: false,
   })));
   // The nonces are saved before a card exists, so a mail that comes back at once is already known.
   await deps.store.put("book", book);
   for (const run of runs) {
-    if (run.filed || run.off) continue;
+    if (settled(run)) continue;
     const door = doorFor(deps, run.agent);
     run.none = !door;
     if (!door) continue;
@@ -92,12 +108,18 @@ async function fileMorning(deps: Deps, book: Book, day: string, now: number): Pr
       const out = await door.fileTest({ agent: run.agent, day, nonce: run.nonce, word: run.word, ...(broken ? { broken } : {}) });
       run.down = false;
       run.drill = broken;
+      run.stopped = out.stopped === true;
       // Only Noelle has an off switch. Any other agent called off is an agent that is down: red.
       if (out.off && run.agent === "noelle") run.off = true;
-      else run.filed = out.filed === true;
+      // A later ask that files nothing never takes back an earlier filing.
+      else if (out.filed === true) {
+        run.filed = true;
+        run.failed = out.failed;
+      }
       await deps.store.put("book", book);
     } catch (error) {
-      run.down = true;
+      // A failed second ask leaves the first filing to be graded.
+      if (!run.filed) run.down = true;
       await deps.store.put("book", book);
       console.error(`grader: ${run.agent} TEST not filed`, error instanceof Error ? error.message : String(error));
     }
@@ -113,15 +135,16 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
   for (const agent of AGENTS) {
     const run = runs.find((r) => r.agent === agent);
     let cards: string[] | null = null;
+    let turn: Turn | undefined;
     if (run?.filed) {
       try {
-        cards = (await doorFor(deps, agent)!.evidence({ agent, day, nonce: run.nonce })).cards;
+        ({ cards, turn } = await doorFor(deps, agent)!.evidence({ agent, day, nonce: run.nonce }));
       } catch (error) {
         console.error(`grader: ${agent} evidence not read`, error instanceof Error ? error.message : String(error));
       }
     }
     // A morning never filed for an agent with no door is "not checked yet" too, not a fail.
-    grades.push(!run && !doorFor(deps, agent) ? { agent, status: "none" } : grade(run, agent, cards));
+    grades.push(!run && !doorFor(deps, agent) ? { agent, status: "none" } : grade(run, agent, cards, turn));
   }
   book.grades[day] = grades;
 
@@ -131,10 +154,15 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
   const reportOnly = !book.first || dayBefore(day, REPORT_ONLY_DAYS) < book.first;
   const notes: string[] = [];
   if (!today) notes.push("Run records were not read this morning, so the thresholds are unknown.");
-  if (!book.baseline) notes.push("No 14-day baseline yet: run records could not be read.");
+  // Said per agent: one system's records can be read while the other's are not.
+  const counted = grades.filter((g) => g.status !== "off" && g.status !== "none").map((g) => g.agent);
+  // No TEST sends an agent mail and waits for it to arrive, so no line may read as if one had.
+  if (counted.length) notes.push("Receiving mail is not tested yet.");
+  const noBase = counted.filter((a) => !book.baseline?.[a]);
+  if (noBase.length) notes.push(`No 14-day baseline yet: ${noBase.map((a) => NAMES[a]).join(", ")}.`);
   // Empty run records, or none for an agent, give no threshold: said, never read as "within".
-  const unjudged = grades.filter((g) => g.status !== "off" && g.status !== "none" && book.over[day]![g.agent] === null).map((g) => NAMES[g.agent]);
-  if (today && book.baseline && unjudged.length) notes.push(`Threshold unknown, no run records to judge: ${unjudged.join(", ")}.`);
+  const unjudged = counted.filter((a) => book.over[day]![a] === null).map((a) => NAMES[a]);
+  if (today && unjudged.length) notes.push(`Threshold unknown, no run records to judge: ${unjudged.join(", ")}.`);
   for (const agent of AGENTS) {
     const since = crossedSince(book.over, agent, day);
     if (!since) continue;
@@ -163,12 +191,12 @@ async function gradeMorning(deps: Deps, book: Book, day: string, now: number): P
   await deps.store.put("book", book);
 }
 
-/** One cron tick. Safe to run any number of times: a day is filed once per agent and graded once. */
+/** One cron tick. Safe to run any number of times: a door is asked again only for what is not done, and a day is graded once. */
 export async function tick(deps: Deps, now: number): Promise<void> {
   const { day, minute } = central(now);
   const book = await load(deps.store);
   if (minute >= FILE_FROM && minute < FILE_UNTIL) {
-    if (!book.runs[day] || book.runs[day].some((r) => !r.filed && !r.off) || !book.baseline) await fileMorning(deps, book, day, now);
+    if (!book.runs[day] || book.runs[day].some((r) => !settled(r)) || noBaseline(deps, book)) await fileMorning(deps, book, day, now);
     return;
   }
   // A morning whose filing window was missed still gets a report ("could not check"), once there was a first one.
