@@ -466,6 +466,13 @@
               "scripts/brand_social/posts.mjs",
               "data/brand-social/plan.json"
             ]
+          },
+          {
+            "repo": "boss-os",
+            "paths": [
+              "src/worker/boss/growth/tiktokBuffer.ts",
+              "src/worker/boss/growth/tiktokLoader.ts"
+            ]
           }
         ],
         "jobs": [

@@ -37,6 +37,7 @@ const ROUTES: Record<string, [calls: number, route: string]> = {
   "scripts/ops/buyer-hunt.mjs": [1, "not a stop: the week's finds; a source that failed exits 3 for a repair"],
   "scripts/ops/daily-briefing-mail.mjs": [1, "not a stop: the briefing"],
   "scripts/ops/lib/simone-publish.mjs": [1, "not a stop: a first post's yes, and what was posted"],
+  "scripts/ops/tiktok-load.mjs": [1, "at once: only a person can browse a new TikTok account"],
   "scripts/ops/lp-outcomes.mjs": [1, "not a stop: the outcomes report"],
   "scripts/ops/lp-prospects.mjs": [1, "not a stop: outreach to prospects"],
   "scripts/ops/lp8-drip.mjs": [1, "not a stop: outreach to prospects"],

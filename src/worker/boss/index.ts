@@ -604,6 +604,13 @@ export async function runStopRead(env: Env, now = Date.now()) {
   } catch (err) {
     console.error(`switch_wants_reconcile_failed: ${err instanceof Error ? err.message : String(err)}`);
   }
+  // TikTok switches that are not proven off yet, and videos Buffer's answer was lost for (growth/tiktokLoader.ts).
+  try {
+    const { tiktokTick } = await import("./growth/tiktokLoader");
+    await tiktokTick(env, now);
+  } catch (err) {
+    console.error(`tiktok_tick_failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
   const { runStopRead: read } = await import("./switches/stopRead");
   return read(env, now);
 }

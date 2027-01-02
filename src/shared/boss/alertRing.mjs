@@ -40,6 +40,9 @@ export const ALERT_KINDS = Object.freeze({
   // Uncapped: a folded card's ref never reaches Simone.
   "night-step": kind("system", "urgent", "A night-shift step failed and the night shift has let go of it. The ref is night:<plan>/<step>/<digest>, naming the plan and the step. Get it fixed: file a repair, or open a card for a seat, with that plan and step.", true),
 
+  "tiktok-lost": kind("system", "urgent", "Buffer was asked to take a TikTok video and nothing shows whether it did. It is stopped and never sent again by itself. Open Buffer and look for it on that account, then find why the answer was lost.", true),
+  "tiktok-queue": kind("system", "urgent", "A business's TikTok was turned off and Buffer has not shown its queue empty. Open Buffer, remove that business's scheduled TikTok posts, then find why the removal failed.", true),
+
   // A worker's own job.
   "job-alert": kind("worker", "normal", "A job sent a notice by hand. Read the job's log and make the job work."),
   "publish-note": kind("worker", "record", "A publishing note: a post went out, or one waits for her yes."),

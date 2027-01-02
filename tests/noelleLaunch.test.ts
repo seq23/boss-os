@@ -1,14 +1,15 @@
 // Noelle ready to launch (task 47, her words 11 Dec 2026: "fold noelle overhual into another last task and then i can
 // just launch her when im ready"). Invented fixtures only.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain JS module
 import { launchDayLines, readLine, launchPlanItems, launchCard } from "../src/shared/boss/growth/launchDay.mjs";
 // @ts-expect-error plain JS module
-import { runLaunch } from "../scripts/ops/noelle-weekly.mjs";
+import { runLaunch, liveDeps, main } from "../scripts/ops/noelle-weekly.mjs";
+import { topicBrainsOf } from "../src/shared/boss/brains/brain.mjs";
 // @ts-expect-error plain JS module
 import { readPinterest, readYouTube, missingKeys, window28 } from "../scripts/ops/lib/growth-numbers.mjs";
 // @ts-expect-error plain JS module
@@ -291,5 +292,60 @@ describe("the dry rehearsal", () => {
   it("a numbers read that invents a value fails its step", async () => {
     const r = await rehearse({ ...base, mapStatus: "off", control: async () => "stopped", numbers: async () => ({ pinterest: { status: "ok", line: "p" }, youtube: { status: "not_connected", line: "y" } }) });
     expect(r.passed).toBe(4);
+  });
+});
+
+describe("a switch-off that lands during the weekly or launch run sends no email", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); process.exitCode = 0; });
+
+  /** No mail leaves: the network is a stub, and the only thing it does is count. */
+  const world = () => {
+    const home = mkdtempSync(join(tmpdir(), "noelle-off-"));
+    const brains = join(home, "Brains");
+    mkdirSync(brains);
+    for (const slug of ["spry", ...(topicBrainsOf("spry") ?? [])]) writeFileSync(join(brains, `${slug}.md`), SPRY);
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("NOELLE_BRAINS_DIR", brains);
+    vi.stubEnv("BOSS_PASSCODE", "");
+    vi.stubEnv("BOSS_OS_MAIL_KEY", "test-key-not-real");
+    vi.stubEnv("OWNER_EMAIL", "owner@example.com");
+    const mail = vi.fn(async () => new Response(JSON.stringify({ id: "test" }), { status: 200 }));
+    vi.stubGlobal("fetch", mail);
+    return mail;
+  };
+  /** Her switch answers `run` for the first `runs` reads, and stopped from then on. */
+  const ledger = (runs: number) => {
+    let reads = 0;
+    return async (_method: string, route: string) => {
+      if (route === "/control") return ++reads <= runs ? { state: "run", reason: "" } : { state: "stopped", reason: "NOELLE_STOPPED" };
+      if (route === "/context") return { playbooks: {}, results: [], bets: [] };
+      return { saved: 3 };
+    };
+  };
+  const card = () => launchCard({ items: launchPlanItems({ lines: launchDayLines(SPRY).lines, day: "2027-01-04", week: "2027-01-04" }), day: "2027-01-04", test: false });
+  const held = { label: "Dream Wedding", week: "2027-01-04", items: [{ what: "TEST order", kind: "order" }], address: "partner@example.com" };
+
+  it("the weekly card and the partner email each read the switch again right before sending", async () => {
+    const mail = world();
+    const off = await liveDeps(["--date", "2027-01-04"], "dream-wedding", ledger(0));
+    await expect(off.send(card())).rejects.toThrow("NOELLE_OFF");
+    await expect(off.sendScooter(held)).rejects.toThrow("NOELLE_OFF");
+    expect(mail).not.toHaveBeenCalled();
+    const on = await liveDeps(["--date", "2027-01-04"], "dream-wedding", ledger(2));
+    await on.send(card());
+    expect(mail).toHaveBeenCalled();
+    const before = mail.mock.calls.length;
+    await on.sendScooter(held);
+    expect(mail.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("the launch run, switched off after it started, publishes its items and emails nothing", async () => {
+    const mail = world();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await expect(main(["launch", "--date", "2027-01-04"], { machine: ledger(1) })).rejects.toThrow("NOELLE_OFF");
+    expect(mail).not.toHaveBeenCalled();
+    await main(["launch", "--date", "2027-01-04"], { machine: ledger(9) });
+    expect(mail).toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

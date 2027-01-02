@@ -48,6 +48,7 @@ import { digestEmail, confirmationEmail } from "../src/shared/boss/commentWatch/
 import { approvalNotice, composeDraft } from "../src/shared/boss/clients/hicksUpdate.mjs";
 import { composeSpryWeekly } from "../src/shared/boss/spryWeekly/compose.mjs";
 import { minimumProblems, ownerEmail } from "../src/shared/boss/mail/ownerLayout.mjs";
+import { askToBrowse } from "../scripts/ops/lib/tiktok-browse.mjs";
 import { reminderNotice as ancestralNotice, ancestralHourState } from "../src/worker/boss/spirit/ancestralHour";
 import { middayNotice } from "../src/worker/boss/practice/lapse";
 import { reminderNotice as errandNotice } from "../src/worker/boss/commands/run";
@@ -62,8 +63,9 @@ const NOW = Date.parse("2026-11-07T12:15:00Z");
 const TO = "o@example.com";
 const ORIGIN = "https://boss.sequoiataylor.com";
 
-/** Every address the Worker's inbound route delivers to a seat: the employees' own Reply-To addresses. */
-const NAMES = ["Simone", "Danielle", "Monique", "Camille", "Toni", "Imani", "Kendra", "Zora"];
+/** Every address the Worker's inbound route delivers to a seat: the employees' own Reply-To addresses. Noelle has her
+ *  own since 4 Dec 2026 (seats/office.mjs SEAT_ADDRESSES emp_growth; `validate:employee-addresses-receive`). */
+const NAMES = ["Simone", "Danielle", "Monique", "Camille", "Toni", "Imani", "Kendra", "Zora", "Noelle"];
 const ROUTED = [...new Set(NAMES.flatMap((n) => sendersFor(n).map((s) => s.reply_to)))];
 const INTAKE = "simone@sequoiataylor.com";
 
@@ -77,6 +79,10 @@ const PAGE = {
   markdown: "## The answer\n\nYes, for a trial month.\n\n## The numbers\n\nSaturday traffic is about twice a weekday's.",
   sources: [{ title: "Source 1", url: "https://example.com/s1" }], gaps: [],
 };
+
+/** The TikTok loader's one browsing ask, as it is really composed while Noelle's switch says run. */
+let browse: any;
+await askToBrowse({ account: "DW1", business: "dream-wedding", language: "en", topic: "wedding planning" }, { api: async () => ({ state: "run", reason: "" }), to: TO, mark: () => {}, send: async (_who: string, msg: any) => { browse = msg; return { ok: true }; } });
 
 function cases(): Case[] {
   const out: Case[] = [];
@@ -136,6 +142,9 @@ function cases(): Case[] {
   add("scripts/ops/youtube-comment-watch.mjs", "Monique", "comment actions done (D)", mail("Monique", { subject: conf.subject, text: conf.text, owner: conf.owner }));
   add("scripts/ops/lp-outcomes.mjs", "Monique", "LP outcomes (Note)", mail("Monique", outcomesMail({ optedOut: 1, replied: 2, bounced: 0 })));
   add("scripts/ops/people-worth-a-call.mjs", "Monique", "people worth a conversation (D)", mail("Monique", { subject: "2 people worth a conversation this week", text: "Two people worth a note this week.\n\n1. A Person <a.person@example.com>\n   Why now: they replied last month.", owner: peopleOwner(2) }));
+
+  // Noelle: the one browsing ask for a new TikTok account, as the loader sends it.
+  add("scripts/ops/tiktok-load.mjs", "Noelle", "browse a new TikTok account (Note)", mail("Noelle", browse));
 
   // Simone's Kindle report: a decision, a stop only she can clear, a chase.
   const reg = { titles: [{ title_ref: "T1", title: "A Synthetic Book" }] };

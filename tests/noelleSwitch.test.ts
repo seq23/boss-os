@@ -173,8 +173,8 @@ const PUBLISH = /api\.buffer\.com|uploads\.buffer\.com|api\.linkedin\.com|api\.p
 const SCRIPT_NAMES_HER = /['"`]noelle['"`]|\/noelle\/|noelle[-a-z]*\.(mjs|sh)/;
 const WORKER_NAMES_HER = /['"`]noelle['"`]|NOELLE_ID|emp_growth|agent_noelle|emp_noelle|\/noelle\/|sender === .noelle|growth\/noelle"|agents\/noelle[A-Z]|\.\/noelle[A-Z]?[a-zA-Z]*"/;
 const found = () => [
-  ...walk("scripts").filter((f) => /\.(mjs|sh|ts)$/.test(f) && !f.endsWith(".d.ts") && (/noelle/i.test(f.split("/").pop()!) || SCRIPT_NAMES_HER.test(text(f)) || PUBLISH.test(text(f)))),
-  ...walk("src/worker").filter((f) => f.endsWith(".ts") && (/noelle/i.test(f.split("/").pop()!) || WORKER_NAMES_HER.test(text(f)) || PUBLISH.test(text(f)))),
+  ...walk("scripts").filter((f) => /\.(mjs|sh|ts)$/.test(f) && !f.endsWith(".d.ts") && (/noelle|tiktok/i.test(f.split("/").pop()!) || SCRIPT_NAMES_HER.test(text(f)) || PUBLISH.test(text(f)))),
+  ...walk("src/worker").filter((f) => f.endsWith(".ts") && (/noelle|tiktok/i.test(f.split("/").pop()!) || WORKER_NAMES_HER.test(text(f)) || PUBLISH.test(text(f)))),
   ...walk(".github/workflows").filter((f) => /noelle/i.test(text(f))),
 ].sort();
 
@@ -191,6 +191,8 @@ const GATED: Record<string, string | string[]> = {
   "scripts/ops/noelle-weekly.mjs": "await switchGate(",
   "scripts/ops/noelle.mjs": ["/call/claim", 'gate?.state !== "run"'],
   "scripts/ops/noelle.sh": "noelle.mjs control",
+  "scripts/ops/lib/tiktok-browse.mjs": "await switchGate(api",
+  "scripts/ops/tiktok-load.mjs": "await askToBrowse(body.ask, { api:",
   "src/worker/boss/agentBridge/core.ts": "noelleRunning(",
   "src/worker/boss/agents/cloud/turns.ts": "noelleRunning(",
   "src/worker/boss/agents/graderDoor.ts": 'state !== "run"',
@@ -202,6 +204,7 @@ const GATED: Record<string, string | string[]> = {
   "src/worker/boss/agents/noelleSend.ts": "await noelleStop(",
   "src/worker/boss/agents/waitingSend.ts": "noelleRunning(",
   "src/worker/boss/agents/wake.ts": "noelleRunning(",
+  "src/worker/boss/growth/tiktokLoader.ts": ["if (stop) return no(", "turnOff(env, business, now, f)", "!(await noelleStop(env))"],
   "src/worker/boss/growth/noelle.ts": ["!await noelleRunning(env)", "stopped ? [] : escalations("],
   "src/worker/boss/lib/noelleRunning.ts": "switchStop(",
   "src/worker/boss/queue/consumer.ts": "noelleRunning(env)",
@@ -219,6 +222,8 @@ const EXEMPT: [string, string[]][] = [
   ["mentions her job or her run, and starts nothing of hers", [".github/workflows/ci.yml", ".github/workflows/cloud-job.yml", ".github/workflows/job-weekly-learn.yml"]],
   ["records, counts, lists or routes; the act itself is behind a file on the gated list", ["src/worker/boss/agentBridge/cards.ts", "src/worker/boss/agentBridge/checks.ts", "src/worker/boss/agentBridge/digest.ts", "src/worker/boss/agentBridge/noelleRun.ts", "src/worker/boss/agentBridge/screens.ts", "src/worker/boss/agentBridge/tick.ts", "src/worker/boss/agentBridge/tools.ts", "src/worker/boss/agents/actionLog.ts", "src/worker/boss/agents/agentTurn.ts", "src/worker/boss/agents/cloud/held.ts", "src/worker/boss/agents/cloud/lease.ts", "src/worker/boss/agents/gatedPublish.ts", "src/worker/boss/agents/wakeTimes.ts", "src/worker/boss/alarms/alertCards.ts", "src/worker/boss/duties/materialise.ts", "src/worker/boss/growth/bets.ts", "src/worker/boss/growth/noellePlan.ts", "src/worker/boss/growth/run.ts", "src/worker/boss/intake/inboundMail.ts", "src/worker/boss/lib/operatingStop.ts", "src/worker/boss/router/freeModel.ts", "src/worker/boss/routes/stopState.ts", "src/worker/boss/switches/flip.ts", "src/worker/boss/tasks/admit.ts"]],
   ["no switch read of its own: her reply drafts, reached only through routes/growth.ts and the watch in growth/noelle.ts, which read it before anything is written, checked, booked or handed out; her session's posted and skip buttons stay open", ["src/worker/boss/growth/replies.ts"]],
+  ["the raw Buffer client: only the loader imports it, and the loader reads the switch before it uploads or creates", ["src/worker/boss/growth/tiktokBuffer.ts"]],
+  ["a repo guard that names the address and calls nothing", ["scripts/validate/no-direct-provider-calls.mjs"]],
 ];
 
 describe("every runner that can act for Noelle reads her switch", () => {
@@ -242,6 +247,11 @@ describe("every runner that can act for Noelle reads her switch", () => {
 
   it.each(Object.entries(GATED))("%s holds itself to the switch", (file, words) => {
     for (const held of [words].flat()) expect(text(file)).toContain(held);
+  });
+
+  it("the Buffer client is reached only through the loader that reads the switch", () => {
+    const into = walk("src").filter((f) => /\.tsx?$/.test(f) && /\/tiktokBuffer["']/.test(text(f)));
+    expect(into).toEqual(["src/worker/boss/growth/tiktokLoader.ts"]);
   });
 
   it("the reply drafts are reached only through the two files that read the switch for them", () => {

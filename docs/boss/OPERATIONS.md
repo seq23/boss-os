@@ -1158,9 +1158,13 @@ her: a new one fails it until it is listed as gated, or as exempt with a reason.
 While it says no, the Worker hands out no Threads reply and `noelle.mjs threads-post` reads the switch again right
 before it publishes; the nightly watch checks, books and closes nothing and raises no old stop (the morning "off"
 line stays); the machine doors that write as her (`/noelle/notice`, `backlinks`, `bet`, `replies`, `call/reply`,
-`strategy`, `brain`, `plan`) refuse with `NAMED STOP [NOELLE_NOT_RUNNING]`; a call already handed back to the queue
-waits there for her own run. `done`, the two `release` doors, `replies/posted` and `ledger` stay open: they record or
-hand back what already happened.
+`strategy`, `brain`, `plan`, and marking a plan item `running`) refuse with `NAMED STOP [NOELLE_NOT_RUNNING]`; a call
+already handed back to the queue waits there for her own run. `done`, the two `release` doors, `replies/posted`,
+`ledger` and marking a plan item `done` or `refused` stay open: they record or hand back what already happened.
+
+The weekly and launch runs read the switch again right before their card and partner emails, and the TikTok browsing
+email reads it right before it is sent: a stop that lands mid-run sends nothing more (a `--dry-run --send-test` card,
+marked TEST and sent to her alone, is not held). The TikTok loader follows the same switch (FEATURE_RULES, TikTok 2).
 
 She contributes from a fork: the GitHub broker pushes her branch to the machine account's fork
 (`NOELLE_MACHINE_LOGIN`, `GITHUB_NOELLE_MACHINE_PAT` in the vault) and that account opens the PR, so the PR's runs

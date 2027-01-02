@@ -141,6 +141,18 @@ describe("Noelle weekly plan API, stop/comment controls & Simone oversight", () 
     expect(resumed.body.data.status).toBe("planned");
   });
 
+  it("with Noelle off nothing may be marked running, while done and refused still record what already happened", async () => {
+    expect((await machine("POST", "/noelle/plan", { week: "2026-12-07", items: [{ id: "item-off", business: "keepmyproof", label: "KeepMyProof", kind: "order", what: "TEST order", count: 1 }] })).status).toBe(201);
+    for (const state of ["stopped", "paused"]) {
+      await setSetting(env.DB, "noelle_control", JSON.stringify({ state, redirect: "", caps: {} }));
+      const run = await machine("PATCH", "/noelle/plan/item-off/state", { status: "running" });
+      expect(run.status).toBe(409);
+      expect(await run.text()).toContain("NOELLE_NOT_RUNNING");
+    }
+    for (const status of ["done", "refused"]) expect((await machine("PATCH", "/noelle/plan/item-off/state", { status })).status).toBe(200);
+    await setSetting(env.DB, "noelle_control", JSON.stringify({ state: "run", redirect: "", caps: {} }));
+  });
+
   it("GET /plan returns week, weeks, control, items, focusKeys, autopilotKeys and simoneTools exposes noelle_plan_items", async () => {
     await publishPlan(env.DB, {
       week: "2026-12-07",

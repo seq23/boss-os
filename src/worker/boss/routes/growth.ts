@@ -28,6 +28,7 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { HERS_ONLY, openedByHer } from "../auth";
+import { approveFormat, businesses, load, markBrowseAsked, markBrowsed, turnOff, turnOn, type LoadRecord } from "../growth/tiktokLoader";
 import { NOELLE_CONTROL_KEY, readControl, applyControl, switchStop } from "../../../shared/boss/growth/noelleControl.mjs";
 import { noelleRunning, noelleStop } from "../lib/noelleRunning";
 import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
@@ -406,7 +407,10 @@ growthRoutes.get("/noelle/plan", async (c) => {
 });
 growthRoutes.patch("/noelle/plan/:id/state", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  return ok(c, await transitionPlanItemState(c.env.DB, c.req.param("id"), await c.req.json<any>().catch(() => null)));
+  const body = await c.req.json<any>().catch(() => null);
+  // "running" starts work, so it reads the switch. "done" and "refused" record what already happened.
+  if (body?.status === "running") await machineAndRunning(c);
+  return ok(c, await transitionPlanItemState(c.env.DB, c.req.param("id"), body));
 });
 
 // Owner weekly plan dashboard & stop/comment controls (passcode-gated session, NOT in NOELLE_PATHS).
@@ -485,4 +489,57 @@ growthRoutes.get("/page", async (c) => {
   const thisWeek = decisions.filter((d, i) => d.cycle >= weekStart(today) && decisions.findIndex((x) => x.business === d.business) === i);
   const week = { decided: thisWeek.filter((d) => d.state === "decided").length, held: thisWeek.filter((d) => String(d.state).startsWith("held")).length };
   return ok(c, { day: today, problems, general, businesses, week, noelle: noelle.last });
+});
+
+// TikTok (growth/tiktokLoader.ts). A job may load and may turn off; only her own sign-in turns on, approves a
+// first video or marks an account browsed.
+const TIKTOK_MAX_BYTES = 95 * 1024 * 1024; // under the Worker's 100 MB request limit
+
+growthRoutes.post("/tiktok/load", async (c) => {
+  if (Number(c.req.header("content-length") ?? 0) > TIKTOK_MAX_BYTES) throw new AppError(413, "The video is over 95 MB");
+  const form = await c.req.formData().catch(() => null);
+  const file = form?.get("file") as unknown as File | string | null | undefined;
+  let record: LoadRecord | null = null;
+  try { record = JSON.parse(String(form?.get("record") ?? "")) as LoadRecord; } catch { /* refused below */ }
+  if (!file || typeof file === "string" || !record) throw badRequest("Send multipart: file (the video) and record (JSON).");
+  if (file.size > TIKTOK_MAX_BYTES) throw new AppError(413, "The video is over 95 MB");
+  const done = await load(c.env, record, await file.arrayBuffer());
+  if (done.result === "refused") return c.json({ ok: false, error: done.why, ask: done.ask }, 409);
+  if (done.result === "unknown") throw new AppError(503, done.why!);
+  return ok(c, done);
+});
+
+growthRoutes.post("/tiktok/switch", async (c) => {
+  const b = await c.req.json<{ business?: string; want?: string }>().catch(() => ({}) as { business?: string; want?: string });
+  if (b.want !== "on" && b.want !== "off") throw badRequest('want is "on" or "off"');
+  if (b.want === "on" && !openedByHer(c.get("session"))) throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+  // "all" only ever turns off: turning on is one business at a time.
+  const list = b.business === "all" && b.want === "off" ? businesses() : businesses().filter((x) => x === b.business);
+  if (!list.length) throw badRequest("That business is not on the account map");
+  // Off always works. On is refused while Noelle may not act: the next tick would only turn it off again.
+  const why = b.want === "on" ? await noelleStop(c.env) : "";
+  if (why) throw new AppError(409, `NAMED STOP [NOELLE_NOT_RUNNING] ${why}: nothing was written`);
+  const done: Record<string, unknown> = {};
+  for (const business of list) done[business] = b.want === "on" ? await turnOn(c.env, business) : await turnOff(c.env, business);
+  return ok(c, done);
+});
+
+growthRoutes.post("/tiktok/yes", async (c) => {
+  if (!openedByHer(c.get("session"))) throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+  const b = await c.req.json<{ business?: string; format?: string }>().catch(() => ({}) as { business?: string; format?: string });
+  if (!(await approveFormat(c.env, b.business ?? "", b.format ?? ""))) throw badRequest("Send a business on the account map and a format name");
+  return ok(c, { approved: true });
+});
+
+growthRoutes.post("/tiktok/browse-asked", async (c) => {
+  const b = await c.req.json<{ account?: string }>().catch(() => ({}) as { account?: string });
+  if (!(await markBrowseAsked(c.env, b.account ?? ""))) throw badRequest("That account is not on the account map");
+  return ok(c, { marked: true });
+});
+
+growthRoutes.post("/tiktok/browsed", async (c) => {
+  if (!openedByHer(c.get("session"))) throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+  const b = await c.req.json<{ account?: string }>().catch(() => ({}) as { account?: string });
+  if (!(await markBrowsed(c.env, b.account ?? ""))) throw badRequest("That account is not on the account map");
+  return ok(c, { browsed: true });
 });

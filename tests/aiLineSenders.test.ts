@@ -33,6 +33,7 @@ const OWNER = [
   "scripts/ops/lp-outcomes.mjs", "scripts/ops/meeting-prep.mjs", "scripts/ops/people-worth-a-call.mjs",
   "scripts/ops/practice-nudges.mjs", "scripts/ops/repo-change.mjs", "scripts/ops/rest-guard.mjs",
   "scripts/ops/risk-watch.mjs", "scripts/ops/spry-weekly.mjs", "scripts/ops/task-notices.mjs",
+  "scripts/ops/tiktok-load.mjs",
   "scripts/ops/your-day.mjs", "scripts/ops/youtube-comment-watch.mjs",
   "src/worker/boss/agentBridge/passkeyNotice.ts", "src/worker/boss/agents/heartbeat.ts",
   "src/worker/boss/mail/alertSend.ts", "src/worker/boss/mail/history.ts", "src/worker/index.ts",

@@ -1348,6 +1348,33 @@ Same words of hers, 25 Dec 2026. Simone may publish one post through `publish_po
 6. **After posting** she gets an email with the link and how to delete the post. A post LinkedIn did not clearly
    answer is never sent again by itself.
 
+## TikTok: loading a video (1 Jan 2027)
+
+Pinned by `tests/boss/tiktokLoader.test.ts` and `tests/boss/tiktokLoaderProofs.test.ts`. Code:
+`src/worker/boss/growth/tiktokLoader.ts`.
+
+1. **One video, one account, once.** The ledger refuses the same video file, or the same script of a business
+   (capitals aside), a second time, across every account. A create whose answer is not proven, a lost answer or a
+   stopped load included, is never sent again: Boss OS looks for it in Buffer, and until it is found the video is
+   stopped and one alarm rings. Nothing frees a stopped video yet; that button comes with the TikTok screen.
+   Not caught: the same pictures encoded again under a new script number or for another business.
+2. **A business posts only while its switch row says on.** A missing or unreadable row is off. Only the owner
+   turns one on; a switch reads off only once Buffer's queue was read back empty for that business and no unproven
+   create is still due. Until then it reads "turning off, N still queued" and is checked again every five minutes.
+   Turning off deletes every queued post on that business's channels, hand-added ones included. A backup restore
+   leaves every business off and brings back no yes or browsing mark. The loader also asks Noelle's switch
+   (`noelleStop`), for every caller: while she is paused or stopped no video loads, On is refused, and Off still works
+   and empties the queue. The five-minute check turns every business that is on off and empties its queue (turning her
+   back on turns no business on). A switch that cannot be read loads nothing and deletes nothing.
+3. **The first video waits for the owner's yes.** Her words, 1 Jan 2027: "any new format needs my approval after
+   the first one". A format she has approved goes without asking again.
+4. **A new account is browsed first.** Her words: "noelle should send me an email to do 2-3 min of human browsing".
+   One email per account, sent by the loader (`scripts/ops/tiktok-load.mjs`) the first time a video is offered for it, only if her Noelle switch, read again right before it, says run; the account posts nothing
+   until it is marked done.
+5. **No key or no channel id, no load.** Accounts not on an older Buffer key read theirs from the optional secret
+   `BUFFER_TIKTOK_KEYS` (one JSON object, key name to token); a missing one refuses the load. So does an account
+   with no channel id on the map: a channel is never guessed.
+
 ## Noelle: when she works
 
 Her words, 27 Dec 2026: "she should be a full agent like simone and walker and wren". This replaces the Sunday-only run

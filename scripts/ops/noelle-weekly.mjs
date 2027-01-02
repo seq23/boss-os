@@ -257,7 +257,8 @@ export async function runWeek(business, deps) {
       const pr = await deps.post("/plan", { week, items: planItems });
       live.push(`plan: ${pr?.saved ?? planItems.length} item(s) published${pr?.pruned ? `, ${pr.pruned} old pruned` : ""}`);
     }
-    const isStoppedErr = (e) => /ITEM_STOPPED|→ 409\b/.test(String(e?.message ?? e));
+    // A 409 is her stop on one item, except the one that says Noelle herself is off: that ends the run.
+    const isStoppedErr = (e) => { const m = String(e?.message ?? e); return /ITEM_STOPPED|→ 409\b/.test(m) && !m.includes("NOELLE_NOT_RUNNING"); };
     const setState = async (itemId, status, status_why) => {
       if (!deps.patch) return true;
       try { await deps.patch(`/plan/${encodeURIComponent(itemId)}/state`, { status, ...(status_why ? { status_why } : {}) }); return true; }
@@ -519,9 +520,8 @@ export async function liveBrainMd(slug, env = process.env, fetchImpl = fetch) {
 /** The send's idempotency key: one live card a business a day; a TEST card again only when its content changed. */
 export const cardSendKey = (business, today, dry, c) => `noelle-week:${business}:${today}:${dry ? `test:${createHash("sha256").update(JSON.stringify(c)).digest("hex").slice(0, 12)}` : "live"}`;
 
-async function liveDeps(a, business) {
-  const { bossMachine } = await import("./noelle.mjs");
-  const api = bossMachine();
+export async function liveDeps(a, business, machine) {
+  const api = machine ?? (await import("./noelle.mjs")).bossMachine();
   const dry = a.includes("--dry-run");
   const today = arg(a, "--date") ?? centralToday();
   const context = await api("GET", "/context");
@@ -542,19 +542,19 @@ async function liveDeps(a, business) {
     return { items: r.rows.slice(0, 20).map((x) => `"${x.query}": ${x.impressions} impressions, ${x.clicks} clicks, position ${Number(x.position).toFixed(1)}`) };
   };
   return {
-    sendScooter: async ({ label, week, items, address }) => {
+    sendScooter: mailIfRunning(api, async ({ label, week, items, address }) => {
       if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
       const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}`, alert: "growth-card", approval: "none" });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
-    },
+    }),
     friendsMd: () => liveBrainMd("friends"),
     ask: (x) => askModel(x), fetchImpl: fetch, context, roster: rosterFromBrains(), today, dry, risk, gsc, brains: brainsReader(),
     out: arg(a, "--out") ?? join(homedir(), ".boss-os", "noelle", "weekly", weekOf(today), business),
     draft: arg(a, "--draft") ? JSON.parse(readFileSync(arg(a, "--draft"), "utf8")) : null,
     skipPass: arg(a, "--skip-pass"),
-    send: (!dry || a.includes("--send-test")) ? sendCard : null,
+    send: !dry ? mailIfRunning(api, sendCard) : a.includes("--send-test") ? sendCard : null,
     post: (path, body) => api("POST", path, body),
     patch: (path, body) => api("PATCH", path, body),
     recap: async (biz) => {
@@ -599,13 +599,16 @@ export async function runLaunch(deps) {
 }
 
 /** Her switch, asked of Boss OS before anything is planned, published or sent. Anything but a plain run stops. */
-export async function switchGate(api) {
+export async function switchGate(api, undone = "nothing was planned or sent") {
   let c;
   try { c = await api("GET", "/control"); } catch (e) {
-    throw new Error(`NAMED STOP [NOELLE_CONTROL_UNREAD] her switch could not be read, so nothing was planned or sent: ${String(e?.message ?? e).slice(0, 200)}`);
+    throw new Error(`NAMED STOP [NOELLE_CONTROL_UNREAD] her switch could not be read, so ${undone}: ${String(e?.message ?? e).slice(0, 200)}`);
   }
-  if (c?.state !== "run") throw new Error(`NAMED STOP [NOELLE_OFF] her switch does not say run (${c?.reason || c?.state || "no state"}), so nothing was planned or sent`);
+  if (c?.state !== "run") throw new Error(`NAMED STOP [NOELLE_OFF] her switch does not say run (${c?.reason || c?.state || "no state"}), so ${undone}`);
 }
+
+/** Her switch is read again right before an email: a stop that lands mid-run sends nothing more. */
+export const mailIfRunning = (api, send) => async (x) => { await switchGate(api, "this email was not sent"); return send(x); };
 
 export async function main(argv = process.argv.slice(2), { machine } = {}) {
   const [cmd, ...a] = argv;
@@ -618,14 +621,14 @@ export async function main(argv = process.argv.slice(2), { machine } = {}) {
     if (!spryMd) { try { spryMd = readWithTopics("spry", (x) => readFileSync(join(BRAINS(), `${x}.md`), "utf8")); source = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
     const markPath = join(homedir(), ".boss-os", "noelle", LAUNCH_MARK);
     const { bossMachine } = dry ? {} : await import("./noelle.mjs");
-    const api = dry ? null : bossMachine();
-    const send = dry ? null : async (c) => {
+    const api = dry ? null : machine ?? bossMachine();
+    const send = dry ? null : mailIfRunning(api, async (c) => {
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const { OWNER_TO } = await import("./lib/duty-kit.mjs");
       const [noelle] = sendersFor("Noelle");
       const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}`, alert: "growth-card" });
       return `${res.status} ${res.ok ? "sent" : "not sent"}`;
-    };
+    });
     const r = await runLaunch({ spryMd, source, day, dry, markPath, out: arg(a, "--out") ?? (dry ? join(homedir(), ".boss-os", "noelle", "launch-dry") : null), post: (p, b) => api("POST", p, b), send });
     for (const l of r.lines ?? []) console.log(l);
     if (r.stop) { console.log(r.stop); process.exitCode = 3; return; }
@@ -647,7 +650,7 @@ export async function main(argv = process.argv.slice(2), { machine } = {}) {
     let stopped = 0, done = 0;
     for (const p of plan) {
       const b = p.key;
-      const r = await runWeek(b, { ...(await liveDeps(a, b)), focus: p.focus, focusLine: p.line ?? null });
+      const r = await runWeek(b, { ...(await liveDeps(a, b, machine)), focus: p.focus, focusLine: p.line ?? null });
       for (const l of r.stops ?? []) console.log(l);
       if (r.recapOnly && !r.stops?.length) { console.log(`${b}: recap read (no plan, no card)`); continue; }
       if (r.final) { done++; console.log(`${b}: ${r.final.orders.length} order(s), ${r.final.tests.length} test(s), ${r.final.needsHer.length} for her, ${r.final.blocked.length} blocked; ${(r.live ?? []).join("; ")}`); }

@@ -383,6 +383,7 @@ system.put("/settings/:key", async (c) => {
   if (key === OPERATING_STOP) throw badRequest("Use the owner’s stop switch to pause or resume operations.");
   if (key === NOELLE_CONTROL_KEY) throw badRequest("Use Noelle’s page to run, pause or stop Noelle.");
   if (key.startsWith(MEMORY_COPY_PREFIX)) throw badRequest("Simone’s memory copy is written by her Mac, never from settings.");
+  if (key.startsWith("tiktok_")) throw badRequest("TikTok switches, approvals and browsing marks are set from the TikTok screen.");
   const { value, via } = await c.req.json<{ value: string; via?: string }>();
   // The cloud backup spends money and runs an agent: only her own sign-in turns it on. Anything may turn it off.
   if (key === CONTAINER_KEY && String(value) === "on" && !openedByHer(c.get("session"))) {

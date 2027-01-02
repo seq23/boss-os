@@ -31,6 +31,7 @@ export interface Env extends WorkerReadingCredentials {
   /** Boss OS's own clock (boss/cron/dispatch.ts): repository_dispatch on seq23/boss-os. Optional: absent is a named stop, never a Worker that will not start. */
   GITHUB_SEQ23_PAT?: string;
   // One per Buffer account; the On and off page only reads their queues.
+  BUFFER_TIKTOK_KEYS?: string;
   BUFFER_ACCESS_TOKEN?: string;
   BUFFER_APPROVALPREP_ACCESS_TOKEN?: string;
   BUFFER_BRANDS_ACCESS_TOKEN?: string;

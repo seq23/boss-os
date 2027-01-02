@@ -78,7 +78,7 @@ describe("Batch 3 — noelle-weekly.mjs plan publishing & 409 ITEM_STOPPED handl
     const fetchImpl = async () => new Response("<title>Rival A</title>", { status: 200 });
     const posts: { path: string; body: any }[] = [];
     const patches: { path: string; body: any }[] = [];
-    const r = await runWeek("test-app", {
+    const deps = {
       ask,
       fetchImpl,
       context: { playbooks: { "test-app": { label: "Test App", text: PLAYBOOK, held: false } }, results: [], bets: [] },
@@ -98,7 +98,8 @@ describe("Batch 3 — noelle-weekly.mjs plan publishing & 409 ITEM_STOPPED handl
         if (path.includes("%3Ao1/state")) throw new Error("NAMED STOP [BOSS_REFUSED] PATCH /plan/... → 409 \"ITEM_STOPPED\"");
         return { status: body.status };
       },
-    });
+    };
+    const r = await runWeek("test-app", deps);
     expect(posts.some((p) => p.path === "/plan")).toBe(true);
     const backlinkCalls = posts.filter((p) => p.path === "/backlinks");
     expect(backlinkCalls).toHaveLength(1);
@@ -106,6 +107,9 @@ describe("Batch 3 — noelle-weekly.mjs plan publishing & 409 ITEM_STOPPED handl
     expect(r.live.join(" | ")).toContain("o1: skipped (stopped by owner)");
     expect(patches.some((p) => p.path.includes("%3Ao2/state") && p.body.status === "running")).toBe(true);
     expect(patches.some((p) => p.path.includes("%3Ao2/state") && p.body.status === "done")).toBe(true);
+    // Her Noelle switch going off mid-run is also a 409, and is not "she stopped this one line": the run ends there, loudly.
+    const off = async () => { throw new Error('NAMED STOP [BOSS_REFUSED] PATCH /plan/... → 409 "NAMED STOP [NOELLE_NOT_RUNNING] NOELLE_STOPPED: nothing may be marked running"'); };
+    await expect(runWeek("test-app", { ...deps, patch: off })).rejects.toThrow("NOELLE_NOT_RUNNING");
   });
 });
 
