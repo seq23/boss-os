@@ -96,6 +96,19 @@ describe("a GitHub run that never starts", () => {
     expect(w.calls).toHaveLength(0);
   });
 
+  it("hands nothing over at the month's $30, and GitHub keeps its full 10 minutes", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    await putCloudflareMonth(env.DB, { usedCents: 3000, projectedCents: 3000, unread: [] }, now - MIN);
+    const w = worker();
+    await lostRun(now);
+    expect(await giveBackUnstarted(w.env, now + 9 * MIN)).toBe(0);
+    expect(await giveBackUnstarted(w.env, now + 11 * MIN)).toBe(1);
+    expect(await handOff(w.env, "simone", now + 11 * MIN)).toBe("no_budget");
+    expect(w.calls).toHaveLength(0);
+  });
+
   it("two ticks at once start one container", async () => {
     const now = Date.now();
     await on(now);

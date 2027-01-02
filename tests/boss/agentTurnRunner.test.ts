@@ -12,6 +12,7 @@ import { fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { CONTAINER_KEY, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
 import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
 import { setSetting } from "../../src/worker/boss/lib/settings";
+import { macKey } from "../../src/worker/boss/agents/wakeTimes";
 import type { Env } from "../../src/worker/boss/env";
 import { agentTurnSpec, beginTurn, turnAlarm, TURN_MINUTES } from "../../src/shared/boss/schedule/agentRunner.mjs";
 import { RENEW_MS, runLeased } from "../../scripts/ops/lib/agent-turn-lease.mjs";
@@ -47,6 +48,8 @@ describe("the container of one agent turn", () => {
   it("is given what the start sends, its own two secrets and nothing else", async () => {
     await setSetting(env.DB, CONTAINER_KEY, "on");
     await putCloudflareMonth(env.DB, { usedCents: 0, projectedCents: 0, unread: [] });
+    // Her Mac is away, so the ask is due: the container takes only what her Mac and GitHub did not.
+    await setSetting(env.DB, macKey("simone"), String(Date.now() - 3_600_000));
     await fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body: "Check the team's work." });
     const f = fakeCtx();
     const JOBS_RUNNER = {
