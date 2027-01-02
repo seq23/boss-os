@@ -107,6 +107,9 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       await expect(loops.getByText(`E2E agent row ${tag}`)).toHaveCount(0);
       const headings = (await loops.locator("h2").allInnerTexts()).join("\n");
       expect(headings).toMatch(/Decide[\s\S]*This Friday[\s\S]*Projects[\s\S]*Checks: \d+, \d+ failed[\s\S]*Not sorted yet/i);
+      // The top line and the heading count the same rows: her view's unsorted ones, not the agents'.
+      const unsorted = (await page.getByTestId("open-loops-summary").innerText()).match(/(\d+) not sorted/)?.[1];
+      await expect(loops.getByRole("heading", { name: /^Not sorted yet/ })).toHaveText(`Not sorted yet (${unsorted})`);
       await expectNoSidewaysScroll(page);
       await pictures(page, info, `${vp.width}-view`);
 
@@ -263,14 +266,19 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       ]);
       await page.reload();
       await expect(toggle).toHaveText("Agent work (2) · Show");
-      // The unsorted heading counts a row this view leaves out, so it says whose it is instead of standing empty.
-      await expect(loops.getByText("Only agents' rows are unsorted.")).toBeVisible();
+      // None of the unsorted rows are hers: the top line and the heading say nothing about them.
+      const summary = page.getByTestId("open-loops-summary");
+      const heading = loops.getByRole("heading", { name: /^Not sorted yet/ });
+      await expect(summary).toHaveText("0 to decide · 0 projects · checks: 0, 0 failed");
+      await expect(heading).toHaveCount(0);
       await expectNoSidewaysScroll(page);
       await expectThumbButtons(page);
       await pictures(page, info, `${vp.width}-agent-count`);
       await toggle.click();
       await expect(loops.getByText("E2E count agent row")).toBeVisible();
-      await expect(loops.getByText("Only agents' rows are unsorted.")).toHaveCount(0);
+      // Agent work open: the heading counts what is listed under it; the top line stays hers.
+      await expect(heading).toHaveText("Not sorted yet (1)");
+      await expect(summary).not.toContainText("not sorted");
       await expect(loops.getByText("E2E count parked row")).toBeVisible();
     });
 

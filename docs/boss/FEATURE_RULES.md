@@ -1080,7 +1080,9 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result`
    itself, so an edit to a row already in `proving` keeps it. A check's finish line, which may be a command, folds under
    "How it is checked". "Agent work" is one count of every row this view leaves out among Not sorted yet, Later,
-   parked and growth rows, never Checks; its button shows whenever that count is above 0. A row typed Decide or Project
+   parked and growth rows, never Checks; its button shows whenever that count is above 0. The page's top line counts only
+   the unsorted rows in her view (hers and long builds) and says nothing about them at 0; the "Not sorted yet" heading
+   counts the rows listed under it and shows only when one is listed. A row typed Decide or Project
    is never kept from the morning email or Today because its title holds a word such as "agent": the type decides. A
    FAILED row always reaches the morning email. Pinned by `tests/boss/openLoopsGroups.test.ts` and
    `tests/yourDay.test.ts`.

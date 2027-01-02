@@ -299,7 +299,7 @@ export function boardOf(loops, today) {
 export function boardCounts(board) {
   const checks = CHECK_DAYS.reduce((n, d) => n + board.checks[d].length, 0);
   return {
-    needs: board.needs.length, projects: board.projects.length, broken: board.broken.length, work: board.work.length + board.later.length, checks,
+    needs: board.needs.length, projects: board.projects.length, broken: board.broken.length, work: board.work.length + board.later.length, workHers: [...board.work, ...board.later].filter(inHerView).length, checks,
     late: board.checks.late.length, today: board.checks.today.length, tomorrow: board.checks.tomorrow.length,
   };
 }
@@ -307,13 +307,13 @@ export function boardCounts(board) {
 export function checksWords(c) {
   return `Checks: ${c.checks + c.broken}, ${c.broken} failed`;
 }
-/** The page's top line. Pure. */
+/** The page's top line. Unsorted rows are counted only when they are in her view. Pure. */
 export function boardWords(c) {
   return [
     `${c.needs} to decide`,
     `${c.projects} ${c.projects === 1 ? "project" : "projects"}`,
     `checks: ${c.checks + c.broken}, ${c.broken} failed`,
-    ...(c.work ? [`${c.work} not sorted`] : []),
+    ...(c.workHers ? [`${c.workHers} not sorted`] : []),
   ].join(" · ");
 }
 

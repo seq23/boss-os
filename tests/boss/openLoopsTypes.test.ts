@@ -40,8 +40,12 @@ describe("Open Loops types: where a row shows", () => {
     expect(group({})).toBe("work");
     const board = boardOf([row({ id: "a", owner: "sequoia" }), row({ id: "b" })], TODAY);
     const c = boardCounts(board);
-    expect([c.needs, c.work]).toEqual([1, 1]);
-    expect(boardWords(c)).toBe("1 to decide · 0 projects · checks: 0, 0 failed · 1 not sorted");
+    expect([c.needs, c.work, c.workHers]).toEqual([1, 1, 0]);
+    expect(boardWords(c)).toBe("1 to decide · 0 projects · checks: 0, 0 failed");
+    // The top line counts only the unsorted rows in her view (a long build is one), never the agents' others.
+    const long = boardCounts(boardOf([row({ id: "b" }), row({ id: "l", long_build: 1 }), row({ id: "f", long_build: 1, next_date: "2027-03-01" })], TODAY));
+    expect([long.work, long.workHers]).toEqual([3, 2]);
+    expect(boardWords(long)).toBe("0 to decide · 0 projects · checks: 0, 0 failed · 2 not sorted");
     expect(rowType({ row_type: "errand" as never })).toBe(null); // a stored value this build does not know
   });
 

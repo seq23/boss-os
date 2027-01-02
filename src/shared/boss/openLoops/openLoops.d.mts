@@ -11,7 +11,7 @@ export type LoopGroup = "needs" | "projects" | "waiting" | "broken" | "work" | "
 export type CheckDay = "late" | "today" | "tomorrow" | "week" | "later" | "none";
 export type CheckResult = "failed" | "unknown";
 export interface Board<T> { needs: T[]; projects: T[]; waiting: T[]; broken: T[]; work: T[]; later: T[]; checks: Record<CheckDay, T[]>; parked: T[]; closed: T[] }
-export interface BoardCounts { needs: number; projects: number; broken: number; work: number; checks: number; late: number; today: number; tomorrow: number }
+export interface BoardCounts { needs: number; projects: number; broken: number; work: number; workHers: number; checks: number; late: number; today: number; tomorrow: number }
 export const GROUPS: readonly LoopGroup[];
 export const CHECK_RESULTS: readonly CheckResult[];
 export const CHECK_DAYS: readonly CheckDay[];
