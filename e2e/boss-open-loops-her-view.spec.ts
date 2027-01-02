@@ -269,6 +269,23 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       await expect(loops.getByText("E2E count parked row")).toBeVisible();
     });
 
+    test("a row of hers waiting on an earlier step is a card she can edit or close", async ({ page }) => {
+      await unlock(page);
+      await onlyRows(page, [
+        { title: "E2E the step before", owner: "sequoia", row_type: "decide", next_date: null },
+        { title: "E2E the waiting row", owner: "sequoia", blocked_by: "count-0" },
+      ]);
+      await page.goto("/boss?tab=loops");
+      const fold = page.getByTestId("open-loops-waiting");
+      await fold.locator("summary").first().click();
+      const card = fold.locator(".brain-card", { hasText: "E2E the waiting row" });
+      await expect(card.getByText("Waiting: after E2E the step before.")).toBeVisible();
+      await expect(card.getByRole("button", { name: /^Edit/ })).toBeVisible();
+      await expect(card.getByRole("button", { name: /Done/ })).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
+    });
+
     test("a failed check is shown under Checks; the rest sit folded by day with the command folded", async ({ page }, info) => {
       await unlock(page);
       const tag = `${vp.width}-${Date.now()}`;
