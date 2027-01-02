@@ -7,7 +7,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain .mjs
-import { headline, plannedRows, weekSection, weekWindows } from "../src/shared/boss/growth/weekNumbers.mjs";
+import { headline, plannedRows, ROWS, weekSection, weekWindows } from "../src/shared/boss/growth/weekNumbers.mjs";
 // @ts-expect-error plain .mjs
 import { gatherWeekNumbers, weekNumbersFor, d1WeeksSql } from "../scripts/ops/lib/week-numbers.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
@@ -220,6 +220,16 @@ describe("the words", () => {
     expect(headline([mk("requests", 1, 8), mk("money in", 250.5, 100, true)])).toBe("Biggest move: Synthetic requests, down from 8 to 1. Money: Synthetic money in, up from $100 to $250.50.");
     expect(headline([mk("requests", 3, 3)])).toBe("Nothing moved: every number matches the week before.");
     expect(headline([mk("requests", 3, 3), { ...mk("clicks", 0, 0), unread: "x" }])).toBe("No change in the numbers that were read.");
+  });
+  it("says a week with more refunds than payments with the minus before the dollar, in the headline and the table", () => {
+    const week = mk("money in, less refunds", -30, 100, true);
+    expect(headline([week])).toBe("Biggest move: Synthetic money in, less refunds, down from $100 to -$30.");
+    const section = JSON.stringify(weekSection({ windows: w, rows: [week] }));
+    expect(section).toContain("-$30");
+    expect(section).not.toContain("$-30");
+    expect(weekSection({ windows: w, rows: [week] })!.rows!.data).toEqual([expect.objectContaining({ now: "-$30", before: "$100" })]);
+    // The Monday row is named the same way as the Growth page: her own weekly Porch & Party email counts payments before refunds.
+    expect(ROWS.find((r: any) => r.id === "pnp-money")!.label).toBe("money in, less refunds");
   });
   it("a business with no data is one line, not a wall of zeros", () => {
     const section = weekSection({ windows: w, rows: [mk("requests", 0, 0), mk("clicks", 0, 0)] })!;

@@ -17,6 +17,8 @@ for (const scheme of ["light"] as const) {
     const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
     const posted = await page.request.post("/api/boss/growth/readings", { data: { day, readings: [
       { measure: "pnp-requests", business: "porch-and-party", kind: "requests", channel: "all", language: "en", value: 2 },
+      // As live: every request channel read as well, so the money is the seventh number on the card.
+      ...["untagged", "instagram", "tiktok", "facebook", "google"].map((channel) => ({ measure: `pnp-requests-${channel}`, business: "porch-and-party", kind: "requests", channel, language: "en", value: 1 })),
       { measure: "pnp-money", business: "porch-and-party", kind: "money", channel: "all", language: "en", value: 730 },
       { measure: "pnp-search", business: "porch-and-party", kind: "visits", channel: "google-search", language: "en", value: null, unread: "not read: Search Console refused the key" },
       { measure: "kmp-new-users", business: "keepmyproof", kind: "installs", channel: "store", language: "all", value: 3, unread: "Test runs left out. 7 Test Store installs not counted." },

@@ -21,7 +21,8 @@ import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
 import { CHANNEL_OWNERS } from "../../src/shared/boss/growth/noelle.mjs";
-import { noelleContext, noelleWatch, postsReconciled } from "../../src/worker/boss/growth/noelle";
+import { ledgerResults, noelleContext, noelleWatch, postsReconciled } from "../../src/worker/boss/growth/noelle";
+import SCORECARD from "../../src/shared/boss/scorecard/manifest.json";
 import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
 import type { Env } from "../../src/worker/env";
 
@@ -458,6 +459,31 @@ describe("the results ledger: a post only on the platform's receipt (H5), measur
     const ctx = await json(await call("/noelle/context"));
     // Two actions past day 30: the one from before the first true count is not judged, the later one is met.
     expect(ctx.results.filter((l: string) => l.includes("studio-plan"))).toEqual([expect.stringMatching(/2 past day 30: 1 met, 0 missed, 1 not read/)]);
+  });
+
+  it("a money floor taken before refunds came off is 'not read', never a fall", async () => {
+    await env.DB.exec(`DELETE FROM growth_readings WHERE measure = 'pnp-money'`);
+    for (const [id, day, floor] of [["money-before", "2026-12-05", 400], ["money-after", "2027-01-10", 2]] as const)
+      await env.DB.prepare(`INSERT INTO noelle_actions (id, run_id, day, kind, business, channel, item, measure, floor30, floor60, floor_source, created_at) VALUES (?, 'noelle-x', ?, 'studio-plan', 'porch-and-party', 'all', ?, 'pnp-money', ?, ?, 'baseline', 1)`).bind(id, day, id, floor, floor).run();
+    for (const [day, value] of [["2026-12-10", 500], ["2027-01-05", 300], ["2027-01-20", 300], ["2027-02-15", 300]] as const)
+      await reading(day, "pnp-money", "porch-and-party", "all", value);
+    const lines = await ledgerResults(env.DB, "2027-03-01");
+    expect(lines.filter((l: string) => l.includes("studio-plan"))).toEqual([expect.stringMatching(/2 past day 30: 1 met, 0 missed, 1 not read/)]);
+  });
+
+  it("the Scorecard's money floor adds no reading from before a measure's corrected count", async () => {
+    const real = (SCORECARD as any).rows.find((r: any) => r.real?.label?.startsWith("money in across")).real;
+    const from = (SCORECARD as any).scoreboard.measures.find((m: any) => m.id === "pnp-money").counts_from.day;
+    const dayBefore = new Date(Date.parse(`${from}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const put = (day: string, measure: string, value: number) =>
+      env.DB.prepare(`INSERT INTO growth_readings (day, measure, business, kind, channel, language, value, at) VALUES (?,?,'x','money','all','en',?,1)`).bind(day, measure, value).run();
+    const sum = async () => (await env.DB.prepare(real.params.sql).first<{ n: number | null }>())!.n;
+    await env.DB.exec(`DELETE FROM growth_readings WHERE kind = 'money'`);
+    await put(dayBefore, "pnp-money", 500);
+    await put(dayBefore, "kmp-money", 20);
+    expect(await sum()).toBe(20);
+    await put(from, "pnp-money", 300);
+    expect(await sum()).toBe(320);
   });
 
   it("her backlink requests reach the network's read (GET /backlink-orders); a bad topic, an empty draft, a trademark name or a business off her roster writes nothing; the same again writes nothing twice", async () => {

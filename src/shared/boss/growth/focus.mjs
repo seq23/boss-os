@@ -14,6 +14,7 @@
  * The live rotation is a state file on her Mac (~/.boss-os/noelle/weekly/focus-state.json); the map is its start.
  */
 import { BUSINESS_MAP } from "../businessMap.mjs";
+import { moneyWords } from "./moneyWords.mjs";
 import { RECAP_ONLY, NO_GROWTH_WORK } from "./weekly.mjs";
 
 const DAY_MS = 86_400_000;
@@ -111,10 +112,15 @@ export function numberTrigger(summary, last = {}) {
   if (!summary) return { read: false, why: "no scoreboard row" };
   if (summary.paused) return { read: false, why: `paused on the scoreboard` };
   const now = {};
-  for (const c of summary.channels ?? []) if (typeof c.value === "number" && !c.unread) now[c.channel] = c.value;
+  const names = {};
+  // Keyed by measure, not channel: two measures share a channel (requests and money are both "all") and one overwrote the other.
+  for (const c of summary.channels ?? []) if (typeof c.value === "number" && !c.unread) {
+    now[c.measure] = c.value;
+    names[c.measure] = { label: c.label, words: c.kind === "money" ? moneyWords : String };
+  }
   if (!Object.keys(now).length) return { read: false, why: "every number on its scoreboard row was not read", now };
-  const moved = Object.entries(now).filter(([ch, v]) => typeof last[ch] === "number" && Math.abs(v - last[ch]) >= Math.max(MOVE_MIN, MOVE_SHARE * Math.abs(last[ch])))
-    .map(([ch, v]) => `${ch} ${last[ch]} → ${v}`);
+  const moved = Object.entries(now).filter(([id, v]) => typeof last[id] === "number" && Math.abs(v - last[id]) >= Math.max(MOVE_MIN, MOVE_SHARE * Math.abs(last[id])))
+    .map(([id, v]) => `${names[id].label} ${names[id].words(last[id])} → ${names[id].words(v)}`);
   if (!Object.keys(last).length) return { read: true, fired: null, now, first: true };
   return { read: true, fired: moved.length ? `a number moved: ${moved.join(", ")}` : null, now };
 }

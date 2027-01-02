@@ -376,8 +376,8 @@ export async function ledgerResults(db: D1Database, today: string, labels: Recor
   for (const id of ids) {
     const m = (manifest as any).scoreboard.measures.find((x: any) => x.id === id);
     by[id] = ((await db.prepare(`SELECT day, value, unread FROM growth_readings WHERE measure = ? AND day >= ? ORDER BY day`).bind(id, from).all<any>()).results ?? []).map((r) => asCounted(m, r));
-    if (!countsPeople(m)) continue;
-    // An action from before the first count without our test runs has a floor built on the old, higher numbers.
+    if (!countsPeople(m) && !m?.counts_from) continue;
+    // An action from before the first corrected count has a floor built on the old, higher numbers.
     const since = by[id]!.find((r) => r.value !== null)?.day;
     for (const row of rows) if (row.measure === id && !(since && row.day >= since)) row.floor30 = row.floor60 = null;
   }

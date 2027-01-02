@@ -99,14 +99,24 @@ describe("autopilot steps in only on a trigger", () => {
     expect(seasonTrigger({ x: "spring" }, "x", "2026-12-06")).toMatchObject({ read: false });
   });
   it("a number moves: at least 3 and a quarter of last week's; the first week only records", () => {
-    const row = (v: number) => ({ key: "x", channels: [{ channel: "pinterest", value: v, unread: null }] });
-    expect(numberTrigger(row(14), { pinterest: 10 }).fired).toMatch(/pinterest 10 → 14/);
-    expect(numberTrigger(row(12), { pinterest: 10 }).fired).toBeNull();
-    expect(numberTrigger(row(103), { pinterest: 100 }).fired).toBeNull();
-    expect(numberTrigger(row(4), { pinterest: 2 }).fired).toBeNull();
+    const m = "pnp-requests-instagram";
+    const row = (v: number) => ({ key: "x", channels: [{ measure: m, label: "requests from Instagram", channel: "instagram", value: v, unread: null }] });
+    expect(numberTrigger(row(14), { [m]: 10 }).fired).toBe("a number moved: requests from Instagram 10 → 14");
+    expect(numberTrigger(row(12), { [m]: 10 }).fired).toBeNull();
+    expect(numberTrigger(row(103), { [m]: 100 }).fired).toBeNull();
+    expect(numberTrigger(row(4), { [m]: 2 }).fired).toBeNull();
     expect(numberTrigger(row(5), {})).toMatchObject({ read: true, fired: null, first: true });
-    expect(numberTrigger({ key: "x", channels: [{ channel: "pinterest", value: null, unread: "not read: token" }] }, {})).toMatchObject({ read: false });
+    expect(numberTrigger({ key: "x", channels: [{ measure: m, channel: "instagram", value: null, unread: "not read: token" }] }, {})).toMatchObject({ read: false });
     expect(numberTrigger(undefined, {})).toMatchObject({ read: false });
+  });
+  it("two measures on one channel are both kept and compared, neither over the other", () => {
+    const channels = [
+      { measure: "pnp-requests", label: "booking requests", kind: "requests", channel: "all", value: 9, unread: null },
+      { measure: "pnp-money", label: "dollars received", kind: "money", channel: "all", value: 400, unread: null },
+    ];
+    const r = numberTrigger({ key: "porch-and-party", channels }, { "pnp-requests": 1, "pnp-money": 400 });
+    expect(r.now).toEqual({ "pnp-requests": 9, "pnp-money": 400 });
+    expect(r.fired).toBe("a number moved: booking requests 1 → 9");
   });
   it("a posting queue under 3 fires; 3 does not; a failed read is not read", () => {
     expect(queueTrigger({ x: [{ channel: "pinterest", value: 2, unread: null }] }, "x", 3).fired).toMatch(/pinterest has 2 queued/);
@@ -122,11 +132,11 @@ describe("autopilot steps in only on a trigger", () => {
     expect(focusLine(r.run[3], r.notRead.e)).toMatch(/not read: season, numbers/);
   });
   it("this week's numbers are kept, so next week compares against them", async () => {
-    const summaries = [{ key: "f", channels: [{ channel: "pinterest", value: 10, unread: null }] }];
-    const w1 = await weeklyFocusCheck({ config: CONFIG, today: "2026-12-06", playbooks: PLAYBOOKS, ...QUIET, summaries, judge: judgeAll(null) });
-    expect(w1.state.numbers.f).toEqual({ pinterest: 10 });
-    const w2 = await weeklyFocusCheck({ state: w1.state, config: CONFIG, today: "2026-12-13", playbooks: PLAYBOOKS, ...QUIET, summaries: [{ key: "f", channels: [{ channel: "pinterest", value: 20, unread: null }] }], judge: judgeAll(null) });
-    expect(w2.run.find((x: any) => x.key === "f")?.why).toMatch(/pinterest 10 → 20/);
+    const pins = (value: number) => [{ key: "f", channels: [{ measure: "f-pins", label: "pin clicks", channel: "pinterest", value, unread: null }] }];
+    const w1 = await weeklyFocusCheck({ config: CONFIG, today: "2026-12-06", playbooks: PLAYBOOKS, ...QUIET, summaries: pins(10), judge: judgeAll(null) });
+    expect(w1.state.numbers.f).toEqual({ "f-pins": 10 });
+    const w2 = await weeklyFocusCheck({ state: w1.state, config: CONFIG, today: "2026-12-13", playbooks: PLAYBOOKS, ...QUIET, summaries: pins(20), judge: judgeAll(null) });
+    expect(w2.run.find((x: any) => x.key === "f")?.why).toMatch(/pin clicks 10 → 20/);
   });
   it("no focus business and nothing triggered is a named stop, never a quiet Sunday", async () => {
     const r = await weeklyFocusCheck({ state: { focus: [], queue: [] }, config: CONFIG, today: "2026-12-13", playbooks: { f: pb() }, ...QUIET, judge: judgeAll(null) });
