@@ -52,11 +52,11 @@ async function read(src) {
 }
 
 /**
- * The letter as `photoAskEmail` designed it, HTML and all, never rebuilt by her email layout (which made the
- * greeting a headline and the sign-off a bullet). Nobody approved the words: the send door wants the AI line last.
+ * The letter goes in the shared layout, its AI line handed to the layout so it is laid last, under the
+ * sign-off, never among the details. Nobody approved the words: the send door reads the finished letter.
  */
-export function sendPhotoAsk({ to, subject, text, html }, send = sendAsEmployee) {
-  return send("Noelle", { alert: "owner-question", approval: "none", to, subject, prelaid: { subject, text, html, refs: [], layout: "note" } });
+export function sendPhotoAsk({ to, subject, layout }, send = sendAsEmployee) {
+  return send("Noelle", { alert: "owner-question", approval: "none", to, subject, layout });
 }
 
 async function main() {

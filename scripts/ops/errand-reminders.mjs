@@ -210,7 +210,8 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor, ta
     // A lane that is not hers reaches another person and nobody approved the words: the send door reads the
     // finished letter for the AI line. Hers goes unsaid, which the door lets through to her addresses only.
     const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder", approval: row.lane === "sequoia" ? null : "none" });
-    if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
+    // The door's own words, so a run says which stop held it (a missing AI line reads as that, not as a number).
+    if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"} ${String((await res.text?.().catch(() => "")) ?? "").slice(0, 300)})`); continue; }
     tally.sent++;
     await api.post(`/gov/outbox/${row.id}/emailed`);
     sent++;

@@ -107,6 +107,13 @@ export function photoAskEmail({ days, now } = {}) {
     subject: "Got any recent Porch & Party photos on your camera roll?",
     why: "Monthly check-in for any new Porch & Party photos from your camera roll.",
     text,
+    // What is sent: the same words in the shared layout, the AI line under the sign-off.
+    layout: {
+      happened: `Hi Valerie, ${opener}`,
+      details: [privacy, uploadNote, noJobs],
+      postscript: signoff,
+      aiLine: ai,
+    },
     // The AI line is the last line, under the signature (owner, 1 Jan 2027).
     html: htmlWithAiLine(html, ai),
   };

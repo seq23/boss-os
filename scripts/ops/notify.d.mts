@@ -19,7 +19,7 @@ export function employeeMail(
 ): { from: string; to: string[]; reply_to: string; subject: string; text: string; html: string; headers?: Record<string, string>; attachments?: Array<{ filename: string; content: string }> };
 export function postEmployeeMail(sender: EmployeeSender, payload: ReturnType<typeof employeeMail>, fetchImpl?: typeof fetch, opts?: { context?: string | null; seen?: Set<string>; idempotencyKey?: string | null; approval?: "none" | "partner" | "typed" | null }): Promise<Response>;
 /** The door on what would be sent: every repair made, what is still wrong, and whether it must go anyway. */
-export function throughTheDoor(sender: Partial<EmployeeSender> | null, payload: Record<string, any>): { payload: Record<string, any>; repaired: string[]; problems: string[]; mustGo: boolean };
+export function throughTheDoor(sender: Partial<EmployeeSender> | null, payload: Record<string, any>, approval?: string | null): { payload: Record<string, any>; repaired: string[]; problems: string[]; mustGo: boolean };
 /** Her address, from BOSS_NOTIFY_TO (the vault or a cloud run's secret); never written in this repo. */
 export function ownerTo(env?: Record<string, string | undefined>): string;
 export const NO_OWNER_ADDRESS: string;

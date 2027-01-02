@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { aiLineFor, aiLineProblem, endsWithAiLine, htmlLines, htmlWithAiLine, placeAiLine } from "../src/shared/boss/mail/aiLine.mjs";
 import { photoAskEmail } from "../src/shared/boss/pnp/photoAsk.mjs";
+import { NOTHING_TO_DECIDE } from "../src/shared/boss/mail/plain.mjs";
 import { BUSINESSES } from "../src/worker/boss/outreach/catalog";
 import { composeEmail } from "../src/worker/boss/outreach/compose";
 import { govOutbox } from "../scripts/ops/errand-reminders.mjs";
@@ -173,9 +174,15 @@ describe("the finished letter at the send door", () => {
   };
   const sender = { name: "Noelle", from: "Noelle <noelle@example.invalid>", key: "test", reply_to: "noelle@example.invalid", tag: "#noelle" };
   const line = aiLineFor("Porch & Party", "Noelle");
-  const letter = (subject: string, text: string, html = `<p>${text.split("\n").join("</p><p>")}</p>`) => employeeMail(sender, { to: "vendor@example.invalid", subject, prelaid: { subject, text, html, refs: [], layout: "note" } });
+  // A finished letter the plain gate passes, so what is judged here is the AI line alone.
+  const letter = (subject: string, words: string, page?: string) => {
+    const [first, ...rest] = words.split("\n");
+    const text = [first, "", NOTHING_TO_DECIDE, ...rest].join("\n");
+    const html = `<p>${NOTHING_TO_DECIDE}</p>${page ?? `<p>${words.split("\n").join("</p><p>")}</p>`}`;
+    return employeeMail(sender, { to: "vendor@example.invalid", subject, prelaid: { subject, text, html, refs: [], layout: "note" } });
+  };
 
-  it("sends the photo ask as it was designed, the AI line last in both parts", async () => {
+  it("sends the photo ask with the AI line last in both parts, under the sign-off", async () => {
     vi.stubEnv("BOSS_OS_MAIL_KEY", "test-key");
     const { posted, fetchImpl } = mailbox();
     const email = photoAskEmail({ days: 45, now: Date.parse("2026-12-08T20:00:00Z") });
@@ -183,10 +190,12 @@ describe("the finished letter at the send door", () => {
     vi.unstubAllEnvs();
     expect(sent).toMatchObject({ ok: true });
     expect(posted).toHaveLength(1);
-    // Nothing of her email layout reaches it: the words and the HTML are the ones designed, byte for byte.
-    expect(posted[0]!.text).toBe(email.text);
-    expect(posted[0]!.html).toBe(email.html);
-    expect(last(posted[0]!.text)).toBe(line);
+    // Nothing of her own door reaches it, and the line is not one of the details.
+    expect(posted[0]!.text.split("\n")[0]).toMatch(/^Hi Valerie, /);
+    expect(posted[0]!.text).not.toContain("Nothing to do");
+    const lines = posted[0]!.text.split("\n").filter((l) => l.trim());
+    expect(lines.slice(-2)).toEqual([email.layout.postscript.replace(/\s+/g, " "), line]);
+    expect(count(posted[0]!.text, "AI assistant")).toBe(1);
     expect(last(htmlLines(posted[0]!.html))).toBe(line);
   });
 
@@ -210,12 +219,16 @@ describe("the finished letter at the send door", () => {
     expect(posted).toHaveLength(1);
   });
 
-  it("checks a copy as well as the To line", async () => {
+  it("never copies an outsider on mail to her, and checks a copy on a letter", async () => {
     const { posted, fetchImpl } = mailbox();
-    const mail = { ...letter("TEST copied outsider", "Hello."), to: [ownerTo()], cc: ["vendor@example.invalid"] };
-    const res = await postEmployeeMail(sender, mail, fetchImpl);
-    expect(res.status).toBe(422);
-    expect(posted).toEqual([]);
+    const hers = { ...letter("TEST copied outsider", "Hello."), to: [ownerTo()], cc: ["vendor@example.invalid"] };
+    expect((await postEmployeeMail(sender, hers, fetchImpl)).status).toBe(200);
+    expect(posted).toHaveLength(1);
+    expect(JSON.stringify(posted[0])).not.toContain("vendor@example.invalid");
+    const copied = { ...letter("TEST copied letter", "Hello."), cc: ["second@example.invalid"] };
+    const res = await postEmployeeMail(sender, copied, fetchImpl, { approval: "none" });
+    expect(await res.text()).toContain("NO_AI_LINE");
+    expect(posted).toHaveLength(1);
   });
 
   it("leaves mail to her alone, both inboxes, with no line and no approval", async () => {

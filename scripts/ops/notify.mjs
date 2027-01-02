@@ -380,10 +380,10 @@ const runSeen = (env = process.env) => (env.VITEST || env.NODE_ENV === "test" ? 
  * moves ids, paths and UTC stamps into an attached file. `{ payload, repaired, problems, mustGo }`:
  * `problems` is what is still wrong after every repair, `mustGo` that it truly needs her today. Pure.
  */
-export function throughTheDoor(sender, payload) {
-  // A letter to somebody else, with no owner layout, is not her mail: her door writes nothing on it (1 Jan 2027:
-  // it put "Nothing to do." on line 1 of a studio's own grants digest). The plain gate still reads it.
-  const letter = !payload?.minimum && !recipients(payload).some(isHers);
+export function throughTheDoor(sender, payload, approval = null) {
+  // An agent's own letter to somebody else, with no owner layout, is not her mail: her door writes nothing on it
+  // (1 Jan 2027: it put "Nothing to do." on line 1 of a studio's own grants digest). The plain gate still reads it.
+  const letter = approval === "none" && !payload?.minimum && !recipients(payload).some(isHers);
   const door = (p, options) => (letter ? { payload: p, repaired: [], problems: [], mustGo: false, minimum: null } : ownerDoor(p, options));
   const first = door(payload, { replyTo: sender?.reply_to ?? null });
   const plain = plainOrSimplified(first.payload);
@@ -430,10 +430,10 @@ export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { con
    */
   if (plain) {
     const spare = employeeMail(sender, plain);
-    const tried = throughTheDoor(sender, payload);
-    if (tried.problems.length || tried.repaired.length > throughTheDoor(sender, spare).repaired.length) payload = spare;
+    const tried = throughTheDoor(sender, payload, approval);
+    if (tried.problems.length || tried.repaired.length > throughTheDoor(sender, spare, approval).repaired.length) payload = spare;
   }
-  const door = throughTheDoor(sender, payload);
+  const door = throughTheDoor(sender, payload, approval);
   // What cannot be repaired is held for the team. One that truly needs her today is never held:
   // it goes with the best repair, and the team gets the problem as a fix job.
   if (door.problems.length && !door.mustGo) return holdMail(sender, payload, door.problems, fetchImpl);
