@@ -563,6 +563,15 @@
     "west-peek-os": "West Peek OS"
   },
   "workerJobs": {
+    "agent-wake": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "boss-os-wake-tick": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "wakeTick"
+    },
     "wkys-directory-refresh": {
       "owner": "Danielle",
       "kind": "reads-meaning",
@@ -1899,6 +1908,56 @@
         "minutes": 30,
         "measured": "2026-11-21",
         "from": "the briefing run: 13.6 min on 18 Nov (agent.log); 20-25 min over 14 days (migration 0257's count); 30 used"
+      }
+    },
+    {
+      "id": "agent-wake",
+      "kind": "always",
+      "name": "Agent wake check",
+      "what": "Every minute, asks whether anything waits for Simone or Noelle and starts that agent's Mac job. No model.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "every 60s"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-agent-wake"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: most minutes nothing waits. Its silence is the heartbeat's alarm (agents/heartbeat.ts)."
+      },
+      "macWindow": "ANY",
+      "macWindowIn": "every hour, by design: a one-minute check with no model; the job it starts keeps its own mac-window guard (scripts/ops/install-agent-wake.sh)"
+    },
+    {
+      "id": "boss-os-wake-tick",
+      "kind": "always",
+      "name": "Agent wake tick",
+      "what": "Every minute, starts a GitHub turn when Simone or Noelle's Mac has not taken waiting work, and gives Simone one quick look after four quiet hours. No model.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "every 1m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "wrangler.toml",
+        "crons": [
+          "* * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: most minutes nothing waits. Its silence is the heartbeat's alarm (agents/heartbeat.ts)."
       }
     },
     {
