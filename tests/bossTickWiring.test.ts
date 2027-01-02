@@ -25,6 +25,7 @@ describe("the Worker's scheduled() handler", () => {
       "runBossOutreach(",
       "runBossEightraise(",
       "runBossModelUsage(",
+      "runBossCloudflareRead(",
       "runBossOpenLoops(",
       "runBossDecided(",
       "runBossKendra(",

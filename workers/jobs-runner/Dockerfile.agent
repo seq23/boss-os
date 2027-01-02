@@ -10,6 +10,14 @@ RUN bash -c 'sudo() { "$@"; }; export -f sudo; bash /opt/pins/install-claude.sh'
 RUN codex="$(sed -n 's/^codex=//p' /opt/pins/runner.pin)" && test -n "$codex" \
   && npm install -g "@openai/codex@$codex" > /dev/null && codex --version | grep -F "$codex"
 
+# Antigravity at her Mac's version. The checksum is checked before anything is unpacked, and the program is root's,
+# so a turn cannot replace it. No sign-in is here: its lanes stay skipped until she signs the container in.
+RUN url="$(sed -n 's/^antigravity-url=//p' /opt/pins/runner.pin)" && sum="$(sed -n 's/^antigravity-sha512=//p' /opt/pins/runner.pin)" \
+  && curl -fsSL -o /tmp/agy.tar.gz "$url" \
+  && { echo "$sum  /tmp/agy.tar.gz" | sha512sum -c - > /dev/null || { echo "NAMED STOP [ANTIGRAVITY_PIN] the download does not match scripts/ops/runner.pin"; exit 1; }; } \
+  && mkdir /tmp/agy && tar -xzf /tmp/agy.tar.gz -C /tmp/agy antigravity \
+  && install -o root -g root -m 755 /tmp/agy/antigravity /usr/local/bin/agy && rm -rf /tmp/agy /tmp/agy.tar.gz
+
 # The runner tools, at the same commit .github/workflows/agent-turn.yml uses.
 RUN git init -q /tmp/seq-bin && cd /tmp/seq-bin \
   && git fetch -q --depth 1 https://github.com/seq23/seq-bin.git 0a69bc90cde22138fd8f4043c1179eb77f7fafd1 \

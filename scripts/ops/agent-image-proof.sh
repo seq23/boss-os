@@ -23,6 +23,10 @@ for tool in claude codex; do
   pin="$(sed -n "s/^$([ "$tool" = claude ] && echo claude-code || echo codex)=//p" scripts/ops/runner.pin)"
   [ -n "$pin" ] && inside "$image" -c "$tool --version" | grep -qF "$pin"; say "$tool is the pinned $pin" $?
 done
+agy="$(sed -n 's/^antigravity=//p' scripts/ops/runner.pin)"
+[ -n "$agy" ] && inside "$image" -c 'agy --version' 2>&1 | grep -qF "$agy"; say "Antigravity is the pinned $agy" $?
+inside "$image" -c '[ -x /usr/local/bin/agy ] && [ ! -w /usr/local/bin/agy ] && [ ! -w /usr/local/bin ]'; say "a turn cannot replace Antigravity" $?
+echo "image size: $(docker image inspect --format '{{.Size}}' "$image") bytes"
 ! docker history --no-trunc --format '{{.CreatedBy}}' "$image" | grep -qE 'sk-ant-|gh[pousr]_[A-Za-z0-9]{20}|(TOKEN|SECRET|API_KEY)='; say "no key in the image's layers" $?
 ! docker inspect --format '{{json .Config.Env}}' "$image" | grep -qE 'TOKEN|SECRET|API_KEY'; say "no key in the image's settings" $?
 inside "${own[@]}" "$image" -c 'node --input-type=module -e "const { agentsChain } = await import(process.env.HOME + \"/.boss-os/runtime/src/shared/models/chains.mjs\"); process.exit(agentsChain().steps.length ? 0 : 1)"'; say "reads the one model order" $?

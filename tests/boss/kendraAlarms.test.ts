@@ -10,6 +10,7 @@ vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: (
 import { runKendraChecks, raiseAlarm, herAlarms, runsFor, morningEmailCheck, MORNING_ALARM_KEY } from "../../src/worker/boss/alarms/kendra";
 import { isResearchWork } from "../../src/worker/boss/queue/freeRung";
 import { noticeOnce } from "../../src/worker/boss/service/notices";
+import { setSetting } from "../../src/worker/boss/lib/settings";
 import { repairOriginOf, planWaitsForOwner } from "../../src/shared/boss/repoChange/lane.mjs";
 
 /**
@@ -155,6 +156,32 @@ describe("B: a new duty gets its first-run check", () => {
     expect(r.first_run.closed).toContain("duty_test_new");
     expect((await E.DB.prepare(`SELECT status, closed_reason FROM owner_open_loops WHERE source_key = 'first-run#duty_test_new'`).first()))
       .toEqual({ status: "closed", closed_reason: "first run produced 3 emails sent" });
+  });
+});
+
+describe("B: the Cloudflare backup gets the same first-run check", () => {
+  const row = () => E.DB.prepare(`SELECT status, closed_reason, title FROM owner_open_loops WHERE source_key = 'first-run#cloud-backup'`).first();
+  const turn = (id: string, answered: number) =>
+    E.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, 'tsk_test_backup', ?, 'container_run', ?)`)
+      .bind(id, Date.now(), JSON.stringify({ answered })).run();
+
+  it("none while switched off; opened when switched on; closed only by an answered turn", async () => {
+    const now = Date.now();
+    await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, status, created_at) VALUES ('tsk_test_backup','ops','emp_continuity','a backup turn','done',?)`).bind(now).run();
+    await setSetting(E.DB, "agents_container", "off");
+    await runKendraChecks(E, now);
+    expect(await row()).toBeNull();
+    await setSetting(E.DB, "agents_container", "on");
+    let r = await runKendraChecks(E, now + H);
+    expect(r.first_run.opened).toContain("cloud-backup");
+    expect((await row()).title).toMatch(/^Check the Cloudflare backup produced an answered turn by \d{4}-\d{2}-\d{2}$/);
+    await turn("tev_run_test_unanswered", 0);
+    await runKendraChecks(E, now + 2 * H);
+    expect((await row()).status).toBe("open");
+    await turn("tev_run_test_answered", 1);
+    r = await runKendraChecks(E, now + 3 * H);
+    expect(r.first_run.closed).toContain("cloud-backup");
+    expect(await row()).toMatchObject({ status: "closed", closed_reason: "its first turn answered" });
   });
 });
 

@@ -2703,6 +2703,14 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "boss-os-cloud-backup": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "boss-os-cloudflare-spend": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "agent-poll": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."

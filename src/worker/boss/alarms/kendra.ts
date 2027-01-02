@@ -39,6 +39,7 @@ import { ringForAlerts } from "./alertCards";
 import { watchWaitingDrafts } from "../agents/waitingDrafts";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, getSettings, setSetting } from "../lib/settings";
+import { CONTAINER_KEY } from "../agents/cloud/turns";
 import { COPY_SEEN_KEY, COPY_WATCH_KEY } from "../../../shared/boss/simone/memoryCopy.mjs";
 import { appendMorningLines } from "../mail/morningSection";
 
@@ -330,6 +331,22 @@ export async function runsFor(env: Env, d: DutyFloorRow): Promise<Run[]> {
   return results ?? [];
 }
 
+/** A job's first-run row: opened until a run answers it, closed by that run. `met`: how it was answered, or null. */
+async function firstRunRow(env: Env, loop: ReturnType<typeof firstRunLoop>, met: string | null, now: number): Promise<"opened" | "closed" | null> {
+  const existing = await env.DB.prepare(`SELECT id, status FROM owner_open_loops WHERE source_key = ?`).bind(loop.source_key).first<{ id: string; status: string }>();
+  if (!existing && met === null) {
+    await env.DB.prepare(
+      `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,'personal','not_finished','open','agent_report',?,?,?)`,
+    ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, loop.next_date, loop.source_key, now, now).run();
+    return "opened";
+  }
+  if (existing?.status !== "open" || met === null) return null;
+  await env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`)
+    .bind(met, now, now, existing.id).run();
+  return "closed";
+}
+
 const createdMs = (v: number | string | null): number => {
   const n = typeof v === "number" ? v : Date.parse(String(v ?? ""));
   return Number.isFinite(n) ? n : NaN;
@@ -473,20 +490,23 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     // B. A duty born after its floor existed gets its first-run check; the first good run closes it.
     const born = createdMs(d.created_at);
     if (!Number.isFinite(born) || born < Number(d.output_since ?? Infinity)) continue;
-    const loop = firstRunLoop({ ...d, created_at: born });
-    const existing = await env.DB.prepare(`SELECT id, status FROM owner_open_loops WHERE source_key = ?`).bind(loop.source_key).first<{ id: string; status: string }>();
     const met = runs.find((r) => firstRunMet(r, d.output_floor));
-    if (!existing && !met) {
-      await env.DB.prepare(
-        `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,'personal','not_finished','open','agent_report',?,?,?)`,
-      ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, loop.next_date, loop.source_key, now, now).run();
-      out.first_run.opened.push(d.id);
-    } else if (existing?.status === "open" && met) {
-      await env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`)
-        .bind(Number(d.output_floor) > 0 ? (met.honest_zero ? "first run found nothing new and filed its searches" : `first run produced ${met.output_count} ${d.output_metric}`) : "first run finished cleanly", now, now, existing.id).run();
-      out.first_run.closed.push(d.id);
-    }
+    const said = !met ? null : !(Number(d.output_floor) > 0) ? "first run finished cleanly"
+      : met.honest_zero ? "first run found nothing new and filed its searches" : `first run produced ${met.output_count} ${d.output_metric}`;
+    const did = await firstRunRow(env, firstRunLoop({ ...d, created_at: born }), said, now);
+    if (did) out.first_run[did].push(d.id);
+  }
+
+  // THE CLOUDFLARE BACKUP is a Worker lane with no duty: the same first-run check from the day its switch went on,
+  // closed by its first answered turn.
+  const backup = await env.DB.prepare(`SELECT value, updated_at FROM settings WHERE key = ?`).bind(CONTAINER_KEY).first<{ value: string; updated_at: number }>();
+  if (backup?.value === "on") {
+    const answered = await env.DB.prepare(
+      `SELECT 1 AS yes FROM task_events WHERE event = 'container_run' AND json_extract(detail, '$.answered') = 1 LIMIT 1`,
+    ).first();
+    const loop = firstRunLoop({ id: "cloud-backup", name: "the Cloudflare backup", output_metric: "an answered turn", output_floor: 0, created_at: backup.updated_at });
+    const did = await firstRunRow(env, loop, answered ? "its first turn answered" : null, now);
+    if (did) out.first_run[did].push("cloud-backup");
   }
 
   /*

@@ -14,7 +14,7 @@
  */
 import type { Env } from "./env";
 import { useSettings } from "../shared/boss/settings/ownerAddresses.mjs";
-import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage, runSwitchRead as runBossSwitchRead, runStopRead as runBossStopRead } from "./boss/index";
+import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage, runCloudflareRead as runBossCloudflareRead, runSwitchRead as runBossSwitchRead, runStopRead as runBossStopRead } from "./boss/index";
 import { agentBridgeTick as runBossAgentBridge } from "./boss/agentBridge/tick";
 import { OPERATIONS_ENABLED, operatingStopped } from "./boss/lib/operatingStop";
 import type { Env as BossEnv, TaskMessage } from "./boss/env";
@@ -151,6 +151,7 @@ export function toBossEnv(env: Env): BossEnv {
     T2R_GEMINI_API_KEY: env.T2R_GEMINI_API_KEY,
     WP_GEMINI_API_KEY: env.WP_GEMINI_API_KEY,
     CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_ANALYTICS_READ_TOKEN: env.CLOUDFLARE_ANALYTICS_READ_TOKEN,
     // Boss OS's own clock (21 Nov 2026): GitHub's schedule event stopped being a clock.
     GITHUB_SEQ23_PAT: env.GITHUB_SEQ23_PAT,
     BUFFER_ACCESS_TOKEN: env.BUFFER_ACCESS_TOKEN,
@@ -374,4 +375,4 @@ export async function drainBossTasks(
   return { ran, failed, dead, ...(reaped ? { reaped } : {}) };
 }
 
-export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge };
+export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossCloudflareRead, runBossSwitchRead, runBossStopRead, runBossAgentBridge };

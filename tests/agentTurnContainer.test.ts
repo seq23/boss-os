@@ -44,6 +44,18 @@ describe("the agent turn image and its room on the runner", () => {
     expect(readFileSync("scripts/ops/runner.pin", "utf8")).toMatch(/^codex=\d+\.\d+\.\d+$/m);
   });
 
+  it("takes Antigravity only at the pinned version and checksum, checked before it is unpacked", () => {
+    const pin = readFileSync("scripts/ops/runner.pin", "utf8");
+    const version = /^antigravity=(\d+\.\d+\.\d+)$/m.exec(pin)![1]!;
+    expect(/^antigravity-url=(\S+)$/m.exec(pin)![1]).toContain(`/antigravity-cli/${version}-`);
+    expect(pin).toMatch(/^antigravity-sha512=[0-9a-f]{128}$/m);
+    const checked = dockerfile.indexOf("sha512sum -c");
+    expect(checked).toBeGreaterThan(0);
+    expect(checked).toBeLessThan(dockerfile.indexOf("tar -xzf /tmp/agy.tar.gz"));
+    expect(dockerfile).toContain("install -o root -g root -m 755 /tmp/agy/antigravity /usr/local/bin/agy");
+    expect(dockerfile).not.toContain("antigravity.google/cli/install.sh");
+  });
+
   it("is one standard-1 container per agent, and an update waits out a turn", () => {
     const toml = parse(readFileSync("workers/jobs-runner/wrangler.toml", "utf8")) as any;
     const agent = toml.containers.find((c: any) => c.class_name === "AgentRunner");

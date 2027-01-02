@@ -1,6 +1,8 @@
 import type { WorkerReadingCredentials } from "./router/freeModel";
 
 export interface Env extends WorkerReadingCredentials {
+  /** Read-only Cloudflare analytics, for the month's charges (boss/router/cloudflareRead.ts). */
+  CLOUDFLARE_ANALYTICS_READ_TOKEN?: string;
   DB: D1Database;
   VAULT: R2Bucket;
   SESSIONS: KVNamespace;

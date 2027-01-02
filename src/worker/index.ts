@@ -19,7 +19,7 @@ import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
 import { reapCloud } from "./boss/agents/cloud/turns";
 import { noelleSwitchedOn, wakeTick } from "./boss/agents/wake";
 import { WAKE_CRON } from "./boss/agents/wakeTimes";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossCloudflareRead, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 import { wellKnown } from "./boss/routes/agentBridgeOAuth";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
@@ -459,6 +459,13 @@ export default {
       runBossModelUsage(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran) console.log("boss model usage", JSON.stringify(r));
       }).catch(hourly.failed("model usage")),
+    );
+    // The month's Cloudflare charges, so the budget gate does not depend on her Mac being on.
+    hourly.waitUntil(
+      runBossCloudflareRead(toBossEnvForCron(env), now.getTime()).then((r) => {
+        // Totals and product names only.
+        if (r.read) console.log("boss cloudflare month", JSON.stringify(r));
+      }).catch(hourly.failed("cloudflare reading")),
     );
     // Open Loops: once a day from 05:00 Central, the morning section and the overdue repairs.
     hourly.waitUntil(

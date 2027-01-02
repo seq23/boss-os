@@ -103,7 +103,7 @@ export const JOBS = Object.freeze({
     approvalprep-notification-dispatch approvalprep-pinterest-metrics approvalprep-post-deploy-live-check
     approvalprep-release approvalprep-spry-weekly-summary archive-audit
     authority-backlink-network-entity-backlink-watch authority-backlink-network-journalist-query-scan
-    authority-backlink-network-post-deploy-live-check boss-os-mail-alarm boss-os-wake-tick boss-os-wrangler-toml brains-pull
+    authority-backlink-network-post-deploy-live-check boss-os-cloud-backup boss-os-cloudflare-spend boss-os-mail-alarm boss-os-wake-tick boss-os-wrangler-toml brains-pull
     brokerage-sourcing business-loop-industry-guides business-loop-kdp business-loop-time-2-read
     business-loop-wkys business-loop-youtube buyer-hunt capital-resume catchups chatgpt-searches claude-scout
     cohesion creator-network-daily-creator-network creator-network-weekly-owner-report
