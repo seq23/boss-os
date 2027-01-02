@@ -16,7 +16,7 @@ import { readJsonObject } from "../router/types";
 import { CONNECT_REASONS, ConnectRefused, connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
 import { saveMailNames, simoneTool } from "../agents/simoneTools";
 import { guardedSimoneTool } from "../agents/actionLog";
-import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
+import { operatingStopped, setOperatingStop, STILL_STOPPING } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
 import { beat } from "../agents/heartbeat";
 import { FREE_LANES } from "../router/freeModel";
@@ -86,7 +86,8 @@ simone.get("/stop", async (c) => ok(c, { stopped: await operatingStopped(c.env.D
 simone.post("/stop", async (c) => {
   const body = await c.req.json<{ stopped?: unknown }>().catch(() => null);
   if (typeof body?.stopped !== "boolean") throw badRequest("Choose stop or resume.");
-  return ok(c, { stopped: await setOperatingStop(c.env.DB, body.stopped, Date.now()) });
+  const done = await setOperatingStop(c.env, body.stopped, Date.now());
+  return ok(c, { stopped: done.stopped, ...(done.stillStopping ? { note: STILL_STOPPING } : {}) });
 });
 
 simone.post("/message", async (c) => {

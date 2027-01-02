@@ -9,7 +9,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { enableSickDay } from "../agents/simoneAccounts";
 import { readSickDayAsk } from "../agents/simoneSickDay";
-import { readOperatingStop, setOperatingStop, STOP_CONFIRM_WORDS, STOP_UNREAD_LINE } from "../lib/operatingStop";
+import { readOperatingStop, setOperatingStop, STILL_STOPPING, STOP_CONFIRM_WORDS, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { admitTask } from "../tasks/admit";
 import {
   BOSS_INTAKE_MAILBOX, BOSS_INTAKE_DOMAIN,
@@ -871,10 +871,10 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const operatingStop = directVerified ? await readOperatingStop(env, writtenByOwner) : null;
   if (operatingStop === "unread") said.stopUnread = true;
   else if (operatingStop !== null) {
-    const stopped = operatingStop === "confirm" ? null : await setOperatingStop(env.DB, operatingStop, now);
-    const acknowledgement = stopped === null
+    const done = operatingStop === "confirm" ? null : await setOperatingStop(env, operatingStop, now);
+    const acknowledgement = done === null
       ? `Nothing is paused yet. Reply “${STOP_CONFIRM_WORDS}” to pause every agent and job in Boss OS, your morning email included, until you say resume.`
-      : stopped ? "Boss OS operations are paused." : "Boss OS operations can resume.";
+      : done.stopped ? `Boss OS operations are paused.${done.stillStopping ? ` ${STILL_STOPPING}` : ""}` : "Boss OS operations can resume.";
     await finish({ outcome: "OWNER_OPERATING_STOP", why: acknowledgement, objectKey, reply: acknowledgement });
     return { mailId, outcome: "OWNER_OPERATING_STOP", employeeId: null, taskId: null, reply: acknowledgement, messageId, signer: "Simone" };
   }

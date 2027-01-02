@@ -102,7 +102,10 @@ export async function main(env = process.env, { fetchImpl = fetch, run = stoppab
         return 9;
       }
       const saved = savedCommit(app, env);
-      const refreshed = await refresh(app, signal, run, env, fetchLimit);
+      // TEST turn 2: act as if GitHub could not be reached, to see the saved-code run on Cloudflare.
+      const blocked = env.AGENT_TEST_NO_FETCH === "1";
+      if (blocked) log("NAMED EVENT [TEST_FETCH_BLOCKED] this TEST turn was told not to fetch from GitHub");
+      const refreshed = blocked ? "unreachable" : await refresh(app, signal, run, env, fetchLimit);
       if (signal.aborted) return 143;
       // Which saved commit this turn runs on; empty when it runs main as it is now.
       let offline = "";

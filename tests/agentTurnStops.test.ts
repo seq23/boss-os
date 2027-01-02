@@ -178,12 +178,12 @@ function image(origin: string, days: number) {
 }
 
 /** One container turn whose git is the real one; only the sandbox probe and the turn itself are stand-ins. */
-async function realGit(app: string, { fetchLimit = 30_000, resetFails = false } = {}) {
+async function realGit(app: string, { fetchLimit = 30_000, resetFails = false, extra = {} } = {}) {
   const log: string[] = [];
   const saved: (string | undefined)[] = [];
   const ends: Record<string, unknown>[] = [];
   const exit = await main(
-    { BOSS_OS_REPO: app, PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), "home-")), BOSS_OPEN_LOOPS_TOKEN: "fixture-machine", AGENT_NAME: "simone", AGENT_TURN_TOKEN: "t1" },
+    { BOSS_OS_REPO: app, PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), "home-")), BOSS_OPEN_LOOPS_TOKEN: "fixture-machine", AGENT_NAME: "simone", AGENT_TURN_TOKEN: "t1", ...extra },
     {
       fetchLimit,
       log: (line) => log.push(line),
@@ -215,6 +215,16 @@ describe("a turn with GitHub unreachable", () => {
     expect(seen.ran).toBe(true);
     expect(seen.saved).toEqual([expect.stringMatching(new RegExp(`^${head} of \\d{4}-\\d\\d-\\d\\d$`))]);
     expect(seen.log).toContain(`NAMED EVENT [SAVED_CODE_RUN] GitHub could not be reached; running the image's own commit ${head} of `);
+  }, 30_000);
+
+  it("runs the saved commit when the TEST turn is told not to fetch, though origin would answer", async () => {
+    const { app: origin } = image(DEAD, 1);
+    const fetched = await realGit(image(origin, 1).app);
+    expect(fetched.log).not.toContain("SAVED_CODE_RUN");
+    const { app, head } = image(origin, 1);
+    const seen = await realGit(app, { extra: { AGENT_TEST_NO_FETCH: "1" } });
+    expect(seen.log).toContain("NAMED EVENT [TEST_FETCH_BLOCKED]");
+    expect(seen.saved).toEqual([expect.stringContaining(head)]);
   }, 30_000);
 
   it("gives a fetch that never answers a time limit, then runs the saved commit", async () => {

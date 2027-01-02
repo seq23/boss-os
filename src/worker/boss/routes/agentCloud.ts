@@ -5,10 +5,8 @@
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { AppError, ok } from "../lib/http";
-import { operatingStopped } from "../lib/operatingStop";
-import { noelleMayRun } from "../growth/noelle";
 import { isAgent, renewLease, type Agent } from "../agents/cloud/lease";
-import { endTurn } from "../agents/cloud/turns";
+import { endTurn, turnStopped } from "../agents/cloud/turns";
 import { machineTokenOk } from "./openLoops";
 
 export const AGENT_CLOUD_PATH = "/api/agents-cloud";
@@ -27,8 +25,7 @@ async function turnBody(c: Context<{ Bindings: Env; Variables: Vars }>) {
 
 agentCloud.post("/lease/renew", async (c) => {
   const { agent, turn } = await turnBody(c);
-  const stopped = (await operatingStopped(c.env.DB)) || (agent === "noelle" && !(await noelleMayRun(c.env)));
-  return ok(c, { held: !stopped && (await renewLease(c.env.DB, agent, turn, Date.now())) });
+  return ok(c, { held: !(await turnStopped(c.env, agent)) && (await renewLease(c.env.DB, agent, turn, Date.now())) });
 });
 
 agentCloud.post("/end", async (c) => {

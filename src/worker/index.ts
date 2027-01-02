@@ -391,7 +391,13 @@ export default {
       ctx.waitUntil(runBossStopRead(toBossEnvForCron(env), now.getTime())
         .then((r) => { if (r.failed.length) console.error("boss stop read: runs not read", JSON.stringify(r.failed)); })
         .catch((err) => console.error("boss stop read failed", err)));
-      // The owner’s stop ("stop everything") holds everything below; only the two above still run.
+      // A container turn that died without a word gives its ask back once its lease has run out. Under her stop too:
+      // it only gives back (no try counted while stopped), and a turn her stop could not destroy may never call again.
+      for (const agent of ["simone", "noelle"] as const) {
+        ctx.waitUntil(reapCloud(toBossEnvForCron(env), agent, now.getTime())
+          .catch(() => console.error("A dead container turn could not be given back")));
+      }
+      // The owner’s stop ("stop everything") holds everything below; only the ones above still run.
       if (!(await operatingStopped(env.WP_OS_DB))) {
         ctx.waitUntil(runBossCloudClock(toBossEnvForCron(env), now.getTime()).then(() => undefined).catch((err) => console.error("boss cloud clock failed", err)));
         // The follow-ups Simone booked for herself are filed when they come due.
@@ -402,11 +408,6 @@ export default {
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
         ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleSwitchedOn)
           .catch(() => console.error("Noelle’s failover could not finish")));
-        // A container turn that died without a word gives its ask back once its lease has run out.
-        for (const agent of ["simone", "noelle"] as const) {
-          ctx.waitUntil(reapCloud(toBossEnvForCron(env), agent, now.getTime())
-            .catch(() => console.error("A dead container turn could not be given back")));
-        }
         ctx.waitUntil(
           runBossDutyClock(toBossEnvForCron(env), now.getTime())
             .then((r) => { if (r.fired.length) console.log("boss duties materialised", JSON.stringify(r.fired)); })

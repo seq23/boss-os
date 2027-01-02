@@ -296,12 +296,12 @@ describe("the Worker's one-minute cron", () => {
       return (await all("SELECT job FROM cloud_job_dispatches WHERE job = 'boss-os-wrangler-toml'")).length;
     };
     await E.DB.prepare("DELETE FROM cloud_job_dispatches WHERE job = 'boss-os-wrangler-toml'").run();
-    await setOperatingStop(E.DB, true, Date.now());
+    await setOperatingStop(E, true, Date.now());
     try {
       expect(await run(WAKE_CRON)).toBe(0);
       expect(await run("0 * * * *")).toBeGreaterThan(0); // the same read does see the hourly lanes
     } finally {
-      await setOperatingStop(E.DB, false, Date.now());
+      await setOperatingStop(E, false, Date.now());
     }
   });
 });

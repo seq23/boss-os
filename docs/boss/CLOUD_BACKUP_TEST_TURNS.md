@@ -11,7 +11,8 @@ and her Codex and Antigravity sign-ins never go to GitHub.
 2. The runner has `BOSS_OPEN_LOOPS_TOKEN` and `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN`
    (`npm run vault:sync:runner`). The first is Boss OS's one machine token; there is no narrower one.
 3. The Worker has `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_READ_TOKEN`, and its month reading is
-   fresh. With no reading the backup refuses to start.
+   fresh. With no reading the backup refuses to start. The Worker's own spend read works: at 04:01 Central on
+   2 Jan 2027 it read $4.37 used and $6.24 projected for the month, with nothing unread.
 4. Noelle stays off.
 5. No container turn runs a Codex helper until the helper's Codex gap is closed or refuted (boss-os #1355 verdict, item 5; builder abf61dbee68a97d0f has it).
 
@@ -60,9 +61,31 @@ Passes only if all are true:
 The container must answer from the image's own commit (up to 14 days old), and the answer must end with
 the note that nothing was pushed or landed and that anything needing GitHub is not done.
 
-**There is no lever for this yet.** The runner starts the container with the internet on and the entry
-strips the environment down to `PATH` and `HOME`, so nothing outside can block the fetch. It needs a
-temporary change on main, reviewed and reverted after the turn.
+The lever is the setting `agents_container_test_no_fetch`. It names one ask and is used once:
+
+1. With the switch off, file the TEST ask (its text starts `TEST`) and note its id.
+2. From her signed-in session, `PUT /api/boss/system/settings/agents_container_test_no_fetch` with
+   `{"value":"<the id of that ask>"}`. Any other caller is refused (403), and so is an ask not marked TEST.
+3. Turn the switch on. The next container turn for that ask, and no other, is told not to fetch.
+
+It cannot be left on: Boss OS clears the name as it hands it to a turn (started or not), and a name older than
+60 minutes does nothing. `{"value":""}` clears it by hand. The turn's Worker log says
+`NAMED EVENT [TEST_FETCH_BLOCKED]`.
+
+## Off means stopped
+
+`{"value":"off"}` also stops a turn already running: Boss OS calls the runner, which calls the container's
+`destroy()` ([Durable Object containers](https://developers.cloudflare.com/durable-objects/api/container/):
+it "stops the container immediately, without a graceful shutdown period"). The ask goes back to the queue,
+uncounted and not done, and her Mac or GitHub takes it. How long a turn can outlive "off":
+
+- the stop is confirmed: seconds;
+- the stop call fails: about 2.5 minutes (the turn's next lease renewal is refused within 2 minutes, plus a
+  20-second call and a 10-second kill);
+- the container cannot reach Boss OS at all: about 8.5 minutes, when its own lease runs out.
+
+"Stop everything" does the same at once, whether she says it on the Simone page or in an email. If the stop
+cannot be confirmed, the page or the reply says a turn is still stopping. Resume starts and stops nothing.
 
 ## Turn 3: a second ask waiting, timed
 
@@ -73,6 +96,7 @@ answered twice, and the second waits no longer than the 20-minute cap of the ask
 ## After
 
 - Set `agents_container` to `"off"` and confirm a new TEST ask starts no container turn.
+- Once, set `"off"` while a TEST turn is running: the ask must be queued again, not done.
 - Check the month's Cloudflare reading moved by about the `container_run` dollars, and stays inside $30.
 - Codex and Antigravity: either she signs each into the container or they stay plainly absent (Claude
   only). Signing one in also means taking it out of `SIGN_IN_LANES` in `scripts/ops/agent-turn.mjs`;
@@ -84,12 +108,29 @@ answered twice, and the second waits no longer than the 20-minute cap of the ask
 - **Running:** Cloudflare's per-second container prices
   ([pricing](https://developers.cloudflare.com/containers/platform/pricing/)), counted per turn in
   `cloud/meter.ts`.
-- **Storing the image:** Cloudflare lists no image storage price, so $0.00 today. An account may hold
+- **Storing the image:** Cloudflare lists no price for it, so the figure below is our estimate. An account may hold
   50 GB of images ([limits](https://developers.cloudflare.com/containers/platform/limits/)); they are kept
   in R2 ([image management](https://developers.cloudflare.com/containers/guides/image-management/)).
   Billed at R2's $0.0185 a GB-month ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)), a full
-  50 GB would be **$0.93 a month at most, against the $30 a month cap**.
+  50 GB would be **about $0.93 a month (our estimate, not a Cloudflare price), against the $30 a month cap**.
 - The backup image with Antigravity in it is 1.22 GB (CI's image proof, 2 Jan 2027). On its own that is about
-  $0.02 a month at the R2 price.
-- On 2 Jan 2027 the registry held 62 images (61 of the jobs runner, 1 of the backup) and nothing removes old ones. The 50 GB limit, not the money,
-  is what this runs into first.
+  $0.02 a month at the R2 price (also our estimate).
+- Early on 2 Jan 2027 the registry held 62 images (61 of the jobs runner, 1 of the backup). The 50 GB limit, not
+  the money, is what this runs into first.
+
+## Old images
+
+`scripts/ops/image-cleanup.mjs` runs after each jobs runner deploy
+(`.github/workflows/jobs-runner-deploy.yml`). **It lists only; nothing is deleted** until she or the
+coordinator has read one list and `--delete` is added to that step.
+
+- It looks only at the jobs runner's own image repositories (`boss-jobs-runner...`).
+- It keeps the newest 3 of each, every image a running application or an unfinished rollout uses, and the
+  whole of a repository with nothing known in use.
+- If any of that cannot be read, it says `NAMED STOP [IMAGE_CLEANUP_UNREAD]`, deletes nothing and fails the step.
+- Cloudflare gives no list of the images an older Worker version needs, and a rollback to a version whose image
+  was deleted errors ([image management](https://developers.cloudflare.com/containers/guides/image-management/)).
+  The newest 3 are the rollback cover.
+- On 2 Jan 2027 the vault's general Cloudflare token answered 403 to this read, and the list was read with the
+  Mac's wrangler sign-in: 64 images of the runner, 36.91 GB, 59 listed to go. The deploy step uses the
+  runner's own token, whose first read is the next deploy.

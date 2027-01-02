@@ -6,8 +6,9 @@
  */
 import { BUSINESS_MAP, statusOf } from "../../../../shared/boss/businessMap.mjs";
 import type { Env } from "../../env";
-import { claimCall, noelleSwitchedOn, releaseCall, undoGithubClaim } from "../../growth/noelle";
+import { claimCall, noelleMayRun, noelleSwitchedOn, releaseCall, undoGithubClaim } from "../../growth/noelle";
 import { DIRECTOR } from "../../growth/run";
+import { operatingStopped } from "../../lib/operatingStop";
 import { getSetting, setSetting } from "../../lib/settings";
 import { noticeOnce as morningLine } from "../../router/modelLedger";
 import { macSeen } from "../../queue/freeRung";
@@ -20,6 +21,29 @@ import { budgetRefusal, endRun, meterNotes, spent, startRun } from "./meter";
 export const CONTAINER_KEY = "agents_container";
 /** On only when it says "on"; absent or anything else is off. */
 export const containerOn = async (db: D1Database) => (await getSetting(db, CONTAINER_KEY)) === "on";
+
+/**
+ * TEST turn 2 (the code fetch blocked): her sign-in names one ask marked TEST, and only that ask's next container
+ * turn, started within the hour, is told not to fetch. The name is cleared as it is used, so nothing is left on.
+ */
+export const NO_FETCH_KEY = "agents_container_test_no_fetch";
+export const NO_FETCH_FOR_MS = 60 * 60_000;
+
+export const markedTest = async (db: D1Database, id: string) => !!(await db.prepare(
+  `SELECT id FROM tasks WHERE id = ? AND (substr(title, 1, 4) = 'TEST'
+     OR substr(CASE WHEN json_valid(input) THEN json_extract(input, '$.body') END, 1, 4) = 'TEST')`,
+).bind(id).first());
+
+const takeNoFetch = async (db: D1Database, id: string, now: number) => !!(await db.prepare(
+  "UPDATE settings SET value = '' WHERE key = ? AND value = ? AND updated_at > ? RETURNING key",
+).bind(NO_FETCH_KEY, id, now - NO_FETCH_FOR_MS).first());
+
+/**
+ * She stopped it: the switch is not on, her stop of everything, or Noelle is paused. A turn running then may not
+ * renew, and what it holds goes back with no try counted.
+ */
+export const turnStopped = async (env: Env, agent: Agent) =>
+  !(await containerOn(env.DB)) || (await operatingStopped(env.DB)) || (agent === "noelle" && !(await noelleMayRun(env)));
 
 export type Woke = "off" | "busy" | "no_budget" | "nothing" | "started" | "not_started";
 
@@ -61,9 +85,51 @@ async function giveBack(env: Env, agent: Agent, turn: string, now: number, ran =
 export async function reapCloud(env: Env, agent: Agent, now = Date.now()): Promise<boolean> {
   const row = await leaseRow(env.DB, agent);
   if (!row || row.state !== "claimed" || row.runner !== "cloud" || row.expires_at > now) return false;
-  await giveBack(env, agent, row.holder, now);
+  await giveBack(env, agent, row.holder, now, !(await turnStopped(env, agent)));
   await endRun(env.DB, row.holder, now);
   return releaseLease(env.DB, agent, row.holder, now);
+}
+
+const AGENTS: Agent[] = ["simone", "noelle"];
+
+/** True only when the runner says no container of this agent is still working. */
+async function destroyed(env: Env, agent: Agent): Promise<boolean> {
+  if (!env.JOBS_RUNNER) return false;
+  try {
+    const res = await env.JOBS_RUNNER.fetch(new Request("https://boss-jobs-runner/agent-turn/stop", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent }), signal: AbortSignal.timeout(20_000),
+    }));
+    return res.status === 200;
+  } catch {
+    return false;
+  }
+}
+
+export type Stopped = "stopped" | "nothing_running" | "not_confirmed";
+
+/**
+ * The switch went off: each running container is destroyed, and only once that is confirmed is its work handed back
+ * and its lease freed. Not confirmed: the lease stays, so nobody else starts on that work while the container may
+ * still hold it; it stops itself at its next renewal and hands the work back then.
+ */
+export async function stopContainerTurns(env: Env, now = Date.now()): Promise<Record<Agent, Stopped>> {
+  const out = {} as Record<Agent, Stopped>;
+  for (const agent of AGENTS) {
+    try {
+      // Read before the destroy: a turn claimed after it is not this one's to free.
+      const row = await leaseRow(env.DB, agent);
+      const held = row?.state === "claimed" && row.runner === "cloud" ? row.holder : null;
+      if (!(await destroyed(env, agent))) { out[agent] = "not_confirmed"; continue; }
+      if (!held) { out[agent] = "nothing_running"; continue; }
+      await giveBack(env, agent, held, now, false);
+      await endRun(env.DB, held, now);
+      await releaseLease(env.DB, agent, held, now);
+      out[agent] = "stopped";
+    } catch {
+      out[agent] = "not_confirmed";
+    }
+  }
+  return out;
 }
 
 /** Start one container turn if it is on, paid for, there is work and nothing else is working. */
@@ -91,9 +157,10 @@ export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(
     const used = await spent(env.DB, now);
     if (used) await meterNotes(env, item.id, used, now).catch(() => {}); // a note never stops a turn
     await startRun(env.DB, turn, item.id, agent, now);
+    const noFetch = await takeNoFetch(env.DB, item.id, now);
     const res = await env.JOBS_RUNNER.fetch(new Request("https://boss-jobs-runner/agent-turn", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ agent, turn_id: turn, id: item.id, lease: item.lease }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ agent, turn_id: turn, id: item.id, lease: item.lease, ...(noFetch ? { no_fetch: true } : {}) }), signal: AbortSignal.timeout(20_000),
     }));
     started = res.status === 202;
     // One container try for each run GitHub lost: a turn that fails goes back to her Mac and GitHub.
@@ -192,7 +259,9 @@ export async function handOff(env: Env, agent: Agent, now = Date.now(), map: unk
 export async function endTurn(env: Env, agent: Agent, turn: string, ok: boolean, now = Date.now(), ran = true): Promise<boolean> {
   const row = await leaseRow(env.DB, agent);
   if (!row || row.holder !== turn || row.state !== "claimed" || row.runner !== "cloud") return false;
-  const left = await giveBack(env, agent, turn, now, ran);
+  // Cut short by her: handed back like one that never ran, so a last try is never spent or marked failed.
+  const cut = !ok && (await turnStopped(env, agent));
+  const left = await giveBack(env, agent, turn, now, ran && !cut);
   // It could not run the ask: not started again every minute.
   if (!ran) await setSetting(env.DB, containerFailedKey(agent), String(now));
   await endRun(env.DB, turn, now, true, ran && ok && !left); // the container ran, so it cost, whether or not the ask did

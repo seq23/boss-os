@@ -9,14 +9,22 @@
 import { env as testEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { fileSimoneMessage } from "../../src/worker/boss/agents/simone";
-import { CONTAINER_KEY, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { CONTAINER_KEY, NO_FETCH_KEY, reapCloud, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { sessionFingerprint } from "../../src/worker/boss/auth";
+import { leaseRow } from "../../src/worker/boss/agents/cloud/lease";
+import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
-import { setSetting } from "../../src/worker/boss/lib/settings";
+import { getSetting, setSetting } from "../../src/worker/boss/lib/settings";
 import { macKey } from "../../src/worker/boss/agents/wakeTimes";
 import type { Env } from "../../src/worker/boss/env";
-import { agentTurnSpec, beginTurn, turnAlarm, TURN_MINUTES } from "../../src/shared/boss/schedule/agentRunner.mjs";
+import { agentTurnSpec, beginTurn, stopTurn, turnAlarm, TURN_MINUTES } from "../../src/shared/boss/schedule/agentRunner.mjs";
 import { RENEW_MS, runLeased } from "../../scripts/ops/lib/agent-turn-lease.mjs";
 import jobsRunner from "../../workers/jobs-runner/src/index";
+import worker from "../../src/worker/index";
+import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
+import { MAIL_ALARM_CRON } from "../../src/worker/boss/intake/mailAlarm";
+import { STILL_STOPPING } from "../../src/worker/boss/lib/operatingStop";
+import { api, row, uid } from "./helpers";
 
 const env = testEnv as unknown as Env;
 
@@ -195,5 +203,204 @@ describe("no lease, no run", () => {
     });
     expect(code).toBe(1);
     expect(ended).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("off means stopped", () => {
+  const token = `olt_${"c3".repeat(32)}`;
+  const bound = testEnv as unknown as { JOBS_RUNNER?: unknown };
+
+  /** The switch on, one ask claimed by a running container, and the private runner's own routes in front of it. */
+  async function running(stopAnswers = true) {
+    await setSetting(env.DB, CONTAINER_KEY, "on");
+    await putCloudflareMonth(env.DB, { usedCents: 0, projectedCents: 0, unread: [] });
+    await setSetting(env.DB, macKey("simone"), String(Date.now() - 3_600_000));
+    await setSetting(env.DB, TOKEN_KEY, await sha256(token));
+    const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body: "Check the team's work." });
+    const of = { simone: fakeCtx(), noelle: fakeCtx() };
+    let turn = "";
+    const AGENT = {
+      idFromName: (n: "simone" | "noelle") => n,
+      get: (n: "simone" | "noelle") => ({
+        begin: async (t: { turn_id: string }) => { turn = t.turn_id; return beginTurn(of[n].ctx, HELD, t); },
+        stop: async () => (stopAnswers ? stopTurn(of[n].ctx) : { status: 500, detail: "no answer" }),
+      }),
+    };
+    const JOBS_RUNNER = { fetch: (req: Request) => jobsRunner.fetch(req, { AGENT } as any) };
+    const turned = { ...env, JOBS_RUNNER } as unknown as Env;
+    expect(await startContainerTurn(turned, "simone")).toBe("started");
+    return { id, turn, of, env: turned, JOBS_RUNNER };
+  }
+  /** What was handed back: still to be done, and no try spent on it. */
+  const held = async (id: string) => (await row<{ status: string; tries: number }>(
+    `SELECT status, attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0) AS tries FROM tasks WHERE id = ?`, id))!;
+  const press = async (JOBS_RUNNER: unknown) => {
+    bound.JOBS_RUNNER = JOBS_RUNNER;
+    try {
+      const res = await api(`/api/system/settings/${CONTAINER_KEY}`, { method: "PUT", body: { value: "off" } });
+      return { status: res.status, data: ((await res.json()) as any).data };
+    } finally {
+      delete bound.JOBS_RUNNER;
+    }
+  };
+  const machine = async (path: string, body: unknown) => {
+    const res = await api(`/api/agents-cloud${path}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
+    return ((await res.json()) as any).data;
+  };
+
+  it("turning it off destroys the running container and hands its ask back, not done and no try spent", async () => {
+    const r = await running();
+    const off = await press(r.JOBS_RUNNER);
+    expect(off.status).toBe(200);
+    expect(off.data.turns).toEqual({ simone: "stopped", noelle: "nothing_running" });
+    expect(r.of.simone.container.destroy).toHaveBeenCalledWith("switched off");
+    expect(r.of.simone.container.running).toBe(false);
+    expect(r.of.noelle.container.destroy).not.toHaveBeenCalled();
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+    expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
+    expect(await row(`SELECT 1 AS n FROM task_events WHERE id = ?`, `tev_run_${r.turn}`)).toBeTruthy();
+  });
+
+  it("when the destroy is not confirmed, the ask stays with that turn until it stops itself at its next check", async () => {
+    const r = await running(false);
+    const off = await press(r.JOBS_RUNNER);
+    expect(off.status).toBe(200);
+    expect(off.data.turns.simone).toBe("not_confirmed");
+    expect(await held(r.id)).toEqual({ status: "running", tries: 1 });
+    expect((await leaseRow(env.DB, "simone"))?.holder).toBe(r.turn);
+    const turn = { agent: "simone", turn_id: r.turn };
+    expect(await machine("/lease/renew", turn)).toEqual({ held: false });
+    expect(await machine("/end", { ...turn, ok: false })).toEqual({ ended: true });
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("a turn that never says another word after off is reaped with no try spent", async () => {
+    const r = await running(false);
+    await press(r.JOBS_RUNNER);
+    expect(await reapCloud(r.env, "simone", Date.now() + 11 * 60_000)).toBe(true);
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  /** "Stop everything" from her Simone page. */
+  const pageStop = async (JOBS_RUNNER: unknown, stopped: boolean) => {
+    bound.JOBS_RUNNER = JOBS_RUNNER;
+    try {
+      const res = await api("/api/simone/stop", { method: "POST", body: { stopped } });
+      return ((await res.json()) as any).data as { stopped: boolean; note?: string };
+    } finally {
+      delete bound.JOBS_RUNNER;
+    }
+  };
+  /** The same words in her own email. */
+  const emailStop = (turned: Env) => {
+    const owner = "owner@example.test";
+    const raw = "Subject: Re: Boss OS\r\n\r\nyes, stop everything";
+    const headers = new Headers({ from: owner, subject: "Re: Boss OS", "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.test" });
+    return handleBossInboundMail({ from: owner, to: "simone@example.test", raw: new Response(raw).body!, rawSize: raw.length, headers },
+      { ...turned, BOSS_EXTRA_OWNER_SENDERS: owner, AI: undefined } as unknown as Env);
+  };
+
+  it("stop everything on her page destroys the running container at once, and resuming starts and stops nothing", async () => {
+    const r = await running();
+    const runner = vi.fn(r.JOBS_RUNNER.fetch);
+    expect(await pageStop({ fetch: runner }, true)).toEqual({ stopped: true });
+    expect(r.of.simone.container.destroy).toHaveBeenCalledWith("switched off");
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+    expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
+    runner.mockClear();
+    expect(await pageStop({ fetch: runner }, false)).toEqual({ stopped: false });
+    expect(runner).not.toHaveBeenCalled();
+    expect(r.of.simone.container.start).toHaveBeenCalledTimes(1);
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("stop everything by her own email destroys the running container the same way", async () => {
+    const r = await running();
+    const mail = await emailStop(r.env);
+    expect(mail).toMatchObject({ outcome: "OWNER_OPERATING_STOP", reply: "Boss OS operations are paused." });
+    expect(r.of.simone.container.destroy).toHaveBeenCalledWith("switched off");
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("a stop that cannot be confirmed says so on both paths, and the turn ends at its next renewal", async () => {
+    const r = await running(false);
+    expect(await pageStop(r.JOBS_RUNNER, true)).toEqual({ stopped: true, note: STILL_STOPPING });
+    expect((await emailStop(r.env)).reply).toBe(`Boss OS operations are paused. ${STILL_STOPPING}`);
+    expect(await held(r.id)).toEqual({ status: "running", tries: 1 });
+    const turn = { agent: "simone", turn_id: r.turn };
+    expect(await machine("/lease/renew", turn)).toEqual({ held: false });
+    expect(await machine("/end", { ...turn, ok: false })).toEqual({ ended: true });
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("the five-minute tick gives back a turn that never answered, while she is still stopped", async () => {
+    const r = await running(false);
+    await pageStop(r.JOBS_RUNNER, true);
+    await env.DB.prepare(`UPDATE duty_claims SET expires_at = 0 WHERE state = 'claimed'`).run();
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    const chassis = { ...(testEnv as any), WP_OS_DB: env.DB, WP_OS_DOCUMENTS: (testEnv as any).VAULT, WP_OS_KV: (testEnv as any).SESSIONS };
+    await worker.scheduled!({ cron: MAIL_ALARM_CRON, scheduledTime: Date.now(), noRetry: () => {} } as unknown as ScheduledController, chassis as any, ctx);
+    await Promise.all(waits);
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+});
+
+describe("TEST turn 2: the code fetch blocked for one marked turn", () => {
+  const path = `/api/system/settings/${NO_FETCH_KEY}`;
+  const ask = (body: string) => fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body });
+
+  /** One turn started for the only waiting ask; what the private runner was sent. */
+  async function sentFor(id: () => Promise<string>, name: (id: string) => Promise<void>) {
+    await setSetting(env.DB, CONTAINER_KEY, "on");
+    await putCloudflareMonth(env.DB, { usedCents: 0, projectedCents: 0, unread: [] });
+    await setSetting(env.DB, macKey("simone"), String(Date.now() - 3_600_000));
+    const asked = await id();
+    await name(asked);
+    let sent: Record<string, unknown> = {};
+    const JOBS_RUNNER = { fetch: async (req: Request) => { sent = await req.json(); return new Response("{}", { status: 202 }); } };
+    expect(await startContainerTurn({ ...env, JOBS_RUNNER } as unknown as Env, "simone")).toBe("started");
+    expect(sent.id).toBe(asked);
+    return sent;
+  }
+
+  it("is named only by her own sign-in, and only for an ask marked TEST", async () => {
+    const marked = await ask("TEST fetch blocked. Change nothing.");
+    const real = await ask("Check the team's work.");
+    const token = uid("ses");
+    await testEnv.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(testEnv as any), by: "job_key" }));
+    expect((await api(path, { method: "PUT", body: { value: marked }, headers: { cookie: `boss_session=${token}` } })).status).toBe(403);
+    expect((await api(path, { method: "PUT", body: { value: real } })).status).toBe(400);
+    expect((await api(path, { method: "PUT", body: { value: "no-such-ask" } })).status).toBe(400);
+    expect((await getSetting(env.DB, NO_FETCH_KEY)) ?? "").toBe("");
+    expect((await api(path, { method: "PUT", body: { value: marked } })).status).toBe(200);
+    expect(await getSetting(env.DB, NO_FETCH_KEY)).toBe(marked);
+  });
+
+  it("is sent with that ask's turn once and cleared as it is used", async () => {
+    const sent = await sentFor(() => ask("TEST fetch blocked."), (id) => setSetting(env.DB, NO_FETCH_KEY, id));
+    expect(sent.no_fetch).toBe(true);
+    expect((await getSetting(env.DB, NO_FETCH_KEY)) ?? "").toBe("");
+  });
+
+  it("is not sent with another ask's turn", async () => {
+    const sent = await sentFor(() => ask("Check the team's work."), () => setSetting(env.DB, NO_FETCH_KEY, "task-named-elsewhere"));
+    expect(sent.no_fetch).toBeUndefined();
+    expect(await getSetting(env.DB, NO_FETCH_KEY)).toBe("task-named-elsewhere");
+  });
+
+  it("does nothing once it is an hour old", async () => {
+    const sent = await sentFor(() => ask("TEST fetch blocked."), async (id) => {
+      await setSetting(env.DB, NO_FETCH_KEY, id);
+      await env.DB.prepare("UPDATE settings SET updated_at = ? WHERE key = ?").bind(Date.now() - 61 * 60_000, NO_FETCH_KEY).run();
+    });
+    expect(sent.no_fetch).toBeUndefined();
+  });
+
+  it("reaches the container as one variable, and only when it was sent", () => {
+    const given = (turn: object) => (agentTurnSpec(turn, HELD) as { env: Record<string, string> }).env.AGENT_TEST_NO_FETCH;
+    expect(given({ ...TURN, no_fetch: true })).toBe("1");
+    expect(given(TURN)).toBeUndefined();
+    expect(given({ ...TURN, no_fetch: "yes" })).toBeUndefined();
   });
 });
