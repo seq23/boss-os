@@ -366,6 +366,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-11",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -474,6 +475,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -671,6 +673,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -941,6 +944,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-06",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -1225,6 +1229,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
