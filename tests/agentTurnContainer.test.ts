@@ -56,6 +56,30 @@ describe("the agent turn image and its room on the runner", () => {
     expect(dockerfile).not.toContain("antigravity.google/cli/install.sh");
   });
 
+  // The runner's keys and the agent CLI are one user, so the CLI gets a room of its own (scripts/ops/jail-proof.mjs proves
+  // it in the built image; this holds the image to building it).
+  it("puts each agent CLI's name on the path in front of the jail, with the real program beside it", () => {
+    const line = dockerfile.split("\n").find((l) => l.includes("for tool in"))!;
+    expect(line).toContain("for tool in claude codex agy;");
+    expect(dockerfile).toContain("COPY workers/jobs-runner/jail /usr/local/lib/agent-jail");
+    expect(dockerfile).toContain("exec /usr/local/lib/agent-jail/agent-jail.mjs /usr/local/lib/agent-jail/real/%s");
+    // The jail leaves ~/.boss-os writable for the agents' action log: root's and sticky, so the link to the code stays.
+    expect(dockerfile).toContain("chown -h root:root /home/node/.boss-os/runtime && chown root:node /home/node/.boss-os && chmod 1775 /home/node/.boss-os");
+    expect(dockerfile.indexOf("for tool in claude codex agy;")).toBeGreaterThan(dockerfile.indexOf("/tmp/agy/antigravity /usr/local/bin/agy"));
+    expect(dockerfile.indexOf("for tool in claude codex agy;")).toBeLessThan(dockerfile.indexOf("USER node"));
+    expect(readFileSync(".github/workflows/agent-image.yml", "utf8")).toContain("workers/jobs-runner/jail/**");
+    expect(readFileSync("scripts/ops/agent-image-proof.sh", "utf8")).toContain("node scripts/ops/jail-proof.mjs");
+  });
+
+  it("refuses every Claude session in the image /proc, and proves the jail with the line the TEST turn runs", () => {
+    const managed = JSON.parse(readFileSync("workers/jobs-runner/jail/managed-settings.json", "utf8"));
+    expect(managed.permissions.deny).toContain("Read(//proc/**)");
+    expect(dockerfile).toContain("COPY workers/jobs-runner/jail/managed-settings.json /etc/claude-code/managed-settings.json");
+    const check = /^const CHECK = String\.raw`(.+)`;$/m.exec(readFileSync("scripts/ops/jail-proof.mjs", "utf8"))![1];
+    expect(readFileSync("docs/boss/CLOUD_BACKUP_TEST_TURNS.md", "utf8")).toContain(check);
+    expect(readFileSync("docs/boss/FEATURE_RULES.md", "utf8")).toContain("13. The agent cannot read the runner's keys");
+  });
+
   it("is one standard-1 container per agent, and an update waits out a turn", () => {
     const toml = parse(readFileSync("workers/jobs-runner/wrangler.toml", "utf8")) as any;
     const agent = toml.containers.find((c: any) => c.class_name === "AgentRunner");

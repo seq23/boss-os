@@ -6,8 +6,8 @@ image="${1:?image}"
 failed=0
 say() { if [ "$2" = 0 ]; then echo "ok $1"; else echo "FAILED $1"; failed=1; fi; }
 
-# Docker's default profile blocks the user namespace Claude Code's sandbox needs; a Cloudflare container is its own
-# machine with no such profile. Only the sandbox check below is given this.
+# Docker's default profile blocks the user namespaces the CLI jail and Claude Code's sandbox need; a Cloudflare container is
+# its own machine with no such profile. Every check that starts an agent CLI is given this.
 # Ubuntu's own profile for bwrap follows it into a container and strips what it starts, so it is unloaded on this
 # thrown-away test machine, exactly as agent-turn.yml does for a real GitHub turn.
 if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true; fi
@@ -21,11 +21,11 @@ inside "$image" -c 'for t in node npm git claude codex bwrap socat jq curl pytho
 inside "$image" -c 'for t in node claude codex; do [ -x "/usr/local/bin/$t" ] || { echo "  not on the fixed path: $t"; exit 1; }; done'; say "node, claude and codex are on the launcher's fixed path" $?
 for tool in claude codex; do
   pin="$(sed -n "s/^$([ "$tool" = claude ] && echo claude-code || echo codex)=//p" scripts/ops/runner.pin)"
-  [ -n "$pin" ] && inside "$image" -c "$tool --version" | grep -qF "$pin"; say "$tool is the pinned $pin" $?
+  [ -n "$pin" ] && inside "${open[@]}" "$image" -c "$tool --version" | grep -qF "$pin"; say "$tool is the pinned $pin" $?
 done
 agy="$(sed -n 's/^antigravity=//p' scripts/ops/runner.pin)"
-[ -n "$agy" ] && inside "$image" -c 'agy --version' 2>&1 | grep -qF "$agy"; say "Antigravity is the pinned $agy" $?
-inside "$image" -c '[ -x /usr/local/bin/agy ] && [ ! -w /usr/local/bin/agy ] && [ ! -w /usr/local/bin ]'; say "a turn cannot replace Antigravity" $?
+[ -n "$agy" ] && inside "${open[@]}" "$image" -c 'agy --version' 2>&1 | grep -qF "$agy"; say "Antigravity is the pinned $agy" $?
+inside "$image" -c '[ -x /usr/local/bin/agy ] && [ ! -w /usr/local/bin/agy ] && [ ! -w /usr/local/bin ] && [ ! -w /usr/local/lib/agent-jail ] && [ ! -w /usr/local/lib/agent-jail/agent-jail.mjs ] && [ ! -w /usr/local/lib/agent-jail/real/agy ]'; say "a turn cannot replace Antigravity or the CLI jail" $?
 echo "image size: $(docker image inspect --format '{{.Size}}' "$image") bytes"
 ! docker history --no-trunc --format '{{.CreatedBy}}' "$image" | grep -qE 'sk-ant-|gh[pousr]_[A-Za-z0-9]{20}|(TOKEN|SECRET|API_KEY)='; say "no key in the image's layers" $?
 ! docker inspect --format '{{json .Config.Env}}' "$image" | grep -qE 'TOKEN|SECRET|API_KEY'; say "no key in the image's settings" $?
@@ -37,7 +37,10 @@ echo "$out" | head -5 | cut -c1-200 | sed 's/^/  /'
 [ "$code" != 0 ] && [ "$code" != 124 ] && echo "$out" | grep -q 'NAMED STOP \['; say "a turn with no keys ends by name" $?
 
 # The sandbox by itself first, so a failure below names its cause.
-inside "${open[@]}" "$image" -c 'bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net true'; say "the sandbox can start" $?
+inside "${open[@]}" "$image" -c '/usr/local/lib/agent-jail/agent-jail.mjs bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net true'; say "the CLI jail and the sandbox inside it can start" $?
+
+# The hole of run 53273042577, with made-up keys: before the jail the agent's shell finds them, through it 0.
+inside "${open[@]}" "${own[@]}" -e CI=1 "$image" -c 'node scripts/ops/jail-proof.mjs'; say "an agent's shell cannot read the runner's keys" $?
 
 # Her real launcher, sandbox and tools, with a stand-in model. CI=1: the launcher's own fixed PATH and home.
 inside "${open[@]}" "${own[@]}" -e CI=1 "$image" -c 'node scripts/ops/lane-tools-proof.mjs'; say "her turn reaches her tools inside the image" $?

@@ -32,7 +32,7 @@ async function turn({ probe = 0, fetched = 0, code = 0 } = {}) {
       },
       run: async (cmd, args, options) => {
         ran.push(cmd === process.execPath ? "turn" : cmd);
-        if (cmd === "bwrap") return probe;
+        if (cmd === SANDBOX_PROBE[0]) return probe;
         if (cmd === "git") return fetched;
         writeFileSync(options.env!.AGENT_TURN_RESULT!, "done REPLY_SENT lane=claude_seat\nnot signed in: codex_seat\n");
         return code;
@@ -46,13 +46,13 @@ describe("no sandbox, no turn", () => {
   it("stops by name, runs nothing else and gives the ask back untried", async () => {
     const seen = await turn({ probe: 1 });
     expect(seen.exit).toBe(9);
-    expect(seen.ran).toEqual(["bwrap"]);
+    expect(seen.ran).toEqual([SANDBOX_PROBE[0]]);
     expect(seen.log.join("\n")).toContain("NAMED STOP [SANDBOX_UNAVAILABLE]");
     expect(seen.end).toEqual([{ agent: "simone", turn_id: "t1", ok: false, ran: false }]);
   });
 
   it("probes exactly what the image is proven with", () => {
-    const line = readFileSync(at("scripts/ops/agent-image-proof.sh"), "utf8").match(/-c '(bwrap [^']+)'/)![1]!;
+    const line = readFileSync(at("scripts/ops/agent-image-proof.sh"), "utf8").match(/-c '(\/usr\/local\/lib\/agent-jail\/agent-jail\.mjs bwrap [^']+)'/)![1]!;
     expect([SANDBOX_PROBE[0], ...SANDBOX_PROBE[1]]).toEqual(line.split(" "));
   });
 });
@@ -78,7 +78,7 @@ describe("fetching and installing get no secret", () => {
         },
       },
     );
-    expect(given.map((call) => call.cmd)).toEqual(["bwrap", "git", "git", "npm", "turn"]);
+    expect(given.map((call) => call.cmd)).toEqual([SANDBOX_PROBE[0], "git", "git", "npm", "turn"]);
     for (const call of given.slice(0, 4)) expect(call.env).toEqual({ PATH: "/usr/bin", HOME: "/home/node" });
     expect(given[4]!.env).toMatchObject(secrets);
   });
@@ -88,7 +88,7 @@ describe("what the container tells Boss OS at the end", () => {
   it("says the turn ran and answered, and prints its result lines", async () => {
     const seen = await turn();
     expect(seen.exit).toBe(0);
-    expect(seen.ran).toEqual(["bwrap", "git", "git", "turn"]);
+    expect(seen.ran).toEqual([SANDBOX_PROBE[0], "git", "git", "turn"]);
     expect(seen.log).toEqual(["done REPLY_SENT lane=claude_seat", "not signed in: codex_seat"]);
     expect(seen.end).toEqual([{ agent: "simone", turn_id: "t1", ok: true, ran: true }]);
   });

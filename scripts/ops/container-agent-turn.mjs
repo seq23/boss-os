@@ -71,8 +71,8 @@ async function refresh(app, signal, start, env, limit) {
   return before === lock() || (await run("npm", ["ci", "--no-audit", "--no-fund"])) === 0 ? "fresh" : "broken";
 }
 
-/** The probe the image is proven with (agent-image-proof.sh): user namespaces, or no sandbox and so no turn. */
-export const SANDBOX_PROBE = ["bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--unshare-pid", "--unshare-net", "true"]];
+/** The probe the image is proven with (agent-image-proof.sh): the CLI jail starts and the sandbox starts inside it, or no turn. An image with no jail fails it. */
+export const SANDBOX_PROBE = ["/usr/local/lib/agent-jail/agent-jail.mjs", ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--unshare-pid", "--unshare-net", "true"]];
 
 export async function main(env = process.env, { fetchImpl = fetch, run = stoppable, log = (line) => console.log(line), onSignal = (name, fn) => process.on(name, fn), fetchLimit = FETCH_LIMIT_MS } = {}) {
   const app = env.BOSS_OS_REPO || "/app";
