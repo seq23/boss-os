@@ -233,6 +233,7 @@ export const api = {
   // Open Loops (1 Nov 2026): everything approved but not finished (routes/openLoops.ts).
   openLoops: () => call<{ loops: import("@shared/boss/openLoops/openLoops.mjs").Loop[]; waiting: number; names: Record<string, string>; today: string }>("/open-loops"),
   createOpenLoop: (body: Record<string, unknown>) => call<{ loop: any }>("/open-loops", post("", body)),
+  pickFriday: (id: string, pick: boolean) => call<{ day: string; loop: any }>(`/open-loops/${encodeURIComponent(id)}/friday`, post("", { pick })),
   updateOpenLoop: (id: string, body: Record<string, unknown>) => call<{ loop: any }>(`/open-loops/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
   // Updates (7 Nov 2026): the notices that need nothing from her (routes/taskNotices.ts /updates).
   updates: () => call<{ rows: import("@shared/boss/mail/noticeGate.mjs").UpdateRow[]; summary: import("@shared/boss/mail/noticeGate.mjs").UpdatesSummary; line: string | null; days: number; notes?: { count: number | null; line: string } }>("/task-notices/updates"),
