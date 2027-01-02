@@ -3773,11 +3773,12 @@
         "kind": "money",
         "channel": "all",
         "language": "en",
-        "label": "dollars received",
+        "label": "dollars received, less refunds",
+        "counts_from": { "day": "2027-01-02", "why": "counted refunds as money in" },
         "reader": "d1",
         "params": {
           "db": "pnp-admin",
-          "sql": "SELECT ROUND(COALESCE(SUM(amount_cents), 0) / 100.0, 2) AS n FROM payments WHERE voided_at IS NULL AND datetime(COALESCE(received_on, created_at)) >= datetime(:since_iso)",
+          "sql": "SELECT ROUND(COALESCE(SUM(CASE kind WHEN 'payment' THEN amount_cents WHEN 'refund' THEN -amount_cents ELSE 0 END), 0) / 100.0, 2) AS n FROM payments WHERE voided_at IS NULL AND datetime(COALESCE(received_on, created_at)) >= datetime(:since_iso)",
           "days": 28
         }
       },

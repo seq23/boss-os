@@ -44,7 +44,7 @@ type Biz = {
 };
 type Page = { day: string; problems: string[]; general: Todo[]; businesses: Biz[]; week: { decided: number; held: number } };
 
-const num = (kind: string, v: number) => (kind === "money" ? `$${Math.round(v).toLocaleString("en-US")}` : v.toLocaleString("en-US"));
+const num = (kind: string, v: number) => (kind === "money" ? `${v < 0 ? "-" : ""}$${Math.abs(Math.round(v)).toLocaleString("en-US")}` : v.toLocaleString("en-US"));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const ACT: Record<string, string> = { queued: "Queued", ordered: "Requested from the backlink network", proposal: "Asked you", held: "Held", blocked: "Blocked by a rule", refused: "Refused" };
 

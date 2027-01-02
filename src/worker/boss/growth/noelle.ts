@@ -356,7 +356,7 @@ export async function writeLedger(env: Env, body: any, now = Date.now()) {
     const run = typeof raw.run === "string" && RUN_ID.test(raw.run) ? raw.run : `job:${a.business}-${a.channel}`;
     const day = a.at ? dayIdInZone(Date.parse(a.at.length === 10 ? `${a.at}T18:00:00Z` : a.at)) : dayIdInZone(now);
     const m = measureFor(manifest, a.business, a.channel);
-    const base = m ? asCounted(m, await db.prepare(`SELECT value, unread FROM growth_readings WHERE measure = ? AND day <= ? ORDER BY day DESC LIMIT 1`).bind(m.id, day).first<{ value: number | null; unread: string | null }>()) : null;
+    const base = m ? asCounted(m, await db.prepare(`SELECT day, value, unread FROM growth_readings WHERE measure = ? AND day <= ? ORDER BY day DESC LIMIT 1`).bind(m.id, day).first<{ value: number | null; unread: string | null }>()) : null;
     const f = floorsFor(a.scorecard, base && !base.unread && base.value !== null ? Number(base.value) : null);
     // Her own act carries the playbook version her broker checked; a posting job's row has none (null).
     const playbook = receiptFor(raw.playbook, a.business);

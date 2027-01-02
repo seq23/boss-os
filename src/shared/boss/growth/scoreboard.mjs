@@ -90,7 +90,11 @@ export const countsPeople = (m) => m?.reader === "revenuecat" && PEOPLE_METRICS.
  * floor. A newer one is a number with `note` saying what was left out.
  */
 export function asCounted(measure, r) {
-  if (!r || r.value === null || !countsPeople(measure)) return r;
+  if (!r || r.value === null) return r;
+  // `counts_from` on a measure: the day its count was corrected. An older reading, or one with no day, is not used.
+  const from = measure?.counts_from;
+  if (from && !(r.day >= from.day)) return { ...r, value: null, unread: UNREAD_PREFIX + `before ${from.day} it ${from.why}` };
+  if (!countsPeople(measure)) return r;
   if (!String(r.unread ?? "").startsWith(PEOPLE_NOTE)) return { ...r, value: null, unread: UNREAD_PREFIX + "counted before our own test runs were left out" };
   return { ...r, unread: null, note: r.unread };
 }
