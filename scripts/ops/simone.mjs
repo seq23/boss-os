@@ -543,7 +543,8 @@ export async function macTurn({ api, lanes, store, hasCredential }) {
   // The same redacted line a cloud turn leaves, for a turn that did something or skipped a sign-in.
   if (result.state !== "idle" || store.skipped().length) {
     const { publicLine } = await import("./agent-turn.mjs");
-    await store.turn("simone", publicLine(result.state, result.code, facts));
+    // Said only when Boss OS took the row: the Mac log is where this line's arrival is checked.
+    if (await store.turn("simone", publicLine(result.state, result.code, facts))) console.log("simone: status line kept in Boss OS");
   }
   return result;
 }

@@ -221,6 +221,23 @@ describe("the line a Mac turn leaves", () => {
     expect(db.turns).toEqual([expect.objectContaining({ agent: "simone", line: expect.stringMatching(/ lane=codex_seat cred=unknown$/) })]);
     expect(checkTurn(db.turns[0]).refused).toBeUndefined();
   });
+
+  it("says the line was kept only when Boss OS took it", async () => {
+    const said = vi.spyOn(console, "log").mockImplementation(() => {});
+    const run = async (refused: boolean) => {
+      said.mockClear();
+      const db = table(now);
+      const api = async (method: string, path: string, body?: any) => {
+        if (refused && path === "/turn") throw new Error("503");
+        return db.api(method, path, body);
+      };
+      await macTurn({ api: claim, lanes: walk([], {}, ["claude_seat"]), store: laneStore({ api, place: "mac", now }) });
+      return said.mock.calls.flat().filter((line) => line === "simone: status line kept in Boss OS").length;
+    };
+    expect(await run(true)).toBe(0);
+    expect(await run(false)).toBe(1);
+    said.mockRestore();
+  });
 });
 
 describe("the daily probe writes, the hourly re-check clears", () => {

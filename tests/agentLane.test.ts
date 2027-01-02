@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 // @ts-expect-error plain script, no types
-import { MAC_ONLY, credentialType, dispatchedApi, dispatchedTurn, noelleTurn, outputCount, keepTurn, publicLine, simoneTurn } from "../scripts/ops/agent-turn.mjs";
+import { MAC_ONLY, credentialType, dispatchedApi, dispatchedTurn, noelleTurn, outputCount, publicLine, simoneTurn } from "../scripts/ops/agent-turn.mjs";
 
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const turn = { id: "call_test", lease: 2, turn: "turn-token" };
@@ -214,20 +214,6 @@ describe("Noelle's GitHub turn", () => {
     const store = { mark: async () => {}, clear: async () => {}, rateEvent: async (log: unknown) => { seen.push(log); } };
     await noelleTurn(env, { api: boss().api, runAsImpl: (async () => ({ code: 1, out: "the run's own log", claudeLimit: true })) as any, store } as never);
     expect(seen).toEqual(["the run's own log"]);
-  });
-
-  it("leaves proof of the status line only when Boss OS took it", async () => {
-    const out = join(mkdtempSync(join(tmpdir(), "turn-output-")), "output");
-    writeFileSync(out, "");
-    const env2 = { AGENT_NAME: "simone", GITHUB_RUN_ID: "7", GITHUB_OUTPUT: out };
-    expect(await keepTurn({ turn: async () => false }, env2, "done lane=none cred=none")).toBe(false);
-    expect(await keepTurn(null, env2, "done lane=none cred=none")).toBe(false);
-    expect(readFileSync(out, "utf8")).toBe("");
-    expect(await keepTurn({ turn: async () => true }, env2, "done lane=none cred=none")).toBe(true);
-    expect(readFileSync(out, "utf8")).toBe("recorded=true\n");
-    const steps = parse(readFileSync(at(".github/workflows/agent-turn.yml"), "utf8")).jobs.turn.steps as any[];
-    const proof = steps.find((s) => s.with?.name === "agent-turn-status-recorded");
-    expect(proof?.if).toBe(`always() && steps.${steps.find((s) => s.run?.includes("agent-turn.mjs"))?.id}.outputs.recorded == 'true'`);
   });
 
   it("names a refused token to Boss OS, not a plain failed seat", async () => {

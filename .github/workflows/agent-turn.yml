@@ -74,7 +74,6 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" "$HOME/.boss-os/runtime"
           node --input-type=module -e 'const { agentsChain } = await import(process.argv[1]); if (!agentsChain().steps.length) process.exit(1)' "$HOME/.boss-os/runtime/src/shared/models/chains.mjs"
       - name: Run the turn
-        id: turn
         env:
           AGENT_NAME: ${{ inputs.agent }}
           AGENT_TURN_ID: ${{ inputs.id }}
@@ -85,20 +84,12 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BOSS_OPEN_LOOPS_TOKEN: ${{ secrets.BOSS_OPEN_LOOPS_TOKEN }}
         # The log of a public repository is public: the turn's output is thrown away and one redacted status line is
-        # printed (state, stop code, lane, credential type and OUTPUT count), in the log, the run summary and D1.
+        # printed (state, stop code, lane, credential type and OUTPUT count).
         run: |
           rc=0
           node scripts/ops/agent-turn.mjs > /dev/null 2>&1 || rc=$?
-          { cat "$AGENT_TURN_RESULT" || echo "retry AGENT_TURN_UNAVAILABLE"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cat "$AGENT_TURN_RESULT" || echo "retry AGENT_TURN_UNAVAILABLE"
           exit "$rc"
-      # Only when Boss OS took the status line: this artifact is the public proof that a cloud turn left its row.
-      - name: Leave proof that Boss OS kept the status line
-        if: always() && steps.turn.outputs.recorded == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: agent-turn-status-recorded
-          path: ${{ runner.temp }}/agent-turn-result
-          retention-days: 30
       - name: Give the turn back to her Mac when this run did not finish it
         if: (failure() || cancelled()) && inputs.agent == 'simone'
         env:

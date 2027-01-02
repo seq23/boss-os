@@ -11,7 +11,7 @@
  * kind of credential and one capped count. No other word from a session or a message can reach it.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -213,13 +213,6 @@ export async function simoneTurn(env, facts = {}, { api, lanes, store = null } =
   return runSimone({ api, lanes: watched, github: true, limits: store, hasCredential: (text) => containsCredential(text, env) });
 }
 
-/** Keeps the line in Boss OS, and says `recorded=true` to the workflow only when Boss OS took it. */
-export async function keepTurn(store, env, line) {
-  const recorded = (await store?.turn(env.AGENT_NAME, line, env.GITHUB_RUN_ID)) === true;
-  if (recorded && env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, "recorded=true\n");
-  return recorded;
-}
-
 async function main(env = process.env) {
   let result = { state: "retry", code: "AGENT_TURN_UNAVAILABLE" };
   const facts = { cred: credentialType(env) };
@@ -237,7 +230,7 @@ async function main(env = process.env) {
   if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${line}\n`);
   // The same line, kept in Boss OS (r3-d1). The door refuses anything but the redacted words; a lost write costs the
   // record, never the turn.
-  await keepTurn(store, env, line);
+  await store?.turn(env.AGENT_NAME, line, env.GITHUB_RUN_ID);
   if (result.state === "retry") process.exitCode = 1;
 }
 
