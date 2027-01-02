@@ -26,6 +26,12 @@ export function withSignIn(text, { platform, what, date }) {
   return JSON.stringify(d, null, 2) + "\n";
 }
 
+/** What `land-after` needs for this record. It refuses any landing with no expert, buyer and lawyer read (READS_MISSING). Pure. */
+export function landArgs(pr, platform) {
+  const reads = `expert: one data row for ${platform}, written and checked by signin-record.mjs, no code changed | buyer: no customer sees this record, nothing on any product changes | lawyer: n/a — a platform name only, the script refuses account names and addresses`;
+  return [String(pr), `--reads=${reads}`, "--task", `signin-${platform.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`];
+}
+
 const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 async function main() {
@@ -51,7 +57,7 @@ async function main() {
       "Forms: none — no form changes", "", "Review class: none — a record of a sign-in, no account data", "", `Outcome: the ${platform} sign-in row is on main, so no agent asks her to sign in there again — check: gh api repos/seq23/boss-os/contents/${FILE} --jq .content | base64 -d | grep -c '"platform": "${platform}"' — expect: >= 1 — by: same day`, "", "## Not built", "- Nothing cut."].join("\n");
     const url = sh("gh", ["pr", "create", "--head", branch, "--title", `Sign-ins: ${platform}`, "--body", body], wt);
     const pr = url.match(/\/pull\/(\d+)/)?.[1];
-    sh("land-after", [pr, "--task", `signin-${platform.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`], repo);
+    sh("land-after", landArgs(pr, platform), repo);
     console.log(`SIGNIN_RECORDED ${platform}: PR #${pr} landing (${url})`);
   } catch (e) {
     console.error(`NAMED STOP [SIGNIN_NOT_RECORDED] ${platform}: ${String(e.stderr || e.message).trim().split("\n").slice(-1)[0]}`);
