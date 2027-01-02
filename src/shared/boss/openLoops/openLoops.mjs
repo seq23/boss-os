@@ -424,7 +424,7 @@ export function morningSection(loops, today, { origin, names: _names = {}, map =
   const line = (l, text, more = {}) => ({ key: loopKey(l.title), text, links: [{ label: "Open ›", url: `${url}&loop=${encodeURIComponent(l.id)}` }], ...(rowType(l) ? { row_type: rowType(l) } : {}), ...more });
   const lines = [
     ...overdue.slice(0, MAX_HER_LINES).map((l) => line(l, `${String(l.title).trim()} (due ${dayWords(l.due_date)}). Did this happen?`)),
-    ...failed.slice(0, MAX_HER_LINES).map((l) => line(l, `FAILED: ${String(l.title).trim()} (due ${dayWords(owedDay(l))}). Nobody finished it.`, { failed: true })),
+    ...failed.slice(0, MAX_HER_LINES).map((l) => line(l, `Failed: ${String(l.title).trim()} (due ${dayWords(owedDay(l))}). Nobody finished it.`, { failed: true })),
   ];
   return { title, lines, link: { label: "See every open loop →", url }, overdue: Math.min(overdue.length, MAX_HER_LINES), failed: failed.length };
 }

@@ -366,7 +366,7 @@ describe("your open loops: hers only, the same row once, five at most, three mor
     ] as any, "2026-10-23", { origin: "https://boss.sequoiataylor.com" });
     const e = day(sec.lines);
     expect(e.text).toContain("Decide whether the invented agent is hired (due");
-    expect(e.text).toContain("FAILED: An invented team chore");
+    expect(e.text).toContain("- Failed: An invented team chore");
     expect(e.text).not.toContain("untyped agent note");
   });
   it("the same row posted five times is one line", () => {
