@@ -12,28 +12,6 @@
       "note": "Off until she switches her on, the day she picks (spry brain ruling 11 Dec 2026)"
     },
     {
-      "id": "map:agent:wren",
-      "kind": "approved-decision",
-      "item": "Wren (off until 2026-12-11)",
-      "source": "src/shared/boss/business-map.json",
-      "state": "parked",
-      "date": "2026-12-05",
-      "until": "2026-12-11",
-      "owner": "sequoia",
-      "note": "Resumes after West Peek OS leak fix (Open Loops, Fri 11 Dec 2026)"
-    },
-    {
-      "id": "map:agent:walker",
-      "kind": "approved-decision",
-      "item": "Walker (off until 2026-12-11)",
-      "source": "src/shared/boss/business-map.json",
-      "state": "parked",
-      "date": "2026-12-05",
-      "until": "2026-12-11",
-      "owner": "sequoia",
-      "note": "Resumes after West Peek OS leak fix (Open Loops, Fri 11 Dec 2026)"
-    },
-    {
       "id": "map:agent:muse",
       "kind": "approved-decision",
       "item": "Muse (off)",

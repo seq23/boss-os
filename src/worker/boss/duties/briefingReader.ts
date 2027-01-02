@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { recentSignalLines } from "./researchSignals";
 import { brainBlockFor } from "../brains/store";
 import { BUSINESS_MAP, mapEntries, reasonOf } from "@shared/boss/businessMap.mjs";
 import { dayIdInZone, zonedTime } from "@shared/boss/timezone";
@@ -63,6 +64,7 @@ export async function lastIssueNotes(env: Env, forDay: string): Promise<string> 
     }
   }
   for (const g of list(row.gaps) as Record<string, unknown>[]) lines.push(`- It could not verify: ${text(g?.wanted, 160)}`);
+  lines.push(...(await recentSignalLines(env, forDay)));
   return `${lines.join("\n")}\n`;
 }
 

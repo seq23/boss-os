@@ -106,12 +106,15 @@ describe("a stopped call comes back, and never waits forever unseen", () => {
     const now = Date.now();
     await claimCall(env as any, "mac", now);
     expect((await releaseCall(env as any, { task_id: id, stop: "NAMED STOP [CLAUDE_LIMIT] out of credits" }, now)).waits).toBe(true);
-    expect((await rows(`SELECT attempts, status FROM tasks WHERE id = ?`, id))[0]).toMatchObject({ attempts: 0, status: "queued" });
+    // No try spent: the claim the usage stop ended is taken off, and its lease number is not handed out again.
+    const spent = `SELECT attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0) AS tries, status FROM tasks WHERE id = ?`;
+    expect((await rows(spent, id))[0]).toMatchObject({ tries: 0, status: "queued" });
     expect(await claimCall(env as any, "mac", now + 60_000)).toBeNull();
     const again = await claimCall(env as any, "mac", now + CALL_LIMIT_WAIT_MS + 60_000);
-    expect(again?.try).toBe(1);
+    expect(again?.try).toBe(2);
     expect((await releaseCall(env as any, { task_id: id, stop: "NAMED STOP [NO_PLAN] x" }, now + CALL_LIMIT_WAIT_MS + 120_000)).released).toBe(true);
-    expect((await claimCall(env as any, "mac", now + CALL_LIMIT_WAIT_MS + 180_000))?.try).toBe(2);
+    expect((await claimCall(env as any, "mac", now + CALL_LIMIT_WAIT_MS + 180_000))?.try).toBe(3);
+    expect((await rows(spent, id))[0]).toMatchObject({ tries: 2 });
   });
 
   it(`the ${CALL_TRIES}rd real stop answers her with the stop, once, and the task is done`, async () => {

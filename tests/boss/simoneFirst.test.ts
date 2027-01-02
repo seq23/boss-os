@@ -16,6 +16,7 @@ import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { DAILY_FACT_TOOLS, DAILY_TOOLS } from "../../src/shared/boss/simoneDaily.mjs";
 import { HANDS_TOOLS, STUCK_AGAIN_MS, STUCK_TRIES } from "../../src/shared/boss/simoneStuck.mjs";
 import { all, apiJson, row, uid } from "./helpers";
+import { macKey } from "../../src/worker/boss/agents/wakeTimes";
 
 const DAY = 24 * 3_600_000;
 
@@ -294,6 +295,7 @@ describe("the stuck turn's walls", () => {
     await ringSimoneForStuck(env, Date.now());
     const gh = { ...env, GITHUB_SEQ23_PAT: "test-pat", BOSS_CLOCK_GITHUB_APP_ID: undefined } as unknown as typeof env;
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    await setSetting(env.DB, macKey("simone"), "1"); // her Mac's one-minute check was last heard long ago
     expect(await routeSimoneWhenMacIsDown(gh, Date.now(), [], fetchImpl)).toBe("dispatched");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });

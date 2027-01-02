@@ -780,7 +780,9 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    it. `npm run social-map:check` reads every grid site's entity.json sameAs and every repo's posting
    code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
    each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
-   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
+   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read. A live TikTok account in the TikTok
+   account map (`src/shared/boss/growth/tiktokAccounts.json`) has exactly one row here, carrying its code as
+   `account_code`.
 3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
    a gap is one clause in Simone's Monday cohesion line, never an email.
 4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
@@ -835,6 +837,15 @@ removed). Pinned by `tests/schedulePaused.test.ts`.
 Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling
 and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
 does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
+
+## The department map
+
+Her words, 1 Jan 2027: "add the department map to step 5 for both". Boss OS has nine departments in
+`src/shared/boss/departments.mjs`, each with one owner seat and one result, and every live seat is in exactly one.
+Work nobody was named for goes to the owner of its department, then to the lane's oldest seat. Code compares seat and
+department ids, never the name she reads, and a work item's department is its owner's (nothing is stored on it). A new
+seat or a new kind of work goes on the map in the same PR. Naming a department gives a seat no new power. West Peek OS
+keeps its own map in its own repo. Pinned by `tests/boss/departments.test.ts`.
 
 ## The Schedule: every scheduled job, every system
 
@@ -1161,6 +1172,10 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
    "Since the last issue" are not written (item 1's gap lines say so) and no second reader grades or repairs the issue (the header says
    it was not graded). It runs with AI credits off and no commands or file writes. A link is kept only when it resolves to the
    publisher's own page and answers; a claim resting only on a dropped link is dropped with it.
+8. **Camille's signals** (her yes 1 Jan 2027: "these are the only 3 to put back in"). Step 2 also names at most three things in
+   the day's news a department should act on. Each becomes one task for that department's owner, who answers act, defer, reject or
+   hold, with a reason. Each rests on a source in that issue. None goes to a paused business, and the same source is not sent to
+   the same department again for 14 days. No extra model run and no email; a morning with none is normal.
 
 ## The weekly briefing: Monday's issue on private-company secondaries
 
@@ -1433,7 +1448,7 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
 `src/worker/boss/mail/alertSend.ts`. Tests: `tests/boss/agentHeartbeat.test.ts`.
 
 1. Each turn writes a heartbeat. Simone's are her own route calls and the cloud claim; Noelle's are the `/noelle/*` calls that carry the machine token.
-2. The hourly check finds three things: quiet (no heartbeat past the expected gap, inside the hours the agent is scheduled), stuck (the same card failing again and again) and cost-spiking (today's spend far over the rolling norm).
+2. The hourly check finds three things: quiet, stuck (the same card failing again and again) and cost-spiking (today's spend far over the rolling norm). Noelle is quiet when she has no heartbeat past the expected gap, inside the hours she is scheduled. Simone is quiet (1 Jan 2027) when the Worker's one-minute check has been silent 15 minutes, when nothing can wake her for 15 minutes (her Mac's check stopped and GitHub is not taking her turns), or when no turn of hers has finished for 8 hours (not counted while the look is switched off). A sleeping Mac that GitHub covers is not an alarm.
 3. One block is one alert. It is sent again only after the trouble has cleared and come back, and never within 12 hours of the last one.
 4. Noelle's alert is filed first as a card for Simone, then emailed. Every alert goes to her two developer addresses, subject starting "🔴 STUCK — NEEDS YOU:", with a red banner.
 5. The sender takes no recipient from its caller. A send that fails is tried again; a heartbeat that cannot be read is reported as not checked, never as fine.
@@ -1445,6 +1460,17 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
    and nothing said so). The next hourly check opens Simone's card, first in her queue, and emails the developer,
    since only she can set a secret; one alert per block, never within 12 hours of the last (item 3); it closes when a
    turn on the same side (GitHub or her Mac) answers.
+10. **She is woken on demand (1 Jan 2027).** Her words: "the oint tis to have agents always be a ble to reespond and
+    answer on demand and be triggered to awake when an event happens and pinged at least hourly even if no events happen
+    to be alert as much as possible"; "why dont u pick what cadence is best dont jsut default to what i said". The order
+    is her Mac first, then GitHub. Events ring at once. A code check with no model runs every minute on the Mac and in
+    the Worker. An urgent item (her own asks, partner words, high risk) waits 2 minutes for the Mac, a routine one 10;
+    with two Mac check-ins missed, GitHub takes it at once. An unchanged item wakes her once, then after an hour. A run
+    GitHub accepts and never starts is given back after 10 minutes. A full model look is filed only after 4 hours with
+    no finished turn: never two waiting, behind every real ask, at most 6 a day, a failed one not retried within an
+    hour, and it emails nobody by itself. Noelle gets no look, and no wake at all while she is off. The numbers and the
+    two switches (`agent_wake_fast`, `agent_look`) are in `agents/wakeTimes.ts`. Code: `agents/wake.ts`,
+    `scripts/ops/agent-wake.mjs`. Test: `tests/boss/agentWake.test.ts`.
 
 
 ## The Agent Bridge

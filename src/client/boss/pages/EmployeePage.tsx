@@ -24,6 +24,7 @@ import { AllPlays, growthHref } from "../components/Plays";
 import { connectSentence, refusedLineFor } from "../simoneAccountsText";
 import { go, tellSimoneHref, commandHref, taskHref, agentHref } from "../nav";
 import { agentStatus, charterLine, recentWork, NOELLE_HOW_SHE_WORKS_URL } from "../lib/team";
+import { departmentOfSeat } from "@shared/boss/departments.mjs";
 import { seatAddresses, isRetiredSeat, owesLine, businessesRunBy } from "@shared/boss/seats/office.mjs";
 
 /** The owes row's colour, the Agents page's classes: amber for OK-with-0, quiet for "not read". */
@@ -80,6 +81,7 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
     </div>
   );
   const emails = seatAddresses(e.id);
+  const dept = departmentOfSeat(e.id);
   const owes = measured === undefined ? null : owesLine(measured);
   const runs = businessesRunBy(e.id);
   const status = agentStatus(e.name, { total: data.duties.length, paused: data.duties.filter((d) => d.paused).length });
@@ -102,6 +104,7 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
             {e.role}
           </p>
           {status?.why && <p className="row-sub" data-testid="office-status-why">{status.word} — {status.why}</p>}
+          {dept && <p className="row-sub" data-testid="office-department">{dept.name}: {dept.result}.</p>}
           {emails.length > 0 && (
             <p className="row-sub office-email" data-testid="office-email">
               {emails.map((m, i) => <span key={m}>{i ? " · " : ""}<a href={`mailto:${m}`}>{m}</a></span>)}
