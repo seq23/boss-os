@@ -1,7 +1,7 @@
 # The agent turn image (step 3). Versions are pinned; no secret is built in; it runs without root.
 # A turn's container gets only that turn's values when it starts (src/shared/boss/schedule/agentRunner.mjs).
 FROM node:24-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bash bubblewrap socat jq curl python3 gh \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bash bubblewrap socat jq curl python3 gh tini \
   && rm -rf /var/lib/apt/lists/*
 
 # Claude Code through the same pinned installer her GitHub turns use (the image build is root, so no sudo).
@@ -17,6 +17,22 @@ RUN url="$(sed -n 's/^antigravity-url=//p' /opt/pins/runner.pin)" && sum="$(sed 
   && { echo "$sum  /tmp/agy.tar.gz" | sha512sum -c - > /dev/null || { echo "NAMED STOP [ANTIGRAVITY_PIN] the download does not match scripts/ops/runner.pin"; exit 1; }; } \
   && mkdir /tmp/agy && tar -xzf /tmp/agy.tar.gz -C /tmp/agy antigravity \
   && install -o root -g root -m 755 /tmp/agy/antigravity /usr/local/bin/agy && rm -rf /tmp/agy /tmp/agy.tar.gz
+
+# Each agent CLI runs in a room of its own (workers/jobs-runner/jail): the name on the PATH is the jail, the real program
+# is beside it. All of it is root's, so a turn cannot change it.
+COPY workers/jobs-runner/jail /usr/local/lib/agent-jail
+# Claude's plan key stays in Claude's own process, which its shell cannot see; its file tools run inside that process, so
+# every Claude session here is refused /proc by a managed setting no session can override
+# (https://code.claude.com/docs/en/managed-settings).
+COPY workers/jobs-runner/jail/managed-settings.json /etc/claude-code/managed-settings.json
+RUN set -e; unshare --version; cd /usr/local/lib/agent-jail; chmod 755 . agent-jail.mjs; mkdir -m 755 real; \
+  ln -s "$(readlink -f /usr/local/bin/claude)" real/claude; ln -s "$(readlink -f /usr/local/bin/codex)" real/codex; \
+  mv /usr/local/bin/agy real/agy; \
+  for tool in claude codex agy; do \
+    rm -f "/usr/local/bin/$tool"; \
+    printf '#!/bin/sh\nexec /usr/local/lib/agent-jail/agent-jail.mjs /usr/local/lib/agent-jail/real/%s "$@"\n' "$tool" > "/usr/local/bin/$tool"; \
+    chmod 755 "/usr/local/bin/$tool"; \
+  done
 
 # The runner tools, at the same commit .github/workflows/agent-turn.yml uses.
 RUN git init -q /tmp/seq-bin && cd /tmp/seq-bin \

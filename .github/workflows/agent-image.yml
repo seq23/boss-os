@@ -15,6 +15,9 @@ on:
       - "scripts/ops/lane-tools-proof.mjs"
       - "scripts/ops/install-claude.sh"
       - "scripts/ops/runner.pin"
+      - "workers/jobs-runner/jail/**"
+      - "scripts/ops/jail-proof.mjs"
+      - "scripts/ops/lib/helper.mjs"
 
 permissions:
   contents: read
