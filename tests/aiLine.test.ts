@@ -211,6 +211,15 @@ describe("the finished letter at the send door", () => {
     expect(posted).toEqual([]);
   });
 
+  it("still puts a partner-approved letter through the plain door, as before", async () => {
+    const { posted, fetchImpl } = mailbox();
+    const subject = "TEST approved letter";
+    const payload = employeeMail(sender, { to: "vendor@example.invalid", subject, prelaid: { subject, text: "Hello there.\n\nThe porch is booked.", html: "<p>Hello there.</p><p>The porch is booked.</p>", refs: [], layout: "note" } });
+    await postEmployeeMail(sender, payload, fetchImpl, { approval: "partner" });
+    // The door repairs line 1 of this letter on main too; a partner's yes changes nothing about that.
+    expect(posted[0]!.text.split("\n")[0]).toBe("Hello there. Nothing to do.");
+  });
+
   it("refuses an agent letter when anything lands under the AI line, in either part", async () => {
     const { posted, fetchImpl } = mailbox();
     const footer = await postEmployeeMail(sender, letter("TEST footer under the line", `Hello there.\n\n${line}\n\nExample Co, 1 Example Street`), fetchImpl, { approval: "none" });
