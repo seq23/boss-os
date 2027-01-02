@@ -3,7 +3,7 @@ import { readWorkerSource, resetFreeLanes, freeLanesFor } from "../src/worker/bo
 import { GEMINI_KEY_POOL } from "../src/shared/models/chains.mjs";
 
 // Model plan draft 3 (her yes 4 Dec 2026): the 8 per-business Gemini keys are one pool rotated on 429; OpenRouter's
-// :free models follow Workers AI; the main Cloudflare account is not reached until its overage is metered.
+// :free models follow Workers AI; the main Cloudflare account is not reached without the month's Cloudflare total.
 const input = { worker: "toni", instruction: "Read.", source: "s", maxOutputTokens: 50 } as const;
 const googleAnswer = { candidates: [{ content: { parts: [{ text: "yes" }] } }] };
 const spent = () => Response.json({ error: { message: "GenerateRequestsPerDay" } }, { status: 429 });
@@ -75,11 +75,11 @@ describe("the other free lanes", () => {
     expect(fetch.mock.calls.every(([u]) => String(u) === "https://openrouter.ai/api/v1/chat/completions")).toBe(true);
   });
 
-  it("reaches the main Cloudflare account only through its own binding with the overage meter, and says why not by name", async () => {
+  it("reaches the main Cloudflare account only through its own binding with the month's total to hand, and says why not by name", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const binding = { run: vi.fn() };
-    // The main account's names and binding, with no ledger (D1) to read its overage from: never reached.
+    // The main account's names and binding, with no ledger (D1) to read the month's total from: never reached.
     const main = { AI: binding, CLOUDFLARE_ACCOUNT_ID: "8d147e242033699dd37c6f5a451f48d2", CLOUDFLARE_API_TOKEN: "t" } as never;
     await expect(readWorkerSource(input, main)).resolves.toEqual({ status: "unavailable" });
     await readWorkerSource(input, main);
@@ -89,7 +89,7 @@ describe("the other free lanes", () => {
     expect(binding.run).not.toHaveBeenCalled();
     const skips = warn.mock.calls.map(([l]) => String(l)).filter((l) => l.startsWith("[model-chain] workers_ai_main"));
     expect(skips).toEqual([
-      "[model-chain] workers_ai_main failed: skipped (workers_ai_main: no ledger here to meter the main account's overage) -> next: openrouter_free",
+      "[model-chain] workers_ai_main failed: skipped (workers_ai_main: no ledger here holds the month's Cloudflare total) -> next: openrouter_free",
       "[model-chain] workers_ai_main failed: skipped (workers_ai_main: no main-account AI binding here) -> next: openrouter_free",
     ]);
   });

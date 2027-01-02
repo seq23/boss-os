@@ -1059,14 +1059,17 @@
       "business": "time-2-read",
       "repo": "dailystory",
       "registrar": "Squarespace",
-      "dns": "elsewhere",
-      "mail": "google",
-      "mail_words": "Google Workspace inboxes.",
+      "dns": "main",
+      "mail": "routing",
+      "mail_words": "Cloudflare Email Routing: every address forwards to an inbox.",
       "site": "time-2-read",
       "tier": "keep",
       "tier_why": "Serves Time-2-Read.",
-      "note": "Stays on Squarespace (your rule): its DNS is Squarespace's (Google Domains servers), and it points at the Time-2-Read app in Lovable.",
-      "expires": "2028-07-23"
+      "note": "Registered and renewed at Squarespace; its DNS moved to Cloudflare on 1 Jan 2027 (her words: \"just do it via cloudflare\"). It points at the Time-2-Read app in Lovable.",
+      "expires": "2028-07-23",
+      "mail_to": [
+        "cr**@gmail.com"
+      ]
     },
     {
       "domain": "topbarz.com",

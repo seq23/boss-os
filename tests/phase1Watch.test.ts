@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MASKED } from "../src/shared/boss/mail/maskNames.mjs";
 import {
-  billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
+  billingProblemReadings, cloudflareUsageReading, githubUsageReading, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
 } from "../scripts/ops/risk-watch.mjs";
 import { boundThread, classifyToniPreviews, classifyToniThread, PREVIEW_CHARS, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND, TONI_GMAIL_TRIES } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
@@ -496,24 +496,6 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     expect(planRisk([{ key: "github", state: "stop", was: null, line: "GitHub's bill could not be read (500)." }]).fixes).toHaveLength(1);
   });
 
-  it("Workers AI: both accounts counted; under $10 of overage in a month is fine, at $10 it alerts (ruling 30 Nov 2026)", () => {
-    // 29,072 neurons on 20 Nov was an alert under the old $0.99 aim; under $10 a month it is fine.
-    const fine = workersAiReading({ main: { "2026-11-19": 34, "2026-11-20": 29_072 }, cf2: { "2026-11-20": 9_000 } });
-    expect(fine.state).toBe("ok");
-    expect(fine.line).toContain("$0.21");
-    expect(fine.line).toContain("second account 9,000 neurons, $0.00 over");
-    // $10.00 exactly: 10,000 + 909,091 neurons in one day is 1000.0001 cents of overage.
-    const at = workersAiReading({ main: { "2026-11-15": 919_091 }, cf2: null });
-    expect(at.state).toBe("alert");
-    expect(at.line).toContain("$10.00");
-    expect(at.line).toContain("second account not read");
-    // The two accounts add up: neither alone is over, together they are.
-    const split = workersAiReading({ main: { "2026-11-15": 500_000 }, cf2: { "2026-11-15": 500_000 } });
-    expect(split.state).toBe("alert");
-    expect(workersAiReading({ main: null, cf2: null }).state).toBe("stop");
-    expect(workersAiReading(null).state).toBe("stop");
-  });
-
   it("Cloudflare use is projected to the month's end and named when near what the plan includes", () => {
     const ok = cloudflareUsageReading({ requests: 1_500_000, rowsRead: 1e9, rowsWritten: 1e6, storageBytes: 4e8 }, { daysDone: 19, daysInMonth: 30 });
     expect(ok.state).toBe("ok");
@@ -521,7 +503,6 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     expect(near.state).toBe("alert");
     expect(near.line).toContain("Workers requests at 120% of what the plan includes");
     expect(cloudflareUsageReading({ requests: 1 }, { daysDone: 1, daysInMonth: 30 }).state).toBe("stop");
-    expect(monthProgress(Date.parse("2026-12-01T12:00:00Z"))).toMatchObject({ first: "2026-12-01", yesterday: "2026-11-30", daysDone: 1, daysInMonth: 31 });
   });
 
   it("a failed Stripe payout or payouts switched off is an alert; payouts that went through are not", () => {
