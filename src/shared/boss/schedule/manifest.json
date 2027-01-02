@@ -1063,6 +1063,11 @@
       "kind": "plumbing",
       "call": "runBossKendra"
     },
+    "tiktok-watch": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "call": "runBossKendra"
+    },
     "landing-times": {
       "owner": "Danielle",
       "kind": "plumbing"
