@@ -10,7 +10,8 @@
  *
  * Pure. Read by the Worker (outreach, gated sends, sendOne) and the Mac (errands, corporate outreach).
  */
-export const AI_LINE_STYLE = "margin:14px 0 0;font-size:12px;line-height:18px;color:#666666;";
+/* The size and grey of the legal footer (compose.ts), so the line under it is never the bigger of the two: "i dont want it to be big". */
+export const AI_LINE_STYLE = "margin:14px 0 0;font-size:10px;line-height:14px;color:#8a8a8a;";
 
 /** The line a lane writes when its text has none of its own. */
 export function aiLineFor(business, agent = null) {

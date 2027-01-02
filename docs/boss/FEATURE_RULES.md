@@ -1284,7 +1284,13 @@ Her words, 1 Jan 2027: "i dont want it to be big or in the front of any ocrrespo
 4. **Where it holds:** the direct send, the outreach send door, assistants' errand mail from her Mac, the government
    reminders, the studio photo ask and the Porch & Party corporate sender. Email that a site in another repo writes
    and sends by itself is not covered here. A bare bridge message raises no card and sends nothing.
-5. Every file that sends mail is classed in `tests/aiLineSenders.test.ts`; a new one fails until it is.
+5. **The mail door checks the finished letter.** `postEmployeeMail` (`scripts/ops/notify.mjs`) reads the text and
+   the HTML exactly as they will leave, after any layout. A letter to anyone but her is not put through the
+   layout made for mail to her, so nothing can be added under the line or turn it into a list item.
+6. **Porch & Party corporate is held.** porchandparty901.com adds its footer after the text. The sender names the
+   line (`ai_line`) so the site puts the footer above it, and a live run sends nothing until the site's status
+   says `ai_line_last: true` (named stop `AI_LINE_NOT_LAST`). The line is 10px grey, the size of a legal footer.
+7. Every file that sends mail is classed in `tests/aiLineSenders.test.ts`; a new one fails until it is.
 
 Pinned by `tests/aiLine.test.ts`, `tests/boss/aiLineGate.test.ts`, `tests/aiLineSenders.test.ts`,
 `tests/boss/agentBridgeSendAsks.test.ts` and `tests/boss/simoneGatedSend.test.ts`.

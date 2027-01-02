@@ -20,7 +20,6 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { photoAskDue, photoAskEmail, STUDIO_PHOTOS_SQL, d1Time } from "../../src/shared/boss/pnp/photoAsk.mjs";
 import { sendAsEmployee } from "./notify.mjs";
-import { aiLineProblem } from "../../src/shared/boss/mail/aiLine.mjs";
 import { d1Query } from "./lib/scorecard-readers.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
@@ -52,6 +51,14 @@ async function read(src) {
   }
 }
 
+/**
+ * The letter as `photoAskEmail` designed it, HTML and all, never rebuilt by her email layout (which made the
+ * greeting a headline and the sign-off a bullet). Nobody approved the words: the send door wants the AI line last.
+ */
+export function sendPhotoAsk({ to, subject, text, html }, send = sendAsEmployee) {
+  return send("Noelle", { alert: "owner-question", approval: "none", to, subject, prelaid: { subject, text, html, refs: [], layout: "note" } });
+}
+
 async function main() {
   const DRY = process.argv.includes("--dry-run");
   const now = Date.now();
@@ -72,17 +79,7 @@ async function main() {
 
   if (due.ask && !DRY) {
     const email = photoAskEmail({ days: due.days, now });
-    const noLine = aiLineProblem({ text: email.text, html: email.html, approval: "none" });
-    if (noLine) {
-      console.log(`NAMED STOP [PNP_PHOTO_ASK_NO_AI_LINE]: ${noLine} state not updated.`);
-      process.exit(2);
-    }
-    const sent = await sendAsEmployee("Noelle", { alert: "owner-question",
-      to: email.to,
-      subject: email.subject,
-      text: email.text,
-      html: email.html,
-    });
+    const sent = await sendPhotoAsk(email);
     if (!sent.ok) {
       console.log(`NAMED STOP [PNP_PHOTO_ASK_SEND_FAILED]: could not email ${email.to} (${sent.error}); state not updated.`);
       process.exit(2);

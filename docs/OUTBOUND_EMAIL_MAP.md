@@ -20,7 +20,9 @@ Not senders: Cloudflare Email Routing is inbound only: hello@theindustryguides.c
 ## The AI line
 
 An email an agent sends on its own ends with one small line saying an AI assistant sent it; Boss OS refuses the send
-without it (`src/shared/boss/mail/aiLine.mjs`, 1 Jan 2027). Words she or a partner approved go as written. The
+without it (`src/shared/boss/mail/aiLine.mjs`, 1 Jan 2027). The mail door checks the finished letter, after any layout.
+Words she or a partner approved go as written. Porch & Party corporate sends are held until the site's own change
+puts its footer above the line. The
 class of every send file is in `tests/aiLineSenders.test.ts`; the rule is "The AI line on email an agent sends" in
 `docs/boss/FEATURE_RULES.md`. Sites in other repos that send their own mail are not covered by this gate.
 

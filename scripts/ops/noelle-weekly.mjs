@@ -546,7 +546,7 @@ async function liveDeps(a, business) {
       if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}`, alert: "growth-card" });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}`, alert: "growth-card", approval: "none" });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
     },
     friendsMd: () => liveBrainMd("friends"),

@@ -57,7 +57,8 @@ export function senderClient({ origin, token }, fetchImpl = fetch) {
     // last line does not say so never leaves; `unsent` gives the claim back for a later run.
     send: (body) => {
       const noLine = aiLineProblem({ text: body?.text, approval: "none" });
-      return noLine ? Promise.resolve({ ok: false, unsent: true, reason: noLine }) : call("/api/outreach/send", body);
+      // `ai_line` names that line to the site, which then puts its footer above it (p-n-p, 1 Jan 2027).
+      return noLine ? Promise.resolve({ ok: false, unsent: true, reason: noLine }) : call("/api/outreach/send", { ...body, ai_line: aiLineFor("Porch & Party") });
     },
     // A person's two switches on the sender's automatic pause. The scheduled run never calls this.
     pause: (body) => call("/api/outreach/pause", body),
@@ -229,6 +230,10 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     const words = wordsFingerprint(template);
     if (!template.approved || template.approved > chicagoDay(now) || template.approvedHash !== words) {
       return hold("WORDS_NOT_APPROVED", `The ${SEASON.name} words have no "Approved: YYYY-MM-DD ${words}" line dated today or earlier (${words} stands for these exact words; the line is written only on the owner's yes); nothing is sent.`);
+    }
+    // A copy of the site that does not say this puts its footer under the AI line, so no send goes to it.
+    if (status.ai_line_last !== true) {
+      return hold("AI_LINE_NOT_LAST", "porchandparty901.com would put its footer under the line saying an AI wrote the email, so nothing is sent until the site's change that keeps that line last is live.");
     }
   }
   status = await withExclusions(status, sender, localList);

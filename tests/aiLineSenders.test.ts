@@ -2,7 +2,8 @@
  * EVERY FILE THAT SENDS MAIL SAYS WHOSE WORDS LEAVE IT (1 Jan 2027). HOW IT BREAKS: a new sender
  * arrives, writes to somebody outside with an agent's words, and nobody ever put the AI line on it.
  * It decides nothing about what any email means: it is the list of send files, one class each, and a
- * file that writes an agent's words to others must call the line's code.
+ * file that writes an agent's words to others must call the line's code, or hand the finished letter to the
+ * send door with its approval. What actually leaves each lane is proven in tests/aiLine.test.ts.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -17,9 +18,9 @@ const AGENT: Record<string, string> = {
   "src/worker/boss/outreach/gmail.ts": "aiLineProblem(",
   "scripts/ops/notify.mjs": "aiLineProblem(",
   "scripts/ops/simone-commands.mjs": "postErrandMail(errandMail(",
-  "scripts/ops/errand-reminders.mjs": "aiLineProblem(",
-  "scripts/ops/noelle-weekly.mjs": "aiLineFor(",
-  "scripts/ops/pnp-photo-ask.mjs": "aiLineProblem(",
+  "scripts/ops/errand-reminders.mjs": 'approval: row.lane === "sequoia" ? null : "none"',
+  "scripts/ops/noelle-weekly.mjs": 'approval: "none"',
+  "scripts/ops/pnp-photo-ask.mjs": 'approval: "none"',
   // Posts to the business's own site, which sends: no send helper of ours, so the scan cannot see it.
   "scripts/ops/pnp-corporate-outreach.mjs": "aiLineProblem(",
 };

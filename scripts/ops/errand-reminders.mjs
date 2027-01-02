@@ -12,7 +12,7 @@
  */
 import { bossApi, OWNER_TO } from "./lib/duty-kit.mjs";
 import { sendersFor, employeeMail, postEmployeeMail } from "./notify.mjs";
-import { aiLineFor, aiLineProblem } from "../../src/shared/boss/mail/aiLine.mjs";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { noticeArgs } from "./simone-commands.mjs";
 import { practiceNudges } from "./practice-nudges.mjs";
 import { macQuietSendKey } from "../../src/shared/boss/backends/macQuiet.mjs";
@@ -207,11 +207,9 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor, ta
   for (const row of rows) {
     const mail = govMail(row);
     if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
-    // A lane that is not hers reaches another person, and nobody approved the words: the AI line or nothing.
-    // The shared layout sets `aiLine` last, under the footer.
-    const noLine = row.lane === "sequoia" ? null : aiLineProblem({ text: mail.layout.aiLine, approval: "none" });
-    if (noLine) { failed.push(`gov ${row.id} (${noLine})`); continue; }
-    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder" });
+    // A lane that is not hers reaches another person and nobody approved the words: the send door reads the
+    // finished letter for the AI line. Hers goes unsaid, which the door lets through to her addresses only.
+    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder", approval: row.lane === "sequoia" ? null : "none" });
     if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
     tally.sent++;
     await api.post(`/gov/outbox/${row.id}/emailed`);

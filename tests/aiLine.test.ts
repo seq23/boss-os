@@ -7,13 +7,16 @@
  *   - an agent lane (outreach sequence, errand, photo ask, corporate outreach) going without it.
  * Every name and address here is invented.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { aiLineFor, aiLineProblem, endsWithAiLine, htmlLines, htmlWithAiLine, placeAiLine } from "../src/shared/boss/mail/aiLine.mjs";
 import { photoAskEmail } from "../src/shared/boss/pnp/photoAsk.mjs";
 import { BUSINESSES } from "../src/worker/boss/outreach/catalog";
 import { composeEmail } from "../src/worker/boss/outreach/compose";
 import { govOutbox } from "../scripts/ops/errand-reminders.mjs";
-import { errandMail, errandPayloadProblems } from "../scripts/ops/notify.mjs";
+import { employeeMail, errandMail, errandPayloadProblems, ownerTo, postEmployeeMail, sendAsEmployee } from "../scripts/ops/notify.mjs";
+import { sendPhotoAsk } from "../scripts/ops/pnp-photo-ask.mjs";
+// @ts-expect-error -- plain ESM Mac runner with no type file
+import { heldMailArgs } from "../scripts/ops/noelle-weekly.mjs";
 // @ts-expect-error -- plain ESM Mac runner with no type file
 import { senderClient } from "../scripts/ops/pnp-corporate-outreach.mjs";
 
@@ -66,7 +69,7 @@ describe("the gate", () => {
     const below = htmlWithAiLine("<html><body><p>Hi</p><p>1 Example Street</p></body></html>", LINE);
     expect(aiLineProblem({ text: `Hi\n\n${LINE}`, html: below, approval: "none" })).toBeNull();
     expect(last(htmlLines(below))).toBe(LINE);
-    expect(below).toMatch(/<p style="[^"]*font-size:12px[^"]*">Sent by an AI assistant for Example Co\.<\/p><\/body>/);
+    expect(below).toMatch(/<p style="[^"]*font-size:10px[^"]*">Sent by an AI assistant for Example Co\.<\/p><\/body>/);
   });
 });
 
@@ -129,12 +132,15 @@ describe("the Mac's lanes", () => {
 
   it("never posts a corporate email that has no line, and gives the claim back", async () => {
     const calls: string[] = [];
-    const client = senderClient({ origin: "https://example.invalid", token: "t" }, (async (u: URL) => { calls.push(u.pathname); return Response.json({ ok: true }); }) as never);
+    const bodies: Array<{ ai_line?: string }> = [];
+    const client = senderClient({ origin: "https://example.invalid", token: "t" }, (async (u: URL, init: { body: string }) => { calls.push(u.pathname); bodies.push(JSON.parse(init.body)); return Response.json({ ok: true }); }) as never);
     const held: unknown = await client.send({ to: "a@example.invalid", subject: "s", text: "Hello" });
     expect(held).toMatchObject({ ok: false, unsent: true, reason: expect.stringContaining("NO_AI_LINE") });
     expect(calls).toEqual([]);
     await client.send({ to: "a@example.invalid", subject: "s", text: `Hello\n\n${aiLineFor("Porch & Party")}` });
     expect(calls).toEqual(["/api/outreach/send"]);
+    // The site is told which line is the AI line, so its footer goes above it.
+    expect(bodies[0]?.ai_line).toBe(aiLineFor("Porch & Party"));
   });
 
   it("never posts a gov email to another person when its line is not a line, and posts it when it is", async () => {
@@ -151,5 +157,99 @@ describe("the Mac's lanes", () => {
     expect(sent.failed).toEqual([]);
     expect(posted).toHaveLength(1);
     expect(last(JSON.parse(posted[0]!).text)).toBe(aiLineFor("Sequoia Taylor", "Camille"));
+  });
+});
+
+/* THE LETTER AS IT LEAVES: each lane's real path into the send door, with only the mail provider faked. */
+describe("the finished letter at the send door", () => {
+  type Posted = { to: string[]; subject: string; text: string; html: string };
+  const mailbox = () => {
+    const posted: Posted[] = [];
+    const fetchImpl = (async (url: unknown, init?: { method?: string; body?: string }) => {
+      if (init?.method === "POST" && String(url) === "https://api.resend.com/emails") posted.push(JSON.parse(String(init.body)));
+      return Response.json({ id: "m1" });
+    }) as typeof fetch;
+    return { posted, fetchImpl };
+  };
+  const sender = { name: "Noelle", from: "Noelle <noelle@example.invalid>", key: "test", reply_to: "noelle@example.invalid", tag: "#noelle" };
+  const line = aiLineFor("Porch & Party", "Noelle");
+  const letter = (subject: string, text: string, html = `<p>${text.split("\n").join("</p><p>")}</p>`) => employeeMail(sender, { to: "vendor@example.invalid", subject, prelaid: { subject, text, html, refs: [], layout: "note" } });
+
+  it("sends the photo ask as it was designed, the AI line last in both parts", async () => {
+    vi.stubEnv("BOSS_OS_MAIL_KEY", "test-key");
+    const { posted, fetchImpl } = mailbox();
+    const email = photoAskEmail({ days: 45, now: Date.parse("2026-12-08T20:00:00Z") });
+    const sent = await sendPhotoAsk(email, (who, msg) => sendAsEmployee(who, msg, fetchImpl));
+    vi.unstubAllEnvs();
+    expect(sent).toMatchObject({ ok: true });
+    expect(posted).toHaveLength(1);
+    // Nothing of her email layout reaches it: the words and the HTML are the ones designed, byte for byte.
+    expect(posted[0]!.text).toBe(email.text);
+    expect(posted[0]!.html).toBe(email.html);
+    expect(last(posted[0]!.text)).toBe(line);
+    expect(last(htmlLines(posted[0]!.html))).toBe(line);
+  });
+
+  it("holds a letter to somebody else when nothing says who approved it", async () => {
+    const { posted, fetchImpl } = mailbox();
+    const res = await postEmployeeMail(sender, letter("TEST unsaid approval", `Hello there.\n\n${line}`), fetchImpl);
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain("APPROVAL_UNREADABLE");
+    expect(posted).toEqual([]);
+  });
+
+  it("refuses an agent letter when anything lands under the AI line, in either part", async () => {
+    const { posted, fetchImpl } = mailbox();
+    const footer = await postEmployeeMail(sender, letter("TEST footer under the line", `Hello there.\n\n${line}\n\nExample Co, 1 Example Street`), fetchImpl, { approval: "none" });
+    expect(await footer.text()).toContain("NO_AI_LINE");
+    const html = await postEmployeeMail(sender, letter("TEST footer under the line in HTML", `Hello there.\n\n${line}`, `<p>Hello there.</p><p>${line}</p><p>Example Co</p>`), fetchImpl, { approval: "none" });
+    expect(await html.text()).toContain("NO_AI_LINE");
+    expect(posted).toEqual([]);
+    const ok = await postEmployeeMail(sender, letter("TEST line last", `Hello there.\n\n${line}`), fetchImpl, { approval: "none" });
+    expect(ok.status).toBe(200);
+    expect(posted).toHaveLength(1);
+  });
+
+  it("checks a copy as well as the To line", async () => {
+    const { posted, fetchImpl } = mailbox();
+    const mail = { ...letter("TEST copied outsider", "Hello."), to: [ownerTo()], cc: ["vendor@example.invalid"] };
+    const res = await postEmployeeMail(sender, mail, fetchImpl);
+    expect(res.status).toBe(422);
+    expect(posted).toEqual([]);
+  });
+
+  it("leaves mail to her alone, both inboxes, with no line and no approval", async () => {
+    const { posted, fetchImpl } = mailbox();
+    for (const to of [ownerTo(), "sequoia@westpeek.ventures"]) {
+      const res = await postEmployeeMail(sender, employeeMail(sender, { to, subject: `TEST note for ${to.split("@")[1]}`, text: "The weekly count is in.", owner: { layout: "note", why: "The weekly count is in." } }), fetchImpl);
+      expect(res.status).toBe(200);
+    }
+    expect(posted).toHaveLength(2);
+    for (const p of posted) expect(p.text).not.toContain("AI assistant");
+  });
+
+  it("sends Scooter's held ideas with Noelle's line last, as the weekly run builds them", async () => {
+    const { posted, fetchImpl } = mailbox();
+    const items = [{ id: "o1", what: "TEST open-mic recap", channel: "instagram", format: "post", count: 1 }];
+    const args = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items, address: "scooter-test@example.invalid" });
+    const res = await postEmployeeMail(sender, employeeMail(sender, args), fetchImpl, { approval: "none" });
+    expect(res.status).toBe(200);
+    const theirs = aiLineFor("Sequoia Taylor", "Noelle");
+    expect(last(posted[0]!.text)).toBe(theirs);
+    expect(last(htmlLines(posted[0]!.html))).toBe(theirs);
+    const { aiLine: _, ...bare } = args.layout;
+    const without = await postEmployeeMail(sender, employeeMail(sender, { ...args, subject: "TEST without the line", layout: bare }), fetchImpl, { approval: "none" });
+    expect(await without.text()).toContain("NO_AI_LINE");
+    expect(posted).toHaveLength(1);
+  });
+
+  it("writes nothing of her door on a letter to somebody else: the gov digest opens with its own words", async () => {
+    const { posted, fetchImpl } = mailbox();
+    const rows = [{ id: "g2", lane: "valerie", kind: "digest", subject: "TEST bids closing", to: "vendor@example.invalid", body: JSON.stringify({ happened: "Two bids close soon.", decide: [], sections: [] }) }];
+    const ran = await govOutbox({ get: async () => ({ rows, held: [] }), post: async () => ({}) }, fetchImpl as never, () => [{ name: "Camille", from: "Camille <camille@example.invalid>", key: "test", reply_to: "camille@example.invalid" }]);
+    expect(ran.failed).toEqual([]);
+    expect(posted[0]!.text.split("\n")[0]).toBe("Two bids close soon.");
+    expect(posted[0]!.text).not.toContain("Nothing to do");
+    expect(last(htmlLines(posted[0]!.html))).toBe(aiLineFor("Sequoia Taylor", "Camille"));
   });
 });
