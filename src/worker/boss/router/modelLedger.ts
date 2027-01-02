@@ -302,7 +302,7 @@ export const CLOUDFLARE_READING_FRESH_MS = 48 * 3_600_000;
 
 /**
  * MAY OPTIONAL CLOUDFLARE WORK RUN? The one answer for work Boss OS adds on Cloudflare that nothing live depends on
- * (its own extra Workers AI lane, and the agent container when it comes). Live sites, R2 serving and D1 never ask.
+ * (its own extra Workers AI lane, and the agent container, agents/cloud/meter.ts). Live sites, R2 serving and D1 never ask.
  */
 export async function mayOptionalCloudflareWorkRun(db: D1Database | undefined, now = Date.now()): Promise<{ run: boolean; why: string | null }> {
   const no = (why: string) => ({ run: false, why });

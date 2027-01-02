@@ -39,6 +39,7 @@ import { commandOf } from "../../../shared/boss/mail/morningReply.mjs";
 import { morningReplyFromMail } from "../intake/morningReply";
 import { campaignFromMail } from "../outreach/campaign";
 import { steerRound } from "../service/round";
+import { claimSend } from "./cloud/receipts";
 import { appendDutyInstruction, repoInstructions, saveDutyPause, SIMONE_DUTY_PAUSE_REASON, type OwnedDuty } from "../duties/ownerEdits";
 import { routeFixedDutyChange } from "../duties/editByMail";
 import { dayOf, startOfDay } from "../../../shared/boss/schedule/clock.mjs";
@@ -273,7 +274,7 @@ async function ownerAskedForASend(env: Env, message: SimoneMessage, taskId: stri
 
 /** `gate` is set by the Mac's tool broker alone, never by the model: it builds the request. */
 export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown; gate?: unknown;
-  authority?: unknown }, now = Date.now()) {
+  authority?: unknown; sending?: unknown }, now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
   const activeRun = SIMONE_LIVE_RUN;
   const lease = [request.id, SIMONE, request.lease] as const;
@@ -340,6 +341,11 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         return { ok: false, code: request.tool === "github" ? "GITHUB_NOT_AUTHORIZED"
           : request.tool === "browse" ? "BROWSE_NOT_AUTHORIZED"
           : request.tool === "helper" ? "HELPER_NOT_AUTHORIZED" : "RESEARCH_NOT_AUTHORIZED" } as const;
+      }
+      // The browser is about to press a send: the receipt is written first, so a run that takes this item again does not.
+      if (request.tool === "browse" && typeof request.sending === "string" && /^[0-9a-f]{64}$/.test(request.sending)) {
+        return await claimSend(env.DB, `${request.id}:${request.sending}`, request.lease, now)
+          ? { ok: true } as const : { ok: false, code: "SENT_UNCONFIRMED" } as const;
       }
       // The research tools (scripts/ops/lib/simone-research.mjs) read public discussion and one video's captions.
       if (request.tool !== "github") return { ok: true } as const;

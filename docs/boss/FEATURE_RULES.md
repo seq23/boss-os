@@ -1496,6 +1496,7 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
     hour, and it emails nobody by itself. Noelle gets no look, and no wake at all while she is off. The numbers and the
     two switches (`agent_wake_fast`, `agent_look`) are in `agents/wakeTimes.ts`. Code: `agents/wake.ts`,
     `scripts/ops/agent-wake.mjs`. Test: `tests/boss/agentWake.test.ts`.
+11. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue.
 
 
 ## The Agent Bridge

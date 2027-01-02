@@ -29,6 +29,7 @@ import { ASK_BACKOFF_MS, ASK_FAULT_TRIES, macLane, type Due } from "./wakeTimes"
 import { SEAT_REFUSED } from "./seatRefused";
 import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
+import { NOT_HELD_SQL, notHeld } from "./cloud/held";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -218,6 +219,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
+           AND ${NOT_HELD_SQL}
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_after'), 0) <= ?)
            AND (? = 0 OR created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END)
            AND (? = 1 OR NOT EXISTS (SELECT 1 FROM tasks o WHERE o.employee_id = ? AND o.id != tasks.id AND o.status = 'running' AND o.started_at > ?
@@ -231,7 +233,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
   ).bind(
     now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
-    Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS,
+    Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS, ...notHeld("simone", now, turn),
     Number(waits), now,
     Number(due !== null), due?.urgentBefore ?? 0, due?.routineBefore ?? 0,
     Number(cloud || only !== null), SIMONE, now - SIMONE_LEASE_MS, Number(turn !== null && !macGone),

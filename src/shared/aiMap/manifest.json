@@ -545,6 +545,10 @@
   ],
   "checksOnly": [
     {
+      "path": "scripts/ops/agent-image-proof.sh",
+      "why": "checks the built container image has its tools; a stand-in answers, runs no model"
+    },
+    {
       "path": "scripts/ops/ai-keys-check.mjs",
       "why": "asks each provider whether a key still works (models list); runs no model"
     },

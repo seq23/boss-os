@@ -86,6 +86,8 @@ export async function publishWithGates(check, { request, env = process.env, ledg
 
   const id = `simone:${answer.sha256}`;
   const entry = { id, business: check.business.key, urn: null, at: now().toISOString() };
+  // Boss OS holds a receipt too; it is let go only when nothing can have left.
+  const notSent = async () => { try { await request({ gate: { ...answer, not_sent: true } }); } catch { /* it stays held */ } };
   let before;
   try {
     // Read and claim with nothing awaited in between, so two calls in one run cannot both post.
@@ -95,6 +97,7 @@ export async function publishWithGates(check, { request, env = process.env, ledg
     }
     writePostLedger(ledger, { ...before, posted: [...before.posted, entry] });
   } catch {
+    await notSent();
     return { ok: false, code: "LEDGER_UNREADABLE", why: "the posted record on the Mac could not be read or written; nothing posted" };
   }
   const forget = () => {
@@ -110,7 +113,7 @@ export async function publishWithGates(check, { request, env = process.env, ledg
     return { ok: false, code: "POST_UNCLEAR", why: "LinkedIn did not answer; it may have posted, so look on LinkedIn before asking again" };
   }
   if (!sent?.urn) {
-    if (sent?.clear) forget();
+    if (sent?.clear) { forget(); await notSent(); }
     return { ok: false, code: sent?.code ?? "POST_UNCLEAR", why: `${sent?.why ?? "no post id came back"}${sent?.clear ? "" : "; it may have posted, so look on LinkedIn before asking again"}` };
   }
   try {

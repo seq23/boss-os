@@ -51,7 +51,9 @@ describe("the Worker's scheduled() handler", () => {
     expect(five).toContain("routeNoelleWhenMacIsDown(");
     // The follow-ups Simone booked for themselves are filed when they come due (27 Dec 2026).
     expect(five).toContain("fileDueSimoneSchedule(");
-    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(8);
+    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(9);
+    // A container turn that died without a word gives its ask back on this tick (1 Jan 2027), one pass per agent.
+    expect(five).toContain("reapCloud(");
     // The day's briefing guarantee rides the reaper (11 Dec 2026): after the reaper, whether or not the reaper threw.
     const reaper = readFileSync(new URL("../src/worker/boss/backends/reap.ts", import.meta.url), "utf8");
     const entry = /export async function reapSilentRuns\([\s\S]*?\n\}/.exec(reaper)?.[0] ?? "";
@@ -81,7 +83,7 @@ describe("the Worker's scheduled() handler", () => {
     }
     const held = five.slice(fiveStop, close);
     expect(close, "the owner's stop block never closes").toBeGreaterThan(fiveStop);
-    for (const call of ["runBossCloudClock(", "fileDueSimoneSchedule(", "routeSimoneWhenMacIsDown(", "routeNoelleWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
+    for (const call of ["runBossCloudClock(", "fileDueSimoneSchedule(", "routeSimoneWhenMacIsDown(", "routeNoelleWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper(", "reapCloud("]) {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);

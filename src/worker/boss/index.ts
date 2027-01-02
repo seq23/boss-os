@@ -61,6 +61,7 @@ import { mailRefs } from "./intake/mailRefs";
 import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
+import { agentCloud, AGENT_CLOUD_MACHINE_PATHS, AGENT_CLOUD_PATH } from "./routes/agentCloud";
 import { agentBridge, BRIDGE_DOOR } from "./routes/agentBridge";
 import { tapGuard } from "./agentBridge/passkey";
 import { agentBridgeOAuth, OAUTH_OPEN } from "./routes/agentBridgeOAuth";
@@ -181,7 +182,7 @@ app.use("/api/*", async (c, next) => {
   // The backlink network's read of the Director's backlink orders: the same token, checked in routes/growth.ts.
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
-  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path)) return next();
+  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path) || AGENT_CLOUD_MACHINE_PATHS.has(c.req.path)) return next();
   // The agents' lane state and turn lines (her Mac and the GitHub runner): the same token, checked in routes/agentLanes.ts.
   if (AGENT_LANE_PATHS.has(c.req.path)) return next();
   // West Peek OS's tech requests for Simone: the door checks its own caller for every method (agents/simoneTech.ts).
@@ -218,6 +219,7 @@ app.route("/api/employees", employees);
 app.route("/api/tasks", tasks);
 app.route("/api/intake", intake);
 app.route("/api/simone", simone);
+app.route(AGENT_CLOUD_PATH, agentCloud);
 app.route("/api/agent-bridge", agentBridge);
 app.route("/api/agent-bridge", agentBridgeOAuth);
 app.route(SIMONE_VOICE_PATH, simoneVoice);

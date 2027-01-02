@@ -16,6 +16,7 @@ import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
+import { reapCloud } from "./boss/agents/cloud/turns";
 import { noelleSwitchedOn, wakeTick } from "./boss/agents/wake";
 import { WAKE_CRON } from "./boss/agents/wakeTimes";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
@@ -401,6 +402,11 @@ export default {
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
         ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleSwitchedOn)
           .catch(() => console.error("Noelle’s failover could not finish")));
+        // A container turn that died without a word gives its ask back once its lease has run out.
+        for (const agent of ["simone", "noelle"] as const) {
+          ctx.waitUntil(reapCloud(toBossEnvForCron(env), agent, now.getTime())
+            .catch(() => console.error("A dead container turn could not be given back")));
+        }
         ctx.waitUntil(
           runBossDutyClock(toBossEnvForCron(env), now.getTime())
             .then((r) => { if (r.fired.length) console.log("boss duties materialised", JSON.stringify(r.fired)); })

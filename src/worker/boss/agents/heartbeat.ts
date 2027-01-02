@@ -31,9 +31,10 @@ import { sweepTech, techOwed, type TechOwed } from "./simoneTechRun";
 import { canDispatch } from "./agentTurn";
 import { CHECK_SILENT_ALARM_MS, dispatchFailedKey, LOOK_SWITCH_KEY, macKey, NO_FINISH_ALARM_MS, TICK_KEY } from "./wakeTimes";
 import { heldNotices } from "./stuckWork";
+import { containerOn } from "./cloud/turns";
 
 export type AgentKey = "simone" | "noelle";
-export type BeatState = "refused" | "quiet" | "stuck" | "costly" | "outage";
+export type BeatState = "refused" | "quiet" | "stuck" | "costly" | "outage" | "container";
 
 export const AGENTS = {
   simone: {
@@ -218,7 +219,22 @@ async function refused(env: Env, agent: AgentKey): Promise<string | null> {
   return `${seats.map((s) => `${AGENTS[agent].name}'s turn was refused at sign-in ${where[s.lane]} (${s.code}).`).join(" ")} No turn there runs until it is fixed.`;
 }
 
-const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { refused, quiet, stuck, costly, outage };
+/** Cloud turns the last this many of which gave no answer: the backup is down, not one turn unlucky. */
+export const CONTAINER_FAILURES = 3;
+
+async function container(env: Env, agent: AgentKey): Promise<string | null> {
+  if (!(await containerOn(env.DB)) || !(await working(env, agent))) return null;
+  const { results } = await env.DB.prepare(
+    `SELECT json_extract(r.detail, '$.answered') AS answered FROM task_events r
+       JOIN task_events s ON s.id = 'tev_turn_' || substr(r.id, 9)
+      WHERE r.event = 'container_run' AND json_extract(s.detail, '$.agent') = ?
+      ORDER BY r.ts DESC, r.rowid DESC LIMIT ?`,
+  ).bind(agent, CONTAINER_FAILURES).all<{ answered: number | null }>();
+  if (results.length < CONTAINER_FAILURES || results.some((r) => r.answered !== 0)) return null;
+  return `${AGENTS[agent].name}'s last ${CONTAINER_FAILURES} turns in the Cloudflare backup gave no answer.`;
+}
+
+const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { refused, quiet, stuck, costly, outage, container };
 
 const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> = {
   refused: {
@@ -240,6 +256,11 @@ const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> 
     subject: "has not cleared an outage",
     act: "Open Boss OS and read what is named above, or tell Claude to fix it.",
     doing: "It is still on her list. Boss OS looks again every hour and closes this once it is settled.",
+  },
+  container: {
+    subject: "cannot answer from the Cloudflare backup",
+    act: "Tell Claude to read the jobs runner's log and fix it. Until then the backup can be switched off; the Mac and GitHub are not affected.",
+    doing: "Boss OS looks again every hour and closes this once a backup turn answers or the backup is switched off.",
   },
   costly: {
     subject: "is spending far more than usual",

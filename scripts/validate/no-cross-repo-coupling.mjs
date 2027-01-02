@@ -121,6 +121,14 @@ const BOSS_MOUNT = "src/worker/bossMount.ts";
 const GRADER_WORKER = "src/grader/";
 const GRADER_BINDINGS = /env\.(BOOK|BOSS|WPOS|PHASE_SWITCH|FORCE_RED)\b/g;
 
+/**
+ * The agent turn's spec runs in the private jobs runner (workers/jobs-runner/wrangler.toml), not this Worker.
+ * It hands one container that runner's own two secrets: exactly these names, in exactly this file. No database,
+ * bucket or KV, and any other binding there is still a violation.
+ */
+const RUNNER_SPEC = "src/shared/boss/schedule/agentRunner.mjs";
+const RUNNER_SECRETS = /env\.(BOSS_OPEN_LOOPS_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)\b/g;
+
 export function checkSources(files) {
   const violations = [];
   for (const [rel, rawSource] of Object.entries(files)) {
@@ -153,6 +161,7 @@ export function checkSources(files) {
     // the same file.
     let withoutDeclared = source.replace(new RegExp(DECLARED_NON_STORAGE_BINDINGS.source, "g"), " ");
     if (rel.startsWith(GRADER_WORKER)) withoutDeclared = withoutDeclared.replace(GRADER_BINDINGS, " ");
+    if (rel === RUNNER_SPEC) withoutDeclared = withoutDeclared.replace(RUNNER_SECRETS, " ");
     const foreignBinding = withoutDeclared.match(FOREIGN_BINDING);
     const bossTranslates = rel.startsWith(BOSS_SUBTREE) || rel === BOSS_MOUNT;
     if (foreignBinding && !bossTranslates) {
@@ -186,6 +195,7 @@ function selfTest() {
      * how an agent came to branch and merge into west-peek-network-os on 29 Aug 2026.
      */
     "src/shared/boss/grid.mjs": 'export const EXCLUDED = [{ match: "west-peek", why: "A different business." }, { match: "agency-event-os", why: "Out of scope." }];',
+    "src/shared/boss/schedule/agentRunner.mjs": "const m = env.BOSS_OPEN_LOOPS_TOKEN; const c = env.CLAUDE_CODE_OAUTH_TOKEN;",
   };
   const failures = [];
   if (checkSources(clean).length !== 0) failures.push("clean fixture was flagged");
@@ -224,6 +234,8 @@ function selfTest() {
       ...clean,
       "src/shared/boss/intake/mail.mjs": "const extra = env.BOSS_EXTRA_OWNER_SENDERS_DB;",
     },
+    "a runner secret outside the runner's spec": { ...clean, "src/worker/services/sneaky.ts": "const m = env.BOSS_OPEN_LOOPS_TOKEN;" },
+    "a database binding in the runner's spec": { ...clean, "src/shared/boss/schedule/agentRunner.mjs": "await env.PARTNER_DB.prepare('SELECT 1').all();" },
   };
   for (const [name, files] of Object.entries(cases)) {
     if (checkSources(files).length === 0) failures.push(`violating fixture NOT caught: ${name}`);

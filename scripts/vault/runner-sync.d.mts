@@ -8,7 +8,7 @@ export declare function planRunnerSync(opts: {
   secrets: Record<string, string | undefined>;
   tomlText: string;
   env?: Record<string, string | undefined>;
-}): { error: string } | { workerName: string; configPath: string; names: string[]; accountId: string; apiToken: string; error?: undefined };
+}): { error: string } | { workerName: string; configPath: string; names: string[]; noAgent: string[]; accountId: string; apiToken: string; error?: undefined };
 export declare function syncRunnerSecrets(opts: {
   manifest?: unknown;
   secrets: Record<string, string | undefined>;

@@ -1676,6 +1676,12 @@
       "call": "fileDueSimoneSchedule",
       "schedule": "boss-os-mail-alarm"
     },
+    "cloud-backup-reaper": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "reapCloud",
+      "schedule": "boss-os-mail-alarm"
+    },
     "noelle-cloud-fallback": {
       "owner": "Noelle",
       "kind": "reads-meaning",

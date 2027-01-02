@@ -531,3 +531,39 @@ describe("a repair only a person can finish: one email, ever", () => {
     expect(repairs()).toHaveLength(0);
   });
 });
+
+describe("the Cloudflare backup answering nothing pages once", () => {
+  const turn = async (agent: string, answered: 0 | 1, ts: number) => {
+    const task = await insertTask({ status: "done" });
+    const id = crypto.randomUUID();
+    const put = "INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, ?, ?)";
+    await E.DB.prepare(put).bind(`tev_turn_${id}`, task, ts - 1000, "container_turn", JSON.stringify({ agent })).run();
+    await E.DB.prepare(put).bind(`tev_run_${id}`, task, ts, "container_run", JSON.stringify({ seconds: 1, answered })).run();
+  };
+  const quietChecks = async (at: number) => { await watched(at - DAY); await bothBeat(at); };
+
+  it("three turns with no answer: one email through the alert door, none for the next failure", async () => {
+    await setSetting(E.DB, "agents_container", "on");
+    await quietChecks(NOW);
+    await turn("simone", 0, NOW - 3 * MIN);
+    await turn("simone", 0, NOW - 2 * MIN);
+    expect((await check(NOW)).told).toEqual([]);
+    await turn("simone", 0, NOW - MIN);
+    expect((await check(NOW)).told).toEqual(["simone:container"]);
+    expect(mail.sent.map((m) => m.subject)).toEqual([expect.stringContaining("cannot answer from the Cloudflare backup")]);
+    await turn("simone", 0, NOW + MIN);
+    await quietChecks(NOW + 2 * MIN);
+    expect((await check(NOW + 2 * MIN)).told).toEqual([]);
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("one answered turn among the last three, or the backup off, is not an outage", async () => {
+    await quietChecks(NOW);
+    for (const [i, answered] of ([0, 0, 0] as const).entries()) await turn("simone", answered, NOW - (9 - i) * MIN);
+    expect((await check(NOW)).found).toEqual([]);
+    await setSetting(E.DB, "agents_container", "on");
+    await turn("simone", 1, NOW - MIN);
+    expect((await check(NOW)).found).toEqual([]);
+    expect(mail.sent).toHaveLength(0);
+  });
+});
