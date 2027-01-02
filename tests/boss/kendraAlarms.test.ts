@@ -113,6 +113,19 @@ describe("A: the P&P outreach replay", () => {
     expect((await runKendraChecks(E, t0 + 73 * H)).floors.opened).not.toContain(duty);
   });
 
+  it("never counts a run that owed nothing as a miss for a job with a minimum", async () => {
+    const duty = "duty_waiting_on";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 1, output_runs = 2 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    for (const day of [0, 1, 2]) {
+      await ran(duty, "waiting-on", "ok", 0, t0 + day * 24 * H);
+      await E.DB.prepare(`UPDATE duty_runs SET owed_count = 0 WHERE duty_id = ? AND finished_at = ?`).bind(duty, t0 + day * 24 * H).run();
+    }
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.opened).not.toContain(duty);
+    for (const day of [3, 4]) await ran(duty, "waiting-on", "ok", 0, t0 + day * 24 * H);
+    expect((await runKendraChecks(E, t0 + 97 * H)).floors.opened).toContain(duty);
+  });
+
   it("ignores runs from before the floor existed", async () => {
     const since = await sinceOf("duty_grid_watch");
     await ran("duty_grid_watch", "grid-watch.mjs", "ok", 0, since - 2 * H);
