@@ -11,7 +11,8 @@ and her Codex and Antigravity sign-ins never go to GitHub.
 2. The runner has `BOSS_OPEN_LOOPS_TOKEN` and `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN`
    (`npm run vault:sync:runner`). The first is Boss OS's one machine token; there is no narrower one.
 3. The Worker has `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_READ_TOKEN`, and its month reading is
-   fresh. With no reading the backup refuses to start.
+   fresh. With no reading the backup refuses to start. The Worker's own spend read works: at 04:01 Central on
+   2 Jan 2027 it read $4.37 used and $6.24 projected for the month, with nothing unread.
 4. Noelle stays off.
 5. No container turn runs a Codex helper until the helper's Codex gap is closed or refuted (boss-os #1355 verdict, item 5; builder abf61dbee68a97d0f has it).
 
@@ -114,7 +115,7 @@ answered twice, and the second waits no longer than the 20-minute cap of the ask
   50 GB would be **about $0.93 a month (our estimate, not a Cloudflare price), against the $30 a month cap**.
 - The backup image with Antigravity in it is 1.22 GB (CI's image proof, 2 Jan 2027). On its own that is about
   $0.02 a month at the R2 price (also our estimate).
-- On 2 Jan 2027 the registry held 62 images (61 of the jobs runner, 1 of the backup). The 50 GB limit, not
+- Early on 2 Jan 2027 the registry held 62 images (61 of the jobs runner, 1 of the backup). The 50 GB limit, not
   the money, is what this runs into first.
 
 ## Old images

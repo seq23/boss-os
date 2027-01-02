@@ -254,7 +254,7 @@ describe("quiet pages once per block", () => {
   it("does not page while she has everything stopped", async () => {
     await watched(NOW - 3 * DAY);
     await bothBeat(NOW - 3 * DAY);
-    await setOperatingStop(E.DB, true, NOW - 2 * DAY);
+    await setOperatingStop(E, true, NOW - 2 * DAY);
     expect((await check(NOW)).found).toEqual([]);
     expect(mail.sent).toHaveLength(0);
   });
@@ -262,8 +262,8 @@ describe("quiet pages once per block", () => {
   it("does not page the moment she resumes after a stop, though Kendra never ran while stopped", async () => {
     await watched(NOW - 3 * DAY);
     await bothBeat(NOW - 3 * DAY);
-    await setOperatingStop(E.DB, true, NOW - 3 * DAY + HOUR);
-    await setOperatingStop(E.DB, false, NOW);
+    await setOperatingStop(E, true, NOW - 3 * DAY + HOUR);
+    await setOperatingStop(E, false, NOW);
     expect((await check(NOW)).found).toEqual([]);
     expect(mail.sent).toHaveLength(0);
     // The floor is the resume, not a free pass: still silent a day later pages.
