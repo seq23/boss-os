@@ -248,7 +248,7 @@ describe("quiet pages once per block", () => {
     await watched(NOW - DAY);
     await setSetting(E.DB, NOELLE_CONTROL_KEY, "{broken");
     expect((await check(NOW)).told).toEqual(["noelle:quiet"]);
-    await E.DB.prepare("DELETE FROM settings WHERE key = ?").bind(NOELLE_CONTROL_KEY).run();
+    await setSetting(E.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
   });
 
   it("does not page while she has everything stopped", async () => {

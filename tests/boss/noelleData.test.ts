@@ -54,7 +54,7 @@ const block = () => ({ title: "Pinterest review", at: "2099-03-05T14:00:00-06:00
 beforeEach(async () => {
   calls = []; events = []; down = false;
   worker = { ...env, GSC_SERVICE_ACCOUNT_JSON: await fakeKey() };
-  await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
   setCommandFetch(google);
   vi.stubGlobal("fetch", google);
 });
