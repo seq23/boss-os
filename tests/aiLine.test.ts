@@ -192,10 +192,10 @@ describe("the finished letter at the send door", () => {
     expect(posted).toHaveLength(1);
     // Nothing of her own door reaches it, it does not call a request for photos nothing to decide,
     // and it is signed once with the line directly under the name.
-    expect(posted[0]!.text.split("\n")[0]).toBe("Hi Valerie,");
+    expect(posted[0]!.text.split("\n")[0]).toBe("Hi Valerie, could you send 5 to 10 recent setup photos by Tue, Dec 15? How to send them is below.");
     expect(posted[0]!.text).not.toContain("Nothing to do");
     expect(posted[0]!.text).not.toContain("Nothing to decide");
-    expect(posted[0]!.html).not.toContain("Nothing to decide");
+    expect(posted[0]!.html).not.toContain("Nothing to decide");    expect(posted[0]!.html).toContain("https://pnpstudio.spryexecutiveos.com");
     const lines = posted[0]!.text.split("\n").filter((l) => l.trim());
     expect(lines.slice(-2)).toEqual(["— Noelle", line]);
     expect(lines.filter((l) => l.includes("Noelle"))).toHaveLength(2);

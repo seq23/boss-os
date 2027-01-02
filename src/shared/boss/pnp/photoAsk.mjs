@@ -107,12 +107,14 @@ export function photoAskEmail({ days, now } = {}) {
     subject: "Got any recent Porch & Party photos on your camera roll?",
     why: "Monthly check-in for any new Porch & Party photos from your camera roll.",
     text,
-    // What is sent: the shared layout. The greeting leads, so a letter that asks for photos never says
-    // there is nothing to decide, and the sender's name signs it once, with the AI line under it.
+    // What is sent: the owner layout, so line 1 is the greeting and the ask (a request for photos never
+    // says there is nothing to decide), and the sender's name signs it once, with the AI line under it.
+    owner: { layout: "note", why: `Hi Valerie, could you send 5 to 10 recent setup photos by ${byWhen}?`, act: "How to send them is below." },
     layout: {
-      lead: "Hi Valerie,",
-      happened: `${opener} Thanks so much!`,
-      details: [privacy, uploadNote, noJobs],
+      happened: `${span === null ? "" : `It's been ${span} since your last batch of job photos. `}We're lining up next month's Porch & Party posts. Thank you!`,
+      decideTitle: "Your photos",
+      decide: [{ title: "Upload them, or just reply with them attached.", body: `Full porch, details, or before-and-after. Upload straight to P&P Studio: ${STUDIO_URL}` }],
+      details: [privacy, noJobs],
       aiLine: ai,
     },
     // The AI line is the last line, under the signature (owner, 1 Jan 2027).
