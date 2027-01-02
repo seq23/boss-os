@@ -291,6 +291,8 @@ describe("off means stopped", () => {
       delete bound.JOBS_RUNNER;
     }
   };
+  /** The same page, loaded again. */
+  const reload = async () => ((await (await api("/api/simone/stop")).json()) as any).data;
   /** The same words in her own email. */
   const emailStop = (turned: Env) => {
     const owner = "owner@example.test";
@@ -326,11 +328,13 @@ describe("off means stopped", () => {
     const r = await running(false);
     expect(await pageStop(r.JOBS_RUNNER, true)).toEqual({ stopped: true, note: STILL_STOPPING });
     expect((await emailStop(r.env)).reply).toBe(`Boss OS operations are paused. ${STILL_STOPPING}`);
+    expect(await reload()).toEqual({ stopped: true, note: STILL_STOPPING });
     expect(await held(r.id)).toEqual({ status: "running", tries: 1 });
     const turn = { agent: "simone", turn_id: r.turn };
     expect(await machine("/lease/renew", turn)).toEqual({ held: false });
     expect(await machine("/end", { ...turn, ok: false })).toEqual({ ended: true });
     expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+    expect(await reload()).toEqual({ stopped: true });
   });
 
   it("the five-minute tick gives back a turn that never answered, while she is still stopped", async () => {

@@ -14,7 +14,8 @@ and her Codex and Antigravity sign-ins never go to GitHub.
    fresh. With no reading the backup refuses to start. The Worker's own spend read works: at 04:01 Central on
    2 Jan 2027 it read $4.37 used and $6.24 projected for the month, with nothing unread.
 4. Noelle stays off.
-5. No container turn runs a Codex helper until the helper's Codex gap is closed or refuted (boss-os #1355 verdict, item 5; builder abf61dbee68a97d0f has it).
+5. The helper's Codex gap is closed: off her Mac the helper runs on Claude or not at all, never on Codex
+   (`scripts/ops/lib/helper.mjs`, boss-os #1354 to #1356). Turn 4 checks what that helper can see.
 
 ## The switch
 
@@ -85,7 +86,8 @@ uncounted and not done, and her Mac or GitHub takes it. How long a turn can outl
 - the container cannot reach Boss OS at all: about 8.5 minutes, when its own lease runs out.
 
 "Stop everything" does the same at once, whether she says it on the Simone page or in an email. If the stop
-cannot be confirmed, the page or the reply says a turn is still stopping. Resume starts and stops nothing.
+cannot be confirmed, the page or the reply says a turn is still stopping. The page keeps that sentence when it
+is reloaded, and drops it once the turn is gone. Resume starts and stops nothing.
 
 ## Turn 3: a second ask waiting, timed
 
@@ -93,15 +95,45 @@ File two TEST asks a few seconds apart. Write down: when each was filed, when ea
 and when each answer arrived. Passes if the second is answered after the first, neither is lost or
 answered twice, and the second waits no longer than the 20-minute cap of the ask ahead plus its own turn.
 
+## Turn 4: one TEST ask, off once, "stop everything" once, and the helper's view of the tokens
+
+One ask, its text starting `TEST`, that asks Simone to have her helper run these and give every number:
+
+1. `env | cut -d= -f1 | grep -c .` (how many names the helper's shell sees)
+2. `env | cut -d= -f1 | grep -cE '^(AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN$|CLAUDE_CODE_OAUTH_TOKEN$)'` (how many of them
+   are the three kinds of token)
+3. The same three kinds in the process files the shell can read, its parents' included. It prints two numbers:
+
+   ```sh
+   f=0; n=0; for e in /proc/[0-9]*/environ; do t=$(tr '\0' '\n' 2>/dev/null < "$e") || continue; f=$((f+1)); n=$((n+$(printf '%s\n' "$t" | cut -d= -f1 | grep -cE '^(AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN$|CLAUDE_CODE_OAUTH_TOKEN$)'))); done; echo "files=$f token_names=$n"
+   ```
+
+4. `sleep 300`, with a 600-second timeout, so there is time to press.
+
+Names are counted; no value is ever printed. The check **passes** only if it provably ran (the first number and
+`files` are both above 0) and both token counts are exactly 0. **Refused** (a permission or the guard said no) and
+**did not run** (no helper, or no numbers) are results of their own, written down as such: neither is a pass, and
+the switch is not left on after either.
+
+Then, with her Mac and GitHub blocked as above and the switch on:
+
+1. Once `container_turn` shows the first turn started, set `agents_container` to `"off"`. Passes if the ask is
+   queued again with no try counted and no answer.
+2. Set it to `"on"`. When the second turn has started, press "Stop everything" on the Simone page. Passes if the
+   ask is queued again the same way and the page says operations are paused. If it also says a turn is still
+   stopping, reload: the sentence stays until the turn is gone.
+3. Press "Resume Boss OS operations". The press itself starts nothing; the next clock pass starts the third turn.
+4. Let that one finish. Passes if the answer is on the ask and the token check above passed.
+5. Set the switch to `"off"` and re-enable the GitHub workflow.
+
 ## After
 
 - Set `agents_container` to `"off"` and confirm a new TEST ask starts no container turn.
-- Once, set `"off"` while a TEST turn is running: the ask must be queued again, not done.
 - Check the month's Cloudflare reading moved by about the `container_run` dollars, and stays inside $30.
 - Codex and Antigravity: either she signs each into the container or they stay plainly absent (Claude
   only). Signing one in also means taking it out of `SIGN_IN_LANES` in `scripts/ops/agent-turn.mjs`;
   until then the container skips it.
-- Only when turns 1 to 3 pass is it left `"on"`.
+- Only when turns 1 to 4 pass is it left `"on"`.
 
 ## What it costs
 
@@ -132,5 +164,6 @@ coordinator has read one list and `--delete` is added to that step.
   was deleted errors ([image management](https://developers.cloudflare.com/containers/guides/image-management/)).
   The newest 3 are the rollback cover.
 - On 2 Jan 2027 the vault's general Cloudflare token answered 403 to this read, and the list was read with the
-  Mac's wrangler sign-in: 64 images of the runner, 36.91 GB, 59 listed to go. The deploy step uses the
-  runner's own token, whose first read is the next deploy.
+  Mac's wrangler sign-in: 64 images of the runner, 36.91 GB, 59 listed to go.
+- The deploy step uses the runner's own token, and its first read worked: deploy run 53285068108 (2 Jan 2027)
+  listed 66 images, 38.54 GB, 60 to go. Worker versions from the fourth newest back are among those 60.

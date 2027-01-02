@@ -438,7 +438,7 @@ export const api = {
     call<{ accounts: SimoneGoogleAccount[] }>("/simone/accounts/switch", post("", { address, enabled })),
   disconnectSimoneAccount: (address: string) =>
     call<{ accounts: SimoneGoogleAccount[] }>("/simone/accounts/disconnect", post("", { address })),
-  simoneStop: () => call<{ stopped: boolean }>("/simone/stop"),
+  simoneStop: () => call<{ stopped: boolean; note?: string }>("/simone/stop"),
   setSimoneStop: (stopped: boolean) => call<{ stopped: boolean; note?: string }>("/simone/stop", post("", { stopped })),
 
   answerQuestion: (id: string, body: { answer?: string; withdraw?: string }) =>
