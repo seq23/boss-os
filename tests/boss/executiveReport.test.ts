@@ -263,6 +263,16 @@ describe("delivering the executive intelligence report", () => {
     expect(gaps.map((g: any) => g.wanted)).toEqual(expect.arrayContaining(["What This Means for You", "Since the Last Issue"]));
   });
 
+  it("hands the day's signals to their departments, and none from a failed morning", async () => {
+    const logged = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM system_events WHERE event = 'research_signals'").first<{ n: number }>())!.n;
+    await seedTask({ delivers: "executive_reports", backend_id: "bk_claude_code" });
+    const before = await logged();
+    await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null });
+    expect(await logged()).toBe(before);
+    await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "succeeded", report: { ...fullReport(), signals: [] } as any, marketData: FULL_MARKET });
+    expect(await logged()).toBe(before + 1);
+  });
+
   it("still writes a row when the run failed, so the block can say when the last good one was", async () => {
     await seedTask({ delivers: "executive_reports" });
     await deliverExecutiveReport(env as any, {

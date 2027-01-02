@@ -1,5 +1,3 @@
-import { DEPARTMENTS } from "../../../shared/boss/departments.mjs";
-import { MAX_SIGNALS } from "./researchSignals";
 /**
  * THE SECOND AND THIRD STEPS OF THE DAILY BRIEFING (21 Dec 2026, panel must-fix 3 and 5).
  *
@@ -17,6 +15,8 @@ import { MAX_SIGNALS } from "./researchSignals";
  * CODE NEVER DECIDES WHAT A SENTENCE MEANT. The grade is a model's answer to each question; code
  * only checks that all twelve came back, and treats a grade that did not come back as unknown.
  */
+import { DEPARTMENTS } from "../../../shared/boss/departments.mjs";
+import { MAX_SIGNALS } from "./researchSignals";
 
 export const GRADER_QUESTIONS: ReadonlyArray<{ n: number; text: string }> = [
   { n: 1, text: "Could the reader act on the first screen alone (the headline, the summary and the first section)?" },
