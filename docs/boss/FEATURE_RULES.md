@@ -1071,7 +1071,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    "How it is checked". "Agent work" covers Not sorted yet and parked rows, never Checks. Pinned by
    `tests/boss/openLoopsGroups.test.ts`.
 8. **What a row is to her, and Friday** (owner, 31 Dec 2026: "most things should be mine and your things are like
-   checks for the day after"; "one big thing per week on fri"). `row_type` (migration 0456) is **Decide** or
+   checks for the day after"; "one big thing per week on fri"). `row_type` (migration 0457) is **Decide** or
    **Project** (hers: decisions, money, accounts and every project she directs) or **Check** (a dated check the team
    runs). A Decide or Project row is owned by her and is never a check; a Check is never in her name. A row with no type
    is older: nothing was sorted by the build, and its type is set row by row. `loop add` without a type saves as before.

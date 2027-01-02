@@ -4,4 +4,4 @@
 ALTER TABLE owner_open_loops ADD COLUMN row_type TEXT;
 ALTER TABLE owner_open_loops ADD COLUMN friday_pick TEXT;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0456_boss_open_loops_types');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0457_boss_open_loops_types');
