@@ -194,7 +194,7 @@ describe("the finished letter at the send door", () => {
     expect(posted[0]!.text.split("\n")[0]).toMatch(/^Hi Valerie, /);
     expect(posted[0]!.text).not.toContain("Nothing to do");
     const lines = posted[0]!.text.split("\n").filter((l) => l.trim());
-    expect(lines.slice(-2)).toEqual([email.layout.postscript.replace(/\s+/g, " "), line]);
+    expect(lines.slice(-3)).toEqual([...email.layout.postscript.split("\n"), line]);
     expect(count(posted[0]!.text, "AI assistant")).toBe(1);
     expect(last(htmlLines(posted[0]!.html))).toBe(line);
   });
