@@ -108,7 +108,8 @@ describe("a turn that is told to stop", () => {
       stop = () => child.kill("SIGTERM");
       const signal = await new Promise((done) => child.on("exit", (_code, why) => done(why)));
       expect(signal).toBeNull();
-      expect(seen).toEqual(["/claimed", "/release"]);
+      // The ask goes back first; the turn's own line is still kept after it.
+      expect(seen).toEqual(["/claimed", "/release", "/api/boss/agent-lanes/turn"]);
     } finally { server.close(); }
   });
 });
