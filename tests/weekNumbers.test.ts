@@ -227,7 +227,7 @@ describe("the words", () => {
     const section = JSON.stringify(weekSection({ windows: w, rows: [week] }));
     expect(section).toContain("-$30");
     expect(section).not.toContain("$-30");
-    expect(weekSection({ windows: w, rows: [week] })!.rows).toEqual([expect.arrayContaining(["-$30", "$100"])]);
+    expect(weekSection({ windows: w, rows: [week] })!.rows!.data).toEqual([expect.objectContaining({ now: "-$30", before: "$100" })]);
     // The Monday row is named the same way as the Growth page: her own weekly Porch & Party email counts payments before refunds.
     expect(ROWS.find((r: any) => r.id === "pnp-money")!.label).toBe("money in, less refunds");
   });
