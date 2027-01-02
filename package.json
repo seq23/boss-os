@@ -352,6 +352,7 @@
     "validate:methods": "node scripts/skills/methods-sync.mjs --check && node scripts/skills/methods-sync.mjs --self-test"
   },
   "overrides": {
+    "ws": "8.23.4",
     "@anthropic-ai/sandbox-runtime": {
       "zod": "$zod"
     }
