@@ -491,7 +491,9 @@ export function lapsedReadings(notices) {
 
 /**
  * What each lapsed card was made from: the titles she was shown and the messages that said so, by reading key, kept
- * in the job's own state. A card is called off by these, never because its mail left the 14-day window. Pure.
+ * in the job's own state. A card is called off by these, never because its mail left the 14-day window. A message
+ * that has been answered is retired from its card for good: kept, it would leave the window and then hold every later
+ * card for that domain (#1230 review). A card with no message left is over. Pure.
  */
 export function lapseCards(notices, previous = {}) {
   const cards = { ...(previous ?? {}) };
@@ -500,23 +502,31 @@ export function lapseCards(notices, previous = {}) {
     const card = cards[r.key] ?? { titles: [], ids: [] };
     cards[r.key] = { titles: [...new Set([...card.titles, title])], ids: [...new Set([...card.ids, ...r.ids])] };
   }
+  const read = lapseAnswers(notices);
+  const replaced = replacedTitles(notices);
+  for (const [key, card] of Object.entries(cards)) {
+    const ids = card.titles.some((t) => replaced.has(t)) ? [] : card.ids.filter((id) => !settles(key, read.get(id)));
+    cards[key] = { titles: card.titles, ids };
+  }
   return cards;
 }
+
+const renewalNotices = (notices) => (notices ?? []).filter((m) => m?.kind === "renewal");
+const lapseAnswers = (notices) => new Map(renewalNotices(notices).map((m) => [String(m.id), m.lapsed]));
+/** Whether this answer settles a message of this card: "could not tell" is settled by either, "has expired" only by "no". */
+const settles = (key, answer) => (key.startsWith("lapse-check:") ? ["yes", "no"] : ["no"]).includes(answer);
+/** The "could not tell" titles a "has expired" notice has taken over from. */
+const replacedTitles = (notices) => new Set(renewalNotices(notices).filter((m) => isLapsed(m) && lapsedThing(m)).map((m) => unsureTitle(lapsedThing(m))));
 
 /**
  * Cards that are now over. "Has expired" leaves only when every message it rests on is read again as "no"; "could not
  * tell" when each is read as yes or no, or another notice says that domain has expired. A message that is no longer
- * there says nothing, so its card stays hers to answer. Pure.
+ * there and was never answered says nothing, so its card stays hers to answer. Pure.
  */
 export function calledOff(notices, cards = {}) {
-  const renewals = (notices ?? []).filter((m) => m?.kind === "renewal");
-  const read = new Map(renewals.map((m) => [String(m.id), m.lapsed]));
-  const answered = Object.entries(cards ?? {}).flatMap(([key, card]) => {
-    const settles = key.startsWith("lapse-check:") ? ["yes", "no"] : ["no"];
-    return card.ids.every((id) => settles.includes(read.get(id))) ? card.titles : [];
-  });
-  const replaced = renewals.filter((m) => isLapsed(m) && lapsedThing(m)).map((m) => unsureTitle(lapsedThing(m)));
-  return [...new Set([...answered, ...replaced])];
+  const read = lapseAnswers(notices);
+  const answered = Object.entries(cards ?? {}).flatMap(([key, card]) => (card.ids.every((id) => settles(key, read.get(id))) ? card.titles : []));
+  return [...new Set([...answered, ...replacedTitles(notices)])];
 }
 
 /** What this run's model reads said, for the log: how a run is shown to have asked at all. Pure. */
@@ -812,7 +822,7 @@ async function main() {
   // An empty copy claims nothing (the email renders lines and Decide cards only); it proves the run reported in.
   // An unread mailbox stays the team's chore (the fix job above) and the COULDNT_CHECK note below.
   const lapse_cards = lapseCards(mail.flatMap((box) => box.notices), prev.lapse_cards);
-  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: settledTitles(states, heldBoxes.size ? [] : mail.flatMap((box) => box.notices), lapse_cards) })) { console.error("state not saved so the next run says it again."); process.exit(8); }
+  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: settledTitles(states, heldBoxes.size ? [] : mail.flatMap((box) => box.notices), heldBoxes.size ? {} : lapse_cards) })) { console.error("state not saved so the next run says it again."); process.exit(8); }
   if (plan.urgent) {
     const laid = urgentEmail(plan.urgent);
     if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid, alert: "money-at-risk", alertKey: plan.urgent.ref }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }

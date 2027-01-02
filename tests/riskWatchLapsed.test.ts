@@ -142,6 +142,34 @@ describe("whether something has expired is read by a model", () => {
     // no message read at all (the mailbox went unread) clears nothing
     expect(calledOff([], cards)).toEqual([]);
   });
+  it("a settled message is retired, so a later corrected card for the same domain still clears (#1230 review)", () => {
+    const first = lapseCards([mail("old", {})]);
+    const answered = lapseCards([mail("old", { lapsed: "no" })], first);
+    // it stays settled after its mail is gone, for a morning that was not sent
+    expect(calledOff([], answered)).toEqual(["example.com has expired"]);
+    const again = lapseCards([mail("new", {})], answered);
+    expect(calledOff([mail("new", {})], again)).not.toContain("example.com has expired");
+    expect(calledOff([], again)).toEqual([]);
+    const corrected = [mail("new", { lapsed: "no" })];
+    expect(calledOff(corrected, lapseCards(corrected, again))).toEqual(["example.com has expired"]);
+  });
+  it("one of two messages settled is retired alone; the other still holds the card", () => {
+    const both = lapseCards([mail("a", {}), mail("b", {})]);
+    const half = lapseCards([mail("a", { lapsed: "no" }), mail("b", {})], both);
+    expect(calledOff([mail("b", {})], half)).not.toContain("example.com has expired");
+    const rest = [mail("b", { lapsed: "no" })];
+    expect(calledOff(rest, lapseCards(rest, half))).toEqual(["example.com has expired"]);
+  });
+  it("a 'could not tell' card answered or replaced retires its message too", () => {
+    const title = "Could not tell if example.com has already expired";
+    const first = lapseCards([mail("old", { lapsed: "unsure" })]);
+    for (const over of [mail("old", { lapsed: "no" }), mail("y", {})]) {
+      const again = lapseCards([mail("new", { lapsed: "unsure" })], lapseCards([over], first));
+      expect(calledOff([], again), over.id).toEqual([]);
+      const corrected = [mail("new", { lapsed: "no" })];
+      expect(calledOff(corrected, lapseCards(corrected, again)), over.id).toContain(title);
+    }
+  });
   it("the expired mail leaving the 14-day window never takes the card with it, whatever a later notice says", () => {
     const cards = lapseCards([mail("a", {})]);
     const later = mail("z", { lapsed: "no", detail: "Another plan for example.com renews on Jan 9, 2027", date: "2026-12-28" });
@@ -167,6 +195,8 @@ describe("whether something has expired is read by a model", () => {
     const source = readFileSync(new URL("../scripts/ops/risk-watch.mjs", import.meta.url), "utf8");
     expect(source).toMatch(/lapse_cards = lapseCards\([^;]*prev\.lapse_cards\)/);
     expect(source).toMatch(/toMorning\("risk",[^;]*settledTitles\([^;]*lapse_cards\)/);
+    // an unread or capped mailbox posts no card as settled, a retired one included
+    expect(source).toContain("heldBoxes.size ? {} : lapse_cards");
     expect(source).toMatch(/saveState\("risk-watch", \{[^;]*\blapse_cards\b/);
   });
 
