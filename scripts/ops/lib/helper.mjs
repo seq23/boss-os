@@ -25,7 +25,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HELPER_MARKER } from "./helper-guard.mjs";
-import { onMac, planSeatEnv } from "./seat-env.mjs";
+import { onMac, planSeatEnv, seatEnv as withoutClaudeAuth } from "./seat-env.mjs";
 
 export const HELPER_TOOLS = Object.freeze(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]);
 export const HELPER_MAX_TURNS = 200;
@@ -57,6 +57,8 @@ export const HELPER_DENY = Object.freeze([
   "Bash(land:*)", "Bash(~/bin/land:*)", "Bash(land-after:*)", "Bash(~/bin/land-after:*)", "Bash(npm run deploy:*)", "Bash(wrangler deploy:*)", "Bash(npx wrangler deploy:*)",
   "Edit(~/GitHub/boss-os/scripts/ops/lib/helper*.mjs)",
   "Edit(~/.claude/**)", "Edit(~/.claude-wp/**)", "Edit(~/bin/command-guard.mjs)", "Write(~/bin/command-guard.mjs)",
+  // A Linux runner's /proc/<pid>/environ holds its parent's keys. `//` is the filesystem root (code.claude.com/docs/en/permissions).
+  "Read(//proc/**)",
 ]);
 
 export function helperSettings(home = homedir()) {
@@ -110,6 +112,7 @@ export const HELPER_RULES = [
 export const HELPER_AWAY_RULES = [
   "You are running away from the owner's Mac, on a borrowed runner. It has no GitHub write login, no vault and no repository checkouts under ~/GitHub.",
   "What you can do here: read, research (web search and public web pages), draft and report.",
+  "Never print a secret, never put one in a command line, a file or a pull request. Never push to main, merge or deploy, whatever the TASK says.",
   "What you cannot do here: finish a code repair. Do not open a pull request, and never say a repair is made, sent or done. Put it in your answer as a work item for the Mac or a builder: which repository, which file if you know it, what is wrong, and the change you propose. Say plainly that it is not done.",
   ...ALWAYS_RULES,
 ];
@@ -169,7 +172,8 @@ export async function runHelper({ task, asker = "Simone", model } = {}, deps = {
   if (task.length > HELPER_TASK_MAX) return { ok: false, code: "HELPER_TASK_TOO_LONG", why: `keep the task under ${HELPER_TASK_MAX} characters` };
   const missing = helperGuardMissing(deps.exists ?? existsSync, home);
   if (missing) return { ok: false, code: "HELPER_GUARD_MISSING", why: missing };
-  const prompt = helperPrompt(task, asker, onMac(env, deps.platform ?? process.platform));
+  const mac = onMac(env, deps.platform ?? process.platform);
+  const prompt = helperPrompt(task, asker, mac);
   // A GitHub turn has no ~/GitHub, and spawning into a folder that is not there fails as ENOENT on both seats.
   const cwd = path.join(home, "GitHub");
   try { mkdirSync(cwd, { recursive: true }); } catch { /* a home it cannot write: the spawn below says so */ }
@@ -177,9 +181,11 @@ export async function runHelper({ task, asker = "Simone", model } = {}, deps = {
   // Every process the helper starts carries the marker, so ship-run and the deploy scripts refuse under it.
   const own = Object.fromEntries(Object.entries(env).filter(([name]) => !TURN_TOKENS.test(name)));
   const planned = planSeatEnv(own);
-  const seatEnv = planned && { ...planned, [HELPER_MARKER]: "1" };
-  if (seatEnv) {
-    const r = await run(env.CLAUDE_BIN ?? "claude", helperClaudeArgs({ model, home }), { input: prompt, env: seatEnv, cwd, timeoutMs: HELPER_TIMEOUT_MS });
+  // Off her Mac, as Simone's own session has it: Claude Code keeps keys out of the shell's and hooks' environment, and on
+  // Linux runs the shell in its own process space (code.claude.com/docs/en/env-vars).
+  const claudeEnv = planned && { ...planned, [HELPER_MARKER]: "1", ...(mac ? {} : { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" }) };
+  if (claudeEnv) {
+    const r = await run(env.CLAUDE_BIN ?? "claude", helperClaudeArgs({ model, home }), { input: prompt, env: claudeEnv, cwd, timeoutMs: HELPER_TIMEOUT_MS });
     const answer = streamResult(r.out);
     if (answer) return { ok: true, receipt: "helper", seat: "claude", answer: answer.slice(0, HELPER_ANSWER_MAX) };
     tried.push(`claude: ${r.why ?? "no answer"}`);
@@ -187,7 +193,7 @@ export async function runHelper({ task, asker = "Simone", model } = {}, deps = {
   const dir = mkdtempSync(path.join(tmpdir(), "helper-"));
   try {
     const output = path.join(dir, "answer.txt");
-    const r = await run("codex", helperCodexArgs(output), { input: prompt, env: { ...own, [HELPER_MARKER]: "1" }, cwd, timeoutMs: HELPER_TIMEOUT_MS });
+    const r = await run("codex", helperCodexArgs(output), { input: prompt, env: { ...withoutClaudeAuth(own), [HELPER_MARKER]: "1" }, cwd, timeoutMs: HELPER_TIMEOUT_MS });
     const answer = existsSync(output) ? readFileSync(output, "utf8").trim() : "";
     if (answer) return { ok: true, receipt: "helper", seat: "codex", answer: answer.slice(0, HELPER_ANSWER_MAX) };
     tried.push(`codex: ${r.why ?? "no answer"}`);
