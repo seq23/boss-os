@@ -3,7 +3,7 @@
  *
  * Agent mail nobody approved carries one short plain sentence saying an AI assistant sent it. It is the
  * LAST line of the email, below the message, the signature and the footer; never at the top, never in the
- * subject, never a box. Small and quiet in HTML (12px, #666666 on white, 5.7:1).
+ * subject, never a box. Small and quiet in HTML: the legal footer's 10px grey.
  *
  * Mail a partner approved that goes in that partner's own name needs none, and mail a partner typed is
  * left as typed (her ruling, 24 Dec 2026): those are never touched here.
