@@ -5,6 +5,7 @@ import sites from "@shared/boss/maps/sites.json";
 import accounts from "@shared/boss/maps/accounts.json";
 import aiKeys from "@shared/boss/maps/ai-keys.json";
 import { mismatches } from "@shared/boss/maps/aiKeys.mjs";
+import { costSummary, costWords, type ServiceCost } from "@shared/boss/maps/serviceCosts.mjs";
 import { api } from "../api";
 import emailMap from "@shared/boss/emailMap/manifest.json";
 import schedule from "@shared/boss/schedule/manifest.json";
@@ -276,7 +277,17 @@ export function accountsSummary(): string {
   return `${A.rows.length} outside logins. ${unknown} still say "not known yet" for who owns them${move ? `; ${move} sit on a personal address and are better on a brand's` : ""}.`;
 }
 
+/** `costs`: undefined while loading, null when it could not be read. Neither is ever shown as free or untracked. */
+type Costs = ServiceCost[] | null | undefined;
+const costLine = (costs: Costs, id: string) => costs === undefined ? "Loading" : costs === null ? "Could not be read just now" : costWords(costs.find((c) => c.service_id === id));
+
 export function AccountsMap() {
+  const [costs, setCosts] = useState<Costs>();
+  useEffect(() => { let live = true; api.serviceCosts().then((c) => { if (live) setCosts(c.rows); }).catch(() => { if (live) setCosts(null); }); return () => { live = false; }; }, []);
+  return <AccountsList costs={costs} />;
+}
+
+export function AccountsList({ costs }: { costs: Costs }) {
   const p = q();
   const only = p.get("account"), repo = p.get("repo");
   const rows = A.rows.filter((a: Row) => (!only || a.id === only) && (!repo || (a.repos ?? []).includes(repo)));
@@ -285,6 +296,7 @@ export function AccountsMap() {
     <div className="brains" data-testid="map-accounts">
       <Chain here="accounts" />
       <p className="brain-summary">{accountsSummary()}</p>
+      <p className="brain-summary">{costs === undefined ? "Loading what they cost." : costs === null ? "What they cost could not be read just now. Reload to try again." : costSummary(costs, A.rows.length)}</p>
       <p className="brain-hint">Addresses show their first two letters and the domain only. Keys are listed by name, never their values.</p>
       <Filtered tab="accounts" words={filtered ?? null} />
       {only || repo ? null : <BufferTable />}
@@ -293,7 +305,7 @@ export function AccountsMap() {
         if (!shown.length) return null;
         return (
           <Group key={b} title={label as string} count={plural(shown.length, "login", "logins")} open={Boolean(only || repo)}>
-            {shown.map((a: Row) => <AccountCard key={a.id} a={a} />)}
+            {shown.map((a: Row) => <AccountCard key={a.id} a={a} cost={costLine(costs, a.id)} />)}
           </Group>
         );
       })}
@@ -331,12 +343,14 @@ export function BufferTable() {
   );
 }
 
-function AccountCard({ a }: { a: Row }) {
+function AccountCard({ a, cost }: { a: Row; cost: string }) {
   const owner = A.owners[a.owner] ?? a.owner;
   return (
     <Card id={a.id} title={a.service}
       sub={<>{a.owner === "unknown" ? "Owner: not known yet" : `Owner: ${owner}`}{a.login && a.login !== "not known yet" ? ` (${a.login})` : ""}{a.move_to_brand ? <span className="maps-move"> {a.move_to_brand}</span> : null}</>}
       links={<>{(a.repos ?? []).map((r: string) => <From key={r} repo={r} />)}</>}>
+      <dt>Who looks after it</dt><dd>{A.answerers[a.answers_for]}</dd>
+      <dt>What it costs</dt><dd>{cost}</dd>
       <dt>What uses it</dt><dd>{a.used_by}</dd>
       <dt>2-step and recovery</dt><dd>{a.security}</dd>
       {Array.isArray(a.channels) ? <><dt>Channels in this Buffer</dt><dd>{a.channels.length ? a.channels.map((c: Row) => `${PLATFORM[c.platform] ?? c.platform} ${c.handle}`).join(", ") : "none"} ({a.channels.length} of {a.plan_slots}{(a.vault_keys ?? []).length === 1 ? `, ${a.plan_slots - a.channels.length} free` : " each"})</dd></> : null}

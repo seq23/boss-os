@@ -1,5 +1,12 @@
 {
   "_note": "THE ACCOUNTS MAP (owner, 8 Nov 2026). Every outside service login: which login owns it (a label, and the address masked the owner's way, 8 Nov 2026: the first two letters, ** and the full domain, e.g. st**@time-2-read.com; a full address is never written, and tests/infraMaps.test.ts fails on one), the business, what uses it (repos and vault key NAMES, never values) and its 2-step / recovery state if known. Never guess an owner: an unknown one is `unknown` (\"not known yet\"). `internal_keys` are the apps' own secrets, not outside logins. A new login or vault key goes here in the same PR. Every Buffer row (id buffer-*) lists its connected channels as `channels: [{platform, handle, social}]` (platform and handle exactly as Buffer names them; social = the Social Map row) and its `plan_slots` (the free plan's 3 per Buffer); the Accounts page shows them as ONE table (account, which Buffer, vault key, posting job), and the weekly cohesion check (scripts/ops/buffer-check.mjs) reads every Buffer's live channels and names any difference.",
+  "answerers": {
+    "emp_chief": "Simone",
+    "emp_repo": "Danielle",
+    "emp_continuity": "Kendra",
+    "emp_growth": "Noelle",
+    "emp_relationship": "Monique"
+  },
   "owners": {
     "google-personal": "Your personal Google account",
     "google-second": "Your second personal Google account",
@@ -22,6 +29,7 @@
   "rows": [
     {
       "id": "google-personal",
+      "answers_for": "emp_chief",
       "service": "Google (Gmail, Drive, Calendar)",
       "owner": "google-personal",
       "business": "personal",
@@ -47,6 +55,7 @@
     },
     {
       "id": "google-second",
+      "answers_for": "emp_chief",
       "service": "Google (second personal account)",
       "owner": "google-second",
       "business": "personal",
@@ -60,6 +69,7 @@
     },
     {
       "id": "google-guides",
+      "answers_for": "emp_chief",
       "service": "Google (the guides' account)",
       "owner": "google-guides",
       "business": "spry",
@@ -76,6 +86,7 @@
     },
     {
       "id": "workspace-t2r",
+      "answers_for": "emp_chief",
       "service": "Google Workspace (Time-2-Read)",
       "owner": "t2r-inbox",
       "business": "time-2-read",
@@ -90,6 +101,7 @@
     },
     {
       "id": "workspace-wpv",
+      "answers_for": "emp_chief",
       "service": "Google Workspace (West Peek Ventures)",
       "owner": "wpv-inbox",
       "business": "west-peek-ventures",
@@ -111,6 +123,7 @@
     },
     {
       "id": "workspace-spry",
+      "answers_for": "emp_chief",
       "service": "Google Workspace (Spry Ventures)",
       "owner": "brokerage-inbox",
       "business": "brokerage",
@@ -126,6 +139,7 @@
     },
     {
       "id": "google-service-account",
+      "answers_for": "emp_chief",
       "service": "Google Cloud service accounts",
       "owner": "no-person",
       "business": "personal",
@@ -146,6 +160,7 @@
     },
     {
       "id": "google-cloud-oauth",
+      "answers_for": "emp_chief",
       "service": "Google Cloud sign-in apps (OAuth clients)",
       "owner": "unknown",
       "business": "personal",
@@ -172,7 +187,22 @@
       "login": "not known yet"
     },
     {
+      "id": "google-cloud-billing",
+      "answers_for": "emp_continuity",
+      "service": "Google Cloud (the bill)",
+      "owner": "google-personal",
+      "business": "personal",
+      "repos": [
+        "boss-os"
+      ],
+      "vault_keys": [],
+      "used_by": "Google's paid AI and cloud use is charged here; which project spends it is not known yet.",
+      "security": "not known yet",
+      "login": "se**@gmail.com"
+    },
+    {
       "id": "cloudflare-main",
+      "answers_for": "emp_continuity",
       "service": "Cloudflare (main account)",
       "owner": "sequoia",
       "business": "personal",
@@ -217,6 +247,7 @@
     },
     {
       "id": "cloudflare-second",
+      "answers_for": "emp_continuity",
       "service": "Cloudflare (second, older account)",
       "owner": "google-second",
       "business": "spry",
@@ -232,6 +263,7 @@
     },
     {
       "id": "github",
+      "answers_for": "emp_repo",
       "service": "GitHub",
       "owner": "github-login",
       "business": "personal",
@@ -248,6 +280,7 @@
     },
     {
       "id": "resend-personal",
+      "answers_for": "emp_continuity",
       "service": "Resend (account 1)",
       "owner": "google-personal",
       "business": "personal",
@@ -268,6 +301,7 @@
     },
     {
       "id": "resend-guides",
+      "answers_for": "emp_continuity",
       "service": "Resend (account 2)",
       "owner": "google-guides",
       "business": "spry",
@@ -288,6 +322,7 @@
     },
     {
       "id": "resend-westpeek",
+      "answers_for": "emp_continuity",
       "service": "Resend (account 3)",
       "owner": "wpv-inbox",
       "business": "west-peek",
@@ -311,6 +346,7 @@
     },
     {
       "id": "resend-t2r",
+      "answers_for": "emp_continuity",
       "service": "Resend (account 4)",
       "owner": "t2r-inbox",
       "business": "spry",
@@ -330,6 +366,7 @@
     },
     {
       "id": "resend-sheila",
+      "answers_for": "emp_continuity",
       "service": "Resend (Sheila's)",
       "owner": "friend",
       "business": "friends",
@@ -344,6 +381,7 @@
     },
     {
       "id": "stripe-approvalprep",
+      "answers_for": "emp_growth",
       "service": "Stripe (ApprovalPrep)",
       "owner": "google-personal",
       "business": "spry",
@@ -366,6 +404,7 @@
     },
     {
       "id": "stripe-industry-guides",
+      "answers_for": "emp_growth",
       "service": "Stripe (Industry Guides)",
       "owner": "google-personal",
       "business": "spry",
@@ -386,6 +425,7 @@
     },
     {
       "id": "stripe-t2r",
+      "answers_for": "emp_growth",
       "service": "Stripe (Time-2-Read)",
       "owner": "google-personal",
       "business": "time-2-read",
@@ -402,6 +442,7 @@
     },
     {
       "id": "kdp",
+      "answers_for": "emp_growth",
       "service": "Amazon KDP",
       "owner": "kdp-login",
       "business": "spry",
@@ -418,6 +459,7 @@
     },
     {
       "id": "squarespace-domains",
+      "answers_for": "emp_continuity",
       "service": "Squarespace Domains",
       "owner": "google-personal",
       "business": "personal",
@@ -431,6 +473,7 @@
     },
     {
       "id": "namecheap",
+      "answers_for": "emp_continuity",
       "service": "Namecheap",
       "owner": "google-personal",
       "business": "spry",
@@ -444,6 +487,7 @@
     },
     {
       "id": "godaddy",
+      "answers_for": "emp_continuity",
       "service": "GoDaddy",
       "owner": "google-personal",
       "business": "personal",
@@ -457,6 +501,7 @@
     },
     {
       "id": "lovable",
+      "answers_for": "emp_repo",
       "service": "Lovable",
       "owner": "sequoia",
       "business": "time-2-read",
@@ -471,6 +516,7 @@
     },
     {
       "id": "supabase",
+      "answers_for": "emp_repo",
       "service": "Supabase",
       "owner": "google-personal",
       "business": "time-2-read",
@@ -486,6 +532,7 @@
     },
     {
       "id": "wordpress-libraries",
+      "answers_for": "emp_growth",
       "service": "WordPress.com (the libraries)",
       "owner": "library-inbox",
       "business": "spry",
@@ -503,6 +550,7 @@
     },
     {
       "id": "wordpress-kmp",
+      "answers_for": "emp_growth",
       "service": "WordPress.com (KeepMyProof)",
       "owner": "kmp-inbox",
       "business": "spry",
@@ -520,6 +568,7 @@
     },
     {
       "id": "blogger-kmp",
+      "answers_for": "emp_growth",
       "service": "Blogger (KeepMyProof)",
       "owner": "t2r-inbox",
       "business": "spry",
@@ -533,6 +582,7 @@
     },
     {
       "id": "bluesky-libraries",
+      "answers_for": "emp_growth",
       "service": "Bluesky (three library accounts)",
       "owner": "library-own",
       "business": "spry",
@@ -550,6 +600,7 @@
     },
     {
       "id": "buffer-pnp",
+      "answers_for": "emp_growth",
       "service": "Buffer (Porch & Party)",
       "owner": "google-personal",
       "business": "porch-and-party",
@@ -584,6 +635,7 @@
     },
     {
       "id": "buffer-brands",
+      "answers_for": "emp_growth",
       "service": "Buffer (brands)",
       "owner": "google-second",
       "business": "spry",
@@ -614,6 +666,7 @@
     },
     {
       "id": "buffer-approvalprep",
+      "answers_for": "emp_growth",
       "service": "Buffer (ApprovalPrep)",
       "owner": "google-guides",
       "business": "spry",
@@ -642,6 +695,7 @@
     },
     {
       "id": "buffer-peacebestill",
+      "answers_for": "emp_growth",
       "service": "Buffer (Peace Be Still)",
       "owner": "pbs-inbox",
       "business": "spry",
@@ -675,6 +729,7 @@
     },
     {
       "id": "buffer-creators",
+      "answers_for": "emp_growth",
       "service": "Buffer (the four creators)",
       "owner": "unknown",
       "business": "spry",
@@ -695,6 +750,7 @@
     },
     {
       "id": "pinterest",
+      "answers_for": "emp_growth",
       "service": "Pinterest (one login, three business accounts)",
       "owner": "unknown",
       "business": "spry",
@@ -708,6 +764,7 @@
     },
     {
       "id": "youtube-howweknow",
+      "answers_for": "emp_growth",
       "service": "YouTube (How We Know)",
       "owner": "google-guides",
       "business": "spry",
@@ -721,6 +778,7 @@
     },
     {
       "id": "youtube-whisper",
+      "answers_for": "emp_growth",
       "service": "YouTube (Whisper Almanac)",
       "owner": "google-guides",
       "business": "spry",
@@ -734,6 +792,7 @@
     },
     {
       "id": "youtube-sheila",
+      "answers_for": "emp_growth",
       "service": "YouTube (Sheila's key)",
       "owner": "friend",
       "business": "friends",
@@ -749,6 +808,7 @@
     },
     {
       "id": "agent-muse",
+      "answers_for": "emp_continuity",
       "service": "Muse (Meta), an outside agent on the Agent Bridge",
       "owner": "sequoia",
       "business": "personal",
@@ -760,6 +820,7 @@
     },
     {
       "id": "agent-duet",
+      "answers_for": "emp_continuity",
       "service": "Duet (Claude), an outside agent on the Agent Bridge",
       "owner": "sequoia",
       "business": "personal",
@@ -771,6 +832,7 @@
     },
     {
       "id": "agent-dot",
+      "answers_for": "emp_continuity",
       "service": "Dot (ChatGPT), an outside agent on the Agent Bridge",
       "owner": "sequoia",
       "business": "personal",
@@ -782,6 +844,7 @@
     },
     {
       "id": "openai",
+      "answers_for": "emp_continuity",
       "service": "OpenAI (ChatGPT plan and Codex)",
       "owner": "sequoia",
       "business": "personal",
@@ -798,6 +861,7 @@
     },
     {
       "id": "anthropic",
+      "answers_for": "emp_continuity",
       "service": "Anthropic (Claude)",
       "owner": "sequoia",
       "business": "personal",
@@ -814,6 +878,7 @@
     },
     {
       "id": "gemini",
+      "answers_for": "emp_continuity",
       "service": "Google AI Studio (Gemini, free)",
       "owner": "google-personal",
       "business": "personal",
@@ -833,6 +898,7 @@
     },
     {
       "id": "openrouter",
+      "answers_for": "emp_continuity",
       "service": "OpenRouter",
       "owner": "google-personal",
       "business": "personal",
@@ -851,6 +917,7 @@
     },
     {
       "id": "appetize",
+      "answers_for": "emp_repo",
       "service": "Appetize",
       "owner": "unknown",
       "business": "spry",
@@ -866,6 +933,7 @@
     },
     {
       "id": "neverbounce",
+      "answers_for": "emp_relationship",
       "service": "NeverBounce",
       "owner": "google-personal",
       "business": "brokerage",
@@ -881,6 +949,7 @@
     },
     {
       "id": "eightraise-personal",
+      "answers_for": "emp_relationship",
       "service": "8Raise (account 1)",
       "owner": "google-personal",
       "business": "brokerage",
@@ -896,6 +965,7 @@
     },
     {
       "id": "eightraise-guides",
+      "answers_for": "emp_relationship",
       "service": "8Raise (account 2)",
       "owner": "google-guides",
       "business": "brokerage",
@@ -911,6 +981,7 @@
     },
     {
       "id": "eightraise-t2r",
+      "answers_for": "emp_relationship",
       "service": "8Raise (account 3)",
       "owner": "t2r-inbox",
       "business": "brokerage",
@@ -926,6 +997,7 @@
     },
     {
       "id": "eightraise-wpv",
+      "answers_for": "emp_relationship",
       "service": "8Raise (account 4)",
       "owner": "wpv-inbox",
       "business": "west-peek-ventures",
@@ -941,6 +1013,7 @@
     },
     {
       "id": "gumroad",
+      "answers_for": "emp_growth",
       "service": "Gumroad",
       "owner": "sequoia",
       "business": "spry",
@@ -959,6 +1032,7 @@
     },
     {
       "id": "revenuecat",
+      "answers_for": "emp_repo",
       "service": "RevenueCat",
       "owner": "sequoia",
       "business": "spry",
@@ -978,6 +1052,7 @@
     },
     {
       "id": "apple-developer",
+      "answers_for": "emp_repo",
       "service": "Apple Developer (individual)",
       "owner": "sequoia",
       "business": "spry",
@@ -992,6 +1067,7 @@
     },
     {
       "id": "google-play",
+      "answers_for": "emp_repo",
       "service": "Google Play Console (individual)",
       "owner": "sequoia",
       "business": "spry",
@@ -1006,6 +1082,7 @@
     },
     {
       "id": "expo",
+      "answers_for": "emp_repo",
       "service": "Expo (EAS builds)",
       "owner": "unknown",
       "business": "spry",
@@ -1020,6 +1097,7 @@
     },
     {
       "id": "ahrefs",
+      "answers_for": "emp_growth",
       "service": "Ahrefs",
       "owner": "unknown",
       "business": "spry",
@@ -1033,6 +1111,7 @@
     },
     {
       "id": "bing-webmaster",
+      "answers_for": "emp_growth",
       "service": "Bing Webmaster Tools",
       "owner": "unknown",
       "business": "spry",
@@ -1048,6 +1127,7 @@
     },
     {
       "id": "openseo",
+      "answers_for": "emp_growth",
       "service": "OpenSEO / DataForSEO",
       "owner": "unknown",
       "business": "spry",
@@ -1061,6 +1141,7 @@
     },
     {
       "id": "elevenlabs",
+      "answers_for": "emp_growth",
       "service": "ElevenLabs",
       "owner": "google-personal",
       "business": "spry",
@@ -1077,6 +1158,7 @@
     },
     {
       "id": "heygen",
+      "answers_for": "emp_growth",
       "service": "HeyGen",
       "owner": "google-personal",
       "business": "spry",
@@ -1092,6 +1174,7 @@
     },
     {
       "id": "fish-audio",
+      "answers_for": "emp_growth",
       "service": "Fish Audio",
       "owner": "google-personal",
       "business": "spry",
@@ -1107,6 +1190,7 @@
     },
     {
       "id": "runway",
+      "answers_for": "emp_growth",
       "service": "Runway",
       "owner": "google-personal",
       "business": "spry",
@@ -1122,6 +1206,7 @@
     },
     {
       "id": "runware",
+      "answers_for": "emp_continuity",
       "service": "Runware",
       "owner": "google-personal",
       "business": "time-2-read",
@@ -1137,6 +1222,7 @@
     },
     {
       "id": "huggingface",
+      "answers_for": "emp_continuity",
       "service": "Hugging Face",
       "owner": "google-personal",
       "business": "spry",
@@ -1152,6 +1238,7 @@
     },
     {
       "id": "perplexity",
+      "answers_for": "emp_continuity",
       "service": "Perplexity",
       "owner": "google-personal",
       "business": "personal",
@@ -1167,6 +1254,7 @@
     },
     {
       "id": "brave-search",
+      "answers_for": "emp_continuity",
       "service": "Brave Search",
       "owner": "google-personal",
       "business": "personal",
@@ -1182,6 +1270,7 @@
     },
     {
       "id": "firecrawl",
+      "answers_for": "emp_continuity",
       "service": "Firecrawl",
       "owner": "google-personal",
       "business": "personal",
@@ -1197,6 +1286,7 @@
     },
     {
       "id": "hunter-sheila",
+      "answers_for": "emp_growth",
       "service": "Hunter (Sheila's)",
       "owner": "friend",
       "business": "friends",
@@ -1211,6 +1301,7 @@
     },
     {
       "id": "airtable",
+      "answers_for": "emp_growth",
       "service": "Airtable",
       "owner": "unknown",
       "business": "spry",
@@ -1226,6 +1317,7 @@
     },
     {
       "id": "livekit",
+      "answers_for": "emp_repo",
       "service": "LiveKit",
       "owner": "wpv-inbox",
       "business": "west-peek",
@@ -1243,6 +1335,7 @@
     },
     {
       "id": "zoom",
+      "answers_for": "emp_repo",
       "service": "Zoom",
       "owner": "wpv-inbox",
       "business": "west-peek",
@@ -1259,6 +1352,7 @@
     },
     {
       "id": "daily",
+      "answers_for": "emp_repo",
       "service": "Daily (video)",
       "owner": "wpv-inbox",
       "business": "west-peek",
@@ -1274,6 +1368,7 @@
     },
     {
       "id": "sos-mailbox",
+      "answers_for": "emp_continuity",
       "service": "An IMAP mailbox (SOS)",
       "owner": "unknown",
       "business": "personal",
