@@ -186,20 +186,34 @@ Docs: <https://man7.org/linux/man-pages/man8/mount.8.html>,
 ## Old images
 
 `scripts/ops/image-cleanup.mjs` runs after each jobs runner deploy
-(`.github/workflows/jobs-runner-deploy.yml`). **It lists only; nothing is deleted** until she or the
-coordinator has read one list and `--delete` is added to that step.
+(`.github/workflows/jobs-runner-deploy.yml`). **The deploy only lists.** Deleting is a run by hand, against a
+list somebody has read (her yes, 2 Jan 2027: keep the newest 10 of each kind plus anything in use).
 
-- It looks only at the jobs runner's own image repositories (`boss-jobs-runner...`).
-- It keeps the newest 3 of each, every image a running application or an unfinished rollout uses, and the
-  whole of a repository with nothing known in use.
-- If any of that cannot be read, it says `NAMED STOP [IMAGE_CLEANUP_UNREAD]`, deletes nothing and fails the step.
+- It looks only at the jobs runner's own image repositories (`boss-jobs-runner...`), and only at images.
+- It keeps the newest 10 of each, the image each of the two applications runs, both sides of a rollout that
+  has not finished, the image that ran before this one, and the whole of a repository with nothing known in use.
+- If any of that cannot be read, or one of the two applications is not listed, it says
+  `NAMED STOP [IMAGE_CLEANUP_UNREAD]`, deletes nothing and fails the step.
+- The delete also needs the list that was read. It deletes nothing if that list is cut off, or if any image on
+  it is gone or has changed. An image that was not marked `WOULD DELETE` there is never deleted.
 - Cloudflare gives no list of the images an older Worker version needs, and a rollback to a version whose image
   was deleted errors ([image management](https://developers.cloudflare.com/containers/guides/image-management/)).
-  The newest 3 are the rollback cover.
-- On 2 Jan 2027 the vault's general Cloudflare token answered 403 to this read, and the list was read with the
-  Mac's wrangler sign-in: 64 images of the runner, 36.91 GB, 59 listed to go.
-- The deploy step uses the runner's own token, and its first read worked: deploy run 53285068108 (2 Jan 2027)
-  listed 66 images, 38.54 GB, 60 to go. Worker versions from the fourth newest back are among those 60.
+  So a rollback past the newest 10 may fail after a delete.
+- The deploy step uses the runner's own Cloudflare token. By hand, use `--wrangler-sign-in`: the vault's general
+  token answered 403 to this read on 2 Jan 2027.
+- Earlier on 2 Jan 2027, with the newest 3 kept, deploy run 53285068108 listed 66 images, 38.54 GB, 60 to go.
+  Later that day, with the newest 10 kept, the list was 72 images, 43.86 GB, 56 to go, about 31.71 GB.
+
+By hand, from a clean checkout of `main` on her Mac:
+
+```sh
+node scripts/ops/image-cleanup.mjs --wrangler-sign-in > ~/Work/tasks/runner-images-list.txt
+# read the list, then
+node scripts/ops/image-cleanup.mjs --wrangler-sign-in --delete --checked ~/Work/tasks/runner-images-list.txt
+```
+
+Afterwards, list again: it must finish without a `NAMED STOP`. If a delete failed partway, the old list is
+refused because some of its images are gone, so make a new list and read it.
 
 ## What is left before the switch (as of the planted-links change)
 
@@ -210,8 +224,8 @@ coordinator has read one list and `--delete` is added to that step.
    read worked, item 3 above).
 3. Confirm Noelle is off.
 4. Run TEST turns 1 to 4, with the switch back to `"off"` and the GitHub workflow enabled after each.
-5. Separately: the old-image cleanup she approved on 2 Jan 2027, as its own change, with the keep and delete
-   list read before anything is deleted.
+5. Separately: the old-image cleanup she approved on 2 Jan 2027 ("Old images" above): read the list, then
+   start the delete by hand.
 
 **Sequoia**
 
