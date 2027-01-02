@@ -109,7 +109,8 @@ describe("Open Loops groups: the one function", () => {
     expect(c).toMatchObject({ work: 100, checks: 100, late: b.checks.late.length, today: b.checks.today.length, tomorrow: b.checks.tomorrow.length });
     expect(c.late).toBeGreaterThan(0);
     expect(checksWords(c)).toBe("Checks: 100, 0 failed");
-    expect(boardWords(c)).toBe("0 to decide · 0 projects · checks: 100, 0 failed · 100 not sorted");
+    // All 100 unsorted rows are the agents', so her top line does not mention them.
+    expect(boardWords(c)).toBe("0 to decide · 0 projects · checks: 100, 0 failed");
   });
 
   it("a check reads as what will be looked at and when, never as its command", () => {
