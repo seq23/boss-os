@@ -14,7 +14,7 @@ import { NOTHING_TO_DECIDE } from "../src/shared/boss/mail/plain.mjs";
 import { BUSINESSES } from "../src/worker/boss/outreach/catalog";
 import { composeEmail } from "../src/worker/boss/outreach/compose";
 import { govOutbox } from "../scripts/ops/errand-reminders.mjs";
-import { employeeMail, errandMail, errandPayloadProblems, ownerTo, postEmployeeMail, sendAsEmployee } from "../scripts/ops/notify.mjs";
+import { employeeMail, errandMail, errandPayloadProblems, ownerTo, postEmployeeMail } from "../scripts/ops/notify.mjs";
 import { sendPhotoAsk } from "../scripts/ops/pnp-photo-ask.mjs";
 // @ts-expect-error -- plain ESM Mac runner with no type file
 import { heldMailArgs } from "../scripts/ops/noelle-weekly.mjs";
@@ -186,7 +186,7 @@ describe("the finished letter at the send door", () => {
     vi.stubEnv("BOSS_OS_MAIL_KEY", "test-key");
     const { posted, fetchImpl } = mailbox();
     const email = photoAskEmail({ days: 45, now: Date.parse("2026-12-08T20:00:00Z") });
-    const sent = await sendPhotoAsk(email, (who, msg) => sendAsEmployee(who, msg, fetchImpl));
+    const sent = await sendPhotoAsk(email, fetchImpl);
     vi.unstubAllEnvs();
     expect(sent).toMatchObject({ ok: true });
     expect(posted).toHaveLength(1);

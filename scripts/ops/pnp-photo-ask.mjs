@@ -55,8 +55,8 @@ async function read(src) {
  * The letter goes in the shared layout, its AI line handed to the layout so it is laid last, under the
  * sign-off, never among the details. Nobody approved the words: the send door reads the finished letter.
  */
-export function sendPhotoAsk({ to, subject, layout }, send = sendAsEmployee) {
-  return send("Noelle", { alert: "owner-question", approval: "none", to, subject, layout });
+export function sendPhotoAsk({ to, subject, layout }, fetchImpl = fetch) {
+  return sendAsEmployee("Noelle", { alert: "owner-question", approval: "none", to, subject, layout }, fetchImpl);
 }
 
 async function main() {

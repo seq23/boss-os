@@ -35,6 +35,8 @@ beforeEach(async () => {
   ]);
   await herPhone(); // before the switches: a first passkey starts everything over
   for (const n of ["bridge", "simone", "muse", "duet", "noelle"]) await setSwitch(boss, n, true, NOW);
+  await env.DB.prepare("INSERT OR REPLACE INTO brains (slug, title, body_md, updated_at) VALUES ('invented', 'invented', ?, ?)")
+    .bind("Public words.\n<!-- confidential -->Zorblat Quimby<!-- /confidential -->", NOW).run();
 });
 afterEach(() => {
   vi.restoreAllMocks();
