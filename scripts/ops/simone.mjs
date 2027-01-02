@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
+import { privateDir } from "./lib/private-dir.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { COPY_MARKER, pullMemoryCopy, macMemoryCopy } from "./lib/simone-memory-copy.mjs";
 import { INDEX_PREFIX } from "../../src/shared/boss/simone/memoryCopy.mjs";
@@ -860,9 +861,14 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const id = randomUUID();
   const runtime = join(home, ".boss-os", "simone");
   const work = join(runtime, "runs", id);
-  const settings = join(runtime, `${id}.settings.json`);
+  // In the cloud image this turn's settings and tools socket sit in a folder only this turn's own jail shows: the
+  // jail is handed its name (AGENT_TOOLS_TURN, jail/inside.sh) and a helper, started by the runner, never is.
+  const own = privateDir(home);
+  const turnDir = own ? join(own, id) : null;
+  const turnEnv = turnDir ? { AGENT_TOOLS_TURN: id } : {};
+  const settings = turnDir ? join(turnDir, "settings.json") : join(runtime, `${id}.settings.json`);
   const promptFile = join(work, "persona.md");
-  const socket = join(work, "tools.sock");
+  const socket = join(turnDir ?? work, "tools.sock");
   const sessionLog = join(runtime, `${id}.jsonl`);
   const dirs = [work, join(simoneHome, "notes"), join(simoneHome, "tasks")];
   await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true, mode: 0o700 })));
@@ -873,11 +879,12 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const copy = tech ? await checkout(call, work) : null;
   const context = tech ? [prompt, copy && checkoutPrompt(call.message.tech, copy)].filter(Boolean).join("\n\n") : bridge || capability ? prompt : simoneContext(await simoneMemory(simoneHome, { taken: Buffer.byteLength(prompt) }), prompt);
   if (containsCredential(context, process.env)) throw new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input");
+  if (turnDir) await mkdir(turnDir, { mode: 0o700 });
   const tools = await listenForSimoneTools(socket, call, api, (text) => containsCredential(text, process.env), undefined,
     { searchLog: provider === "codex" ? null : sessionLog });
   try {
     if (provider === "codex") {
-      const outcome = await runOnCodex({ home, work, socket, spoken: walled || capability, prompt: [rules, persona, context].join("\n\n") });
+      const outcome = await runOnCodex({ home, work, socket, turnEnv, spoken: walled || capability, prompt: [rules, persona, context].join("\n\n") });
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     if (provider === "agy") {
@@ -890,7 +897,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
     await writeFile(settings, tech ? techWalls(resolved) : bridge || capability ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
     // A tech run keeps the Bash client: only her Mac takes it, and it sends a patch file through the shell.
-    const mcpConfig = tech ? null : join(runtime, `${id}.mcp.json`);
+    const mcpConfig = tech ? null : turnDir ? join(turnDir, "mcp.json") : join(runtime, `${id}.mcp.json`);
     await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT])].join("\n\n"), { mode: 0o600 });
     await writeFile(sessionLog, "", { mode: 0o600 });
     if (tech) await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
@@ -898,13 +905,14 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const result = await runAsImpl("chief.simone", {
       prompt: context,
       cwd: work, out: sessionLog, timeoutMin: bridge ? BRIDGE_RUN_MINUTES : capability ? 10 : 60,
-      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge || capability, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }),
+      env: { ...childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api", spoken: walled || tech || bridge || capability, mcpConfig, turns: bridge ? BRIDGE_RUN_TURNS : undefined }), ...turnEnv },
     });
     const log = await readFile(sessionLog, "utf8");
     const stop = launcherStop({ ...result, log }) ?? (tech ? null : toolsUnreachable(log));
     return { log, successful: result.code === 0 && !stop, receipts: [...tools.receipts], stop, ...(tools.pr ? { pr: tools.pr, head: tools.head } : {}), ...(tools.held ? { held: tools.held } : {}) };
   } finally {
     await tools.close();
+    if (turnDir) await rm(turnDir, { recursive: true, force: true });
     // Its patch stays in the run folder; the copy of the code does not.
     if (copy) await rm(join(work, "repo"), { recursive: true, force: true });
   }
@@ -1031,11 +1039,11 @@ export function codexToolsUnreachable(log) {
   return lost && !answered ? "TOOLS_UNREACHABLE" : null;
 }
 
-export async function runOnCodex({ home, work, socket, prompt, spoken = false, execImpl = runFile }) {
+export async function runOnCodex({ home, work, socket, prompt, spoken = false, execImpl = runFile, turnEnv = {} }) {
   const output = join(work, "codex-result");
   const logFile = join(work, "codex.log");
   const writeCodexLog = (entry) => writeFile(logFile, entry, { mode: 0o600 }).catch(() => {});
-  const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
+  const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", ...turnEnv };
   const options = { cwd: work, env, timeout: 10_000 };
   const status = await execImpl("codex", ["login", "status"], options).catch(async (error) => {
     await writeCodexLog(`[login status error code=${error.code ?? "UNKNOWN"}]\nstdout:\n${error.stdout ?? ""}\nstderr:\n${error.stderr ?? ""}\n`);

@@ -180,7 +180,7 @@ export async function runHelper({ task, asker = "Simone", model } = {}, deps = {
   const tried = [];
   // Every process the helper starts carries the marker, so ship-run and the deploy scripts refuse under it.
   const own = Object.fromEntries(Object.entries(env).filter(([name]) => !TURN_TOKENS.test(name)));
-  const planned = planSeatEnv(own);
+  const planned = planSeatEnv(own, { mac });
   // Off her Mac, as Simone's own session has it: Claude Code keeps keys out of the shell's and hooks' environment, and on
   // Linux runs the shell in its own process space (code.claude.com/docs/en/env-vars).
   const claudeEnv = planned && { ...planned, [HELPER_MARKER]: "1", ...(mac ? {} : { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" }) };

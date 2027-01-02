@@ -41,10 +41,13 @@ RUN git init -q /tmp/seq-bin && cd /tmp/seq-bin \
 
 # ~/.boss-os takes the agents' new folders (their action log among them) and is sticky and root's, with the link to the
 # code root's too: the node user can add to it, and cannot move or replace the link the runner runs its code from.
-RUN mkdir -p /app /home/node/.boss-os && ln -s /app /home/node/.boss-os/runtime && chown -R node:node /app /home/node \
+# ~/.agent-private is the runner's own: what it later trusts goes there, and every jail covers it (jail/inside.sh).
+RUN mkdir -p /app /home/node/.boss-os /home/node/.agent-private && ln -s /app /home/node/.boss-os/runtime && chown -R node:node /app /home/node && chmod 0700 /home/node/.agent-private \
   && chown -h root:root /home/node/.boss-os/runtime && chown root:node /home/node/.boss-os && chmod 1775 /home/node/.boss-os
 USER node
-ENV HOME=/home/node USER=node BOSS_OS_REPO=/app BOSS_AGENT_HOME=/app PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+# Auto memory loads whatever --setting-sources says, from a folder a jailed program can write; a fresh container has none
+# of its own, so no Claude run here loads it (code.claude.com/docs/en/agent-sdk/claude-code-features).
+ENV HOME=/home/node USER=node BOSS_OS_REPO=/app BOSS_AGENT_HOME=/app PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
 RUN git clone -q --depth 1 https://github.com/seq23/boss-os.git /app
 WORKDIR /app
 RUN npm ci --no-audit --no-fund > /dev/null

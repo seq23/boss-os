@@ -3,12 +3,13 @@
  * HOW IT BREAKS: a stopped turn leaves a process working after its lease is freed; the image runs as
  * root, carries a secret or takes "latest"; the runner loses the class, the size or the 60-minute room.
  */
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, it, vi } from "vitest";
 import { stoppable } from "../scripts/ops/container-agent-turn.mjs";
+import { runAgent } from "../scripts/ops/simone.mjs";
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
@@ -74,6 +75,8 @@ describe("the agent turn image and its room on the runner", () => {
   it("refuses every Claude session in the image /proc, and proves the jail with the line the TEST turn runs", () => {
     const managed = JSON.parse(readFileSync("workers/jobs-runner/jail/managed-settings.json", "utf8"));
     expect(managed.permissions.deny).toContain("Read(//proc/**)");
+    // A helper can write the memory folder, and memory loads whatever --setting-sources says.
+    expect(dockerfile).toMatch(/^ENV .*CLAUDE_CODE_DISABLE_AUTO_MEMORY=1/m);
     expect(dockerfile).toContain("COPY workers/jobs-runner/jail/managed-settings.json /etc/claude-code/managed-settings.json");
     const check = /^const CHECK = String\.raw`(.+)`;$/m.exec(readFileSync("scripts/ops/jail-proof.mjs", "utf8"))![1];
     expect(readFileSync("docs/boss/CLOUD_BACKUP_TEST_TURNS.md", "utf8")).toContain(check);
@@ -87,5 +90,52 @@ describe("the agent turn image and its room on the runner", () => {
     expect(agent.rollout_active_grace_period).toBeGreaterThan(60 * 60);
     expect(toml.durable_objects.bindings).toContainEqual({ name: "AGENT", class_name: "AgentRunner" });
     expect(toml.migrations.flatMap((m: any) => m.new_sqlite_classes)).toContain("AgentRunner");
+  });
+});
+
+describe("what a jailed program can write", () => {
+  it("never includes a checkout the runner runs npm in, or the runner's own folder", () => {
+    const kept = /^for folder in (.+); do$/m.exec(readFileSync("workers/jobs-runner/jail/inside.sh", "utf8"))![1]!.split(" ");
+    expect(kept).toContain("/tmp");
+    expect(kept.filter((folder) => /GitHub|agent-private/.test(folder))).toEqual([]);
+  });
+});
+
+describe("her tools socket in the image", () => {
+  async function herRun(image: boolean) {
+    const home = mkdtempSync("/tmp/tt-"); // short: the run's unix socket lives under it
+    if (image) mkdirSync(join(home, ".agent-private"));
+    vi.stubEnv("HOME", home);
+    let seen = { turn: "", settings: "", socketThere: false };
+    const message = { body: "hello", source: "boss_page" };
+    await runAgent({ id: "tsk", lease: 1, roster: [], message } as never, "PROMPT", async () => ({ ok: true }), "claude_seat", null, {
+      runAsImpl: async (_who: string, options: { env: Record<string, string> }) => {
+        const turn = options.env.AGENT_TOOLS_TURN ?? "";
+        const settings = String(/--settings (\S+)/.exec(options.env.AI_RUN_CLAUDE_ARGS!)![1]);
+        const server = JSON.parse(readFileSync(String(/--mcp-config (\S+)/.exec(options.env.AI_RUN_CLAUDE_ARGS!)![1]), "utf8"));
+        const socket = join(home, ".agent-private", turn, "tools.sock");
+        seen = { turn, settings, socketThere: Boolean(turn) && existsSync(socket) && JSON.stringify(server).includes(socket) };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    } as never);
+    const left = image ? readdirSync(join(home, ".agent-private")) : [];
+    rmSync(home, { recursive: true, force: true });
+    vi.unstubAllEnvs();
+    return { ...seen, home, left };
+  }
+
+  it("is in the turn's own folder, named only to her own run, and gone afterwards", async () => {
+    const cloud = await herRun(true);
+    expect(cloud.turn).toMatch(/^[0-9a-f-]{36}$/);
+    expect(cloud.socketThere).toBe(true);
+    expect(cloud.settings).toBe(join(cloud.home, ".agent-private", cloud.turn, "settings.json"));
+    expect(cloud.left).toEqual([]);
+    expect(process.env.AGENT_TOOLS_TURN).toBeUndefined();
+  });
+
+  it("stays where it was on her Mac, which has no such folder", async () => {
+    const mac = await herRun(false);
+    expect(mac.turn).toBe("");
+    expect(mac.settings).toContain(join(mac.home, ".boss-os", "simone"));
   });
 });
