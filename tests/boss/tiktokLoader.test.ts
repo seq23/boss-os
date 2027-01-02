@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
 import { tiktokTick } from "../../src/worker/boss/growth/tiktokLoader";
+import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import MAP from "../../src/shared/boss/growth/tiktokAccounts.json";
 import { all, apiJson, row, stubFetch, uid } from "./helpers";
 import { askToBrowse } from "../../scripts/ops/lib/tiktok-browse.mjs";
@@ -105,6 +106,14 @@ describe("a video goes to one account, once", () => {
     expect(other.status).toBe(409);
     expect(other.body.error).toContain(dw.code);
     expect(posts).toHaveLength(1);
+  });
+
+  it("keeps the ledger through a restore of a copy taken before the load", async () => {
+    const snap = await takeSnapshot(env as any, "before-load");
+    await send(record());
+    const done = await apiJson<any>("/api/vault/restore", { method: "POST", body: { snapshot_id: snap.id, mode: "replace", confirm: "REPLACE" } });
+    expect(done.body.data.status).toBe("applied");
+    expect(await ledger()).toEqual([expect.objectContaining({ account: dw.code, state: "scheduled" })]);
   });
 
   it("looks in Buffer after a lost answer instead of sending again", async () => {

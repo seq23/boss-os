@@ -10,8 +10,11 @@ import { dropBridgeCards, unapproveAll } from "../agentBridge/core";
 
 export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 
-/** Tables whose rows can never be deleted or replaced (a trigger refuses it): a restore only adds the rows they lack. */
-export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions", "agent_bridge_audit"]);
+/**
+ * A restore never deletes or replaces rows in these, it only adds the ones they lack: two have a trigger that
+ * refuses it, and tiktok_loads is the once-only ledger, where an older copy would forget a video was already loaded.
+ */
+export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions", "agent_bridge_audit", "tiktok_loads"]);
 
 /**
  * Snapshot coverage.
@@ -449,6 +452,8 @@ const SNAPSHOT_TABLES = [
   "agent_bridge_runs",
   // Her passkeys and the open challenges (0451): snapshotted, never restored (NEVER_RESTORED).
   "agent_bridge_passkeys", "agent_bridge_taps",
+  // The TikTok loader's ledger (0458): forgotten, it would let the same video be posted twice.
+  "tiktok_loads",
 ] as const;
 
 /** A restore never deletes or writes these: an old copy could bring back a passkey she retired, or a spent tap. */
