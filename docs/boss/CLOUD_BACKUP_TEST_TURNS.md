@@ -127,3 +127,6 @@ coordinator has read one list and `--delete` is added to that step.
 - Cloudflare gives no list of the images an older Worker version needs, and a rollback to a version whose image
   was deleted errors ([image management](https://developers.cloudflare.com/containers/guides/image-management/)).
   The newest 3 are the rollback cover.
+- On 2 Jan 2027 the vault's general Cloudflare token answered 403 to this read, and the list was read with the
+  Mac's wrangler sign-in: 64 images of the runner, 36.91 GB, 59 listed to go. The deploy step uses the
+  runner's own token, whose first read is the next deploy.
