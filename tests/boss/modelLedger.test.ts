@@ -716,6 +716,8 @@ describe("a paid read Anthropic refuses for good is never silent", () => {
   it("one alarm however often it is refused, closed by the next answer; an outage or no credit raises none", async () => {
     says(529, { error: { message: "overloaded" } });
     await expect(call()).rejects.toThrow("529");
+    says(429, { error: { message: "rate limited" } });
+    await expect(call()).rejects.toThrow("429");
     says(400, { error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
     await expect(call()).rejects.toThrow("NAMED STOP");
     expect(await alarms()).toEqual([]);
@@ -730,6 +732,20 @@ describe("a paid read Anthropic refuses for good is never silent", () => {
   });
 
   const open = async () => (await env.DB.prepare(`SELECT alarm_key, hers, task_id FROM system_alarms WHERE status = 'open' AND alarm_key LIKE 'output:claude-api-refused:%' ORDER BY alarm_key`).all()).results;
+
+  it("an alarm that cannot be written changes nothing: a good read keeps its answer, a refused one its own error", async () => {
+    const real = env.DB;
+    const noAlarms = new Proxy(real as any, { get: (db, k) => (k === "prepare" ? (sql: string) => { if (sql.includes("system_alarms")) throw new Error("alarm store down"); return db.prepare(sql); } : typeof db[k] === "function" ? db[k].bind(db) : db[k]) });
+    (env as any).DB = noAlarms;
+    try {
+      says(200, answer);
+      expect(await call()).toBe("yes");
+      says(400, { error: { message: "tool_choice: not supported" } });
+      await expect(call()).rejects.toThrow("400");
+    } finally {
+      (env as any).DB = real;
+    }
+  });
 
   it("the refused read asks Anthropic once and files nothing itself; the daily run files one repair", async () => {
     const fetched = vi.fn(async () => new Response(JSON.stringify({ error: { message: "bad request" } }), { status: 400 }));
