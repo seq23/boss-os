@@ -10,9 +10,10 @@ import { claimCall, noelleSwitchedOn, releaseCall, undoGithubClaim } from "../..
 import { DIRECTOR } from "../../growth/run";
 import { getSetting, setSetting } from "../../lib/settings";
 import { noticeOnce as morningLine } from "../../router/modelLedger";
+import { macSeen } from "../../queue/freeRung";
 import { githubRefusing } from "../agentTurn";
-import { SIMONE, claimSimone, releaseSimone, undoContainerClaim } from "../simone";
-import { containerFailedKey, countStart, DISPATCH_FAILED_WAIT_MS, githubDue, recordWake, STARTS_AN_HOUR, startsThisHour } from "../wakeTimes";
+import { OWNER_SOURCES, SIMONE, TEXT_AFTER_MS, claimSimone, releaseSimone, undoContainerClaim } from "../simone";
+import { containerFailedKey, countStart, DISPATCH_FAILED_WAIT_MS, githubDue, macLane, recordWake, ROUTINE_MAC_MS, STARTS_AN_HOUR, startsThisHour } from "../wakeTimes";
 import { leaseFree, leaseRow, releaseLease, takeLease, type Agent } from "./lease";
 import { budgetRefusal, endRun, meterNotes, spent, startRun } from "./meter";
 
@@ -126,7 +127,35 @@ export async function containerCanTake(env: Env, agent: Agent, now = Date.now(),
   return !(await budgetRefusal(env.DB, now));
 }
 
-export type Handed = Woke | "idle" | "held_off" | "capped";
+export type Handed = Woke | "idle" | "held_off" | "capped" | "waits_for_text";
+
+/** The longest new turns are held for the text answer's try: three of its five-minute checks. */
+export const TEXT_TRY_HOLD_MS = 15 * 60_000;
+
+/**
+ * One of her asks a turn ran out of time on is the text answer's next (simone.ts). Once it is 30 minutes old and past
+ * its wait, no new turn starts until the text answer has tried it (its claim drops `agent_capped`): the one-minute tick
+ * would otherwise give every fresh ask a turn ahead of the five-minute text check. Counted from the first turn held
+ * back, so an ask the text answer never reaches cannot stop the backup.
+ */
+async function textTryDue(env: Env, now: number): Promise<boolean> {
+  // The text answer runs only with her Mac away (simoneFallback.ts).
+  const lane = await macLane(env.DB, "simone", now);
+  if (lane === "alive" || (lane === "unknown" && await macSeen(env, now, ROUTINE_MAC_MS))) return false;
+  const { results } = await env.DB.prepare(
+    `SELECT id, json_extract(input, '$.agent_text_held') AS held FROM tasks
+       WHERE employee_id = ? AND status = 'queued' AND created_at <= ?
+         AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_capped') IS NOT NULL
+           AND json_extract(input, '$.source') IN ${OWNER_SOURCES} AND json_extract(input, '$.agent_mac_only') IS NOT 1
+           AND COALESCE(json_extract(input, '$.agent_after'), 0) <= ? END`,
+  ).bind(SIMONE, now - TEXT_AFTER_MS, now).all<{ id: string; held: number | null }>();
+  let due = false;
+  for (const ask of results ?? []) {
+    if (ask.held === null) await env.DB.prepare("UPDATE tasks SET input = json_set(input, '$.agent_text_held', ?) WHERE id = ?").bind(now, ask.id).run();
+    due ||= now - (ask.held ?? now) < TEXT_TRY_HOLD_MS;
+  }
+  return due;
+}
 
 /** The one-minute tick's last step: a turn only for what GitHub could not start, paced like GitHub's own runs. */
 export async function handOff(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP): Promise<Handed> {
@@ -141,6 +170,10 @@ export async function handOff(env: Env, agent: Agent, now = Date.now(), map: unk
   if (now - failedAt < DISPATCH_FAILED_WAIT_MS) return "held_off";
   const starts = await startsThisHour(env.DB, agent, "cloud", now);
   if (starts.length >= STARTS_AN_HOUR) return "capped";
+  if (agent === "simone" && await leaseFree(env, agent, now)) {
+    await reapCloud(env, agent, now);
+    if (await textTryDue(env, now)) return "waits_for_text";
+  }
   const woke = await startContainerTurn(env, agent, now, map);
   if (woke === "not_started") await setSetting(env.DB, containerFailedKey(agent), String(now));
   if (woke === "started") {

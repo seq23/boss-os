@@ -178,7 +178,9 @@ interface ClaimedTask {
  * today's pass is the check, so yesterday's leftover never runs beside it.
  */
 /** The asks her own words filed: the only ones the text-only answer takes. */
-const OWNER_SOURCES = "('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice')";
+export const OWNER_SOURCES = "('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice')";
+/** How old one of them must be before the text-only answer takes it. */
+export const TEXT_AFTER_MS = 30 * 60_000;
 /**
  * What the container may take: asks GitHub could not start, and, while GitHub is refusing, what is due. Not one of her
  * asks a container turn ran out of time on (`agent_capped`, cloud/lease.ts) until the text answer or her Mac has had it.
@@ -212,7 +214,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
     ? "json_remove(json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_cloud_tried', 1), '$.agent_unstarted', '$.steer_pending')"
     : turn
       ? "json_set(json_remove(input, '$.steer_pending', '$.agent_handoff'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
-      : `json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending', '$.agent_capped'${cloud ? "" : ", '$.agent_handoff'"})`;
+      : `json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending', '$.agent_capped', '$.agent_text_held'${cloud ? "" : ", '$.agent_handoff'"})`;
   // ONE TURN AT A TIME: a GitHub run holds off every claim; her Mac's running turn holds off GitHub unless her Mac is gone.
   const macGone = turn !== null && await macLane(env.DB, "simone", now) === "missing";
   const row = await env.DB.prepare(
@@ -248,7 +250,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            json_extract(input, '$.source') = 'tech_request', attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0), created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
-    now, ...(turn ? box ? [turn] : [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
+    now, ...(turn ? box ? [turn] : [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - TEXT_AFTER_MS, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
     Number(cloud || turn !== null), Number(turn !== null && !box), now - GITHUB_RETRY_MS,
     Number(box !== null), ...containerTakes(box, now),
