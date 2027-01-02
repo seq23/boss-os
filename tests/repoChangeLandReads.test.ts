@@ -40,7 +40,7 @@ async function tick({ state = "OPEN", body = BODY, reply = verdict(), fetched = 
   stub("gh", `[ "$1 $2" = "pr view" ] && { cat "${home}/view.json"; exit 0; }\nexit 1`);
   stub("git", `case "$*" in\n rev-parse*) echo ${fetched} ;;\n merge-base*) echo ${"c".repeat(40)} ;;\n *name-status*) printf 'M\\0notes/list.txt\\0' ;;\n diff*) echo "+invented changed line" ;;\nesac`);
   stub("judge", `cat > "${home}/review-prompt.txt"\ncat "${home}/answer.json"; echo`);
-  stub("claude", `printf '%s' "$2" > "${home}/prompt.txt"\ncp "${home}/result.json" "${work}/land.json"`);
+  stub("claude", `printf '%s' "$2" > "${home}/prompt.txt"\nprintf '%s' "$LAND_JUDGED_HEAD" > "${home}/judged-head.txt"\ncp "${home}/result.json" "${work}/land.json"`);
 
   const posts: { path: string; body: any }[] = [];
   let claimed = false;
@@ -88,7 +88,7 @@ describe("the repo lane's land phase", () => {
     const command = /`land 1 --reads="([^"]*)"`/.exec(run.read("prompt.txt") ?? "");
     expect(command, run.out).not.toBeNull();
     expect(command![1]).toBe("expert: the guard is sound and (fully tested) (independent model read) | buyer: the owner gets a working list again (independent model read) | lawyer: n/a - no data or terms change (independent model read)");
-    expect(run.read("prompt.txt")).toContain(`must show \`${HEAD}\``);
+    expect(run.read("judged-head.txt")).toBe(HEAD);
     expect(run.read("review-prompt.txt")).toContain("+invented changed line");
     expect(recorded(run.home)).toMatchObject({ head: HEAD, reads: command![1] });
     expect(run.paths, run.out).toEqual(["land"]);
@@ -117,6 +117,7 @@ describe("the repo lane's land phase", () => {
     expect(run.paths, run.out).toEqual(["land"]);
     expect(run.sent[0]!.body).toMatchObject({ merge_sha: "feed123" });
     expect(run.read("prompt.txt")).toContain("already merged as feed123. Do NOT run");
+    expect(run.read("judged-head.txt")).toBe("");
     expect(run.read("review-prompt.txt")).toBeNull();
   }, 60_000);
 });

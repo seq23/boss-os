@@ -1033,6 +1033,9 @@ async function runPhase(claim) {
   if (start?.state === "refused") { await failOut("READS_REVIEW_OWED", start.why); return; }
   if (start?.state === "unread") { say(start.why); await release(row, start.why, log); return; }
   const mergedSha = start?.state === "merged" ? start.sha : null;
+  // `land` itself refuses any other head (seq-bin land, HEAD_MOVED_SINCE_REVIEW). Set here, never left to the prompt;
+  // every engine's environment starts from this one, and the next phase starts without it.
+  if (start?.state === "reads") process.env.LAND_JUDGED_HEAD = start.head; else delete process.env.LAND_JUDGED_HEAD;
   /*
    * R5/R6/R28 — THE VAULT FIRST. Look up the runbook's secret names by exact name, then by vendor
    * prefix. Found keys are injected into the repo's own runs, never into the model. The result

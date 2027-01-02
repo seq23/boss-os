@@ -262,10 +262,9 @@ The PR's checks are recorded green and her approval is on the record. Land it an
 {{PROOF}}
 ```
 
-1. If "Already landed" above says YES, skip to step 2. Otherwise `gh pr view {{PR_NUMBER}} --json headRefOid`
-   must show `{{READS_HEAD}}`, the head the independent judge read; if it does not, BLOCK with
-   `HEAD_MOVED_SINCE_REVIEW`. Then in `{{REPO_PATH}}` run exactly: `{{LAND}} {{PR_NUMBER}} --reads="{{READS}}"`.
-   The reads are that judge's: never write, change or add one, and never `--owner`. It verifies green, merges, watches
+1. If "Already landed" above says YES, skip to step 2. Otherwise in `{{REPO_PATH}}` run exactly: `{{LAND}} {{PR_NUMBER}} --reads="{{READS}}"`.
+   `land` lands only `{{READS_HEAD}}`, the head the independent judge read, and stops `HEAD_MOVED_SINCE_REVIEW` on any
+   other. The reads are that judge's: never write, change or add one, and never `--owner`. It verifies green, merges, watches
    `main` to a terminal state and deploys per repo — or refuses and says why. If it refuses (not
    green, head moved, main red, no deploy route recorded for this repo), BLOCK with its reason as
    the `why`; do not work around it, do not merge by any other means.
