@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { changesTheLander } from "../scripts/ops/lib/agent-land-judge.mjs";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -25,12 +26,14 @@ const reads = { expert: "the guard is `sound` and $(fully tested)", buyer: "the 
 const verdict = (over: object = {}) => JSON.stringify({ class: "none", reads, ...over });
 const BODY = "Review class: none — an internal fix only";
 
-async function tick({ state = "OPEN", body = BODY, reply = verdict(), fetched = HEAD, result = { merge_sha: "abc1234", needs_secrets: [], live_proof: {} } as object } = {}) {
+async function tick({ state = "OPEN", unanswered = 0, body = BODY, reply = verdict(), fetched = HEAD, result = { merge_sha: "abc1234", needs_secrets: [], live_proof: {} } as object } = {}) {
   const home = mkdtempSync(path.join(tmpdir(), "rc-reads-"));
   dirs.push(home);
   const bin = path.join(home, "bin");
   const work = path.join(home, "work", row.id);
   mkdirSync(bin, { recursive: true });
+  mkdirSync(work, { recursive: true });
+  if (unanswered) writeFileSync(path.join(work, "land-unanswered.json"), JSON.stringify({ times: unanswered }));
   mkdirSync(path.join(home, "repos", "how-we-know", ".git"), { recursive: true });
   writeFileSync(path.join(home, "repos", "how-we-know", "RUNBOOK.md"), "# Invented runbook\n");
   writeFileSync(path.join(home, "result.json"), JSON.stringify(result));
@@ -74,7 +77,8 @@ async function tick({ state = "OPEN", body = BODY, reply = verdict(), fetched = 
   }
   const read = (f: string) => (existsSync(path.join(home, f)) ? readFileSync(path.join(home, f), "utf8") : null);
   const sent = posts.filter((p) => p.path !== "claim");
-  return { home, sent, paths: sent.map((p) => p.path), out, read };
+  const count = () => JSON.parse(read(`work/${row.id}/land-unanswered.json`) ?? "null");
+  return { home, sent, paths: sent.map((p) => p.path), out, read, count, marked: () => existsSync(path.join(work, "land.json.reported")) };
 }
 
 const recorded = (home: string) => {
@@ -112,12 +116,41 @@ describe("the repo lane's land phase", () => {
     }
   }, 60_000);
 
-  it("settles an already merged pull request as merged, with no review and no second land", async () => {
-    const run = await tick({ state: "MERGED", result: { blocked: { tag: "READS_MISSING", why: "no reads" }, needs_secrets: [] } });
+  it("fails by name after five tries with no answer, and starts the count again after one", async () => {
+    const run = await tick({ reply: "no verdict", unanswered: 4 });
+    expect(run.paths, run.out).toEqual(["failed"]);
+    expect(run.sent[0]!.body.failure).toMatch(/^NAMED STOP \[JUDGE_NO_ANSWER\] asked 5 times/);
+    expect((await tick({ unanswered: 4 })).count()).toBeNull();
+    expect((await tick({ reply: "no verdict" })).count()).toMatchObject({ times: 1 });
+  }, 60_000);
+
+  it("fails by name when the pull request was closed unmerged, and asks no judge", async () => {
+    const run = await tick({ state: "CLOSED" });
+    expect(run.paths, run.out).toEqual(["failed"]);
+    expect(run.sent[0]!.body.failure).toMatch(/^NAMED STOP \[PR_CLOSED_UNMERGED\]/);
+    expect(run.read("review-prompt.txt")).toBeNull();
+    expect(run.marked(), "a mark with no result would hide the next landing").toBe(false);
+  }, 60_000);
+
+  it("finishes an already merged pull request with land itself, asking no review", async () => {
+    const run = await tick({ state: "MERGED" });
     expect(run.paths, run.out).toEqual(["land"]);
     expect(run.sent[0]!.body).toMatchObject({ merge_sha: "feed123" });
-    expect(run.read("prompt.txt")).toContain("already merged as feed123. Do NOT run");
+    expect(run.read("prompt.txt")).toMatch(/already merged as feed123\. Merged is not deployed: run exactly `[^`]*land 1`, with no reads/);
     expect(run.read("judged-head.txt")).toBe("");
     expect(run.read("review-prompt.txt")).toBeNull();
   }, 60_000);
+
+  it("never records a merged change as done when its deploy stopped", async () => {
+    const run = await tick({ state: "MERGED", result: { blocked: { tag: "MAIN_RED", why: "merged, nothing was deployed" }, needs_secrets: [], live_proof: { page: "the old page" } } });
+    expect(run.paths, run.out).toEqual(["failed"]);
+    expect(run.sent[0]!.body.failure).toMatch(/^NAMED STOP \[MAIN_RED\] merged, nothing was deployed/);
+  }, 60_000);
+
+  it("a change to what lands by itself is never landed by itself", () => {
+    for (const path of ["scripts/ops/repo-change.mjs", "scripts/ops/repo-change-prompt.md", "scripts/ops/lib/agent-land-judge.mjs", "scripts/validate/the-repo-lane-lands-only-on-green.mjs"]) expect(changesTheLander(path, "boss-os"), path).toBe(true);
+    for (const path of ["land", "pov-gates.mjs"]) expect(changesTheLander(path, "seq-bin"), path).toBe(true);
+    expect(changesTheLander("land", "how-we-know")).toBe(false);
+    expect(changesTheLander("src/worker/index.ts", "boss-os")).toBe(false);
+  });
 });

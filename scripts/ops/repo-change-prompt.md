@@ -262,7 +262,7 @@ The PR's checks are recorded green and her approval is on the record. Land it an
 {{PROOF}}
 ```
 
-1. If "Already landed" above says YES, skip to step 2. Otherwise in `{{REPO_PATH}}` run exactly: `{{LAND}} {{PR_NUMBER}} --reads="{{READS}}"`.
+1. If "Already landed" above says YES, do what it says there and go to step 2. Otherwise in `{{REPO_PATH}}` run exactly: `{{LAND}} {{PR_NUMBER}} --reads="{{READS}}"`.
    `land` lands only `{{READS_HEAD}}`, the head the independent judge read, and stops `HEAD_MOVED_SINCE_REVIEW` on any
    other. The reads are that judge's: never write, change or add one, and never `--owner`. It verifies green, merges, watches
    `main` to a terminal state and deploys per repo — or refuses and says why. If it refuses (not

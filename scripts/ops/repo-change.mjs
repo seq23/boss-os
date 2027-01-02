@@ -811,6 +811,7 @@ export function screenshotPaths(proof, row) {
 const STOP_WORDS = {
   CHECKS_RED: "the checks failed", NO_CHECKS: "no checks ran", DRIVE_EMPTY: "the Drive folder was empty",
   PHASE_STUCK: "the work got stuck", POST_LAND_STEP_FAILED: "the step after going live failed",
+  PR_CLOSED_UNMERGED: "its pull request was closed without merging", JUDGE_NO_ANSWER: "its review never came back",
 };
 export function stopWords(tag) {
   return STOP_WORDS[tag] ?? String(tag ?? "a problem").toLowerCase().replace(/_/g, " ");
@@ -1030,8 +1031,17 @@ async function runPhase(claim) {
     mkdirSync(reviews, { recursive: true });
     writeFileSync(join(reviews, `reads-${start.head.slice(0, 12)}.json`), JSON.stringify({ pr: row.pr_url, head: start.head, reads: start.reads, at: new Date().toISOString() }, null, 2));
   }
-  if (start?.state === "refused") { await failOut("READS_REVIEW_OWED", start.why); return; }
-  if (start?.state === "unread") { say(start.why); await release(row, start.why, log); return; }
+  // `fail`, never `failOut`: nothing was written yet, and a mark with no land.json would hide the next landing's report.
+  if (start?.state === "refused") { await fail(row, "READS_REVIEW_OWED", start.why, log); return; }
+  if (start?.state === "closed") { await fail(row, "PR_CLOSED_UNMERGED", start.why, log); return; }
+  const unansweredFile = join(dir, "land-unanswered.json");
+  if (start?.state === "unread") {
+    const times = (readJson(unansweredFile)?.times ?? 0) + 1;
+    if (times >= MAX_UNANSWERED) { spawnSync("rm", ["-f", unansweredFile]); await fail(row, "JUDGE_NO_ANSWER", `asked ${times} times, and ${start.why}`, log); return; }
+    writeFileSync(unansweredFile, JSON.stringify({ times }));
+    say(start.why); await release(row, start.why, log); return;
+  }
+  if (start) spawnSync("rm", ["-f", unansweredFile]);
   const mergedSha = start?.state === "merged" ? start.sha : null;
   // `land` itself refuses any other head (seq-bin land, HEAD_MOVED_SINCE_REVIEW). Set here, never left to the prompt;
   // every engine's environment starts from this one, and the next phase starts without it.
@@ -1058,7 +1068,7 @@ async function runPhase(claim) {
     POST_LAND_COMMAND: row.post_land_command ?? "(none — the plan named no post-land step; post_land MUST be null)",
     POST_LAND_PROOF: row.post_land_proof ?? "(none)",
     ALREADY_LANDED: landedEarlier ? `YES — merged as ${landedEarlier} on a previous tick. Do NOT run ${LAND} again; write that merge_sha, re-check the live proof, and run ONLY the post-land step.`
-      : mergedSha ? `YES — GitHub shows this pull request already merged as ${mergedSha}. Do NOT run ${LAND}. Bring main up to date (git pull --ff-only), write that merge_sha, prove it live, and run only the recorded post-land step, if there is one.`
+      : mergedSha ? `YES — GitHub shows this pull request already merged as ${mergedSha}. Merged is not deployed: run exactly \`${LAND} ${row.pr_number}\`, with no reads. It merges nothing; it watches main and finishes the deploy. Write that merge_sha. If it stops, report its NAMED STOP as your block, with the merge_sha. Then prove it live and run the recorded post-land step, if there is one.`
       : "no",
     READS: start?.reads ?? "(none)", READS_HEAD: start?.head ?? "(none)",
     GRID_REPOS: [...gridRepoNames(), ...REGISTERED_REPOS.map((r) => `${r.name} (${r.github_repo}, registered)`)].join(", "), GITHUB_DIR,
@@ -1202,11 +1212,8 @@ async function runPhase(claim) {
    * a row with a recorded post-land step IS that step's failure: it is reshaped into `post_land`
    * here, and the rework branch (MAX_REWORKS, /rework) decides, exactly as for an honest rc.
    */
-  // Merged is merged: GitHub's sha stands, and with no post-land step there is nothing left that could block it.
-  if (mergedSha) {
-    out.merge_sha = mergedSha;
-    if (out.blocked && !row.post_land_command) { say(`${row.id} is already merged; the block (${out.blocked.tag}) does not undo that.`); delete out.blocked; }
-  }
+  // GitHub's sha stands. A block stays a block: merged is not deployed, and only `land` finishing says it is.
+  if (mergedSha) out.merge_sha = mergedSha;
   if (phase === "land" && out.blocked && out.merge_sha && row.post_land_command && !out.post_land) {
     const tag = String(out.blocked.tag ?? "BLOCKED").replace(/[^A-Z_]/g, "_");
     out.post_land = { command: String(row.post_land_command).trim(), rc: 1, output_tail: `NAMED STOP [${tag}] ${String(out.blocked.why ?? "")}`.slice(0, 1500), proof: null };
@@ -1543,12 +1550,14 @@ function shipReviewFor(row, run = spawnSync) {
 /**
  * WHAT THE LAND PHASE STARTS FROM (1 Jan 2027: green PRs 1292 and 1293 stopped READS_MISSING, since `land` asks for
  * the expert's, buyer's and lawyer's reads and nobody in the lane wrote them). A PR already merged is settled as
- * merged: `land` is not run. An open one takes its reads from the judge Simone and Noelle already land through
+ * merged; `land` then only finishes its main run and deploy. An open one takes its reads from the judge Simone and Noelle already land through
  * (`lib/agent-land-judge.mjs`): a fresh tool-less model reads the whole diff at this head, never the builder or the
  * land phase. What it refuses is owed to a reviewer or the owner. It is asked here, now, so no file a build could
  * have written is ever read back as a review.
- * Returns { state: "merged", sha } | { state: "reads", head, reads } | { state: "refused" | "unread", why }.
+ * Returns { state: "merged", sha } | { state: "reads", head, reads } | { state: "refused" | "closed" | "unread", why }.
  */
+/** How many times a landing waits for an answer before it fails by name: each try can cost a model call. */
+export const MAX_UNANSWERED = 5;
 export function landStart(row, repo, repoPath, { run = spawnSync, judge = judgeDiffNow } = {}) {
   const slug = row.github_repo ?? `${GRID_OWNER}/${repo}`;
   const at = `${slug}#${row.pr_number}`;
@@ -1560,6 +1569,7 @@ export function landStart(row, repo, repoPath, { run = spawnSync, judge = judgeD
   let pr = null;
   try { pr = JSON.parse(sh("gh", ["pr", "view", String(row.pr_number), "--repo", slug, "--json", "state,title,body,labels,headRefOid,baseRefName,mergeCommit"])); } catch { /* unreadable */ }
   if (pr?.state === "MERGED" && pr.mergeCommit?.oid) return { state: "merged", sha: pr.mergeCommit.oid };
+  if (pr?.state === "CLOSED") return { state: "closed", why: `${at} was closed without merging, so there is nothing to land. Nothing was landed.` };
   if (pr?.state !== "OPEN") return unread(pr?.state ? `GitHub shows the pull request ${pr.state}` : "the pull request could not be read");
   const head = String(pr.headRefOid ?? "");
   const refused = ({ code, why }) => ({ state: "refused", why: `a reviewer or Sequoia owes the review of ${at} at ${head.slice(0, 12)}: the lane's judge will not give its reads (${code}: ${why}). Nothing was landed. Once they land it, retry this change and it settles as merged.` });
