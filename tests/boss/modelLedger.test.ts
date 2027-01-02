@@ -13,6 +13,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anthropic, creditOut } from "../../src/worker/boss/router/anthropic";
 import { claudeApiGate, claudeApiState, cloudflareMonth, herKeyEmergency, mayOptionalCloudflareWorkRun, putCloudflareMonth, recordClaudeApiSpend, runModelUsageWeekly } from "../../src/worker/boss/router/modelLedger";
+import { cappedClaudeApi } from "../../src/worker/boss/router/claudeApi";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
 import { readLadder, setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { setSetting } from "../../src/worker/boss/lib/settings";
@@ -698,5 +699,31 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
       expect((await handleRequest(new Request(url, { headers: { authorization: `Bearer ${WP_TOKEN}` } }), { ...outer, BOSS_LEDGER_TOKEN: TOKEN } as unknown as Env)).status).toBe(401);
       expect((await handleRequest(new Request(url, { headers: { authorization: "Bearer short" } }), { ...outer, BOSS_LEDGER_TOKEN: TOKEN, BOSS_LEDGER_TOKEN_WESTPEEK: "short" } as unknown as Env)).status).toBe(401);
     });
+  });
+});
+
+describe("a paid read Anthropic refuses for good is never silent", () => {
+  const call = () => {
+    const api = cappedClaudeApi({ ...env, ANTHROPIC_API_KEY: "k" }, { db: env.DB, caller: "outreach_reply", kind: "first_read" });
+    if (!api.ready) throw new Error(api.detail);
+    return api.call({ model: "claude-sonnet-5-5", prompt: "hi", maxOutputTokens: 50 });
+  };
+  const alarms = async () => (await env.DB.prepare(`SELECT status, seen, text FROM system_alarms WHERE alarm_key = 'output:claude-api-refused:outreach_reply'`).all()).results;
+  const says = (status: number, body: unknown) => vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status }));
+
+  it("one alarm however often it is refused, closed by the next answer; an outage or no credit raises none", async () => {
+    says(529, { error: { message: "overloaded" } });
+    await expect(call()).rejects.toThrow("529");
+    says(400, { error: { message: "Your credit balance is too low to access the Anthropic API." } });
+    await expect(call()).rejects.toThrow("NAMED STOP");
+    expect(await alarms()).toEqual([]);
+    await env.DB.exec("DELETE FROM claude_api_ledger");
+    says(400, { error: { message: "tool_choice: not supported" } });
+    await expect(call()).rejects.toThrow("400");
+    await expect(call()).rejects.toThrow("400");
+    expect(await alarms()).toMatchObject([{ status: "open", seen: 2, text: expect.stringContaining("outreach_reply") }]);
+    says(200, answer);
+    expect(await call()).toBe("yes");
+    expect(await alarms()).toMatchObject([{ status: "closed" }]);
   });
 });
