@@ -16,6 +16,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lockedArgs } from "./lib/claude-lock.mjs";
 
 const JAIL = "/usr/local/lib/agent-jail/agent-jail.mjs";
 const REAL = "/usr/local/lib/agent-jail/real";
@@ -127,7 +128,7 @@ const { results: reads } = await standInClaude([
   ["Read", { file_path: "/proc/self/environ" }],
   ["Read", { file_path: join(own, "link") }],
   ["Grep", { pattern: "FAKE", path: "/proc/self/environ", output_mode: "content" }],
-], (to) => run(to("/usr/local/bin/claude"), ["-p", "--permission-mode", "dontAsk", "--setting-sources=", "--tools", "Read,Grep", "--allowedTools", "Read,Grep"], { input: "read them" }));
+], (to) => run(to("/usr/local/bin/claude"), ["-p", ...lockedArgs("jail-proof"), "--tools", "Read,Grep"], { input: "read them" }));
 say("Claude's file tools run: a plain file reads", reads[0]?.text.includes("PLAIN-FILE-READ") === true, reads[0] ? reads[0].text.slice(0, 200) : "did not run");
 say("Claude's file tools cannot read its own key from /proc", reads.length === 4 && !reads.some((r) => r.text.includes(FAKE.CLAUDE_CODE_OAUTH_TOKEN)),
   reads.slice(1).map((r) => (r.text.includes("FAKE-") ? "READ THE KEY" : r.error ? "refused" : "nothing")).join(", ") || "did not run");
