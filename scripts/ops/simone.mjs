@@ -319,7 +319,7 @@ export function techWalls(settingsJson) {
   return JSON.stringify(s, null, 2);
 }
 
-/** A bridge run holds its tool server and reads only its own run folder: no brains, notes, task sheets or web. */
+/** A spoken or bridge run holds its tool server and reads only its own run folder: no brains, notes, task sheets or web. */
 export function bridgeWalls(settingsJson) {
   const s = JSON.parse(voiceWalls(settingsJson));
   s.sandbox.filesystem.allowRead = s.sandbox.filesystem.allowWrite;
@@ -898,7 +898,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
-    await writeFile(settings, tech ? techWalls(resolved) : bridge || capability ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
+    await writeFile(settings, tech ? techWalls(resolved) : spoken || bridge || capability ? bridgeWalls(resolved) : walled ? voiceWalls(resolved) : resolved, { mode: 0o600 });
     // A tech run keeps the Bash client: only her Mac takes it, and it sends a patch file through the shell.
     const mcpConfig = tech ? null : turnDir ? join(turnDir, "mcp.json") : join(runtime, `${id}.mcp.json`);
     await writeFile(promptFile, [rules, persona, ...(tech ? [] : [MCP_TOOL_PROMPT])].join("\n\n"), { mode: 0o600 });

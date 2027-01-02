@@ -40,7 +40,7 @@ it("never starts the Antigravity runner for the daily run, however it is called"
 async function claudeRun(source: string) {
   const home = mkdtempSync("/tmp/sv-"); // short: the run's unix socket lives under it
   vi.stubEnv("HOME", home);
-  let args = "", settings = { permissions: { allow: [] as string[], deny: [] as string[] }, sandbox: { filesystem: { allowWrite: [] as string[] } } };
+  let args = "", settings = { permissions: { allow: [] as string[], deny: [] as string[] }, sandbox: { filesystem: { allowWrite: [] as string[], allowRead: [] as string[] } } };
   await runAgent(call(source), "PROMPT", async () => ({ ok: true }), "claude_seat", null, {
     runAsImpl: async (_who: string, options: { env: Record<string, string> }) => {
       args = String(options.env.AI_RUN_CLAUDE_ARGS);
@@ -61,6 +61,13 @@ it("launches Claude for a spoken ask with no web search and no way to write her 
   const typed = await claudeRun("boss");
   expect(typed.args).toMatch(/--tools Bash,WebSearch --max-turns/);
   expect(typed.settings.sandbox.filesystem.allowWrite).toContain("~/Work/simone");
+});
+
+it("lets a spoken ask read its own run folder only: never the brains, where the confidential lines are", async () => {
+  const spoken = (await claudeRun("voice")).settings.sandbox.filesystem;
+  expect(spoken.allowRead).toHaveLength(1);
+  expect(spoken.allowRead[0]).toContain("/simone/runs/");
+  expect((await claudeRun("boss")).settings.sandbox.filesystem.allowRead).toContain("~/Brains");
 });
 
 it("launches Claude for a stuck-work turn with no web search of its own: it holds the helper", async () => {
