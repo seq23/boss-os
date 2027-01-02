@@ -16,7 +16,7 @@ import { readJsonObject } from "../router/types";
 import { CONNECT_REASONS, ConnectRefused, connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
 import { saveMailNames, simoneTool } from "../agents/simoneTools";
 import { guardedSimoneTool } from "../agents/actionLog";
-import { operatingStopped, setOperatingStop, STILL_STOPPING } from "../lib/operatingStop";
+import { cloudTurnHeld, operatingStopped, setOperatingStop, STILL_STOPPING } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
 import { beat } from "../agents/heartbeat";
 import { FREE_LANES } from "../router/freeModel";
@@ -81,7 +81,11 @@ simone.post("/accounts/disconnect", async (c) => {
   return ok(c, { accounts: await simoneAccounts(c.env) });
 });
 
-simone.get("/stop", async (c) => ok(c, { stopped: await operatingStopped(c.env.DB) }));
+// The still-stopping line is read here too, so a reloaded page keeps it until the turn is gone.
+simone.get("/stop", async (c) => {
+  const stopped = await operatingStopped(c.env.DB);
+  return ok(c, { stopped, ...(stopped && (await cloudTurnHeld(c.env.DB)) ? { note: STILL_STOPPING } : {}) });
+});
 
 simone.post("/stop", async (c) => {
   const body = await c.req.json<{ stopped?: unknown }>().catch(() => null);

@@ -112,18 +112,27 @@ export async function setOperatingStop(env: Env, stopped: boolean, now: number):
 }
 
 /** True while a container turn may still be working. A lease that cannot be read counts as one. */
-async function endCloudTurns(env: Env, now: number): Promise<boolean> {
+export async function cloudTurnHeld(db: D1Database): Promise<boolean> {
   try {
-    // Loaded here: the turn code itself reads her stop.
-    const { stopContainerTurns } = await import("../agents/cloud/turns");
     const { leaseRow } = await import("../agents/cloud/lease");
-    await stopContainerTurns(env, now);
     for (const agent of ["simone", "noelle"] as const) {
-      const row = await leaseRow(env.DB, agent);
+      const row = await leaseRow(db, agent);
       if (row?.state === "claimed" && row.runner === "cloud") return true;
     }
     return false;
   } catch {
     return true;
   }
+}
+
+/** Ends what is running; true when that could not be confirmed. */
+async function endCloudTurns(env: Env, now: number): Promise<boolean> {
+  try {
+    // Loaded here: the turn code itself reads her stop.
+    const { stopContainerTurns } = await import("../agents/cloud/turns");
+    await stopContainerTurns(env, now);
+  } catch {
+    return true;
+  }
+  return cloudTurnHeld(env.DB);
 }

@@ -54,13 +54,29 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   useEffect(() => {
     if (!page) return;
     let active = true;
-    api.simoneStop().then(({ stopped }) => {
-      if (active) setStopped(stopped);
+    api.simoneStop().then(({ stopped, note }) => {
+      if (!active) return;
+      setStopped(stopped);
+      setStopNote(note ?? null);
     }).catch(() => {
       if (active) setStopError("Couldn’t read the stop switch.");
     });
     return () => { active = false; };
   }, [page]);
+
+  // The still-stopping line is the server's, so it is re-read until the server drops it. A read that fails keeps it.
+  useEffect(() => {
+    if (!page || !stopNote) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      api.simoneStop().then(({ stopped, note }) => {
+        if (!active) return;
+        setStopped(stopped);
+        setStopNote(note ?? null);
+      }).catch(() => {});
+    }, 10_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [page, stopNote]);
 
   // The words before a stop come from the same table that does the stopping: what stays on first, then what is switched off.
   // If they cannot be read, the sentence says so and promises nothing.
