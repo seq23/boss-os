@@ -8,14 +8,14 @@ import { provisionLocalD1 } from "./support/provision";
  * These journeys prove the page, not the door: the door's refusal is pinned by the worker unit tests.
  */
 let seq = 0;
-type Seed = { title: string; owner: string; section: string; finish_line: string; next_date?: string | null; long_build?: boolean; is_check?: boolean; proof_pr?: string; check_result?: string };
+type Seed = { title: string; owner: string; section: string; finish_line: string; next_date?: string | null; long_build?: boolean; is_check?: boolean; proof_pr?: string; check_result?: string; row_type?: "decide" | "project" | "check" };
 function seedLoop(r: Seed): void {
   const q = (v: string | null | undefined) => (v == null ? "NULL" : `'${v.replace(/'/g, "''")}'`);
   const now = Date.now();
   const id = `olp_e2e_${now}_${(seq += 1)}`;
   provisionLocalD1(
-    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, is_check, check_result, created_at, updated_at) ` +
-    `VALUES (${q(id)}, ${q(r.title)}, ${q(r.finish_line)}, NULL, ${q(r.owner)}, ${q(r.next_date ?? null)}, 'personal', ${q(r.section)}, 'open', 'manual', NULL, NULL, ${q(r.proof_pr)}, ${r.long_build ? 1 : 0}, NULL, NULL, ${r.is_check ? 1 : 0}, ${q(r.check_result)}, ${now}, ${now})`,
+    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, is_check, check_result, created_at, updated_at, row_type) ` +
+    `VALUES (${q(id)}, ${q(r.title)}, ${q(r.finish_line)}, NULL, ${q(r.owner)}, ${q(r.next_date ?? null)}, 'personal', ${q(r.section)}, 'open', 'manual', NULL, NULL, ${q(r.proof_pr)}, ${r.long_build ? 1 : 0}, NULL, NULL, ${r.is_check ? 1 : 0}, ${q(r.check_result)}, ${now}, ${now}, ${q(r.row_type)})`,
   );
 }
 
@@ -37,26 +37,44 @@ async function pictures(page: Page, info: TestInfo, name: string): Promise<void>
  * "Agent work" toggle (owner, 4 Dec 2026: "onluy incl me when i absolutey have to click a button"); checks have
  * their own fold, sorted by day (25 Dec 2026). Counts are never a typed total of the live list.
  */
+/** The Friday this week's pick is for, as the page counts days (today on a Friday). */
+const friday = () => {
+  const d = new Date(`${day(0)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7));
+  return d.toISOString().slice(0, 10);
+};
+
 const SMALL_PHONE = { name: "small phone", width: 320, height: 640 } as const;
 for (const vp of [SMALL_PHONE, PHONE]) {
   test.describe(`Open Loops her view (${vp.name})`, () => {
     test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: vp.width, height: vp.height }); });
 
-    test("hers and long builds by default; agent work behind one toggle; far-dated work folds", async ({ page }) => {
+    test("Decide, Projects and Checks first; unsorted work and long builds after, agent work behind one toggle", async ({ page }, info) => {
       await unlock(page);
       const tag = `${vp.width}-${Date.now()}`;
-      const make = async (b: { title: string; owner: string; long_build?: boolean; next_date?: string }) =>
+      const make = async (b: Partial<Seed> & { title: string; owner: string }) =>
         seedLoop({ finish_line: "Live and working", next_date: day(1), section: "not_finished", ...b });
-      await make({ title: `E2E her row ${tag}`, owner: "sequoia" });
+      await make({ title: `E2E her decision ${tag}`, owner: "sequoia", row_type: "decide", next_date: null });
+      await make({ title: `E2E her untyped row ${tag}`, owner: "sequoia" });
+      await make({ title: `E2E her project ${tag}`, owner: "sequoia", row_type: "project" });
       await make({ title: `E2E store build ${tag}`, owner: "claude", long_build: true });
       await make({ title: `E2E agent row ${tag}`, owner: "claude" });
       await make({ title: `E2E far row ${tag}`, owner: "claude", next_date: day(40) });
       await page.goto("/boss?tab=loops");
       const loops = page.getByTestId("open-loops");
-      await expect(page.getByTestId("open-loops-needs").getByText(`E2E her row ${tag}`)).toBeVisible();
+      await expect(page.getByTestId("open-loops-summary")).toContainText(/\d+ to decide · \d+ projects? · checks: \d+, \d+ failed/);
+      await expect(page.getByRole("heading", { name: /^Decide \(\d+\)/ })).toBeInViewport();
+      const needs = page.getByTestId("open-loops-needs");
+      await expect(needs.getByText(`E2E her decision ${tag}`)).toBeVisible();
+      await expect(needs.getByText(`E2E her untyped row ${tag}`)).toBeVisible();
+      await expect(page.getByTestId("open-loops-projects").getByText(`E2E her project ${tag}`)).toBeVisible();
+      await expect(needs.getByText(`E2E her project ${tag}`)).toHaveCount(0);
       await expect(loops.getByText(`E2E store build ${tag}`)).toBeVisible();
       await expect(loops.getByText(`E2E agent row ${tag}`)).toHaveCount(0);
+      const headings = (await loops.locator("h2").allInnerTexts()).join("\n");
+      expect(headings).toMatch(/Decide[\s\S]*This Friday[\s\S]*Projects[\s\S]*Checks: \d+, \d+ failed[\s\S]*Not sorted yet/i);
       await expectNoSidewaysScroll(page);
+      await pictures(page, info, `${vp.width}-view`);
 
       const toggle = page.getByTestId("open-loops-agent-toggle");
       await expect(toggle).toContainText(/Agent work \(\d+\) · Show/);
@@ -69,7 +87,45 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await expectNoSidewaysScroll(page);
     });
 
-    test("a failed check is Not working; checks sit by day with the command folded", async ({ page }, info) => {
+    test("Friday: she picks one project, it stays after a reload, and Unpick puts it back", async ({ page }, info) => {
+      await unlock(page);
+      const tag = `${vp.width}-${Date.now()}`;
+      // One database for every run: start the week with nothing picked.
+      provisionLocalD1(`UPDATE owner_open_loops SET friday_pick = NULL`);
+      const title = `E2E Friday project ${tag}`;
+      seedLoop({ title, finish_line: "Shipped", owner: "sequoia", section: "not_finished", next_date: day(3), row_type: "project" });
+      await page.goto("/boss?tab=loops");
+      const block = page.getByTestId("open-loops-friday");
+      const choice = block.locator("[data-testid^=friday-choice-]", { hasText: title });
+      // Open by itself on a Friday; a tap any other day.
+      if (!(await choice.isVisible())) await block.locator("summary").first().click();
+      await expect(choice).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await pictures(page, info, `${vp.width}-friday-choices`);
+      await choice.getByRole("button", { name: /^Pick for / }).click();
+      await expect(block.getByRole("button", { name: "Unpick" })).toBeVisible();
+      await expect(page.getByTestId("open-loops-projects").getByText(title)).toHaveCount(0);
+      const stored = async () => ((await (await page.request.get("/api/boss/open-loops")).json()).data.loops as any[]).find((l) => l.title === title).friday_pick;
+      expect(await stored()).toBe(friday());
+      await page.reload();
+      await expect(block.getByText(title)).toBeVisible();
+      await pictures(page, info, `${vp.width}-friday-picked`);
+      await block.getByRole("button", { name: "Unpick" }).click();
+      await expect(page.getByTestId("open-loops-projects").getByText(title)).toBeVisible();
+      expect(await stored()).toBe(null);
+      await expectNoSidewaysScroll(page);
+    });
+
+    test("a new row defaults to Decide and hers; the type can be changed", async ({ page }) => {
+      await unlock(page);
+      const title = `E2E typed add ${vp.width}-${Date.now()}`;
+      await page.goto("/boss?tab=loops");
+      await page.getByTestId("open-loops-add").click();
+      await expect(page.getByTestId("open-loop-type")).toHaveValue("decide");
+      await expectNoSidewaysScroll(page);
+    });
+
+    test("a failed check is shown under Checks; the rest sit folded by day with the command folded", async ({ page }, info) => {
       await unlock(page);
       const tag = `${vp.width}-${Date.now()}`;
       const command = `curl -fsS https://example.test/health-${tag}`;
@@ -86,12 +142,12 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       const broken = page.getByTestId("open-loops-broken");
       await expect(broken.getByText(`Order page answers ${tag}`)).toBeVisible();
       await expect(broken.locator(".brain-card", { hasText: `Refund page ${tag}` }).getByText(/^FAILED/)).toBeVisible();
-      await expect(page.getByTestId("open-loops-summary")).toContainText(/need[s]? you · \d+ not working · \d+ working on · \d+ checks? \(/);
+      await expect(page.getByTestId("open-loops-summary")).toContainText(/checks: \d+, [1-9]\d* failed/);
       await expect(page.getByTestId("open-loops-summary")).toBeInViewport();
-      await expect(page.getByRole("heading", { name: /^Needs you \(\d+\)/ })).toBeInViewport();
+      await expect(page.getByRole("heading", { name: /^Checks: \d+, [1-9]\d* failed/ })).toBeVisible();
 
       const checks = page.getByTestId("open-loops-checks");
-      await expect(checks.locator("summary").first()).toContainText(/Checks \(\d+\): .*\d+ today, \d+ tomorrow/);
+      await expect(checks.locator("summary").first()).toContainText(/Still to be proven \(\d+\) · Show/);
       await expect(loops.getByText(`Health page ${tag}`)).toBeHidden();
       expect(await loops.innerText()).not.toContain("curl");
       await expectNoSidewaysScroll(page);
@@ -118,7 +174,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await unlock(page);
       await page.route("**/api/boss/open-loops", (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
       await page.goto("/boss?tab=loops");
-      await expect(page.getByTestId("open-loops")).toHaveText("Open loops did not load. Try again in a minute.");
+      await expect(page.getByTestId("open-loops")).toHaveText("Could not check: open loops did not load. Try again in a minute.");
     });
 
     test("needs decision (5 Dec 2026): its own block; Bring back puts the row on the list with today's day", async ({ page }) => {

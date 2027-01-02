@@ -1053,17 +1053,32 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    moved back twice or with no real owner is a repair item; `scripts/ops/open-loops-audit.mjs` labels every open row,
    read-only. `docs/open-loops.md`. Pinned by `tests/boss/openLoopsScope.test.ts`.
 7. **Groups: a check is not unfinished work** (owner, 25 Dec 2026: "make sure open loops is updated and i think u
-   should overhaul the open loops groups --b/c checks for next day prob need their own section ?"). One rule puts each
-   row in exactly one group (`groupOf`, `boardOf`), used by the page, the route (`group`, `bucket` on each row), Today's
-   line and the morning email: **Needs you** (her open rows that no open step blocks, and rows waiting on her decision;
-   never folded), **Not working** (the last live check FAILED, or a team row three or more days past its day: real work, above the work list), **Working on** (the
-   agents' work by business; dated more than 14 days out folds under "Later, with a date"), **Checks** (only waiting to
-   be proven: `proving`, a row with a `proof_pr` that has not failed, or a row marked `is_check`; sub-headed Late,
-   Today, Tomorrow, This week, Later by the Central day; counted apart, never as unfinished work), then Parked and
-   Closed. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are stored in
-   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`, only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result` itself, so an edit to a row already in `proving` keeps it. A
-   check's finish line, which may be a command, folds under "How it is checked". "Agent work" covers Working on and
-   parked rows, never Not working or Checks. Pinned by `tests/boss/openLoopsGroups.test.ts`.
+   should overhaul the open loops groups --b/c checks for next day prob need their own section ?"; her view of 31 Dec
+   2026 is rule 8). One rule puts each row in exactly one group (`groupOf`, `boardOf`), used by the page, the route
+   (`group`, `bucket` on each row), Today's line and the morning email. In page order: **Decide** (her open Decide and
+   untyped rows that no open step blocks, and rows in `decide`), with rows waiting on one of those folded under it;
+   **Projects**; **Checks** (only waiting to be proven: `proving`, a row typed Check, a row with a `proof_pr` that has
+   not failed, or a row marked `is_check`; the failed ones shown, the rest folded, sub-headed Late, Today, Tomorrow,
+   This week, Later by the Central day); then **Not sorted yet** (an older team row with no type; dated more than 14
+   days out folds under "Later, with a date"), To repair, Parked ideas and Closed. A row whose last live check FAILED,
+   or a team row three or more days past its day, is `broken` and is counted and shown with the Checks. A row with no
+   type is never hidden: it keeps the group its other fields give it. A list that cannot be read says "Could not
+   check", never that it is empty. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are
+   stored in `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`,
+   only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its
+   next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result`
+   itself, so an edit to a row already in `proving` keeps it. A check's finish line, which may be a command, folds under
+   "How it is checked". "Agent work" covers Not sorted yet and parked rows, never Checks. Pinned by
+   `tests/boss/openLoopsGroups.test.ts`.
+8. **What a row is to her, and Friday** (owner, 31 Dec 2026: "most things should be mine and your things are like
+   checks for the day after"; "one big thing per week on fri"). `row_type` (migration 0456) is **Decide** or
+   **Project** (hers: decisions, money, accounts and every project she directs) or **Check** (a dated check the team
+   runs). A Decide or Project row is owned by her and is never a check; a Check is never in her name. A row with no type
+   is older: nothing was sorted by the build, and its type is set row by row. `loop add` without a type saves as before.
+   **This Friday**: she picks one of her open projects for the coming Friday (`POST /api/boss/open-loops/:id/friday`,
+   the day set by the server's Central clock); picking again replaces that Friday's pick, and a project picked for an
+   earlier Friday is not offered again until every open project has had its turn. Pinned by
+   `tests/boss/openLoopsTypes.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 

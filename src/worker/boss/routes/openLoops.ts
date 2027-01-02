@@ -138,7 +138,7 @@ openLoops.post("/", async (c) => {
    */
   const type = rowType(b);
   const open = (await c.env.DB.prepare(`SELECT id, title, status, owner, row_type, is_check FROM owner_open_loops WHERE status = 'open' ORDER BY created_at`)
-    .all<{ id: string; title: string; status: string; owner: string; row_type: string | null; is_check: number }>()).results ?? [];
+    .all<Pick<import("../../../shared/boss/openLoops/openLoops.mjs").Loop, "id" | "title" | "status" | "owner" | "row_type" | "is_check">>()).results ?? [];
   const same = open.find((l) => loopKey(l.title) === loopKey(b!.title));
   if (same) {
     // Only an untyped row takes the type, and a Check never takes a row off her list.

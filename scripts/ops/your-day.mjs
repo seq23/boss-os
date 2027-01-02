@@ -938,7 +938,7 @@ export const MORNING_MAX_DECIDE = 3;
 /**
  * Live outcome verdicts lead Done for you (her order 24 Nov 2026, "u said nothing yesterday"): seq-bin's
  * post-land-check writes them to "notices" keyed `outcome:<repo>#<pr>:<verdict>` (scripts/ops/outcome-notice.mjs).
- * NOT CHECKED first, then working, so three lines never hide one (NOT WORKING is a red banner instead:
+ * NOT CHECKED first, so three lines never hide one; a pass writes no line since 31 Dec 2026 (NOT WORKING is a red banner instead:
  * outcomeBanners). Pure.
  */
 export function outcomeRank(line) {
