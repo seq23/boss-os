@@ -322,6 +322,7 @@ spelled-out path in your home and run with `node`; never write inside a `.git` f
 "not read: <reason>", never 0, and never the end of it: find out why and open it.
 
 ## How a run ends
-Rewrite HANDOFF.md (one page: work in flight, what is next, who is blocking it). Your last message is your reply to
+Rewrite HANDOFF.md (one page: work in flight, what is next, who is blocking it, and the first words of the last
+owner-notes entry you answered). Your last message is your reply to
 Sequoia, then one `NAMED STOP [CODE] <business>: <why>` per piece you skipped, and last
 `OUTPUT: <n> done - <what, with counts>`. A session that did nothing is `OUTPUT: 0 done`, which is red.

@@ -494,9 +494,9 @@
       "status": "paused",
       "posts": {
         "by": "none",
-        "what": "Nothing: open, with no posts. No posts, and no new name, before TikTok's business check is approved."
+        "what": "Nothing yet. No posts, and no new name, before TikTok's business check is approved."
       },
-      "decision": "Opened 1 Jan 2027 ahead of the TikTok plan order; its state, holds and Buffer sign-in label are in the TikTok account map (src/shared/boss/growth/tiktokAccounts.json)."
+      "decision": "Already open, made ahead of the TikTok plan order. Its hold is in the TikTok account map."
     },
     {
       "id": "pbs-tiktok-b1",
@@ -510,9 +510,9 @@
       "status": "paused",
       "posts": {
         "by": "none",
-        "what": "Nothing: open, with no posts. Live accounts start only after the rehearsal passes."
+        "what": "Nothing yet. Live accounts start only after the rehearsal passes."
       },
-      "decision": "Opened 1 Jan 2027 ahead of the TikTok plan order; its state, holds and Buffer sign-in label are in the TikTok account map (src/shared/boss/growth/tiktokAccounts.json)."
+      "decision": "Already open, made ahead of the TikTok plan order. Its hold is in the TikTok account map."
     },
     {
       "id": "pbs-tiktok-b2",
@@ -526,9 +526,9 @@
       "status": "paused",
       "posts": {
         "by": "none",
-        "what": "Nothing: open, with no posts. Live accounts start only after the rehearsal passes."
+        "what": "Nothing yet. Live accounts start only after the rehearsal passes."
       },
-      "decision": "Opened 1 Jan 2027 ahead of the TikTok plan order; its state, holds and Buffer sign-in label are in the TikTok account map (src/shared/boss/growth/tiktokAccounts.json)."
+      "decision": "Already open, made ahead of the TikTok plan order. Its hold is in the TikTok account map."
     },
     {
       "id": "coder-girl-instagram",
