@@ -37,6 +37,14 @@ async function pictures(page: Page, info: TestInfo, name: string): Promise<void>
  * "Agent work" toggle (owner, 4 Dec 2026: "onluy incl me when i absolutey have to click a button"); checks have
  * their own fold, sorted by day (25 Dec 2026). Counts are never a typed total of the live list.
  */
+/** Every button showing on the page is a full thumb target (44 px). */
+async function expectThumbButtons(page: Page) {
+  const buttons = await page.getByTestId("open-loops").locator("button:visible").evaluateAll((els) =>
+    els.map((e) => ({ label: e.textContent, height: Math.round(e.getBoundingClientRect().height) })));
+  expect(buttons.length).toBeGreaterThan(0);
+  expect(buttons.filter((b) => b.height < 44)).toEqual([]);
+}
+
 /** The Friday this week's pick is for, as the page counts days (today on a Friday). */
 const friday = () => {
   const d = new Date(`${day(0)}T12:00:00Z`);
@@ -93,6 +101,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await page.getByTestId("open-loops-later").locator("summary").first().click();
       await expect(page.getByTestId("open-loops-later").getByText(`E2E far row ${tag}`)).toBeVisible();
       await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
     });
 
     test("Friday: she picks one project, it stays after a reload, and Unpick puts it back", async ({ page }, info) => {
@@ -111,6 +120,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       if ((await block.getAttribute("open")) === null) await block.locator("summary").first().click();
       await expect(choice).toBeVisible();
       await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
       await pictures(page, info, `${vp.width}-friday-choices`);
       await choice.getByRole("button", { name: /^Pick for / }).click();
       await expect(block.getByRole("button", { name: "Unpick" })).toBeVisible();
@@ -139,6 +149,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await page.getByTestId("open-loop-type").selectOption("project");
       await expect(who).toHaveValue("sequoia");
       await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
     });
 
     test("a failed check is shown under Checks; the rest sit folded by day with the command folded", async ({ page }, info) => {
@@ -202,6 +213,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await expect(page.getByRole("heading", { name: "Needs decision" })).toBeVisible();
       await expect(block.getByText(title)).toBeVisible();
       await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
       await block.locator(".brain-card", { hasText: title }).getByRole("button", { name: "↑ Bring back" }).click();
       await expect(block.getByText(title)).toHaveCount(0);
       await expect(page.getByTestId("open-loops-needs").getByText(title)).toBeVisible();
