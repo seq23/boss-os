@@ -311,7 +311,7 @@ describe("the text answer is not held back for a container that cannot take the 
   /** A container turn that renews until its 20 minutes refuse it, then gives the ask back. */
   async function runsOutOfTime(w: ReturnType<typeof worker>, now: number) {
     expect(await handOff(w.env, "simone", now)).toBe("started");
-    const turn = w.calls[0].turn_id;
+    const turn = w.calls.at(-1)!.turn_id;
     for (let m = 2; m <= 18; m += 2) expect(await renewLease(env.DB, "simone", turn, now + m * MIN)).toBe(true);
     expect(await renewLease(env.DB, "simone", turn, now + 20 * MIN)).toBe(false);
     expect(await endTurn(w.env, "simone", turn, false, now + 20 * MIN)).toBe(true);
@@ -326,8 +326,10 @@ describe("the text answer is not held back for a container that cannot take the 
     expect(await handOff(w.env, "simone", now + 22 * MIN)).toBe("waits_for_text");
     expect(await text(w, now + 22 * MIN)).toEqual(tried);
     // It has had its go: the container may try again, with the work carried over.
-    expect(await handOff(w.env, "simone", now + 40 * MIN)).toBe("started");
     expect((await task(id)).agent_capped).toBeUndefined();
+    await runsOutOfTime(w, now + 40 * MIN);
+    // Out of time a second time: new turns are held for the text answer again, from now, not from the first hold.
+    expect(await handOff(w.env, "simone", now + 75 * MIN)).toBe("waits_for_text");
   });
 
   it("starts no other ask's turn until the text answer has tried the one that ran out of time", async () => {
@@ -367,18 +369,25 @@ describe("the text answer is not held back for a container that cannot take the 
     expect(triedAt).toBe(25);
   });
 
-  it("holds new turns 15 minutes at most for a text answer that never comes, and not with her Mac here", async () => {
+  it("holds new turns 15 minutes at most for a text answer that never comes", async () => {
+    const now = Date.now();
+    await due(now);
+    const w = worker({ github: false });
+    await runsOutOfTime(w, now);
+    await fileSimoneMessage(env, ask, undefined, now + 10 * MIN);
+    expect(await handOff(w.env, "simone", now + 22 * MIN)).toBe("waits_for_text");
+    expect(await handOff(w.env, "simone", now + 36 * MIN)).toBe("waits_for_text");
+    expect(await handOff(w.env, "simone", now + 37 * MIN)).toBe("started");
+  });
+
+  it("holds nothing with her Mac here, where the text answer does not run", async () => {
     const now = Date.now();
     await due(now);
     const w = worker({ github: false });
     await runsOutOfTime(w, now);
     await fileSimoneMessage(env, ask, undefined, now + 10 * MIN);
     await macAt("simone", now + 22 * MIN);
-    expect(await handOff(w.env, "simone", now + 22 * MIN)).not.toBe("waits_for_text");
-    await macAway("simone", now);
-    expect(await handOff(w.env, "simone", now + 23 * MIN)).toBe("waits_for_text");
-    expect(await handOff(w.env, "simone", now + 37 * MIN)).toBe("waits_for_text");
-    expect(await handOff(w.env, "simone", now + 38 * MIN)).toBe("started");
+    expect(await handOff(w.env, "simone", now + 22 * MIN)).toBe("started");
   });
 
   it("marks nothing when the turn's lease was lost, not run out of time", async () => {
