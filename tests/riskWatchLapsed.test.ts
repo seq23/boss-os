@@ -410,7 +410,7 @@ describe("a payment that did not stick", () => {
   it("a payment saved with nothing to date it is not believed over a refund", () => {
     const r = at("2027-01-07", "2027-01-02", { ...owed, paid: true, refunds: [day("2027-01-01")] });
     expect(r.state).toBe("alert");
-    expect(r.line).not.toContain("renewed;");
+    expect(r.line).toContain("failed or was refunded");
   });
   it("paid for, and the registry never moved: after three days it is not renewed", () => {
     const early = { ...owed, receipts: [day("2027-01-01")] };
