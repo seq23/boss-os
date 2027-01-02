@@ -11,6 +11,8 @@ import { env as testEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { claimedSimone, claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
+import { routeNoelleWhenMacIsDown } from "../../src/worker/boss/agents/noelleFallback";
+import { renewLease } from "../../src/worker/boss/agents/cloud/lease";
 import { giveBackUnstarted, wakeTick } from "../../src/worker/boss/agents/wake";
 import { dispatchFailedKey, DISPATCH_FAILED_WAIT_MS, macKey, startsKey, STARTS_AN_HOUR } from "../../src/worker/boss/agents/wakeTimes";
 import { CONTAINER_KEY, endTurn, handOff, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
@@ -306,6 +308,47 @@ describe("the text answer is not held back for a container that cannot take the 
     expect(await text(w, now + 2 * MIN)).toEqual(tried);
   });
 
+  /** A container turn that renews until its 20 minutes refuse it, then gives the ask back. */
+  async function runsOutOfTime(w: ReturnType<typeof worker>, now: number) {
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    const turn = w.calls[0].turn_id;
+    for (let m = 2; m <= 18; m += 2) expect(await renewLease(env.DB, "simone", turn, now + m * MIN)).toBe(true);
+    expect(await renewLease(env.DB, "simone", turn, now + 20 * MIN)).toBe(false);
+    expect(await endTurn(w.env, "simone", turn, false, now + 20 * MIN)).toBe(true);
+  }
+
+  it("gives an ask a container turn ran out of time on to the text answer before any other container turn", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker({ github: false });
+    await runsOutOfTime(w, now);
+    // The next minute's tick, past the ask's backoff, leaves it alone; the text answer takes it.
+    expect(await handOff(w.env, "simone", now + 22 * MIN)).toBe("nothing");
+    expect(await text(w, now + 22 * MIN)).toEqual(tried);
+    // It has had its go: the container may try again, with the work carried over.
+    expect(await handOff(w.env, "simone", now + 40 * MIN)).toBe("started");
+    expect((await task(id)).agent_capped).toBeUndefined();
+  });
+
+  it("marks nothing when the turn's lease was lost, not run out of time", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    // It never renewed: the lease ran out long before this check.
+    expect(await renewLease(env.DB, "simone", w.calls[0].turn_id, now + 20 * MIN)).toBe(false);
+    expect((await task(id)).agent_capped).toBeUndefined();
+  });
+
+  it("keeps such an ask with the container when the text answer could never take it", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker({ github: false });
+    await runsOutOfTime(w, now);
+    await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.source', 'simone_booked') WHERE id = ?`).bind(id).run();
+    expect(await handOff(w.env, "simone", now + 22 * MIN)).toBe("started");
+  });
+
   it("answers in text after GitHub lost the run and the container's one try could not start", async () => {
     const now = Date.now();
     await on(now);
@@ -334,6 +377,30 @@ describe("Noelle's lost run", () => {
   const lostCall = (at: number) => insertTask({
     status: "running", employee_id: "emp_growth", lane: "ops", title: "Fixture call", intake_kind: "one_off",
     input: JSON.stringify({ source: "boss_page", agent_github_at: at, agent_unstarted: 1, agent_dispatch: "turn-n" }),
+  });
+
+  it("is marked for the container when GitHub refuses the start, which still takes her own written run", async () => {
+    const id = await insertTask({
+      status: "queued", employee_id: "emp_growth", lane: "ops", title: "Fixture call", intake_kind: "one_off",
+      input: JSON.stringify({ source: "boss_page" }),
+    });
+    const now = Date.now(); // after the insert: the helper files it at its own now
+    await on(now);
+    await macAway("noelle", now);
+    const w = worker();
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
+    const refused = vi.fn(async () => new Response(null, { status: 500 }));
+    await routeNoelleWhenMacIsDown(w.env, now, refused as any);
+    expect(refused).toHaveBeenCalled();
+    expect(await task(id)).toMatchObject({ status: "queued", agent_handoff: now, agent_github_at: now });
+    // The mark loosens nothing: off on the map or paused by her, no container turn starts.
+    expect(await handOff(w.env, "noelle", now + MIN)).toBe("off");
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "paused" }));
+    expect(await handOff(w.env, "noelle", now + MIN, live())).toBe("off");
+    expect(w.calls).toHaveLength(0);
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
+    expect(await handOff(w.env, "noelle", now + MIN, live())).toBe("started");
+    expect(w.calls).toHaveLength(1);
   });
 
   it("is handed on early only when her switch is run and the map has her on", async () => {

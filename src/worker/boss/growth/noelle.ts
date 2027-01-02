@@ -638,12 +638,15 @@ export async function claimedNoelle(env: Env, id: string, lease: number, turn: s
   return callPayload(row, lease);
 }
 
-/** Puts a call back when its GitHub run never started: no try counted; `agent_github_at` stays, so the next run is an hour off. */
-export async function undoGithubClaim(env: Env, id: string, lease: number) {
+/**
+ * Puts a call back when its GitHub run never started: no try counted; `agent_github_at` stays, so the next run is an
+ * hour off. `handoff`: GitHub refused the start, so the call is marked for the container (turned on only by her switch).
+ */
+export async function undoGithubClaim(env: Env, id: string, lease: number, handoff: number | null = null) {
   await env.DB.prepare(
-    `UPDATE tasks SET status = 'queued', input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
+    `UPDATE tasks SET status = 'queued', input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1${handoff === null ? "" : ", '$.agent_handoff', ?"})
        WHERE id = ? AND employee_id = '${DIRECTOR}' AND status = 'running' AND attempts = ?`,
-  ).bind(id, lease).run();
+  ).bind(...(handoff === null ? [] : [handoff]), id, lease).run();
 }
 
 async function callTask(db: D1Database, id: string) {

@@ -177,9 +177,15 @@ interface ClaimedTask {
  * instead of waiting behind it. A daily pass from an earlier Central day is never claimed (5 Dec 2026):
  * today's pass is the check, so yesterday's leftover never runs beside it.
  */
-/** What the container may take: asks GitHub could not start, and, while GitHub is refusing, what is due. */
-const CONTAINER_TAKES = `(json_extract(input, '$.agent_handoff') IS NOT NULL OR (? = 1 AND COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?
-             AND created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END))`;
+/** The asks her own words filed: the only ones the text-only answer takes. */
+const OWNER_SOURCES = "('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice')";
+/**
+ * What the container may take: asks GitHub could not start, and, while GitHub is refusing, what is due. Not one of her
+ * asks a container turn ran out of time on (`agent_capped`, cloud/lease.ts) until the text answer or her Mac has had it.
+ */
+const CONTAINER_TAKES = `((json_extract(input, '$.agent_handoff') IS NOT NULL OR (? = 1 AND COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?
+             AND created_at <= CASE WHEN json_extract(input, '$.source') IN ${OWNER_SOURCES} OR risk = 'high' THEN ? ELSE ? END))
+           AND NOT (json_extract(input, '$.agent_capped') IS NOT NULL AND COALESCE(json_extract(input, '$.source'), '') IN ${OWNER_SOURCES}))`;
 const containerTakes = (box: Handoff | null, now: number) => [Number(box?.refusing), now - GITHUB_RETRY_MS, box?.urgentBefore ?? 0, box?.routineBefore ?? 0];
 
 /**
@@ -206,7 +212,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
     ? "json_remove(json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_cloud_tried', 1), '$.agent_unstarted', '$.steer_pending')"
     : turn
       ? "json_set(json_remove(input, '$.steer_pending', '$.agent_handoff'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
-      : `json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending'${cloud ? "" : ", '$.agent_handoff'"})`;
+      : `json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending', '$.agent_capped'${cloud ? "" : ", '$.agent_handoff'"})`;
   // ONE TURN AT A TIME: a GitHub run holds off every claim; her Mac's running turn holds off GitHub unless her Mac is gone.
   const macGone = turn !== null && await macLane(env.DB, "simone", now) === "missing";
   const row = await env.DB.prepare(
