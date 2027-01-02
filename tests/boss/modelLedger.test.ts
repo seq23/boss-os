@@ -125,7 +125,7 @@ describe("the cap on the Worker's Anthropic adapter", () => {
       const host = new URL(String(url)).host;
       hosts.push(host);
       const text = '{"answer":"ok"}';
-      if (host === "api.anthropic.com") return Response.json({ ...answer, id: `msg_${crypto.randomUUID()}`, content: [{ type: "tool_use", name: "say_ok", input: { answer: "ok" } }] });
+      if (host === "api.anthropic.com") return Response.json({ ...answer, id: `msg_${crypto.randomUUID()}`, stop_reason: "end_turn", content: [{ type: "text", text }] });
       if (host === "openrouter.ai") return Response.json({ choices: [{ message: { content: text } }] });
       return new Response("{}", { status: 500 });
     }));
@@ -714,7 +714,7 @@ describe("a paid read Anthropic refuses for good is never silent", () => {
   it("one alarm however often it is refused, closed by the next answer; an outage or no credit raises none", async () => {
     says(529, { error: { message: "overloaded" } });
     await expect(call()).rejects.toThrow("529");
-    says(400, { error: { message: "Your credit balance is too low to access the Anthropic API." } });
+    says(400, { error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
     await expect(call()).rejects.toThrow("NAMED STOP");
     expect(await alarms()).toEqual([]);
     await env.DB.exec("DELETE FROM claude_api_ledger");
