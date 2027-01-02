@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+/**
+ * Load one finished TikTok video through Boss OS (the only way a TikTok reaches Buffer).
+ *
+ *   npm run vault:run -- node scripts/ops/tiktok-load.mjs <video.mp4> <record.json>
+ *
+ * record.json: { "account": "DW1", "script": "DW-001", "format": "hand-and-chat", "madeWithAi": true,
+ *                "dueAt": "2027-01-05T15:00:00Z", "caption": "We make Dream Wedding.\n...\nMade with AI" }
+ * "manual": true instead of dueAt records a video a person will post by hand. Exit 0 only when Boss OS has it.
+ */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
+const stop = (why) => { console.error(`NAMED STOP [TIKTOK_NOT_LOADED] ${why}`); process.exit(1); };
+
+const [video, recordPath] = process.argv.slice(2);
+if (!video || !recordPath) stop("usage: tiktok-load.mjs <video.mp4> <record.json>");
+const { BOSS_PASSCODE: passcode, BOSS_JOB_KEY: jobKey } = process.env;
+if (!passcode || !jobKey) stop("BOSS_PASSCODE and BOSS_JOB_KEY are not set (run it through vault:run)");
+
+const record = await readFile(recordPath, "utf8").catch(() => stop(`cannot read ${recordPath}`));
+const bytes = await readFile(video).catch(() => stop(`cannot read ${video}`));
+
+const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode, jobKey }) });
+const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];
+if (!unlock.ok || !cookie) stop(`Boss OS refused the sign-in (${unlock.status})`);
+
+const form = new FormData();
+form.set("file", new Blob([bytes], { type: "video/mp4" }), path.basename(video));
+form.set("record", record);
+const res = await fetch(`${ORIGIN}/api/boss/growth/tiktok/load`, { method: "POST", headers: { cookie }, body: form }).catch((err) => stop(`no answer (${err.message}). Run it again: the same video is never posted twice`));
+const body = await res.json().catch(() => null);
+if (!res.ok || !body?.ok) stop(body?.error ?? `Boss OS answered ${res.status}. Run it again: the same video is never posted twice`);
+console.log(JSON.stringify(body.data));

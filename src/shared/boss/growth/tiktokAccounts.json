@@ -1,5 +1,25 @@
 {
   "_about": "Every TikTok account of ours, one row each (combined plan A5, 1 Jan 2027). Accounts open in stages: only a row whose state is live exists, and nothing is loaded to a row that is planned. code is our own stable id for an account: anything recorded about an account is keyed on it, so a rename changes nothing here. No username is in this file: the repo is public. Usernames, and the sign-in behind each bufferAccount label, are in the private file ~/Work/noelle/tiktok-signins.csv on the Mac, keyed on code. bufferAccount is a label or the vault key's name, never a sign-in address; channelId is null until the account is connected to Buffer. No email, password or key goes in this file: the repo is public. A profile's name, picture, bio and links are used only as Sequoia approves or writes them; profileApprovedBySequoia is yes only after she has. The rows are not a target count.",
+  "ownership": {
+    "a-player-mode": "We make A Player Mode.",
+    "approvalprep": "We make ApprovalPrep.",
+    "dream-wedding": "We make Dream Wedding.",
+    "keepmyproof": "We make KeepMyProof.",
+    "kerseta": "We make Kerseta.",
+    "peace-be-still": "We make Peace Be Still.",
+    "we-keep-you-spry": "We run We Keep You Spry."
+  },
+  "browseTopics": {
+    "a-player-mode": "careers and running a business on your own",
+    "approvalprep": "credit repair and credit scores",
+    "dream-wedding": "wedding planning",
+    "keepmyproof": "keeping receipts and proof at home and at work",
+    "kerseta": "African and Caribbean diaspora culture and TV",
+    "peace-be-still": "faith and Bible stories",
+    "we-keep-you-spry": "running a small business with AI",
+    "manifesting": "manifesting",
+    "bible-manifesting": "Bible-based manifesting"
+  },
   "accounts": [
     {"code": "W1", "business": "we-keep-you-spry", "language": "en", "state": "live", "posting": "no posts", "bufferAccount": null, "channelId": null, "profileApprovedBySequoia": "no", "owner": "Claude until Noelle is on, then Noelle", "poster": "none", "hold": "no posts, and no new name, before TikTok's business check is approved"},
     {"code": "MARGOT", "business": "coder-girl", "language": "en", "state": "live", "posting": "paused", "bufferAccount": "BUFFER_BRANDS_ACCESS_TOKEN", "channelId": null, "profileApprovedBySequoia": "no", "owner": "Claude until Noelle is on, then Noelle", "poster": "none while social posting is off", "note": "one voice for every app", "hold": "live accounts start only after the rehearsal passes"},

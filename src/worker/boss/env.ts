@@ -45,6 +45,8 @@ export interface Env extends WorkerReadingCredentials {
   /** Boss OS's own clock (cron/dispatch.ts): fires the boss-os GitHub jobs by repository_dispatch. Absent → NAMED STOP [CLOUD_CLOCK_NO_TOKEN]. */
   GITHUB_SEQ23_PAT?: string;
   /** One Buffer key per account, read only, by the On and off reader (switches/read.ts). Absent → that queue reads "Not checked". */
+  /** JSON {"tt-buffer-01": key, ...}: the TikTok-only Buffer accounts on the account map. */
+  BUFFER_TIKTOK_KEYS?: string;
   BUFFER_ACCESS_TOKEN?: string;
   BUFFER_APPROVALPREP_ACCESS_TOKEN?: string;
   BUFFER_BRANDS_ACCESS_TOKEN?: string;
