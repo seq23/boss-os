@@ -92,8 +92,9 @@ export async function recentVoiceAsks(db: D1Database, now = Date.now()) {
   }));
 }
 
-/** The ask just saved, so the phone can wait for that one answer. */
-export async function voiceAskId(db: D1Database, body: string) {
+/** The ask just saved, so the phone can wait for that one answer. Null when she starts later: then the phone does not wait. */
+export async function voiceAskId(db: D1Database, body: string, now = Date.now()) {
+  if (gapLine(now) || await operatingStopped(db)) return null;
   return (await db.prepare(`SELECT id FROM tasks WHERE ${VOICE_ROWS} AND json_extract(input, '$.body') = ?
     ORDER BY created_at DESC LIMIT 1`).bind(SIMONE, body).first<{ id: string }>())?.id ?? null;
 }
@@ -102,11 +103,12 @@ const SPOKEN_MAX = 700;
 /** Her answer as speech: no links, marks or symbols, and a long one stops at the end of a sentence. */
 export function spokenAnswer(text: string) {
   const clean = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/(?:https?:\/\/|www\.)\S+/gi, "a link")
-    .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, " ").replace(/^\s*(?:#+|[-*•>]|\d+\.)\s+/gm, "").replace(/[*_`|]/g, "")
+    .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, " ").replace(/^[ \t|:-]*-{3,}[ \t|:-]*$/gm, "")
+    .replace(/^\s*(?:#+|[-*•>]|\d{1,2}\.)\s+/gm, "").replace(/(^|[\s(])(\*\*|__|\*|_)(?=\S)(.+?)\2(?=[\s.,;:!?)]|$)/gm, "$1$3").replace(/`/g, "").replace(/[ \t]*\|[ \t]*/g, ", ").replace(/^, |, $/gm, "")
     .replace(/([^.!?:;,\s])\s*\n+\s*/g, "$1. ").replace(/\s+/g, " ").trim();
   if (clean.length <= SPOKEN_MAX) return clean;
   const cut = clean.slice(0, SPOKEN_MAX);
-  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+  const end = [...cut.matchAll(/(?<!\b(?:Dr|Mr|Mrs|Ms|St|Jr|Sr|vs|No|[ap]\.m))[.?!](?= )/g)].at(-1)?.index ?? -1;
   return `${end > 100 ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(" "))}.`} The rest is in your email.`;
 }
 
@@ -115,20 +117,23 @@ type Answered = { id: string; said: string; status: string; output: string | nul
 const ANSWERED = `SELECT id, json_extract(input, '$.body') AS said, status, output FROM tasks
   WHERE ${VOICE_ROWS} AND created_at > ? AND status IN ('done', 'failed', 'cancelled')`;
 const sentence = (row: Answered) => {
-  if (row.status !== "done") return "I could not finish that one. Look in Tell Simone.";
-  const text = row.output ? (JSON.parse(row.output) as { text?: string }).text : null;
-  return (text && spokenAnswer(text)) || "That one is finished. The details are in Tell Simone.";
+  let text: unknown = null;
+  try { text = row.output ? (JSON.parse(row.output) as { text?: unknown }).text : null; } catch { /* said below, without it */ }
+  if (typeof text !== "string") text = "";
+  const said = spokenAnswer(text as string);
+  if (row.status !== "done") return said || "I could not finish that one. Look in Tell Simone.";
+  return said || "That one is finished. The details are in Tell Simone.";
 };
-/** True for the one caller that marks it, so an answer is never read out twice. */
-const markHeard = async (db: D1Database, id: string, now: number) => (await db.prepare(`INSERT INTO task_events (id, task_id, ts, event)
-  VALUES (?, ?, ?, 'heard') ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_heard`, id, now).run()).meta.changes === 1;
+/** True for the one caller that marks it, so an answer is never read out twice. A later success after a failure is a new answer. */
+const markHeard = async (db: D1Database, { id, status }: Answered, now: number) => (await db.prepare(`INSERT INTO task_events (id, task_id, ts, event)
+  VALUES (?, ?, ?, 'heard') ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_heard_${status}`, id, now).run()).meta.changes === 1;
 
 /** The answer to one spoken ask, waiting a little for it. Null: not ready, or not an ask said by voice in the last day. */
 export async function answerAloud(db: D1Database, id: string, waitMs: number, now = Date.now()) {
   for (let waited = 0; ; waited += 2000) {
     const row = await db.prepare(`${ANSWERED} AND id = ?`).bind(SIMONE, now - ANSWER_FOR_MS, id).first<Answered>();
     if (row) {
-      await markHeard(db, row.id, now);
+      await markHeard(db, row, now);
       return sentence(row);
     }
     if (waited >= waitMs) return null;
@@ -138,8 +143,8 @@ export async function answerAloud(db: D1Database, id: string, waitMs: number, no
 
 /** An answer that came after the phone stopped waiting: the newest one, read once, the next time she says the phrase. */
 export async function lateAnswer(db: D1Database, now = Date.now()) {
-  const row = await db.prepare(`${ANSWERED} AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = tasks.id AND e.event = 'heard')
+  const row = await db.prepare(`${ANSWERED} AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.id = 'tev_' || tasks.id || '_heard_' || tasks.status)
     ORDER BY created_at DESC LIMIT 1`).bind(SIMONE, now - ANSWER_FOR_MS).first<Answered>();
-  if (!row || !await markHeard(db, row.id, now)) return null;
+  if (!row || !await markHeard(db, row, now)) return null;
   return `Earlier you asked: ${heardBack(row.said)}. ${sentence(row)}`;
 }

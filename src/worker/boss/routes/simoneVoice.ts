@@ -36,7 +36,9 @@ simoneVoice.post("/", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ o
     }
     const body = await c.req.json<{ text?: unknown; id?: unknown; answer?: unknown }>().catch(() => null);
     if (typeof body?.answer === "string") {
-      const answer = body.answer === "late" ? await lateAnswer(c.env.DB) : await answerAloud(c.env.DB, body.answer.slice(0, 100), ANSWER_WAIT_MS);
+      // The ask is already saved by now, so a failure here never says "Not saved".
+      const answer = await (body.answer === "late" ? lateAnswer(c.env.DB) : answerAloud(c.env.DB, body.answer.slice(0, 100), ANSWER_WAIT_MS))
+        .catch(() => body.answer === "late" ? null : "I could not read the answer just now. It will be in Tell Simone.");
       // No `say` at all when there is nothing to read: that is what the shortcut checks for.
       return c.json(answer ? { ok: true, say: answer } : { ok: true });
     }
@@ -49,7 +51,8 @@ simoneVoice.post("/", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ o
       const [say, status] = REFUSED[filed];
       return c.json({ ok: false, say }, status);
     }
-    return c.json({ ok: true, say: await voiceReceipt(c.env, text, filed === "already"), id: await voiceAskId(c.env.DB, text) }, filed === "saved" ? 201 : 200);
+    const ask = await voiceAskId(c.env.DB, text).catch(() => null);
+    return c.json({ ok: true, say: await voiceReceipt(c.env, text, filed === "already"), ...(ask ? { id: ask } : {}) }, filed === "saved" ? 201 : 200);
   } catch (error) {
     console.error("simone voice", error instanceof Error ? error.message : String(error));
     return c.json({ ok: false, say: NOT_REACHED }, 503);

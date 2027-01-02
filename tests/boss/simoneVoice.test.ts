@@ -114,11 +114,44 @@ describe("the voice door", () => {
     expect(await answer(key, id)).toEqual({ ok: true, say: "Booked for nine." }); // the phone retrying the same ask still hears it
     expect(await answerAloud(env.DB, id, 0, Date.now() + 25 * 3_600_000)).toBeNull(); // a day on, no longer
     await env.DB.prepare(`UPDATE tasks SET status = 'failed' WHERE id = ?`).bind(id).run();
+    expect((await answer(key, id)).say).toBe("Booked for nine."); // a refusal's own reason is read when there is one
+    await env.DB.prepare(`UPDATE tasks SET output = '{broken' WHERE id = ?`).bind(id).run();
     expect((await answer(key, id)).say).toBe("I could not finish that one. Look in Tell Simone.");
+    await env.DB.prepare(`UPDATE tasks SET status = 'done', output = '{"text":"Done after all."}' WHERE id = ?`).bind(id).run();
+    await env.DB.prepare(`DELETE FROM task_events WHERE id = ?`).bind(`tev_${id}_heard_done`).run();
+    expect(await lateAnswer(env.DB)).toMatch(/Done after all\.$/); // the failure was heard; the success is new
+  });
+
+  it("never calls a saved ask unsaved when the answer cannot be read", async () => {
+    const key = await makeKey();
+    await post(key, { text: ASK });
+    const noAnswer = { ...env, DB: new Proxy(env.DB, { get: (db, name) => name === "prepare"
+      ? (sql: string) => { if (/AS said, status, output/.test(sql) || /SELECT id FROM tasks/.test(sql)) throw new Error("D1 is unavailable"); return db.prepare(sql); }
+      : (db[name as keyof D1Database] as Function).bind(db) }) };
+    const ask = async (body: unknown) => (await (await simoneVoice.request("/", { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify(body) }, noAnswer)).json()) as { say?: string; id?: string };
+    expect(await ask({ text: "book the hall" })).toEqual({ ok: true, say: expect.stringMatching(/^Saved\./) });
+    expect(await ask({ answer: "tsk_x" })).toEqual({ ok: true, say: "I could not read the answer just now. It will be in Tell Simone." });
+    expect(await ask({ answer: "late" })).toEqual({ ok: true });
+  });
+
+  it("gives a voice run no confidential brain text", async () => {
+    await env.DB.prepare(`INSERT INTO brains (slug, title, body_md, updated_at) VALUES ('operating-map', 'Operating map', ?, 1)
+      ON CONFLICT(slug) DO UPDATE SET body_md = excluded.body_md`).bind("Open. <!-- confidential -->the secret term<!-- /confidential --> End.").run();
+    await post(await makeKey(), { text: ASK });
+    const call = (await claimSimone(env)) as any;
+    expect(call.brains).toContain("Open.");
+    expect(JSON.stringify(call)).not.toContain("the secret term");
+    const read = await simoneTool(env, { id: call.id, lease: call.lease, tool: "read_brain", task: "operating-map" } as any) as any;
+    expect(read.brain.body_md).toMatch(/^Open\./);
+    expect(JSON.stringify(read)).not.toContain("the secret term");
   });
 
   it("says a long or marked-up answer as plain speech", () => {
     expect(spokenAnswer("## Today\n- **Ten** calls\n- [Lunch](https://x.test)")).toBe("Today. Ten calls. Lunch");
+    expect(spokenAnswer("7*6 is 42. Write to sequoia_taylor@x.test")).toBe("7*6 is 42. Write to sequoia_taylor@x.test");
+    expect(spokenAnswer("2027. A good year at 9:30 a.m. for $1,250.50")).toBe("2027. A good year at 9:30 a.m. for $1,250.50");
+    expect(spokenAnswer("| Day | Time |\n|---|---|\n| Mon | 9 |")).toBe("Day, Time. Mon, 9");
+    expect(spokenAnswer(`${"A full sentence sits here now. ".repeat(21)}Then you meet Dr. Lee ${"and more ".repeat(20)}`)).toMatch(/here now\. The rest is in your email\.$/);
     const long = spokenAnswer("This is one sentence of her answer. ".repeat(40));
     expect(long.length).toBeLessThan(740);
     expect(long).toMatch(/answer\. The rest is in your email\.$/);

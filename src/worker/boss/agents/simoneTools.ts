@@ -38,6 +38,7 @@ import { recordConstraints } from "../service/constraints";
 import { commandOf } from "../../../shared/boss/mail/morningReply.mjs";
 import { morningReplyFromMail } from "../intake/morningReply";
 import { campaignFromMail } from "../outreach/campaign";
+import { stripConfidential } from "../../../shared/boss/brains/brain.mjs";
 import { steerRound } from "../service/round";
 import { claimSend } from "./cloud/receipts";
 import { appendDutyInstruction, repoInstructions, saveDutyPause, SIMONE_DUTY_PAUSE_REASON, type OwnedDuty } from "../duties/ownerEdits";
@@ -794,7 +795,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!slug || slug.length > 80) return { ok: false, code: "BRAIN_REQUIRED" } as const;
     try {
       const brain = await oneBrain(env, slug);
-      return { ok: true, receipt: brain.slug, brain } as const;
+      // Read out loud on a phone anyone may be holding: the confidential spans stay out (spoken, 2 Jan 2027).
+      return { ok: true, receipt: brain.slug, brain: spoken ? { ...brain, body_md: stripConfidential(brain.body_md) } : brain } as const;
     } catch {
       return { ok: false, code: "BRAIN_UNAVAILABLE" } as const;
     }

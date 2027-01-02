@@ -11,7 +11,7 @@ export const DOOR_URL = "https://boss.sequoiataylor.com/api/boss/simone/voice";
 export const ASK_PROMPT = "What should I tell Simone?";
 /** Each try waits about 25 seconds at the door, so she waits about two and a half minutes at most. */
 export const ANSWER_TRIES = 6;
-export const STILL_WORKING = "I am still working on it. I will read it to you the next time you say hey Simone.";
+export const STILL_WORKING = "No answer yet. I will read it to you the next time you say hey Simone.";
 export const KEY_QUESTION = "Paste your Siri key from Boss OS Settings";
 
 const id = (n) => `B055510E-0000-4000-8000-00000000000${n}`;

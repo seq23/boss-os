@@ -1232,7 +1232,7 @@ Her words, 22 Dec 2026: "why dont we add this: Talk to Simone by voice" and "the
 5. iPhone Settings, Accessibility, Vocal Shortcuts: pick **Boss Simone**, record "Hey Simone" three times. ("Hey Siri, Boss Simone" rang a contact named Simone, 2 Jan 2027.)
 6. Lock the phone and say "Hey Simone".
 
-Lost phone: Settings, **Turn off Siri key**. Not proven until tried on her phone: the Siri phrase, a locked run, CarPlay and Speak Text. Anyone holding the phone can hear an answer to something asked by voice in the last day: that is the price of an answer out loud.
+Lost phone: Settings, **Turn off Siri key**. Not proven until tried on her phone: the Siri phrase, a locked run, CarPlay and Speak Text. Anyone holding the phone, and maybe a locked one, can ask Simone something new or hear an answer from the last day, her calendar included. So a voice run gets no confidential brain text, on the Mac or in the cloud, and is told to keep confidential matters for a typed ask.
 
 ## Simone's daily run: reading and acting are separate
 

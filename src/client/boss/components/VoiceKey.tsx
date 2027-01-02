@@ -55,7 +55,7 @@ export function VoiceKey() {
     <section className="panel voice-key" data-testid="voice-key" aria-label="Talk to Simone by voice">
       <h2 className="tell-simone-h">Talk to Simone by voice</h2>
       <p className="row-sub">
-        Say “Hey Simone”, tell her one thing, and hear her answer. If she needs longer than two minutes, she reads it to you the next time you say it. It also lands in Tell Simone and your email. To set the phrase: iPhone Settings, Accessibility, Vocal Shortcuts, Boss Simone.
+        Say “Hey Simone”, tell her one thing, and hear her answer. If she needs longer than two minutes, she reads it to you the next time you say it. It also lands in Tell Simone and your email.
       </p>
       {status && (
         <p className="row-sub" role="status">
@@ -82,9 +82,10 @@ export function VoiceKey() {
         <li>Tap Add shortcut. Open the downloaded file, tap Add Shortcut, and paste the key when it asks.</li>
         <li>With the phone unlocked, open Shortcuts, run Boss Simone once and say something that starts with TEST. If it asks to connect to boss.sequoiataylor.com, tap Always Allow.</li>
         <li>In iPhone Settings, let Siri work when locked, and keep “Improve Siri &amp; Dictation” off.</li>
-        <li>Lock the phone and say “Hey Siri, Boss Simone”.</li>
+        <li>In iPhone Settings, Accessibility, Vocal Shortcuts, add an action: pick Boss Simone and record “Hey Simone” three times.</li>
+        <li>Lock the phone and say “Hey Simone”.</li>
       </ol>
-      <p className="row-sub">The key can only add something for Simone to do. A spoken yes approves nothing. Lost your phone? Turn off the Siri key.</p>
+      <p className="row-sub">Anyone holding your phone, maybe even locked, can ask Simone something and hear the answer, your calendar included. She leaves out what your brains mark confidential. A spoken yes approves nothing. Lost your phone? Turn off the Siri key.</p>
     </section>
   );
 }

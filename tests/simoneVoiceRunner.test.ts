@@ -152,3 +152,9 @@ it("tells the daily run that a message partly read is never one that needs nothi
   expect(simonePrompt(call("simone_daily"))).toContain("A message marked partly_read was only partly read");
   expect(simonePrompt(call("boss"))).not.toContain("partly_read");
 });
+
+/** The file was once deleted unseen after it was signed (23 Dec 2026, 2 Jan 2027); the page would then hand out a web page. */
+it("ships the signed Siri shortcut", async () => {
+  const { readFileSync } = await import("node:fs");
+  expect(readFileSync(new URL("../src/client/public/Boss Simone.shortcut", import.meta.url)).subarray(0, 4).toString()).toBe("AEA1");
+});
