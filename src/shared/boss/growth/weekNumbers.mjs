@@ -91,7 +91,7 @@ export const shortDay = (day) => {
 };
 const weekdayDay = (day) => `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]} ${shortDay(day)}`;
 
-const shown = (v, money) => (money ? `$${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(v) ? 0 : 2 })}` : Number(v).toLocaleString("en-US"));
+const shown = (v, money) => (money ? `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(v) ? 0 : 2 })}` : Number(v).toLocaleString("en-US"));
 const rowName = (r) => `${r.name} ${r.label}`;
 const isNumber = (v) => typeof v === "number" && Number.isFinite(v);
 // An unsure week is not a number: it never counts as a move and is never folded into "0 both weeks".
