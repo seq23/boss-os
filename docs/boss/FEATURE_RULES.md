@@ -1216,7 +1216,7 @@ Her words: "i need simone to deliver me these things with this same quality ... 
 
 Her words, 22 Dec 2026: "why dont we add this: Talk to Simone by voice" and "the part where i can talk to her via my siri?". Code: `src/worker/boss/agents/simoneVoice.ts`, `src/worker/boss/agents/simone.ts` (the insert and the first read at claim), `src/worker/boss/routes/simoneVoice.ts`, `src/client/boss/lib/voice.ts`, `scripts/shortcut/boss-simone.mjs`. Tests: `tests/boss/simoneVoice.test.ts`, `tests/simoneVoiceRunner.test.ts`, `tests/voiceSpeech.test.ts`, `e2e/boss-voice.spec.ts`.
 
-1. One door, `POST /api/boss/simone/voice`, one write-only key. The key is made in Settings, shown once, stored hashed and turned off with one button. It reads nothing and every other route refuses it.
+1. One door, `POST /api/boss/simone/voice`, one key. The key is made in Settings, shown once, stored hashed and turned off with one button. It adds an ask and hears the answer to an ask said by voice in the last 24 hours (her words, 2 Jan 2027: "make simone answer out loud too"). It reads nothing else and every other route refuses it. The phone waits about two and a half minutes; a later answer is read once, the next time she says the phrase.
 2. "Saved. I heard: …" is said only after the row is read back. A retry of the same ask is one ask. At most 20 an hour and 2,000 characters.
 3. A voice ask only adds something for Simone to do. It never sends mail, invites, changes her calendar, a brain or a duty, and a spoken "yes" approves nothing. The Worker enforces the allow list on the Mac and cloud paths.
 4. No recording reaches Boss OS. Speak is offered only on the device or through Safari's own dictation; Read aloud uses only a voice on the device. $0: no paid voice.
@@ -1229,9 +1229,10 @@ Her words, 22 Dec 2026: "why dont we add this: Talk to Simone by voice" and "the
 2. Tap **Add shortcut**, open the downloaded file, tap **Add Shortcut**, paste the key when it asks.
 3. Phone unlocked: open Shortcuts, run **Boss Simone** once and say something that starts with TEST. Tap **Always Allow** if asked.
 4. iPhone Settings: let Siri work when locked; "Improve Siri & Dictation" off.
-5. Lock the phone and say "Hey Siri, Boss Simone".
+5. iPhone Settings, Accessibility, Vocal Shortcuts: pick **Boss Simone**, record "Hey Simone" three times. ("Hey Siri, Boss Simone" rang a contact named Simone, 2 Jan 2027.)
+6. Lock the phone and say "Hey Simone".
 
-Lost phone: Settings, **Turn off Siri key**. Not proven until tried on her phone: the Siri phrase, a locked run, CarPlay and Speak Text. Siri does not read Simone's answer back yet; it is in Tell Simone and in email.
+Lost phone: Settings, **Turn off Siri key**. Not proven until tried on her phone: the Siri phrase, a locked run, CarPlay and Speak Text. Anyone holding the phone can hear an answer to something asked by voice in the last day: that is the price of an answer out loud.
 
 ## Simone's daily run: reading and acting are separate
 

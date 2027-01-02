@@ -9,6 +9,9 @@
  */
 export const DOOR_URL = "https://boss.sequoiataylor.com/api/boss/simone/voice";
 export const ASK_PROMPT = "What should I tell Simone?";
+/** Each try waits about 25 seconds at the door, so she waits about two and a half minutes at most. */
+export const ANSWER_TRIES = 6;
+export const STILL_WORKING = "I am still working on it. I will read it to you the next time you say hey Simone.";
 export const KEY_QUESTION = "Paste your Siri key from Boss OS Settings";
 
 const id = (n) => `B055510E-0000-4000-8000-00000000000${n}`;
@@ -26,6 +29,22 @@ const dictionary = (fields) => ({
 });
 const action = (name, params) => ({ WFWorkflowActionIdentifier: `is.workflow.actions.${name}`, WFWorkflowActionParameters: params });
 
+const group = (n) => `B055510E-0000-4000-9000-00000000000${n}`;
+const post = (n, fields) => [action("downloadurl", {
+  UUID: id(n), WFURL: DOOR_URL, WFHTTPMethod: "POST", ShowHeaders: true,
+  WFHTTPHeaders: dictionary([["Authorization", textWith("Bearer ", 1, "Text")]]),
+  WFHTTPBodyType: "JSON", WFJSONValues: dictionary(fields),
+})];
+const value = (n, key, from) => action("getvalueforkey",
+  { UUID: id(n), WFGetDictionaryValueType: "Value", WFDictionaryKey: key, WFInput: variable(from, "Contents of URL") });
+const speak = (n) => action("speaktext", { WFText: textWith("", n, "Dictionary Value") });
+/** "If this has any value" (100): the door leaves the field out when there is nothing to read. */
+const when = (n, g, then) => [
+  action("conditional", { GroupingIdentifier: group(g), WFControlFlowMode: 0, WFCondition: 100, WFInput: { Type: "Variable", Variable: variable(n, "Dictionary Value") } }),
+  ...then,
+  action("conditional", { GroupingIdentifier: group(g), WFControlFlowMode: 2 }),
+];
+
 export function shortcut() {
   return {
     WFWorkflowClientVersion: "2302.0.4",
@@ -37,15 +56,23 @@ export function shortcut() {
     WFWorkflowImportQuestions: [{ ActionIndex: 0, Category: "Parameter", ParameterKey: "WFTextActionText", Text: KEY_QUESTION, DefaultValue: "" }],
     WFWorkflowActions: [
       action("gettext", { UUID: id(1), WFTextActionText: "" }),
-      action("ask", { UUID: id(2), WFAskActionPrompt: ASK_PROMPT, WFInputType: "Text" }),
-      action("downloadurl", {
-        UUID: id(3), WFURL: DOOR_URL, WFHTTPMethod: "POST", ShowHeaders: true,
-        WFHTTPHeaders: dictionary([["Authorization", textWith("Bearer ", 1, "Text")]]),
-        WFHTTPBodyType: "JSON",
-        WFJSONValues: dictionary([["text", textWith("", 2, "Provided Input")]]),
-      }),
-      action("getvalueforkey", { UUID: id(4), WFGetDictionaryValueType: "Value", WFDictionaryKey: "say", WFInput: variable(3, "Contents of URL") }),
-      action("speaktext", { WFText: textWith("", 4, "Dictionary Value") }),
+      // An answer that came after the last run stopped waiting is read first.
+      ...post(2, [["answer", plain("late")]]),
+      value(3, "say", 2),
+      ...when(3, 1, [speak(3)]),
+      action("ask", { UUID: id(4), WFAskActionPrompt: ASK_PROMPT, WFInputType: "Text" }),
+      ...post(5, [["text", textWith("", 4, "Provided Input")]]),
+      value(6, "say", 5),
+      speak(6),
+      value(7, "id", 5),
+      ...when(7, 2, [
+        action("repeat.count", { GroupingIdentifier: group(3), WFControlFlowMode: 0, WFRepeatCount: ANSWER_TRIES }),
+        ...post(8, [["answer", textWith("", 7, "Dictionary Value")]]),
+        value(9, "say", 8),
+        ...when(9, 4, [speak(9), action("exit", {})]),
+        action("repeat.count", { GroupingIdentifier: group(3), WFControlFlowMode: 2 }),
+        action("speaktext", { WFText: STILL_WORKING }),
+      ]),
     ],
   };
 }

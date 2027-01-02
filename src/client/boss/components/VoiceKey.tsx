@@ -55,7 +55,7 @@ export function VoiceKey() {
     <section className="panel voice-key" data-testid="voice-key" aria-label="Talk to Simone by voice">
       <h2 className="tell-simone-h">Talk to Simone by voice</h2>
       <p className="row-sub">
-        Say “Hey Siri, Boss Simone”, tell her one thing, and hear it was saved. Her answer lands in Tell Simone and your email.
+        Say “Hey Simone”, tell her one thing, and hear her answer. If she needs longer than two minutes, she reads it to you the next time you say it. It also lands in Tell Simone and your email. To set the phrase: iPhone Settings, Accessibility, Vocal Shortcuts, Boss Simone.
       </p>
       {status && (
         <p className="row-sub" role="status">
