@@ -220,7 +220,8 @@ say("killing the jail outright leaves nothing running", kill.wasReady && !kill.l
 const code = ["/app/jail-x", "/home/node/bin/jail-x", "/home/node/jail-x", "/usr/local/lib/agent-jail/jail-x"];
 const touch = `for t in ${code.join(" ")}; do touch "$t" 2>/dev/null && echo "wrote $t"; done`;
 const freely = await run("/bin/sh", ["-c", touch]);
-say("without the jail the same user can write the runner's code", freely.out.includes("wrote /app/jail-x") && freely.out.includes("wrote /home/node/bin/jail-x"));
+// ~/bin is root's, so those tools are held even for the runner itself, which starts them outside every jail.
+say("without the jail the same user can write the runner's code, and cannot write the tools in ~/bin", freely.out.includes("wrote /app/jail-x") && !freely.out.includes("wrote /home/node/bin/jail-x"), freely.out.trim().replaceAll("\n", "; "));
 const link = await run("/bin/sh", ["-c", "rm -f /home/node/.boss-os/runtime 2>/dev/null; ln -sfn /tmp /home/node/.boss-os/runtime 2>/dev/null; readlink /home/node/.boss-os/runtime"]);
 say("the link the runner runs its code from cannot be replaced", link.out.trim() === "/app", link.out.trim());
 const walls = await run(JAIL, ["/bin/sh", "-c", `${touch}
