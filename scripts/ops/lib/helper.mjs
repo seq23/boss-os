@@ -17,7 +17,7 @@
  *   · denied outright: keychain reads, any merge, force pushes, pushes to main, stripe, publishing, sudo,
  *     editing her Claude settings or the guard itself; paying, passwords, CAPTCHAs and sending as anyone are refused in
  *     the prompt (sends stay with each agent's own approved tools).
- * Codex is the backup seat when the Claude seat cannot answer.
+ * Codex is the backup seat when the Claude seat cannot answer, on her Mac only (why: beside the code in runHelper).
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -190,6 +190,10 @@ export async function runHelper({ task, asker = "Simone", model } = {}, deps = {
     if (answer) return { ok: true, receipt: "helper", seat: "claude", answer: answer.slice(0, HELPER_ANSWER_MAX) };
     tried.push(`claude: ${r.why ?? "no answer"}`);
   } else tried.push("claude: no seat");
+  // Codex backs the helper up on her Mac only. It runs with no sandbox, as the same user as the turn, and on Linux its shell
+  // read the turn's tokens and Claude's plan key out of the parent process in /proc (seen 2 Jan 2027: fake tokens, GitHub
+  // runner and the container image, codex 0.180.0, boss-os run 53273042577). The Claude seat has its own denial for that there.
+  if (!mac) return { ok: false, code: "HELPER_CLAUDE_OUT", why: `${tried.join("; ")}. Off her Mac the helper has no backup seat, so this task was not finished: check what may already have been changed, then book it again or say so in your report.` };
   const dir = mkdtempSync(path.join(tmpdir(), "helper-"));
   try {
     const output = path.join(dir, "answer.txt");
