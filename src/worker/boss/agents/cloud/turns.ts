@@ -1,16 +1,18 @@
 /**
  * A container turn from start to end. Order: budget, lease, claim, container. The container is third in
- * line: her Mac is first and agent-turn.yml on GitHub second, and neither changes here. Nothing starts
- * unless `agents_container` is "on". The handoff that calls startContainerTurn (GitHub has not started
- * the turn) is not wired yet, so today nothing in production starts one.
+ * line: her Mac is first and agent-turn.yml on GitHub second. Nothing starts unless `agents_container`
+ * is "on". The one-minute tick (wake.ts) calls handOff, which starts a turn only for what GitHub could
+ * not start: a run that never asked for its call within 5 minutes, or a refusal.
  */
 import { BUSINESS_MAP, statusOf } from "../../../../shared/boss/businessMap.mjs";
 import type { Env } from "../../env";
-import { claimCall, noelleMayRun, releaseCall, undoGithubClaim } from "../../growth/noelle";
+import { claimCall, noelleSwitchedOn, releaseCall, undoGithubClaim } from "../../growth/noelle";
 import { DIRECTOR } from "../../growth/run";
-import { getSetting } from "../../lib/settings";
+import { getSetting, setSetting } from "../../lib/settings";
 import { noticeOnce as morningLine } from "../../router/modelLedger";
-import { SIMONE, claimSimone, releaseSimone, undoDispatchClaim } from "../simone";
+import { githubRefusing } from "../agentTurn";
+import { SIMONE, claimSimone, releaseSimone, undoContainerClaim } from "../simone";
+import { containerFailedKey, countStart, DISPATCH_FAILED_WAIT_MS, githubDue, recordWake, STARTS_AN_HOUR, startsThisHour } from "../wakeTimes";
 import { leaseRow, releaseLease, takeLease, type Agent } from "./lease";
 import { budgetRefusal, endRun, meterNotes, spent, startRun } from "./meter";
 
@@ -23,21 +25,20 @@ export type Woke = "off" | "busy" | "no_budget" | "nothing" | "started" | "not_s
 interface Item { id: string; lease: number }
 
 async function claimFor(env: Env, agent: Agent, turn: string, now: number): Promise<Item | null> {
+  // Her Mac keeps its time first (githubDue), and GitHub first unless it could not start the ask.
+  const box = { ...await githubDue(env, agent, now), refusing: await githubRefusing(env, agent, now) };
   if (agent === "simone") {
     // `waits`: an ask put off after a fault stays put off here too.
-    const call = await claimSimone(env, now, false, turn, false, true, null, true, false, null, true);
+    const call = await claimSimone(env, now, false, turn, false, true, null, true, false, null, true, box);
     return call ? { id: call.id, lease: call.lease } : null;
   }
-  const call = await claimCall(env, "cloud", now, turn);
+  const call = await claimCall(env, "cloud", now, turn, null, box);
   return call ? { id: call.task_id, lease: Number(call.try) } : null;
 }
 
-/** Puts back an item whose container never started: no try counted, and no hour's wait marked on it. */
-async function undoClaim(env: Env, agent: Agent, item: Item) {
-  if (agent === "simone") return undoDispatchClaim(env, item.id, item.lease);
-  await undoGithubClaim(env, item.id, item.lease);
-  await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.agent_github_at') WHERE id = ? AND status = 'queued'`).bind(item.id).run();
-}
+/** Puts back an item the container never ran: no try counted, and GitHub's own wait is left as it was. */
+const undoClaim = (env: Env, agent: Agent, item: Item) =>
+  agent === "simone" ? undoContainerClaim(env, item.id, item.lease) : undoGithubClaim(env, item.id, item.lease);
 
 /** Give back whatever this turn still holds running, by each agent's own release rule. True: it held something. */
 async function giveBack(env: Env, agent: Agent, turn: string, now: number, ran = true): Promise<boolean> {
@@ -67,9 +68,8 @@ export async function reapCloud(env: Env, agent: Agent, now = Date.now()): Promi
 /** Start one container turn if it is on, paid for, there is work and nothing else is working. */
 export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP): Promise<Woke> {
   if (!(await containerOn(env.DB))) return "off";
-  // Noelle only once she is on: the business map says so AND her switch says run. Her switch reads "run" when never
-  // touched, so the switch alone would start her while the map has her off.
-  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleMayRun(env))) return "off";
+  // Noelle only once she is on: the business map says so AND her own written switch says run.
+  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleSwitchedOn(env))) return "off";
   await reapCloud(env, agent, now);
   if (!env.JOBS_RUNNER) return "not_started";
   // Asked before anything is claimed: at the budget, or with it unread, the ask stays queued where it was.
@@ -95,6 +95,8 @@ export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(
       body: JSON.stringify({ agent, turn_id: turn, id: item.id, lease: item.lease }), signal: AbortSignal.timeout(20_000),
     }));
     started = res.status === 202;
+    // One container try for each run GitHub lost: a turn that fails goes back to her Mac and GitHub.
+    if (started) await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.agent_handoff') WHERE id = ?`).bind(item.id).run().catch(() => {});
     return started ? "started" : "not_started";
   } catch {
     // A call that failed after the container did start is harmless: without the lease it does nothing.
@@ -110,6 +112,39 @@ export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(
   }
 }
 
+/** Whether the container could take this agent's ask now: bound, switched on, paid for, and Noelle only once she is on. */
+export async function containerCanTake(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP) {
+  if (!env.JOBS_RUNNER || !(await containerOn(env.DB))) return false;
+  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleSwitchedOn(env))) return false;
+  return !(await budgetRefusal(env.DB, now));
+}
+
+export type Handed = Woke | "idle" | "held_off" | "capped";
+
+/** The one-minute tick's last step: a turn only for what GitHub could not start, paced like GitHub's own runs. */
+export async function handOff(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP): Promise<Handed> {
+  if (!(await containerOn(env.DB))) return "off";
+  // The claim decides which ask; this only spares a budget read and a lease every minute when there is nothing.
+  const waiting = await env.DB.prepare(
+    `SELECT id FROM tasks WHERE employee_id = ? AND status = 'queued'
+       AND (? = 1 OR CASE WHEN json_valid(input) THEN json_extract(input, '$.agent_handoff') END IS NOT NULL) LIMIT 1`,
+  ).bind(agent === "simone" ? SIMONE : DIRECTOR, Number(await githubRefusing(env, agent, now))).first<{ id: string }>();
+  if (!waiting) return "idle";
+  const failedAt = Number(await getSetting(env.DB, containerFailedKey(agent)));
+  if (now - failedAt < DISPATCH_FAILED_WAIT_MS) return "held_off";
+  const starts = await startsThisHour(env.DB, agent, "cloud", now);
+  if (starts.length >= STARTS_AN_HOUR) return "capped";
+  const woke = await startContainerTurn(env, agent, now, map);
+  if (woke === "not_started") await setSetting(env.DB, containerFailedKey(agent), String(now));
+  if (woke === "started") {
+    await countStart(env.DB, agent, "cloud", starts, now);
+    const taken = await env.DB.prepare(`SELECT id FROM tasks WHERE employee_id = ? AND status = 'running' ORDER BY started_at DESC LIMIT 1`)
+      .bind(agent === "simone" ? SIMONE : DIRECTOR).first<{ id: string }>();
+    await recordWake(env.DB, taken?.id ?? waiting.id, { reason: "check", lane: "cloud", found: 1 }, now);
+  }
+  return woke;
+}
+
 /**
  * The container's own last word. Gives back what it did not answer, then frees the lease. `ran` false: it
  * stopped before the ask was run (no sandbox, stale code), so the ask goes back with no try counted.
@@ -118,6 +153,8 @@ export async function endTurn(env: Env, agent: Agent, turn: string, ok: boolean,
   const row = await leaseRow(env.DB, agent);
   if (!row || row.holder !== turn || row.state !== "claimed" || row.runner !== "cloud") return false;
   const left = await giveBack(env, agent, turn, now, ran);
+  // It could not run the ask: not started again every minute.
+  if (!ran) await setSetting(env.DB, containerFailedKey(agent), String(now));
   await endRun(env.DB, turn, now, true, ran && ok && !left); // the container ran, so it cost, whether or not the ask did
   return releaseLease(env.DB, agent, turn, now);
 }

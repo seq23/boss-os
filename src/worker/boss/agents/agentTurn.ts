@@ -48,6 +48,12 @@ export async function dispatchAgentTurn(env: Env, turn: AgentTurn, now = Date.no
 /** Whether there is any credential to start a run with: without one no run is started (Simone's turn goes to the text-only cloud rung, Noelle's waits). */
 export const canDispatch = (env: Env) => Boolean(env.GITHUB_SEQ23_PAT || env.BOSS_CLOCK_GITHUB_APP_ID);
 
+/** GitHub would not take a run just now, or there is nothing to start one with: the container does not wait for it. */
+export async function githubRefusing(env: Env, agent: AgentTurn["agent"], now = Date.now()) {
+  const failedAt = Number(await getSetting(env.DB, dispatchFailedKey(agent)));
+  return !canDispatch(env) || now - failedAt < DISPATCH_FAILED_WAIT_MS;
+}
+
 /** A call GitHub holds takes a release, reply or handoff only from the run that carries its turn's token. */
 export async function heldByAnotherTurn(db: D1Database, id: string, lease: number, turn: unknown) {
   return Boolean(await db.prepare(`SELECT 1 FROM tasks WHERE id = ? AND attempts = ?

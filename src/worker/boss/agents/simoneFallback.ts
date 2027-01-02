@@ -6,6 +6,7 @@ import { SIMONE_ROUTING, readAssignments, routingInstructions, routingRequest, s
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
 import { canDispatch, startFailoverTurn } from "./agentTurn";
+import { containerCanTake } from "./cloud/turns";
 import { githubDue, macLane, ROUTINE_MAC_MS, type Due, type WakeReason } from "./wakeTimes";
 import { SIMONE_RECORD_READS, simoneTool } from "./simoneTools";
 
@@ -127,6 +128,8 @@ export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs
   const lane = await macLane(env.DB, "simone", now);
   if (lane === "alive" || (lane === "unknown" && await macSeen(env, now, ROUTINE_MAC_MS))) return "mac_online";
   if (!text) return "waits_for_mac";
+  // The container runs her with tools, so it goes ahead of the text-only rung whenever it can take the ask.
+  if (await containerCanTake(env, "simone", now).catch(() => false)) return "waits_for_container";
   const call = await claimSimone(env, now, true, null, false, false, null, false, false, due);
   if (!call) return "idle";
   const result = await runCloudCall(env, call, now, rungs).catch(() => "FALLBACK_UNAVAILABLE");

@@ -43,6 +43,7 @@ import { getSetting, setSetting } from "../lib/settings";
 import { operatingStopped } from "../lib/operatingStop";
 import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { GITHUB_RETRY_MS } from "../agents/agentTurn";
+import type { Handoff } from "../agents/wakeTimes";
 import { NOT_HELD_SQL, notHeld } from "../agents/cloud/held";
 import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
@@ -556,6 +557,18 @@ export async function noelleOnGithub(env: Env, now = Date.now()): Promise<boolea
   return Boolean(await env.DB.prepare(`${GITHUB_HOLD_SQL} LIMIT 1`).bind(now - CALL_STALE_MS).first());
 }
 
+/**
+ * Only her own written switch turns Noelle on for a wake, a GitHub dispatch or a container turn: no row, an unreadable
+ * one or a failed read is OFF (she alone switches Noelle on). noelleMayRun below reads no row as "run".
+ */
+export async function noelleSwitchedOn(env: Env) {
+  try {
+    return Boolean(await getSetting(env.DB, NOELLE_CONTROL_KEY)) && await noelleMayRun(env);
+  } catch {
+    return false;
+  }
+}
+
 /** Her switch and Boss OS's stop both say run. An unreadable switch reads as stopped. */
 export async function noelleMayRun(env: Env): Promise<boolean> {
   return !(await operatingStopped(env.DB)) && readControl(await getSetting(env.DB, NOELLE_CONTROL_KEY)).state === "run";
@@ -579,25 +592,31 @@ function callPayload(r: { id: unknown; title: unknown; input: unknown }, tries: 
 }
 
 /** Claims the next waiting call. `turn` marks the claim as a GitHub run's; her Mac's claim passes none and clears the mark. */
-export async function claimCall(env: Env, deviceId: string, now = Date.now(), turn: string | null = null, filedBy: number | null = null) {
+export async function claimCall(env: Env, deviceId: string, now = Date.now(), turn: string | null = null, filedBy: number | null = null, box: Handoff | null = null) {
   const db = env.DB;
   await returnStaleCalls(env, now);
   // GitHub only: never a call that needs her Mac, at most one run an hour per call, and it gives up after CALL_TRIES.
-  const githubOnly = turn
+  // The container: a call GitHub could not start, or one that is due while GitHub is refusing.
+  const githubOnly = box
+    ? ` AND json_extract(t.input, '$.noelle_mac_only') IS NOT 1 AND COALESCE(json_extract(t.input, '$.agent_github_fails'), 0) < ${CALL_TRIES}
+       AND (json_extract(t.input, '$.agent_handoff') IS NOT NULL OR (? = 1 AND COALESCE(json_extract(t.input, '$.agent_github_at'), 0) <= ? AND t.created_at <= ?))`
+    : turn
     // `filedBy`: her Mac gets a new call for a moment first (noelleFallback.ts).
     ? ` AND json_extract(t.input, '$.noelle_mac_only') IS NOT 1 AND COALESCE(json_extract(t.input, '$.agent_github_at'), 0) <= ? AND COALESCE(json_extract(t.input, '$.agent_github_fails'), 0) < ${CALL_TRIES} AND t.created_at <= ?`
     : "";
   const rows = (await db.prepare(
     `SELECT t.id, t.title, t.input, t.attempts FROM tasks t WHERE ${CALL_WHERE}
        AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.event = 'noelle_call_waits' AND e.ts > ?)${githubOnly}
-     ORDER BY t.created_at LIMIT 5`).bind(now - CALL_LIMIT_WAIT_MS, ...(turn ? [now - GITHUB_RETRY_MS, filedBy ?? now] : [])).all<any>()).results ?? [];
+     ORDER BY t.created_at LIMIT 5`).bind(now - CALL_LIMIT_WAIT_MS,
+      ...(box ? [Number(box.refusing), now - GITHUB_RETRY_MS, box.urgentBefore] : turn ? [now - GITHUB_RETRY_MS, filedBy ?? now] : [])).all<any>()).results ?? [];
   const take = `UPDATE tasks SET status = 'running', started_at = COALESCE(started_at, ?), attempts = attempts + 1`;
   for (const r of rows) {
     const won = turn
-      ? await db.prepare(`${take}, input = json_set(input, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1) WHERE id = ? AND status = 'queued'
+      ? await db.prepare(`${take}, input = ${box ? "json_set(json_remove(input, '$.agent_unstarted'), '$.agent_dispatch', ?)"
+          : "json_set(json_remove(input, '$.agent_handoff'), '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"} WHERE id = ? AND status = 'queued'
           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running' AND ${CALL_SOURCE_SQL}) AND ${NOT_HELD_SQL}`)
-        .bind(now, turn, now, r.id, ...notHeld("noelle", now, turn)).run()
-      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch', '$.agent_unstarted') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL}) AND ${NOT_HELD_SQL}`)
+        .bind(now, turn, ...(box ? [] : [now]), r.id, ...notHeld("noelle", now, turn)).run()
+      : await db.prepare(`${take}, input = json_remove(input, '$.agent_dispatch', '$.agent_unstarted', '$.agent_handoff') WHERE id = ? AND status = 'queued' AND NOT EXISTS (${GITHUB_HOLD_SQL}) AND ${NOT_HELD_SQL}`)
         .bind(now, r.id, now - CALL_STALE_MS, ...notHeld("noelle", now, null)).run();
     if (!won.meta?.changes) continue; // another tick took it, or the other lane holds her
     await db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'noelle_call_claimed',?)`)
