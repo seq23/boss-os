@@ -122,6 +122,12 @@ describe("Open Loops types: the door", () => {
     expect(await stored(loop.id)).toMatchObject({ is_check: 0, row_type: null });
   });
 
+  it("a Check handed to her by a Who edit is no longer a Check, so it shows on her list", async () => {
+    const loop = await made({ title: "An invented check handed back to her", row_type: "check" });
+    await put(loop.id, { owner: "sequoia" });
+    expect(await stored(loop.id)).toMatchObject({ owner: "sequoia", is_check: 0, row_type: null });
+  });
+
   it("the same title again fills a missing type, and a check never takes a row off her list", async () => {
     const plain = await made({ title: "An invented repeated row" });
     await post({ title: "An invented repeated row", row_type: "project", owner: "sequoia" });

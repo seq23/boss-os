@@ -1073,7 +1073,8 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
 8. **What a row is to her, and Friday** (owner, 31 Dec 2026: "most things should be mine and your things are like
    checks for the day after"; "one big thing per week on fri"). `row_type` (migration 0457) is **Decide** or
    **Project** (hers: decisions, money, accounts and every project she directs) or **Check** (a dated check the team
-   runs). A Decide or Project row is owned by her and is never a check; a Check is never in her name. A row with no type
+   runs). A Decide or Project row is owned by her and is never a check; a Check is never in her name, and handing a row
+   across that line with only a Who edit clears its type, so it shows where its new owner puts it. A row with no type
    is older: nothing was sorted by the build, and its type is set row by row. `loop add` without a type saves as before.
    **This Friday**: she picks one of her open projects for the coming Friday (`POST /api/boss/open-loops/:id/friday`,
    the day set by the server's Central clock); picking again replaces that Friday's pick, and a project picked for an

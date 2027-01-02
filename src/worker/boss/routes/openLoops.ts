@@ -65,8 +65,10 @@ function fitType(next: Record<string, any>, sent: Record<string, any>, wasType: 
     if (sent.is_check) { next.row_type = "check"; if (next.owner === HER) next.owner = "claude"; }
     else if (wasType === "check") next.row_type = null;
   }
-  // Handed to someone else: it is no longer her Decide or Project.
+  // Handed to someone else: it is no longer her Decide or Project. Handed to her: no longer a Check, which would
+  // stay folded away under Checks, outside both her list and the safety net.
   if (isHerType(next.row_type) && next.owner !== HER) { next.row_type = null; }
+  if (next.row_type === "check" && next.owner === HER) { next.row_type = null; next.is_check = 0; }
 }
 
 /**
