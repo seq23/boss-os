@@ -11,7 +11,7 @@ import { loadRoster } from "../growth/run";
 import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
-import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleMayRun, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
+import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
 import { containerHolds } from "../agents/cloud/lease";
 import { claimBridgeRun, endBridgeRun, noelleBridgeTool } from "../agentBridge/noelleRun";
 import { BridgeError } from "../agentBridge/core";
@@ -28,7 +28,8 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { HERS_ONLY, openedByHer } from "../auth";
-import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { NOELLE_CONTROL_KEY, readControl, applyControl, switchStop } from "../../../shared/boss/growth/noelleControl.mjs";
+import { noelleRunning } from "../lib/noelleRunning";
 import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
 import { publishPlan, listPlanForNoelle, transitionPlanItemState, getOwnerPlanView, updateOwnerPlanItem } from "../growth/noellePlan";
@@ -176,8 +177,10 @@ growthRoutes.post("/noelle/bet", async (c) => {
 // NOT in NOELLE_PATHS, so the session gate in boss/index.ts holds it); Simone uses set_noelle_control (agents/simoneTools.ts).
 growthRoutes.get("/noelle/control", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  if (await operatingStopped(c.env.DB)) return ok(c, { state: "stopped", redirect: "", caps: {}, why: "Boss OS operations are paused by the owner" });
-  return ok(c, readControl(await getSetting(c.env.DB, NOELLE_CONTROL_KEY)));
+  if (await operatingStopped(c.env.DB)) return ok(c, { state: "stopped", redirect: "", caps: {}, why: "Boss OS operations are paused by the owner", reason: "BOSS_STOPPED" });
+  // `reason` names why she may not act ("" when she may); her Mac prints it on the CONTROL line.
+  const raw = await getSetting(c.env.DB, NOELLE_CONTROL_KEY);
+  return ok(c, { ...readControl(raw), reason: switchStop(raw) });
 });
 growthRoutes.post("/noelle/control/set", async (c) => {
   const body = await c.req.json<any>().catch(() => null);
@@ -292,7 +295,7 @@ growthRoutes.post("/noelle/call/claimed", async (c) => {
   const body = await c.req.json<any>().catch(() => ({}));
   const id = String(body?.id ?? ""), lease = Number(body?.lease), turn = String(body?.turn ?? "");
   const call = await claimedNoelle(c.env, id, lease, turn);
-  if (call && !(await noelleMayRun(c.env))) {
+  if (call && !(await noelleRunning(c.env))) {
     await undoGithubClaim(c.env, id, lease);
     return ok(c, { call: null });
   }
@@ -301,7 +304,7 @@ growthRoutes.post("/noelle/call/claimed", async (c) => {
 /** Her words on the call Noelle holds, for her broker's `ship` gate. */
 growthRoutes.post("/noelle/call/words", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  if (await operatingStopped(c.env.DB)) return ok(c, { words: null });
+  if (!await noelleRunning(c.env)) return ok(c, { words: null });
   const body = await c.req.json<any>().catch(() => ({}));
   return ok(c, await callWords(c.env.DB, body?.task_id));
 });

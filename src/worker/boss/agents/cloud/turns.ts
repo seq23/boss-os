@@ -6,7 +6,8 @@
  */
 import { BUSINESS_MAP, statusOf } from "../../../../shared/boss/businessMap.mjs";
 import type { Env } from "../../env";
-import { claimCall, noelleMayRun, noelleSwitchedOn, releaseCall, undoGithubClaim } from "../../growth/noelle";
+import { claimCall, releaseCall, undoGithubClaim } from "../../growth/noelle";
+import { noelleRunning } from "../../lib/noelleRunning";
 import { DIRECTOR } from "../../growth/run";
 import { operatingStopped } from "../../lib/operatingStop";
 import { getSetting, setSetting } from "../../lib/settings";
@@ -43,7 +44,7 @@ const takeNoFetch = async (db: D1Database, id: string, now: number) => !!(await 
  * renew, and what it holds goes back with no try counted.
  */
 export const turnStopped = async (env: Env, agent: Agent) =>
-  !(await containerOn(env.DB)) || (await operatingStopped(env.DB)) || (agent === "noelle" && !(await noelleMayRun(env)));
+  !(await containerOn(env.DB)) || (await operatingStopped(env.DB)) || (agent === "noelle" && !(await noelleRunning(env)));
 
 export type Woke = "off" | "busy" | "no_budget" | "nothing" | "started" | "not_started";
 
@@ -136,7 +137,7 @@ export async function stopContainerTurns(env: Env, now = Date.now()): Promise<Re
 export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP): Promise<Woke> {
   if (!(await containerOn(env.DB))) return "off";
   // Noelle only once she is on: the business map says so AND her own written switch says run.
-  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleSwitchedOn(env))) return "off";
+  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleRunning(env))) return "off";
   await reapCloud(env, agent, now);
   if (!env.JOBS_RUNNER) return "not_started";
   // Asked before anything is claimed: at the budget, or with it unread, the ask stays queued where it was.
@@ -187,7 +188,7 @@ export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(
  */
 export async function containerCanTake(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP, givingBack = false) {
   if (!env.JOBS_RUNNER || !(await containerOn(env.DB))) return false;
-  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleSwitchedOn(env))) return false;
+  if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleRunning(env))) return false;
   if (now - Number(await getSetting(env.DB, containerFailedKey(agent))) < DISPATCH_FAILED_WAIT_MS) return false;
   if ((await startsThisHour(env.DB, agent, "cloud", now)).length >= STARTS_AN_HOUR) return false;
   if (!givingBack && !(await leaseFree(env, agent, now))) return false;

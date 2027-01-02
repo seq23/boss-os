@@ -36,10 +36,10 @@ describe("Noelle's daily check (16 Dec 2026 plan, step 1)", () => {
   });
 
   it("nothing read at all is a named stop; something read writes the morning section", async () => {
-    await expect(run({ map: MAP_ON, dry: true, reads: async () => ({ today: "2026-12-16", contextError: "x", calendarError: "y", bank: { error: "z" } }) }))
+    await expect(run({ map: MAP_ON, switchRead: async () => "", dry: true, reads: async () => ({ today: "2026-12-16", contextError: "x", calendarError: "y", bank: { error: "z" } }) }))
       .rejects.toThrow(/NAMED STOP \[NOELLE_DAILY_NOTHING_READ\]/);
     const written: any[] = [];
-    const r = await run({ map: MAP_ON, write: (s: string, d: any) => written.push([s, d]), reads: async () => ({ today: "2026-12-16", context: { runs: [], aiWrongFacts: [] }, calendarError: "y", bank: { count: 0 } }) });
+    const r = await run({ map: MAP_ON, switchRead: async () => "", write: (s: string, d: any) => written.push([s, d]), reads: async () => ({ today: "2026-12-16", context: { runs: [], aiWrongFacts: [] }, calendarError: "y", bank: { count: 0 } }) });
     // No run yet and no calendar: yesterday's publishing is unknown, so only wrong facts and the bank count as read.
     expect(r.read).toBe(2);
     expect(written[0][0]).toBe(SECTION);

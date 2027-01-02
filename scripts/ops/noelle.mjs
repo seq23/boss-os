@@ -806,7 +806,9 @@ async function cmdControl(dir) {
     const f = join(keepDir(dir), "redirect.md");
     if (c.redirect) writeFileSync(f, String(c.redirect).slice(0, 4000)); else if (existsSync(f)) unlinkSync(f);
   }
-  console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}`);
+  // The reason her switch says no, named, so the log says which kind of off it is.
+  const why = /^[A-Z_]+$/.test(c.reason ?? "") ? ` reason=${c.reason}` : "";
+  console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}${why}`);
 }
 
 /** A file the broker handed over: under NOELLE_FILE_ROOTS (its own inbox) or, run by hand, her home or a run folder. */

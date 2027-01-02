@@ -10,7 +10,8 @@
 import type { Env } from "../env";
 import { getSetting, setSetting } from "../lib/settings";
 import { operatingStopped } from "../lib/operatingStop";
-import { CALL_SOURCES, noelleSwitchedOn } from "../growth/noelle";
+import { CALL_SOURCES } from "../growth/noelle";
+import { noelleRunning } from "../lib/noelleRunning";
 import { BUSINESS_MAP } from "../../../shared/boss/businessMap.mjs";
 import { canDispatch } from "./agentTurn";
 import { containerCanTake, handOff } from "./cloud/turns";
@@ -22,7 +23,6 @@ import {
   countStart, macKey, macLane, recordWake, rungKey, STARTS_AN_HOUR, startsThisHour, TICK_KEY, type WakeAgent,
 } from "./wakeTimes";
 
-export { noelleSwitchedOn };
 
 const NOELLE_ID = "emp_growth";
 const OF_SIMONE = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'";
@@ -132,7 +132,7 @@ export async function wakeTick(env: Env, now = Date.now(), fetchImpl: typeof fet
     ["look", () => tendLook(env, now)],
     // Nothing queued: nothing to claim, and the claim's own reads are not paid for every minute.
     ["simone", async () => await queuedFor(env, SIMONE) ? routeSimoneWhenMacIsDown(env, now, undefined, fetchImpl, { text: false }) : "idle"],
-    ["noelle", async () => await queuedFor(env, NOELLE_ID) ? await noelleSwitchedOn(env) ? routeNoelleWhenMacIsDown(env, now, fetchImpl) : "off" : "idle"],
+    ["noelle", async () => await queuedFor(env, NOELLE_ID) ? await noelleRunning(env) ? routeNoelleWhenMacIsDown(env, now, fetchImpl) : "off" : "idle"],
     // Last: the container, after GitHub has had its go. Each claim is guarded, so it can never double a turn.
     ["simone_container", () => handOff(env, "simone", now, map)],
     ["noelle_container", () => handOff(env, "noelle", now, map)],
@@ -163,7 +163,7 @@ export async function wakeCheck(env: Env, report: MacReport, now = Date.now()): 
     // Only a loaded job stamps: a Mac that is on with the agent's job unloaded is a missing agent lane.
     if (job?.loaded !== true) continue;
     await setSetting(env.DB, macKey(agent), String(now));
-    if (job.running || (agent === "noelle" && !await noelleSwitchedOn(env))) continue;
+    if (job.running || (agent === "noelle" && !await noelleRunning(env))) continue;
     const rows = (agent === "simone"
       ? await env.DB.prepare(
         `SELECT id, attempts FROM tasks WHERE employee_id = ? AND ${OF_SIMONE} AND ${SIMONE_AVAILABLE} AND status = 'queued'

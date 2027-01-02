@@ -1,7 +1,7 @@
 // The Agent Bridge's shared ground: switches, tokens, limits and the audit (docs/boss/FEATURE_RULES.md "The Agent Bridge").
 // Everything here fails closed: a row that cannot be read is off, a count that cannot be taken is a refusal.
 import type { Env } from "../env";
-import { noelleMayRun } from "../growth/noelle";
+import { noelleRunning } from "../lib/noelleRunning";
 import { operatingStopped } from "../lib/operatingStop";
 import { DAY, LIMITS, OUTSIDE } from "../../../shared/boss/agentBridge.mjs";
 
@@ -31,7 +31,7 @@ export async function agentOn(env: Env, agent: string): Promise<boolean> {
   try {
     const row = await env.DB.prepare("SELECT enabled FROM agent_bridge_agents WHERE id = ?").bind(agent).first<{ enabled: number }>();
     if (row?.enabled !== 1) return false;
-    return agent === "noelle" ? await noelleMayRun(env) : true;
+    return agent === "noelle" ? await noelleRunning(env) : true;
   } catch { return false; }
 }
 

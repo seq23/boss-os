@@ -14,13 +14,29 @@ export const DEFAULT_CONTROL = Object.freeze({ state: "stopped", redirect: "", c
 export const REDIRECT_MAX = 4000;
 const CAP_KEYS = Object.freeze({ prsPerRun: [0, 300], requestsPerRun: [0, 300] });
 
-/** The stored value, read leniently: a missing row and anything malformed are both stopped. */
+const broken = () => ({ state: "stopped", redirect: "", caps: {}, unreadable: true });
+const capFits = (k, v) => Object.hasOwn(CAP_KEYS, k) && Number.isInteger(v) && v >= CAP_KEYS[k][0] && v <= CAP_KEYS[k][1];
+
+/** The stored value: a missing row and anything malformed are both stopped. A row that says run must be whole: a limit
+ * or a redirect note that cannot be read is never dropped while she keeps working. */
 export function readControl(raw) {
   if (raw === null || raw === undefined || raw === "") return { ...DEFAULT_CONTROL };
   let v;
-  try { v = JSON.parse(raw); } catch { return { state: "stopped", redirect: "", caps: {}, unreadable: true }; }
-  if (!v || !CONTROL_STATES.includes(v.state)) return { state: "stopped", redirect: "", caps: {}, unreadable: true };
-  return { state: v.state, redirect: typeof v.redirect === "string" ? v.redirect : "", caps: v.caps && typeof v.caps === "object" ? v.caps : {}, by: v.by, at: v.at };
+  try { v = JSON.parse(raw); } catch { return broken(); }
+  if (!v || !CONTROL_STATES.includes(v.state)) return broken();
+  const caps = v.caps ?? {}, redirect = v.redirect ?? "";
+  const plain = typeof caps === "object" && !Array.isArray(caps);
+  const kept = plain ? Object.fromEntries(Object.entries(caps).filter(([k, n]) => capFits(k, n))) : {};
+  if (v.state === "run" && (!plain || Object.keys(kept).length !== Object.keys(caps).length || typeof redirect !== "string")) return broken();
+  return { state: v.state, redirect: typeof redirect === "string" ? redirect : "", caps: kept, by: v.by, at: v.at };
+}
+
+/** Why her switch says no, as a named reason; "" only for a whole row that says run. */
+export function switchStop(raw) {
+  if (raw === null || raw === undefined || raw === "") return "NOELLE_SWITCH_MISSING";
+  const c = readControl(raw);
+  if (c.unreadable) return "NOELLE_SWITCH_MALFORMED";
+  return c.state === "run" ? "" : c.state === "paused" ? "NOELLE_PAUSED" : "NOELLE_STOPPED";
 }
 
 /**
@@ -44,8 +60,7 @@ export function applyControl(current, change, by, now = Date.now()) {
     if (!change.caps || typeof change.caps !== "object" || Array.isArray(change.caps)) return { error: "CONTROL_CAPS" };
     const caps = {};
     for (const [k, v] of Object.entries(change.caps)) {
-      const range = CAP_KEYS[k];
-      if (!range || !Number.isInteger(v) || v < range[0] || v > range[1]) return { error: "CONTROL_CAPS" };
+      if (!capFits(k, v)) return { error: "CONTROL_CAPS" };
       caps[k] = v;
     }
     next.caps = caps;
