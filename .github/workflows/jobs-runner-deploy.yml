@@ -54,7 +54,7 @@ jobs:
           npm run --silent deploy:jobs-runner 2>&1 | tail -20
           exit "${PIPESTATUS[0]}"
       # Each deploy pushes a new image and the account holds 50 GB. This prints which old ones would go and
-      # deletes nothing: real deletion waits until one list has been read.
+      # deletes nothing: deleting is a run by hand, against a list that was read.
       - name: Old images (list only, nothing is deleted)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.BOSS_RUNNER_CLOUDFLARE_API_TOKEN }}

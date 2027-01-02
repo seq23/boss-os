@@ -2,24 +2,32 @@
 // Old container images, cleared before the account's 50 GB image limit. Every deploy of the jobs runner
 // pushes a new image and nothing else removes one. Runs after the deploy in jobs-runner-deploy.yml.
 //
-// LIST ONLY unless --delete is passed, and the workflow does not pass it: real deletion waits until one
-// list has been read.
+// LIST ONLY unless --delete is passed, and the workflow never passes it. Deleting is a run by hand:
+//   node scripts/ops/image-cleanup.mjs --wrangler-sign-in > list.txt        (the list, read it)
+//   node scripts/ops/image-cleanup.mjs --wrangler-sign-in --delete --checked list.txt
 //
-// Kept: every image a container application names (or an unfinished rollout moves from or to), and the
-// newest 3 of each repository for a rollback. Cloudflare says a Worker rolled back to a version whose
-// image is gone will fail, and gives no list of which images an old version used, so 3 is the cover.
-// Only this runner's repositories are touched. Anything it cannot read means NOTHING is deleted.
+// Her ask (2 Jan 2027): delete the old backup copies, keeping the newest 10 of each kind plus anything in
+// use. Kept: the image each container application runs, the one it ran before, both sides of a rollout
+// that has not finished, and the newest 10 of each repository. Cloudflare says a Worker rolled back to a
+// version whose image is gone will fail, and gives no way to ask which image an old version runs, so the
+// list says so. Only this runner's repositories are touched, and only images.
+//
+// Nothing is deleted when anything cannot be read, when one of the runner's two applications is missing,
+// or when the registry no longer lists every image on the checked list.
 // https://developers.cloudflare.com/containers/guides/image-management/
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const KEEP_NEWEST = 3;
+export const KEEP_NEWEST = 10;
 export const LIMIT_BYTES = 50e9;
 export const WARN_BYTES = 40e9;
 const API = "https://api.cloudflare.com/client/v4";
 const REGISTRY = "registry.cloudflare.com";
 const OWNED = /^boss-jobs-runner(-|$)/;
+/** The two container applications workers/jobs-runner/wrangler.toml declares. Without both, the in-use list is short. */
+export const APPLICATIONS = ["boss-jobs-runner-jobrunner", "boss-jobs-runner-agentrunner"];
+export const ROLLBACK_NOTE = "ROLLBACK: Cloudflare does not say which image an older Worker version runs. Rolling the Worker back to a version whose image is on the delete list will fail.";
 const TAG = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 const MANIFESTS = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 const OVER = new Set(["completed", "reverted", "replaced"]);
@@ -47,16 +55,16 @@ export function planCleanup({ repos, inUse }) {
   const keep = [];
   const remove = [];
   for (const { repo, images } of repos) {
-    const used = new Set();
+    const used = new Map();
     for (const ref of inUse.filter((r) => r.repo === repo)) {
       const found = images.find((i) => (ref.digest ? i.digest === ref.digest : i.tag === ref.tag));
       if (!found) throw new Unreadable(`an application uses an image of ${repo} that the registry did not list`);
-      used.add(found.digest);
+      if (!used.has(found.digest) || ref.why === "in use") used.set(found.digest, ref.why);
     }
     const newest = new Set([...new Map(images.map((i) => [i.digest, i.created])).entries()]
       .sort((a, b) => b[1] - a[1]).slice(0, KEEP_NEWEST).map(([digest]) => digest));
     for (const image of images) {
-      const why = used.has(image.digest) ? "in use"
+      const why = used.get(image.digest) ? used.get(image.digest)
         : newest.has(image.digest) ? `one of the newest ${KEEP_NEWEST}`
           : used.size === 0 ? "nothing in this repository is known to be in use"
             : null;
@@ -98,19 +106,31 @@ async function read({ account, token, fetchFn }) {
   const apps = await cloudflare("the list of container applications", "/applications");
   if (!Array.isArray(apps)) throw new Unreadable("the list of container applications is not a list");
   const inUse = [];
-  const use = (ref) => {
+  const use = (ref, why) => {
     const parsed = parseImage(ref, account);
-    if (parsed) inUse.push(parsed);
+    if (parsed) inUse.push({ ...parsed, why });
   };
+  for (const name of APPLICATIONS) {
+    const app = apps.find((a) => a?.name === name);
+    if (!app || !parseImage(app.configuration?.image, account)) {
+      throw new Unreadable(`the list of applications is shorter than expected: ${name} is missing or runs no image from this registry`);
+    }
+  }
   for (const app of apps) {
-    use(app?.configuration?.image);
+    const live = app?.configuration?.image;
+    use(live, "in use");
     const rollouts = await cloudflare("an application's rollouts", `/applications/${app.id}/rollouts`);
     if (!Array.isArray(rollouts)) throw new Unreadable("an application's rollouts are not a list");
-    for (const rollout of rollouts.filter((r) => !OVER.has(r?.status))) {
+    if (rollouts.some((r) => !Number.isFinite(Date.parse(r?.created_at)))) throw new Unreadable("a rollout carries no date");
+    const newestFirst = [...rollouts].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    for (const rollout of newestFirst.filter((r) => !OVER.has(r.status))) {
       for (const side of [rollout.current_configuration, rollout.target_configuration]) {
-        if (side?.image) use(side.image);
+        if (side?.image) use(side.image, "rolling out");
       }
     }
+    // The image it ran before this one: a later rollout that changed only settings names the live one on both sides.
+    const before = newestFirst.map((r) => r.current_configuration?.image).find((image) => image && image !== live);
+    if (before) use(before, "ran before this one");
   }
 
   const credentials = await cloudflare("the registry sign-in", `/registries/${REGISTRY}/credentials`, {
@@ -168,19 +188,84 @@ async function read({ account, token, fetchFn }) {
 
 const gb = (bytes) => `${(bytes / 1e9).toFixed(2)} GB`;
 
-/** Exit code: 0 listed (or deleted), 3 something could not be read or deleted. */
+const short = (digest) => digest.slice(0, "sha256:".length + 12);
+const ROW = /^(KEEP|WOULD DELETE)\s+(\S+):(\S+)\s+(sha256:\S+)\s+built /;
+
+/** The list a person read, as this script printed it. A file that is cut off or is something else is refused. */
+export function readChecked(text) {
+  const total = Number(/^(\d+) images of this runner hold /m.exec(text)?.[1]);
+  const rows = text.split("\n").map((line) => ROW.exec(line)).filter(Boolean)
+    .map(([, mark, repo, tag, digest]) => ({ repo, tag, digest, goes: mark === "WOULD DELETE" }));
+  if (!total || rows.length !== total) throw new Unreadable("the checked list is not a whole list printed by this script");
+  return rows;
+}
+
+/** What is on the checked list and in today's plan. Every image on the list must still be there. */
+export function onlyChecked(plan, checked) {
+  const now = [...plan.keep, ...plan.remove];
+  const key = (i) => `${i.repo}:${i.tag}@${short(i.digest)}`;
+  const listed = new Set(now.map(key));
+  const gone = checked.filter((row) => !listed.has(key(row)));
+  if (gone.length) {
+    throw new Unreadable(`the registry is shorter than the checked list: ${gone.length} of its images are gone or changed (first ${gone[0].repo}:${gone[0].tag}). Make a new list and read it`);
+  }
+  const approved = new Set(checked.filter((row) => row.goes).map(key));
+  // A digest goes only when every tag that names it was approved.
+  const held = new Set(plan.remove.filter((i) => !approved.has(key(i))).map((i) => `${i.repo}@${i.digest}`));
+  return {
+    keep: [...plan.keep, ...plan.remove.filter((i) => held.has(`${i.repo}@${i.digest}`)).map((i) => ({ ...i, why: "not on the checked list" }))],
+    remove: plan.remove.filter((i) => !held.has(`${i.repo}@${i.digest}`)),
+  };
+}
+
+/** Her Mac's wrangler sign-in: the vault's general token answers 403 to the containers read. */
+function wranglerSignIn(env, run) {
+  const own = { ...env };
+  delete own.CLOUDFLARE_API_TOKEN;
+  const ask = (...args) => JSON.parse(run(["wrangler", ...args, "--json"], own));
+  let token, accounts;
+  try {
+    token = ask("auth", "token").token;
+    accounts = own.CLOUDFLARE_ACCOUNT_ID ? [{ id: own.CLOUDFLARE_ACCOUNT_ID }] : ask("whoami").accounts;
+  } catch {
+    throw new Unreadable("the wrangler sign-in could not be read");
+  }
+  if (!token || accounts?.length !== 1) throw new Unreadable("the wrangler sign-in names no token, or not exactly one account");
+  return { ...own, CLOUDFLARE_ACCOUNT_ID: accounts[0].id, token };
+}
+
+const npx = (args, env) => execFileSync("npx", args, { env, stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 }).toString();
+
+/** Exit code: 0 listed (or deleted), 3 something could not be read or deleted, or the delete was refused. */
 export async function main({
-  argv = process.argv.slice(2), env = process.env, fetchFn = fetch, log = console.log,
-  remove = (image) => execFileSync("npx", ["wrangler", "containers", "images", "delete", image, "--skip-confirmation"], { stdio: "pipe", timeout: 120_000 }),
+  argv = process.argv.slice(2), env = process.env, fetchFn = fetch, log = console.log, run = npx,
+  readFile = (path) => readFileSync(path, "utf8"),
+  remove = (image, as) => run(["wrangler", "containers", "images", "delete", image, "--skip-confirmation"], as),
 } = {}) {
   const really = argv.includes("--delete");
-  let state, plan;
+  let state, plan, as = env;
   try {
-    const account = env.CLOUDFLARE_ACCOUNT_ID;
-    const token = env.CLOUDFLARE_API_TOKEN;
+    let checked;
+    if (really) {
+      const path = argv[argv.indexOf("--checked") + 1];
+      if (!argv.includes("--checked") || !path) throw new Unreadable("deleting needs --checked <the list that was read>");
+      let text;
+      try {
+        text = readFile(path);
+      } catch {
+        throw new Unreadable("the checked list could not be opened");
+      }
+      checked = readChecked(text);
+    }
+    let token = env.CLOUDFLARE_API_TOKEN;
+    if (argv.includes("--wrangler-sign-in")) {
+      ({ token, ...as } = wranglerSignIn(env, run));
+    }
+    const account = as.CLOUDFLARE_ACCOUNT_ID;
     if (!account || !token) throw new Unreadable("the Cloudflare account or token is missing");
     state = await read({ account, token, fetchFn });
     plan = planCleanup(state);
+    if (checked) plan = onlyChecked(plan, checked);
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
     log(`NAMED STOP [IMAGE_CLEANUP_UNREAD] ${error.message}. Nothing was deleted.`);
@@ -194,9 +279,10 @@ export async function main({
   const day = (image) => new Date(image.created).toISOString().slice(0, 16).replace("T", " ");
   const lines = [
     `${plan.keep.length + plan.remove.length} images of this runner hold ${gb(all)} of the ${gb(LIMIT_BYTES)} limit (a shared layer counted once).`,
-    ...plan.keep.map((i) => `KEEP   ${i.repo}:${i.tag}  built ${day(i)}Z  ${i.why}`),
-    ...plan.remove.map((i) => `${really ? "DELETE" : "WOULD DELETE"}  ${i.repo}:${i.tag}  built ${day(i)}Z`),
+    ...plan.keep.map((i) => `KEEP   ${i.repo}:${i.tag}  ${short(i.digest)}  built ${day(i)}Z  ${i.why}`),
+    ...plan.remove.map((i) => `${really ? "DELETE" : "WOULD DELETE"}  ${i.repo}:${i.tag}  ${short(i.digest)}  built ${day(i)}Z`),
     ...state.others.map((repo) => `LEFT ALONE  ${repo}  not this runner's`),
+    ROLLBACK_NOTE,
   ];
   if (all >= WARN_BYTES) lines.push(`::warning::IMAGES_NEAR_LIMIT this runner's images hold ${gb(all)} of ${gb(LIMIT_BYTES)}`);
   let code = 0;
@@ -206,7 +292,7 @@ export async function main({
     let done = 0;
     try {
       for (const image of plan.remove) {
-        await remove(`${image.repo}:${image.tag}`);
+        await remove(`${image.repo}:${image.tag}`, as);
         done += 1;
       }
       lines.push(`Deleted ${done}, freeing about ${gb(freed)}.`);
