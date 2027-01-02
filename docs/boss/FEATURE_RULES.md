@@ -1068,15 +1068,19 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its
    next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result`
    itself, so an edit to a row already in `proving` keeps it. A check's finish line, which may be a command, folds under
-   "How it is checked". "Agent work" covers Not sorted yet and parked rows, never Checks. Pinned by
-   `tests/boss/openLoopsGroups.test.ts`.
+   "How it is checked". "Agent work" is one count of every row this view leaves out among Not sorted yet, Later,
+   parked and growth rows, never Checks; its button shows whenever that count is above 0. A row typed Decide or Project
+   is never kept from the morning email or Today because its title holds a word such as "agent": the type decides. A
+   FAILED row always reaches the morning email. Pinned by `tests/boss/openLoopsGroups.test.ts` and
+   `tests/yourDay.test.ts`.
 8. **What a row is to her, and Friday** (owner, 31 Dec 2026: "most things should be mine and your things are like
    checks for the day after"; "one big thing per week on fri"). `row_type` (migration 0457) is **Decide** or
    **Project** (hers: decisions, money, accounts and every project she directs) or **Check** (a dated check the team
    runs). A Decide or Project row is owned by her and is never a check; a Check is never in her name, and handing a row
-   across that line with only a Who edit clears its type, so it shows where its new owner puts it. A row with no type
+   across that line with only a Who edit clears its type, so it shows where its new owner puts it; on the page the Type
+   field follows Who as she changes it, and a refused Save says why. A row with no type
    is older: nothing was sorted by the build, and its type is set row by row. `loop add` without a type saves as before.
-   **This Friday**: she picks one of her open projects for the coming Friday (`POST /api/boss/open-loops/:id/friday`,
+   **This Friday**: she picks one of her open projects that is not waiting on an earlier step, for the coming Friday (`POST /api/boss/open-loops/:id/friday`,
    the day set by the server's Central clock); picking again replaces that Friday's pick, and a project picked for an
    earlier Friday is not offered again until every open project has had its turn. Pinned by
    `tests/boss/openLoopsTypes.test.ts`.

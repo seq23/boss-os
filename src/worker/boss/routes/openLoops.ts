@@ -227,7 +227,8 @@ openLoops.post("/:id/friday", async (c) => {
   const now = Date.now();
   const day = comingFriday(dayIdInZone(now));
   if (b.pick) {
-    if (!canPickForFriday(row)) throw badRequest("That pick was not saved", "Friday's big thing is one of your open projects.");
+    const before = row.blocked_by ? await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(row.blocked_by).first<Loop>() : null;
+    if (!canPickForFriday(row, new Map(before ? [[before.id, before]] : []))) throw badRequest("That pick was not saved", "Friday's big thing is one of your open projects that is not waiting on an earlier step.");
     await c.env.DB.batch([
       c.env.DB.prepare(`UPDATE owner_open_loops SET friday_pick = NULL WHERE friday_pick = ? AND status = 'open' AND id != ?`).bind(day, id),
       c.env.DB.prepare(`UPDATE owner_open_loops SET friday_pick = ?, updated_at = ? WHERE id = ?`).bind(day, now, id),

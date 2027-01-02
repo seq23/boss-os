@@ -325,7 +325,8 @@ export function comingFriday(today) {
 }
 
 const isOpenProject = (l) => l?.status === "open" && rowType(l) === "project" && l.section !== "parked" && l.section !== "growth";
-export const canPickForFriday = isOpenProject;
+/** An open project that is not waiting on an earlier step. `byId` (id -> row) is how that step is seen as still open. Pure. */
+export const canPickForFriday = (l, byId) => isOpenProject(l) && !(l.blocked_by && byId?.get(l.blocked_by)?.status === "open");
 
 /**
  * ONE BIG THING PER FRIDAY (her words 31 Dec 2026: "one big thing per week on fri"). `picked` is the project she
@@ -336,7 +337,8 @@ export function fridayOf(loops, today) {
   const day = comingFriday(today);
   const all = (loops ?? []).filter((l) => rowType(l) === "project" && l.friday_pick === day && l.section !== "parked" && l.section !== "growth");
   const picked = all.find((l) => l.status === "open") ?? all[0] ?? null;
-  const open = sortLoops((loops ?? []).filter((l) => isOpenProject(l) && l.id !== picked?.id), today);
+  const byId = new Map((loops ?? []).map((l) => [l.id, l]));
+  const open = sortLoops((loops ?? []).filter((l) => canPickForFriday(l, byId) && l.id !== picked?.id), today);
   const fresh = open.filter((l) => !l.friday_pick || l.friday_pick >= day);
   return { day, picked, choices: fresh.length ? fresh : open };
 }
@@ -388,9 +390,11 @@ export const MAX_HER_LINES = 5;
  * which Boss OS or an employee can check itself. A repo's named stop is hers only when its name says a
  * key, account, payment or legal step she alone holds. What this cannot place is NOT hers: it stays
  * on the Open Loops page and off her email. Pure.
+ * A TYPE WINS OVER WORDS (1 Jan 2027): a row typed Decide or Project is hers whatever its title says.
  */
 const SYSTEM_TITLE = /\b(stopped|failed|failing|fails|crashed|timed out|stuck|did not run|not running|queue|queued|agents?|codex|claude|retr(?:y|ies|ying)|alarm|named stop|usage limit|weekly limit|rate limit)\b|\[[A-Z][A-Z0-9_]{3,}\]/i;
 export function systemRow(loop) {
+  if (isHerType(rowType(loop))) return false;
   if (SYSTEM_TITLE.test(String(loop?.title ?? ""))) return true;
   const stop = String(loop?.source_key ?? "").split("#")[1] ?? "";
   return Boolean(loop?.source_key) && !HER_STOP.test(stop.toUpperCase());
@@ -416,10 +420,11 @@ export function morningSection(loops, today, { origin, names: _names = {}, map =
   const failed = boardOf(loops, today).broken.filter((l) => lapsed(l, today))
     .filter((l) => { const k = loopKey(l.title); if (seen.has(k)) return false; seen.add(k); return true; });
   const title = `Your open loops: ${mine.length}${overdue.length ? `, ${overdue.length} overdue` : ", none overdue"}${failed.length ? `, ${failed.length} failed` : ""}`;
-  const line = (l, text) => ({ key: loopKey(l.title), text, links: [{ label: "Open ›", url: `${url}&loop=${encodeURIComponent(l.id)}` }] });
+  // `row_type` and `failed` travel with the line: her morning email's own filter (your-day.mjs) sees only the line.
+  const line = (l, text, more = {}) => ({ key: loopKey(l.title), text, links: [{ label: "Open ›", url: `${url}&loop=${encodeURIComponent(l.id)}` }], ...(rowType(l) ? { row_type: rowType(l) } : {}), ...more });
   const lines = [
     ...overdue.slice(0, MAX_HER_LINES).map((l) => line(l, `${String(l.title).trim()} (due ${dayWords(l.due_date)}). Did this happen?`)),
-    ...failed.slice(0, MAX_HER_LINES).map((l) => line(l, `FAILED: ${String(l.title).trim()} (due ${dayWords(owedDay(l))}). Nobody finished it.`)),
+    ...failed.slice(0, MAX_HER_LINES).map((l) => line(l, `FAILED: ${String(l.title).trim()} (due ${dayWords(owedDay(l))}). Nobody finished it.`, { failed: true })),
   ];
   return { title, lines, link: { label: "See every open loop →", url }, overdue: Math.min(overdue.length, MAX_HER_LINES), failed: failed.length };
 }
@@ -620,9 +625,9 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   const has = (k) => b && Object.prototype.hasOwnProperty.call(b, k);
   const need = (k) => !partial || has(k);
   if (!b || typeof b !== "object") return ["not an object"];
-  if (need("title") && !(typeof b.title === "string" && b.title.trim() && b.title.length <= 200)) p.push("title is the row's name, up to 200 characters");
-  if (need("finish_line") && !(typeof b.finish_line === "string" && b.finish_line.trim() && b.finish_line.length <= 300)) p.push("finish_line is the real outcome in plain words");
-  if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("next_step is one plain sentence");
+  if (need("title") && !(typeof b.title === "string" && b.title.trim() && b.title.length <= 200)) p.push("the name needs 1 to 200 characters");
+  if (need("finish_line") && !(typeof b.finish_line === "string" && b.finish_line.trim() && b.finish_line.length <= 300)) p.push("the finish line needs 1 to 300 characters");
+  if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("the next step can be up to 400 characters");
   if (need("owner") && !isOwner(b.owner)) p.push('owner is an employee id, "claude", "codex" or "sequoia"');
   if (need("business") && !slugs.includes(b.business)) p.push(`business is a brain: ${slugs.join(", ")}`);
   if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving", "growth" or "decide"');
@@ -637,8 +642,8 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (has("source") && !SOURCES.includes(b.source)) p.push(`source is one of ${SOURCES.join(", ")}`);
   if (has("row_type") && b.row_type != null && b.row_type !== "" && !ROW_TYPES.includes(b.row_type)) p.push(`row_type is ${ROW_TYPES.join(", ")}`);
   // The owner a caller names never gets swapped behind their back: a type that says otherwise is refused.
-  if (has("owner") && isHerType(b.row_type) && b.owner !== HER) p.push('a Decide or Project row is hers: owner is "sequoia"');
-  if (has("owner") && b.row_type === "check" && b.owner === HER) p.push("a Check is never hers: name who runs it, or leave the owner off");
+  if (has("owner") && isHerType(b.row_type) && b.owner !== HER) p.push("Decide and Project rows are Sequoia's alone. For anyone else, pick Check or Not sorted yet");
+  if (has("owner") && b.row_type === "check" && b.owner === HER) p.push("a Check is never Sequoia's. Pick Decide or Project, or name who runs it");
   if (has("long_build") && ![0, 1, true, false].includes(b.long_build)) p.push("long_build is true or false (a store build, release or device check)");
   if (has("is_check") && ![0, 1, true, false].includes(b.is_check)) p.push("is_check is true or false (the row only waits to be proven)");
   if (has("check_result") && b.check_result != null && b.check_result !== "" && !CHECK_RESULTS.includes(b.check_result)) p.push(`check_result is ${CHECK_RESULTS.join(" or ")}`);

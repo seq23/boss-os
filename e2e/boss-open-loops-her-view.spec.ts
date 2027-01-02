@@ -1,11 +1,10 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
-import { unlock, expectNoSidewaysScroll, PHONE } from "./support/boss";
+import { unlock, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
 import { provisionLocalD1 } from "./support/provision";
 
 /**
- * Rows are written straight into the local D1 (11 Dec 2026). A NEW row through POST /api/boss/open-loops is read by
- * a model first (`readLoopScope`, #844), and this offline server has no model, so the POST answers 503 by design.
- * These journeys prove the page, not the door: the door's refusal is pinned by the worker unit tests.
+ * Rows that set up a walk are written straight into the local D1 (11 Dec 2026), so each one starts exactly where it
+ * needs to. The add and edit walks press Save, which goes through the live route (a row saves at once, no model).
  */
 let seq = 0;
 type Seed = { title: string; owner: string; section: string; finish_line: string; next_date?: string | null; long_build?: boolean; is_check?: boolean; proof_pr?: string; check_result?: string; row_type?: "decide" | "project" | "check" };
@@ -37,9 +36,9 @@ async function pictures(page: Page, info: TestInfo, name: string): Promise<void>
  * "Agent work" toggle (owner, 4 Dec 2026: "onluy incl me when i absolutey have to click a button"); checks have
  * their own fold, sorted by day (25 Dec 2026). Counts are never a typed total of the live list.
  */
-/** Every button showing on the page is a full thumb target (44 px). */
+/** Every button and every fold that opens showing on the page is a full thumb target (44 px). */
 async function expectThumbButtons(page: Page) {
-  const buttons = await page.getByTestId("open-loops").locator("button:visible").evaluateAll((els) =>
+  const buttons = await page.getByTestId("open-loops").locator("button:visible, summary:visible").evaluateAll((els) =>
     els.map((e) => ({ label: e.textContent, height: Math.round(e.getBoundingClientRect().height) })));
   expect(buttons.length).toBeGreaterThan(0);
   expect(buttons.filter((b) => b.height < 44)).toEqual([]);
@@ -53,7 +52,26 @@ const friday = () => {
 };
 
 const SMALL_PHONE = { name: "small phone", width: 320, height: 640 } as const;
-for (const vp of [SMALL_PHONE, PHONE]) {
+
+/** The stored row with this title: what Save really wrote, not what the form showed. */
+const storedRow = async (page: Page, title: string) =>
+  ((await (await page.request.get("/api/boss/open-loops")).json()).data.loops as any[]).find((l) => l.title === title);
+
+/** The page over exactly these rows, so a count is not at the mercy of rows other tests left in the shared database. */
+async function onlyRows(page: Page, rows: Record<string, unknown>[]) {
+  await page.route("**/api/boss/open-loops", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const body = await res.json();
+    body.data.loops = rows.map((r, i) => ({
+      id: `count-${i}`, section: "not_finished", finish_line: "Live and working", next_date: day(1), owner: "claude",
+      row_type: null, status: "open", business: "personal", long_build: 0, is_check: 0, created_at: day(0), updated_at: day(0), ...r,
+    }));
+    await route.fulfill({ response: res, json: body });
+  });
+}
+
+for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
   test.describe(`Open Loops her view (${vp.name})`, () => {
     // Any console or page error fails the walk; only the test that breaks the read on purpose expects one.
     const blips: string[] = [];
@@ -150,6 +168,105 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await expect(who).toHaveValue("sequoia");
       await expectNoSidewaysScroll(page);
       await expectThumbButtons(page);
+    });
+
+    test("Add a row of hers, then one for Claude, and edit hers to Claude: every Save lands", async ({ page }, info) => {
+      await unlock(page);
+      const tag = `${vp.width}-${Date.now()}`;
+      const editor = page.getByTestId("open-loop-editor");
+      const type = page.getByTestId("open-loop-type");
+      const who = page.getByTestId("open-loop-who");
+      const fill = async (title: string) => {
+        await page.getByTestId("open-loops-add").click();
+        await editor.getByLabel("What it is").fill(title);
+        await editor.getByLabel("Finish line").fill("Live and working");
+        await editor.getByLabel("Next date").fill(day(1));
+      };
+      await page.goto("/boss?tab=loops");
+
+      // Her own row, left as the form opens: Decide, Sequoia.
+      const hers = `E2E saved hers ${tag}`;
+      await fill(hers);
+      await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
+      await pictures(page, info, `${vp.width}-add-hers`);
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(page.getByTestId("open-loops-needs").getByText(hers)).toBeVisible();
+      expect(await storedRow(page, hers)).toMatchObject({ owner: "sequoia", row_type: "decide" });
+
+      // Claude's row: changing Who takes the Type with it, with nothing else to fix.
+      const claudes = `E2E saved Claude ${tag}`;
+      await fill(claudes);
+      await expect(type).toHaveValue("decide");
+      await who.selectOption("claude");
+      await expect(type).toHaveValue("");
+      await expectNoSidewaysScroll(page);
+      await pictures(page, info, `${vp.width}-add-claude`);
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(editor).toHaveCount(0);
+      expect(await storedRow(page, claudes)).toMatchObject({ owner: "claude", row_type: null });
+      await page.getByTestId("open-loops-agent-toggle").click();
+      await expect(page.getByTestId("open-loops").getByText(claudes)).toBeVisible();
+
+      // Her saved Decide row handed to Claude: the same Save, on an existing row.
+      const card = page.getByTestId("open-loops-needs").locator(".brain-card", { hasText: hers });
+      await card.getByRole("button", { name: /^Edit/ }).click();
+      await expect(type).toHaveValue("decide");
+      await who.selectOption("claude");
+      await expect(type).toHaveValue("");
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(editor).toHaveCount(0);
+      expect(await storedRow(page, hers)).toMatchObject({ owner: "claude", row_type: null });
+    });
+
+    test("a refused Save says the real reason in plain words and keeps what she typed", async ({ page }) => {
+      await unlock(page);
+      await page.goto("/boss?tab=loops");
+      await page.getByTestId("open-loops-add").click();
+      const editor = page.getByTestId("open-loop-editor");
+      const title = `E2E refused ${vp.width}-${Date.now()} ${"x".repeat(200)}`;
+      await editor.getByLabel("What it is").fill(title);
+      await editor.getByLabel("Finish line").fill("Live and working");
+      await editor.getByLabel("Next date").fill(day(1));
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(editor.getByRole("alert")).toHaveText("Not saved: the name needs 1 to 200 characters");
+      await expect(editor.getByLabel("What it is")).toHaveValue(title);
+      await expectNoSidewaysScroll(page);
+      // The refusal itself is the one console error this walk expects.
+      blips.splice(0, blips.length, ...blips.filter((b) => !/status of 4\d\d/.test(b)));
+    });
+
+    test("Agent work is one count with growth and parked rows in it, and its button shows when only those exist", async ({ page }, info) => {
+      await unlock(page);
+      const toggle = page.getByTestId("open-loops-agent-toggle");
+      const loops = page.getByTestId("open-loops");
+      // Only a growth row: nothing is "Not sorted yet", and the button is still there to open it.
+      await onlyRows(page, [
+        { title: "E2E count her decision", owner: "sequoia", row_type: "decide", next_date: null },
+        { title: "E2E count growth row", section: "growth" },
+      ]);
+      await page.goto("/boss?tab=loops");
+      await expect(toggle).toHaveText("Agent work (1) · Show");
+      await expect(loops.getByRole("heading", { name: /^Not sorted yet/ })).toHaveCount(0);
+      await expect(loops.getByText("E2E count growth row")).toHaveCount(0);
+      await toggle.click();
+      await expect(loops.getByText("E2E count growth row")).toBeVisible();
+
+      // An unsorted agent row and a parked one: both are in the one count.
+      await page.unroute("**/api/boss/open-loops");
+      await onlyRows(page, [
+        { title: "E2E count agent row" },
+        { title: "E2E count parked row", section: "parked" },
+      ]);
+      await page.reload();
+      await expect(toggle).toHaveText("Agent work (2) · Show");
+      await expectNoSidewaysScroll(page);
+      await expectThumbButtons(page);
+      await pictures(page, info, `${vp.width}-agent-count`);
+      await toggle.click();
+      await expect(loops.getByText("E2E count agent row")).toBeVisible();
+      await expect(loops.getByText("E2E count parked row")).toBeVisible();
     });
 
     test("a failed check is shown under Checks; the rest sit folded by day with the command folded", async ({ page }, info) => {

@@ -72,6 +72,15 @@ describe("Open Loops types: Friday's big thing", () => {
     expect(fridayOf([project("old", { friday_pick: "2026-12-25" })], TODAY).choices.map((l: any) => l.id)).toEqual(["old"]);
     expect(canPickForFriday(row({ owner: "sequoia" }))).toBe(false);
   });
+
+  it("never offers a project that waits on an open step, and offers it once the step closes", () => {
+    const blocked = row({ id: "b", row_type: "project", owner: "sequoia", blocked_by: "step" });
+    const open = row({ id: "step" });
+    const closed = row({ id: "step", status: "closed" });
+    expect(fridayOf([blocked, open], TODAY).choices.map((l: any) => l.id)).toEqual([]);
+    expect(fridayOf([blocked, closed], TODAY).choices.map((l: any) => l.id)).toEqual(["b"]);
+    expect(canPickForFriday(blocked, new Map([["step", open]]))).toBe(false);
+  });
 });
 
 describe("Open Loops types: the door", () => {
@@ -162,5 +171,13 @@ describe("Open Loops types: the door", () => {
     expect((await pick("olp_missing", true)).status).toBe(404);
     expect((await apiJson(`/api/open-loops/${a.id}/friday`, { method: "POST", body: {} })).status).toBe(400);
     expect((await stored(a.id)).friday_pick).toBe("2027-01-01");
+  });
+
+  it("refuses a pick that waits on an earlier step", async () => {
+    const step = await made({ title: "An invented earlier step" });
+    const blocked = await made({ title: "An invented blocked project", row_type: "project", owner: "sequoia", blocked_by: step.id });
+    const refused = await pick(blocked.id, true);
+    expect(refused.status).toBe(400);
+    expect((await stored(blocked.id)).friday_pick).toBe(null);
   });
 });

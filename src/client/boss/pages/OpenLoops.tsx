@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { Loading } from "../components/Shell";
 import { BRAINS } from "@shared/boss/brains/brain.mjs";
 import { CHECK_DAYS, CHECK_DAY_WORDS, GROWTH_LABEL, HER, ROW_TYPES, ROW_TYPE_LABELS, STATE_LABELS, boardCounts, boardOf, boardWords, checkDay, checkWords, checksWords, dayWords, fridayOf, groupLoops, inHerView, isCheckFlag, isHerType, isLongBuild, isOverdue, ownerWords, rowType, type Loop, type RowType } from "@shared/boss/openLoops/openLoops.mjs";
@@ -27,7 +27,8 @@ type Data = { loops: Loop[]; waiting: number; names: Record<string, string>; tod
 type Kind = "work" | "broken" | "check";
 const deepLink = () => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("loop") : null);
 const titleOf = (l: Loop) => l.title || "(no title)";
-const saveError = (e: { message?: string } | null) => e?.message ?? "That did not save. Try again.";
+// A refusal's real reason is in its hint; an unreachable server has no status, and its message says so.
+const saveError = (e: unknown) => (e instanceof ApiError && e.status && e.hint ? `Not saved: ${e.hint}` : (e as { message?: string } | null)?.message ?? "That did not save. Try again.");
 
 export function OpenLoops() {
   const [data, setData] = useState<Data | undefined>(undefined);
@@ -49,8 +50,10 @@ export function OpenLoops() {
   const deepId = deepLink();
   const holds = (rows: Loop[]) => rows.some((l) => l.id === deepId);
   const allWork = [...board.work, ...board.later];
-  const agentCount = allWork.filter((l) => !inHerView(l)).length;
-  const showAgent = agentWork || holds([...allWork, ...board.parked].filter((l) => !inHerView(l)));
+  // ONE count of every agent row this view leaves out (work, later, parked and growth), behind one button.
+  const hidden = [...allWork, ...board.parked].filter((l) => !inHerView(l));
+  const agentCount = hidden.length;
+  const showAgent = agentWork || holds(hidden);
   const seen = (rows: Loop[]) => (showAgent ? rows : rows.filter(inHerView));
   const work = seen(board.work);
   const later = seen(board.later);
@@ -63,6 +66,8 @@ export function OpenLoops() {
   const repairs = data.loops.filter((l) => l.status === "open" && (l.repair?.length ?? 0) > 0);
   const closed = [...board.closed].sort((a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0));
   const friday = fridayOf(data.loops, data.today);
+  // The picked project is drawn once, under This Friday, even when it later waits on a step.
+  const waiting = board.waiting.filter((l) => l.id !== friday.picked?.id);
   const fridayWords = dayWords(friday.day);
   const projects = board.projects.filter((l) => l.id !== friday.picked?.id);
   const titleById = new Map(data.loops.map((l) => [l.id, titleOf(l)]));
@@ -91,10 +96,10 @@ export function OpenLoops() {
           <div className="brain-cards" data-testid="open-loops-decide">{decide.map(parkedCard)}</div>
         </>
       )}
-      {board.waiting.length > 0 && (
-        <details className="brain-expander loops-fold" data-testid="open-loops-waiting" open={holds(board.waiting) || undefined}>
-          <summary>{board.waiting.length} of yours waiting on earlier steps · Show ▾</summary>
-          <ul className="schedule-list">{board.waiting.map((l) => <li key={l.id}>{titleOf(l)}: after {titleById.get(l.blocked_by ?? "") ?? "an earlier step"}.</li>)}</ul>
+      {waiting.length > 0 && (
+        <details className="brain-expander loops-fold" data-testid="open-loops-waiting" open={holds(waiting) || undefined}>
+          <summary>{waiting.length} of yours waiting on earlier steps · Show ▾</summary>
+          <div className="brain-cards">{waiting.map((l) => <Row key={l.id} loop={l} kind="work" data={data} friday={friday.day} onChanged={load} after={titleById.get(l.blocked_by ?? "") ?? "an earlier step"} />)}</div>
         </details>
       )}
 
@@ -150,13 +155,12 @@ export function OpenLoops() {
         ? <Editor data={data} onDone={() => { setAdding(false); void load(); }} />
         : <button className="done-btn loops-add" onClick={() => setAdding(true)} data-testid="open-loops-add">+ Add a loop</button>}
 
+      {counts.work > 0 && <h2 className="email-map-business-name loops-parked-h">Not sorted yet ({counts.work})</h2>}
+      {agentCount > 0 && (
+        <button className="done-btn loops-add" onClick={() => setAgentWork(!showAgent)} data-testid="open-loops-agent-toggle">{showAgent ? "Hide agent work" : `Agent work (${agentCount}) · Show`}</button>
+      )}
       {counts.work > 0 && (
         <>
-          <h2 className="email-map-business-name loops-parked-h">Not sorted yet ({counts.work})</h2>
-          <p className="brain-hint" data-testid="open-loops-view">
-            {showAgent ? "Showing all of them." : "Long builds show; the agents' other rows are hidden."}{" "}
-            <button className="done-btn" onClick={() => setAgentWork(!showAgent)} data-testid="open-loops-agent-toggle">{showAgent ? "Hide agent work" : `Agent work (${agentCount}) · Show`}</button>
-          </p>
           {byBusiness(work)}
           {later.length > 0 && (
             <details className="brain-expander loops-fold" data-testid="open-loops-later" open={holds(later) || undefined}>
@@ -179,9 +183,6 @@ export function OpenLoops() {
       <p className="brain-hint">No dates and no chasing. Bring one back when you want it.</p>
       {parked.length === 0 ? <p className="brain-hint">{parkedAll.length > 0 ? "Only agents' rows are parked." : "Nothing parked."}</p> : (
         <div className="brain-cards" data-testid="open-loops-parked">{parked.map(parkedCard)}</div>
-      )}
-      {!showAgent && counts.work === 0 && parkedAll.length > parked.length && (
-        <button className="done-btn loops-add" onClick={() => setAgentWork(true)} data-testid="open-loops-agent-toggle">Agents' parked rows ({parkedAll.length - parked.length}) · Show</button>
       )}
 
       {growth.length > 0 && (
@@ -219,7 +220,7 @@ function ProofLink({ pr }: { pr: string }) {
   return m ? <a className="t-link" href={`https://github.com/${m[1]}/pull/${m[2]}`} target="_blank" rel="noreferrer">{pr}</a> : <>{pr}</>;
 }
 
-function Row({ loop, kind, data, friday, onChanged }: { loop: Loop; kind: Kind; data: Data; friday: string; onChanged: () => void }) {
+function Row({ loop, kind, data, friday, onChanged, after }: { loop: Loop; kind: Kind; data: Data; friday: string; onChanged: () => void; after?: string }) {
   const [mode, setMode] = useState<"view" | "edit" | "done">("view");
   const [why, setWhy] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -232,6 +233,7 @@ function Row({ loop, kind, data, friday, onChanged }: { loop: Loop; kind: Kind; 
   return (
     <div className={`brain-card email-map-card${deep ? " loops-focus" : ""}`} id={`loop-${loop.id}`} data-testid={`${kind === "check" ? "check" : "open"}-loop-${loop.id}`}>
       <span className="email-map-what">{titleOf(loop)}</span>
+      {after && <span className="brain-card-line">Waiting: after {after}.</span>}
       {kind === "check" && <span className={checkDay(loop, data.today) === "late" ? "loops-nudge" : "brain-card-line"}>{checkWords(loop, data.today)}</span>}
       {kind === "broken" && <span className="loops-nudge">{loop.check_result === "failed" ? "The last check failed." : "FAILED: 3 or more days past its day."}</span>}
       {kind === "work" && late && <span className="loops-nudge">Did this happen? It was due {dayWords(loop.due_date)}.</span>}
@@ -264,7 +266,7 @@ function Row({ loop, kind, data, friday, onChanged }: { loop: Loop; kind: Kind; 
             : <button className="done-btn loops-quiet" onClick={() => act(api.updateOpenLoop(loop.id, { section: "parked" }))}>Move to parked</button>}
         </div>
       )}
-      {err && <span className="brain-card-line">{err}</span>}
+      {err && <span className="brain-card-line" role="alert">{err}</span>}
     </div>
   );
 }
@@ -296,9 +298,11 @@ function Editor({ data, loop, onDone }: { data: Data; loop?: Loop; onDone: () =>
   });
   // An older row marked "only waiting to be checked" reads as Check until she changes it.
   const shownType: RowType | "" = !loop ? "decide" : rowType(loop) ?? (isCheckFlag(loop) && loop.owner !== HER ? "check" : "");
-  const [type, setType] = useState<RowType | "">(shownType);
+  const [picked, setPicked] = useState<RowType | "">(shownType);
+  // Type follows Who, so the form never holds a pair the server refuses: Decide and Project are hers, a Check never is.
+  const type: RowType | "" = f.owner === HER ? (picked === "check" ? "decide" : picked) : (isHerType(picked || null) ? "" : picked);
   const typeChosen = (t: RowType | "") => {
-    setType(t);
+    setPicked(t);
     if (isHerType(t || null)) setF((now) => ({ ...now, owner: HER }));
     else if (t === "check") setF((now) => ({ ...now, owner: now.owner === HER ? "claude" : now.owner }));
   };
@@ -336,7 +340,7 @@ function Editor({ data, loop, onDone }: { data: Data; loop?: Loop; onDone: () =>
         <button className="done-btn send-btn" onClick={save} disabled={!f.title.trim() || !f.finish_line.trim()}>Save</button>
         <button className="done-btn" onClick={onDone}>Cancel</button>
       </div>
-      {err && <span className="brain-card-line">{err}</span>}
+      {err && <span className="brain-card-line" role="alert">{err}</span>}
     </div>
   );
 }

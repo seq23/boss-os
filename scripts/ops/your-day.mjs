@@ -1444,12 +1444,13 @@ export function buildDay(data, now = Date.now()) {
   // tick, openLoops.mjs `morningSection`), the same row once however many copies the list holds, five
   // at most, each on three mornings and then only on its page. No counts, no "+N more", no team line
   // (a copy written before the writer dropped them carries no "Open ›" to a row, and is skipped).
-  // A row about the system's own work is never hers, whatever copy carries it (`systemRow`).
+  // A row about the system's own work is never hers, whatever copy carries it (`systemRow`). A type wins over
+  // the title's words, and a row nobody finished reaches her whatever it is about (`failed` on its line).
   const olSeenLoops = new Set(shownDecisionLoopIds);
   const olSeenTitles = new Set(shownDecisionTitles);
   const olFiltered = (m.open_loops?.lines ?? [])
     .map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }))
-    .filter((l) => (l.links ?? []).some((k) => /[?&]loop=/.test(String(k.url ?? ""))) && !systemRow({ title: l.text }))
+    .filter((l) => (l.links ?? []).some((k) => /[?&]loop=/.test(String(k.url ?? ""))) && (l.failed === true || !systemRow({ title: l.text, row_type: l.row_type })))
     .filter((l) => {
       const lid = loopIdOf(l);
       const t = normalizedDecisionTitle(l.text);
