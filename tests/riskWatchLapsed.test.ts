@@ -200,6 +200,10 @@ describe("whether something has expired is read by a model", () => {
     // an unread or capped mailbox posts no card as settled, a retired one included
     expect(source).toContain("heldBoxes.size ? {} : lapse_cards");
     expect(source).toMatch(/saveState\("risk-watch", \{[^;]*\blapse_cards\b/);
+    // the due date and the map date are handed back in and saved, a past name is said, an unasked one is not saved
+    expect(source).toMatch(/renewalHeld\(d, prev\.renewals, notices\)/);
+    expect(source).toMatch(/saveState\("risk-watch", \{ at: [^;]*states: unasked\(states, now\)[^;]*renewals: keepRenewals\(prev\.renewals, readings\)/);
+    expect(source).toMatch(/planRisk\(saidToday\(readings, moved\)/);
   });
 
   it("her personal Gmail is searched for something that expired or lapsed", () => {
@@ -266,7 +270,7 @@ describe("a renewal date", () => {
     const r = renewalReading(name, null, day("2027-01-08"), owed) as any;
     expect(r.state).toBe("stop");
     expect(keepRenewals({ [name]: { due: "2027-01-07" } }, [r])).toEqual({ [name]: { due: "2027-01-07" } });
-    expect(keepRenewals({ [name]: { due: "2027-01-07" } }, [at("2028-01-07", "2027-01-02", owed)])[name].due).toBe("2028-01-07");
+    expect(keepRenewals({ [name]: { due: "2027-01-07" } }, [at("2028-01-07", "2027-01-02", owed)])[name]!.due).toBe("2028-01-07");
   });
   it("only a domain purchase receipt that names the domain counts", () => {
     const got = renewalHeld(name, { [name]: { due: "2027-01-07" } }, [
@@ -299,7 +303,7 @@ describe("a name she let go", () => {
     for (const d of retired) {
       expect(renewalDomains([d, `www.${d}`]), d).toEqual([]);
       expect(lapsedReadings([mail("a", { domains: [d] })]), d).toEqual([]);
-      expect(planRisk([{ key: `renewal:${d}`, state: "cleared", was: "alert" }]).lines, d).toEqual([]);
+      expect(planRisk([{ key: `renewal:${d}`, state: "cleared", was: "alert", line: "x" }]).lines, d).toEqual([]);
     }
   });
 });
