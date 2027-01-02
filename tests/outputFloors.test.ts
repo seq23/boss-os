@@ -34,6 +34,9 @@ describe("a missed result in a job that may honestly find nothing (1 Jan 2027)",
     expect(dutyHoldReason("duty_x", rows("Held on her word"), {})).toBe("Held on her word");
     expect(dutyHoldReason("duty_x", rows("Held on her word", undefined), {})).toBeNull();
     expect(dutyHoldReason("duty_y", rows("Held on her word"), {})).toBeNull();
+    const map = (...held: string[]) => ({ businesses: [{ key: "biz", label: "A business", status: "paused", trigger: "her word", jobs: { rows: held } }] });
+    expect(dutyHoldReason("duty_x", rows(undefined), map("r0"))).toContain("A business is paused");
+    expect(dutyHoldReason("duty_x", rows(undefined, undefined), map("r0"))).toBeNull();
   });
 });
 

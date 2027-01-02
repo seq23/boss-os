@@ -95,6 +95,24 @@ describe("A: the P&P outreach replay", () => {
     expect((await runKendraChecks(E, t0 + 49 * H)).floors.cleared).toContain(duty);
   });
 
+  it("reads a run that owed nothing as the honest zero of a job with no minimum: no alarm over older silent runs, and an open one closes", async () => {
+    const duty = "duty_waiting_on";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 0, output_runs = 2 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    const owedNothing = async (at: number, count: number | null) => {
+      await ran(duty, "waiting-on", "ok", count, at);
+      await E.DB.prepare(`UPDATE duty_runs SET owed_count = 0 WHERE duty_id = ? AND finished_at = ?`).bind(duty, at).run();
+    };
+    for (let i = 0; i < 4; i++) await ran(duty, "waiting-on", "ok", null, t0 + i * H);
+    expect((await runKendraChecks(E, t0 + 5 * H)).floors.opened).toContain(duty);
+    await owedNothing(t0 + 24 * H, 0);
+    expect((await runKendraChecks(E, t0 + 25 * H)).floors.cleared).toContain(duty);
+    // Owed nothing and printed no number: still nothing owed, never "never said what it did".
+    await owedNothing(t0 + 48 * H, null);
+    await owedNothing(t0 + 72 * H, null);
+    expect((await runKendraChecks(E, t0 + 73 * H)).floors.opened).not.toContain(duty);
+  });
+
   it("ignores runs from before the floor existed", async () => {
     const since = await sinceOf("duty_grid_watch");
     await ran("duty_grid_watch", "grid-watch.mjs", "ok", 0, since - 2 * H);
