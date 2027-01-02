@@ -14,8 +14,8 @@
  *   ledger as a 0-cent row, once per key, scope and credit month.
  * - Stop: the first gate that refuses a key at its cap writes ONE Notices line that month.
  * - Warn: the first spend that takes a key's month to its `warnCents` writes ONE Notices line that month.
- * - Workers AI: neurons per account per day (read by Toni's risk watch from Cloudflare's analytics). Past $25 of
- *   overage across both accounts the main account's lane stops and ONE Notices line goes out that day.
+ * - Cloudflare: Toni's risk watch reads every per-use charge of both accounts for the bill month. Used or on pace
+ *   at $25, the main account's Workers AI lane stops and ONE Notices line goes out that bill month.
  * - Monday: one usage line (calls per lane per kind, and how many reached the Claude API).
  * Nothing here ever reloads, buys or raises anything.
  */

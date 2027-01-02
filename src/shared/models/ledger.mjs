@@ -14,7 +14,7 @@
  *   500), a missing or unreadable setting means the default, and a ledger that cannot be read refuses. Reaching the
  *   stop writes one Notices line that month. Nothing here ever reloads or raises anything.
  * - Workers AI: 10,000 neurons a UTC day free per account, then $0.011 per 1,000 (Cloudflare pricing). Both accounts'
- *   overage counts toward her $25 of usage; past it the main account's lane stops and one Notices line goes out that day.
+ *   overage counts toward her $25 of usage, with every other per-use charge (scripts/ops/lib/cloudflare-month.mjs).
  */
 import { CHAINS, CLAUDE_API_POOL, LANE_IDS, POOL_KEY_IDS, claudeApiCents, poolKey } from "./chains.mjs";
 

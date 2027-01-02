@@ -50,9 +50,9 @@ export interface WorkerReadingCredentials {
   CF2_WORKERS_AI_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   OPENROUTER_API_KEY?: string;
-  /** The Worker's own Workers AI binding (main account, metered): only with `DB`, where the overage is read. */
+  /** The Worker's own Workers AI binding (main account, billed): only with `DB`, where the month's total is read. */
   AI?: WorkersAiBinding;
-  /** Boss OS's D1: the model ledger (main-account overage, answered calls by lane and kind). */
+  /** Boss OS's D1: the model ledger (the Cloudflare month's total, answered calls by lane and kind). */
   DB?: D1Database;
 }
 
