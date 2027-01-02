@@ -39,7 +39,7 @@ describe("Noelle's publish", () => {
     for (const value of [JSON.stringify({ state: "paused" }), JSON.stringify({ state: "stopped" }), "not json"]) {
       await setSetting(env.DB, NOELLE_CONTROL_KEY, value);
       for (const over of [{ urn: "urn:li:share:1" }, { first: true }]) {
-        expect(await publish({}, await passed(over)), value).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+        expect(await publish({}, await passed(over)), value).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: value.includes("paused") ? "NOELLE_PAUSED" : value.includes("stopped") ? "NOELLE_STOPPED" : "NOELLE_SWITCH_MALFORMED" });
       }
     }
     expect(await anyRows()).toBe(0);

@@ -116,7 +116,8 @@ describe("threads-post: Meta's API, the checked text only", () => {
       if (u.endsWith("/replies/next")) return j({ data: { draft: over.draft === undefined ? draft : over.draft } });
       if (u.endsWith("/replies/posted")) return j({ data: { posted: true } });
       if (u.endsWith("/replies/release")) return j({ data: { released: true } });
-      if (u.endsWith("/me/threads")) return over.refuse ? j({ error: {} }, 400) : j({ id: "c1" });
+      if (u.endsWith("/control")) return j({ data: { state: "run", reason: "" } }); // her switch says run
+      if (u.endsWith("/me/threads"))return over.refuse ? j({ error: {} }, 400) : j({ id: "c1" });
       if (u.endsWith("/me/threads_publish")) return j({ id: "p1" });
       if (u.includes("/p1?fields=permalink")) return j({ permalink: "https://www.threads.net/@peacebestill/post/abc" });
       return j({}, 404);

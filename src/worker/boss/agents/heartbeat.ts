@@ -19,8 +19,7 @@ import { logEvent } from "../lib/log";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { operatingStopped, OPERATING_STOP } from "../lib/operatingStop";
-import { noelleMayRun } from "../growth/noelle";
-import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { noelleStop } from "../lib/noelleRunning";
 import { statusOf } from "../../../shared/boss/businessMap.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { centralStamp } from "../../../shared/boss/words";
@@ -131,9 +130,10 @@ async function simoneUnwoken(env: Env, since: number, now: number): Promise<stri
 /** Is she supposed to be running at all? The business map and, for Noelle, her switch. */
 async function working(env: Env, agent: AgentKey): Promise<boolean> {
   if (statusOf(AGENTS[agent].name) === "off" || await operatingStopped(env.DB)) return false;
-  if (agent !== "noelle" || await noelleMayRun(env)) return true;
+  if (agent !== "noelle") return true;
+  const why = await noelleStop(env);
   // A switch that cannot be read is not "off": her faults are still looked for.
-  return readControl(await getSetting(env.DB, NOELLE_CONTROL_KEY)).unreadable === true;
+  return !why || why === "NOELLE_SWITCH_MALFORMED" || why === "NOELLE_SWITCH_UNREAD";
 }
 
 /** `null` = fine. A string = what is wrong, in words. Throwing = could not look. */

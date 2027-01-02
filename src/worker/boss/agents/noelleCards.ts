@@ -7,15 +7,13 @@
 import type { Env } from "../env";
 import { newId, sha256Hex } from "../lib/id";
 import { audit } from "../lib/audit";
-import { getSetting } from "../lib/settings";
-import { operatingStopped } from "../lib/operatingStop";
+import { noelleStop } from "../lib/noelleRunning";
 import { readJsonObject } from "../router/types";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm } from "../alarms/kendra";
 import { SIMONE } from "./simone";
 import { DEAD_RUN_MS, LAST_START, MAY_RERUN, REPAIR_WATCH_PREFIX, TOUCHABLE, closeRuns, recordedRuling } from "./simoneCards";
 import { CALL_SOURCES } from "../growth/noelle";
-import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { restartRepoCard } from "../repoChange/agentRestart";
 
@@ -54,7 +52,7 @@ type Card = {
 };
 type Ctx = { env: Env; run: string; verb: CardTool; reason: string; now: number; rulingBrain?: string };
 
-const refuse = (code: string) => ({ ok: false, code }) as const;
+const refuse = (code: string, why?: string) => ({ ok: false, code, ...(why ? { why } : {}) }) as const;
 
 async function record(ctx: Ctx, taskId: string, event: string, detail: Record<string, unknown>) {
   const full = { by: "Noelle", run: ctx.run, verb: ctx.verb, reason: ctx.reason, ...detail,
@@ -101,8 +99,8 @@ function fromSimone(card: Card) {
 /** `request` is her broker's body, so nothing in it is trusted: {run, tool, task: {...}}. */
 export async function noelleCardTool(env: Env, request: unknown, now: number) {
   // Kept from running while she is paused or stopped, whatever her Mac believes; an unread state is stopped.
-  if (await operatingStopped(env.DB)) return refuse("NOELLE_NOT_RUNNING");
-  if (readControl(await getSetting(env.DB, NOELLE_CONTROL_KEY)).state !== "run") return refuse("NOELLE_NOT_RUNNING");
+  const switchOff = await noelleStop(env);
+  if (switchOff) return refuse("NOELLE_NOT_RUNNING", switchOff);
   const body = (request && typeof request === "object" ? request : {}) as { run?: unknown; tool?: unknown; task?: unknown };
   if (typeof body.run !== "string" || !/^noelle-[A-Za-z0-9._-]{1,80}$/.test(body.run)) return refuse("CARD_RUN_REQUIRED");
   if (!(NOELLE_CARD_TOOLS as readonly unknown[]).includes(body.tool)) return refuse("TOOL_NOT_ALLOWED");

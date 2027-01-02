@@ -40,8 +40,7 @@ import { foldedSignals, homeBrains, sessionPlaybooks } from "../../../shared/bos
 import { listBets } from "./bets";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
-import { operatingStopped } from "../lib/operatingStop";
-import { NOELLE_CONTROL_KEY, readControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { noelleRunning, noelleStop } from "../lib/noelleRunning";
 import { GITHUB_RETRY_MS } from "../agents/agentTurn";
 import type { Handoff } from "../agents/wakeTimes";
 import { NOT_HELD_SQL, notHeld } from "../agents/cloud/held";
@@ -406,11 +405,16 @@ export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof 
   if (dow === 0 && !missed?.off) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
   // Her replies (29 Nov 2026, growth/replies.ts): drafts the model could not read are checked again; Wednesday books
   // Sunday's 10:00 sitting (her calendar + this line, in Thursday's email); Sunday night closes it (carry once, drop).
-  const replies = await import("./replies");
-  await replies.recheckDrafted(env, now);
-  if (dow === SITTING.bookOn) lines.push(await replies.bookSitting(env, now));
-  if (dow === SITTING.weekday) await replies.closeSitting(env, now);
-  for (const x of escalations(runs.filter((r) => r.day <= today))) {
+  // Stopped, all of it waits: no model call, no calendar block, no draft moved, and no "Noelle" notice asking
+  // her about a stop from before. The morning line above still says she is off. Read once, for the whole beat.
+  const stopped = await noelleStop(env);
+  if (!stopped) {
+    const replies = await import("./replies");
+    await replies.recheckDrafted(env, now);
+    if (dow === SITTING.bookOn) lines.push(await replies.bookSitting(env, now));
+    if (dow === SITTING.weekday) await replies.closeSitting(env, now);
+  }
+  for (const x of stopped ? [] : escalations(runs.filter((r) => r.day <= today))) {
     const key = `noelle:escalate:${x.stop}:${today}`;
     const have = await db.prepare(`SELECT 1 FROM boss_task_notices WHERE task_id = ? LIMIT 1`).bind(key).first();
     if (have) continue;
@@ -557,23 +561,6 @@ export async function noelleOnGithub(env: Env, now = Date.now()): Promise<boolea
   return Boolean(await env.DB.prepare(`${GITHUB_HOLD_SQL} LIMIT 1`).bind(now - CALL_STALE_MS).first());
 }
 
-/**
- * Only her own written switch turns Noelle on for a wake, a GitHub dispatch or a container turn: no row, an unreadable
- * one or a failed read is OFF (she alone switches Noelle on). noelleMayRun below says the same.
- */
-export async function noelleSwitchedOn(env: Env) {
-  try {
-    return Boolean(await getSetting(env.DB, NOELLE_CONTROL_KEY)) && await noelleMayRun(env);
-  } catch {
-    return false;
-  }
-}
-
-/** Her switch and Boss OS's stop both say run. An unreadable switch reads as stopped. */
-export async function noelleMayRun(env: Env): Promise<boolean> {
-  return !(await operatingStopped(env.DB)) && readControl(await getSetting(env.DB, NOELLE_CONTROL_KEY)).state === "run";
-}
-
 async function returnStaleCalls(env: Env, now: number) {
   const stale = (await env.DB.prepare(
     `SELECT t.id, t.attempts, json_extract(t.input, '$.agent_dispatch') AS turn FROM tasks t WHERE t.employee_id = '${DIRECTOR}' AND t.status = 'running'
@@ -595,6 +582,8 @@ function callPayload(r: { id: unknown; title: unknown; input: unknown }, tries: 
 export async function claimCall(env: Env, deviceId: string, now = Date.now(), turn: string | null = null, filedBy: number | null = null, box: Handoff | null = null) {
   const db = env.DB;
   await returnStaleCalls(env, now);
+  // Off, unreadable or stopped: the call waits and no try is spent, whoever asks (her Mac, GitHub or the container).
+  if (!await noelleRunning(env)) return null;
   // GitHub only: never a call that needs her Mac, at most one run an hour per call, and it gives up after CALL_TRIES.
   // The container: a call GitHub could not start, or one that is due while GitHub is refusing.
   const githubOnly = box

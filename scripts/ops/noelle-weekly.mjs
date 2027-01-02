@@ -598,8 +598,19 @@ export async function runLaunch(deps) {
   return { lines, items, card, done: items.length };
 }
 
-async function main() {
-  const [cmd, ...a] = process.argv.slice(2);
+/** Her switch, asked of Boss OS before anything is planned, published or sent. Anything but a plain run stops. */
+export async function switchGate(api) {
+  let c;
+  try { c = await api("GET", "/control"); } catch (e) {
+    throw new Error(`NAMED STOP [NOELLE_CONTROL_UNREAD] her switch could not be read, so nothing was planned or sent: ${String(e?.message ?? e).slice(0, 200)}`);
+  }
+  if (c?.state !== "run") throw new Error(`NAMED STOP [NOELLE_OFF] her switch does not say run (${c?.reason || c?.state || "no state"}), so nothing was planned or sent`);
+}
+
+export async function main(argv = process.argv.slice(2), { machine } = {}) {
+  const [cmd, ...a] = argv;
+  // A dry run writes only on this Mac; `reply` only writes a draft copy.
+  if (["launch", "run", "week"].includes(cmd) && !a.includes("--dry-run")) await switchGate(machine ?? (await import("./noelle.mjs")).bossMachine());
   if (cmd === "launch") {
     const dry = a.includes("--dry-run");
     const day = arg(a, "--date") ?? centralToday();

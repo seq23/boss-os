@@ -10,7 +10,8 @@ import wrangler from "../../wrangler.toml?raw";
 import { claimSimone, claimedSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
 import { fileVoiceAsk } from "../../src/worker/boss/agents/simone";
-import { giveBackUnstarted, noelleSwitchedOn, tendLook, wakeCheck, wakeTick } from "../../src/worker/boss/agents/wake";
+import { giveBackUnstarted, tendLook, wakeCheck, wakeTick } from "../../src/worker/boss/agents/wake";
+import { noelleRunning } from "../../src/worker/boss/lib/noelleRunning";
 import { setOperatingStop } from "../../src/worker/boss/lib/operatingStop";
 import { ASK_BACKOFF_MS, ASK_FAULT_TRIES, dispatchFailedKey, FAST_KEY, LOOK_AFTER_KEY, LOOK_SWITCH_KEY, macKey, STARTS_AN_HOUR, startsKey, TICK_KEY, WAKE_CRON } from "../../src/worker/boss/agents/wakeTimes";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
@@ -238,7 +239,7 @@ describe("the one-minute check", () => {
       await waitOnExecutionContext(ctx);
     };
     const noelleRuns = () => fetchImpl.mock.calls.filter(([, init]) => String(init?.body ?? "").includes('"noelle"')).length;
-    expect(await noelleSwitchedOn({ ...gh, DB: { prepare: () => { throw new Error("D1 down"); } } } as any)).toBe(false);
+    expect(await noelleRunning({ ...gh, DB: { prepare: () => { throw new Error("D1 down"); } } } as any)).toBe(false);
     try {
       for (const raw of [null, "not json", JSON.stringify({ state: "on" })]) {
         if (raw !== null) await setSetting(E.DB, NOELLE_CONTROL_KEY, raw);

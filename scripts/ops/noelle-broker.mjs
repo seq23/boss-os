@@ -285,9 +285,9 @@ export async function readControl(run) {
   return parseControl(r.code === 0 ? r.out : "");
 }
 
-/** `CONTROL <state> caps=<json>` → { state, caps }; anything else is { state: "unread" } (fail closed). */
+/** `CONTROL <state> caps=<json> [reason=<CODE>]` → { state, caps }; anything else is { state: "unread" } (fail closed). */
 export function parseControl(out) {
-  const m = /^CONTROL (run|paused|stopped)(?: caps=(\{.*\}))?\s*$/m.exec(String(out ?? ""));
+  const m = /^CONTROL (run|paused|stopped)(?: caps=(\{.*\}))?(?: reason=[A-Z_]+)?\s*$/m.exec(String(out ?? ""));
   if (!m) return { state: "unread", caps: {} };
   let caps = {};
   try { caps = m[2] ? JSON.parse(m[2]) : {}; } catch { return { state: "unread", caps: {} }; }
