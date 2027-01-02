@@ -8,7 +8,7 @@ import worker from "../../src/worker/boss/index";
 import { all, apiJson } from "./helpers";
 
 const row = (over: Record<string, unknown> = {}) => ({ service_id: "github", amount_cents: 1200, every: "month", proof: "receipt", charged_on: "2026-12-01", renews_on: null, source: "TEST", checked_on: "2027-01-01", ...over });
-const save = (rows: unknown) => apiJson("/api/service-costs", { method: "POST", body: JSON.stringify({ rows }) });
+const save = (rows: unknown) => apiJson("/api/service-costs", { method: "POST", body: { rows } });
 const stored = () => all<{ service_id: string; every: string; amount_cents: number }>("SELECT service_id, every, amount_cents FROM service_costs ORDER BY service_id, every");
 beforeEach(async () => { await (env as any).DB.prepare("DELETE FROM service_costs").run(); });
 
