@@ -18,16 +18,21 @@ import { apiJson, insertTask, row } from "./helpers";
 const SR = "duty_search_readiness_repair";
 const TUE_0730_CT = Date.UTC(2026, 9, 27, 12, 30); // Tue 27 Oct 2026 07:30 CDT
 
+/** The Tuesday 07:30 schedule these two were written against. The row has since moved to Wednesday night, and the
+ *  night-only gate reads the schedule, so the slot owed and the schedule it came from are written together. */
+const owedOnTuesdayMorning = () =>
+  env.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, owner_schedule_at = NULL, cadence = 'weekly', weekday = 2, local_hour = 7, local_minute = 30, next_due_at = ? WHERE id = ?`).bind(TUE_0730_CT, SR).run();
+
 describe("a Mac duty whose daily tick falls before its slot runs on its own day", () => {
   it("the Eastern 07:30 tick (06:30 Central) on Tuesday is told the Tuesday 07:30 Central duty is due", async () => {
-    await env.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, owner_schedule_at = NULL, next_due_at = ? WHERE id = ?`).bind(TUE_0730_CT, SR).run();
+    await owedOnTuesdayMorning();
     const b = await dutyBrief(env as any, "search-readiness-fix.sh", TUE_0730_CT - 3_600_000);
     expect(b.due).toBe(true);
     expect(briefDecision(b as any, { onlyIfDue: true })).toMatchObject({ run: true, code: 0 });
   });
 
   it("NEGATIVE: the day before (Monday's tick, 23 hours early) is still not due", async () => {
-    await env.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, owner_schedule_at = NULL, next_due_at = ? WHERE id = ?`).bind(TUE_0730_CT, SR).run();
+    await owedOnTuesdayMorning();
     const b = await dutyBrief(env as any, "search-readiness-fix.sh", TUE_0730_CT - 23 * 3_600_000);
     expect(b.due).toBe(false);
     expect(briefDecision(b as any, { onlyIfDue: true })).toMatchObject({ run: false, code: 10 });
