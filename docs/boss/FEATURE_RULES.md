@@ -1572,16 +1572,22 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
    capped, and "Decided for you" says the outside check filed it.
    A TEST can be claimed on the day it was filed only; the next filing closes an old one.
 7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
-   unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
+   unread agent opens its own alarm. A repair is opened only for a red of Simone or Noelle: never for "could not
+   check", a drill, or Wren or Walker, whose failing turns, and TESTs their own door could not do, West Peek OS's own chief
+   health files. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
    Schedule); one that has never reported is said in that email as could not check.
 8. One forced red, set by `FORCE_RED` in `workers/grader/wrangler.toml`, proves the alarm on a set day.
 9. Wren and Walker are tested through West Peek OS's own door (`GraderDoor`, a service binding; West Peek OS
-   `docs/OPERATIONS.md`, "The outside grader's door"). No model turn is spent: each power is the code a chief's own turn
-   uses. Only pass or fail evidence and counts cross: never a name, a card's words, mail text or LP data. Copied from
-   Boss OS's door; the two systems share nothing else.
-10. Because that door spends no turn, a chief is also judged on the turns already run in the last 26 hours: none, or all
-    failing, is red however well the powers test. Seats used up, or a door that says nothing about turns, is "could not
-    check": never red, never green.
+   `docs/OPERATIONS.md`, "The outside grader's door"). No model turn is spent, so what it proves is narrow: read is a
+   fixture the door stores itself, opened by the reader behind the chief's mail-read tool (no mail is received); card is
+   the filing every card goes through, made by the system and not by the chief's tool; send is the door's own function,
+   to one fixed address, on the same mail transport. Receiving mail is not tested yet, and the morning line says so.
+   Only pass or fail evidence, power names and counts cross: never a name, a card's words, mail text or LP data. A TEST
+   the door could not do is asked again while the filing window is open, and only what is not done is done again.
+10. Because that door spends no turn, a chief is also judged on the turns already run in the last 26 hours, by the rules
+    of West Peek OS's hourly health check: none finished, turns failing, or work waiting with nothing picking it up is
+    red however well the powers test. Seats used up, or a door that says nothing about turns, is "could not check":
+    never red, never green. While a partner's stop is on in West Peek OS both read off, with that reason.
 11. Each agent's baseline is filled when its run records are first read, over the same 14 days as everyone's. A door
     that is down or arrives late is asked again; it never leaves an agent without a threshold for good, and never hides
     the other system's records.

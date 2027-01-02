@@ -306,7 +306,7 @@ describe("West Peek's chiefs are judged on their turns too, since its door spend
   };
 
   it("is red when a chief has finished no turn, or they all failed, however well the powers test", async () => {
-    for (const [turn, why] of [["none", "has finished no turn since yesterday"], ["failing", "its last turns all failed"]] as const) {
+    for (const [turn, why] of [["none", "has finished no turn since yesterday"], ["failing", "its turns are failing or not being picked up"]] as const) {
       const w = await withTurn(turn);
       expect(w.grade("wren")).toMatchObject({ status: "red", why });
       expect(w.grade("simone").status).toBe("green");
@@ -345,6 +345,67 @@ describe("West Peek's chiefs are judged on their turns too, since its door spend
     const wren = w.grades()!.find((g) => g.agent === "wren")!;
     expect(wren.status).toBe("red");
     expect(wren.drill).toBeUndefined();
+  });
+});
+
+describe("a West Peek door that could not do a TEST, or is switched off", () => {
+  /** West Peek's door, answering each ask for Wren with `answer`, which is given the ask's number. */
+  const asking = (answer: (n: number, real: () => ReturnType<Door["fileTest"]>) => ReturnType<Door["fileTest"]>) => {
+    const w = world();
+    const wp = w.deps.wp!;
+    const asks = { wren: 0 };
+    w.deps.wp = { ...wp, fileTest: async (t) => (t.agent === "wren" ? answer((asks.wren += 1), () => wp.fileTest(t)) : wp.fileTest(t)) };
+    const filing = async () => { for (const time of ["04:30", "04:45", "04:59"]) await tick(w.deps, at(DAY, time)); };
+    const finish = async () => {
+      for (const a of AGENTS) await w.act(a);
+      await tick(w.deps, at(DAY, "05:45"));
+    };
+    return { ...w, asks, filing, finish };
+  };
+
+  it("is asked again the same morning for what it could not do, and left alone once it is done", async () => {
+    const w = asking(async (n, real) => ({ ...(await real()), ...(n === 1 ? { failed: ["ring" as const] } : {}) }));
+    await w.filing();
+    expect(w.asks.wren).toBe(2);
+    await w.finish();
+    expect(w.status().wren).toBe("green");
+  });
+
+  it("keeps the first filing when the next ask fails, or files nothing", async () => {
+    for (const second of [async () => { throw new Error("invented outage"); }, async () => ({ filed: false })]) {
+      const w = asking(async (n, real) => (n === 1 ? { ...(await real()), failed: ["card" as const] } : second()));
+      await w.filing();
+      await w.finish();
+      expect(w.status().wren).toBe("green");
+    }
+  });
+
+  it("reads off, with why, while a partner's stop is on, and is tested once it is lifted in time", async () => {
+    const stopped = asking(async () => ({ filed: false, stopped: true }));
+    await stopped.filing();
+    await stopped.finish();
+    expect(stopped.status().wren).toBe("off");
+    expect(stopped.reports[0]!.line).toContain("Wren: off (West Peek OS operations are switched off).");
+
+    const lifted = asking(async (n, real) => (n === 1 ? { filed: false, stopped: true } : real()));
+    await lifted.filing();
+    await lifted.finish();
+    expect(lifted.status().wren).toBe("green");
+  });
+
+  it("reads off when the stop goes on after the TESTs were filed", async () => {
+    const w = world();
+    const wp = w.deps.wp!;
+    w.deps.wp = { ...wp, evidence: async (t) => ({ cards: (await wp.evidence(t)).cards, turn: "stopped" }) };
+    await w.morning();
+    expect(w.status().wren).toBe("off");
+    expect(w.status().simone).toBe("green");
+  });
+
+  it("says on the line that receiving mail is not tested", async () => {
+    const w = world();
+    await w.morning();
+    expect(w.reports[0]!.line).toContain("Receiving mail is not tested yet.");
   });
 });
 

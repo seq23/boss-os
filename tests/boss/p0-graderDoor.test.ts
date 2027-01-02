@@ -187,6 +187,16 @@ describe("the door", { timeout: 60_000 }, () => {
     expect(await alarms()).toEqual(["output:grader:walker"]);
   });
 
+  it("opens a repair only for a real red of Simone, also after a morning nobody could check", async () => {
+    const repaired = async () => (await env.DB.prepare("SELECT alarm_key FROM system_alarms WHERE task_id IS NOT NULL AND alarm_key LIKE 'output:grader:%' ORDER BY alarm_key")
+      .all<{ alarm_key: string }>()).results.map((r) => r.alarm_key);
+    await report([["wren", "red"], ["walker", "unread"], ["simone", "unread"]]);
+    expect(await alarms()).toEqual(["output:grader:simone", "output:grader:walker", "output:grader:wren"]);
+    expect(await repaired()).toEqual([]);
+    await report([["wren", "red"], ["walker", "red"], ["simone", "red"]]);
+    expect(await repaired()).toEqual(["output:grader:simone"]);
+  });
+
   it("records the agents it had to mark against those it marked, so a morning nobody could check is never done", async () => {
     const row = () => env.DB.prepare("SELECT owed_count, output_count FROM cloud_job_dispatches WHERE job = 'boss-os-grader'")
       .first<{ owed_count: number; output_count: number }>();

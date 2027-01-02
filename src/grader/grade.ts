@@ -40,6 +40,10 @@ export interface Run {
   /** The agent's OS took the TEST card. */
   filed: boolean;
   off?: boolean;
+  /** Its OS said a partner's stop is on: nothing was stored, filed or sent. */
+  stopped?: boolean;
+  /** The TESTs its OS could not do on the last ask: asked again while the filing window is open. */
+  failed?: Power[];
   /** Its OS has no grader door yet: nothing was asked. */
   none?: boolean;
   /** Its OS did not answer: nothing can be judged. */
@@ -74,9 +78,10 @@ const MISSED: Record<Power, string> = {
 };
 
 /** What West Peek OS says of a chief's turns: read from turns already run, never asked for. */
-export type Turn = "recent" | "none" | "seat_used_up" | "failing";
+export type Turn = "recent" | "none" | "seat_used_up" | "failing" | "stopped";
 
-const NO_TURN = { none: "has finished no turn since yesterday", failing: "its last turns all failed" };
+const NO_TURN = { none: "has finished no turn since yesterday", failing: "its turns are failing or not being picked up" };
+const STOPPED = "West Peek OS operations are switched off";
 
 /** `cards` is null when the evidence could not be read: "could not check", never a pass and never a fail. */
 export function grade(run: Run | undefined, agent: Agent, cards: readonly string[] | null, turn?: Turn): Grade {
@@ -84,6 +89,7 @@ export function grade(run: Run | undefined, agent: Agent, cards: readonly string
   if (run.off) return { agent, status: "off" };
   if (run.none) return { agent, status: "none" };
   if (run.down) return { agent, status: "unread", why: "its system did not answer" };
+  if (run.stopped || turn === "stopped") return { agent, status: "off", why: STOPPED };
   if (!run.filed) return { agent, status: "red", powers: { read: false, card: false, ring: false }, why: "could not be given the TEST card" };
   if (cards === null) return { agent, status: "unread", why: "its cards could not be read" };
   const mine = cards.filter((c) => c.includes(run.nonce));
@@ -113,7 +119,7 @@ export function greenInARow(days: Record<string, Grade[]>, agent: Agent, day: st
 export function summary(days: Record<string, Grade[]>, day: string): string {
   return (days[day] ?? []).map((g) => {
     const name = NAMES[g.agent];
-    if (g.status === "off") return `${name}: off.`;
+    if (g.status === "off") return g.why ? `${name}: off (${g.why}).` : `${name}: off.`;
     if (g.status === "none") return `${name}: not checked yet.`;
     if (g.status === "unread") return `${name}: could not check (${g.why}).`;
     if (g.status === "red") return `${name}: ${g.drill ? "RED, a drill" : "RED"} (${g.why}).`;

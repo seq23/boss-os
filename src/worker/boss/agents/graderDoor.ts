@@ -114,8 +114,11 @@ export async function graderReport(env: Env, run: Report, now = Date.now()): Pro
   for (const g of run.grades) {
     const key = `output:grader:${g.agent}`;
     if (g.status === "red" || g.status === "unread") {
-      // A forced red is a drill: said, and no repair is opened for it.
-      await raiseAlarm(env, { key, kind: "output_floor", text: `Agent check: ${g.text}`, hers: false, ...(g.drill ? { repair: false } : {}) }, now);
+      // A repair only for a real red of an agent this OS runs: a drill and "could not check" are nothing to mend, and
+      // Wren and Walker are West Peek OS's to mend (its own chief health). True, so a red after a "could not check"
+      // still gets one.
+      const repair = g.status === "red" && !g.drill && (g.agent === "simone" || g.agent === "noelle");
+      await raiseAlarm(env, { key, kind: "output_floor", text: `Agent check: ${g.text}`, hers: false, repair }, now);
     } else if (g.status !== "none") {
       await clearAlarm(env, key, g.status === "off" ? "It is switched off." : "It passed this morning.", now);
     }
