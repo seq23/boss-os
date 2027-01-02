@@ -1020,7 +1020,10 @@ async function runPhase(claim) {
   const landedFile = join(dir, "landed-post-land-failed.json");
   const landedEarlier = phase === "land" && existsSync(landedFile) ? readJson(landedFile)?.merge_sha : null;
   const start = phase === "land" && !landedEarlier && !unreported && !DRY ? landStart(row, repo, repoPath) : null;
-  if (start) appendFileSync(log, `=== land start: ${start.state} ${start.sha ?? start.head ?? start.why}\n`);
+  if (start) {
+    appendFileSync(log, `=== land start: ${start.state} ${start.sha ?? start.head ?? start.why}\n`);
+    say(`land start ${row.id}: ${start.state} ${start.sha ?? start.head ?? ""}`);
+  }
   if (start?.state === "reads") {
     // Recorded against the head it was read at.
     const reviews = join(WORK_ROOT, "reviews", row.id);
