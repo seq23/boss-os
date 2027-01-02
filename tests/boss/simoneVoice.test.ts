@@ -4,7 +4,7 @@ import worker, { bossRoutes } from "../../src/worker/boss/index";
 import { claimSimone, finishSimoneHandoff, VOICE_NO_HANDOFF } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
 import { simoneTool, VOICE_TOOLS } from "../../src/worker/boss/agents/simoneTools";
-import { gapLine, heardBack, voiceReceipt } from "../../src/worker/boss/agents/simoneVoice";
+import { answerAloud, gapLine, heardBack, lateAnswer, spokenAnswer, voiceReceipt } from "../../src/worker/boss/agents/simoneVoice";
 import { fileSimoneDaily, fileVoiceAsk, VOICE_HOURLY_CAP, VOICE_TITLE } from "../../src/worker/boss/agents/simone";
 import { dueFollowups, logAsk, markFollowupChased, repliesToSpokenMail } from "../../src/worker/boss/agents/simoneAsks";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
@@ -42,31 +42,119 @@ afterEach(() => vi.useRealTimers());
 describe("the voice door", () => {
   it("takes the Siri shortcut's own request as written, and the shortcut holds no key", async () => {
     const made = shortcut();
-    const [keyBox, ask, send, pick, speak] = made.WFWorkflowActions.map((a) => a.WFWorkflowActionParameters) as any[];
-    expect(keyBox.WFTextActionText).toBe("");
+    const actions = made.WFWorkflowActions as { WFWorkflowActionIdentifier: string; WFWorkflowActionParameters: any }[];
+    expect(actions[0]!.WFWorkflowActionParameters.WFTextActionText).toBe("");
     expect(made.WFWorkflowImportQuestions).toEqual([{ ActionIndex: 0, Category: "Parameter", ParameterKey: "WFTextActionText", Text: KEY_QUESTION, DefaultValue: "" }]);
-    expect(ask.WFAskActionPrompt).toBe(ASK_PROMPT);
     expect(JSON.stringify(made)).not.toContain("bsv_");
 
-    // Fill the variables the way the phone does: each marker becomes that earlier action's output.
     const key = await makeKey();
-    const outputs: Record<string, string> = { [keyBox.UUID]: key, [ask.UUID]: ASK };
-    const fill = (token: any) => Object.values(token.Value.attachmentsByRange ?? {}).reduce(
-      (text: string, at: any) => text.replace("\uFFFC", outputs[at.OutputUUID]!), token.Value.string) as string;
-    const fields = (d: any) => Object.fromEntries(d.Value.WFDictionaryFieldValueItems.map((i: any) => [fill(i.WFKey), fill(i.WFValue)]));
-    const ctx = createExecutionContext();
-    const res = await worker.fetch(new Request(send.WFURL.replace("boss.sequoiataylor.com/api/boss", "boss.test/api"), {
-      method: send.WFHTTPMethod,
-      headers: { ...fields(send.WFHTTPHeaders), "content-type": "application/json" },
-      body: JSON.stringify(fields(send.WFJSONValues)),
-    }), env, ctx);
-    await waitOnExecutionContext(ctx);
-    expect(res.status).toBe(201);
-    expect(send.WFURL).toBe("https://boss.sequoiataylor.com/api/boss/simone/voice");
-    // What it speaks is the field the door answers with, taken from what the request returned.
-    expect([pick.WFDictionaryKey, pick.WFInput.Value.OutputUUID, speak.WFText.Value.attachmentsByRange["{0, 1}"].OutputUUID])
-      .toEqual(["say", send.UUID, pick.UUID]);
-    expect(((await res.json()) as Record<string, string>)[pick.WFDictionaryKey]).toMatch(/^Saved\. I heard: call the printer Friday\./);
+    const token = (await apiJson("/api/open-loops/intake-token", { method: "POST" })).body.data.token as string;
+    // Runs the shortcut the way the phone does, against the real door. Returns what it said, in order.
+    const run = async (ask: string, beforePoll?: () => Promise<void>) => {
+      const out: Record<string, any> = { [actions[0]!.WFWorkflowActionParameters.UUID]: key };
+      const fill = (text: any) => Object.values(text.Value.attachmentsByRange ?? {}).reduce(
+        (so: string, at: any) => so.replace("\uFFFC", String(out[at.OutputUUID] ?? "")), text.Value.string) as string;
+      const fields = (d: any) => Object.fromEntries(d.Value.WFDictionaryFieldValueItems.map((i: any) => [fill(i.WFKey), fill(i.WFValue)]));
+      const end = (from: number, g: string) => actions.findIndex((a, i) => i > from && a.WFWorkflowActionParameters.GroupingIdentifier === g && a.WFWorkflowActionParameters.WFControlFlowMode === 2);
+      const spoken: string[] = [];
+      const walk = async (from: number, to: number): Promise<boolean> => {
+        for (let i = from; i < to; i += 1) {
+          const { WFWorkflowActionIdentifier: name, WFWorkflowActionParameters: p } = actions[i]!;
+          const kind = name.replace("is.workflow.actions.", "");
+          if (kind === "ask") { expect(p.WFAskActionPrompt).toBe(ASK_PROMPT); out[p.UUID] = ask; }
+          if (kind === "getvalueforkey") out[p.UUID] = out[p.WFInput.Value.OutputUUID][p.WFDictionaryKey];
+          if (kind === "speaktext") spoken.push(typeof p.WFText === "string" ? p.WFText : fill(p.WFText));
+          if (kind === "exit") return false;
+          if (kind === "downloadurl") {
+            expect(p.WFURL).toBe("https://boss.sequoiataylor.com/api/boss/simone/voice");
+            const body = fields(p.WFJSONValues);
+            if (body.answer && body.answer !== "late") await beforePoll?.();
+            out[p.UUID] = await (await phone("/api/simone/voice", fields(p.WFHTTPHeaders).Authorization.replace("Bearer ", ""), p.WFHTTPMethod, body)).json();
+          }
+          if (kind === "conditional" && p.WFControlFlowMode === 0) {
+            const close = end(i, p.GroupingIdentifier);
+            if (out[p.WFInput.Variable.Value.OutputUUID] !== undefined && !await walk(i + 1, close)) return false;
+            i = close;
+          }
+          if (kind === "repeat.count" && p.WFControlFlowMode === 0) {
+            const close = end(i, p.GroupingIdentifier);
+            for (let n = 0; n < p.WFRepeatCount; n += 1) if (!await walk(i + 1, close)) return false;
+            i = close;
+          }
+        }
+        return true;
+      };
+      await walk(1, actions.length);
+      return spoken;
+    };
+    const reply = async (text: string) => {
+      const call = (await claimSimone(env)) as any;
+      await phone("/api/simone/reply", token, "POST", { id: call.id, lease: call.lease, text, work: ["note"] });
+    };
+    const spoken = await run(ASK, () => reply("He is open until **five**. See https://x.test/a"));
+    expect(spoken).toEqual([expect.stringMatching(/^Saved\. I heard: call the printer Friday\./), "He is open until five. See a link"]);
+    // Heard once: the next run does not read it again.
+    expect(await lateAnswer(env.DB)).toBeNull();
+  });
+
+  it("reads a late answer once, and only answers to asks said by voice in the last day", async () => {
+    const key = await makeKey();
+    const answer = async (given: string | null, what: string) => (await (await post(given, { answer: what })).json()) as { ok: boolean; say?: string };
+    const { id } = (await (await post(key, { text: ASK })).json()) as { id: string };
+    expect(await answerAloud(env.DB, id, 0)).toBeNull(); // not ready: nothing is said
+    expect(await answer(key, "late")).toEqual({ ok: true });
+    await env.DB.prepare(`UPDATE tasks SET status = 'done', output = ? WHERE id = ?`).bind(JSON.stringify({ text: "Booked for nine." }), id).run();
+    // A typed ask of hers, finished too: the key never reads it, by id or as a late answer.
+    await env.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, output, status, created_at)
+      SELECT 'tsk_typed', lane, employee_id, 'typed', '{"source":"boss_page","body":"the fund"}', '{"text":"private"}', 'done', created_at + 1 FROM tasks WHERE id = ?`).bind(id).run();
+    expect(await answerAloud(env.DB, "tsk_typed", 0)).toBeNull();
+    for (const given of [null, `bsv_${"0".repeat(64)}`]) expect((await post(given, { answer: "late" })).status).toBe(401);
+    expect(await answer(key, "late")).toEqual({ ok: true, say: "Earlier you asked: call the printer Friday. Booked for nine." });
+    expect(await answer(key, "late")).toEqual({ ok: true });
+    expect(await answer(key, id)).toEqual({ ok: true, say: "Booked for nine." }); // the phone retrying the same ask still hears it
+    expect(await answerAloud(env.DB, id, 0, Date.now() + 25 * 3_600_000)).toBeNull(); // a day on, no longer
+    await env.DB.prepare(`UPDATE tasks SET status = 'failed' WHERE id = ?`).bind(id).run();
+    expect((await answer(key, id)).say).toBe("Booked for nine."); // a refusal's own reason is read when there is one
+    await env.DB.prepare(`UPDATE tasks SET output = '{broken' WHERE id = ?`).bind(id).run();
+    expect((await answer(key, id)).say).toBe("I could not finish that one. Look in Tell Simone.");
+    await env.DB.prepare(`UPDATE tasks SET status = 'done', output = '{"text":"Done after all."}' WHERE id = ?`).bind(id).run();
+    await env.DB.prepare(`DELETE FROM task_events WHERE id = ?`).bind(`tev_${id}_heard_done`).run();
+    expect(await lateAnswer(env.DB)).toMatch(/Done after all\.$/); // the failure was heard; the success is new
+  });
+
+  it("never calls a saved ask unsaved when the answer cannot be read", async () => {
+    const key = await makeKey();
+    await post(key, { text: ASK });
+    const noAnswer = { ...env, DB: new Proxy(env.DB, { get: (db, name) => name === "prepare"
+      ? (sql: string) => { if (/AS said, status, output/.test(sql) || /SELECT id FROM tasks/.test(sql)) throw new Error("D1 is unavailable"); return db.prepare(sql); }
+      : (db[name as keyof D1Database] as Function).bind(db) }) };
+    const ask = async (body: unknown) => (await (await simoneVoice.request("/", { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify(body) }, noAnswer)).json()) as { say?: string; id?: string };
+    expect(await ask({ text: "book the hall" })).toEqual({ ok: true, say: expect.stringMatching(/^Saved\./) });
+    expect(await ask({ answer: "tsk_x" })).toEqual({ ok: true, say: "I could not read the answer just now. It will be in Tell Simone." });
+    expect(await ask({ answer: "late" })).toEqual({ ok: true });
+  });
+
+  it("gives a voice run no confidential brain text", async () => {
+    await env.DB.prepare(`INSERT INTO brains (slug, title, body_md, updated_at) VALUES ('operating-map', 'Operating map', ?, 1)
+      ON CONFLICT(slug) DO UPDATE SET body_md = excluded.body_md`).bind("Open. <!-- confidential -->the secret term<!-- /confidential --> End.").run();
+    await post(await makeKey(), { text: ASK });
+    const call = (await claimSimone(env)) as any;
+    expect(call.brains).toContain("Open.");
+    expect(JSON.stringify(call)).not.toContain("the secret term");
+    const read = await simoneTool(env, { id: call.id, lease: call.lease, tool: "read_brain", task: "operating-map" } as any) as any;
+    expect(read.brain.body_md).toMatch(/^Open\./);
+    expect(JSON.stringify(read)).not.toContain("the secret term");
+  });
+
+  it("says a long or marked-up answer as plain speech", () => {
+    expect(spokenAnswer("## Today\n- **Ten** calls\n- [Lunch](https://x.test)")).toBe("Today. Ten calls. Lunch");
+    expect(spokenAnswer("7*6 is 42. Write to sequoia_taylor@x.test")).toBe("7*6 is 42. Write to sequoia_taylor@x.test");
+    expect(spokenAnswer("2027. A good year at 9:30 a.m. for $1,250.50")).toBe("2027. A good year at 9:30 a.m. for $1,250.50");
+    expect(spokenAnswer("| Day | Time |\n|---|---|\n| Mon | 9 |")).toBe("Day, Time. Mon, 9");
+    expect(spokenAnswer(`${"A full sentence sits here now. ".repeat(21)}Then you meet Dr. Lee ${"and more ".repeat(20)}`)).toMatch(/here now\. The rest is in your email\.$/);
+    const long = spokenAnswer("This is one sentence of her answer. ".repeat(40));
+    expect(long.length).toBeLessThan(740);
+    expect(long).toMatch(/answer\. The rest is in your email\.$/);
   });
 
   it("keeps only the key's hash, saves the ask and reads it back before it says Saved", async () => {
@@ -78,7 +166,7 @@ describe("the voice door", () => {
 
     const res = await post(key, { text: "  call the printer Friday.  " });
     expect(res.status).toBe(201);
-    expect(await say(res)).toMatch(/^Saved\. I heard: call the printer Friday\. Her answer will be in Tell Simone and your email\./);
+    expect(await say(res)).toMatch(/^Saved\. I heard: call the printer Friday\. I will read you the answer\. It will be in Tell Simone and your email too\./);
     expect(await row(`SELECT status, json_extract(input, '$.body') AS body, json_extract(input, '$.source') AS source,
       (SELECT count(*) FROM task_events e WHERE e.task_id = tasks.id) AS events FROM tasks WHERE json_extract(input, '$.source') = 'voice'`))
       .toEqual({ status: "queued", body: "call the printer Friday.", source: "voice", events: 1 });
@@ -184,7 +272,7 @@ describe("the voice door", () => {
     const at = (h: number, min = 0) => zonedTime(2026, 12, 28, h, undefined, min);
     for (const t of [at(5, 0), at(6, 21), at(8, 0), at(9, 59), at(10, 0), at(23, 30)]) expect(gapLine(t)).toBeNull();
     expect(await voiceReceipt(env, ASK, false, at(8, 0))).toBe(
-      "Saved. I heard: call the printer Friday. Her answer will be in Tell Simone and your email.");
+      "Saved. I heard: call the printer Friday. I will read you the answer. It will be in Tell Simone and your email too.");
     await env.DB.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('owner_operating_stop', 'stopped', 0)`).run();
     expect(await voiceReceipt(env, ASK, false, at(8, 0))).toMatch(/Boss OS is paused, so she starts when you resume\.$/);
   });

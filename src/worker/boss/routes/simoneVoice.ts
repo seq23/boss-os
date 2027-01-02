@@ -1,5 +1,6 @@
 /**
- * THE VOICE DOOR (agents/simoneVoice.ts). POST / takes the write-only Siri key and nothing else; every other path here
+ * THE VOICE DOOR (agents/simoneVoice.ts). POST / takes the Siri key and nothing else: `text` adds an ask,
+ * `answer` reads out the answer to one (agents/simoneVoice.ts); every other path here
  * takes her signed-in session (index.ts lets only that one POST past the gate). Every answer to POST carries `say`, the
  * sentence the shortcut speaks, so "Saved" is never the phone's own guess.
  */
@@ -8,13 +9,16 @@ import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { AppError, ok } from "../lib/http";
 import {
-  VOICE_MAX_CHARS, makeVoiceKey, recentVoiceAsks, turnOffVoiceKey, voiceKeyOk, voiceKeyStatus, voiceReceipt,
+  VOICE_MAX_CHARS, answerAloud, lateAnswer, makeVoiceKey, recentVoiceAsks, turnOffVoiceKey, voiceAskId, voiceKeyOk, voiceKeyStatus, voiceReceipt,
 } from "../agents/simoneVoice";
 import { listVoiceNoted, settleVoiceNote } from "../agents/simoneAsks";
 import { fileVoiceAsk } from "../agents/simone";
 
 export const simoneVoice = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_VOICE_PATH = "/api/simone/voice";
+
+/** One request waits this long for an answer; the shortcut asks a few times. */
+const ANSWER_WAIT_MS = 24_000;
 
 const TOO_LONG = "Not saved. That was too long. Say it in a few sentences, or type it in Tell Simone.";
 const NOT_REACHED = "Not saved. Boss OS could not save that. Try again, or type it in Tell Simone.";
@@ -30,7 +34,14 @@ simoneVoice.post("/", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ o
     if (!await voiceKeyOk(c.env.DB, c.req.header("authorization"))) {
       return c.json({ ok: false, say: "Not saved. This Siri key does not work. Make a new one in Boss OS Settings." }, 401);
     }
-    const body = await c.req.json<{ text?: unknown; id?: unknown }>().catch(() => null);
+    const body = await c.req.json<{ text?: unknown; id?: unknown; answer?: unknown }>().catch(() => null);
+    if (typeof body?.answer === "string") {
+      // The ask is already saved by now, so a failure here never says "Not saved".
+      const answer = await (body.answer === "late" ? lateAnswer(c.env.DB) : answerAloud(c.env.DB, body.answer.slice(0, 100), ANSWER_WAIT_MS))
+        .catch(() => body.answer === "late" ? null : "I could not read the answer just now. It will be in Tell Simone.");
+      // No `say` at all when there is nothing to read: that is what the shortcut checks for.
+      return c.json(answer ? { ok: true, say: answer } : { ok: true });
+    }
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text) return c.json({ ok: false, say: "Not saved. I did not hear anything." }, 400);
     if (text.length > VOICE_MAX_CHARS) return c.json({ ok: false, say: TOO_LONG }, 413);
@@ -40,7 +51,8 @@ simoneVoice.post("/", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ o
       const [say, status] = REFUSED[filed];
       return c.json({ ok: false, say }, status);
     }
-    return c.json({ ok: true, say: await voiceReceipt(c.env, text, filed === "already") }, filed === "saved" ? 201 : 200);
+    const ask = await voiceAskId(c.env.DB, text).catch(() => null);
+    return c.json({ ok: true, say: await voiceReceipt(c.env, text, filed === "already"), ...(ask ? { id: ask } : {}) }, filed === "saved" ? 201 : 200);
   } catch (error) {
     console.error("simone voice", error instanceof Error ? error.message : String(error));
     return c.json({ ok: false, say: NOT_REACHED }, 503);

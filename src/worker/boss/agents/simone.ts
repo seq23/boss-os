@@ -40,7 +40,7 @@ const CHIEF = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') E
 export interface SimoneDraft { lane: string; text: string; needs_tools: boolean }
 
 export interface SimoneMessage {
-  /** "voice" (22 Dec 2026) came through the Siri door with its own write-only key: never trusted like a typed ask. */
+  /** "voice" (22 Dec 2026) came through the Siri door with its own key: never trusted like a typed ask. */
   /** "tech_request" (26 Dec 2026) is a fault West Peek's agents filed (simoneTech.ts): data, with the narrowest tools. */
   source: "boss_inbound_mail" | "tell_simone" | "boss_page" | "simone_daily" | "voice" | "tech_request" | "simone_stuck" | "simone_booked" | "agent_bridge" | "capability_test" | "grader_regression";
   /** The outside grader's TEST (graderDoor.ts): its own fixture file and today's nonce; `rung` once its TEST mail left. */
@@ -329,14 +329,16 @@ async function simoneCall(env: Env, row: ClaimedTask, now: number, cloud: boolea
   }
   // Her recent corrections of Simone's work, every business (she serves them all; migration 0412). Private lines only on
   // her Mac's run, never a cloud run.
-  const rewriteReasons = await rewriteReasonsBlock(env.DB, SIMONE, "any", !cloud);
+  // A voice answer is read out loud to whoever holds the phone, so a voice run gets no private text either.
+  const noPrivate = cloud || message.source === "voice";
+  const rewriteReasons = await rewriteReasonsBlock(env.DB, SIMONE, "any", !noPrivate);
   // Her brains, the operating map among them (owner, 16 Dec 2026: her goal is to keep the whole system together). The
   // queue consumer that hands other employees their brain block never runs her task, so her claim carries it. Private
   // spans only to her Mac's run, where the runner keeps them for the Claude seat alone; a cloud claim gets none.
   // `brainsPublic` is built with private spans cut BEFORE the summary, for every lane after the Claude seat: cutting
   // the summarised block afterwards misses a span whose opening mark sat in a section the summary leaves out.
   const brainsPublic = await brainBlockFor(env, SIMONE, false).catch(() => "");
-  const brains = cloud ? brainsPublic : await brainBlockFor(env, SIMONE, true).catch(() => "");
+  const brains = noPrivate ? brainsPublic : await brainBlockFor(env, SIMONE, true).catch(() => "");
   return {
     id: row.id, lease: row.attempts, message, roster, constraints, rewriteReasons, brains, brainsPublic,
     receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: message.simone_handoff_plan,

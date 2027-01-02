@@ -176,7 +176,7 @@ app.use("/api/*", async (c, next) => {
   if (BRIDGE_DOOR.has(`${c.req.method} ${c.req.path}`)) return next();
   // Dot's sign-in pages: the consent page checks her session and passcode itself, the token endpoint the client.
   if (OAUTH_OPEN.has(`${c.req.method} ${c.req.path}`)) return next();
-  // Talk to Simone by voice: this one post checks its own write-only Siri key, and that key opens nothing else.
+  // Talk to Simone by voice: this one post checks its own Siri key, and that key opens nothing else.
   if (c.req.path === SIMONE_VOICE_PATH && c.req.method === "POST") return next();
   // The search loop's read of AI answer misses checks the same machine token itself: growth/aiAnswers.ts.
   if (c.req.path === AI_MISSES_PATH && c.req.method === "GET") return next();
