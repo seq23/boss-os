@@ -31,7 +31,7 @@ const browsing: Array<{ who: string; subject: string; text: string; owner?: any 
 for (const language of ["en", "es"]) {
   await askToBrowse(
     { account: "DW1", business: "dream-wedding", language, topic: "wedding planning" },
-    { to: "owner@example.com", mark: () => {}, send: async (who, msg) => { browsing.push({ who, ...msg }); return { ok: false }; } },
+    { api: async () => ({ state: "run", reason: "" }), to: "owner@example.com", mark: () => {}, send: async (who, msg) => { browsing.push({ who, ...msg }); return { ok: false }; } },
   );
 }
 

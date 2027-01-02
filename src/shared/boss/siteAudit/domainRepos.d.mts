@@ -11,3 +11,4 @@ export declare const DOMAIN_REPOS: ReadonlyMap<string, DomainRepo>;
 export declare function repoForDomain(domain: string | null | undefined): DomainRepo | null;
 export declare function domainForProject(project: string | null | undefined): string | null;
 export declare function domainOfRow(row: { domain?: string | null; project?: string | null } | null | undefined): string | null;
+export declare function siteHasHold(row: { domain?: string | null; project?: string | null } | null | undefined, repo: string | null): boolean;

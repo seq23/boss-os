@@ -33,6 +33,7 @@ import { isResearchWork, runFreeResearch, namedStop, codexResetAt, researchSeats
  * reads the model's own reply rather than guessing from her request — see the module for why.
  */
 import { cannotDoIn, cannotDoSummary, cannotDoHint } from "../../../shared/boss/execution/cannotDo.mjs";
+import { noelleRunning } from "../lib/noelleRunning";
 
 /**
  * Workers cap CPU per request, so employee work never runs inside an HTTP
@@ -161,9 +162,12 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
    * is out of usage does her run hand it back marked noelle_cloud (releaseCall), and the
    * ladder answers it like any other task. With her Mac away, a GitHub run takes the same claim instead
    * (agents/noelleFallback.ts).
+   * Her switch is asked when the queued call is read: stopped since the hand-back, no rung answers for her; the
+   * mark comes off so her own run claims it again once she is on.
    */
   if (task.employee_id === "emp_chief" && parkedInput.agent === "simone") return;
-  if (task.employee_id === "emp_growth" && (parkedInput.source === "boss_inbound_mail" || parkedInput.source === "boss_page") && !parkedInput.noelle_cloud) {
+  if (task.employee_id === "emp_growth" && (parkedInput.source === "boss_inbound_mail" || parkedInput.source === "boss_page") && (!parkedInput.noelle_cloud || !await noelleRunning(env))) {
+    if (parkedInput.noelle_cloud) await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.noelle_cloud') WHERE id = ?`).bind(task.id).run();
     const seen = await env.DB.prepare(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'parked_for_mac' LIMIT 1`).bind(task.id).first();
     if (!seen) await env.DB
       .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'parked_for_mac',?)`)

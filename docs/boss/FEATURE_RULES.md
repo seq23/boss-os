@@ -1362,12 +1362,14 @@ Pinned by `tests/boss/tiktokLoader.test.ts` and `tests/boss/tiktokLoaderProofs.t
    turns one on; a switch reads off only once Buffer's queue was read back empty for that business and no unproven
    create is still due. Until then it reads "turning off, N still queued" and is checked again every five minutes.
    Turning off deletes every queued post on that business's channels, hand-added ones included. A backup restore
-   leaves every business off and brings back no yes or browsing mark. Noelle's own on/off switch is not read
-   here: with Noelle off, a Claude session may still use the loader for a business that is on.
+   leaves every business off and brings back no yes or browsing mark. The loader also asks Noelle's switch
+   (`noelleStop`), for every caller: while she is paused or stopped no video loads, On is refused, and Off still works
+   and empties the queue. The five-minute check turns every business that is on off and empties its queue (turning her
+   back on turns no business on). A switch that cannot be read loads nothing and deletes nothing.
 3. **The first video waits for the owner's yes.** Her words, 1 Jan 2027: "any new format needs my approval after
    the first one". A format she has approved goes without asking again.
 4. **A new account is browsed first.** Her words: "noelle should send me an email to do 2-3 min of human browsing".
-   One email per account, sent by the loader (`scripts/ops/tiktok-load.mjs`) the first time a video is offered for it; the account posts nothing
+   One email per account, sent by the loader (`scripts/ops/tiktok-load.mjs`) the first time a video is offered for it, only if her Noelle switch, read again right before it, says run; the account posts nothing
    until it is marked done.
 5. **No key or no channel id, no load.** Accounts not on an older Buffer key read theirs from the optional secret
    `BUFFER_TIKTOK_KEYS` (one JSON object, key name to token); a missing one refuses the load. So does an account

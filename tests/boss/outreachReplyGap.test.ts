@@ -65,7 +65,7 @@ function world(opts: { inbound?: Inbound[]; token?: Response; model?: "unsubscri
       const target = source.thread.find((m: { id: string }) => m.id === source.targetMessageId);
       return Response.json({
         id: `msg_gap_${crypto.randomUUID()}`, type: "message", role: "assistant", model: request.model,
-        content: [{ type: "tool_use", id: "toolu_gap", name: request.tool_choice.name, input: { classification: "unsubscribe", replyNeed: "nothing_asked", excerpt: target.body, groupSize: null, asksPrice: false } }],
+        stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ classification: "unsubscribe", replyNeed: "nothing_asked", excerpt: target.body, groupSize: null, asksPrice: false }) }],
         usage: { input_tokens: 900, output_tokens: 80 },
       });
     }

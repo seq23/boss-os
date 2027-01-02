@@ -366,6 +366,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-11",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -474,6 +475,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -671,6 +673,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -941,6 +944,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-06",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -1087,6 +1091,7 @@
     },
     {
       "domain": "topbarz.xyz",
+      "not_watched": "Parked, not ours to renew.",
       "business": "friends",
       "repo": "topbarz-voting",
       "registrar": "GoDaddy",
@@ -1225,6 +1230,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -1407,6 +1413,7 @@
     },
     {
       "domain": "westpeek.live",
+      "not_watched": "Scooter's own registrar account, his to keep on auto-renew (owner, 20 Nov 2026).",
       "business": "west-peek",
       "repo": "westpeek-live",
       "registrar": "Scooter's own registrar account (his to keep on auto-renew; owner, 20 Nov 2026)",
@@ -1422,6 +1429,7 @@
     },
     {
       "domain": "westpeek.ventures",
+      "not_watched": "Scooter's own registrar account, his to keep on auto-renew (owner, 20 Nov 2026).",
       "business": "west-peek-ventures",
       "repo": "join-west-peek-main",
       "registrar": "Scooter's own registrar account (his to keep on auto-renew; owner, 20 Nov 2026)",

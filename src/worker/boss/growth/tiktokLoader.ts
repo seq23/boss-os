@@ -10,7 +10,7 @@
 import type { Env } from "../env";
 import MAP from "../../../shared/boss/growth/tiktokAccounts.json";
 import { getSetting, setSetting } from "../lib/settings";
-import { asked } from "../switches/stopRead";
+import { noelleStop } from "../lib/noelleRunning";
 import { raiseAlertCard } from "../alarms/alertCards";
 import { channelsOf, createPost, deletePost, listPosts, live, readPost, uploadVideo, type BufferPost, type Fetch } from "./tiktokBuffer";
 
@@ -47,10 +47,10 @@ const parse = <T>(raw: string | null): T | null => { try { return raw ? (JSON.pa
 const switchKey = (business: string) => `tiktok_switch:${business}`;
 export const readSwitch = async (db: D1Database, business: string) => parse<Switch>(await getSetting(db, switchKey(business)));
 
-/** On only when the row says so in so many words and nothing stops everything. Unreadable is off. */
-export async function isOn(db: D1Database, business: string): Promise<boolean> {
+/** On only when the row says so in so many words and Noelle may act (her switch and Boss OS). Unreadable is off. */
+export async function isOn(env: Env, business: string): Promise<boolean> {
   try {
-    return (await readSwitch(db, business))?.want === "on" && (await asked(db)).everything === null;
+    return (await readSwitch(env.DB, business))?.want === "on" && !(await noelleStop(env));
   } catch {
     return false;
   }
@@ -140,7 +140,7 @@ async function gate(env: Env, r: LoadRecord, now: number): Promise<{ account: Ac
   if (!a) return { why: `${r.account} is not on the account map` };
   if (a.state !== "live" || a.posting === "paused" || a.posting === "not opened") return { why: `${a.code} is not open for posting (${a.state}, ${a.posting})` };
   if (a.hold) return { why: `${a.code} is held: ${a.hold}` };
-  if (!(await isOn(env.DB, a.business))) return { why: `TikTok is off for ${a.business}` };
+  if (!(await isOn(env, a.business))) return { why: `TikTok is off for ${a.business}` };
   const owner = ownershipLine(a.business);
   if (!owner || !r.caption.trim().startsWith(owner)) return { why: owner ? `The caption must start with "${owner}"` : `No ownership line is written for ${a.business}` };
   if (r.madeWithAi && r.caption.trim().split("\n").pop()?.trim() !== MADE_WITH_AI) return { why: `A video made with AI ends its caption with "${MADE_WITH_AI}"` };
@@ -159,6 +159,9 @@ async function gate(env: Env, r: LoadRecord, now: number): Promise<{ account: Ac
 }
 
 export async function load(env: Env, r: LoadRecord, video: ArrayBuffer, now = Date.now(), f: Fetch = live): Promise<Loaded> {
+  // Noelle's switch and Boss OS first, for every caller: with her off nothing is loaded, recorded or asked for.
+  const stop = await noelleStop(env);
+  if (stop) return no(`Noelle may not act (${stop}): nothing was loaded`);
   const g = await gate(env, r, now);
   if ("why" in g) return { ...no(g.why), ask: g.ask };
   const a = g.account;
@@ -189,7 +192,7 @@ export async function load(env: Env, r: LoadRecord, video: ArrayBuffer, now = Da
   if (!asset.ok) return no(asset.why);
   const id = await reserve(env, row, a, r, script, sha, caption, g.due, "reserved");
   if (!id) return unsure("This video is being loaded right now");
-  if (!(await isOn(env.DB, a.business))) {
+  if (!(await isOn(env, a.business))) {
     await setRow(env.DB, id, "failed", null, "switched off before it was sent");
     return no(`TikTok is off for ${a.business}`);
   }
@@ -201,7 +204,7 @@ export async function load(env: Env, r: LoadRecord, video: ArrayBuffer, now = Da
   }
   await setRow(env.DB, id, "scheduled", made.value);
   // Switched off while Buffer was taking it: take it back.
-  if (!(await isOn(env.DB, a.business))) {
+  if (!(await isOn(env, a.business))) {
     const gone = await deletePost(f, channel.key, made.value);
     if (gone.ok) await setRow(env.DB, id, "deleted", null, "switched off while loading");
     else await writeSwitch(env.DB, a.business, { want: "off", since: Date.now(), state: "turning_off", checkedAt: Date.now(), left: 1, sending: [], why: gone.why, alerted: false, says: says("turning_off", 1) });
@@ -310,7 +313,10 @@ async function sweep(env: Env, business: string, s: Switch, now: number, f: Fetc
 
 /** Runs on the Worker's five-minute tick: finishes switches not proven off, and looks again for unproven creates. */
 export async function tiktokTick(env: Env, now = Date.now(), f: Fetch = live): Promise<void> {
-  const stopped = (await asked(env.DB)).everything !== null;
+  // Noelle off, or Boss OS stopped, turns every business off and empties its queue. A switch that could not be
+  // read stops loading but deletes nothing: emptying a queue on one failed read cannot be undone.
+  const stop = await noelleStop(env);
+  const stopped = stop !== "" && stop !== "NOELLE_SWITCH_UNREAD";
   for (const business of businesses()) {
     try {
       const s = await readSwitch(env.DB, business);

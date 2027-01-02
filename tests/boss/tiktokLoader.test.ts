@@ -279,10 +279,10 @@ describe("the browsing ask for a new account", () => {
     };
     const first = await ask();
     expect(first).toMatchObject({ account: dw.code, business: "dream-wedding" });
-    await askToBrowse(first, { mark, send: mail, to: "owner@example.com" });
+    await askToBrowse(first, { api: plainRun, mark, send: mail, to: "owner@example.com" });
     expect(await ask()).toEqual(first);
     down = false;
-    await askToBrowse(first, { mark, send: mail, to: "owner@example.com" });
+    await askToBrowse(first, { api: plainRun, mark, send: mail, to: "owner@example.com" });
     expect(await ask()).toBeUndefined();
     expect(sent.at(-1)).toContain(`Noelle: Open ${dw.code}'s profile in Multilogin`);
     expect(calls).toEqual([]);
@@ -295,13 +295,16 @@ describe("the browsing ask for a new account", () => {
       return { ok: false };
     };
     for (const language of ["en", "es"]) {
-      await askToBrowse({ account: "X1", business: "dream-wedding", language, topic: "wedding planning" }, { mark: () => {}, send: mail, to: "owner@example.com" });
+      await askToBrowse({ account: "X1", business: "dream-wedding", language, topic: "wedding planning" }, { api: plainRun, mark: () => {}, send: mail, to: "owner@example.com" });
     }
     expect(said[0]).not.toContain("in Spanish");
     expect(said[1]).toContain("browse wedding planning in Spanish for 2 to 3 minutes");
     expect(said.join(" ")).not.toContain("dream-wedding");
   });
 });
+
+/** Noelle's switch as the ledger holds it: a browsing ask or a load happens only when it says run. */
+const plainRun = async () => ({ state: "run", reason: "" });
 
 const bytes = () => new TextEncoder().encode("video-one").buffer as ArrayBuffer;
 const cards = (kind: string) => all("SELECT id FROM alert_cards WHERE kind = ?", kind);
@@ -312,7 +315,7 @@ describe("each safety part, on its own", () => {
 
   it("refuses while everything is stopped, before any tick turned the switch off", async () => {
     await put("owner_operating_stop", "stopped");
-    expect(await load(E, record(), bytes())).toMatchObject({ result: "refused", why: "TikTok is off for dream-wedding" });
+    expect(await load(E, record(), bytes())).toMatchObject({ result: "refused", why: "Noelle may not act (BOSS_STOPPED): nothing was loaded" });
     expect(calls).toEqual([]);
   });
 
@@ -448,7 +451,7 @@ describe("each safety part, on its own", () => {
 
   it("does not count the browsing ask as recorded unless Boss OS answered yes", async () => {
     const ask = { account: dw.code, business: "dream-wedding", language: "en", topic: "wedding planning" };
-    const with_ = (mark: () => Promise<unknown>) => askToBrowse(ask, { mark, send: async () => ({ ok: true }), to: "owner@example.com" });
+    const with_ = (mark: () => Promise<unknown>) => askToBrowse(ask, { api: plainRun, mark, send: async () => ({ ok: true }), to: "owner@example.com" });
     expect((await with_(async () => ({ ok: true }))).marked).toBe(true);
     expect((await with_(async () => ({ ok: false }))).marked).toBe(false);
     expect((await with_(async () => { throw new Error("offline"); })).marked).toBe(false);
@@ -456,4 +459,91 @@ describe("each safety part, on its own", () => {
     expect((await with_((() => {}) as any)).marked).toBe(false);
     expect((await with_((() => { throw new Error("offline"); }) as any)).marked).toBe(false);
   });
+});
+
+describe("Noelle off", () => {
+  const noelle = (state: string) => put("noelle_control", JSON.stringify({ state, redirect: "", caps: {} }));
+  const want = async () => JSON.parse((await row<any>("SELECT value FROM settings WHERE key = 'tiktok_switch:dream-wedding'"))!.value).want;
+  /** The same database, except that "is Boss OS stopped" cannot be read, so the switch is unknown. */
+  const unread = () => ({ ...E, DB: new Proxy(E.DB, { get: (db, k) => (k === "prepare" ? (sql: string) => { if (sql.includes("AS enabled")) throw new Error("D1 down"); return db.prepare(sql); } : Reflect.get(db, k).bind(db)) }) });
+  beforeEach(async () => { await flip("on"); });
+
+  it.each([["stopped", "NOELLE_STOPPED"], ["paused", "NOELLE_PAUSED"]])("%s: a load is refused, and nothing reaches Buffer or the ledger", async (state, why) => {
+    await noelle(state);
+    const res = await send(record());
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain(`Noelle may not act (${why})`);
+    expect(res.body.ask).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(await all("SELECT id FROM tiktok_loads")).toEqual([]);
+  });
+
+  it("switched off during the upload: no post is created", async () => {
+    fake.onUpload = () => noelle("stopped");
+    expect(await load(E, record(), bytes())).toMatchObject({ result: "refused" });
+    expect(posts).toEqual([]);
+  });
+
+  it("switched off while Buffer was taking it: the post is taken back", async () => {
+    fake.onCreate = () => noelle("stopped");
+    expect(await load(E, record(), bytes())).toMatchObject({ result: "refused" });
+    expect(posts).toEqual([]);
+    expect((await row<any>("SELECT state FROM tiktok_loads"))!.state).toBe("deleted");
+  });
+
+  it.each(["stopped", "paused"])("%s: the next tick turns the business off and empties its queue", async (state) => {
+    await send(record());
+    expect(posts).toHaveLength(1);
+    await noelle(state);
+    await tiktokTick(E);
+    expect(posts).toEqual([]);
+    expect(await want()).toBe("off");
+  });
+
+  it("switching off by hand still empties the queue while she is off", async () => {
+    await send(record());
+    await noelle("stopped");
+    expect((await flip("off")).status).toBe(200);
+    expect(posts).toEqual([]);
+  });
+
+  it("a queue Buffer would not empty is tried again by the tick while she is off", async () => {
+    await send(record());
+    fake.deleteFails = true;
+    await flip("off");
+    expect(posts).toHaveLength(1);
+    await noelle("stopped");
+    fake.deleteFails = false;
+    await tiktokTick(E);
+    expect(posts).toEqual([]);
+  });
+
+  it("On is refused while she is off, so the switch never reads on and then off by itself", async () => {
+    await flip("off");
+    await noelle("stopped");
+    const res = await flip("on");
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain("NOELLE_NOT_RUNNING");
+    expect(await want()).toBe("off");
+  });
+
+  it("a switch that cannot be read loads nothing and deletes nothing", async () => {
+    await send(record());
+    calls = [];
+    expect(await load(unread(), record({ script: "DW-002" }), new TextEncoder().encode("video-two").buffer as ArrayBuffer))
+      .toMatchObject({ result: "refused", why: "Noelle may not act (NOELLE_SWITCH_UNREAD): nothing was loaded" });
+    await tiktokTick(unread());
+    expect(posts).toHaveLength(1);
+    expect(await want()).toBe("on");
+  });
+
+  it.each([["stopped", { state: "stopped", reason: "NOELLE_STOPPED" }], ["running with a reason", { state: "run", reason: "BOSS_STOPPED" }], ["unreadable", null]])(
+    "%s: the browsing email from Noelle is not sent and not marked asked", async (_n, control) => {
+      let mailed = 0, marked = 0;
+      const api = async () => { if (control === null) throw new Error("503"); return control.reason === "BOSS_STOPPED" ? { ...control, state: "stopped" } : control; };
+      const sent = await askToBrowse({ account: dw.code, business: "dream-wedding", language: "en", topic: "wedding planning" }, { api, mark: () => { marked += 1; }, send: async () => { mailed += 1; return { ok: true }; }, to: "owner@example.com" });
+      expect(sent.ok).toBe(false);
+      expect(sent.error).toContain("this email was not sent");
+      expect([mailed, marked]).toEqual([0, 0]);
+    });
 });

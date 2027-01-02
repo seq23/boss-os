@@ -17,7 +17,8 @@ import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
 import { reapCloud } from "./boss/agents/cloud/turns";
-import { noelleSwitchedOn, wakeTick } from "./boss/agents/wake";
+import { wakeTick } from "./boss/agents/wake";
+import { noelleRunning } from "./boss/lib/noelleRunning";
 import { WAKE_CRON } from "./boss/agents/wakeTimes";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossCloudflareRead, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
@@ -406,7 +407,7 @@ export default {
           .catch((err) => console.error("Simone’s follow-ups could not be filed", err)));
         ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
-        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleSwitchedOn)
+        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleRunning)
           .catch(() => console.error("Noelle’s failover could not finish")));
         ctx.waitUntil(
           runBossDutyClock(toBossEnvForCron(env), now.getTime())

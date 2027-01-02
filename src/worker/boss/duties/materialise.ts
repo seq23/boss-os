@@ -12,7 +12,7 @@ import { composeWeeklyPrompt, mondayOnOrBefore, WEEKLY_PROMPT_VERSION, FIRST_ISS
 import { dayIdInZone } from "@shared/boss/timezone";
 import { BRIEFING_CLASSIFICATION, BRIEFING_LADDER_IDS, WEEKLY_LADDER_IDS, BRIEFING_CLOUD_FALLBACK, modelBySeat } from "./briefingLadder";
 import { runWorkerReader } from "../health/readers";
-import { deliveryRules } from "./floors";
+import { alreadyListed, deliveryRules } from "./floors";
 import { composeQualityRead } from "./drift";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { BRIEFING_DUTY, claimBriefingAdmission, releaseBriefingAdmission } from "./briefingMorning";
@@ -360,7 +360,7 @@ export async function materialiseDueDuties(
         input = { ...input, prompt: ask.prompt, expect: ask.expect };
       }
       // The run is told how its delivery is checked (floors.ts), whichever prompt it carries.
-      const rules = deliveryRules(input.delivers);
+      const rules = [deliveryRules(input.delivers), await alreadyListed(env, input.delivers)].filter(Boolean).join("\n\n");
       if (rules && typeof input.prompt === "string" && input.prompt.trim()) input = { ...input, prompt: `${input.prompt}\n\n${rules}` };
       const briefing = input.spec_module === "executive_briefing" || input.spec_module === "executive_briefing_weekly";
       // WHO STARTED IT rides on the task (noticeGate.mjs startedBySystem): a duty's own run is never

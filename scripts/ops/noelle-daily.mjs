@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, statusOf } from "../../src/shared/boss/businessMap.mjs";
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
+import { switchStop } from "../../src/shared/boss/growth/noelleControl.mjs";
 
 export const SECTION = "growth_daily";
 const BANK = new URL("./noelle/post-bank.json", import.meta.url);
@@ -144,8 +145,26 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
   return { context, contextError, calendar, calendarError, bank: bankedPosts(), today };
 }
 
-export async function run({ env = process.env, now = Date.now(), fetchImpl = fetch, dry = false, map = BUSINESS_MAP, reads = readAll, write } = {}) {
+/** Why her switch or the Boss OS stop says no, as a named reason; "" only when both say run. Never throws. */
+export async function readSwitch({ env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
+  try {
+    const { d1Query, macContext } = await import("./lib/scorecard-readers.mjs");
+    const rows = await d1Query({ ...macContext({ env, now }), fetch: fetchImpl }, "boss-os",
+      "SELECT key, value FROM settings WHERE key IN ('owner_operating_stop','noelle_control')");
+    const row = (key) => rows.find((r) => r.key === key);
+    if (row("owner_operating_stop") && row("owner_operating_stop").value !== "running") return "BOSS_STOPPED";
+    return switchStop(row("noelle_control")?.value);
+  } catch {
+    return "NOELLE_SWITCH_UNREAD";
+  }
+}
+
+export async function run({ env = process.env, now = Date.now(), fetchImpl = fetch, dry = false, map = BUSINESS_MAP, switchRead = readSwitch, reads = readAll, write } = {}) {
   if (!noelleLive(map)) return { skipped: `SKIPPED [NOELLE_OFF] Noelle is ${statusOf("Noelle", map)} on the business map; her daily check starts the day she is switched on` };
+  const off = await switchRead({ env, now, fetchImpl });
+  // Off is a quiet day. A switch nobody can read is not: the run fails, so someone looks.
+  if (off === "NOELLE_SWITCH_UNREAD" || off === "NOELLE_SWITCH_MALFORMED") throw new Stop(off, "her switch could not be read, so nothing was checked or written");
+  if (off) return { skipped: `SKIPPED [${off}] her switch does not say run; nothing was checked or written` };
   const got = await reads({ env, now, fetchImpl });
   const lowBelow = Number.isInteger(map?.growthFocus?.queueLowBelow) ? map.growthFocus.queueLowBelow : 3;
   const out = dailyLines({ ...got, lowBelow });
@@ -159,7 +178,7 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   run({ dry: process.argv.includes("--dry") }).then((r) => {
-    if (r.skipped) { console.log(r.skipped); console.log(owedLines(0, "checks read", "Noelle is switched off on the business map")); return; }
+    if (r.skipped) { console.log(r.skipped); console.log(owedLines(0, "checks read", "Noelle is switched off")); return; }
     for (const l of r.lines) console.log(l);
     console.log(owedLines(r.read + r.unread, "checks read"));
     console.log(`OUTPUT ${r.read} checks read (${r.unread} not read)`);

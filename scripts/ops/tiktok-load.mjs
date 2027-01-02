@@ -11,6 +11,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { askToBrowse } from "./lib/tiktok-browse.mjs";
+import { bossMachine } from "./noelle.mjs";
 import { ownerTo, sendAsEmployee } from "./notify.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -34,7 +35,7 @@ form.set("record", record);
 const res = await fetch(`${ORIGIN}/api/boss/growth/tiktok/load`, { method: "POST", headers: { cookie }, body: form }).catch((err) => stop(`no answer (${err.message}). Run it again: it looks in Buffer first and never sends a video twice`));
 const body = await res.json().catch(() => null);
 if (body?.ask) {
-  const sent = await askToBrowse(body.ask, { to: ownerTo(), send: (who, msg) => sendAsEmployee(who, { ...msg, alert: "owner-question" }), mark: (account) => fetch(`${ORIGIN}/api/boss/growth/tiktok/browse-asked`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ account }) }) });
+  const sent = await askToBrowse(body.ask, { api: (method, route) => bossMachine()(method, route), to: ownerTo(), send: (who, msg) => sendAsEmployee(who, { ...msg, alert: "owner-question" }), mark: (account) => fetch(`${ORIGIN}/api/boss/growth/tiktok/browse-asked`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ account }) }) });
   console.error(sent.ok ? `The browsing ask for ${body.ask.account} was emailed${sent.marked ? "" : ", but Boss OS did not record it, so the next load sends it again"}` : `The browsing ask was NOT emailed (${sent.error}). Run it again`);
 }
 if (!res.ok || !body?.ok) stop(body?.error ?? `Boss OS answered ${res.status}. Run it again: it looks in Buffer first and never sends a video twice`);

@@ -80,6 +80,10 @@ const PAGE = {
   sources: [{ title: "Source 1", url: "https://example.com/s1" }], gaps: [],
 };
 
+/** The TikTok loader's one browsing ask, as it is really composed while Noelle's switch says run. */
+let browse: any;
+await askToBrowse({ account: "DW1", business: "dream-wedding", language: "en", topic: "wedding planning" }, { api: async () => ({ state: "run", reason: "" }), to: TO, mark: () => {}, send: async (_who: string, msg: any) => { browse = msg; return { ok: true }; } });
+
 function cases(): Case[] {
   const out: Case[] = [];
   const add = (file: string, who: string, what: string, payload: any) => out.push({ file, who, what, payload });
@@ -140,9 +144,6 @@ function cases(): Case[] {
   add("scripts/ops/people-worth-a-call.mjs", "Monique", "people worth a conversation (D)", mail("Monique", { subject: "2 people worth a conversation this week", text: "Two people worth a note this week.\n\n1. A Person <a.person@example.com>\n   Why now: they replied last month.", owner: peopleOwner(2) }));
 
   // Noelle: the one browsing ask for a new TikTok account, as the loader sends it.
-  let browse: any;
-  // send() is called before the first await inside, so the message is here on the next line.
-  void askToBrowse({ account: "DW1", business: "dream-wedding", language: "en", topic: "wedding planning" }, { to: TO, mark: () => {}, send: async (_who: string, msg: any) => { browse = msg; return { ok: true }; } });
   add("scripts/ops/tiktok-load.mjs", "Noelle", "browse a new TikTok account (Note)", mail("Noelle", browse));
 
   // Simone's Kindle report: a decision, a stop only she can clear, a chase.

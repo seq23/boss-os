@@ -53,6 +53,20 @@ export function repoForDomain(domain) {
   return DOMAIN_REPOS.get(clean(domain)) ?? null;
 }
 
+const HELD_SITES = new Map((SITES.grid_repos ?? [])
+  .filter((s) => s.owner_approval || s.protected_pages?.length)
+  .map((s) => [clean(s.domain), s.repo ?? null]));
+
+/**
+ * May a finding on this site be recorded "off limits"? Only where the grid manifest says part of the site waits for the
+ * owner (`owner_approval`) or is never edited (`protected_pages`), and only on that site's own repository. The row's
+ * domain AND its project must name the same site, so a hold on one site never covers another.
+ */
+export function siteHasHold(row, repo) {
+  const d = domainOfRow(row);
+  return d !== null && domainForProject(row?.project) === d && HELD_SITES.has(d) && HELD_SITES.get(d) === repo;
+}
+
 /**
  * An Ahrefs project name is the domain without its TLD, capitalised ("Porchandparty901"). Rows that
  * carry no domain are matched back through it, so a row that predates the domain column still maps.

@@ -1143,8 +1143,28 @@ Nothing she types runs outside the sandbox. `noelle-tool` and `land-after` are o
 (`scripts/ops/noelle-broker.mjs`), which `noelle.sh` starts for her run and stops when it ends. The broker reads
 Simone's control first (`noelle_control`: run, paused or stopped, a redirect note, caps that only lower her
 limits; unreadable is stopped), passes arguments to node as an argv array and files as bytes in its own inbox.
-Simone pauses, stops, caps or redirects with `set_noelle_control` and can never turn Noelle on; no row is stopped.
+Simone pauses, stops, caps or redirects with `set_noelle_control` and can never turn Noelle on.
 Only Sequoia's own passcode session sets run (a job's session gets 403, and the settings route refuses the key): POST `/api/growth/noelle/control/set` (her session).
+
+**Missing or unreadable is stopped, everywhere (her ruling A3, 1 Jan 2027).** Only a whole row that says `run` lets
+anything act for her; a `run` row with an unknown or out-of-range cap, or a redirect that is not words, is not whole.
+The reason is named: `NOELLE_SWITCH_MISSING`, `NOELLE_SWITCH_MALFORMED`, `NOELLE_SWITCH_UNREAD` (the database could
+not be read), `NOELLE_PAUSED`, `NOELLE_STOPPED`, `BOSS_STOPPED`. It shows on GET `/api/boss/growth/noelle/control`
+(`reason`), on the CONTROL line of `noelle.mjs control`, and as `why` on a refused action. While it says no, a call
+for her waits and spends no try; her daily check and weekly run stop before reading or sending anything (an unread
+or malformed switch fails the daily run). `tests/noelleSwitch.test.ts` holds the list of every file that can act for
+her: a new one fails it until it is listed as gated, or as exempt with a reason.
+
+While it says no, the Worker hands out no Threads reply and `noelle.mjs threads-post` reads the switch again right
+before it publishes; the nightly watch checks, books and closes nothing and raises no old stop (the morning "off"
+line stays); the machine doors that write as her (`/noelle/notice`, `backlinks`, `bet`, `replies`, `call/reply`,
+`strategy`, `brain`, `plan`, and marking a plan item `running`) refuse with `NAMED STOP [NOELLE_NOT_RUNNING]`; a call
+already handed back to the queue waits there for her own run. `done`, the two `release` doors, `replies/posted`,
+`ledger` and marking a plan item `done` or `refused` stay open: they record or hand back what already happened.
+
+The weekly and launch runs read the switch again right before their card and partner emails, and the TikTok browsing
+email reads it right before it is sent: a stop that lands mid-run sends nothing more (a `--dry-run --send-test` card,
+marked TEST and sent to her alone, is not held). The TikTok loader follows the same switch (FEATURE_RULES, TikTok 2).
 
 She contributes from a fork: the GitHub broker pushes her branch to the machine account's fork
 (`NOELLE_MACHINE_LOGIN`, `GITHUB_NOELLE_MACHINE_PAT` in the vault) and that account opens the PR, so the PR's runs

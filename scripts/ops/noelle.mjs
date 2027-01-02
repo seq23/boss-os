@@ -806,7 +806,9 @@ async function cmdControl(dir) {
     const f = join(keepDir(dir), "redirect.md");
     if (c.redirect) writeFileSync(f, String(c.redirect).slice(0, 4000)); else if (existsSync(f)) unlinkSync(f);
   }
-  console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}`);
+  // The reason her switch says no, named, so the log says which kind of off it is.
+  const why = /^[A-Z_]+$/.test(c.reason ?? "") ? ` reason=${c.reason}` : "";
+  console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}${why}`);
 }
 
 /** A file the broker handed over: under NOELLE_FILE_ROOTS (its own inbox) or, run by hand, her home or a run folder. */
@@ -853,6 +855,12 @@ export async function cmdThreadsPost(fetchImpl = fetch, env = process.env) {
   if (!made.ok || !c.id) {
     await api("POST", "/replies/release", { id: draft.id }); // nothing was made, so a later tick may try again
     throw new Error(`NAMED STOP [THREADS_REFUSED] Threads did not take the reply (${made.status}); nothing was posted`);
+  }
+  // Her switch, read right before the post goes public: stopped or unreadable since the claim, nothing is published.
+  const gate = await api("GET", "/control").catch(() => null);
+  if (gate?.state !== "run" || gate.reason) {
+    await api("POST", "/replies/release", { id: draft.id });
+    throw new Error(`NAMED STOP [NOELLE_OFF] ${gate?.reason || "her switch could not be read"}; nothing was posted`);
   }
   const pub = await fetchImpl(`${G}/me/threads_publish`, { method: "POST", body: form({ creation_id: c.id }) });
   const p = await pub.json().catch(() => ({}));
