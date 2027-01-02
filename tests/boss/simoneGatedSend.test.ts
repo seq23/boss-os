@@ -179,20 +179,21 @@ describe("Simone's business email", () => {
   });
 
   it.each([
-    ["her words carry their own AI line", "Good to meet you on Tuesday.\n\nSent by Simone, an AI assistant for KeepMyProof.", "New words."],
-    ["her words have gaps in them", "Good to meet you.\n\n\n\nOn Tuesday.", "New words."],
-    ["the new words bring an AI line too", "Good to meet you on Tuesday.", "New words.\n\nSent by Simone, an AI assistant for KeepMyProof."],
-  ])("keeps the whole unsubscribe link, and one AI line last, when %s", async (_why, body, text) => {
+    ["her words carry their own AI line", "Good to meet you on Tuesday.\n\nSent by Simone, an AI assistant for KeepMyProof.", "New words.", "Good to meet you on Tuesday."],
+    ["her words have gaps in them", "Good to meet you.\n\n\n\nOn Tuesday.", "New words.", "Good to meet you.\n\nOn Tuesday."],
+    ["the new words bring an AI line too", "Good to meet you on Tuesday.", "New words.\n\nSent by Simone, an AI assistant for KeepMyProof.", "Good to meet you on Tuesday."],
+  ])("keeps the whole unsubscribe link, and one AI line last, when %s", async (_why, body, text, message) => {
     await address();
     await send({ body }, await passed({ body }));
     await env.DB.prepare(`UPDATE boss_commands SET state = 'drafting' WHERE kind = 'email' AND state = 'shown'`).run();
-    const row = (await env.DB.prepare(`SELECT id, spec FROM boss_commands WHERE state = 'drafting'`).first<{ id: string; spec: string }>())!;
+    const row = (await env.DB.prepare(`SELECT id, spec, json_extract(result,'$.draft_text') AS first FROM boss_commands WHERE state = 'drafting'`).first<{ id: string; spec: string; first: string }>())!;
     await apiJson(`/api/commands/${row.id}/draft`, { method: "POST", body: { subject: "A quick note", text } });
     const words = (await env.DB.prepare(`SELECT json_extract(result,'$.draft_text') AS t FROM boss_commands WHERE id = ?`).bind(row.id).first<{ t: string }>())!.t;
     const { unsubscribe_url: link, footer } = JSON.parse(row.spec) as { unsubscribe_url: string; footer: string };
     expect(words).toContain("New words.");
     expect(words.split(link)).toHaveLength(2);
-    expect(footer, "the footer opens where it should, not partway through the link").not.toMatch(/^[.:/\w-]*\/u\//);
+    // Everything under the message, from its first letter: nothing cut off it.
+    expect(row.first.trim()).toBe(`${message}\n\n${footer}`);
     expect(words.match(/an AI assistant for/g)).toHaveLength(1);
     expect(words.trim().split("\n").at(-1)).toMatch(/^Sent by Simone, an AI assistant for .+\.$/);
   });
