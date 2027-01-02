@@ -58,6 +58,18 @@ it("B: a give-back between claimedSimone's read and write must not leave GitHub 
   expect(Boolean(got) && after.status === "queued").toBe(false);
 });
 
+it("B2: a GitHub run that starts late takes nothing once her Mac holds the call", async () => {
+  const id = await ask(NOW);
+  await macAt(NOW - 60 * MIN);
+  const f = github();
+  await routeSimoneWhenMacIsDown(gh, NOW, undefined, f as any, { text: false });
+  const sent = JSON.parse(String(f.mock.calls[0]![1]!.body)).inputs;
+  await giveBackUnstarted(gh, NOW + 11 * MIN);
+  await macAt(NOW + 11 * MIN);
+  expect(await claimSimone(gh, NOW + 11 * MIN, false)).toMatchObject({ id });
+  expect(await claimedSimone(gh, id, Number(sent.lease), sent.turn, NOW + 12 * MIN)).toBeNull();
+});
+
 it("C: an ask that keeps stopping must not start her Mac every minute", async () => {
   await ask(NOW);
   let rings = 0;
@@ -93,4 +105,8 @@ it("D: rows read by one tick with 5,000 old tasks of hers", async () => {
   await wakeTick({ ...gh, DB } as any, NOW + 301 * MIN, github() as any);
   console.log("REV_D quiet tick", JSON.stringify({ read, wrote }));
   expect(read).toBeLessThan(100); // 5,000 old tasks of hers are never read by a quiet minute
+  read = 0; wrote = 0;
+  await wakeCheck({ ...gh, DB } as any, { simone: { loaded: true, running: false } }, NOW + 302 * MIN);
+  console.log("REV_D mac check", JSON.stringify({ read, wrote }));
+  expect(read).toBeLessThan(100); // nor by her Mac's own minute check
 });

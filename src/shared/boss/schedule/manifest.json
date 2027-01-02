@@ -1944,7 +1944,7 @@
       "brand": "Boss OS",
       "system": "cloudflare",
       "slots": [
-        "every 60s"
+        "every 1m"
       ],
       "emails": false,
       "heavy": false,

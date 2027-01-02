@@ -2699,6 +2699,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "boss-os-wake-tick": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "agent-poll": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."

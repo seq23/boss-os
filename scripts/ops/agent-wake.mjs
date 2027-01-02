@@ -6,6 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { bossMachine } from "./noelle.mjs";
 
 export const JOBS = Object.freeze({ simone: "com.seq.boss-simone-commands", noelle: "com.seq.boss-noelle" });
@@ -38,7 +39,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   try {
     const boss = bossMachine(fetch, process.env, "/simone");
     if (process.argv.includes("--probe")) { await probeDoor(boss); console.log("DOOR ANSWERS"); }
-    else console.log(`OUTPUT ${await wakeOnce({ boss })} wakes ${new Date().toISOString()}`);
+    else {
+      const woke = await wakeOnce({ boss });
+      console.log(owedLines(woke, "wakes", "nothing was waiting for either agent"));
+      console.log(`OUTPUT ${woke} wakes ${new Date().toISOString()}`);
+    }
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     console.error(why.startsWith("NAMED STOP") ? why : `NAMED STOP [WAKE_CHECK_FAILED] ${why}`);

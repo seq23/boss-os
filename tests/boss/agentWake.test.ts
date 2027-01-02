@@ -354,6 +354,12 @@ describe("the quiet look", () => {
     expect(await looks()).toHaveLength(0);
   });
 
+  it("waits behind her daily pass, even a daily pass filed after it", async () => {
+    await tendLook(gh, day(5));
+    const id = await routine(day(5) + MIN);
+    expect(await macClaim(day(5) + 2 * MIN)).toMatchObject({ id });
+  });
+
   it("is off by its switch, which also drops a waiting one, and a test can shorten the wait", async () => {
     await tendLook(gh, day(6));
     await setSetting(E.DB, LOOK_SWITCH_KEY, "off");
