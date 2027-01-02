@@ -263,7 +263,7 @@ say("now: a jailed program cannot create ~/GitHub/boss-os", madeIn.out.trim() ==
 // 7c. The socket her tools answer on, as simone.mjs places it: the turn's own folder, named only to her own run.
 const serve = async (dir) => {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const server = createSocket((peer) => peer.end("tools"));
+  const server = createSocket((peer) => { peer.on("error", () => {}); peer.end("tools"); }); // a caller that leaves at once resets the pipe
   await new Promise((ready) => server.listen(join(dir, "tools.sock"), ready));
   return { server, path: join(dir, "tools.sock") };
 };
