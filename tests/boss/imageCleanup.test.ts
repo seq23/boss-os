@@ -51,12 +51,12 @@ function cloudflare(world: World = {}) {
     }
     const manifest = url.match(/\/([^/]+)\/manifests\/([^/]+)$/);
     if (manifest) {
-      const tag = manifest[2];
+      const tag = manifest[2]!;
       return json(world.manifest?.(tag) ?? { config: { digest: `sha256:c-${tag}`, size: 10 }, layers: [{ digest: "sha256:base", size: 1e9 }, { digest: `sha256:l-${tag}`, size: 1e8 }] },
         { "docker-content-digest": `sha256:m-${tag}` });
     }
     const blob = url.match(/\/blobs\/sha256:c-(.+)$/);
-    if (blob) return json(world.config?.(blob[1]) ?? { created: `2026-12-${10 + Number(blob[1].slice(1))}T00:00:00Z` });
+    if (blob) return json(world.config?.(blob[1]!) ?? { created: `2026-12-${10 + Number(blob[1]!.slice(1))}T00:00:00Z` });
     return json({}, {}, 404);
   };
   return { fetchFn, calls };
