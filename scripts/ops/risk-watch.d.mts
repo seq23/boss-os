@@ -17,11 +17,10 @@ export const CLOUDFLARE_INCLUDED: Readonly<Record<string, { label: string; inclu
 export const NEAR_CAP: number;
 export function githubUsageReading(summary: unknown): BillingReading;
 export function cloudflareUsageReading(mtd: Record<string, number>, p: { daysDone: number; daysInMonth: number }): Reading;
-export const WORKERS_AI_FREE_NEURONS: number;
-export const WORKERS_AI_MONTH_LIMIT_USD: number;
-export function workersAiReading(byAccount: Record<string, Record<string, number> | null> | null): Reading & { cents?: number };
-export function cloudflareOverageReading(x: { aiSearchTokens: number | null; aiSearchRate: number | null; aiSearchWhy?: string | null; workersAiCents: number | null; daysDone: number; daysInMonth: number }): Reading;
-export function readNeurons(accountId: string | undefined, token: string | undefined, since: string, until: string, fetchImpl?: typeof fetch): Promise<{ byDay: Record<string, number> | null; why: string | null }>;
+export const CLOUDFLARE_CARD_TITLE: string;
+export function cloudflareMonthReading(month: { usedCents: number; projectedCents: number; byProduct?: Record<string, { usedCents: number; projectedCents: number }>; unread?: string[]; why?: string[] }, cycle: { label: string }): Reading;
+export function cloudflareIncludedUse(rows: Record<string, any[] | null> | undefined, cycle: { daysDone: number; today: string }): Record<string, number | undefined>;
+export function readCloudflareUsage(now: number, opts?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; boss?: () => Promise<{ post(path: string, body: unknown): Promise<unknown> }>; dry?: boolean }): Promise<Reading[]>;
 export function stripeReading(label: string, x: { payouts: Array<{ status?: string; amount?: number; failure_message?: string }> | null; account: { payouts_enabled?: boolean; requirements?: { disabled_reason?: string } } | null }): Reading;
 export function billingProblemReadings(notices: Notice[]): BillingReading[];
 export function noticeReadings(notices: Notice[], where: string, sourceKey: string, now?: number, lastCompleteAt?: number): BillingReading[];
@@ -29,7 +28,6 @@ export function chargeReading(m: Notice, where: string): Reading;
 export function dayWords(day: string | undefined): string;
 export function vendorName(domain: string): string;
 export function billingPage(domain: string): string | null;
-export function monthProgress(now: number): { first: string; yesterday: string; daysDone: number; daysInMonth: number };
 export function planRisk(moved: Array<{ key: string; state: string; line: string; was?: string | null; needsHer?: boolean; domain?: string; vendor?: string; subject?: string }>, ctx?: { github?: Reading | null }): {
   urgent: { subject: string; happened: string; did: string; status: string; ref: string } | null;
   decide: Array<DecideItem & { body: string; buttons: Button[]; priority?: number }>;

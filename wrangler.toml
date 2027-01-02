@@ -174,7 +174,8 @@ BOSS_SIDE_INBOX = "side.inbox@example.org"
 # email). `scheduled` reads `event.cron` and returns after them, so the hourly chores still run once
 # an hour and never twelve times, and the duty clock runs on this tick only.
 [triggers]
-crons = ["0 * * * *", "*/5 * * * *"]
+# The one-minute tick (1 Jan 2027) only wakes the agents (agents/wake.ts); it runs nothing else.
+crons = ["0 * * * *", "*/5 * * * *", "* * * * *"]
 
 # Refused Agent Bridge tokens are counted here, per caller address, never in D1 (routes/agentBridge.ts).
 [[ratelimits]]

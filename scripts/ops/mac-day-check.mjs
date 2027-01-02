@@ -46,7 +46,7 @@ export const LEFT_AS_IS = new Set(["com.seq.resume-paused"]);
 const REST = MAC_REST;
 // Runs through the rest whenever the Mac is on (her words 27 Dec 2026: "take the rest hours away"); the same name is on
 // seq-bin mac-window's ROUND_THE_CLOCK list, which is what lets it run then.
-export const ROUND_THE_CLOCK = Object.freeze(["com.seq.boss-simone-commands", "com.seq.boss-repo-change"]);
+export const ROUND_THE_CLOCK = Object.freeze(["com.seq.boss-simone-commands", "com.seq.boss-repo-change", "com.seq.boss-agent-wake"]);
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /** One plist's calendar slots in Central: [{ mins, dow?, dom? }] (the Schedule's own reader; an hourly slot is 24). Pure. */
