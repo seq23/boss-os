@@ -52,7 +52,7 @@
  */
 
 /** The desks that own a structured artefact whose grammar a prose instruction can collide with. */
-const OWNS_THE_BOOK = "Relationships";
+const OWNS_THE_BOOK = "relationships";
 
 /** Words that change an artefact rather than describe one. */
 const CHANGE_VERB = /\b(?:add|adding|added|remove|removing|removed|drop|dropping|delete|deleting|take\s+(?:off|out)|put|include|including|take\s+on)\b/i;

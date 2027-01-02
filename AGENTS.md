@@ -91,6 +91,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `brains/` (shared, worker, scripts), `cohesion-check.mjs` → Brains
 - `agentBridge/` (worker), `routes/agentBridge.ts`, `routes/agentBridgeOAuth.ts`, `shared/boss/agentBridge.mjs`, `scripts/ops/noelle-bridge*` (the door outside agents use; not `/api/boss/bridge`) → The Agent Bridge
 - `t2rGroups/`, `t2r-groups.mjs` → Time-2-Read groups & institutions
+- `departments.mjs`, a new seat or intake kind → The department map
 - `emailMap/` or any file that sends → The Email Map · `socialMap/` or any file that posts → The Social Map
 - `maps/` → The maps · `business-map.json`, `map-gate.mjs` → The business map
 - `schedule/`, launchd installers, `plist-central.mjs` → The Schedule · `validators/` → The validator matrix

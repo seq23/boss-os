@@ -288,6 +288,7 @@ export async function labelThreads(offered, { read = readAnyModel } = {}) {
     const source = batch.map((t, k) => {
       const from = t.messages.find((m) => !m.sent) ?? t.messages[0];
       const hints = [from?.from?.startsWith("list:") ? "mailing list" : "", t.firstTime ? "first time" : ""].filter(Boolean).join(", ");
+      // The preview may reach a free lane with its names; SSN, card and account shapes never do.
       return `${k + 1}. From: ${from?.name || from?.from}${hints ? ` (${hints})` : ""} | Subject: ${t.subject} | Snippet: ${t.snippet}`;
     }).join("\n");
     let answer = null;

@@ -6,8 +6,9 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { badRequest, conflict } from "../lib/http";
 import { getSetting } from "../lib/settings";
+import { departmentForKind } from "../../../shared/boss/departments.mjs";
 import { isLane } from "../../../shared/boss/lanes";
-import { classify, KIND_TO_DEPARTMENT, type Classification } from "../intake/classify";
+import { classify, type Classification } from "../intake/classify";
 import { classifyAtDoor, tightenByRead, type DoorRead } from "../intake/taskRead";
 import { prepareEnvelope } from "../intake/envelope";
 import { clearanceFor } from "../router";
@@ -152,19 +153,18 @@ export function overruledAxes(
   };
 }
 
-/** The first active employee that fits the kind, then the lane, then nobody. */
+/** The seat that answers for this kind of work (the department map), then the lane's oldest seat, then nobody. */
 export async function suggestOwner(
   env: Env, intakeKind: string, lane: string,
 ): Promise<{ id: string; name: string } | null> {
-  const department = KIND_TO_DEPARTMENT[intakeKind as keyof typeof KIND_TO_DEPARTMENT];
+  const department = departmentForKind(intakeKind);
   if (department) {
     const byDept = await env.DB
       .prepare(
         `SELECT id, name FROM employees
-          WHERE lane = ? AND department = ? AND lifecycle IN ('active','provisional') AND status = 'active'
-          ORDER BY created_at LIMIT 1`,
+          WHERE id = ? AND lane = ? AND lifecycle IN ('active','provisional') AND status = 'active'`,
       )
-      .bind(lane, department)
+      .bind(department.owner, lane)
       .first<{ id: string; name: string }>();
     if (byDept) return byDept;
   }
