@@ -1,5 +1,6 @@
 import { runEightraiseDaily } from "./lp/eightraiseSection";
 import { runModelUsageWeekly } from "./router/modelLedger";
+import { readCloudflareSpend } from "./router/cloudflareRead";
 import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
@@ -674,4 +675,9 @@ export async function runEightraise(env: Env, now = Date.now()) {
 /** Monday from 05:00 Central, once: the week's model usage line in Notices (router/modelLedger.ts). */
 export async function runModelUsage(env: Env, now = Date.now()) {
   return runModelUsageWeekly(env.DB, now);
+}
+
+/** Hourly: this bill month's Cloudflare charges, read here when the stored total is 20 hours old (router/cloudflareRead.ts). */
+export async function runCloudflareRead(env: Env, now = Date.now()) {
+  return readCloudflareSpend(env, now);
 }

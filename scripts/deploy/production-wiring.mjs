@@ -38,7 +38,6 @@ export const UNSET_ON_PURPOSE = Object.freeze({
   PBS_FREE_GEMINI_API_KEY: "extra pooled free key; the pool skips an unset one",
   T2R_GEMINI_API_KEY: "extra pooled free key; the pool skips an unset one",
   WP_GEMINI_API_KEY: "extra pooled free key; the pool skips an unset one",
-  CLOUDFLARE_ACCOUNT_ID: "only widens the billed-account refusal; the main account id is also in code",
   FIREWORKS_API_KEY: "that backend says it is not set and is skipped",
   BOSS_DOMAIN: "set only by the private runtime",
   BOSS_DEFAULT_PROVIDER: "defaults to local",
