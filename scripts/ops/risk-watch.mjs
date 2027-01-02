@@ -2,7 +2,7 @@
 /**
  * TONI'S DAILY RISK WATCH — money and mail, quiet unless something moves (owner, 22 Oct 2026).
  *
- * duty_risk_watch (migration 0288), daily 10:35 CT on her Mac through duty-run.sh. Toni is the Chief
+ * duty_risk_watch (migration 0288), daily 05:12 CT on her Mac, before the 06:40 email, through duty-run.sh. Toni is the Chief
  * Risk Officer; her trading lane is untouched — this duty lives in the `ops` lane and never trades,
  * never spends (R32), never touches `trading_authority`.
  *
@@ -22,7 +22,7 @@
  *                  by the model, never by subject keywords (owner, 19 Nov 2026, phase 1 billing watch:
  *                  GitHub's "payment failed, attempt 3 of 3" sat unseen while its metered use was covered)
  *   supabase       organisation plans (needs SUPABASE_ACCESS_TOKEN)
- *   renewals       every grid and sender domain's expiry over public RDAP; inside 30 days is named
+ *   renewals       every registered name (the domain map) and sender domain, over public RDAP; inside 30 days is named
  *   charges        receipt and invoice notices in both mailboxes (service account and direct read-only OAuth
  *                  respectively): every message of the window is triaged by the shared free reader on its
  *                  sender domain, date and subject, and only the ones worth reading are opened as bounded
@@ -45,7 +45,6 @@
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { GRID } from "../../src/shared/boss/grid.mjs";
 import {
   bossApi, loadState, readNothingStop, saveState, sendAs, toMorning, fixJob,
 } from "./lib/duty-kit.mjs";
@@ -105,30 +104,75 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 /** A payment read this long before a due date is for that renewal; a map date moved this far forward is a renewal recorded. */
 const PAID_AHEAD_DAYS = 45;
 const MAP_MOVED_DAYS = 30;
+/** A refund or failed payment this long after the payment that proved a renewal takes that proof back. */
+const REFUND_REACH_DAYS = 90;
+/** This long past the registry's own date, a paid name the registry still shows as due was not renewed. */
+const UNRENEWED_AFTER_DAYS = 3;
+
+/** A name that could not be read. One already past its date is still said: an outage or a deleted name never silences a lapse. Pure. */
+export function unreadRenewal(domain, why, lapsedOn) {
+  const key = `renewal:${domain}`;
+  if (!lapsedOn) return { key, state: "stop", line: `${domain}: ${why}.` };
+  return { key, state: "past", line: `${domain} passed its renewal date (${lapsedOn}) and was not proved renewed at the last check. ${why} today, so check the registrar.` };
+}
 
 /**
- * A REGISTRY DATE IS NEVER PROOF OF PAYMENT (2 Jan 2027). A registry moves an expiry on by itself when a name
- * expires (RFC 3915, auto-renew grace period), so the due date is kept with the reading. A later date first seen
- * before that day is a renewal. One first seen on or after it stays "past" until a payment for the name is read or
- * the domain map's `expires` is moved. Pure.
+ * RENEWED MEANS THE REGISTRY'S OWN DATE MOVED, WITH THE MAIL AS SUPPORT (2 Jan 2027). An email alone is never proof,
+ * and a registry moves a date on by itself when a name expires (RFC 3915, auto-renew grace period), so:
+ *  - on or after the owed date, a moved date counts only with a payment read for it (or the domain map's `expires` moved);
+ *  - before the owed date a moved date counts by itself, unless a payment failed or was refunded and none came after;
+ *  - an unmoved date is never "renewed", whatever the mail says.
+ * Pure.
  */
-export function renewalReading(domain, expiresAt, now, { due, paid, listed, mapped, receipts = [] } = {}) {
+export function renewalReading(domain, expiresAt, now, { due, paid, paidAt, listed, mapped, proved, reversed, past: lapsedOn, unread, receipts = [], refunds = [], unchecked = [] } = {}) {
   const key = `renewal:${domain}`;
-  if (expiresAt === null) return { key, state: "stop", line: `${domain}: RDAP gave no expiry date.` };
+  if (expiresAt === null) return unreadRenewal(domain, "RDAP gave no expiry date", lapsedOn);
   const registry = isoDay(expiresAt);
-  const owed = due ?? listed ?? registry;
-  const proof = paid === true || receipts.some((at) => at >= Date.parse(owed) - PAID_AHEAD_DAYS * DAY)
-    || Date.parse(listed) - Date.parse(mapped ?? owed) > MAP_MOVED_DAYS * DAY;
-  const held = (more) => ({ ...more, ...(listed ? { mapped: listed } : {}) });
-  const past = (date) => ({ key, state: "past", held: held({ due: date }), line: `${domain} passed its renewal date (${date}) and no payment for it has been read. A registry moves the date on by itself, so check the registrar.` });
+  const mapMoved = Date.parse(listed) - Date.parse(mapped ?? due) > MAP_MOVED_DAYS * DAY;
+  // A payment failed or was refunded and no payment has been read since.
+  const refunded = Math.max(reversed ?? -Infinity, ...refunds);
+  const takenBack = refunded > -Infinity && !mapMoved && !receipts.some((at) => at > refunded);
+  // It takes back the renewal it paid for, and the date that renewal was for is owed again.
+  const undone = Boolean(proved) && takenBack && refunded >= proved.at && refunded - proved.at <= REFUND_REACH_DAYS * DAY;
+  const owed = undone ? proved.owed : due ?? listed ?? registry;
+  const paidBy = receipts.filter((at) => at > refunded && at >= Date.parse(owed) - PAID_AHEAD_DAYS * DAY);
+  // A renewal already proved for this date: a preview's refund that the full read did not bear out leaves it proved.
+  const provedIt = !takenBack && proved?.mail === true && proved.owed === owed;
+  const read = paidBy.length > 0 || mapMoved || provedIt || (paid === true && !takenBack);
+  const lastPaid = Math.max(paidAt ?? -Infinity, ...paidBy, provedIt ? proved.at : -Infinity);
   const moved = registry > owed;
-  if (!proof && moved && isoDay(now) >= owed) return past(owed);
-  if (!proof && !moved && expiresAt <= now) return past(registry);
-  const kept = held({ due: registry, ...(proof && !moved ? { paid: true } : {}) });
+  const accepted = moved && !takenBack && (read || isoDay(now) < owed);
+  const proven = accepted
+    ? { owed, at: lastPaid > -Infinity ? lastPaid : mapMoved ? now : Math.min(now, Date.parse(owed)) - PAID_AHEAD_DAYS * DAY, ...(read ? { mail: true } : {}) }
+    : undone && !unread ? undefined : proved;
+  const held = (more) => ({
+    ...more, ...(listed ? { mapped: listed } : {}), ...(proven ? { proved: proven } : {}),
+    // Saved from a full read only: a preview's word is acted on this run and read again.
+    ...(takenBack && (!unread || reversed !== undefined) ? { reversed: unread ? reversed : refunded } : {}),
+  });
+  const unproven = takenBack ? "a payment or order for it failed or was refunded"
+    : unchecked.length ? `whether it was paid couldn't be checked: ${unchecked.join(" and ")} ${unchecked.length === 1 ? "was" : "were"} not read in full`
+      : unread ? "whether it was paid couldn't be checked: an email about it was not read in full"
+        : "no payment for it has been read";
+  const past = (date, said) => ({ key, state: "past", held: held({ due: date, past: date, ...(read && !moved ? { paid: true, paidAt: lastPaid } : {}) }), line: said });
+  const noProof = (date) => past(date, `${domain} passed its renewal date (${date}) and ${unproven}. A registry moves the date on by itself, so check the registrar.`);
+  // A refund on a name with no date saved or listed has nothing to be measured against, so it keeps none.
+  const firstSight = !due && !listed;
+  if (moved && !accepted && isoDay(now) >= owed) return noProof(owed);
+  if (takenBack && (moved || firstSight)) {
+    return { key, state: "alert", held: held(firstSight ? {} : { due: owed }), line: `${domain}: a payment or order for it failed or was refunded and none has been read since. The registry shows ${registry}, which is not proof it was paid. Check the registrar.` };
+  }
+  if (!moved && !read && expiresAt <= now) return noProof(registry);
+  if (!moved && read && now - expiresAt >= UNRENEWED_AFTER_DAYS * DAY) {
+    return past(registry, `${domain}: a payment for it was read, but the registry still shows ${registry}, so it has not been renewed. Check the registrar.`);
+  }
+  const renewed = accepted ? (read ? proven.at : undefined) : proven?.mail && !takenBack ? proven.at : undefined;
+  const kept = { key, held: held({ due: registry, ...(read && !moved ? { paid: true, paidAt: lastPaid } : {}) }), ...(renewed !== undefined ? { renewed } : {}) };
   const days = Math.floor((expiresAt - now) / DAY);
-  if (days > THRESHOLDS.renewalWarnDays) return { key, state: "ok", held: kept, line: `${domain}: ${days} days to renewal.` };
-  if (kept.paid) return { key, state: "ok", held: kept, line: `${domain}: renewed; the registry still shows ${registry}.` };
-  return { key, state: "alert", held: kept, line: `${domain} renews in ${days} day${days === 1 ? "" : "s"} (${registry}) — a renewal is a charge; nobody on the team pays it (R32).` };
+  if (days > THRESHOLDS.renewalWarnDays) return { ...kept, state: "ok", line: `${domain}: ${days} days to renewal.` };
+  if (read && !moved) return { ...kept, state: "alert", line: `${domain}: a payment for it was read, but the registry still shows ${registry}, so it is not counted as renewed yet. Check the registrar.` };
+  if (takenBack) return { ...kept, state: "alert", line: `${domain}: a payment or order for it failed or was refunded. It renews in ${days} day${days === 1 ? "" : "s"} (${registry}). Check the registrar.` };
+  return { ...kept, state: "alert", line: `${domain} renews in ${days} day${days === 1 ? "" : "s"} (${registry}) — a renewal is a charge; nobody on the team pays it (R32).` };
 }
 
 /**
@@ -151,6 +195,9 @@ export function rdapUrl(domain) {
   const tld = String(domain).split(".").pop().toLowerCase();
   if (tld === "com" || tld === "net") return `https://rdap.verisign.com/${tld}/v1/domain/${domain}`;
   if (tld === "org") return `https://rdap.publicinterestregistry.org/rdap/domain/${domain}`;
+  // rdap.org's bootstrap has no server for these two (404, checked 2 Jan 2027), so the registries are asked.
+  if (tld === "vc") return `https://rdap.identitydigital.services/rdap/domain/${domain}`;
+  if (tld === "co") return `https://rdap.registry.co/co/domain/${domain}`;
   return `https://rdap.org/domain/${domain}`;
 }
 
@@ -434,16 +481,16 @@ async function readSupabase() {
   return { key: "supabase", state: paid.length ? "alert" : "ok", line: paid.length ? `Supabase: ${paid.length} organisation(s) on a paid plan (${paid.map((o) => o.plan).join(", ")}).` : `Supabase: ${(orgs ?? []).length} organisation(s), none on a paid plan the API reports.` };
 }
 
-async function readRenewals(domains, now, heldFor) {
+export async function readRenewals(domains, now, heldFor) {
   const out = [];
   for (const d of domains) {
     try {
       // rdap.org answers 403 to a request with no User-Agent (CONFIRMED 22 Oct 2026); the registries' own
       // RDAP servers are asked directly for .com/.net and .org, rdap.org's bootstrap for the rest.
       const r = await fetch(rdapUrl(d), { headers: { accept: "application/rdap+json", "user-agent": "boss-os-risk-watch/1.0 (+https://boss.sequoiataylor.com)" }, redirect: "follow" });
-      out.push(r.ok ? renewalReading(d, rdapExpiry(await r.json()), now, heldFor(d)) : { key: `renewal:${d}`, state: "stop", line: `${d}: RDAP answered ${r.status}.` });
-    } catch (e) {
-      out.push({ key: `renewal:${d}`, state: "stop", line: `${d}: RDAP unreachable.` });
+      out.push(r.ok ? renewalReading(d, rdapExpiry(await r.json()), now, heldFor(d)) : unreadRenewal(d, `RDAP answered ${r.status}`, heldFor(d).past));
+    } catch {
+      out.push(unreadRenewal(d, "RDAP unreachable", heldFor(d).past));
     }
   }
   return out;
@@ -461,10 +508,10 @@ export const BILLING_MAIL = {
   lapsed: true,
   // Her personal Gmail, while it is read through the connector (no read-only grant yet), is searched with the
   // same query it used before #584 plus expired and lapsed (26 Dec 2026); the model then reads what each one is.
-  connectorQuery: '(newer_than:2d subject:(receipt OR invoice OR "payment received" OR "your order" OR "you were charged" OR "payment confirmation" OR renewal)) OR (newer_than:14d -from:notifications@github.com subject:(payment OR billing OR declined OR "past due" OR overdue OR "payment failed" OR "unable to charge" OR suspended OR expired OR lapsed))',
+  connectorQuery: '(newer_than:2d subject:(receipt OR invoice OR "payment received" OR "your order" OR "you were charged" OR "payment confirmation" OR renewal OR renewed OR transfer OR transferred OR refund OR refunded OR cancelled)) OR (newer_than:14d -from:notifications@github.com subject:(payment OR billing OR declined OR "past due" OR overdue OR "payment failed" OR "unable to charge" OR suspended OR expired OR lapsed))',
   // The metadata triage (toni-mail.mjs, 29 Nov 2026): what is worth opening, from sender, date and subject alone.
-  triage: "Worth opening: a receipt, an invoice, a payment that failed, was declined or is overdue, an account suspended or limited for non-payment, an upcoming renewal or subscription charge, or a household or personal bill. Not worth opening: newsletters, marketing and promotions, social notifications, job listings, and code or repository notices.",
-  instruction: "Distinguish business receipts or invoices, failed or overdue business payments, upcoming business renewals, household/personal bills, and other mail. For a failed payment name the business that could not take payment (a processor may be sending for it), and quote the payment detail and retry attempt if stated. A security restriction or a CI failure is not a payment failure. A notice that something of hers has expired or lapsed is a renewal too. For every renewal set lapsed to \"yes\" only when the mail says something of hers has already expired or lapsed by now; \"no\" when it is still active, expires later, or only says what happens after or if it expires; \"unsure\" when the words do not settle which. For every other kind set lapsed to \"no\". When a renewal's lapsed is \"yes\" or \"unsure\", set domains to every domain name the mail says has expired (never the sender's or the registrar's own website), and [] if it names none. For a receipt that shows domain names being registered or renewed set domain_purchase to true and domains to those names; otherwise set domain_purchase to false and domains to [].",
+  triage: "Worth opening: a receipt, an invoice, a payment that failed, was declined or is overdue, an account suspended or limited for non-payment, an upcoming renewal or subscription charge, a domain renewal or transfer confirmation, a refund or a cancelled order, or a household or personal bill. Not worth opening: newsletters, marketing and promotions, social notifications, job listings, and code or repository notices.",
+  instruction: "Distinguish business receipts or invoices, failed or overdue business payments, upcoming business renewals, household/personal bills, and other mail. For a failed payment name the business that could not take payment (a processor may be sending for it), and quote the payment detail and retry attempt if stated. A security restriction or a CI failure is not a payment failure. A notice that something of hers has expired or lapsed is a renewal too. For every renewal set lapsed to \"yes\" only when the mail says something of hers has already expired or lapsed by now; \"no\" when it is still active, expires later, or only says what happens after or if it expires; \"unsure\" when the words do not settle which. For every other kind set lapsed to \"no\". When a renewal's lapsed is \"yes\" or \"unsure\", set domains to every domain name the mail says has expired (never the sender's or the registrar's own website), and [] if it names none. For mail about paying or ordering to register, renew, or transfer domain names into her account (a receipt or confirmation, a transfer that completed and not one only requested, or a payment or order that failed or was taken back) set domain_purchase to true and domains to every one of those names, and call a confirmation or a refund notice a receipt; otherwise set domain_purchase to false. Set unpaid_domains to only those of these names whose own payment or order failed, was declined, cancelled, reversed or refunded (a refunded duplicate charge or add-on is not this), and [] when none did. Set domain_seller to true only when the sending address belongs to a domain registrar, reseller or host that sells domain names, or to a payment processor billing in its name; otherwise false. When none of these apply set domains to [].",
 };
 
 const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gmail" };
@@ -483,17 +530,65 @@ const DOMAIN_ROWS = JSON.parse(fs.readFileSync(new URL("../../src/shared/boss/ma
 export const LET_GO = new Set(DOMAIN_ROWS.filter((d) => d.moved_to || d.tier === "retire").map((d) => d.domain));
 export const isLetGo = (domain) => { const d = String(domain ?? "").toLowerCase(); return [...LET_GO].some((x) => d === x || d.endsWith(`.${x}`)); };
 
+/** Why a registered name is never asked about: she let it go, or the register says why. Every other name in the register is watched. */
+export const NOT_WATCHED = new Map(DOMAIN_ROWS.map((d) => [d.domain,
+  d.moved_to || d.tier === "retire" ? "let go" : d.tier === "sunset" ? "let go at expiry" : d.not_watched]).filter(([, why]) => why));
+/** Every name in the domain register that is watched. */
+export const WATCHED = DOMAIN_ROWS.map((d) => d.domain).filter((d) => !NOT_WATCHED.has(d));
+
 const LISTED = new Map(DOMAIN_ROWS.filter((d) => d.expires).map((d) => [d.domain, d.expires]));
 const ASK_AFTER = new Map(DOMAIN_ROWS.filter((d) => d.ask_after).map((d) => [d.domain, d.ask_after]));
 /** A name already on her list for a later day (`ask_after` in the domains map): until then it is stated, never asked. Pure. */
 export const askLater = (key, now) => isoDay(now) < (ASK_AFTER.get(registrable(String(key).replace(/^(renewal|lapsed|lapse-check):/, ""))) ?? "");
 
 /** What is known about one name's renewal: what was saved, its map date, and the payments read for it. Pure. */
-export const renewalHeld = (domain, saved = {}, notices = []) => ({
-  ...saved?.[domain], listed: LISTED.get(domain),
-  receipts: notices.filter((m) => m?.kind === "receipt" && m.domain_purchase && (m.domains ?? []).some((d) => registrable(d) === domain))
-    .map((m) => m.at ?? Date.parse(m.date)),
+export const renewalHeld = (domain, saved = {}, notices = []) => {
+  const names = (list) => (list ?? []).some((d) => registrable(d) === domain);
+  const at = (m) => m.at ?? Date.parse(m.date);
+  const all = notices.filter(Boolean);
+  return {
+    ...saved?.[domain], listed: LISTED.get(domain),
+    // A preview is never proof of a payment: only a notice read in full, sent by someone who sells domains.
+    receipts: all.filter((m) => m.kind === "receipt" && m.full !== false && m.domain_purchase && m.domain_seller && names(m.domains) && !names(m.unpaid_domains)).map(at),
+    refunds: all.filter((m) => names(m.unpaid_domains)).map(at),
+    unread: all.some((m) => m.full === false && (names(m.domains) || names(m.unpaid_domains))),
+  };
+};
+/** Names at or past their date with no payment proved yet: while there is one, every receipt is read in full. Pure. */
+export const unproved = (saved, domains, now) => domains.filter((d) => {
+  const due = saved?.[d]?.due ?? LISTED.get(d);
+  return Boolean(due) && isoDay(now) >= due && !saved?.[d]?.paid;
 });
+/**
+ * A name can be past its renewal date and also named by an expiry email. Before its `ask_after` day the past line
+ * says it and no card is made. A card never silences the past line: a card shows three mornings, a lapse lasts until
+ * it is paid or renewed. Pure.
+ */
+export function oncePerLapse(said, now) {
+  const name = (r) => registrable(r.key.slice(r.key.indexOf(":") + 1));
+  const past = new Set(said.filter((r) => r.state === "past").map(name));
+  return said.filter((r) => !(r.key.startsWith("lapsed:") && askLater(r.key, now) && past.has(name(r))));
+}
+/**
+ * A renewal proved after a notice answers it: that notice no longer says the name expired, and the name's expiry
+ * card is over, so "renewed" and "has expired" never show together. Pure.
+ */
+export function closeRenewed(notices, cards = {}, readings = []) {
+  const paid = new Map(readings.filter((r) => r.renewed !== undefined).map((r) => [r.key.slice("renewal:".length), r.renewed]));
+  const open = (notices ?? []).flatMap((m) => {
+    if (!(isLapsed(m) || lapseUnsure(m)) || !m.domains?.length) return [m];
+    const left = m.domains.filter((d) => !((m.at ?? Date.parse(m.date)) <= paid.get(registrable(d))));
+    return left.length ? [{ ...m, domains: left }] : [];
+  });
+  const still = new Set(lapsedReadings(open, cards ?? {}).map((r) => r.key));
+  const name = (key) => registrable(key.slice(key.indexOf(":") + 1));
+  const over = Object.entries(cards ?? {}).filter(([key]) => /^(lapsed|lapse-check):/.test(key) && !still.has(key) && paid.has(name(key)));
+  const gone = new Set(over.map(([key]) => key));
+  // A card made before its titles were kept in state is closed by the name itself.
+  const saidAgain = new Set([...still].map(name));
+  const named = [...paid.keys()].filter((d) => !saidAgain.has(d)).flatMap((d) => [expiredTitle(d), unsureTitle(d)]);
+  return { notices: open, cards: Object.fromEntries(Object.entries(cards ?? {}).filter(([key]) => !gone.has(key))), titles: [...new Set([...over.flatMap(([, card]) => card.titles), ...named])] };
+}
 /** The saved renewals after a run: a name that could not be read keeps what it had. Pure. */
 export const keepRenewals = (saved = {}, readings = []) => ({
   ...saved, ...Object.fromEntries(readings.filter((r) => r.held).map((r) => [r.key.slice("renewal:".length), r.held])),
@@ -512,7 +607,7 @@ export const unasked = (states, now) => Object.fromEntries(Object.entries(states
  * time-2-read.com (the registry answers 404 for the subdomain), once, even when no list names the parent. Let-go addresses
  * stay out.
  */
-export const renewalDomains = (domains) => [...new Set(domains.filter((d) => !isLetGo(d)).map(registrable))].filter((d) => !isLetGo(d)).sort();
+export const renewalDomains = (domains) => [...new Set(domains.filter((d) => !isLetGo(d)).map(registrable))].filter((d) => !isLetGo(d) && !NOT_WATCHED.has(d)).sort();
 const expiredTitle = (thing) => `${thing} has expired`;
 const unsureTitle = (thing) => `Could not tell if ${thing} has already expired`;
 const companyOf = (m) => m.vendor || m.from_domain || "a company";
@@ -857,15 +952,18 @@ async function main() {
   const senderDomains = Array.isArray(senders) ? [] : senders.domains;
   for (const d of [...new Set([...senderDomains, "theindustryguides.com"])]) readings.push(await readDkim(d));
 
-  const domains = [...GRID.flatMap((p) => p.domains ?? []), ...senderDomains];
-  const mail = await readToniMail(BILLING_MAIL, prev.mail, now);
+  const domains = [...WATCHED, ...senderDomains];
+  const receiptsInFull = unproved(prev.renewals, renewalDomains(domains), now).length > 0;
+  const mail = await readToniMail({ ...BILLING_MAIL, receiptsInFull }, prev.mail, now);
   const notices = mail.flatMap((box) => box.notices);
   // After the mail: a payment read this morning is what proves a renewal.
-  readings.push(...(await readRenewals(renewalDomains(domains), now, (d) => renewalHeld(d, prev.renewals, notices))));
+  const unchecked = mail.filter((box) => box.why || box.capped).map((box) => box.label);
+  readings.push(...(await readRenewals(renewalDomains(domains), now, (d) => ({ ...renewalHeld(d, prev.renewals, notices), unchecked }))));
+  const closed = closeRenewed(notices, prev.lapse_cards, readings);
   const owners = {};
   for (const box of mail) {
     const key = `charges:${box.id}`;
-    const rows = noticeReadings(box.notices, box.label, key, now, prev.mail?.[box.id]?.through, prev.lapse_cards);
+    const rows = noticeReadings(closeRenewed(box.notices, closed.cards, readings).notices, box.label, key, now, prev.mail?.[box.id]?.through, closed.cards);
     rows[rows.length - 1] = mailboxReading(key, box, ["from sender, subject and a short preview", "anything expired in full"].join("; "));
     for (const r of rows) if (/^(charge|billing-problem|lapsed|lapse-check):/.test(r.key)) owners[r.key] = box.id;
     readings.push(...rows);
@@ -891,7 +989,8 @@ async function main() {
   const heldCount = await nameToniHeld(mail, "charge or billing emails");
   if (heldCount) console.log(`NOTE [HELD_FOR_HER] ${heldCount} charge or billing emails held for her in the morning email after three uncertain reads.`);
 
-  const plan = planRisk(saidToday(readings, moved), { github, now });
+  const lapse_cards = lapseCards(closed.notices, closed.cards);
+  const plan = planRisk(oncePerLapse(saidToday(readings, moved), now), { github, now });
   for (const f of plan.fixes) { const why = api ? await fixJob(api, f) : "Boss OS was not reachable"; console.log(`  fix job: ${f.title}${why ? ` — NOT opened (${why})` : ""}`); }
   // ONE post of the risk section, every run that read something (repair rc_m8p7jjssfemp3y5g, 30 Nov 2026).
   // The morning email reads a missing copy as "its producer did not run" (rule 0, 1 Nov 2026), so the copy
@@ -900,8 +999,7 @@ async function main() {
   // all-clear skipped the post: her email said the check never reported in while 53 of 58 readings were fine.
   // An empty copy claims nothing (the email renders lines and Decide cards only); it proves the run reported in.
   // An unread mailbox stays the team's chore (the fix job above) and the COULDNT_CHECK note below.
-  const lapse_cards = lapseCards(notices, prev.lapse_cards);
-  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: settledTitles(states, heldBoxes.size ? [] : notices, heldBoxes.size ? {} : lapse_cards) })) { console.error("state not saved so the next run says it again."); process.exit(8); }
+  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide, settled: [...closed.titles, ...settledTitles(states, heldBoxes.size ? [] : closed.notices, heldBoxes.size ? {} : lapse_cards)] })) { console.error("state not saved so the next run says it again."); process.exit(8); }
   if (plan.urgent) {
     const laid = urgentEmail(plan.urgent);
     if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid, alert: "money-at-risk", alertKey: plan.urgent.ref }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }

@@ -1129,7 +1129,7 @@
       "name": "Money at risk",
       "sender": "Toni", "owner": "Toni",
       "from": "Toni <toni@sequoiataylor.com>", "to": "You",
-      "when": "Daily at 10:35 AM Central; outside locks Fridays at 11:35 AM Central",
+      "when": "Daily at 5:12 AM Central; outside locks Fridays at 11:35 AM Central",
       "runs": "mac", "trigger": "Mac jobs com.seq.boss-risk-watch and com.seq.boss-outside-locks",
       "pause": "launchctl bootout gui/501/com.seq.boss-risk-watch",
       "launchd": ["com.seq.boss-risk-watch", "com.seq.boss-outside-locks"],

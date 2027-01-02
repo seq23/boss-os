@@ -7299,7 +7299,7 @@
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
-        "daily 10:35"
+        "daily 05:12"
       ],
       "emails": true,
       "heavy": false,
@@ -7313,7 +7313,12 @@
         "floor": 0,
         "reason": "A watch: quiet unless money or mail moves."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 20,
+        "measured": "2027-01-02",
+        "from": "risk-watch.log, five runs 28 Dec to 1 Jan: 1.7 to 13.6 min; 20 used"
+      }
     },
     {
       "id": "scooter-sheet",
