@@ -130,10 +130,36 @@ Then, with her Mac and GitHub blocked as above and the switch on:
 
 - Set `agents_container` to `"off"` and confirm a new TEST ask starts no container turn.
 - Check the month's Cloudflare reading moved by about the `container_run` dollars, and stays inside $30.
-- Codex and Antigravity: either she signs each into the container or they stay plainly absent (Claude
-  only). Signing one in also means taking it out of `SIGN_IN_LANES` in `scripts/ops/agent-turn.mjs`;
-  until then the container skips it.
+- The backup in the container is Claude, then Codex. Codex answers only once she has signed it into the
+  container, which also means taking it out of `SIGN_IN_LANES` in `scripts/ops/agent-turn.mjs`; until
+  then the container is Claude only.
+- Antigravity is not in the backup. Its sign-in is one she makes in a browser on a machine; the container
+  is new for every turn and her sign-ins never go to GitHub, so nothing delivers one. There is no small fix.
 - Only when turns 1 to 4 pass is it left `"on"`.
+
+## What a helper's shell can still read
+
+Read this before turning the switch on. A helper is Claude (or, once signed in, Codex) with a shell, in the
+backup container's jail. What it can reach:
+
+- **Through her tools: nothing.** The socket is in a folder its jail does not see, so it cannot send, delete or
+  change an account as Simone.
+- **The runner's keys: none of them**, in its environment or in any process it can see.
+- **It can read** the whole image, the runner's code included, and read and write `/tmp`, `~/Work`, `~/.claude`,
+  `~/.cache`, `~/.npm` and `~/.boss-os`. That includes what Simone's own turn writes in those places: Claude's
+  session record under `~/.claude` and the run log under `~/.boss-os`, which hold what she read in the turn
+  (her mail included), and whatever the runner's other programs put in `/tmp`.
+- **It has the network.** Anything it can read, it can send out. A prompt injected into something it reads can
+  ask it to.
+- **It can talk to her.** Its answer goes back to Simone, who still has her tools, and it can write the folders
+  above, Claude's own configuration among them. Treat what a helper says as text from a stranger.
+- **Codex only, once signed in:** Codex's own shell can read Codex's sign-in. Claude's shell cannot.
+- The container is new for every turn, so nothing written there is there for the next one.
+
+Docs: <https://man7.org/linux/man-pages/man8/mount.8.html>,
+<https://man7.org/linux/man-pages/man7/mount_namespaces.7.html>,
+<https://code.claude.com/docs/en/agent-sdk/claude-code-features>, <https://code.claude.com/docs/en/env-vars>,
+<https://code.claude.com/docs/en/permissions>.
 
 ## What it costs
 
