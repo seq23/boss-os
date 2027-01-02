@@ -263,11 +263,14 @@ for (const vp of [SMALL_PHONE, PHONE, LAPTOP]) {
       ]);
       await page.reload();
       await expect(toggle).toHaveText("Agent work (2) · Show");
+      // The unsorted heading counts a row this view leaves out, so it says whose it is instead of standing empty.
+      await expect(loops.getByText("Only agents' rows are unsorted.")).toBeVisible();
       await expectNoSidewaysScroll(page);
       await expectThumbButtons(page);
       await pictures(page, info, `${vp.width}-agent-count`);
       await toggle.click();
       await expect(loops.getByText("E2E count agent row")).toBeVisible();
+      await expect(loops.getByText("Only agents' rows are unsorted.")).toHaveCount(0);
       await expect(loops.getByText("E2E count parked row")).toBeVisible();
     });
 

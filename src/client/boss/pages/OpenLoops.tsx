@@ -162,6 +162,7 @@ export function OpenLoops() {
         : <button className="done-btn loops-add" onClick={() => setAdding(true)} data-testid="open-loops-add">+ Add a loop</button>}
 
       {counts.work > 0 && <h2 className="email-map-business-name loops-parked-h">Not sorted yet ({counts.work})</h2>}
+      {counts.work > 0 && work.length + later.length === 0 && <p className="brain-hint">Only agents' rows are unsorted.</p>}
       {agentCount > 0 && (
         <button className="done-btn loops-add" onClick={() => setAgentWork(!showAgent)} data-testid="open-loops-agent-toggle">{showAgent ? "Hide agent work" : `Agent work (${agentCount}) · Show`}</button>
       )}
