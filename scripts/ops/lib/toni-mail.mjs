@@ -170,21 +170,25 @@ const LAPSED = ["yes", "no", "unsure"];
 const DOMAIN_SHAPE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:xn--[a-z0-9-]+|[a-z]{2,63})$/;
 const shapedDomains = (list) => [...new Set((Array.isArray(list) ? list : [])
   .map((name) => String(name).trim().toLowerCase().replace(/\.$/, "")).filter((name) => DOMAIN_SHAPE.test(name)))].slice(0, 50);
-const noticeFields = (rule) => ["id", "kind", "vendor", "detail", ...(rule.lapsed ? ["lapsed", "domains", "domain_purchase"] : [])];
+const noticeFields = (rule) => ["id", "kind", "vendor", "detail", ...(rule.lapsed ? ["lapsed", "domains", "domain_purchase", "domain_unpaid"] : [])];
 const lapsedProperty = (rule) => (rule.lapsed ? {
-  lapsed: { type: "string", enum: LAPSED }, domains: { type: "array", items: { type: "string" } }, domain_purchase: { type: "boolean" },
+  lapsed: { type: "string", enum: LAPSED }, domains: { type: "array", items: { type: "string" } }, domain_purchase: { type: "boolean" }, domain_unpaid: { type: "boolean" },
 } : {});
 const lapsedOf = (rule, answer) => (rule.lapsed ? {
   lapsed: LAPSED.includes(answer?.lapsed) ? answer.lapsed : "unsure",
-  domains: shapedDomains(answer?.domains), domain_purchase: answer?.domain_purchase === true,
+  domains: shapedDomains(answer?.domains), domain_purchase: answer?.domain_purchase === true, domain_unpaid: answer?.domain_unpaid === true,
 } : {});
 
+const moneyRow = (row) => row.kind === "receipt" || row.kind === "payment_failed";
 /**
  * A short preview cannot list every domain a notice is about (2 Jan 2027: a lapsed notice that named none), so a
- * lapsed or unsure renewal, and a domain receipt whose preview named no domain, are read in full.
+ * lapsed or unsure renewal, and a domain payment or refund whose preview named no domain, are read in full. While
+ * the caller waits on a payment (`receiptsInFull`), a preview cannot be trusted to show what a receipt paid for,
+ * so every one is read.
  */
 const owesFullRead = (rule, row) => Boolean(rule.lapsed)
-  && ((row.kind === "renewal" && row.lapsed !== "no") || (row.kind === "receipt" && row.domain_purchase && !row.domains?.length));
+  && ((row.kind === "renewal" && row.lapsed !== "no")
+    || (moneyRow(row) && (Boolean(rule.receiptsInFull) || ((row.domain_purchase || row.domain_unpaid) && !row.domains?.length))));
 
 export async function classifyToniThread(thread, targets, rule, read = readAnyModel) {
   const ids = [...targets];
@@ -439,8 +443,10 @@ export async function scanToniMailbox({
   // before its domains were read stands as it is and is owed a full read.
   const unjudged = (row) => Boolean(rule.lapsed) && row.kind === "renewal" && !row.lapsed;
   const unnamedBefore = (row) => Boolean(rule.preview && rule.lapsed) && row.kind === "renewal" && row.lapsed !== "no" && !row.domains;
+  // A receipt sorted from its preview before the caller began waiting on a payment is owed a full read now.
+  const skimmed = (row) => Boolean(rule.preview && rule.receiptsInFull) && moneyRow(row) && row.full !== true;
   const receipts = Object.fromEntries(Object.entries(previous.receipts ?? {}).filter(([, row]) => row.at >= since && !unjudged(row))
-    .map(([id, row]) => [id, unnamedBefore(row) ? { ...row, full: false } : row]));
+    .map(([id, row]) => [id, unnamedBefore(row) || skimmed(row) ? { ...row, full: false } : row]));
   const store = { uncertain: { ...(previous.uncertain ?? {}) }, held: { ...(previous.held ?? {}) } };
   const heldNow = [];
   let why = null;
@@ -543,7 +549,7 @@ export async function scanToniMailbox({
         if (/FREE_ALLOWANCE_EXHAUSTED/.test(text)) break;
         continue;
       }
-      keep(classified);
+      keep(rule.preview ? classified.map((row) => ({ ...row, full: true })) : classified);
     }
   } catch (error) {
     why ??= String(error?.message ?? error).slice(0, 140);

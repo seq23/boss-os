@@ -4,9 +4,11 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BILLING_MAIL, LET_GO, askLater, calledOff, isLetGo, keepRenewals, lapseCards, lapseCount, lapsedReadings, noticeReadings, planRisk, renewalDomains, renewalHeld, renewalReading, saidToday, settledTitles, unasked, unreadKeys } from "../scripts/ops/risk-watch.mjs";
+import { BILLING_MAIL, LET_GO, NOT_WATCHED, WATCHED, askLater, calledOff, cardedNames, oncePerLapse, rdapUrl, unproved, isLetGo, keepRenewals, lapseCards, lapseCount, lapsedReadings, noticeReadings, planRisk, renewalDomains, renewalHeld, renewalReading, saidToday, settledTitles, unasked, unreadKeys } from "../scripts/ops/risk-watch.mjs";
 import { classifyToniThread, mailboxReading, scanToniConnector, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
 import { appendToSection } from "../src/shared/boss/mail/morningSections.mjs";
+import { GRID } from "../src/shared/boss/grid.mjs";
+import domainMap from "../src/shared/boss/maps/domains.json";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 const mail = (id: string, over: object) => ({ id, at: NOW - 10 * 86_400_000, date: "2026-12-11", kind: "renewal", lapsed: "yes", from_domain: "registrar.test", vendor: "Registrar", subject: "Action required", detail: "Domain example.com expired on Dec 11, 2026", domains: ["example.com"], ...over });
@@ -203,7 +205,7 @@ describe("whether something has expired is read by a model", () => {
     // the due date and the map date are handed back in and saved, a past name is said, an unasked one is not saved
     expect(source).toMatch(/renewalHeld\(d, prev\.renewals, notices\)/);
     expect(source).toMatch(/saveState\("risk-watch", \{ at: [^;]*states: unasked\(states, now\)[^;]*renewals: keepRenewals\(prev\.renewals, readings\)/);
-    expect(source).toMatch(/planRisk\(saidToday\(readings, moved\)/);
+    expect(source).toMatch(/planRisk\(oncePerLapse\(saidToday\(readings, moved\), carded, now\)/);
   });
 
   it("her personal Gmail is searched for something that expired or lapsed", () => {
@@ -372,5 +374,147 @@ describe("a second expiry from the same company", () => {
     expect(calledOff(named, next)).not.toContain("example.com has expired");
     expect(next["lapsed:example.com"]!.ids).toEqual(["a"]);
     expect(calledOff([], lapseCards([], next))).toEqual(["Something at Registrar has expired"]);
+  });
+});
+
+describe("a payment that did not stick", () => {
+  const owed = { due: "2027-01-07" };
+  const receipts = [day("2027-01-10")];
+  const paid = () => at("2028-01-07", "2027-01-11", { ...owed, receipts });
+  it("a refund after it takes it back for good, and a newer payment clears it", () => {
+    const refunds = [day("2027-01-15")];
+    const undone = at("2028-01-07", "2027-01-20", { ...paid().held, receipts, refunds });
+    expect(undone.state).toBe("past");
+    expect(undone.held.due).toBe("2027-01-07");
+    expect(undone.line).toContain("failed or was refunded");
+    expect(undone.line).not.toContain("renewed;");
+    expect(at("2028-01-07", "2027-03-01", { ...undone.held, receipts, refunds }).state).toBe("past");
+    expect(at("2028-01-07", "2027-01-22", { ...undone.held, receipts: [...receipts, day("2027-01-21")], refunds }).state).toBe("ok");
+  });
+  it("refunded before the date it was for, that date is still owed after the registry has moved", () => {
+    const first = [day("2027-01-01")];
+    const early = at("2028-01-07", "2027-01-02", { ...owed, receipts: first });
+    const refunded = at("2028-01-07", "2027-01-04", { ...early.held, receipts: first, refunds: [day("2027-01-03")] });
+    expect(refunded.held.due).toBe("2027-01-07");
+    expect(at("2028-01-07", "2027-01-07", { ...refunded.held, receipts: first, refunds: [day("2027-01-03")] }).state).toBe("past");
+  });
+  it("a refund months later is about something else", () => {
+    expect(at("2028-01-07", "2027-06-02", { ...paid().held, receipts, refunds: [day("2027-06-01")] }).state).toBe("ok");
+  });
+  it("a payment saved with nothing to date it is not believed over a refund", () => {
+    const r = at("2027-01-07", "2027-01-02", { ...owed, paid: true, refunds: [day("2027-01-01")] });
+    expect(r.state).toBe("alert");
+    expect(r.line).not.toContain("renewed;");
+  });
+  it("paid for, and the registry never moved: after three days it is not renewed", () => {
+    const early = { ...owed, receipts: [day("2027-01-01")] };
+    expect(at("2027-01-07", "2027-01-09", early).line).toContain("renewed; the registry still shows");
+    const late = at("2027-01-07", "2027-01-10", early);
+    expect(late.state).toBe("past");
+    expect(late.line).toContain("has not been renewed");
+  });
+  it("only a charge that stuck is a receipt; a failed or refunded order is kept apart", () => {
+    const got = renewalHeld(name, {}, [
+      mail("a", { kind: "receipt", domain_purchase: true, domain_unpaid: true, domains: [name] }),
+      mail("b", { kind: "payment_failed", domain_unpaid: true, domains: [`www.${name}`] }),
+      mail("c", { kind: "receipt", domain_purchase: true, domains: [name] }),
+    ]) as any;
+    expect(got.receipts).toHaveLength(1);
+    expect(got.refunds).toHaveLength(2);
+  });
+  it("the model is asked for transfers, renewals and refunds, and its refund answer is kept", async () => {
+    expect(BILLING_MAIL.instruction).toMatch(/transfer/);
+    expect(BILLING_MAIL.instruction).toContain("domain_unpaid");
+    expect(BILLING_MAIL.connectorQuery).toMatch(/transferred/);
+    expect(BILLING_MAIL.connectorQuery).toMatch(/refunded/);
+    const thread = [{ id: "m1", internalDate: NOW, headers: { from: "a@registrar.test", subject: "s" }, body: "x" }];
+    let full: any = null;
+    const [row] = await classifyToniThread(thread, ["m1"], BILLING_MAIL, (async (input: any) => {
+      full = input;
+      return { status: "ok", text: JSON.stringify({ notices: [{ id: "m1", kind: "receipt", vendor: "R", detail: "d", lapsed: "no", domains: [name], domain_unpaid: true }] }) };
+    }) as never);
+    expect(full.json.schema.properties.notices.items.required).toContain("domain_unpaid");
+    expect((row as any).domain_unpaid).toBe(true);
+  });
+});
+
+describe("what the past line may claim", () => {
+  it("with a mailbox unread it says it could not check, not that no payment was read", () => {
+    const r = at("2027-01-07", "2027-01-08", { unchecked: ["her Gmail"] });
+    expect(r.line).toContain("couldn't be checked: her Gmail was not read in full");
+    expect(r.line).not.toContain("no payment");
+    expect(at("2027-01-07", "2027-01-08").line).toContain("no payment for it has been read");
+  });
+  it("a receipt sorted from its preview is read in full while a renewal waits on a payment", async () => {
+    const saved = { id: "m1", at: headerRow.at, kind: "receipt", subject: "s", detail: "order", date: "2026-12-21", vendor: "Registrar", from_domain: "registrar.test", lapsed: "no", domains: ["example.org"] };
+    let reads = 0;
+    const read = (async (input: { json?: { name: string } }) => {
+      if (input.json?.name === "toni_triage") return { status: "ok", provider: "fake", text: JSON.stringify({ messages: [{ id: "m1", worth: true }] }) };
+      reads += 1;
+      return { status: "ok", provider: "fake", text: JSON.stringify({ notices: [{ id: "m1", kind: "receipt", vendor: "Registrar", detail: "transfer completed", lapsed: "no", domains: [name], domain_purchase: true }] }) };
+    }) as never;
+    const run = (rule: object) => scanToniMailbox({
+      token: async () => "fixture", rule: rule as never, now: NOW, previous: { receipts: { m1: saved } },
+      list: async () => [["t1", new Set(["m1"])]] as [string, Set<string>][],
+      load: async () => [{ id: "m1", internalDate: NOW - 3_600_000, headers: { from: headerRow.from, subject: headerRow.subject }, body: "x" }],
+      headers: async () => [headerRow], read,
+    } as never);
+    await run(BILLING_MAIL);
+    expect(reads).toBe(0);
+    const got = await run({ ...BILLING_MAIL, receiptsInFull: true }) as any;
+    expect(renewalHeld(name, {}, got.notices).receipts).toHaveLength(1);
+  });
+  it("a name waits on a payment from its date until one is proved", () => {
+    const saved = { "a.com": { due: "2027-01-01" }, "b.com": { due: "2027-01-01", paid: true }, "c.com": { due: "2027-02-01" } };
+    expect(unproved(saved, ["a.com", "b.com", "c.com"], day("2027-01-02"))).toEqual(["a.com"]);
+  });
+});
+
+describe("one lapse is said once", () => {
+  const past = { key: `renewal:${name}`, state: "past", line: "p" };
+  const card = { key: `lapsed:${name}`, state: "alert", line: "c" };
+  const other = { key: "renewal:other.com", state: "past", line: "o" };
+  it("once her card is made the card says it, and the past line stops, until the notice is gone", () => {
+    const cards = { [card.key]: { titles: [`${name} has expired`], ids: ["a"] } };
+    const carded = cardedNames([], [card] as any, cards, day("2027-01-09"));
+    expect(carded).toEqual([name]);
+    expect(oncePerLapse([past, other] as any, carded, day("2027-01-09"))).toEqual([other]);
+    expect(cardedNames(carded, [], cards, day("2027-01-10"))).toEqual([name]);
+    expect(cardedNames(carded, [], {}, day("2027-03-01"))).toEqual([]);
+  });
+  it("before the day it was put on her list for, the past line says it and the notice does not", () => {
+    const later = { key: "lapsed:dentistryguides.com", state: "alert", line: "c" };
+    const line = { key: "renewal:dentistryguides.com", state: "past", line: "p" };
+    expect(oncePerLapse([line, later] as any, [], day("2027-01-05"))).toEqual([line]);
+    expect(cardedNames([], [later] as any, { [later.key]: { titles: ["t"], ids: ["a"] } }, day("2027-01-05"))).toEqual([]);
+  });
+});
+
+describe("which names are watched", () => {
+  const rows = (domainMap as any).rows as Array<{ domain: string }>;
+  it("every name in the register is watched or has its reason not to be", () => {
+    expect(WATCHED.length + NOT_WATCHED.size).toBe(rows.length);
+    for (const { domain } of rows) expect(WATCHED.includes(domain) !== NOT_WATCHED.has(domain), domain).toBe(true);
+    expect(WATCHED).toContain("heyscootertaylor.com");
+    expect(renewalDomains(["westpeek.live", name])).toEqual([name]);
+  });
+  it("no site the old list named has dropped out of the register", () => {
+    const known = new Set(rows.map((r) => r.domain));
+    for (const d of GRID.flatMap((p: any) => p.domains ?? [])) expect(known.has(d.replace(/^www\./, "").split(".").slice(-2).join(".")), d).toBe(true);
+  });
+  it("the two suffixes the public bootstrap cannot answer go to their registries", () => {
+    expect(rdapUrl("spry.vc")).toBe("https://rdap.identitydigital.services/rdap/domain/spry.vc");
+    expect(rdapUrl("westpeek.co")).toBe("https://rdap.registry.co/co/domain/westpeek.co");
+  });
+  it("runs before her 06:40 email, on the names and mail the run really uses", () => {
+    const installer = readFileSync(new URL("../scripts/ops/install-agent-launchd.sh", import.meta.url), "utf8");
+    const slot = /<string>\$RISK_LABEL<\/string>[\s\S]*?<key>Hour<\/key><integer>(\d+)<\/integer>/.exec(installer);
+    expect(slot).not.toBeNull();
+    expect(Number(slot![1])).toBeLessThan(6);
+    const source = readFileSync(new URL("../scripts/ops/risk-watch.mjs", import.meta.url), "utf8");
+    expect(source).toMatch(/const domains = \[\.\.\.WATCHED, \.\.\.senderDomains\]/);
+    expect(source).toMatch(/readToniMail\(\{ \.\.\.BILLING_MAIL, receiptsInFull \}/);
+    expect(source).toMatch(/renewalHeld\(d, prev\.renewals, notices\), unchecked/);
+    expect(source).toMatch(/saveState\("risk-watch", \{[^;]*\bcarded\b/);
   });
 });
