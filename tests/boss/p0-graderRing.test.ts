@@ -31,5 +31,8 @@ it("the ring really leaves: a mailbox that may send, to the grader only, marked 
   const [head, ...body] = mails[0]!.split("\r\n\r\n");
   expect(head).toContain(`To: ${GRADER_ADDRESS}\r\n`);
   expect(head).toContain(`=?UTF-8?B?${btoa("TEST a1b2c3d4 lantern-42")}?=`);
-  expect(body.join("\n")).toContain(btoa("TEST: the outside grader's morning check. Nothing to do."));
+  // Nobody approved the ring's words, so it ends with the AI line, once.
+  expect(atob(body.join("").replace(/\s+/g, ""))).toBe(
+    "TEST: the outside grader's morning check. Nothing to do.\n\nSent by Simone, an AI assistant for Sequoia Taylor.",
+  );
 });

@@ -100,6 +100,12 @@ async function textOf(source) {
   return { parsed, plain, html, parts: (mail.attachments?.length ?? 0) + (mail.text ? 1 : 0) + (mail.html ? 1 : 0) };
 }
 
+/** Both text parts as they will be read, each "" when the message has none or cannot be taken apart. */
+export async function textParts(source) {
+  const { plain, html } = await textOf(source);
+  return { plain, html };
+}
+
 /**
  * The readable text of a whole RFC 822 message: the raw text, or a door's one parse (`ParsedMail`).
  *

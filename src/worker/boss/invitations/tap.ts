@@ -77,6 +77,8 @@ async function act(env: Env, row: any, answer: "yes" | "no"): Promise<{ line: st
   const reply = (text: string) => sendOne(env, {
     from: row.inbox, to: row.from_address, subject: /^re:/i.test(row.subject ?? "") ? row.subject : `Re: ${row.subject ?? row.title}`,
     text, inReplyTo: row.rfc_message_id, threadId: row.gmail_thread_id,
+    // Her own tap, from her own mailbox, in her own name.
+    approval: "partner",
   });
   if (answer === "yes") {
     if (row.kind === "calendar" && writable && row.ics_uid) {

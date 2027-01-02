@@ -163,16 +163,22 @@ describe("the sent email, as rendered", () => {
       expect(priced(cents)).toMatch(/rough guide/); // and it says how little a few awards are worth
     }
   });
-  it("the news is line 1 on its own; who is writing comes just under it, and the Amber emails say grants, not bids", () => {
+  it("the news is line 1 on its own; who is writing is the last line, and the Amber emails say grants, not bids", () => {
     const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, stopUrl: `${t}?do=stop`, held: [] });
     const c = amberConfirmLayout({ entityName: "Test Rentals", month: "2027-02", yesUrl: `${t}?do=yes`, noUrl: `${t}?do=no`, stopUrl: `${t}?do=stop` });
     for (const l of [digest.layout, k.layout, c.layout]) {
       expect(l.lead).toBe(l.happened);
       expect(l.happened).not.toMatch(/Camille/);
-      expect(l.leadNotes!.join(" ")).toMatch(/Camille/);
+      expect((l.leadNotes ?? []).join(" ")).not.toMatch(/Camille/);
+      // Her ruling, 1 Jan 2027: never in front, at the very end, under the footer.
+      expect(l.aiLine).toMatch(/Camille, an AI assistant/);
+      const page = html("s", l);
+      const at = page.indexOf(l.aiLine!);
+      expect(at).toBeGreaterThan(-1);
+      expect(page.slice(at + l.aiLine!.length).replace(/<[^>]+>/g, "").trim()).toBe("");
     }
     for (const l of [k.layout, c.layout]) {
-      expect(l.leadNotes!.join(" ")).toMatch(/grants/);
+      expect(l.happened).toMatch(/Amber Grant/);
       expect(JSON.stringify(l)).not.toMatch(/\bbids?\b/i);
     }
     // Both monthly Amber emails carry a quiet way out of the series, apart from the eligibility answer; the kit links the real form.

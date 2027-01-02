@@ -1253,7 +1253,7 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 4. **Never sent:** a business that is not live on the map, a suppressed or unsubscribed address, a person the outreach
    engine already has scheduled, past the first email and three follow-ups, or past the daily cap.
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
-   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
+   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the AI line as the last line (below). Each send shows on Decided for you.
 6. **A reply comes back to whoever signed.** Simone's mail and Noelle's each reply to the sender's own mailbox, and a
    mail whose Reply-To is anyone else is refused. The person written to answering that mailbox is told to Sequoia (who,
    the subject, their words, and a warning when the mail could not be proven theirs). Nothing they wrote is run, nothing
@@ -1284,6 +1284,31 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
   `tests/sendOneSenders.test.ts`.
 - A draft whose card did not go out is shown by the next command run, for three days.
 - Tests: `tests/boss/simoneGatedSend.test.ts`, `tests/simoneChiefOfStaff.test.ts`.
+
+## The AI line on email an agent sends (1 Jan 2027)
+
+Her words, 1 Jan 2027: "i dont want it to be big or in the front of any ocrrespondence . should be at the end even beyoindthe signature".
+
+1. **Every email an agent sends on its own carries one small plain line** saying an AI assistant sent it, and it
+   is the last line: under the signature, the footer and the unsubscribe link (`src/shared/boss/mail/aiLine.mjs`).
+2. **Code refuses the send without it.** Every caller of the direct send says who approved the words. Unsaid, or
+   anything but the three known answers, is held (`APPROVAL_UNREADABLE`). No line is refused (`NO_AI_LINE`).
+3. **Words a partner approved or she typed go as they are**: the line is not required and nothing is added. That is a tapped reply or invitation answer, a
+   one-off list's approved words, the LP lists she approved. Mail to her is not touched, except that her Monday
+   contracts and grants digest keeps the Camille line it already had, now at the end.
+4. **Where it holds:** the direct send, the outreach send door, assistants' errand mail from her Mac, the government
+   reminders, the studio photo ask and the Porch & Party corporate sender. Email that a site in another repo writes
+   and sends by itself is not covered here. A bare bridge message raises no card and sends nothing.
+5. **The mail door checks the finished letter.** `postEmployeeMail` (`scripts/ops/notify.mjs`) reads the text and
+   the HTML exactly as they will leave, after any layout. A letter to anyone but her is not put through the
+   layout made for mail to her, so nothing can be added under the line or turn it into a list item.
+6. **Porch & Party corporate is held.** porchandparty901.com adds its footer after the text. The sender names the
+   line (`ai_line`) so the site puts the footer above it, and a live run sends nothing until the site's status
+   says `ai_line_last: true` (named stop `AI_LINE_NOT_LAST`). The line is 10px grey, the size of a legal footer.
+7. Every file that sends mail is classed in `tests/aiLineSenders.test.ts`; a new one fails until it is.
+
+Pinned by `tests/aiLine.test.ts`, `tests/boss/aiLineGate.test.ts`, `tests/aiLineSenders.test.ts`,
+`tests/boss/agentBridgeSendAsks.test.ts` and `tests/boss/simoneGatedSend.test.ts`.
 
 ## Simone: posting to social media
 

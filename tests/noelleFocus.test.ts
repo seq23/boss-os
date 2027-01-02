@@ -218,7 +218,10 @@ describe("Scooter's held-items email asks him, in plain words", () => {
     expect(m.layout.decide).toEqual([{ title: "Reply yes, no, or what to change (like “skip the Instagram one”).", body: "Say yes and on Sunday 13 Dec I plan them into the week of 14 Dec; every post still comes back to you for a yes before it goes live. With no reply, nothing posts." }]);
     // The bold line is the action alone; Noelle is said to be an AI assistant.
     expect(sent.html).toMatch(/font-weight:600">Reply yes, no, or what to change \(like “skip the Instagram one”\)\.<\/p><p style="margin:0 0 10px">Say yes and on Sunday 13 Dec/);
-    expect(sent.text).toContain("Noelle is the AI growth assistant on Sequoia's team.");
+    // Who is writing is the last line (her ruling 1 Jan 2027), in the text and in the HTML, once.
+    expect(sent.text.trimEnd().split("\n").at(-1)).toBe("Sent by Noelle, an AI assistant for Sequoia Taylor.");
+    expect(sent.text.match(/AI assistant/g)).toHaveLength(1);
+    expect(sent.html.indexOf("Sent by Noelle, an AI assistant")).toBeGreaterThan(sent.html.indexOf("A reply to this email reaches Noelle."));
     expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)|\b[12]\. |go ahead/);
     const one = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items: items.slice(0, 1), address: "x@example.com" });
     expect(one.layout.happened).toMatch(/^One Top Barz post idea for the week of 14 Dec, not written yet/);

@@ -75,7 +75,7 @@ describe("the Monday digest", () => {
     const row = await outbox("digest:sequoia:2026-12-14");
     expect(row.subject).toMatch(/week of December 14: 1 bid worth a Yes/);
     const text = seen(row);
-    expect(text).toMatch(/This is Camille/);
+    expect(text.trimEnd().split("\n").at(-1)).toBe("Sent by Camille, an AI assistant for Sequoia Taylor.");
     expect(text).toContain("Janitorial services");
     expect(text).toContain("Bid as Redwood Test Holdings");
     expect(text).toMatch(/Yes, build my kit: https:\/\/boss\.sequoiataylor\.com\/tap\/gv[A-Za-z0-9]{28}\?do=yes/);
