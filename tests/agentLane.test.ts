@@ -43,6 +43,7 @@ describe("the dispatched turn", () => {
     expect(calls).toEqual([["POST", "/release", {
       id: "call_test",
       lease: 2,
+      turn: "turn-token",
       code: "MAC_ONLY",
       partial: { text: "I read the job. The keychain is left.", work: ["read the failing run"] },
     }]]);
@@ -60,7 +61,8 @@ describe("the dispatched turn", () => {
     const { calls, api } = recorder();
     const body = { id: "call_test", lease: 2, text: `Done. The ${MAC_ONLY} stop never fired.` };
     await dispatchedApi(api, turn)("POST", "/reply", body);
-    expect(calls).toEqual([["POST", "/reply", body]]);
+    // Every report carries this run's own token: the Worker refuses one from a run that no longer holds the call.
+    expect(calls).toEqual([["POST", "/reply", { ...body, turn: "turn-token" }]]);
   });
 
   it("refuses inputs that are not one turn", () => {
