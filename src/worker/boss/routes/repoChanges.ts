@@ -39,7 +39,7 @@ import { BRAIN, roleFor } from "../../../shared/boss/aiRoles.mjs";
 import { CENTRAL, dayOf, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { rewriteReasonsBlock } from "../rewriteReasons/store";
 import { jobItems } from "../agents/supervision";
-import { closeRepair, faultFixed, itemsByName, orderRepairs, repairSlots, REPAIR_BUILDS_A_DAY, REPAIR_RESERVED_EVENT } from "../repoChange/repairQueue";
+import { closeRepair, faultFixed, foldedFaults, itemsByName, orderRepairs, repairSlots, REPAIR_BUILDS_A_DAY, REPAIR_RESERVED_EVENT } from "../repoChange/repairQueue";
 
 export const repoChanges = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -630,6 +630,26 @@ repoChanges.post("/:id/supersede", async (c) => {
   ]);
   await taskEvent(c.env, row.task_id, "repo_change_superseded", { repo_change_id: row.id, from_phase: row.phase, reason });
   await audit(c.env.DB, { actor: "owner", lane: "ops", entityType: "repo_change", entityId: row.id, action: "superseded", detail: { task_id: row.task_id, from_phase: row.phase, reason } });
+  return ok(c, { id: row.id, phase: "done", superseded: true });
+});
+
+/**
+ * SETTLE A PROVEN REPAIR (1 Jan 2027): the runner ran the repair's own live check and it passed. That says nothing
+ * about the faults folded into it, so each needs its own record here, and one folded in meanwhile stops the close.
+ * Its own door, not a flag on supersede: a Worker without it answers 404 and the repair is not closed.
+ */
+repoChanges.post("/:id/settle-proven", async (c) => {
+  const b = await c.req.json<any>().catch(() => null);
+  const row = await mustBeClaimed(c.env, c.req.param("id"), b);
+  const reason = text(b?.reason, 600);
+  if (!reason) throw badRequest("Settling needs a reason", "Say which check passed.");
+  const now = Date.now();
+  const items = await jobItems(c.env, now).catch(() => []);
+  const folded = await foldedFaults(c.env, row, { items: itemsByName(items), now });
+  if (folded.open.length) throw conflict(`NAMED STOP [FOLDED_FAULTS_UNPROVEN] folded into it and still open: ${folded.open.join(", ")}`);
+  if (!await closeRepair(c.env, row, now, { reason, folds: folded.folds, task: "done" })) {
+    throw conflict(`${row.id} changed while its faults were being checked; it was not settled`);
+  }
   return ok(c, { id: row.id, phase: "done", superseded: true });
 });
 

@@ -200,8 +200,8 @@ export async function faultFixed(env: Env, row: RepoChangeRow, read: FaultRead, 
   }
 }
 
-/** The repair's own fault and every one folded into it, each proven from after it happened. */
-async function everyFault(env: Env, row: RepoChangeRow, task: Task, read: FaultRead, look: Lookup, depth: number): Promise<Fault> {
+/** The faults folded into a repair, split into those its own fault's proof covers and those that need their own. */
+async function splitFolds(env: Env, row: RepoChangeRow) {
   const folds = await foldsOf(env.DB, row.task_id);
   let since = row.created_at;
   const others: Fold[] = [];
@@ -211,14 +211,35 @@ async function everyFault(env: Env, row: RepoChangeRow, task: Task, read: FaultR
     if (of && (of === row.task_id || await mergedInto(env.DB, of) === row.id)) since = Math.max(since, fold.failed_at);
     else others.push(fold);
   }
-  const own = await oneFault(env, { ...row, created_at: since }, faultRef(task.input), read, look, depth);
-  if (!own.fixed) return own;
+  return { count: folds.length, since, others };
+}
+
+/** The titles of the folded faults nothing has shown fixed since they happened. */
+async function openFolds(env: Env, row: RepoChangeRow, others: Fold[], read: FaultRead, look: Lookup, depth: number) {
   const open: string[] = [];
   for (const fold of others) {
     if (!(await oneFault(env, { ...row, created_at: fold.failed_at }, fold, read, look, depth)).fixed) open.push(fold.title);
   }
+  return open;
+}
+
+/** The repair's own fault and every one folded into it, each proven from after it happened. */
+async function everyFault(env: Env, row: RepoChangeRow, task: Task, read: FaultRead, look: Lookup, depth: number): Promise<Fault> {
+  const { count, since, others } = await splitFolds(env, row);
+  const own = await oneFault(env, { ...row, created_at: since }, faultRef(task.input), read, look, depth);
+  if (!own.fixed) return own;
+  const open = await openFolds(env, row, others, read, look, depth);
   if (open.length) return { fixed: false, why: `folded into it and still open: ${open.join(", ")}`, open };
-  return { ...own, folds: folds.length };
+  return { ...own, folds: count };
+}
+
+/**
+ * For a repair whose OWN fault the runner has just proven by running its live check: what is folded into it and not
+ * proven. `folds` goes to `closeRepair`, so a fault folded in after this read stops the close.
+ */
+export async function foldedFaults(env: Env, row: RepoChangeRow, read: FaultRead): Promise<{ folds: number; open: string[] }> {
+  const { count, others } = await splitFolds(env, row);
+  return { folds: count, open: await openFolds(env, row, others, read, (read.look ??= lookup(env.DB)), 0) };
 }
 
 /** One fault, proven by a record newer than `row.created_at`. */

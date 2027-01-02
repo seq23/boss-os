@@ -656,3 +656,53 @@ describe("a change parked NOT PROVEN is not open work", () => {
     expect(await openRepeat(env.DB, it_)).toBeNull();
   });
 });
+
+describe("a live check that passes again settles only the fault it is about", () => {
+  const device = "mac-test";
+  const settle = (id: string) => apiJson(`/api/repo-changes/${id}/settle-proven`, { method: "POST", body: { device_id: device, reason: "the recorded live check passed" } });
+
+  it("stays unsettled while a folded fault is unproven, and settles once it is proven too", async () => {
+    const other = await plainTask();
+    const r = await repair({ claimedAt: MONDAY - 60_000 });
+    expect(await foldRepeat(env as any, r.task, { title: "Find why", input: about(other) }, Date.now())).toBe(true);
+
+    const refused = await settle(r.id);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain("FOLDED_FAULTS_UNPROVEN");
+    expect(await change(r.id)).toMatchObject({ phase: "build" });
+    expect((await task(r.task))!.status).not.toBe("done");
+
+    await env.DB.prepare("UPDATE tasks SET status = 'done', finished_at = ? WHERE id = ?").bind(MONDAY + 1000, other).run();
+    at(MONDAY + 2000);
+    expect((await settle(r.id)).status).toBe(200);
+    expect(await change(r.id)).toMatchObject({ phase: "done", superseded_reason: "the recorded live check passed" });
+    expect((await task(r.task))!.status).toBe("done");
+  });
+
+  it("a fault folded in while the folded ones are being proven stops the settle", async () => {
+    const r = await repair({ claimedAt: MONDAY - 60_000 });
+    await foldRepeat(env as any, r.task, { title: "Live", input: {
+      repair_source: "live_outcome", prompt: "The check of https://github.com/seq23/boss-os/pull/7 failed." } }, LATER);
+    vi.stubGlobal("fetch", async () => {
+      await foldRepeat(env as any, r.task, { title: "Late fault", input: {} }, Date.now());
+      return Response.json([{ user: { login: "seq23" }, body: "Outcome check (live): PASS — 3 rows",
+        created_at: new Date(LATER + 1000).toISOString(), html_url: "https://github.com/seq23/boss-os/pull/7#issuecomment-1" }]);
+    });
+    try {
+      const refused = await settle(r.id);
+      expect(refused.status).toBe(409);
+      expect(JSON.stringify(refused.body)).toContain("changed while its faults were being checked");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await change(r.id)).toMatchObject({ phase: "build" });
+  });
+
+  it("settles a repair with nothing folded into it, and only for the device that holds the claim", async () => {
+    const unclaimed = await repair();
+    expect((await settle(unclaimed.id)).status).toBe(409);
+    const r = await repair({ claimedAt: MONDAY - 60_000 });
+    expect((await settle(r.id)).status).toBe(200);
+    expect(await change(r.id)).toMatchObject({ phase: "done" });
+  });
+});

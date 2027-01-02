@@ -28,11 +28,11 @@ const COMMENT = {
 
 type Case = {
   tag?: string; input?: unknown; comment?: unknown; output?: string; exit?: number; source?: number;
-  row?: Record<string, unknown>;
+  row?: Record<string, unknown>; settle?: number;
 };
 
 /** One tick of the real runner on a plan claim. Returns what it posted and the check the reader ran. */
-async function tick({ tag = "OUTCOME_ALREADY_PROVEN", input = INPUT, comment = COMMENT, output = "1", exit = 0, source = 0, row = {} }: Case = {}) {
+async function tick({ tag = "OUTCOME_ALREADY_PROVEN", input = INPUT, comment = COMMENT, output = "1", exit = 0, source = 0, row = {}, settle = 200 }: Case = {}) {
   const home = mkdtempSync(path.join(tmpdir(), "proven-")); dirs.push(home);
   const bin = path.join(home, "bin");
   const claimRow = {
@@ -60,6 +60,7 @@ async function tick({ tag = "OUTCOME_ALREADY_PROVEN", input = INPUT, comment = C
       if (req.method === "POST" && url.includes("/repo-changes/")) posts.push({ path: url.split("/").pop()!, body: JSON.parse(raw || "{}") });
       const data = url.endsWith("/claimable") ? { claimable: claimed ? [] : [{ id: claimRow.id, phase: "plan" }], waiting: [] }
         : url.endsWith("/claim") ? (claimed = true, claimRow) : {};
+      if (url.endsWith("/settle-proven")) res.statusCode = settle;
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ data }));
     });
@@ -89,11 +90,17 @@ async function tick({ tag = "OUTCOME_ALREADY_PROVEN", input = INPUT, comment = C
 describe("a live-check repair that finds its outcome already true", () => {
   it("is settled as done when the recorded check, run again by code, passes", async () => {
     const t = await tick();
-    expect(t.paths, t.out).toEqual(["supersede"]);
+    expect(t.paths, t.out).toEqual(["settle-proven"]);
     expect(t.ran).toBe(CHECK);
-    const reason = t.posts.find((p) => p.path === "supersede")!.body.reason;
+    const reason = t.posts.find((p) => p.path === "settle-proven")!.body.reason;
     expect(reason).toContain("seq23/seq-bin#7 passed when code ran it again (count 1, needed at least 1)");
     expect(reason).toContain(VERDICT);
+  }, 60_000);
+
+  // 409: a folded fault is unproven (tests/boss/repairQueue). 404: a Worker from before the door.
+  it.each([409, 404])("stays failed when Boss OS answers %i to the settle", async (settle) => {
+    const t = await tick({ settle });
+    expect(t.paths, t.out).toEqual(["settle-proven", "failed"]);
   }, 60_000);
 
   const stays: [string, Case][] = [

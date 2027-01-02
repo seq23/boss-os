@@ -929,7 +929,8 @@ async function supersededAsStale(row, log) {
 
 /**
  * A REPAIR THAT FOUND ITS OUTCOME ALREADY TRUE closes as done, and only when the recorded live check passes as code
- * runs it again (lib/proven-outcome.mjs). False = not proven, and the block is a failure as before.
+ * runs it again (lib/proven-outcome.mjs) and Boss OS finds every fault folded into it proven too. False = not
+ * proven, and the block is a failure as before.
  */
 async function settledAsProven(row, out, phase, log) {
   if (out.blocked?.tag !== PROVEN_TAG || (phase !== "plan" && phase !== "build")) return false;
@@ -937,7 +938,9 @@ async function settledAsProven(row, out, phase, log) {
   const check = provenOutcome(row.task?.input, { githubDir: GITHUB_DIR, reader: OUTCOME_READ });
   appendFileSync(log, `=== ${PROVEN_TAG}: ${check.proven ? check.reason : `not proven, ${check.why}`}\n`);
   if (!check.proven) return false;
-  const r = await api(`/${row.id}/supersede`, { reason: check.reason });
+  const r = await api(`/${row.id}/settle-proven`, { device_id: DEVICE, reason: check.reason });
+  // Refused (a folded fault unproven, or a Worker without this door) is not settled: a failure, as before.
+  if (r.status === 409 || r.status === 404) { appendFileSync(log, `=== ${PROVEN_TAG}: not settled, ${r.error}\n`); return false; }
   if (!r.ok) { say(`NAMED STOP [PROVEN_REPAIR_NOT_SETTLED] ${r.status} ${r.error ?? ""}`); await release(row, `the live check passed but the repair could not be settled: ${check.reason}`, log); return "held"; }
   say(`settled ${row.id}: ${check.reason}`);
   return "settled";
