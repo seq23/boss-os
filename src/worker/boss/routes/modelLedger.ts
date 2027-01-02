@@ -7,7 +7,8 @@
  *                             west-peek, asked for by West Peek OS): which key, each key's totals and caps, any stop
  *   POST /claude-api/spend    { rows: SpendRow[] }   any-model, ai-run and talk spend (idempotent by id)
  *   POST /calls               { rows: CallRow[] }    answered calls by lane and kind (the Monday line)
- *   POST /cloudflare-usage    { account, neuronsByDay }  Workers AI neurons per UTC day, from Cloudflare's analytics
+ *   POST /cloudflare-month    { cycle, usedCents, projectedCents, unread }  every per-use charge this bill month
+ *   GET  /cloudflare-month    the stored total and whether optional Cloudflare work may run
  *
  * THE MACHINE DOOR (West Peek Network OS, a Pages app with no session): `Authorization: Bearer <BOSS_LEDGER_TOKEN>` opens
  * GET /claude-api and POST /claude-api/spend only (the West Peek OS token also opens POST /claude-api/emergency,
@@ -25,9 +26,9 @@ import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, AppError } from "../lib/http";
 import { CLAUDE_API_POOL, POOL_SCOPES, claudeApiCents } from "../../../shared/models/chains.mjs";
-import { CLOUDFLARE_ACCOUNTS } from "../../../shared/models/ledger.mjs";
+import { cloudflareCycle } from "../../../shared/models/ledger.mjs";
 import {
-  callRowProblem, claudeApiGate, herKeyEmergency, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
+  callRowProblem, claudeApiGate, herKeyEmergency, cloudflareMonth, mayOptionalCloudflareWorkRun, putCloudflareMonth, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
   type CallRow, type SpendRow,
 } from "../router/modelLedger";
 import { audit } from "../lib/audit";
@@ -262,14 +263,13 @@ modelLedger.post("/calls", async (c) => {
   return ok(c, { inserted: await recordModelCalls(c.env.DB, rows as CallRow[]) }, 201);
 });
 
-modelLedger.post("/cloudflare-usage", async (c) => {
-  const b = (await c.req.json().catch(() => null)) as { account?: unknown; neuronsByDay?: unknown } | null;
-  if (!b || !CLOUDFLARE_ACCOUNTS.includes(String(b.account))) throw badRequest(`account must be one of ${CLOUDFLARE_ACCOUNTS.join(", ")}`);
-  const days = b.neuronsByDay && typeof b.neuronsByDay === "object" ? Object.entries(b.neuronsByDay as Record<string, unknown>) : [];
-  if (!days.length || days.length > 62) throw badRequest("neuronsByDay: 1 to 62 days");
-  for (const [day, n] of days) {
-    if (!DAY_RE.test(day) || typeof n !== "number" || !Number.isFinite(n) || n < 0) throw badRequest(`neuronsByDay.${day}: a UTC day and a count of 0 or more`);
-  }
-  const r = await putCloudflareUsage(c.env.DB, String(b.account), Object.fromEntries(days) as Record<string, number>);
-  return ok(c, { month: r.month, byAccount: r.byAccount, totalCents: r.totalCents, told: r.told }, 201);
+modelLedger.post("/cloudflare-month", async (c) => {
+  const b = (await c.req.json().catch(() => null)) as { cycle?: unknown; usedCents?: unknown; projectedCents?: unknown; unread?: unknown } | null;
+  const cents = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+  if (!b || b.cycle !== cloudflareCycle().first) throw badRequest(`cycle must be the current bill month, ${cloudflareCycle().first}`);
+  if (!cents(b.usedCents) || !cents(b.projectedCents)) throw badRequest("usedCents and projectedCents: numbers of 0 or more");
+  if (!Array.isArray(b.unread) || b.unread.length > 60 || b.unread.some((u) => typeof u !== "string" || u.length > 120)) throw badRequest("unread: the products that could not be read, at most 60");
+  return ok(c, await putCloudflareMonth(c.env.DB, { usedCents: b.usedCents as number, projectedCents: b.projectedCents as number, unread: b.unread as string[] }), 201);
 });
+
+modelLedger.get("/cloudflare-month", async (c) => ok(c, { month: await cloudflareMonth(c.env.DB), optionalWork: await mayOptionalCloudflareWorkRun(c.env.DB) }));
