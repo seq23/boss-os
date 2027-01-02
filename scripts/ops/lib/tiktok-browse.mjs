@@ -7,11 +7,11 @@ export async function askToBrowse(ask, { mark, to, send }) {
   const sent = await send("Noelle", {
     to,
     subject: `Browse the new TikTok account ${ask.account} for 2 to 3 minutes`,
-    text: `${ask.account} (${ask.business}, ${ask.language}) is connected and has not been browsed yet. It will not post until it is marked done.`,
+    text: `The new account ${ask.account} is connected and has not been browsed yet. It will not post until it is marked done.`,
     owner: {
       layout: "note",
       why: "A new TikTok account needs a person to browse before it posts for the first time.",
-      act: `Open ${ask.account}'s profile in Multilogin, browse ${ask.topic} for 2 to 3 minutes, then mark ${ask.account} done in Boss OS.`,
+      act: `Open ${ask.account}'s profile in Multilogin, browse ${ask.topic}${ask.language === "es" ? " in Spanish" : ""} for 2 to 3 minutes, then mark ${ask.account} done in Boss OS.`,
     },
     alert: "owner-question",
   });

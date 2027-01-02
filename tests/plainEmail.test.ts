@@ -20,10 +20,20 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { plainProblems, fromLegacy, layoutEmail, layoutProblem, lineProblems, JARGON, cleanSubject, cleanText, refsIn, DECIDE_HEADING, NOTHING_TO_DECIDE, simplifyForOwner, MAX_TEXT_CHARS, KEPT_CAPITALS } from "../src/shared/boss/mail/plain.mjs";
+import { askToBrowse } from "../scripts/ops/lib/tiktok-browse.mjs";
 import { sendersFor, employeeMail, namesOnce, postEmployeeMail, mailGate, plainOrSimplified } from "../scripts/ops/notify.mjs";
 import { INBOX, LIVE_LINES, jargonShapes, COMMAND_CORPUS } from "../scripts/validate/email-plain.mjs";
 
 const ROOT = join(__dirname, "..");
+
+/** The TikTok loader's browsing email as it is really composed, English and Spanish. */
+const browsing: Array<{ who: string; subject: string; text: string; owner?: unknown }> = [];
+for (const language of ["en", "es"]) {
+  await askToBrowse(
+    { account: "DW1", business: "dream-wedding", language, topic: "wedding planning" },
+    { to: "owner@example.com", mark: () => {}, send: async (who, msg) => { browsing.push({ who, ...msg }); return { ok: false }; } },
+  );
+}
 
 /** The emails in her inbox on 22 Oct 2026, word for word (names in them are public companies). */
 const TODAY: Array<{ subject: string; text: string }> = [
@@ -40,7 +50,8 @@ const TODAY: Array<{ subject: string; text: string }> = [
  * its body's opening, with fake data). Keyed by path: `every sender is listed` fails when a file
  * that sends mail is not here.
  */
-const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string }>> = {
+const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string; owner?: unknown }>> = {
+  "scripts/ops/tiktok-load.mjs": browsing,
   "scripts/ops/notify.mjs": [{ who: "Simone", subject: "KDP: needs you", text: "Amazon asked for a new cover file for The Example Book. Reply approved and I upload the one in your Drive." }],
   "scripts/ops/simone-commands.mjs": [
     { who: "Simone", subject: "Rowan's email", text: "I found 2 addresses that could be Rowan's. Which one? Reply with the number (or the address). Nothing has been sent.\n\n1. rowan.a@example.com: shared on the file \"Family Reunion 2025\"\n2. rowan.b@example.com: emailed you on 1 June [cmd_m5t02hhr65w5j4dp]" },
@@ -200,10 +211,11 @@ describe("every sender, through the one layout, is plain", () => {
     it(`${file}`, () => {
       for (const s of samples) {
         const sender = sendersFor(s.who)[0]!;
-        const p = employeeMail(sender, { to: "owner@example.com", subject: s.subject, text: s.text });
-        expect(plainProblems(p), `${p.subject}\n${p.text}`).toEqual([]);
+        const p = employeeMail(sender, { to: "owner@example.com", subject: s.subject, text: s.text, owner: s.owner });
+        // mailGate is the send door's own reading: it knows an owner-layout email (line 1 = why and what to do).
+        expect(mailGate(p), `${p.subject}\n${p.text}`).toEqual([]);
         expect(p.text.split("\n")[0]).not.toMatch(/^(Sequoia|Hi)/);
-        expect(p.text.split("\n")[2]).toMatch(new RegExp(`^${DECIDE_HEADING} \\(\\d\\)$|^${NOTHING_TO_DECIDE}$`));
+        if (!s.owner) expect(p.text.split("\n")[2]).toMatch(new RegExp(`^${DECIDE_HEADING} \\(\\d\\)$|^${NOTHING_TO_DECIDE}$`));
         expect(p.text.trim().endsWith(`— ${s.who}`)).toBe(true);
         expect(p.text.match(new RegExp(`— ${s.who}`, "g"))?.length).toBe(1);
         expect(p.html).toContain('name="viewport"');

@@ -278,4 +278,18 @@ describe("the browsing ask for a new account", () => {
     expect(sent.at(-1)).toContain(`Noelle: Open ${dw.code}'s profile in Multilogin`);
     expect(calls).toEqual([]);
   });
+
+  it("says to browse in Spanish for a Spanish account, and names no internal business key", async () => {
+    const said: string[] = [];
+    const mail = async (_who: string, msg: any) => {
+      said.push(`${msg.text} ${msg.owner.act}`);
+      return { ok: false };
+    };
+    for (const language of ["en", "es"]) {
+      await askToBrowse({ account: "X1", business: "dream-wedding", language, topic: "wedding planning" }, { mark: () => {}, send: mail, to: "owner@example.com" });
+    }
+    expect(said[0]).not.toContain("in Spanish");
+    expect(said[1]).toContain("browse wedding planning in Spanish for 2 to 3 minutes");
+    expect(said.join(" ")).not.toContain("dream-wedding");
+  });
 });
