@@ -257,7 +257,7 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   const token = env.BOSS_OPEN_LOOPS_TOKEN;
   const posted = { opened: 0, kept: 0, closed: 0 };
   for (const b of edits.bodies) {
-    const r = await fetchImpl(`${ORIGIN}/api/open-loops/intake`, {
+    const r = await fetchImpl(`${ORIGIN}/api/boss/open-loops/intake`, {
       method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { cookie }) },
       body: JSON.stringify(b),
     }).catch(() => null);
