@@ -5,7 +5,7 @@
  *     by, at }
  * noelle.sh reads it before a run and the broker before every outward call; unreadable is stopped (fail closed).
  * Simone sets it with her set_noelle_control tool; Sequoia from Noelle's page. Simone can pause, redirect, cap or stop
- * Noelle, and nothing here widens a wall: the walls are files only Sequoia's own landed PRs change (chief-signoff).
+ * Noelle, never turn her on, and nothing here widens a wall: the walls are files only Sequoia's own landed PRs change (chief-signoff).
  */
 export const NOELLE_CONTROL_KEY = "noelle_control";
 export const CONTROL_STATES = Object.freeze(["run", "paused", "stopped"]);
@@ -49,6 +49,8 @@ export function applyControl(current, change, by, now = Date.now()) {
     }
     next.caps = caps;
   }
+  // Only Sequoia turns Noelle on (2 Dec 2026). Simone may hold, redirect or cap her, and a note on a missing switch is not a yes.
+  if (by === "simone" && next.state === "run" && !(current && readControl(current).state === "run")) return { error: "ONLY_SEQUOIA_TURNS_HER_ON" };
   delete next.unreadable;
   return { value: { state: next.state, redirect: next.redirect, caps: next.caps, by, at: now } };
 }

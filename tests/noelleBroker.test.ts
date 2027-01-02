@@ -174,6 +174,17 @@ describe("Simone's control comes first, and fails closed (F6)", () => {
     for (let i = 0; i < MAX_REQUESTS; i++) await handle({ argv: ["brain", "spry"], files: {} }, big);
     expect((await handle({ argv: ["brain", "spry"], files: {} }, big)).out).toMatch(/BROKER_CAP/);
   });
+  it("only Sequoia turns her on: Simone is refused from stopped, paused, unreadable or no switch, and a note alone never does it", () => {
+    const at = (state: string) => JSON.stringify({ state, redirect: "", caps: {} });
+    for (const current of [at("stopped"), at("paused"), "not json", null]) {
+      expect(applyControl(current, { state: "run" }, "simone").error, String(current)).toBe("ONLY_SEQUOIA_TURNS_HER_ON");
+      expect(applyControl(current, { state: "run" }, "owner").value?.state).toBe("run");
+    }
+    expect(applyControl(null, { redirect: "focus on P&P" }, "simone").error).toBe("ONLY_SEQUOIA_TURNS_HER_ON");
+    expect(applyControl(at("stopped"), { redirect: "a note" }, "simone").value?.state).toBe("stopped");
+    expect(applyControl(at("run"), { caps: { prsPerRun: 1 } }, "simone").value?.state).toBe("run");
+  });
+
   it("applyControl: only run, paused, stopped; caps only within the broker's own; nothing else accepted", () => {
     expect(readControl(null)).toEqual({ ...DEFAULT_CONTROL });
     expect(readControl("not json").state).toBe("stopped");
