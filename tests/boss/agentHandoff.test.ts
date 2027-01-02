@@ -39,7 +39,7 @@ const macAt = (agent: "simone" | "noelle", at: number) => setSetting(env.DB, mac
 const macAway = (agent: "simone" | "noelle", now: number) => macAt(agent, now - 60 * MIN);
 const task = async (id: string) => {
   const t = (await row<{ status: string; input: string }>(`SELECT status, input FROM tasks WHERE id = ?`, id))!;
-  return { status: t.status, ...(JSON.parse(t.input) as Record<string, unknown>) };
+  return { ...(JSON.parse(t.input) as Record<string, unknown>), status: t.status } as Record<string, unknown>;
 };
 /** A call a GitHub run claimed at `at` and never started. */
 async function lostRun(at: number) {
