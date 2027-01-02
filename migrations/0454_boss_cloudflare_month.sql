@@ -19,4 +19,4 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
    'One Cloudflare cost total per bill month, with the products that could not be read. No personal data; never sent to a model.')
 ON CONFLICT(entity) DO NOTHING;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0454_cloudflare_month');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0454_boss_cloudflare_month');
