@@ -33,10 +33,13 @@ export function stoppable(cmd, args, options, signal, graceMs = 10_000) {
   });
 }
 
+/** All the fetch, the install and the probe are given. Install scripts are other people's code: no secret. */
+export const plainEnv = (env) => ({ PATH: env.PATH ?? "", HOME: env.HOME ?? "" });
+
 /** Main as it is now, never the image's older copy. */
-async function refresh(app, signal, start) {
+async function refresh(app, signal, start, env) {
   const lock = () => createHash("sha256").update(readFileSync(join(app, "package-lock.json"))).digest("hex");
-  const run = (cmd, args) => start(cmd, args, { cwd: app }, signal);
+  const run = (cmd, args) => start(cmd, args, { cwd: app, env: plainEnv(env) }, signal);
   const before = lock();
   if ((await run("git", ["fetch", "-q", "--depth", "1", "origin", "main"])) !== 0) return false;
   if ((await run("git", ["reset", "-q", "--hard", "FETCH_HEAD"])) !== 0) return false;
@@ -67,13 +70,13 @@ export async function main(env = process.env, { fetchImpl = fetch, run = stoppab
       onSignal("SIGINT", () => halt("SIGINT"));
     },
     work: async (signal) => {
-      const probed = await run(...SANDBOX_PROBE, {}, signal);
+      const probed = await run(...SANDBOX_PROBE, { env: plainEnv(env) }, signal);
       if (signal.aborted) return 143;
       if (probed !== 0) {
         log("NAMED STOP [SANDBOX_UNAVAILABLE] this machine cannot start the sandbox; no turn was run and the ask was given back");
         return 9;
       }
-      if (!(await refresh(app, signal, run))) {
+      if (!(await refresh(app, signal, run, env))) {
         log("NAMED STOP [CODE_NOT_REFRESHED] could not fetch main; not run on stale code");
         return 9;
       }

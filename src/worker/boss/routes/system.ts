@@ -7,7 +7,9 @@ import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { reconcileSpend } from "../spend/reconcile";
 import { logEvent } from "../lib/log";
-import { ok, badRequest, notFound, conflict } from "../lib/http";
+import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
+import { HERS_ONLY, openedByHer } from "../auth";
+import { CONTAINER_KEY } from "../agents/cloud/turns";
 import { getSetting, setSetting } from "../lib/settings";
 import { GOOGLE_ACCOUNT_PREFIX } from "../agents/simoneAccounts";
 import { SIMONE_OPERATIONS_SETTING } from "../agents/simoneOperations";
@@ -380,6 +382,10 @@ system.put("/settings/:key", async (c) => {
   if (key === OPERATING_STOP) throw badRequest("Use the owner’s stop switch to pause or resume operations.");
   if (key.startsWith(MEMORY_COPY_PREFIX)) throw badRequest("Simone’s memory copy is written by her Mac, never from settings.");
   const { value, via } = await c.req.json<{ value: string; via?: string }>();
+  // The cloud backup spends money and runs an agent: only her own sign-in turns it on. Anything may turn it off.
+  if (key === CONTAINER_KEY && String(value) === "on" && !openedByHer(c.get("session"))) {
+    throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+  }
 
   // Live trading is not a settings toggle. It lives behind the authority
   // envelope, which refuses until every gate is met.

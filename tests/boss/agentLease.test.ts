@@ -17,13 +17,14 @@ import { claimSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/
 import { LEASE_MS, leaseRow, renewLease, takeLease } from "../../src/worker/boss/agents/cloud/lease";
 import { DOLLARS_PER_SECOND } from "../../src/worker/boss/agents/cloud/meter";
 import { CONTAINER_KEY, endTurn, reapCloud, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
-import { putCloudflareUsage } from "../../src/worker/boss/router/modelLedger";
+import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
 import { CLOUDFLARE_OVERAGE_CAP_CENTS } from "../../src/shared/models/ledger.mjs";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { BUSINESS_MAP, findEntry } from "../../src/shared/boss/businessMap.mjs";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { OPERATING_STOP } from "../../src/worker/boss/lib/operatingStop";
-import { setSetting } from "../../src/worker/boss/lib/settings";
+import { getSetting, setSetting } from "../../src/worker/boss/lib/settings";
+import { sessionFingerprint } from "../../src/worker/boss/auth";
 import type { Env } from "../../src/worker/boss/env";
 import { api, insertTask, row, uid } from "./helpers";
 
@@ -37,9 +38,9 @@ function runner(status = 202) {
   const JOBS_RUNNER = { fetch: async (req: Request) => { calls.push(await req.json()); return new Response("{}", { status }); } };
   return { calls, env: { ...env, JOBS_RUNNER } as unknown as Env };
 }
-const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
-/** Cloudflare use as her Mac last read it. */
-const reading = (at = Date.now()) => putCloudflareUsage(env.DB, "main", { [today()]: 0 }, at);
+/** The month's Cloudflare charges, every product, as her Mac last read them (a minute ago unless said). */
+const reading = (at = Date.now() - 60_000, usedCents = 0, projectedCents = usedCents) =>
+  putCloudflareMonth(env.DB, { usedCents, projectedCents, unread: [] }, at);
 /** The switch on, and a fresh reading. */
 async function on() {
   await setSetting(env.DB, CONTAINER_KEY, "on");
@@ -232,62 +233,97 @@ describe("a container turn that ends", () => {
 });
 
 describe("the shared Cloudflare budget", () => {
-  /** A finished turn that cost `dollars` this month. */
-  async function spend(dollars: number) {
+  /** A finished turn that cost `dollars`, ended at `at`. */
+  async function spend(dollars: number, at = Date.now()) {
     const task = await insertTask({ status: "done" });
     const turn = uid("turn");
     const put = `INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, ?, ?)`;
-    await env.DB.prepare(put).bind(`tev_turn_${turn}`, task, Date.now(), "container_turn", "{}").run();
-    await env.DB.prepare(put).bind(`tev_run_${turn}`, task, Date.now(), "container_run", JSON.stringify({ seconds: dollars / DOLLARS_PER_SECOND })).run();
+    await env.DB.prepare(put).bind(`tev_turn_${turn}`, task, at, "container_turn", "{}").run();
+    await env.DB.prepare(put).bind(`tev_run_${turn}`, task, at, "container_run", JSON.stringify({ seconds: dollars / DOLLARS_PER_SECOND })).run();
   }
   const said = async () => (await row<{ body: string }>(`SELECT body FROM morning_sections WHERE section = 'notices'`))?.body ?? "";
-  async function refused(e: Env, why: string) {
+  async function refused(e: Env, why: string, now = Date.now()) {
     const id = await fileSimoneMessage(env, ask);
-    expect(await startContainerTurn(e, "simone")).toBe("no_budget");
+    expect(await startContainerTurn(e, "simone", now)).toBe("no_budget");
     expect(await taskOf(id)).toEqual({ status: "queued", attempts: 0 });
     expect(await said()).toContain(why);
     expect(await said()).toContain("stays queued");
   }
+  const cap = CLOUDFLARE_OVERAGE_CAP_CENTS;
 
-  it("at the limit no container starts, it says why, and the ask stays queued", async () => {
+  it("charges of other products alone (storage, say) at the budget: no container, and her Mac still gets the ask", async () => {
     await on();
+    await reading(Date.now() - 60_000, cap);
     const r = runner();
-    await spend(CLOUDFLARE_OVERAGE_CAP_CENTS / 100);
-    await refused(r.env, "at the $10.00 limit");
+    await refused(r.env, "at or heading past the budget: $25.00");
     expect(r.calls).toHaveLength(0);
-    // Her Mac still gets it.
     expect(await claimSimone(env)).not.toBeNull();
   });
 
-  it("under the limit it starts", async () => {
+  it("a month heading past the budget at this pace refuses too", async () => {
     await on();
+    await reading(Date.now() - 60_000, 100, cap + 100);
+    await refused(runner().env, "at or heading past the budget: $26.00");
+  });
+
+  it("cloud turns since the charges were read push it over: no container", async () => {
+    await on();
+    await reading(Date.now() - 60_000, cap - 100);
+    await spend(1.01);
     const r = runner();
-    await spend(CLOUDFLARE_OVERAGE_CAP_CENTS / 100 - 0.02);
+    await refused(r.env, "these cloud turns included");
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("a turn the reading already holds is not counted twice, and under the limit it starts", async () => {
+    await on();
+    await spend(5, Date.now() - 2 * 3_600_000);
+    await reading(Date.now() - 60_000, cap - 100);
+    await spend(0.98);
+    const r = runner();
     await fileSimoneMessage(env, ask);
     expect(await startContainerTurn(r.env, "simone")).toBe("started");
   });
 
-  it("use never read, or read more than two days ago, is not known: no container", async () => {
+  it("charges never read, or read more than two days ago, are not known: no container", async () => {
     await setSetting(env.DB, CONTAINER_KEY, "on");
     const r = runner();
-    await refused(r.env, "has not been read");
-    await reading(Date.now() - 49 * 3_600_000);
-    expect(await startContainerTurn(r.env, "simone")).toBe("no_budget");
+    await refused(r.env, "have not all been read yet");
+    // A fixed day inside one bill month, so the 49 hours never cross the 12th.
+    const read = Date.UTC(2027, 0, 20, 18);
+    await reading(read);
+    expect(await startContainerTurn(r.env, "simone", read + 49 * 3_600_000)).toBe("no_budget");
+    expect(await said()).toContain("in the last 2 days");
     expect(r.calls).toHaveLength(0);
   });
 
   it("an unreadable meter is not known: no container", async () => {
     await on();
     const r = runner();
-    await refused({ ...r.env, DB: breaking("SUM(secs)") } as unknown as Env, "meter could not be read");
+    await refused({ ...r.env, DB: breaking("AS secs") } as unknown as Env, "meter could not be read");
     expect(r.calls).toHaveLength(0);
   });
 
   it("an unreadable Cloudflare reading is not known: no container", async () => {
     await on();
     const r = runner();
-    await refused({ ...r.env, DB: breaking("FROM cloudflare_ai_usage") } as unknown as Env, "could not be read");
+    await refused({ ...r.env, DB: breaking("FROM cloudflare_month") } as unknown as Env, "could not be read");
     expect(r.calls).toHaveLength(0);
+  });
+});
+
+describe("the on switch", () => {
+  it("only her own sign-in turns it on; a job may turn it off", async () => {
+    const token = uid("ses");
+    await testEnv.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(testEnv as any), by: "job_key" }));
+    const job = { cookie: `boss_session=${token}` };
+    const path = `/api/system/settings/${CONTAINER_KEY}`;
+    expect((await api(path, { method: "PUT", body: { value: "on" }, headers: job })).status).toBe(403);
+    expect(await getSetting(env.DB, CONTAINER_KEY)).not.toBe("on");
+    expect((await api(path, { method: "PUT", body: { value: "on" } })).status).toBe(200);
+    expect(await getSetting(env.DB, CONTAINER_KEY)).toBe("on");
+    expect((await api(path, { method: "PUT", body: { value: "off" }, headers: job })).status).toBe(200);
+    expect(await getSetting(env.DB, CONTAINER_KEY)).toBe("off");
   });
 });
 

@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runnerRowProblems, RUNNER_OPTIONAL_SECRETS, runnerSecretNames } from "../../src/shared/boss/schedule/runner.mjs";
+import { runnerRowProblems, RUNNER_AGENT_SECRETS, RUNNER_OPTIONAL_SECRETS, runnerSecretNames } from "../../src/shared/boss/schedule/runner.mjs";
 import { isWestPeekKey } from "../lib/vault-env.mjs";
 import { parseRunnerVar, parseRunnerWorkerName, readToml } from "../../src/shared/boss/schedule/runnerToml.mjs";
 
@@ -73,8 +73,10 @@ export function planRunnerSync({ manifest, secrets, tomlText, env = {} }) {
     return { error: "NAMED STOP [RUNNER_NO_TOKEN] neither BOSS_RUNNER_CLOUDFLARE_API_TOKEN nor CLOUDFLARE_API_TOKEN is available. CREDENTIAL GATE." };
   }
 
-  const optional = RUNNER_OPTIONAL_SECRETS.filter((n) => typeof held[n] === "string" && held[n].length > 0);
-  return { workerName, configPath: RUNNER_WRANGLER_REL, names: [...names, ...optional], accountId, apiToken };
+  const has = (n) => typeof held[n] === "string" && held[n].length > 0;
+  const optional = [...RUNNER_OPTIONAL_SECRETS, ...RUNNER_AGENT_SECRETS].filter((n) => has(n) && !names.includes(n));
+  const noAgent = RUNNER_AGENT_SECRETS.filter((n) => !has(n));
+  return { workerName, configPath: RUNNER_WRANGLER_REL, names: [...names, ...optional], noAgent, accountId, apiToken };
 }
 
 /**
@@ -93,6 +95,7 @@ export function syncRunnerSecrets({
 }) {
   const plan = planRunnerSync({ manifest, secrets, tomlText, env });
   if (plan.error) throw new Error(plan.error);
+  if (plan.noAgent.length) log(`Not in the vault, so the cloud backup of an agent turn cannot start: ${plan.noAgent.join(", ")}.`);
 
   if (dryRun) {
     for (const name of plan.names) log(`Would sync ${name} → ${plan.workerName} (dry run; value never displayed).`);

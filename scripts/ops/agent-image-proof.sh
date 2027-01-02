@@ -38,5 +38,20 @@ inside "${open[@]}" "$image" -c 'bwrap --ro-bind / / --dev /dev --proc /proc --u
 # Her real launcher, sandbox and tools, with a stand-in model. CI=1: the launcher's own fixed PATH and home.
 inside "${open[@]}" "${own[@]}" -e CI=1 "$image" -c 'node scripts/ops/lane-tools-proof.mjs'; say "her turn reaches her tools inside the image" $?
 
+# One whole harmless turn through the image's own entry. This checkout is committed into a local repo the image
+# fetches from, so the entry's refresh brings this code. Boss OS and the model are stand-ins inside the container, and
+# the real Boss OS address points nowhere.
+stand="$(mktemp -d)"
+printf '%s\n' '#!/bin/sh' 'unset CLAUDE_CODE_OAUTH_TOKEN' 'ANTHROPIC_BASE_URL=http://127.0.0.1:8765 ANTHROPIC_API_KEY=sk-ant-stand-in CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 exec /usr/local/bin/claude "$@"' > "$stand/claude"
+chmod 755 "$stand" "$stand/claude"
+turn='set -eo pipefail
+git config --global --add safe.directory "*"
+mkdir /tmp/pr && git -C /pr archive HEAD | tar -x -C /tmp/pr
+git -C /tmp/pr init -q -b main && git -C /tmp/pr add -A && git -C /tmp/pr -c user.name=proof -c user.email=proof@example.invalid commit -qm proof
+git remote set-url origin /tmp/pr && git fetch -q origin main && git reset -q --hard origin/main
+npm ci --no-audit --no-fund > /dev/null
+node scripts/ops/lane-tools-proof.mjs --turn'
+timeout 600 docker run --rm "${open[@]}" -v "$PWD:/pr:ro" -v "$stand/claude:/opt/homebrew/bin/claude:ro" --add-host boss.sequoiataylor.com:127.0.0.1 -e CI=1 --entrypoint bash "$image" -c "$turn"; say "one whole turn finishes in the image" $?
+
 [ "$failed" = 0 ] && echo "the image is fit to run a turn" || echo "NAMED STOP [AGENT_IMAGE_UNFIT] the backup runner's image failed the checks above"
 exit "$failed"

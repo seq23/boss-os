@@ -37,6 +37,8 @@
 export const RUNNER_BASE_SECRETS = Object.freeze(["BOSS_PASSCODE"]);
 /** Passed to a container when the runner holds it, and never required: a job without it signs in with the passcode. */
 export const RUNNER_OPTIONAL_SECRETS = Object.freeze(["BOSS_JOB_KEY"]);
+/** What the cloud backup of an agent turn needs (agentRunner.mjs). Sent to the runner, never to a job's container. */
+export const RUNNER_AGENT_SECRETS = Object.freeze(["BOSS_OPEN_LOOPS_TOKEN", "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"]);
 
 export const CONTAINER_EVENT_PREFIX = "container-";
 

@@ -1,12 +1,12 @@
 /**
  * What the cloud turns cost: one 'container_turn' row when a turn starts and one 'container_run' row when
  * it ends (task_events, no new table). Dollars are Cloudflare's list price with no included usage taken
- * off, so the figure runs high, never low. The figure counts inside the one monthly Cloudflare budget.
+ * off, so the figure runs high, never low. It is added to the one month total of Cloudflare charges.
  * Anything that cannot be read is "unknown", never "under": no turn starts.
  */
 import type { Env } from "../../env";
 import { noticeOnce } from "../../service/notices";
-import { cloudflareOverage, MAIN_READING_FRESH_MS } from "../../router/modelLedger";
+import { cloudflareMonth, mayOptionalCloudflareWorkRun } from "../../router/modelLedger";
 import { CLOUDFLARE_OVERAGE_CAP_CENTS } from "../../../../shared/models/ledger.mjs";
 
 // standard-1: 1/2 vCPU, 4 GiB memory, 8 GB disk. Per-second list prices read 1 Jan 2027 at
@@ -31,45 +31,49 @@ export async function endRun(db: D1Database, turn: string, now: number, ran = tr
   ).bind(`tev_run_${turn}`, now, DOLLARS_PER_SECOND, ran ? 1 : 0, TURN_MAX_SECONDS, `tev_turn_${turn}`, ran && answered ? 1 : 0).run();
 }
 
-export interface Spent { monthDollars: number; daySeconds: number }
+export interface Spent { dollarsSince: number; daySeconds: number }
 
-/** This UTC month's dollars and this UTC day's seconds, a still-open turn counted up to now. Null: not known. */
-export async function spent(db: D1Database, now: number): Promise<Spent | null> {
+/**
+ * Dollars of the turns that ended at or after `since`, and this UTC day's seconds. A still-open turn is counted
+ * up to now. Null: not known.
+ */
+export async function spent(db: D1Database, now: number, since: number = now): Promise<Spent | null> {
   const at = new Date(now);
-  const month = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1);
   const day = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
   try {
     const row = await db.prepare(
-      `SELECT COALESCE(SUM(secs), 0) AS month, COALESCE(SUM(CASE WHEN ts >= ?1 THEN secs ELSE 0 END), 0) AS day
-         FROM (SELECT s.ts AS ts, COALESCE(json_extract(e.detail, '$.seconds'), MIN(?2, MAX(0, (?3 - s.ts) / 1000.0))) AS secs
+      `SELECT COALESCE(SUM(CASE WHEN ended >= ?4 THEN secs ELSE 0 END), 0) AS since, COALESCE(SUM(CASE WHEN ts >= ?1 THEN secs ELSE 0 END), 0) AS day
+         FROM (SELECT s.ts AS ts, COALESCE(e.ts, s.ts + ?2 * 1000) AS ended,
+                      COALESCE(json_extract(e.detail, '$.seconds'), MIN(?2, MAX(0, (?3 - s.ts) / 1000.0))) AS secs
                  FROM task_events s LEFT JOIN task_events e ON e.id = 'tev_run_' || substr(s.id, 10)
-                WHERE s.event = 'container_turn' AND s.ts >= ?4)`,
-    ).bind(day, TURN_MAX_SECONDS, now, month).first<{ month: number; day: number }>();
-    if (!row || !Number.isFinite(row.month) || !Number.isFinite(row.day)) return null;
-    return { monthDollars: row.month * DOLLARS_PER_SECOND, daySeconds: row.day };
+                WHERE s.event = 'container_turn' AND s.ts >= MIN(?1, ?4 - ?2 * 1000))`,
+    ).bind(day, TURN_MAX_SECONDS, now, since).first<{ since: number; day: number }>();
+    if (!row || !Number.isFinite(row.since) || !Number.isFinite(row.day)) return null;
+    return { dollarsSince: row.since * DOLLARS_PER_SECOND, daySeconds: row.day };
   } catch {
     return null;
   }
 }
 
 /**
- * Why no turn may start, or null when one may. Cloudflare's use past the plan (Workers AI, as read) plus
- * these containers is held under the one monthly limit. The figure is read on her Mac daily, so a Mac
- * away more than two days also keeps the container shut.
+ * Why no turn may start, or null when one may. The month's figure and the limit are the same ones every other
+ * optional Cloudflare work asks (every per-use charge, her $30 a month with the plan inside it), so there is one
+ * meter. That figure is read on her Mac daily; the container turns that ended since it was read are added here.
  */
 export async function budgetRefusal(db: D1Database, now: number): Promise<string | null> {
-  const s = await spent(db, now);
-  if (!s) return "the container meter could not be read";
+  const month = await mayOptionalCloudflareWorkRun(db, now);
+  if (!month.run) return month.why;
   try {
-    const o = await cloudflareOverage(db, now);
-    if (o.mainReadAt === null || now - o.mainReadAt > MAIN_READING_FRESH_MS) return "Cloudflare use has not been read in the last 2 days";
-    const cents = o.totalCents + Math.ceil(s.monthDollars * 100);
+    const read = await cloudflareMonth(db, now);
+    const since = read ? await spent(db, now, read.readAt) : null;
+    if (!read || !since) return "the container meter could not be read";
+    const cents = Math.max(read.usedCents, read.projectedCents) + Math.ceil(since.dollarsSince * 100);
     if (cents >= CLOUDFLARE_OVERAGE_CAP_CENTS) {
-      return `Cloudflare use past the plan is $${(cents / 100).toFixed(2)} this month, at the $${(CLOUDFLARE_OVERAGE_CAP_CENTS / 100).toFixed(2)} limit`;
+      return `Cloudflare is at or heading past the budget: $${(cents / 100).toFixed(2)} of per-use charges against $${(CLOUDFLARE_OVERAGE_CAP_CENTS / 100).toFixed(2)} this bill month, these cloud turns included`;
     }
     return null;
   } catch {
-    return "Cloudflare use could not be read";
+    return "the month's Cloudflare total could not be read";
   }
 }
 

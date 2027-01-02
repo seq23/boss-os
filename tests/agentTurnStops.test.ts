@@ -57,6 +57,33 @@ describe("no sandbox, no turn", () => {
   });
 });
 
+describe("fetching and installing get no secret", () => {
+  it("gives the sandbox probe, git and npm ci only PATH and HOME, and the turn what it needs", async () => {
+    const app = mkdtempSync(join(tmpdir(), "stops-"));
+    writeFileSync(join(app, "package-lock.json"), "{}");
+    const given: { cmd: string; env: Record<string, string | undefined> }[] = [];
+    const secrets = { BOSS_OPEN_LOOPS_TOKEN: "fixture-machine", CLAUDE_CODE_OAUTH_TOKEN: "fixture-claude" };
+    await main(
+      { BOSS_OS_REPO: app, PATH: "/usr/bin", HOME: "/home/node", AGENT_NAME: "simone", AGENT_TURN_TOKEN: "t1", ...secrets },
+      {
+        log: () => {},
+        onSignal: () => {},
+        fetchImpl: async () => new Response(JSON.stringify({ data: { held: true } })),
+        run: async (cmd, args, options) => {
+          given.push({ cmd: cmd === process.execPath ? "turn" : cmd, env: options.env! });
+          // A new lockfile arrives with the code, so the install runs too.
+          if (cmd === "git" && args[0] === "reset") writeFileSync(join(app, "package-lock.json"), '{"new":true}');
+          if (cmd === process.execPath) writeFileSync(options.env!.AGENT_TURN_RESULT!, "done REPLY_SENT\n");
+          return 0;
+        },
+      },
+    );
+    expect(given.map((call) => call.cmd)).toEqual(["bwrap", "git", "git", "npm", "turn"]);
+    for (const call of given.slice(0, 4)) expect(call.env).toEqual({ PATH: "/usr/bin", HOME: "/home/node" });
+    expect(given[4]!.env).toMatchObject(secrets);
+  });
+});
+
 describe("what the container tells Boss OS at the end", () => {
   it("says the turn ran and answered, and prints its result lines", async () => {
     const seen = await turn();

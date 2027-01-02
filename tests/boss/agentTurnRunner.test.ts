@@ -10,7 +10,7 @@ import { env as testEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { CONTAINER_KEY, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
-import { putCloudflareUsage } from "../../src/worker/boss/router/modelLedger";
+import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import type { Env } from "../../src/worker/boss/env";
 import { agentTurnSpec, beginTurn, turnAlarm, TURN_MINUTES } from "../../src/shared/boss/schedule/agentRunner.mjs";
@@ -46,7 +46,7 @@ function fakeCtx() {
 describe("the container of one agent turn", () => {
   it("is given what the start sends, its own two secrets and nothing else", async () => {
     await setSetting(env.DB, CONTAINER_KEY, "on");
-    await putCloudflareUsage(env.DB, "main", { [new Date().toISOString().slice(0, 10)]: 0 });
+    await putCloudflareMonth(env.DB, { usedCents: 0, projectedCents: 0, unread: [] });
     await fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body: "Check the team's work." });
     const f = fakeCtx();
     const JOBS_RUNNER = {
