@@ -1856,6 +1856,11 @@
   ],
   "code_exempt": [
     {
+      "repo": "boss-os",
+      "path": "src/worker/boss/growth/tiktokWatch.ts",
+      "why": "Only reads Buffer (a post's status, a channel's connection) to notice a missed post or a warning; it queues and posts nothing."
+    },
+    {
       "repo": "creator-studios",
       "path": "jobs/ytupload.py",
       "why": "Uploads to a studio owner's own YouTube channel (a client of the studios), never a business account of hers."

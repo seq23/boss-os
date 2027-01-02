@@ -362,6 +362,7 @@ export interface KendraResult {
   running: number;
   morning?: MorningVerdict | "not read";
   vault?: VaultVerdict | "not read";
+  tiktok?: import("../growth/tiktokWatch").Watch | "not read";
   simone?: "ran" | "early" | "off" | "red" | "not read";
   beats?: HeartbeatResult | "not read";
   /** The weekly proof of the GitHub lane for a sleeping Mac (laneProof.ts). */
@@ -452,6 +453,14 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     const message = e instanceof Error ? e.message : String(e);
     console.error(`kendra: the backup check did not run (${message})`);
     await logEvent(env.DB, { level: "error", scope: "alarms", event: "vault_check_unread", lane: "ops", entityId: "kendra", detail: { message } }).catch(() => {});
+    return "not read" as const;
+  });
+
+  // The TikTok watch (growth/tiktokWatch.ts) before the duty floors for the same reason. Silent while Noelle is off.
+  out.tiktok = await import("../growth/tiktokWatch").then((m) => m.watchTiktok(env, now)).catch(async (e: unknown) => {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error(`kendra: could not check the TikTok posts (${message})`);
+    await logEvent(env.DB, { level: "error", scope: "alarms", event: "tiktok_watch_unread", lane: "ops", entityId: "kendra", detail: { message } }).catch(() => {});
     return "not read" as const;
   });
 
