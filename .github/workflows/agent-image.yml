@@ -20,6 +20,10 @@ on:
       - "scripts/ops/lib/helper.mjs"
       - "scripts/ops/simone.mjs"
       - "scripts/ops/lib/private-dir.mjs"
+      - "scripts/ops/agent-turn.mjs"
+      - "scripts/ops/lib/agent-actions.mjs"
+      - "scripts/ops/lib/simone-send-gates.mjs"
+      - "scripts/ops/simone/land.mjs"
 
 permissions:
   contents: read

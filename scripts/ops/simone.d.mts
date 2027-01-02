@@ -9,7 +9,8 @@ export interface SimoneCall {
   message: { body: string; context?: string; source?: string; simone_done?: { lease: number; text: string; work: string[] }[]; unit?: string; simone_draft?: FreeDraft };
 }
 
-export function codexAgentArgs(output: string, socket: string, options?: { spoken?: boolean }): string[];
+export function codexAgentArgs(socket: string, options?: { spoken?: boolean }): string[];
+export function codexAnswer(log: string): string;
 export function voiceWalls(settingsJson: string): string;
 export function runAgent(call: SimoneCall, prompt: string, api: (method: string, path: string, body?: unknown) => Promise<unknown>, lane?: string, model?: string | null,
   deps?: { runAsImpl?: (who: string, options: { env: Record<string, string>; prompt: string; out: string }) => Promise<{ code: number | null; stdout?: string; stderr?: string }>; checkout?: (call: SimoneCall, dir: string) => Promise<{ head: string; earlier: boolean } | null> }): Promise<SimoneAttempt>;
@@ -45,6 +46,7 @@ export function launcherStop(result: {
 export function runOnCodex(options: {
   home: string;
   work: string;
+  logDir?: string;
   socket: string;
   prompt: string;
   spoken?: boolean;

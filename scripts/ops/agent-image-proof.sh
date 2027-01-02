@@ -26,6 +26,7 @@ done
 agy="$(sed -n 's/^antigravity=//p' scripts/ops/runner.pin)"
 [ -n "$agy" ] && inside "${open[@]}" "$image" -c 'agy --version' 2>&1 | grep -qF "$agy"; say "Antigravity is the pinned $agy" $?
 inside "$image" -c '[ -x /usr/local/bin/agy ] && [ ! -w /usr/local/bin/agy ] && [ ! -w /usr/local/bin ] && [ ! -w /usr/local/lib/agent-jail ] && [ ! -w /usr/local/lib/agent-jail/agent-jail.mjs ] && [ ! -w /usr/local/lib/agent-jail/real/agy ]'; say "a turn cannot replace Antigravity or the CLI jail" $?
+inside "$image" -c '[ -x "$HOME/bin/ai-run" ] && [ ! -w "$HOME/bin" ] && [ ! -w "$HOME/bin/ai-run" ]'; say "the runner cannot rewrite the tools it starts outside every jail" $?
 echo "image size: $(docker image inspect --format '{{.Size}}' "$image") bytes"
 ! docker history --no-trunc --format '{{.CreatedBy}}' "$image" | grep -qE 'sk-ant-|gh[pousr]_[A-Za-z0-9]{20}|(TOKEN|SECRET|API_KEY)='; say "no key in the image's layers" $?
 ! docker inspect --format '{{json .Config.Env}}' "$image" | grep -qE 'TOKEN|SECRET|API_KEY'; say "no key in the image's settings" $?

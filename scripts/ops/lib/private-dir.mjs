@@ -13,6 +13,16 @@ export function privateDir(home = homedir()) {
   return existsSync(dir) ? dir : null;
 }
 
+// ai-run writes a lane's limit note to $HOME/.boss-os/lane-cooldown by default, through a temp file a link could stand
+// at. In the cloud the runner names its own folder instead; on her Mac nothing is set, so ai-run keeps its default.
+export function cooldownDir(env = process.env, home = homedir()) {
+  return env.AI_RUN_COOLDOWN_DIR || join(privateDir(home) ?? join(home, ".boss-os"), "lane-cooldown");
+}
+
+export function cooldownEnv(home = homedir()) {
+  return privateDir(home) ? { AI_RUN_COOLDOWN_DIR: join(privateDir(home), "lane-cooldown") } : {};
+}
+
 export function scratchDir(prefix, home = homedir()) {
   return mkdtempSync(join(privateDir(home) ?? tmpdir(), prefix));
 }

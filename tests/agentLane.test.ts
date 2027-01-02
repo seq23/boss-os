@@ -3,7 +3,7 @@
  * with the turn it was given, what it may print in a public log, and who may start it.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -183,6 +183,16 @@ describe("Noelle's GitHub turn", () => {
     expect(asked.prompt).toContain("ALPHA-PLAYBOOK");
     expect(asked.prompt).not.toContain("HELD-PLAYBOOK");
     expect(asked.prompt).toContain("# Working rules");
+  });
+
+  it("keeps her settings in the runner's own folder in the cloud, and tells her jail which one is hers", async () => {
+    const home = mkdtempSync(join(tmpdir(), "noelle-home-"));
+    mkdirSync(join(home, ".agent-private"));
+    let asked: any;
+    await noelleTurn({ ...env, HOME: home }, { api: boss().api, runAsImpl: (async (_key: string, opts: any) => { asked = opts; return { code: 0, out: "ok then." }; }) as any });
+    const settings = String(/--settings (\S+)/.exec(asked.env.AI_RUN_CLAUDE_ARGS)![1]);
+    expect(settings).toBe(join(home, ".agent-private", asked.env.AGENT_TOOLS_TURN, "settings.json"));
+    expect(asked.env.AI_RUN_COOLDOWN_DIR).toBe(join(home, ".agent-private", "lane-cooldown"));
   });
 
   it("does nothing when the lease is no longer hers", async () => {

@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
-import { privateDir } from "./lib/private-dir.mjs";
+import { cooldownEnv, privateDir } from "./lib/private-dir.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { COPY_MARKER, pullMemoryCopy, macMemoryCopy } from "./lib/simone-memory-copy.mjs";
 import { INDEX_PREFIX } from "../../src/shared/boss/simone/memoryCopy.mjs";
@@ -339,6 +339,7 @@ export function childEnvironment(env, home, settings, promptFile, { credit = fal
     USER: env.USER ?? "",
     PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
     TMPDIR: "/tmp",
+    ...cooldownEnv(home),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
@@ -861,15 +862,17 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
   const id = randomUUID();
   const runtime = join(home, ".boss-os", "simone");
   const work = join(runtime, "runs", id);
-  // In the cloud image this turn's settings and tools socket sit in a folder only this turn's own jail shows: the
-  // jail is handed its name (AGENT_TOOLS_TURN, jail/inside.sh) and a helper, started by the runner, never is.
+  // In the cloud image what the runner writes and later reads or trusts for this turn (settings, tools socket, her
+  // rules, the session log, codex.log) sits in a folder only this turn's own jail shows, read-only: the jail is handed
+  // its name (AGENT_TOOLS_TURN, jail/inside.sh) and a helper, started by the runner, never is. A jailed program can
+  // write ~/.boss-os, where a link left at a name the runner then opens would be followed outside every jail.
   const own = privateDir(home);
   const turnDir = own ? join(own, id) : null;
   const turnEnv = turnDir ? { AGENT_TOOLS_TURN: id } : {};
   const settings = turnDir ? join(turnDir, "settings.json") : join(runtime, `${id}.settings.json`);
-  const promptFile = join(work, "persona.md");
+  const promptFile = join(turnDir ?? work, "persona.md");
   const socket = join(turnDir ?? work, "tools.sock");
-  const sessionLog = join(runtime, `${id}.jsonl`);
+  const sessionLog = turnDir ? join(turnDir, "session.jsonl") : join(runtime, `${id}.jsonl`);
   const dirs = [work, join(simoneHome, "notes"), join(simoneHome, "tasks")];
   await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true, mode: 0o700 })));
   if (/\s/.test(work)) throw new Error("NAMED STOP [SIMONE_PATH_HAS_SPACES] Simone's launcher requires a path without spaces");
@@ -884,7 +887,7 @@ export async function runAgent(call, prompt, api, lane = "claude_seat", model = 
     { searchLog: provider === "codex" ? null : sessionLog });
   try {
     if (provider === "codex") {
-      const outcome = await runOnCodex({ home, work, socket, turnEnv, spoken: walled || capability, prompt: [rules, persona, context].join("\n\n") });
+      const outcome = await runOnCodex({ home, work, logDir: turnDir ?? work, socket, turnEnv, spoken: walled || capability, prompt: [rules, persona, context].join("\n\n") });
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     if (provider === "agy") {
@@ -996,7 +999,7 @@ export async function runOnAgy({ home, id, work, lane = "agy_claude", model, soc
 }
 
 
-export function codexAgentArgs(output, socket, { spoken = false } = {}) {
+export function codexAgentArgs(socket, { spoken = false } = {}) {
   const server = join(HERE, "lib", "simone-tool-server.mjs");
   return [
     "--ask-for-approval", "never", "--disable", "shell_tool", "--disable", "apps",
@@ -1008,8 +1011,20 @@ export function codexAgentArgs(output, socket, { spoken = false } = {}) {
     "-c", "mcp_servers.simone.required=true", "-c", `mcp_servers.simone.tool_timeout_sec=${Math.ceil(HELPER_CLIENT_TIMEOUT_MS / 1000) + 5}`,
     "-c", 'mcp_servers.simone.default_tools_approval_mode="approve"',
     "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral",
-    "--json", "--output-last-message", output, "--", "-",
+    "--json", "--", "-",
   ];
+}
+
+// Her answer is the last agent message on Codex's own output stream, never a file in the run folder, which anything on
+// the machine that can write it could swap for a link. https://learn.chatgpt.com/docs/non-interactive-mode (--json)
+export function codexAnswer(log) {
+  let answer = "";
+  for (const line of log.split("\n")) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.type === "item.completed" && event.item?.type === "agent_message" && typeof event.item.text === "string") answer = event.item.text;
+  }
+  return answer.trim();
 }
 
 export function codexWebReceipts(log) {
@@ -1039,9 +1054,8 @@ export function codexToolsUnreachable(log) {
   return lost && !answered ? "TOOLS_UNREACHABLE" : null;
 }
 
-export async function runOnCodex({ home, work, socket, prompt, spoken = false, execImpl = runFile, turnEnv = {} }) {
-  const output = join(work, "codex-result");
-  const logFile = join(work, "codex.log");
+export async function runOnCodex({ home, work, logDir = work, socket, prompt, spoken = false, execImpl = runFile, turnEnv = {} }) {
+  const logFile = join(logDir, "codex.log");
   const writeCodexLog = (entry) => writeFile(logFile, entry, { mode: 0o600 }).catch(() => {});
   const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", ...turnEnv };
   const options = { cwd: work, env, timeout: 10_000 };
@@ -1056,7 +1070,7 @@ export async function runOnCodex({ home, work, socket, prompt, spoken = false, e
     await writeCodexLog(`[login status not signed in]\nstdout:\n${status.stdout ?? ""}\nstderr:\n${status.stderr ?? ""}\n`);
     return stoppedRun("CODEX_NOT_SIGNED_IN");
   }
-  const running = execImpl("codex", codexAgentArgs(output, socket, { spoken }), {
+  const running = execImpl("codex", codexAgentArgs(socket, { spoken }), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
   running.child?.stdin?.on("error", () => { /* The exec result reports why the child exited. */ });
@@ -1086,11 +1100,8 @@ export async function runOnCodex({ home, work, socket, prompt, spoken = false, e
   // Its words are not a finished turn when none of her tools answered: no web receipt keeps it, so the next lane runs.
   const unreached = codexToolsUnreachable(launched.stdout);
   if (unreached) return stoppedRun(unreached);
-  const text = await readFile(output, "utf8").catch((error) => {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  });
-  if (!text.trim()) {
+  const text = codexAnswer(launched.stdout);
+  if (!text) {
     const stop = isCodexUsageLimit(launched.stdout, launched.stderr) ? "CODEX_LIMIT" : "CODEX_NO_OUTPUT";
     return { ...stoppedRun(stop), receipts };
   }

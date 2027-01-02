@@ -13,7 +13,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { cooldownEnv, scratchDir } from "./lib/private-dir.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
@@ -167,7 +168,9 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {}, stor
     const prompt = noellePrompt({ rules: readFileSync(RULES_FILE, "utf8"), persona: noellePersona(env.HOME ?? homedir()), call, context, place: placeOf(env) });
     if (containsCredential(prompt, env)) return await release("refused", "SECRET_INPUT", "a credential was found in her input");
     const work = mkdtempSync(join(tmpdir(), "noelle-turn-"));
-    const settings = join(mkdtempSync(join(tmpdir(), "noelle-walls-")), "settings.json");
+    // In the cloud her settings sit in the runner's own folder, not shared /tmp; her jail is shown this one, read-only.
+    const walls = scratchDir("noelle-walls-", env.HOME ?? homedir());
+    const settings = join(walls, "settings.json");
     writeFileSync(settings, JSON.stringify({ permissions: { allow: ["WebSearch"] } }), { mode: 0o600 });
     const lockedArgs = `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools WebSearch --max-turns 20`;
     facts.lane = "claude_seat";
@@ -178,6 +181,7 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {}, stor
         GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
         AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1", AI_RUN_CLAUDE_ARGS: lockedArgs,
         CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN,
+        ...cooldownEnv(env.HOME ?? homedir()), AGENT_TOOLS_TURN: basename(walls),
       },
     });
     const text = String(run?.out ?? "").trim();

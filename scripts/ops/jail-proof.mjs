@@ -11,7 +11,7 @@
  * https://code.claude.com/docs/en/env-vars
  */
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
@@ -346,6 +346,57 @@ say("now: Codex reads its own sign-in and not Antigravity's, and Antigravity the
 const planting = await run(JAIL, ["/bin/sh", "-c", `echo x 2>/dev/null > ${signIns[0]}.planted && echo WROTE; echo END`]);
 say("now: a program without the sign-in cannot write that folder either", planting.out.trim() === "END", planting.out.trim().replaceAll("\n", " "));
 for (const file of signIns) rmSync(file);
+
+// 7g. Planted links: nothing the runner writes for a turn, and later reads or trusts, sits where a jailed program can
+// leave a link at its name. Made-up values; the "victim" stands for a file the runner runs outside every jail.
+const { runAgent } = await import("./simone.mjs");
+const planted = mkdtempSync(join(tmpdir(), "victim-"));
+const victim = join(planted, "runner-file");
+writeFileSync(victim, "made-up-untouched\n");
+const untouched = () => readFileSync(victim, "utf8") === "made-up-untouched\n";
+const inJail = async (code, args, turn) => (await run(JAIL, ["/bin/sh", "-c", code, "sh", ...args],
+  { env: turn ? { ...noKeys, AGENT_TOOLS_TURN: turn } : noKeys })).out.trim().replaceAll("\n", " ");
+const LINK = `for f in "$@"; do ln -sfn ${victim} "$f" 2>/dev/null && echo LINKED; (echo forged >> "$f") 2>/dev/null && echo WROTE; done; echo END`;
+const herCall = { id: "tsk", lease: 1, roster: [], message: { body: "hello", source: "boss_page" } };
+const brokerStub = async () => ({ ok: true });
+let linked = "did not run";
+await runAgent(herCall, "PROMPT", brokerStub, "claude_seat", null, {
+  runAsImpl: async (_who, options) => {
+    const args = options.env.AI_RUN_CLAUDE_ARGS;
+    const files = [options.out, /--append-system-prompt-file (\S+)/.exec(args)[1], /--settings (\S+)/.exec(args)[1]];
+    linked = `${await inJail(LINK, files, options.env.AGENT_TOOLS_TURN)} ${await inJail(LINK, files, "")}`;
+    // ai-run adds the next lane's words to the same log when a lane fails over.
+    appendFileSync(options.out, "made-up second lane\n");
+    return { code: 0, stdout: "", stderr: "" };
+  },
+});
+say("now: a helper cannot link or write her session log, her rules or her settings", linked === "END END" && untouched(), linked);
+
+const runsDir = "/home/node/.boss-os/simone/runs";
+const ran = new Set(existsSync(runsDir) ? readdirSync(runsDir) : []);
+const codexSaid = await runAgent(herCall, "PROMPT", brokerStub, "codex_seat", null, {});
+const left = readdirSync(runsDir).filter((id) => !ran.has(id)).flatMap((id) => readdirSync(join(runsDir, id)));
+say("now: the Codex lane leaves no log or answer file in a folder a helper can write", JSON.stringify(codexSaid).includes("CODEX_NOT_SIGNED_IN") && !left.some((name) => /codex|persona/.test(name)), `left: ${left.join(" ") || "nothing"}; ${JSON.stringify(codexSaid).slice(0, 160)}`);
+
+const { defaultLedgerFile, readLedger, writeLedger } = await import("./simone/land.mjs");
+writeLedger({ "boss-os#1": { branch: "made-up" } });
+const forged = await inJail(`(echo '{"boss-os#2":{}}' > "$1") 2>/dev/null && echo WROTE; ln -sfn ${victim} "$2" 2>/dev/null && echo LINKED; echo END`,
+  [defaultLedgerFile(), `${defaultLedgerFile()}.${process.pid}.tmp`], "");
+writeLedger(readLedger());
+say("now: a helper cannot forge the list of pull requests that are hers", forged === "END" && Object.keys(readLedger()).join() === "boss-os#1" && untouched(), forged);
+
+const { appendRow, spoolDir } = await import("./lib/agent-actions.mjs");
+const spool = join(spoolDir("proof"), "pending.jsonl");
+mkdirSync(spoolDir("proof"), { recursive: true });
+await inJail(`ln -sfn ${victim} "$1"`, [spool], "");
+let refused = "";
+try { appendRow("proof", { made: "up" }); } catch (error) { refused = error.code; }
+say("now: the runner does not write its action log through a planted link", refused === "ELOOP" && untouched(), `refused ${refused || "nothing"}`);
+rmSync(spool, { force: true });
+
+const cooling = process.env.AI_RUN_COOLDOWN_DIR ?? "";
+const cooled = await inJail(`mkdir -p "$1" 2>/dev/null && ln -sfn ${victim} "$1/made-up.tmp" 2>/dev/null && echo LINKED; echo END`, [cooling || "/home/node/.boss-os/lane-cooldown"], "");
+say("now: ai-run keeps its limit notes where no helper can write", cooling.startsWith("/home/node/.agent-private/") && cooled === "END", `${cooling || "no folder named"}; ${cooled}`);
 
 console.log(failed ? "NAMED STOP [AGENT_KEYS_REACHABLE] an agent's shell is not held off the runner's keys" : "no agent shell here reads the runner's keys");
 process.exit(failed);

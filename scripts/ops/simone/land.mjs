@@ -30,6 +30,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { makeRow } from "../../../src/shared/boss/agents/actionCheck.mjs";
 import { appendRow } from "../lib/agent-actions.mjs";
+import { privateDir } from "../lib/private-dir.mjs";
 import { spawn } from "node:child_process";
 import { bodyStop, changedFiles, declaredClass, judgeDiff, MAX_CLASS_DIFF, readClass, readVerdict } from "../lib/agent-land-judge.mjs";
 import { OWNER_SOURCES, shipGate } from "./ship.mjs";
@@ -41,7 +42,9 @@ export const LAND_REPO = "boss-os";
 export const LAND_PROJECT = "seq23/boss-os";
 const failure = (code, extra = {}) => ({ ok: false, code, ...extra });
 
-export const defaultLedgerFile = () => join(homedir(), ".boss-os", "simone", "prs.json");
+// In the cloud her own-PR receipts sit in the runner's own folder: a jailed program can write ~/.boss-os, and a forged
+// receipt would make someone else's PR hers.
+export const defaultLedgerFile = () => join(privateDir() ?? join(homedir(), ".boss-os", "simone"), "prs.json");
 export const defaultTasksDir = () => process.env.LAND_AFTER_TASKS || join(homedir(), "Work", "tasks");
 export const sheetSlug = (pr) => `simone-pr-${pr}`;
 
