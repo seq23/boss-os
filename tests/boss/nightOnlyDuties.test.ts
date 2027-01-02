@@ -55,5 +55,8 @@ describe("a night-only duty whose run failed waits for its next night", () => {
   it("NEGATIVE: every other duty still catches up the next day", async () => {
     const { run } = await ask("duty_lp_daily", "lp-daily.mjs", ct("2026-12-23T05:45:00"), ct("2026-12-25T05:45:00"));
     expect(run).toBe(true);
+    // A daily duty always has a slot close by, so only a weekly one can tell whether the gate spread to it.
+    const weekly = await ask("duty_kdp_publish", "kdp-publish.sh", ct("2026-12-27T22:15:00"), ct("2026-12-29T22:15:00"));
+    expect(weekly.run).toBe(true);
   });
 });
