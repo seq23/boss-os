@@ -18,6 +18,8 @@ on:
       - "workers/jobs-runner/jail/**"
       - "scripts/ops/jail-proof.mjs"
       - "scripts/ops/lib/helper.mjs"
+      - "scripts/ops/simone.mjs"
+      - "scripts/ops/lib/private-dir.mjs"
 
 permissions:
   contents: read

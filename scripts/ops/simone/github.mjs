@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { WEST_PEEK_REPOS } from "../../../src/shared/boss/grid.mjs";
@@ -9,6 +9,7 @@ import { TECH_HOLDS, techHeld } from "../../../src/shared/boss/techDoor.mjs";
 import { gridRepoNames } from "../../../src/shared/boss/repoChange/lane.mjs";
 import { HER_REPOS } from "../noelle-guard.mjs";
 import { requireIsolation } from "../noelle-github.mjs";
+import { scratchDir } from "../lib/private-dir.mjs";
 import { SIMONE_TRAILER, hasChiefTrailer, simoneProtectedPath } from "./chief-signoff.mjs";
 import { publicDraftProblem, repoKnownRuns } from "./public-draft.mjs";
 import { LAND_REPO, pushHold, recordLanded, recordReceipt, simoneLand } from "./land.mjs";
@@ -175,7 +176,7 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
   if (["land", "land_status", "ship", "ship_status"].includes(action)) {
     // Her own boss-os fix, landed through land itself (land.mjs). `land` takes only the "none" class; `ship` carries
     // her quoted words, which come from the run she started (deps.owner), never from an argument.
-    const scratch = mkdtempSync(join(tmpdir(), "simone-land-"));
+    const scratch = scratchDir("simone-land-");
     try {
       return await simoneLand(args, {
         gh, exec: deps.exec ?? runLand, hasCredential, record: deps.record ?? recordLanded,
@@ -228,7 +229,7 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
   const draftPr = !ask; // Wren's gate refuses a draft; every other PR of hers opens as one.
   const held = () => pushHold(branch, Object.fromEntries(Object.entries(ledger).filter(([, value]) => value)));
   if (action === "draft" && held()) return failure("LAND_IN_PROGRESS");
-  const scratch = mkdtempSync(join(tmpdir(), "simone-git-"));
+  const scratch = scratchDir("simone-git-");
   const repoUrl = `https://github.com/${project}.git`;
   const git = (params, input) => execute("git", [
     "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", ...params,

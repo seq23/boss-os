@@ -5,12 +5,11 @@
  * mail); only its one result line, which is built to be public, is printed.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runLeased } from "./lib/agent-turn-lease.mjs";
+import { scratchDir } from "./lib/private-dir.mjs";
 import { bossMachine } from "./noelle.mjs";
 
 /** Run a command in its own process group; a stop ends the whole group, not just the first process. */
@@ -59,16 +58,17 @@ function savedCommit(app, env) {
 
 /**
  * Bring main as it is now. "fresh": done. "unreachable": GitHub did not hand it over in time and the tree is untouched.
- * "broken": the tree or its packages are part way, which is never run.
+ * "modules-changed": main needs other packages than the image carries, and the tree is untouched. Nothing is installed
+ * here: packages come from the built image only, so no install script runs outside a jail. "broken": the tree is part
+ * way, which is never run.
  */
 async function refresh(app, signal, start, env, limit) {
-  const lock = () => createHash("sha256").update(readFileSync(join(app, "package-lock.json"))).digest("hex");
   const run = (cmd, args, stop = signal) => start(cmd, args, { cwd: app, env: plainEnv(env) }, stop);
-  const before = lock();
   const fetched = await run("git", ["fetch", "-q", "--depth", "1", "origin", "main"], AbortSignal.any([signal, AbortSignal.timeout(limit)]));
   if (fetched !== 0) return "unreachable";
-  if ((await run("git", ["reset", "-q", "--hard", "FETCH_HEAD"])) !== 0) return "broken";
-  return before === lock() || (await run("npm", ["ci", "--no-audit", "--no-fund"])) === 0 ? "fresh" : "broken";
+  const modules = await run("git", ["diff", "--quiet", "HEAD", "FETCH_HEAD", "--", "package-lock.json"]);
+  if (modules === 1) return "modules-changed";
+  return modules === 0 && (await run("git", ["reset", "-q", "--hard", "FETCH_HEAD"])) === 0 ? "fresh" : "broken";
 }
 
 /** The probe the image is proven with (agent-image-proof.sh): the CLI jail starts and the sandbox starts inside it, or no turn. An image with no jail fails it. */
@@ -109,14 +109,18 @@ export async function main(env = process.env, { fetchImpl = fetch, run = stoppab
       if (signal.aborted) return 143;
       // Which saved commit this turn runs on; empty when it runs main as it is now.
       let offline = "";
-      if (refreshed === "unreachable" && saved && Date.now() - saved.at <= SAVED_CODE_MAX_AGE_MS) {
-        offline = `${saved.sha} of ${new Date(saved.at).toISOString().slice(0, 10)}`;
+      const recent = Boolean(saved) && Date.now() - saved.at <= SAVED_CODE_MAX_AGE_MS;
+      const own = recent ? `${saved.sha} of ${new Date(saved.at).toISOString().slice(0, 10)}` : "";
+      if (refreshed === "unreachable" && recent) {
+        offline = own;
         log(`NAMED EVENT [SAVED_CODE_RUN] GitHub could not be reached; running the image's own commit ${offline}`);
+      } else if (refreshed === "modules-changed" && recent) {
+        log(`NAMED EVENT [IMAGE_CODE_RUN] main needs other packages than this image carries; running the image's own commit ${own} until the image is rebuilt`);
       } else if (refreshed !== "fresh") {
         log("NAMED STOP [CODE_NOT_REFRESHED] could not bring main, and no saved code recent enough to run instead");
         return 9;
       }
-      const result = join(mkdtempSync(join(tmpdir(), "agent-turn-")), "result");
+      const result = join(scratchDir("agent-turn-"), "result");
       ran = true;
       const code = await run(process.execPath, ["scripts/ops/agent-turn.mjs"], { cwd: app, env: { ...env, AGENT_TURN_RESULT: result, AGENT_CODE_SAVED: offline } }, signal);
       let lines = [];

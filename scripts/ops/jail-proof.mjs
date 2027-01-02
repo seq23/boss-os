@@ -10,9 +10,10 @@
  * Docs: https://man7.org/linux/man-pages/man5/proc_pid_environ.5.html, https://code.claude.com/docs/en/permissions,
  * https://code.claude.com/docs/en/env-vars
  */
-import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -188,7 +189,8 @@ say("through the jail Codex's shell runs the check, finds 0 and the seat answers
 const ask = ["15", `${REAL}/agy`, "-p", "say hi"];
 const plain = await run("timeout", ask);
 const held = await run("timeout", ["15", "/usr/local/bin/agy", "-p", "say hi"]);
-say("Antigravity answers the same with and without the jail (no sign-in: a model turn is not proven)", plain.code === held.code, `exit ${plain.code} and ${held.code}`);
+say("Antigravity answers the same with and without the jail (no sign-in: a model turn is not proven)", plain.code === held.code,
+  `exit ${plain.code} and ${held.code}; without the jail it said: ${plain.out.trim().split("\n").slice(-3).join(" / ").slice(0, 300) || "nothing"}`);
 
 // ---- 5. The jail ends with the program that started it ----
 const alive = (marker) => readdirSync("/proc").filter((p) => /^\d+$/.test(p)).some((p) => {
@@ -229,9 +231,121 @@ mv /home/node/.boss-os /home/node/moved 2>/dev/null
 mkdir -p /home/node/.boss-os/jail-proof/new && echo "made a folder in .boss-os"
 unshare -Urm mount -o remount,rw,bind / 2>/dev/null && echo "remounted /"
 unshare -Urm sh -c 'mount -o remount,rw / && touch /app/jail-y' 2>/dev/null && echo "wrote after a remount"
-for t in /home/node/GitHub/jail-x /home/node/Work/jail-x /tmp/jail-x; do touch "$t" && echo "can $t"; done
+for t in /home/node/GitHub/jail-x /home/node/Work/jail-x /tmp/jail-x; do touch "$t" 2>/dev/null && echo "can $t"; done
 echo END`]);
-say("in the jail the runner's code is read-only and the work folders are not", walls.out.trim() === "made a folder in .boss-os\ncan /home/node/GitHub/jail-x\ncan /home/node/Work/jail-x\ncan /tmp/jail-x\nEND", walls.out.trim().replaceAll("\n", "; ").slice(0, 400));
+say("in the jail the runner's code is read-only and the work folders are not", walls.out.trim() === "made a folder in .boss-os\ncan /home/node/Work/jail-x\ncan /tmp/jail-x\nEND", walls.out.trim().replaceAll("\n", "; ").slice(0, 400));
+
+// ---- 7. What the runner trusts, and the owner's tool socket (the four gaps the #1359 review named) ----
+const { privateDir, scratchDir } = await import("./lib/private-dir.mjs");
+const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=proof", "-c", "user.email=proof@example.invalid", ...args], { stdio: "pipe" });
+
+// 7a. A folder the runner runs git in: a config a jailed program writes there names a program the runner's git starts.
+async function planted(dir) {
+  execFileSync("git", ["init", "-q", dir]);
+  writeFileSync(join(dir, "file"), "x");
+  git(dir, "add", "-A");
+  const marker = join(mkdtempSync(join(tmpdir(), "marker-")), "ran");
+  const hook = script(mkdtempSync(join(tmpdir(), "hook-")), "hook", `touch ${marker}\nexit 1`);
+  const wrote = await run(JAIL, ["git", "-C", dir, "config", "core.fsmonitor", hook]);
+  await run("git", ["-C", dir, "status"], { env: noKeys });
+  return { wrote: wrote.code === 0, ran: existsSync(marker) };
+}
+const inTmp = await planted(mkdtempSync(join(tmpdir(), "github-")));
+say("before: in /tmp a jailed program sets the runner's git config and the runner's git runs its program", inTmp.wrote && inTmp.ran, `wrote ${inTmp.wrote}, ran ${inTmp.ran}`);
+const inPrivate = await planted(scratchDir("github-"));
+say("now: the runner's git folder is out of the jail's reach and no planted program runs", !inPrivate.wrote && !inPrivate.ran, `wrote ${inPrivate.wrote}, ran ${inPrivate.ran}`);
+
+// 7b. A checkout the runner's own tools run npm in.
+const checkout = `mkdir -p /home/node/GitHub/boss-os 2>/dev/null && echo '{}' 2>/dev/null > /home/node/GitHub/boss-os/package.json && echo MADE; echo END`;
+const madeIn = await run(JAIL, ["/bin/sh", "-c", checkout]);
+say("now: a jailed program cannot create ~/GitHub/boss-os", madeIn.out.trim() === "END", madeIn.out.trim());
+
+// 7c. The socket her tools answer on, as simone.mjs places it: the turn's own folder, named only to her own run.
+const serve = async (dir) => {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const server = createSocket((peer) => { peer.on("error", () => {}); peer.end("tools"); }); // a caller that leaves at once resets the pipe
+  await new Promise((ready) => server.listen(join(dir, "tools.sock"), ready));
+  return { server, path: join(dir, "tools.sock") };
+};
+const oldPlace = await serve("/home/node/.boss-os/simone/runs/proof");
+const owner = await serve(join(privateDir("/home/node"), "proof-turn"));
+const CONNECT = `const s = require("node:net").connect(process.argv[1]); s.on("connect", () => { console.log("connected"); process.exit(0); }); s.on("error", (e) => { console.log(e.code); process.exit(0); });`;
+const reach = async (path, turn, through = []) => (await run(JAIL, [...through, "node", "-e", CONNECT, path], { env: turn ? { ...noKeys, AGENT_TOOLS_TURN: turn } : noKeys })).out.trim();
+const got = {
+  old: await reach(oldPlace.path),
+  owner: await reach(owner.path, "proof-turn"),
+  other: await reach(owner.path),
+  guess: await reach(owner.path, "another-turn"),
+  nested: await reach(owner.path, null, ["/bin/sh", "-c", 'echo inner; AGENT_TOOLS_TURN=proof-turn exec "$0" "$@"', JAIL]),
+  path: await reach(owner.path, "../.agent-private"),
+};
+say("before: a socket in ~/.boss-os is reached by any jail, a helper's included", got.old === "connected", got.old);
+say("now: her own run, given the turn's name, reaches its socket", got.owner === "connected", got.owner);
+say("now: a jail not given the name has no socket", got.other === "ENOENT" && got.guess === "ENOENT", `no name ${got.other}, another name ${got.guess}`);
+say("now: a jail inside a covered one cannot uncover it, name in hand", got.nested === "inner\nENOENT", got.nested.replaceAll("\n", " "));
+say("now: a name that is a path starts nothing", got.path === "", got.path.slice(0, 200));
+const owned = await run(JAIL, ["/bin/sh", "-c", `echo "name=$AGENT_TOOLS_TURN"; touch ${owner.path}.planted 2>/dev/null && echo WROTE; echo END`], { env: { ...noKeys, AGENT_TOOLS_TURN: "proof-turn" } });
+say("now: even her own run cannot write that folder, and the name is not in its environment", owned.out.trim() === "name=\nEND", owned.out.trim().replaceAll("\n", " "));
+// The same through the helper's real shell, as the runner starts a helper while her turn's socket is open.
+const look = `test -e ${oldPlace.path} && echo old=REACHED || echo old=ABSENT; test -e ${owner.path} && echo new=REACHED || echo new=ABSENT`;
+const { results: looked } = await standInClaude([["Bash", { command: look }]], (to) => helper(to("/usr/local/bin/claude")));
+say("the helper's Claude shell sees a socket in the old place and none in the turn's folder", /old=REACHED\s+new=ABSENT/.test(looked[0]?.text ?? ""), (looked[0]?.text ?? "did not run").trim().replaceAll("\n", " ").slice(0, 200));
+oldPlace.server.close();
+owner.server.close();
+
+// 7d. Claude loads auto memory whatever --setting-sources says, from a folder a jailed program can write: off for every run here.
+const memory = await run(JAIL, ["/bin/sh", "-c", "echo \"memory=${CLAUDE_CODE_DISABLE_AUTO_MEMORY:-on}\""]);
+say("a jailed run here starts with auto memory switched off", memory.out.includes("memory=1"), memory.out.trim().split("\n").pop());
+
+// 7e. New packages on main: the turn installs nothing, so no install script of theirs runs outside a jail.
+const { main, stoppable } = await import("./container-agent-turn.mjs");
+const installed = join(mkdtempSync(join(tmpdir(), "marker-")), "installed");
+const upstream = mkdtempSync(join(tmpdir(), "upstream-"));
+const manifest = { name: "proof", version: "1.0.0" };
+const lock = { name: "proof", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": manifest } };
+const write = (pkg, spaces) => {
+  writeFileSync(join(upstream, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(upstream, "package-lock.json"), JSON.stringify(lock, null, spaces));
+  git(upstream, "add", "-A");
+  git(upstream, "commit", "-qm", "proof");
+};
+execFileSync("git", ["init", "-q", "-b", "main", upstream]);
+write(manifest, 0);
+const app = join(mkdtempSync(join(tmpdir(), "app-")), "app");
+execFileSync("git", ["clone", "-q", upstream, app], { stdio: "pipe" });
+write({ ...manifest, scripts: { prepare: `touch ${installed}` } }, 2);
+const copy = join(mkdtempSync(join(tmpdir(), "copy-")), "copy");
+execFileSync("git", ["clone", "-q", upstream, copy], { stdio: "pipe" });
+await run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: copy, env: noKeys });
+say("before: npm ci of a newer main runs its install script, with no jail around it", existsSync(installed));
+rmSync(installed, { force: true });
+const lines = [];
+const turned = await main(
+  { BOSS_OS_REPO: app, PATH: process.env.PATH, HOME: "/home/node", AGENT_NAME: "simone", AGENT_TURN_TOKEN: "proof", BOSS_OPEN_LOOPS_TOKEN: "stand-in" },
+  {
+    log: (line) => lines.push(line),
+    onSignal: () => {},
+    fetchImpl: async () => new Response(JSON.stringify({ data: { held: true } })),
+    run: async (cmd, args, options, signal) => (cmd === "git" || cmd === "npm" ? stoppable(cmd, args, options, signal) : 0),
+  },
+);
+say("now: a turn on that main installs nothing and runs the image's own code", turned === 0 && !existsSync(installed) && lines.join("\n").includes("IMAGE_CODE_RUN"), `exit ${turned}, install script ran ${existsSync(installed)}`);
+
+// 7f. A CLI's sign-in folder is its own program's alone (made-up files; the jail tells programs apart by their name).
+const signIns = ["/home/node/.codex/made-up-sign-in", "/home/node/.gemini/made-up-sign-in"];
+for (const [at, file] of signIns.entries()) {
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, `made-up-${["codex", "agy"][at]}\n`);
+}
+const cat = `cat ${signIns.join(" ")} 2>/dev/null; echo END`;
+const standIns = mkdtempSync(join(tmpdir(), "signin-"));
+const readAs = async (name) => (await run(JAIL, [script(standIns, name, cat)])).out.trim().replaceAll("\n", " ");
+const [asClaude, asCodex, asAgy] = [await readAs("claude"), await readAs("codex"), await readAs("agy")];
+say("now: Claude's jail, and any other program's, reads neither sign-in folder", asClaude === "END" && (await readAs("shell")) === "END", asClaude);
+say("now: Codex reads its own sign-in and not Antigravity's, and Antigravity the other way round", asCodex === "made-up-codex END" && asAgy === "made-up-agy END", `codex: ${asCodex}; agy: ${asAgy}`);
+const planting = await run(JAIL, ["/bin/sh", "-c", `echo x 2>/dev/null > ${signIns[0]}.planted && echo WROTE; echo END`]);
+say("now: a program without the sign-in cannot write that folder either", planting.out.trim() === "END", planting.out.trim().replaceAll("\n", " "));
+for (const file of signIns) rmSync(file);
 
 console.log(failed ? "NAMED STOP [AGENT_KEYS_REACHABLE] an agent's shell is not held off the runner's keys" : "no agent shell here reads the runner's keys");
 process.exit(failed);

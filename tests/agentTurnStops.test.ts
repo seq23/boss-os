@@ -57,8 +57,8 @@ describe("no sandbox, no turn", () => {
   });
 });
 
-describe("fetching and installing get no secret", () => {
-  it("gives the sandbox probe, git and npm ci only PATH and HOME, and the turn what it needs", async () => {
+describe("fetching gets no secret", () => {
+  it("gives the sandbox probe and git only PATH and HOME, installs nothing, and gives the turn what it needs", async () => {
     const app = mkdtempSync(join(tmpdir(), "stops-"));
     writeFileSync(join(app, "package-lock.json"), "{}");
     const given: { cmd: string; env: Record<string, string | undefined> }[] = [];
@@ -71,14 +71,12 @@ describe("fetching and installing get no secret", () => {
         fetchImpl: async () => new Response(JSON.stringify({ data: { held: true } })),
         run: async (cmd, args, options) => {
           given.push({ cmd: cmd === process.execPath ? "turn" : cmd, env: options.env! });
-          // A new lockfile arrives with the code, so the install runs too.
-          if (cmd === "git" && args[0] === "reset") writeFileSync(join(app, "package-lock.json"), '{"new":true}');
           if (cmd === process.execPath) writeFileSync(options.env!.AGENT_TURN_RESULT!, "done REPLY_SENT\n");
           return 0;
         },
       },
     );
-    expect(given.map((call) => call.cmd)).toEqual([SANDBOX_PROBE[0], "git", "git", "npm", "turn"]);
+    expect(given.map((call) => call.cmd)).toEqual([SANDBOX_PROBE[0], "git", "git", "git", "turn"]);
     for (const call of given.slice(0, 4)) expect(call.env).toEqual({ PATH: "/usr/bin", HOME: "/home/node" });
     expect(given[4]!.env).toMatchObject(secrets);
   });
@@ -88,7 +86,7 @@ describe("what the container tells Boss OS at the end", () => {
   it("says the turn ran and answered, and prints its result lines", async () => {
     const seen = await turn();
     expect(seen.exit).toBe(0);
-    expect(seen.ran).toEqual([SANDBOX_PROBE[0], "git", "git", "turn"]);
+    expect(seen.ran).toEqual([SANDBOX_PROBE[0], "git", "git", "git", "turn"]);
     expect(seen.log).toEqual(["done REPLY_SENT lane=claude_seat", "not signed in: codex_seat"]);
     expect(seen.end).toEqual([{ agent: "simone", turn_id: "t1", ok: true, ran: true }]);
   });
@@ -177,10 +175,24 @@ function image(origin: string, days: number) {
   return { app, head: git("rev-parse", "--short", "HEAD").trim() };
 }
 
+/** An image whose real origin has one newer commit, which rewrites `file`. */
+function behind(file: string, days: number) {
+  const upstream = image("unused", days).app;
+  const app = join(mkdtempSync(join(tmpdir(), "behind-")), "app");
+  const when = new Date(Date.now() - days * 24 * 60 * 60_000).toISOString();
+  const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, encoding: "utf8" }).trim();
+  execFileSync("git", ["clone", "-q", upstream, app]);
+  writeFileSync(join(upstream, file), '{"scripts":{"prepare":"exit 1"}}');
+  git(upstream, "add", "-A");
+  git(upstream, "commit", "-qm", "main moved");
+  return { app, head: () => git(app, "rev-parse", "HEAD"), own: git(app, "rev-parse", "HEAD"), main: git(upstream, "rev-parse", "HEAD") };
+}
+
 /** One container turn whose git is the real one; only the sandbox probe and the turn itself are stand-ins. */
 async function realGit(app: string, { fetchLimit = 30_000, resetFails = false, extra = {} } = {}) {
   const log: string[] = [];
   const saved: (string | undefined)[] = [];
+  const cmds: string[] = [];
   const ends: Record<string, unknown>[] = [];
   const exit = await main(
     { BOSS_OS_REPO: app, PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), "home-")), BOSS_OPEN_LOOPS_TOKEN: "fixture-machine", AGENT_NAME: "simone", AGENT_TURN_TOKEN: "t1", ...extra },
@@ -193,6 +205,7 @@ async function realGit(app: string, { fetchLimit = 30_000, resetFails = false, e
         return new Response(JSON.stringify({ data: { held: true } }));
       },
       run: async (cmd, args, options, signal) => {
+        cmds.push(cmd);
         if (cmd === "git") return resetFails ? (args[0] === "reset" ? 1 : 0) : stoppable(cmd, args, options, signal, 200);
         if (cmd === process.execPath) {
           saved.push(options.env!.AGENT_CODE_SAVED);
@@ -202,8 +215,38 @@ async function realGit(app: string, { fetchLimit = 30_000, resetFails = false, e
       },
     },
   );
-  return { exit, log: log.join("\n"), saved, ran: ends[0]?.ran };
+  return { exit, log: log.join("\n"), saved, cmds, ran: ends[0]?.ran };
 }
+
+describe("main needing other packages than the image carries", () => {
+  it("installs nothing, leaves the tree on the image's own commit and runs that", async () => {
+    const repo = behind("package-lock.json", 1);
+    const seen = await realGit(repo.app);
+    expect(seen.exit).toBe(0);
+    expect(repo.head()).toBe(repo.own);
+    expect(seen.cmds).not.toContain("npm");
+    // Not a GitHub outage: her answer must not say it was.
+    expect(seen.saved).toEqual([""]);
+    expect(seen.log).toContain("NAMED EVENT [IMAGE_CODE_RUN]");
+  }, 30_000);
+
+  it("runs nothing when the image's own commit is older than 14 days", async () => {
+    const repo = behind("package-lock.json", 15);
+    const seen = await realGit(repo.app);
+    expect(seen.exit).toBe(9);
+    expect(seen.saved).toEqual([]);
+    expect(repo.head()).toBe(repo.own);
+    expect(seen.log).toContain("NAMED STOP [CODE_NOT_REFRESHED]");
+  }, 30_000);
+
+  it("brings main as it is when the packages are the same", async () => {
+    const repo = behind("package.json", 1);
+    const seen = await realGit(repo.app);
+    expect(seen.exit).toBe(0);
+    expect(repo.head()).toBe(repo.main);
+    expect(seen.cmds).not.toContain("npm");
+  }, 30_000);
+});
 
 describe("a turn with GitHub unreachable", () => {
   const DEAD = "http://127.0.0.1:1/boss-os.git";

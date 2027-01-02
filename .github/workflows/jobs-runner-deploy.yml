@@ -21,6 +21,8 @@ on:
       - "scripts/ops/image-cleanup.mjs"
       - "scripts/ops/container-agent-turn.mjs"
       - "scripts/ops/lib/agent-turn-lease.mjs"
+      # A turn installs nothing: new packages reach the agent containers only in a rebuilt image.
+      - "package-lock.json"
       - ".github/workflows/jobs-runner-deploy.yml"
   workflow_dispatch:
 
