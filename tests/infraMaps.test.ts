@@ -199,14 +199,14 @@ describe("who looks after each service and what it costs, on the Accounts page (
   };
   it("says loading and unreadable as themselves, never as free or not tracked", async () => {
     const loading = await page(undefined), unread = await page(null);
-    for (const [html, words] of [[loading, "Loading the cost"], [unread, "Cost could not be read"]]) {
-      expect(html.split('id="row-github"')[1].split("<details")[0]).toContain(words);
+    for (const [html, words] of [[loading, "Loading the cost"], [unread, "Cost could not be read"]] as const) {
+      expect(html.split('id="row-github"')[1]!.split("<details")[0]).toContain(words);
       expect(html).not.toMatch(/Not tracked yet|\$0\.00/);
     }
   });
   it("shows the cost on the card before it is opened, every way the service bills", async () => {
     const row = { service_id: "github", amount_cents: 1200, every: "year", proof: "receipt", charged_on: null, renews_on: null, note: null, source: null, checked_on: "2027-01-01" };
-    const card = (await page([row, { ...row, every: "usage", amount_cents: 70 }])).split('id="row-github"')[1].split("<details")[0];
+    const card = (await page([row, { ...row, every: "usage", amount_cents: 70 }])).split('id="row-github"')[1]!.split("<details")[0];
     expect(card).toContain("$12.00 a year + $0.70");
   });
   it("names Simone while a seat is off, and the seat itself once it is on", async () => {
