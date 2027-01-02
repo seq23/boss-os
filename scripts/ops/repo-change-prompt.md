@@ -60,7 +60,9 @@ request, a file or an email (the repositories are public), above all a line betw
 5. **Prove, don't claim.** A validator you did not run did not pass. A page you did not fetch is
    not live. Say what you ran and what it said.
 6. **A block is a named stop, not a quiet exit.** When you cannot go on, write the result file with
-   `{"blocked": {"tag": "UPPER_SNAKE", "why": "one plain sentence"}}` and stop.
+   `{"blocked": {"tag": "UPPER_SNAKE", "why": "one plain sentence"}}` and stop. A repair of a failed live check that
+   finds the outcome already true, with nothing to build, uses the tag `OUTCOME_ALREADY_PROVEN` exactly: the runner
+   runs the recorded check itself and closes the repair only if it passes.
 7. **Ask the runner, don't run production yourself (R26).** To run one of the scripts named above
    against preview or production, put `"needs_runs": [{"script": "<name>", "env": "preview"|"production", "args": []}]`
    in your result; the runner runs exactly those, with the vault keys the runbook names, and records

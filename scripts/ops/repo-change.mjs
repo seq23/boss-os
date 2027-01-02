@@ -60,6 +60,7 @@ import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { roleFor } from "../../src/shared/boss/aiRoles.mjs";
 import { runAs, codexLimitNote } from "./lib/ai-run.mjs";
+import { PROVEN_TAG, provenOutcome } from "./lib/proven-outcome.mjs";
 import { bodyStop, changedFiles, judgeDiffNow } from "./lib/agent-land-judge.mjs";
 import { CODEX_BUILD_NOTE, codexExecArgs, codexSeatUsable, finishCodexBuild, helpMentions, runWithCodexFallback } from "../lib/codex-seat.mjs";
 import { resolveDeviceId, missingDeviceIdMessage } from "./device-id.mjs";
@@ -73,6 +74,7 @@ const GITHUB_DIR = process.env.REPO_CHANGE_GITHUB_DIR ?? join(homedir(), "GitHub
 const LAND = process.env.REPO_CHANGE_LAND ?? join(homedir(), "bin", "land");
 const TO = ownerTo();
 const CLAUDE = process.env.REPO_CHANGE_CLAUDE ?? "claude";
+const OUTCOME_READ = process.env.REPO_CHANGE_OUTCOME_READ ?? join(homedir(), "bin", "outcome-read");
 const DRY = process.argv.includes("--dry-run");
 /** The lane's own name, cross-checked by `validate:duty-delivery` against the script and the kind. */
 export const LANE = { kind: TASK_KIND, executor: EXECUTOR_SCRIPT };
@@ -927,6 +929,25 @@ async function supersededAsStale(row, log) {
   return true;
 }
 
+/**
+ * A REPAIR THAT FOUND ITS OUTCOME ALREADY TRUE closes as done, and only when the recorded live check passes as code
+ * runs it again (lib/proven-outcome.mjs) and Boss OS finds every fault folded into it proven too. False = not
+ * proven, and the block is a failure as before.
+ */
+async function settledAsProven(row, out, phase, log) {
+  if (out.blocked?.tag !== PROVEN_TAG || (phase !== "plan" && phase !== "build")) return false;
+  if (!isRepair(row) || row.pr_url || Number(row.rework_count ?? 0) > 0) return false;
+  const check = provenOutcome(row.task?.input, { githubDir: GITHUB_DIR, reader: OUTCOME_READ });
+  appendFileSync(log, `=== ${PROVEN_TAG}: ${check.proven ? check.reason : `not proven, ${check.why}`}\n`);
+  if (!check.proven) return false;
+  const r = await api(`/${row.id}/settle-proven`, { device_id: DEVICE, reason: check.reason });
+  // Refused (a folded fault unproven, or a Worker without this door) is not settled: a failure, as before.
+  if (r.status === 409 || r.status === 404) { appendFileSync(log, `=== ${PROVEN_TAG}: not settled, ${r.error}\n`); return false; }
+  if (!r.ok) { say(`NAMED STOP [PROVEN_REPAIR_NOT_SETTLED] ${r.status} ${r.error ?? ""}`); await release(row, `the live check passed but the repair could not be settled: ${check.reason}`, log); return "held"; }
+  say(`settled ${row.id}: ${check.reason}`);
+  return "settled";
+}
+
 async function runPhase(claim) {
   const row = claim; // the claim response is the row plus phase/model/max_turns/task
   const phase = claim.phase;
@@ -1229,6 +1250,8 @@ async function runPhase(claim) {
   if (!missingRequired.length && lookup.missing.length) {
     say("No secret waits recorded for this repo-change phase (no declared missing dependency).");
   }
+  const proven = await settledAsProven(row, out, phase, log);
+  if (proven) { if (proven === "settled") markReported(); return; }
   if (out.blocked) { await fail(row, String(out.blocked.tag ?? "BLOCKED").replace(/[^A-Z_]/g, "_"), String(out.blocked.why ?? "the phase named a block without a reason"), log); markReported(); return; }
 
   // R26 — the repo's own `## Danielle may run` scripts, run here on the model's request, each recorded.
