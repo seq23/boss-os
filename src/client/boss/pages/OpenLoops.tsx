@@ -324,7 +324,7 @@ function Editor({ data, loop, onDone }: { data: Data; loop?: Loop; onDone: () =>
         </select>
       </label>
       <label className="field"><span>Who</span>
-        <select value={f.owner} onChange={set("owner")}>{owners.map((o) => <option key={o} value={o}>{ownerWords(o, data.names)}</option>)}</select>
+        <select data-testid="open-loop-who" value={f.owner} onChange={set("owner")}>{owners.map((o) => <option key={o} value={o}>{ownerWords(o, data.names)}</option>)}</select>
       </label>
       <label className="field"><span>Next date</span><input type="date" value={f.next_date} onChange={set("next_date")} /></label>
       <label className="field"><span>Business</span>

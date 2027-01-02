@@ -105,8 +105,10 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await page.goto("/boss?tab=loops");
       const block = page.getByTestId("open-loops-friday");
       const choice = block.locator("[data-testid^=friday-choice-]", { hasText: title });
-      // Open by itself on a Friday; a tap any other day.
-      if (!(await choice.isVisible())) await block.locator("summary").first().click();
+      // Open by itself on a Friday; a tap any other day. Read once the block is on screen: before the list loads
+      // nothing is visible, and a tap on a Friday would close it.
+      await expect(block).toBeVisible();
+      if ((await block.getAttribute("open")) === null) await block.locator("summary").first().click();
       await expect(choice).toBeVisible();
       await expectNoSidewaysScroll(page);
       await pictures(page, info, `${vp.width}-friday-choices`);
@@ -130,7 +132,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await page.goto("/boss?tab=loops");
       await page.getByTestId("open-loops-add").click();
       await expect(page.getByTestId("open-loop-type")).toHaveValue("decide");
-      const who = page.getByTestId("open-loop-editor").getByLabel("Who");
+      const who = page.getByTestId("open-loop-who");
       await expect(who).toHaveValue("sequoia");
       await page.getByTestId("open-loop-type").selectOption("check");
       await expect(who).toHaveValue("claude");
