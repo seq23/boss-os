@@ -836,6 +836,15 @@ Search Readiness also reads the map, without a `jobs` entry: an entry that is `p
 and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
 does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
 
+## The department map
+
+Her words, 1 Jan 2027: "add the department map to step 5 for both". Boss OS has nine departments in
+`src/shared/boss/departments.mjs`, each with one owner seat and one result, and every live seat is in exactly one.
+Work nobody was named for goes to the owner of its department, then to the lane's oldest seat. Code compares seat and
+department ids, never the name she reads, and a work item's department is its owner's (nothing is stored on it). A new
+seat or a new kind of work goes on the map in the same PR. Naming a department gives a seat no new power. West Peek OS
+keeps its own map in its own repo. Pinned by `tests/boss/departments.test.ts`.
+
 ## The Schedule: every scheduled job, every system
 
 Owner approved the rebalanced week, 1 Nov 2026 ("record it somewhere the brain and the system doesn't
