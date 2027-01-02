@@ -404,7 +404,7 @@
     },
     {
       "id": "stripe-industry-guides",
-      "answers_for": "emp_growth",
+      "answers_for": "emp_relationship",
       "service": "Stripe (Industry Guides)",
       "owner": "google-personal",
       "business": "spry",
@@ -812,7 +812,9 @@
       "service": "Muse (Meta), an outside agent on the Agent Bridge",
       "owner": "sequoia",
       "business": "personal",
-      "repos": ["boss-os"],
+      "repos": [
+        "boss-os"
+      ],
       "vault_keys": [],
       "used_by": "Not connected. It gets a bridge token only after its legal call and her go (docs/boss/OPERATIONS.md).",
       "security": "not known yet",
@@ -824,7 +826,9 @@
       "service": "Duet (Claude), an outside agent on the Agent Bridge",
       "owner": "sequoia",
       "business": "personal",
-      "repos": ["boss-os"],
+      "repos": [
+        "boss-os"
+      ],
       "vault_keys": [],
       "used_by": "Not connected. It gets a bridge token only after its legal call and her go (docs/boss/OPERATIONS.md).",
       "security": "not known yet",
@@ -836,7 +840,9 @@
       "service": "Dot (ChatGPT), an outside agent on the Agent Bridge",
       "owner": "sequoia",
       "business": "personal",
-      "repos": ["boss-os"],
+      "repos": [
+        "boss-os"
+      ],
       "vault_keys": [],
       "used_by": "Not connected. It gets a bridge token only after its legal call and her go (docs/boss/OPERATIONS.md).",
       "security": "not known yet",
@@ -1097,7 +1103,7 @@
     },
     {
       "id": "ahrefs",
-      "answers_for": "emp_growth",
+      "answers_for": "emp_repo",
       "service": "Ahrefs",
       "owner": "unknown",
       "business": "spry",
@@ -1146,13 +1152,44 @@
       "owner": "google-personal",
       "business": "spry",
       "repos": [
+        "aplayer-mode",
         "how-we-know",
         "boss-os"
       ],
       "vault_keys": [
         "ELEVENLABS_API_KEY"
       ],
-      "used_by": "Voice (paid voice is off for new channels).",
+      "used_by": "The A Player Mode coach's voice calls (paid voice is off for new channels).",
+      "security": "not known yet",
+      "login": "se**@gmail.com"
+    },
+    {
+      "id": "tavus",
+      "answers_for": "emp_growth",
+      "service": "Tavus",
+      "owner": "unknown",
+      "business": "spry",
+      "repos": [
+        "aplayer-mode"
+      ],
+      "vault_keys": [
+        "TAVUS_API_KEY"
+      ],
+      "used_by": "The A Player Mode coach's live video calls.",
+      "security": "not known yet",
+      "login": "cr**@gmail.com"
+    },
+    {
+      "id": "pumpgtm",
+      "answers_for": "emp_growth",
+      "service": "PumpGTM",
+      "owner": "google-personal",
+      "business": "spry",
+      "repos": [
+        "outside"
+      ],
+      "vault_keys": [],
+      "used_by": "We Keep You Spry's cold email sequences. Being cancelled in February 2027.",
       "security": "not known yet",
       "login": "se**@gmail.com"
     },
