@@ -1348,6 +1348,20 @@ Same words of hers, 25 Dec 2026. Simone may publish one post through `publish_po
 6. **After posting** she gets an email with the link and how to delete the post. A post LinkedIn did not clearly
    answer is never sent again by itself.
 
+## TikTok: loading a video (1 Jan 2027)
+
+Pinned by `tests/boss/tiktokLoader.test.ts`. Code: `src/worker/boss/growth/tiktokLoader.ts`.
+
+1. **One video, one account, once.** The ledger refuses the same video file, or the same script of a business,
+   a second time, across every account. An upload or queue answer that is not proven reads "unsure" and is never
+   sent again by itself.
+2. **A business posts only while its switch row says on.** A missing or unreadable row is off. Only the owner
+   turns one on; a switch reads off only once Buffer shows nothing of that business queued.
+3. **The first video waits for the owner's yes.** Her words, 1 Jan 2027: "any new format needs my approval after
+   the first one". A format she has approved goes without asking again.
+4. **A new account is browsed first.** Her words: "noelle should send me an email to do 2-3 min of human browsing".
+   One email per account; the account posts nothing until it is marked done.
+
 ## Noelle: when she works
 
 Her words, 27 Dec 2026: "she should be a full agent like simone and walker and wren". This replaces the Sunday-only run
