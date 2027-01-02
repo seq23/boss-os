@@ -24,7 +24,8 @@ interface Item { id: string; lease: number }
 
 async function claimFor(env: Env, agent: Agent, turn: string, now: number): Promise<Item | null> {
   if (agent === "simone") {
-    const call = await claimSimone(env, now, false, turn, false, true, null, true);
+    // `waits`: an ask put off after a fault stays put off here too.
+    const call = await claimSimone(env, now, false, turn, false, true, null, true, false, null, true);
     return call ? { id: call.id, lease: call.lease } : null;
   }
   const call = await claimCall(env, "cloud", now, turn);

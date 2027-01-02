@@ -48,6 +48,9 @@ async function on() {
 }
 const taskOf = async (id: string) => (await row<{ status: string; attempts: number }>(`SELECT status, attempts FROM tasks WHERE id = ?`, id))!;
 const status = async (id: string) => (await taskOf(id)).status;
+/** The tries that count: a lease number given back unused (agent_unrun, main #1329) is not one. */
+const triedOf = async (id: string) => (await row<{ status: string; tries: number }>(
+  `SELECT status, attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0) AS tries FROM tasks WHERE id = ?`, id))!;
 const runningCount = async () => (await row<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE status = 'running'`))!.n;
 const githubClaim = (e: Env, now = Date.now()) => claimSimone(e, now, false, uid("ghturn"), false, true, null, true);
 const runRow = async (turn: string) => JSON.parse((await row<{ detail: string }>(`SELECT detail FROM task_events WHERE id = ?`, `tev_run_${turn}`))!.detail) as { dollars: number; answered: number };
@@ -112,6 +115,16 @@ describe("one ask, one place", () => {
       expect(r.calls).toHaveLength(0);
       await env.DB.prepare(`UPDATE tasks SET status = 'done' WHERE employee_id = 'emp_chief'`).run();
     }
+  });
+
+  it("an ask put off after a fault is not taken early", async () => {
+    await on();
+    const r = runner();
+    const id = await fileSimoneMessage(env, ask);
+    await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.agent_after', ?) WHERE id = ?`).bind(Date.now() + 600_000, id).run();
+    expect(await startContainerTurn(r.env, "simone")).toBe("nothing");
+    expect(r.calls).toHaveLength(0);
+    expect(await startContainerTurn(r.env, "simone", Date.now() + 700_000)).not.toBe("nothing");
   });
 
   it("with no setting, or any word but on, nothing starts and her Mac claims as before", async () => {
@@ -207,7 +220,7 @@ describe("a container turn that ends", () => {
     await startContainerTurn(r.env, "simone", now);
     expect((await taskOf(id)).attempts).toBe(1);
     expect(await endTurn(r.env, "simone", r.calls[0].turn_id, false, now + 60_000, false)).toBe(true);
-    expect(await taskOf(id)).toEqual({ status: "queued", attempts: 0 });
+    expect(await triedOf(id)).toEqual({ status: "queued", tries: 0 });
     // The container did run, so it cost.
     expect((await runRow(r.calls[0].turn_id)).dollars).toBeGreaterThan(0);
     expect(await startContainerTurn(r.env, "simone", now + 61_000)).toBe("started");
@@ -218,7 +231,7 @@ describe("a container turn that ends", () => {
     const r = runner(503);
     const id = await fileSimoneMessage(env, ask);
     expect(await startContainerTurn(r.env, "simone")).toBe("not_started");
-    expect(await taskOf(id)).toEqual({ status: "queued", attempts: 0 });
+    expect(await triedOf(id)).toEqual({ status: "queued", tries: 0 });
     expect((await runRow(r.calls[0].turn_id)).dollars).toBe(0);
     expect((await claimSimone(env))?.id).toBe(id);
   });

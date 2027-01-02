@@ -17,6 +17,8 @@ import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
 import { reapCloud } from "./boss/agents/cloud/turns";
+import { noelleSwitchedOn, wakeTick } from "./boss/agents/wake";
+import { WAKE_CRON } from "./boss/agents/wakeTimes";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 import { wellKnown } from "./boss/routes/agentBridgeOAuth";
@@ -367,6 +369,11 @@ export default {
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const now = new Date();
+    // THE ONE-MINUTE TICK only wakes the agents (agents/wake.ts); it returns so no hourly lane runs from it.
+    if (event?.cron === WAKE_CRON) {
+      ctx.waitUntil(wakeTick(toBossEnvForCron(env), now.getTime()).catch((e) => console.error(`wake tick failed (${e instanceof Error ? e.message : String(e)})`)));
+      return;
+    }
     /*
      * THE FIVE-MINUTE TICK is the one tick that MOVES WORK (27 Nov 2026, Camille's briefing late for the
      * morning email): the duty clock and then the queue drain, so a duty due at 04:00 is a run parked for
@@ -393,7 +400,7 @@ export default {
           .catch((err) => console.error("Simone’s follow-ups could not be filed", err)));
         ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
-        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime())
+        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleSwitchedOn)
           .catch(() => console.error("Noelle’s failover could not finish")));
         // A container turn that died without a word gives its ask back once its lease has run out.
         for (const agent of ["simone", "noelle"] as const) {

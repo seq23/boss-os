@@ -1358,7 +1358,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   const changed = await env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL
     WHERE id = ? AND status = 'failed' AND lane = 'ops' AND employee_id <> ? AND risk = 'low' AND audience = 'internal'
       AND execution_assignment = 'AI_EXECUTE_WITH_NOTICE' AND intake_kind IN ('research','one_off') AND envelope_id IS NOT NULL
-      AND attempts < 3 AND attempts = ? AND error IS ? AND finished_at IS ?
+      AND attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0) < 3 AND attempts = ? AND error IS ? AND finished_at IS ?
       AND (input IS NULL OR CASE WHEN json_valid(input)
         THEN NOT COALESCE(json_extract(input, '$.held_by_her'), 0) AND NOT COALESCE(json_extract(input, '$.taken_over'), 0)
         ELSE 0 END)

@@ -44,10 +44,10 @@ export function dispatchedApi(api, turn) {
     if (path === "/reply" && typeof body?.text === "string" && body.text.split("\n").some((l) => l.trim() === MAC_ONLY)) {
       const text = body.text.split("\n").filter((l) => l.trim() !== MAC_ONLY).join("\n").trim().slice(0, 4000);
       const work = (Array.isArray(body.work) ? body.work : []).filter((w) => typeof w === "string" && w.trim()).map((w) => w.slice(0, 200)).slice(0, 100);
-      const result = await api("POST", "/release", { id: body.id, lease: body.lease, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
+      const result = await api("POST", "/release", { id: body.id, lease: body.lease, turn: turn.turn, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
       return { replied: result?.released === true };
     }
-    return api(method, path, body);
+    return api(method, path, ["/release", "/reply", "/handoff"].includes(path) ? { ...body, turn: turn.turn } : body);
   };
 }
 
