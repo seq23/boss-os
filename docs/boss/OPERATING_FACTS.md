@@ -373,7 +373,8 @@ owner emails failed 236 times 2-6 Nov; a task read "running" for hours on a spen
   scripts still to add one).
 - **`duty-run.sh` reads the line** into `duty_runs.output_count` (no line = unknown = below floor).
 - **Kendra's alarms** (`system_alarms`, `src/worker/boss/alarms/kendra.ts`, hourly tick; API
-  `/api/boss/alarms`): a duty below its floor `output_runs` runs in a row; a task "running" over twice
+  `/api/boss/alarms`): a duty below its floor `output_runs` runs in a row (floor 0: a run that failed, or never
+  said what it did; an honest zero is good), unless its Schedule row or the business map pauses it; a task "running" over twice
   its usual duration or 2 h with no progress (title and seat); an owner-bound email failing twice in a
   row in any app (`scripts/ops/owner-mail-watch.mjs`, launchd `com.seq.boss-owner-mail-watch`, 07:50 and
   15:50 Central; her addresses in `~/.boss-os/owner-mail/addresses.txt`, never the repo). Each opens one

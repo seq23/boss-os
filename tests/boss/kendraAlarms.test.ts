@@ -6,7 +6,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 // The business map's holds are this file's own, so a business going live or paused never turns these red.
 const heldByMap = vi.hoisted(() => new Map<string, { rowId: string; line: string }>());
-vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set() }));
+vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set(), dutyHoldReason: (id: string) => heldByMap.get(id)?.line ?? null }));
 import { runKendraChecks, raiseAlarm, herAlarms, runsFor, morningEmailCheck, MORNING_ALARM_KEY } from "../../src/worker/boss/alarms/kendra";
 import { isResearchWork } from "../../src/worker/boss/queue/freeRung";
 import { noticeOnce } from "../../src/worker/boss/service/notices";
@@ -80,6 +80,50 @@ describe("A: the P&P outreach replay", () => {
       heldByMap.clear();
     }
     expect((await runKendraChecks(E, t0 + 52 * H)).floors.opened).toContain(duty);
+  });
+
+  it("a job that may honestly find nothing still alarms when it fails twice in a row, and its next good run closes it", async () => {
+    const duty = "duty_site_audit_repair";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 0 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    await ran(duty, "ahrefs-audit-fix", "failed", null, t0);
+    expect((await runKendraChecks(E, t0 + H)).floors.opened).not.toContain(duty);
+    await ran(duty, "ahrefs-audit-fix", "failed", null, t0 + 24 * H);
+    expect((await runKendraChecks(E, t0 + 25 * H)).floors.opened).toContain(duty);
+    expect((await alarm(`output:${duty}`)).text).toMatch(/has missed its result 2 runs in a row: the newest run failed\.$/);
+    await ran(duty, "ahrefs-audit-fix", "ok", 0, t0 + 48 * H);
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.cleared).toContain(duty);
+  });
+
+  it("reads a run that owed nothing as the honest zero of a job with no minimum: no alarm over older silent runs, and an open one closes", async () => {
+    const duty = "duty_waiting_on";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 0, output_runs = 2 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    const owedNothing = async (at: number, count: number | null) => {
+      await ran(duty, "waiting-on", "ok", count, at);
+      await E.DB.prepare(`UPDATE duty_runs SET owed_count = 0 WHERE duty_id = ? AND finished_at = ?`).bind(duty, at).run();
+    };
+    for (let i = 0; i < 4; i++) await ran(duty, "waiting-on", "ok", null, t0 + i * H);
+    expect((await runKendraChecks(E, t0 + 5 * H)).floors.opened).toContain(duty);
+    await owedNothing(t0 + 24 * H, 0);
+    expect((await runKendraChecks(E, t0 + 25 * H)).floors.cleared).toContain(duty);
+    // Owed nothing and printed no number: still nothing owed, never "never said what it did".
+    await owedNothing(t0 + 48 * H, null);
+    await owedNothing(t0 + 72 * H, null);
+    expect((await runKendraChecks(E, t0 + 73 * H)).floors.opened).not.toContain(duty);
+  });
+
+  it("never counts a run that owed nothing as a miss for a job with a minimum", async () => {
+    const duty = "duty_waiting_on";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 1, output_runs = 2 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    for (const day of [0, 1, 2]) {
+      await ran(duty, "waiting-on", "ok", 0, t0 + day * 24 * H);
+      await E.DB.prepare(`UPDATE duty_runs SET owed_count = 0 WHERE duty_id = ? AND finished_at = ?`).bind(duty, t0 + day * 24 * H).run();
+    }
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.opened).not.toContain(duty);
+    for (const day of [3, 4]) await ran(duty, "waiting-on", "ok", 0, t0 + day * 24 * H);
+    expect((await runKendraChecks(E, t0 + 97 * H)).floors.opened).toContain(duty);
   });
 
   it("ignores runs from before the floor existed", async () => {
