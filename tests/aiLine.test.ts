@@ -190,11 +190,15 @@ describe("the finished letter at the send door", () => {
     vi.unstubAllEnvs();
     expect(sent).toMatchObject({ ok: true });
     expect(posted).toHaveLength(1);
-    // Nothing of her own door reaches it, and the line is not one of the details.
-    expect(posted[0]!.text.split("\n")[0]).toMatch(/^Hi Valerie, /);
+    // Nothing of her own door reaches it, it does not call a request for photos nothing to decide,
+    // and it is signed once with the line directly under the name.
+    expect(posted[0]!.text.split("\n")[0]).toBe("Hi Valerie,");
     expect(posted[0]!.text).not.toContain("Nothing to do");
+    expect(posted[0]!.text).not.toContain("Nothing to decide");
+    expect(posted[0]!.html).not.toContain("Nothing to decide");
     const lines = posted[0]!.text.split("\n").filter((l) => l.trim());
-    expect(lines.slice(-3)).toEqual([...email.layout.postscript.split("\n"), line]);
+    expect(lines.slice(-2)).toEqual(["— Noelle", line]);
+    expect(lines.filter((l) => l.includes("Noelle"))).toHaveLength(2);
     expect(count(posted[0]!.text, "AI assistant")).toBe(1);
     expect(last(htmlLines(posted[0]!.html))).toBe(line);
   });

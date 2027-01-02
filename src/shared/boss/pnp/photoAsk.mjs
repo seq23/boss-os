@@ -107,11 +107,12 @@ export function photoAskEmail({ days, now } = {}) {
     subject: "Got any recent Porch & Party photos on your camera roll?",
     why: "Monthly check-in for any new Porch & Party photos from your camera roll.",
     text,
-    // What is sent: the same words in the shared layout, the AI line under the sign-off.
+    // What is sent: the shared layout. The greeting leads, so a letter that asks for photos never says
+    // there is nothing to decide, and the sender's name signs it once, with the AI line under it.
     layout: {
-      happened: `Hi Valerie, ${opener}`,
+      lead: "Hi Valerie,",
+      happened: `${opener} Thanks so much!`,
       details: [privacy, uploadNote, noJobs],
-      postscript: signoff,
       aiLine: ai,
     },
     // The AI line is the last line, under the signature (owner, 1 Jan 2027).
