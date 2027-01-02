@@ -350,8 +350,8 @@ for (const file of signIns) rmSync(file);
 // 7g. Planted links: nothing the runner writes for a turn, and later reads or trusts, sits where a jailed program can
 // leave a link at its name. Made-up values; the "victim" stands for a file the runner runs outside every jail.
 const { runAgent } = await import("./simone.mjs");
-const planted = mkdtempSync(join(tmpdir(), "victim-"));
-const victim = join(planted, "runner-file");
+const victimDir = mkdtempSync(join(tmpdir(), "victim-"));
+const victim = join(victimDir, "runner-file");
 writeFileSync(victim, "made-up-untouched\n");
 const untouched = () => readFileSync(victim, "utf8") === "made-up-untouched\n";
 const inJail = async (code, args, turn) => (await run(JAIL, ["/bin/sh", "-c", code, "sh", ...args],

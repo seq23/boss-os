@@ -3,6 +3,7 @@
  * HOW IT BREAKS: a stopped turn leaves a process working after its lease is freed; the image runs as
  * root, carries a secret or takes "latest"; the runner loses the class, the size or the 60-minute room.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +71,11 @@ describe("the agent turn image and its room on the runner", () => {
     expect(dockerfile.indexOf("for tool in claude codex agy;")).toBeLessThan(dockerfile.indexOf("USER node"));
     expect(readFileSync(".github/workflows/agent-image.yml", "utf8")).toContain("workers/jobs-runner/jail/**");
     expect(readFileSync("scripts/ops/agent-image-proof.sh", "utf8")).toContain("node scripts/ops/jail-proof.mjs");
+  });
+
+  // The proof runs only inside the built image, so a mistake that stops it parsing shows nowhere else before then.
+  it("has a jail proof Node can parse", () => {
+    execFileSync(process.execPath, ["--check", "scripts/ops/jail-proof.mjs"], { stdio: "pipe" });
   });
 
   it("refuses every Claude session in the image /proc, and proves the jail with the line the TEST turn runs", () => {
