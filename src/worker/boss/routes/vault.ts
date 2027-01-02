@@ -7,6 +7,7 @@ import { logEvent } from "../lib/log";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
 import { CHURN_TABLES, SNAPSHOT_KEEP, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { dropBridgeCards, unapproveAll } from "../agentBridge/core";
+import { offAfterRestore } from "../growth/tiktokLoader";
 
 export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -452,7 +453,7 @@ const SNAPSHOT_TABLES = [
   "agent_bridge_runs",
   // Her passkeys and the open challenges (0451): snapshotted, never restored (NEVER_RESTORED).
   "agent_bridge_passkeys", "agent_bridge_taps",
-  // The TikTok loader's ledger (0458): forgotten, it would let the same video be posted twice.
+  // The TikTok loader's ledger (0462): forgotten, it would let the same video be posted twice.
   "tiktok_loads",
 ] as const;
 
@@ -1446,7 +1447,8 @@ vault.post("/restore", async (c) => {
       if (!(table in parsed.tables)) continue;
       // An append-only table refuses DELETE (its trigger), so a replace never wipes it: its rows come back by INSERT OR IGNORE.
       if (APPEND_ONLY_TABLES.has(table) || NEVER_RESTORED.has(table)) continue;
-      statements.push(c.env.DB.prepare(`DELETE FROM ${table}`));
+      // TikTok's switches, yeses and browsing marks are hers: a restore leaves today's rows and brings none back.
+      statements.push(c.env.DB.prepare(table === "settings" ? `DELETE FROM settings WHERE substr(key, 1, 7) != 'tiktok_'` : `DELETE FROM ${table}`));
     }
   }
 
@@ -1459,6 +1461,7 @@ vault.post("/restore", async (c) => {
     let written = 0;
     for (const r of rows) {
       if (!r || typeof r !== "object") continue;
+      if (table === "settings" && String((r as { key?: unknown }).key).startsWith("tiktok_")) continue;
       // Only columns this schema still has, so a snapshot from an older
       // migration still loads instead of failing on a dropped column.
       const cols = Object.keys(r).filter((k) => known.has(k));
@@ -1496,6 +1499,8 @@ vault.post("/restore", async (c) => {
   if (applied.agent_bridge_tokens) statements.push(c.env.DB.prepare("UPDATE agent_bridge_tokens SET revoked_at = ? WHERE revoked_at IS NULL").bind(Date.now()));
   if (applied.agent_bridge_settings) statements.push(c.env.DB.prepare("DELETE FROM agent_bridge_settings"));
   if (applied.agent_bridge_agents) statements.push(c.env.DB.prepare("UPDATE agent_bridge_agents SET enabled = 0, training_off_at = NULL"));
+  // No business's TikTok is left on by a restore: off until her own sign-in turns it on.
+  statements.push(offAfterRestore(c.env.DB, Date.now()));
   // Nor does an old yes come back.
   if (applied.agent_bridge_tasks) statements.push(unapproveAll(c.env.DB));
 

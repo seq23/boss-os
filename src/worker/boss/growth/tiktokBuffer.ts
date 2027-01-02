@@ -8,6 +8,10 @@ const UPLOAD = "https://uploads.buffer.com/uploads";
 const PAGES_MAX = 30;
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+/** The real network, named here so the file that writes to Buffer is the one the effect check reads. */
+export const live: Fetch = (u, i) => fetch(u, i);
+/** Only these say Buffer wrote nothing. Every other type, a new one included, may have taken the post. */
+const REFUSALS = ["InvalidInputError", "LimitReachedError", "UnauthorizedError", "NotFoundError"];
 export type Answer<T> = { ok: true; value: T } | { ok: false; unsure: boolean; why: string };
 
 export interface BufferPost { id: string; text: string; status: string; dueAt: string | null; createdAt: string | null }
@@ -18,7 +22,7 @@ const unsure = (why: string) => ({ ok: false as const, unsure: true, why });
 async function gql<T>(f: Fetch, key: string, query: string, variables: unknown): Promise<Answer<T>> {
   let res: Response;
   try {
-    res = await f(API, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20_000) });
+    res = await f(API, { method: "POST", redirect: "manual", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20_000) });
   } catch (err) {
     return unsure(`Buffer did not answer (${err instanceof Error ? err.name : "error"})`);
   }
@@ -75,6 +79,7 @@ export async function uploadVideo(f: Fetch, key: string, org: string, name: stri
   try {
     res = await f(UPLOAD, {
       method: "POST",
+      redirect: "manual",
       headers: {
         authorization: `Bearer ${key}`, "tus-resumable": "1.0.0", "content-type": "application/offset+octet-stream",
         "upload-length": String(bytes.byteLength), "upload-metadata": `filename ${b64(name)},organizationId ${b64(org)}`,
@@ -106,7 +111,7 @@ export async function createPost(f: Fetch, key: string, post: NewPost): Promise<
   const made = r.value.createPost;
   if (made?.post?.id) return { ok: true, value: made.post.id };
   const why = `Buffer refused the post: ${made?.message?.slice(0, 160) ?? "no reason given"}`;
-  return !made || made.__typename === "UnexpectedError" || made.__typename === "PostActionSuccess" ? unsure(why) : refused(why);
+  return made && REFUSALS.includes(made.__typename) ? refused(why) : unsure(why);
 }
 
 export async function readPost(f: Fetch, key: string, id: string): Promise<Answer<{ status: string }>> {

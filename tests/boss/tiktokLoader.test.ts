@@ -6,7 +6,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
-import { tiktokTick } from "../../src/worker/boss/growth/tiktokLoader";
+import { load, tiktokTick } from "../../src/worker/boss/growth/tiktokLoader";
 import { takeSnapshot } from "../../src/worker/boss/routes/vault";
 import MAP from "../../src/shared/boss/growth/tiktokAccounts.json";
 import { all, apiJson, row, stubFetch, uid } from "./helpers";
@@ -22,11 +22,12 @@ const HOUR = 3600_000;
 interface Post { id: string; channelId: string; text: string; status: string; dueAt: string; createdAt: string; tiktok: any }
 let posts: Post[] = [];
 let calls: string[] = [];
-let fake = { loseCreate: false, listDown: false, deleteFails: false, onCreate: async () => {} };
+const calm = () => ({ loseCreate: false, listDown: false, deleteFails: false, deleteLost: false, onUpload: async () => {}, onCreate: async () => {} });
+let fake = calm();
 let restore = () => {};
 
 async function buffer(req: Request): Promise<Response> {
-  if (req.url.startsWith("https://uploads.buffer.com/")) { calls.push("upload"); return Response.json({ id: "asset1", status: "ready" }, { status: 201 }); }
+  if (req.url.startsWith("https://uploads.buffer.com/")) { calls.push("upload"); await fake.onUpload(); return Response.json({ id: "asset1", status: "ready" }, { status: 201 }); }
   if (req.url !== "https://api.buffer.com/" && req.url !== "https://api.buffer.com") return new Response("unexpected", { status: 599 });
   const { query, variables } = (await req.json()) as { query: string; variables: any };
   const data = (d: unknown) => Response.json({ data: d });
@@ -45,6 +46,7 @@ async function buffer(req: Request): Promise<Response> {
     calls.push("delete");
     if (fake.deleteFails) return data({ deletePost: { __typename: "VoidMutationError", message: "no" } });
     posts = posts.filter((p) => p.id !== variables.input.id);
+    if (fake.deleteLost) return new Response("gateway timeout", { status: 504 });
     return data({ deletePost: { __typename: "DeletePostSuccess", id: variables.input.id } });
   }
   if (query.includes("posts(")) {
@@ -79,7 +81,7 @@ const put = (key: string, value: string) => E.DB.prepare("INSERT OR REPLACE INTO
 const ledger = () => all<any>("SELECT account, state, buffer_id FROM tiktok_loads");
 
 beforeEach(async () => {
-  posts = []; calls = []; fake = { loseCreate: false, listDown: false, deleteFails: false, onCreate: async () => {} };
+  posts = []; calls = []; fake = calm();
   E.BUFFER_TIKTOK_KEYS = JSON.stringify({ "tt-buffer-test": "key" });
   Object.assign(dw, { state: "live", posting: "no posts", bufferAccount: "tt-buffer-test", channelId: "ch-1", hold: null });
   Object.assign(dw2, { state: "live", posting: "no posts", bufferAccount: "tt-buffer-test", channelId: "ch-2", hold: null });
@@ -298,5 +300,157 @@ describe("the browsing ask for a new account", () => {
     expect(said[0]).not.toContain("in Spanish");
     expect(said[1]).toContain("browse wedding planning in Spanish for 2 to 3 minutes");
     expect(said.join(" ")).not.toContain("dream-wedding");
+  });
+});
+
+const bytes = () => new TextEncoder().encode("video-one").buffer as ArrayBuffer;
+const cards = (kind: string) => all("SELECT id FROM alert_cards WHERE kind = ?", kind);
+const off = () => put("tiktok_switch:dream-wedding", JSON.stringify({ want: "off", since: Date.now(), state: "off" }));
+
+describe("each safety part, on its own", () => {
+  beforeEach(async () => { await flip("on"); });
+
+  it("refuses while everything is stopped, before any tick turned the switch off", async () => {
+    await put("owner_operating_stop", "stopped");
+    expect(await load(E, record(), bytes())).toMatchObject({ result: "refused", why: "TikTok is off for dream-wedding" });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([["the same account", dw.code], ["another account", dw2.code]])("refuses a second video under a script number, on %s", async (_n, account) => {
+    await send(record());
+    const again = await send(record({ account }), "video-two");
+    expect(again.status).toBe(409);
+    expect(again.body.error).toContain("was already loaded");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("leaves a row another run reserved moments ago alone", async () => {
+    await send(record());
+    await E.DB.prepare("UPDATE tiktok_loads SET state = 'reserved', buffer_id = NULL, updated_at = ?").bind(Date.now()).run();
+    calls = [];
+    const r = await send(record());
+    expect(r.status).toBe(503);
+    expect(r.body.error).toContain("being loaded right now");
+    expect(calls).toEqual([]);
+  });
+
+  it("asks Buffer for nothing when the switch goes off during the upload", async () => {
+    fake.onUpload = off;
+    expect((await send(record())).status).toBe(409);
+    expect(calls).not.toContain("create");
+    expect((await ledger())[0].state).toBe("failed");
+  });
+
+  it("is not off while a lost create's time has not passed, and is off after it", async () => {
+    fake.loseCreate = true;
+    fake.onCreate = async () => { posts = []; };
+    await send(record());
+    expect((await flip("off")).body.data["dream-wedding"]).toMatchObject({ state: "turning_off", left: 1, says: "turning off, 1 still queued" });
+    await tiktokTick(E, Date.now() + 6 * HOUR);
+    expect(JSON.parse((await row<any>("SELECT value FROM settings WHERE key = 'tiktok_switch:dream-wedding'"))!.value).state).toBe("off");
+  });
+
+  it("counts one video once while it is both unproven and still queued", async () => {
+    fake.loseCreate = true;
+    fake.deleteFails = true;
+    await send(record());
+    expect((await flip("off")).body.data["dream-wedding"]).toMatchObject({ state: "turning_off", left: 1 });
+  });
+
+  it("rings once for a video Buffer never shows, and never sends it again", async () => {
+    fake.loseCreate = true;
+    fake.onCreate = async () => { posts = []; };
+    await send(record());
+    fake.loseCreate = false;
+    expect(await cards("tiktok-lost")).toEqual([]);
+    await tiktokTick(E, Date.now() + 3 * 60_000);
+    expect(await cards("tiktok-lost")).toHaveLength(1);
+    await E.DB.prepare("UPDATE alert_cards SET closed_at = ? WHERE kind = 'tiktok-lost'").bind(Date.now()).run();
+    await tiktokTick(E, Date.now() + 10 * 60_000);
+    expect(await cards("tiktok-lost")).toHaveLength(1);
+    expect((await send(record())).status).toBe(503);
+    expect(calls.filter((c) => c === "create")).toHaveLength(1);
+  });
+
+  it("adopts a lost post on the tick, with nobody running the load again", async () => {
+    fake.loseCreate = true;
+    await send(record());
+    await tiktokTick(E, Date.now() + 3 * 60_000);
+    expect(await ledger()).toEqual([{ account: dw.code, state: "scheduled", buffer_id: "p1" }]);
+    expect(await cards("tiktok-lost")).toEqual([]);
+  });
+
+  it("adopts the only post due at that instant when Buffer rewrote the words", async () => {
+    fake.loseCreate = true;
+    fake.onCreate = async () => { posts[0]!.text = "rewritten by Buffer"; };
+    await send(record());
+    fake.loseCreate = false;
+    expect((await send(record())).body.data).toMatchObject({ result: "already", bufferId: "p1" });
+    expect(posts).toHaveLength(1);
+  });
+
+  it("keeps a row deleted when the switch-off emptied the queue and the load's answer was then lost", async () => {
+    fake.loseCreate = true;
+    fake.onCreate = async () => { await flip("off"); };
+    await send(record());
+    expect(posts).toHaveLength(0);
+    expect((await ledger())[0].state).toBe("deleted");
+  });
+
+  it("calls a post Buffer shows an error on unsure, not scheduled", async () => {
+    fake.onCreate = async () => { posts[0]!.status = "error"; };
+    expect((await send(record())).status).toBe(503);
+    expect((await ledger())[0].state).toBe("unknown");
+  });
+
+  it("frees a video whose delete was done but never answered, from the queue it read back", async () => {
+    await send(record());
+    fake.deleteLost = true;
+    expect((await flip("off")).body.data["dream-wedding"].state).toBe("off");
+    expect((await ledger())[0].state).toBe("deleted");
+  });
+
+  it("empties an account that was paused after its video was loaded", async () => {
+    await send(record());
+    dw.state = "paused";
+    await flip("off");
+    expect(posts).toHaveLength(0);
+  });
+
+  it("rings nothing for a business with no key that never loaded a video", async () => {
+    delete E.BUFFER_TIKTOK_KEYS;
+    expect((await flip("off")).body.data["dream-wedding"].state).toBe("could_not_check");
+    await tiktokTick(E, Date.now() + 11 * 60_000);
+    expect(await cards("tiktok-queue")).toEqual([]);
+  });
+
+  it("brings back no yes or browsing mark from a restore, and keeps the ones given since", async () => {
+    await put("tiktok_yes:dream-wedding:old-yes", "1");
+    const snap = await takeSnapshot(env as any, "with-a-yes");
+    await E.DB.prepare("DELETE FROM settings WHERE key = 'tiktok_yes:dream-wedding:old-yes'").run();
+    await put("tiktok_yes:dream-wedding:new-yes", "1");
+    const done = await apiJson<any>("/api/vault/restore", { method: "POST", body: { snapshot_id: snap.id, mode: "replace", confirm: "REPLACE" }, by: "job_key" });
+    expect(done.body.data.status).toBe("applied");
+    const kept = await all<any>("SELECT key FROM settings WHERE key LIKE 'tiktok_yes:dream-wedding:%-yes'");
+    expect(kept.map((r) => r.key)).toEqual(["tiktok_yes:dream-wedding:new-yes"]);
+  });
+
+  it("leaves a business that was on today off after a restore", async () => {
+    await flip("on");
+    const snap = await takeSnapshot(env as any, "while-on");
+    const done = await apiJson<any>("/api/vault/restore", { method: "POST", body: { snapshot_id: snap.id, mode: "replace", confirm: "REPLACE" }, by: "job_key" });
+    expect(done.body.data.status).toBe("applied");
+    const sw = JSON.parse((await row<any>("SELECT value FROM settings WHERE key = 'tiktok_switch:dream-wedding'"))!.value);
+    expect(sw.want).toBe("off");
+    expect((await send(record())).body.error).toBe("TikTok is off for dream-wedding");
+    expect(await ledger()).toEqual([]);
+  });
+
+  it("does not count the browsing ask as recorded unless Boss OS answered yes", async () => {
+    const ask = { account: dw.code, business: "dream-wedding", language: "en", topic: "wedding planning" };
+    const with_ = (mark: () => Promise<unknown>) => askToBrowse(ask, { mark, send: async () => ({ ok: true }), to: "owner@example.com" });
+    expect((await with_(async () => ({ ok: true }))).marked).toBe(true);
+    expect((await with_(async () => ({ ok: false }))).marked).toBe(false);
+    expect((await with_(async () => { throw new Error("offline"); })).marked).toBe(false);
   });
 });

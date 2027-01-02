@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS tiktok_loads (
   state TEXT NOT NULL CHECK (state IN ('reserved', 'unknown', 'scheduled', 'failed', 'deleted', 'manual')),
   buffer_id TEXT,
   note TEXT,
+  alerted_at INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -29,4 +30,4 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
    'Which video went to which of her TikTok accounts, with its caption and post time, so none is ever posted twice. Read by the loader and the off switch; never sent to a model.')
 ON CONFLICT(entity) DO NOTHING;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0458_boss_tiktok_loads');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0462_boss_tiktok_loads');

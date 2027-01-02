@@ -11,9 +11,10 @@ export async function askToBrowse(ask, { mark, to, send }) {
     owner: {
       layout: "note",
       why: "A new TikTok account needs a person to browse before it posts for the first time.",
-      act: `Open ${ask.account}'s profile in Multilogin, browse ${ask.topic}${ask.language === "es" ? " in Spanish" : ""} for 2 to 3 minutes, then mark ${ask.account} done in Boss OS.`,
+      act: `Open ${ask.account}'s profile in Multilogin, browse ${ask.topic}${ask.language === "es" ? " in Spanish" : ""} for 2 to 3 minutes. The button that marks it done comes with the TikTok screen, which is not built yet, so nothing posts from it until then.`,
     },
   });
-  if (sent.ok) await mark(ask.account);
+  // Boss OS must answer that it recorded the ask; otherwise the next load sends it again, and says so.
+  if (sent.ok) sent.marked = await mark(ask.account).then((r) => r?.ok === true, () => false);
   return sent;
 }
