@@ -44,7 +44,7 @@ export async function giveBackUnstarted(env: Env, now = Date.now(), map: unknown
   let given = 0;
   for (const { id, employee_id, at } of rows) {
     // A read that fails keeps GitHub its full 10 minutes.
-    if (at > now - GITHUB_START_MS && !await containerCanTake(env, employee_id === SIMONE ? "simone" : "noelle", now, map).catch(() => false)) continue;
+    if (at > now - GITHUB_START_MS && !await containerCanTake(env, employee_id === SIMONE ? "simone" : "noelle", now, map, true).catch(() => false)) continue;
     // `agent_github_at` stays: her Mac or the container takes it now, and GitHub only after its retry wait.
     const back = await env.DB.prepare(
       // The lease number is never handed out twice, so a late report from this run matches nothing; agent_unrun is not a try.

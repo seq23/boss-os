@@ -235,6 +235,96 @@ describe("GitHub refusing", () => {
   });
 });
 
+/** GitHub is what is out: switching the container on may never leave an ask with less than it gets with it off. */
+describe("the text answer is not held back for a container that cannot take the ask now", () => {
+  /** A text model that is out: "MODEL_UNAVAILABLE" and one call to it mean the text answer was tried. */
+  const model = () => vi.fn(async (_prompt: string): Promise<string> => { throw new Error("offline"); });
+  async function text(w: ReturnType<typeof worker>, now: number) {
+    const call = model();
+    const got = await routeSimoneWhenMacIsDown(w.env, now, [{ id: "claude_api:first", call }], vi.fn(async () => new Response(null, { status: 500 })) as any);
+    return { got, asked: call.mock.calls.length > 0 };
+  }
+  async function due(now: number) {
+    await on(now);
+    await macAway("simone", now);
+    return fileSimoneMessage(env, ask, undefined, now - 45 * MIN); // the text answer takes an ask 30 minutes old
+  }
+  const tried = { got: "MODEL_UNAVAILABLE", asked: true };
+  const waits = { got: "waits_for_container", asked: false };
+
+  it("waits for a container that can take it: GitHub out, or a run of GitHub's that never started", async () => {
+    const now = Date.now();
+    await due(now);
+    expect(await text(worker({ github: false }), now)).toEqual(waits);
+  });
+
+  it("answers in text after a container start that failed", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker({ github: false, status: 500 });
+    expect(await handOff(w.env, "simone", now)).toBe("not_started");
+    expect(await text(w, now + MIN)).toEqual(tried);
+    // A new ask, never tried by the container: it is not left to a start that is waiting out a failure.
+    await env.DB.prepare(`UPDATE tasks SET status = 'done' WHERE id = ?`).bind(id).run();
+    await fileSimoneMessage(env, ask, undefined, now - 40 * MIN);
+    expect(await text(w, now + MIN)).toEqual(tried);
+  });
+
+  it(`answers in text once the hour's ${STARTS_AN_HOUR} container starts are used`, async () => {
+    const now = Date.now();
+    await due(now);
+    await setSetting(env.DB, startsKey("simone", "cloud"), JSON.stringify(Array(STARTS_AN_HOUR).fill(now - MIN)));
+    expect(await text(worker({ github: false }), now)).toEqual(tried);
+  });
+
+  it("answers the next ask in text while her Mac or GitHub is still on another one", async () => {
+    const now = Date.now();
+    await due(now);
+    expect(await claimSimone(env, now)).not.toBeNull(); // a turn that is running, so the container cannot start
+    await fileSimoneMessage(env, ask, undefined, now - 40 * MIN);
+    expect(await text(worker({ github: false }), now + MIN)).toEqual(tried);
+  });
+
+  it("keeps one runner at a time: an ask that arrives while the container works waits, and no text turn starts", async () => {
+    const now = Date.now();
+    await due(now);
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    const next = await fileSimoneMessage(env, ask, undefined, now - 40 * MIN);
+    expect(await text(w, now + MIN)).toEqual({ got: "idle", asked: false });
+    expect((await task(next)).status).toBe("queued");
+  });
+
+  it("answers in text an ask the container tried and did not answer", async () => {
+    const now = Date.now();
+    const id = await due(now);
+    const w = worker({ github: false });
+    expect(await handOff(w.env, "simone", now)).toBe("started");
+    expect(await endTurn(w.env, "simone", w.calls[0].turn_id, false, now + MIN)).toBe(true);
+    // Nothing else holds it: the container could take a fresh ask, and this one is not left to it a second time.
+    expect((await task(id)).status).toBe("queued");
+    expect(await text(w, now + 2 * MIN)).toEqual(tried);
+  });
+
+  it("answers in text after GitHub lost the run and the container's one try could not start", async () => {
+    const now = Date.now();
+    await on(now);
+    await macAway("simone", now);
+    await lostRun(now - 45 * MIN);
+    const w = worker({ status: 500 });
+    expect(await giveBackUnstarted(w.env, now)).toBe(1);
+    expect(await handOff(w.env, "simone", now)).toBe("not_started");
+    expect(await text(w, now + MIN)).toEqual(tried);
+  });
+
+  it("answers in text at our own hourly limit of GitHub runs: GitHub is not out, so the container is not asked", async () => {
+    const now = Date.now();
+    await due(now);
+    await setSetting(env.DB, startsKey("simone", "github"), JSON.stringify(Array(STARTS_AN_HOUR).fill(now - MIN)));
+    expect(await text(worker(), now)).toEqual(tried);
+  });
+});
+
 describe("Noelle's lost run", () => {
   const live = () => {
     const map = structuredClone(BUSINESS_MAP);

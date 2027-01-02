@@ -19,14 +19,24 @@ export const RENEW_EVERY_MS = 2 * 60_000;
 const SIMONE_RUNNING = `SELECT 1 FROM tasks WHERE employee_id = ? AND status = 'running' AND started_at > ?
   AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'`;
 
+const working = (agent: Agent, now: number): [string, unknown[]] => agent === "simone"
+  ? [SIMONE_RUNNING, [SIMONE, now - SIMONE_LEASE_MS]]
+  : [CALL_RUNNING_SQL, [now - CALL_STALE_MS]];
+
+/** Nothing is working for this agent and no turn holds its lease, so a container turn could take it now. */
+export async function leaseFree(env: Env, agent: Agent, now: number): Promise<boolean> {
+  const [running, binds] = working(agent, now);
+  return !!(await env.DB.prepare(
+    `SELECT 1 AS free WHERE NOT EXISTS (${running}) AND NOT EXISTS (SELECT 1 FROM duty_claims WHERE claim_key = ? AND state = 'claimed')`,
+  ).bind(...binds, leaseKey(agent)).first());
+}
+
 /**
  * Take the agent's lease for this container turn, or false. An expired lease is not taken over here: it is
  * given back first (reapCloud), so its item is never left behind.
  */
 export async function takeLease(env: Env, agent: Agent, turn: string, now: number): Promise<boolean> {
-  const [running, binds] = agent === "simone"
-    ? [SIMONE_RUNNING, [SIMONE, now - SIMONE_LEASE_MS]]
-    : [CALL_RUNNING_SQL, [now - CALL_STALE_MS]];
+  const [running, binds] = working(agent, now);
   const taken = await env.DB.prepare(
     `INSERT INTO duty_claims (claim_key, duty_id, local_job, period, runner, state, claimed_at, expires_at, attempts)
      SELECT ?, 'agent-lease', ?, 0, 'cloud', 'claimed', ?, ?, 1 WHERE NOT EXISTS (${running})

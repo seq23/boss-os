@@ -29,16 +29,19 @@ export { MAC_ONLY };
 const placeOf = (env) => (env.AGENT_PLACE === "container" ? "in a private Cloudflare container" : "on GitHub");
 /** Lanes that need her own sign-in on the machine: the container has none of them yet, and GitHub never gets them. */
 const SIGN_IN_LANES = ["codex_seat", "agy_claude", "agy_gemini"];
-const offMacNote = (place) => `
+const offMacNote = (place, saved) => `
 
-This run is ${place}, not her Mac. If the work needs her Mac (Chrome, keychain, Mac files, Mac-only commands), say what is left and close with NAMED STOP [${MAC_ONLY}] followed by a short reason.`;
+This run is ${place}, not her Mac. If the work needs her Mac (Chrome, keychain, Mac files, Mac-only commands), say what is left and close with NAMED STOP [${MAC_ONLY}] followed by a short reason.${saved ? "\n\nGitHub cannot be reached from this run: you cannot read a repository, push, land or ship. Say which part of the ask was not done for that reason." : ""}`;
+
+/** Added to her answer by code when the run could not reach GitHub, whatever the model wrote. */
+const savedCodeNote = (saved) => `\n\n(This run could not reach GitHub, so it used the backup's saved code, commit ${saved}. Nothing was pushed or landed, and anything that needs GitHub is not done.)`;
 
 /**
  * The runner's view of the Boss API for one dispatched turn: its claim is the lease the Worker already holds, and a
  * reply that says the work needs her Mac is put back for the Mac, keeping the finished steps, instead of being sent as
  * the answer.
  */
-export function dispatchedApi(api, turn) {
+export function dispatchedApi(api, turn, saved = "") {
   return async (method, path, body) => {
     if (path === "/claim") return api("POST", "/claimed", { id: turn.id, lease: turn.lease, turn: turn.turn });
     if (path === "/reply" && typeof body?.text === "string" && body.text.split("\n").some((l) => l.trim() === MAC_ONLY)) {
@@ -46,6 +49,10 @@ export function dispatchedApi(api, turn) {
       const work = (Array.isArray(body.work) ? body.work : []).filter((w) => typeof w === "string" && w.trim()).map((w) => w.slice(0, 200)).slice(0, 100);
       const result = await api("POST", "/release", { id: body.id, lease: body.lease, turn: turn.turn, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
       return { replied: result?.released === true };
+    }
+    if (saved && path === "/reply" && typeof body?.text === "string") {
+      const note = savedCodeNote(saved);
+      body = { ...body, text: `${body.text.slice(0, 20_000 - note.length)}${note}` };
     }
     return api(method, path, ["/release", "/reply", "/handoff"].includes(path) ? { ...body, turn: turn.turn } : body);
   };
@@ -197,7 +204,7 @@ export async function simoneTurn(env, facts = {}, { api, lanes, store = null } =
   facts.output = null;
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
-  api ??= dispatchedApi(bossMachine(fetch, env, "/simone"), turn);
+  api ??= dispatchedApi(bossMachine(fetch, env, "/simone"), turn, env.AGENT_CODE_SAVED);
   if (!env.CLAUDE_CODE_OAUTH_TOKEN) {
     const { call } = await api("POST", "/claim", {});
     if (call) await api("POST", "/release", { id: call.id, lease: call.lease, code: "NO_SEAT_TOKEN" });
@@ -206,7 +213,7 @@ export async function simoneTurn(env, facts = {}, { api, lanes, store = null } =
   const runAsImpl = (key, opts) => runAs(key, { ...opts, env: { ...(opts?.env ?? env), CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } });
   // Her Claude seat only: the other seats are logins on her Mac.
   if (!lanes) {
-    const note = offMacNote(placeOf(env));
+    const note = offMacNote(placeOf(env), env.AGENT_CODE_SAVED);
     const all = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + note, api, lane, model, { runAsImpl }));
     lanes = all.filter(({ lane }) => lane === "claude_seat");
     // The container takes these once each is signed in there; until then it says so and moves on to Claude.

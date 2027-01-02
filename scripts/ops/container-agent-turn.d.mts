@@ -15,5 +15,9 @@ export function main(
     run?: typeof stoppable;
     log?: (line: string) => void;
     onSignal?: (name: string, fn: () => void) => void;
+    fetchLimit?: number;
   },
 ): Promise<number>;
+
+export const FETCH_LIMIT_MS: number;
+export const SAVED_CODE_MAX_AGE_MS: number;

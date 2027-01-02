@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * The entry of one agent turn's container (step 3). Take the lease Boss OS gave this turn, refresh main,
- * run scripts/ops/agent-turn.mjs, say it is over. The turn's own output is thrown away (it may quote her
+ * The entry of one agent turn's container (step 3). Take the lease Boss OS gave this turn, refresh main (or, with
+ * GitHub unreachable, stay on the image's own recent commit), run scripts/ops/agent-turn.mjs, say it is over. The turn's own output is thrown away (it may quote her
  * mail); only its one result line, which is built to be public, is printed.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,20 +36,45 @@ export function stoppable(cmd, args, options, signal, graceMs = 10_000) {
 /** All the fetch, the install and the probe are given. Install scripts are other people's code: no secret. */
 export const plainEnv = (env) => ({ PATH: env.PATH ?? "", HOME: env.HOME ?? "" });
 
-/** Main as it is now, never the image's older copy. */
-async function refresh(app, signal, start, env) {
+/** How long GitHub is given to hand over main: a shallow fetch of this repo takes seconds. */
+export const FETCH_LIMIT_MS = 60_000;
+
+/**
+ * How old the image's own commit may be and still run when GitHub cannot be reached. The image is rebuilt with each
+ * jobs-runner deploy and the longest gap between those in the 60 days to 1 Jan 2027 was 6 days, so twice that and a
+ * little more. The Worker still puts every answer through its own current checks.
+ */
+export const SAVED_CODE_MAX_AGE_MS = 14 * 24 * 60 * 60_000;
+
+/** The commit the image is on, read before anything touches the tree; null when git cannot say. */
+function savedCommit(app, env) {
+  try {
+    const out = execFileSync("git", ["log", "-1", "--format=%h %ct"], { cwd: app, env: plainEnv(env), encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
+    const [sha, seconds] = out.trim().split(" ");
+    return sha && Number(seconds) > 0 ? { sha, at: Number(seconds) * 1000 } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bring main as it is now. "fresh": done. "unreachable": GitHub did not hand it over in time and the tree is untouched.
+ * "broken": the tree or its packages are part way, which is never run.
+ */
+async function refresh(app, signal, start, env, limit) {
   const lock = () => createHash("sha256").update(readFileSync(join(app, "package-lock.json"))).digest("hex");
-  const run = (cmd, args) => start(cmd, args, { cwd: app, env: plainEnv(env) }, signal);
+  const run = (cmd, args, stop = signal) => start(cmd, args, { cwd: app, env: plainEnv(env) }, stop);
   const before = lock();
-  if ((await run("git", ["fetch", "-q", "--depth", "1", "origin", "main"])) !== 0) return false;
-  if ((await run("git", ["reset", "-q", "--hard", "FETCH_HEAD"])) !== 0) return false;
-  return before === lock() || (await run("npm", ["ci", "--no-audit", "--no-fund"])) === 0;
+  const fetched = await run("git", ["fetch", "-q", "--depth", "1", "origin", "main"], AbortSignal.any([signal, AbortSignal.timeout(limit)]));
+  if (fetched !== 0) return "unreachable";
+  if ((await run("git", ["reset", "-q", "--hard", "FETCH_HEAD"])) !== 0) return "broken";
+  return before === lock() || (await run("npm", ["ci", "--no-audit", "--no-fund"])) === 0 ? "fresh" : "broken";
 }
 
 /** The probe the image is proven with (agent-image-proof.sh): user namespaces, or no sandbox and so no turn. */
 export const SANDBOX_PROBE = ["bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--unshare-pid", "--unshare-net", "true"]];
 
-export async function main(env = process.env, { fetchImpl = fetch, run = stoppable, log = (line) => console.log(line), onSignal = (name, fn) => process.on(name, fn) } = {}) {
+export async function main(env = process.env, { fetchImpl = fetch, run = stoppable, log = (line) => console.log(line), onSignal = (name, fn) => process.on(name, fn), fetchLimit = FETCH_LIMIT_MS } = {}) {
   const app = env.BOSS_OS_REPO || "/app";
   let api;
   try {
@@ -76,13 +101,21 @@ export async function main(env = process.env, { fetchImpl = fetch, run = stoppab
         log("NAMED STOP [SANDBOX_UNAVAILABLE] this machine cannot start the sandbox; no turn was run and the ask was given back");
         return 9;
       }
-      if (!(await refresh(app, signal, run, env))) {
-        log("NAMED STOP [CODE_NOT_REFRESHED] could not fetch main; not run on stale code");
+      const saved = savedCommit(app, env);
+      const refreshed = await refresh(app, signal, run, env, fetchLimit);
+      if (signal.aborted) return 143;
+      // Which saved commit this turn runs on; empty when it runs main as it is now.
+      let offline = "";
+      if (refreshed === "unreachable" && saved && Date.now() - saved.at <= SAVED_CODE_MAX_AGE_MS) {
+        offline = `${saved.sha} of ${new Date(saved.at).toISOString().slice(0, 10)}`;
+        log(`NAMED EVENT [SAVED_CODE_RUN] GitHub could not be reached; running the image's own commit ${offline}`);
+      } else if (refreshed !== "fresh") {
+        log("NAMED STOP [CODE_NOT_REFRESHED] could not bring main, and no saved code recent enough to run instead");
         return 9;
       }
       const result = join(mkdtempSync(join(tmpdir(), "agent-turn-")), "result");
       ran = true;
-      const code = await run(process.execPath, ["scripts/ops/agent-turn.mjs"], { cwd: app, env: { ...env, AGENT_TURN_RESULT: result } }, signal);
+      const code = await run(process.execPath, ["scripts/ops/agent-turn.mjs"], { cwd: app, env: { ...env, AGENT_TURN_RESULT: result, AGENT_CODE_SAVED: offline } }, signal);
       let lines = [];
       try { lines = readFileSync(result, "utf8").split("\n").filter(Boolean).slice(0, 2); } catch { /* the turn died before writing it */ }
       for (const line of lines.length ? lines : ["retry AGENT_TURN_UNAVAILABLE"]) log(line);

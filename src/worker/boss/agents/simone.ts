@@ -177,6 +177,11 @@ interface ClaimedTask {
  * instead of waiting behind it. A daily pass from an earlier Central day is never claimed (5 Dec 2026):
  * today's pass is the check, so yesterday's leftover never runs beside it.
  */
+/** What the container may take: asks GitHub could not start, and, while GitHub is refusing, what is due. */
+const CONTAINER_TAKES = `(json_extract(input, '$.agent_handoff') IS NOT NULL OR (? = 1 AND COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?
+             AND created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END))`;
+const containerTakes = (box: Handoff | null, now: number) => [Number(box?.refusing), now - GITHUB_RETRY_MS, box?.urgentBefore ?? 0, box?.routineBefore ?? 0];
+
 /**
  * Claims the next call. `turn` marks the claim as a GitHub run's (agentTurn.ts); a claim without it clears that mark, so
  * a late GitHub run can no longer pick up a call her Mac has since taken. A call released as MAC_ONLY waits for her Mac.
@@ -187,7 +192,7 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null, waits = due !== null, box: Handoff | null = null) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null, waits = due !== null, box: Handoff | null = null, leave: Handoff | null = null) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -198,7 +203,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
   // `agent_handoff` (GitHub could not start it) is dropped once her Mac or GitHub takes the ask; the text-only rung leaves it.
   // The container sets no `agent_unstarted` or `agent_github_at`: its lease watches it, and GitHub's wait stays as it was.
   const mark = box
-    ? "json_remove(json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?), '$.agent_unstarted', '$.steer_pending')"
+    ? "json_remove(json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_cloud_tried', 1), '$.agent_unstarted', '$.steer_pending')"
     : turn
       ? "json_set(json_remove(input, '$.steer_pending', '$.agent_handoff'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
       : `json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending'${cloud ? "" : ", '$.agent_handoff'"})`;
@@ -223,8 +228,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
-           AND (? = 0 OR json_extract(input, '$.agent_handoff') IS NOT NULL OR (? = 1 AND COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?
-             AND created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END))
+           AND (? = 0 OR ${CONTAINER_TAKES})
+           AND (? = 0 OR NOT (${CONTAINER_TAKES} AND json_extract(input, '$.agent_cloud_tried') IS NULL))
            AND ${NOT_HELD_SQL}
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_after'), 0) <= ?)
            AND (? = 0 OR created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END)
@@ -240,7 +245,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
     now, ...(turn ? box ? [turn] : [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
     Number(cloud || turn !== null), Number(turn !== null && !box), now - GITHUB_RETRY_MS,
-    Number(box !== null), Number(box?.refusing), now - GITHUB_RETRY_MS, box?.urgentBefore ?? 0, box?.routineBefore ?? 0, ...notHeld("simone", now, turn),
+    Number(box !== null), ...containerTakes(box, now),
+    Number(leave !== null), ...containerTakes(leave, now), ...notHeld("simone", now, turn),
     Number(waits), now,
     Number(due !== null), due?.urgentBefore ?? 0, due?.routineBefore ?? 0,
     Number(cloud || only !== null), SIMONE, now - SIMONE_LEASE_MS, Number(turn !== null && !macGone),

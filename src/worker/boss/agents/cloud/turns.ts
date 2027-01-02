@@ -13,7 +13,7 @@ import { noticeOnce as morningLine } from "../../router/modelLedger";
 import { githubRefusing } from "../agentTurn";
 import { SIMONE, claimSimone, releaseSimone, undoContainerClaim } from "../simone";
 import { containerFailedKey, countStart, DISPATCH_FAILED_WAIT_MS, githubDue, recordWake, STARTS_AN_HOUR, startsThisHour } from "../wakeTimes";
-import { leaseRow, releaseLease, takeLease, type Agent } from "./lease";
+import { leaseFree, leaseRow, releaseLease, takeLease, type Agent } from "./lease";
 import { budgetRefusal, endRun, meterNotes, spent, startRun } from "./meter";
 
 export const CONTAINER_KEY = "agents_container";
@@ -112,10 +112,17 @@ export async function startContainerTurn(env: Env, agent: Agent, now = Date.now(
   }
 }
 
-/** Whether the container could take this agent's ask now: bound, switched on, paid for, and Noelle only once she is on. */
-export async function containerCanTake(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP) {
+/**
+ * Whether the container could take this agent's ask now: bound, switched on, paid for, Noelle only once she is on,
+ * not waiting out a failed start, under the hour's starts and with no turn already working for the agent.
+ * `givingBack`: the run working for the agent is the lost GitHub run about to be given back, so it does not count.
+ */
+export async function containerCanTake(env: Env, agent: Agent, now = Date.now(), map: unknown = BUSINESS_MAP, givingBack = false) {
   if (!env.JOBS_RUNNER || !(await containerOn(env.DB))) return false;
   if (agent === "noelle" && !(statusOf("Noelle", map) === "live" && await noelleSwitchedOn(env))) return false;
+  if (now - Number(await getSetting(env.DB, containerFailedKey(agent))) < DISPATCH_FAILED_WAIT_MS) return false;
+  if ((await startsThisHour(env.DB, agent, "cloud", now)).length >= STARTS_AN_HOUR) return false;
+  if (!givingBack && !(await leaseFree(env, agent, now))) return false;
   return !(await budgetRefusal(env.DB, now));
 }
 
