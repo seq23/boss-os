@@ -559,7 +559,7 @@ export async function noelleOnGithub(env: Env, now = Date.now()): Promise<boolea
 
 /**
  * Only her own written switch turns Noelle on for a wake, a GitHub dispatch or a container turn: no row, an unreadable
- * one or a failed read is OFF (she alone switches Noelle on). noelleMayRun below reads no row as "run".
+ * one or a failed read is OFF (she alone switches Noelle on). noelleMayRun below says the same.
  */
 export async function noelleSwitchedOn(env: Env) {
   try {

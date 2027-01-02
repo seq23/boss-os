@@ -383,6 +383,23 @@ describe("the doors", () => {
     expect((await door("/api/agents-cloud/end", turn)).data).toEqual({ ended: true });
   });
 
+  it("a container turn holds an ask for 20 minutes at most: the next check is refused and the ask goes back", async () => {
+    await on();
+    const r = runner();
+    const id = await fileSimoneMessage(env, ask);
+    await startContainerTurn(r.env, "simone");
+    const turn = { agent: "simone", turn_id: r.calls[0].turn_id };
+    const aged = async (min: number) => {
+      await env.DB.prepare(`UPDATE duty_claims SET claimed_at = ? WHERE local_job = ?`).bind(Date.now() - min * 60_000, turn.turn_id).run();
+      return (await door("/api/agents-cloud/lease/renew", turn)).data;
+    };
+    expect(await aged(17)).toEqual({ held: true });
+    expect(await aged(19)).toEqual({ held: false });
+    expect((await door("/api/agents-cloud/end", { ...turn, ok: false })).data).toEqual({ ended: true });
+    expect(await status(id)).toBe("queued");
+    expect((await env.DB.prepare(`SELECT attempts FROM tasks WHERE id = ?`).bind(id).first<any>()).attempts).toBe(1);
+  });
+
   for (const [said, answered] of [[true, 1], ["true", 0], [undefined, 0]] as const) {
     it(`an end that says ok: ${JSON.stringify(said)} counts as ${answered ? "answered" : "not answered"}`, async () => {
       await on();

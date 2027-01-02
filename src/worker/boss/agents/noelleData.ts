@@ -25,9 +25,9 @@ const ALLOWED = { calendar_agenda: ["from", "to", "calendar"], block_calendar: [
 
 const refuse = (code: string) => ({ ok: false as const, code });
 
-// The same rule as her control row, asked again by the statement that writes: a missing row is "run".
-const MAY_WRITE = `${OPERATIONS_ENABLED} AND NOT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value <> ''
-  AND CASE WHEN json_valid(value) THEN json_extract(value, '$.state') IS NOT 'run' ELSE 1 END)`;
+// The same rule as her control row, asked again by the statement that writes: only a written "run" passes.
+const MAY_WRITE = `${OPERATIONS_ENABLED} AND EXISTS (SELECT 1 FROM settings WHERE key = ?
+  AND CASE WHEN json_valid(value) THEN json_extract(value, '$.state') = 'run' ELSE 0 END)`;
 
 /** A lost decision row never fails her write: recordAgentDecision logs it by name. */
 const decided = (env: Env, d: Record<string, unknown>, reason: string, key: string) =>

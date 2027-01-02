@@ -44,3 +44,10 @@ export function rowHoldReason(rowId, manifest = SCHEDULE, map = BUSINESS_MAP) {
   if (!row) return null;
   return pausedSentence(row) ?? pausedBy("rows", rowId, map)?.line ?? null;
 }
+
+/** Why a duty's job is paused, or null. A duty with several rows is paused only when every one of them is. Pure. */
+export function dutyHoldReason(dutyId, manifest = SCHEDULE, map = BUSINESS_MAP) {
+  const rows = (manifest?.rows ?? []).filter((r) => r?.id && (r?.trigger?.duty ?? r?.duty) === dutyId);
+  const why = rows.map((r) => rowHoldReason(r.id, manifest, map));
+  return why.length && why.every(Boolean) ? why[0] : null;
+}

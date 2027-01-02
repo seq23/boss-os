@@ -147,8 +147,8 @@ describe("the run's routes are the machine token's only; the machine token never
 
 describe("Simone's control over Noelle (29 Nov 2026, the approved plan step 7): read by the machine, set only by her session or Simone", () => {
   beforeEach(async () => { await env.DB.exec(`DELETE FROM settings WHERE key = 'noelle_control'`); });
-  it("no row reads run; the machine token reads it and cannot set it; her session sets it, and a bad change is refused", async () => {
-    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "run", redirect: "", caps: {} });
+  it("no row reads stopped; the machine token reads it and cannot set it; her session sets it, and a bad change is refused", async () => {
+    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "stopped", redirect: "", caps: {} });
     expect((await call("/noelle/control", undefined, null)).status).toBe(401);
     expect((await call("/noelle/control/set", { state: "run" })).status).toBe(401); // the machine token never sets it
     const { apiJson } = await import("./helpers");
@@ -160,6 +160,36 @@ describe("Simone's control over Noelle (29 Nov 2026, the approved plan step 7): 
     }
     await setSetting(env.DB, "noelle_control", "not json");
     expect((await json(await call("/noelle/control"))).state).toBe("stopped"); // unreadable is stopped, never run
+  });
+  it("a job's session can hold Noelle and never turn Noelle on, by either door; Sequoia's own session can, with no leftover limit of zero", async () => {
+    const { apiJson } = await import("./helpers");
+    const set = (body: unknown, by?: "job_key") => apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body, by });
+    const state = async () => (await json(await call("/noelle/control"))).state;
+    for (const body of [{ state: "run" }, { state: "run", caps: {} }]) expect((await set(body, "job_key")).status).toBe(403);
+    expect(await state()).toBe("stopped");
+    expect((await set({ state: "paused", caps: { prsPerRun: 0, requestsPerRun: 7 } }, "job_key")).status).toBe(200);
+    for (const by of ["job_key", "passcode"] as const) for (const value of [JSON.stringify({ state: "run" }), ""]) {
+      expect((await apiJson<any>("/api/system/settings/noelle_control", { method: "PUT", body: { value }, by })).status).toBe(400);
+    }
+    expect(await state()).toBe("paused");
+    expect((await set({ state: "run" })).status).toBe(200);
+    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "run", by: "owner", caps: { requestsPerRun: 7 } });
+    expect((await json(await call("/noelle/control"))).caps).not.toHaveProperty("prsPerRun");
+  });
+  it("a stop Sequoia presses while Simone is writing a note stands", async () => {
+    const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+    const { fileSimoneMessage, claimSimone } = await import("../../src/worker/boss/agents/simone");
+    await setSetting(env.DB, "noelle_control", JSON.stringify({ state: "run", redirect: "", caps: {} }));
+    const stopped = JSON.stringify({ state: "stopped", redirect: "", caps: {}, by: "owner", at: 3 });
+    await fileSimoneMessage(env, { source: "simone_daily", subject: "Daily review", body: "" }, "noelle-control-race", 2000);
+    const active = (await claimSimone(env, 2000))!;
+    const DB = new Proxy(env.DB, { get: (db, k) => k !== "prepare" ? (typeof (db as any)[k] === "function" ? (db as any)[k].bind(db) : (db as any)[k]) : (sql: string) => {
+      const st = db.prepare(sql);
+      if (!/INTO settings/.test(sql)) return st;
+      return { bind: (...a: unknown[]) => ({ run: async () => { await env.DB.prepare("UPDATE settings SET value = ?1 WHERE key = 'noelle_control'").bind(stopped).run(); return st.bind(...a).run(); } }) };
+    } });
+    expect(await simoneTool({ ...env, DB } as never, { ...active, tool: "set_noelle_control", task: JSON.stringify({ redirect: "a note" }) }, 2000)).toEqual({ ok: false, code: "CONTROL_CHANGED_READ_AGAIN" });
+    expect((await json(await call("/noelle/control"))).state).toBe("stopped");
   });
   it("Simone's tools read her state with her recent actions and set it; caps only lower", async () => {
     const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");

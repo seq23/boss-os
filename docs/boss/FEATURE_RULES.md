@@ -1172,6 +1172,10 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
    "Since the last issue" are not written (item 1's gap lines say so) and no second reader grades or repairs the issue (the header says
    it was not graded). It runs with AI credits off and no commands or file writes. A link is kept only when it resolves to the
    publisher's own page and answers; a claim resting only on a dropped link is dropped with it.
+8. **Camille's signals** (her yes 1 Jan 2027: "these are the only 3 to put back in"). Step 2 also names at most three things in
+   the day's news a department should act on. Each becomes one task for that department's owner, who answers act, defer, reject or
+   hold, with a reason. Each rests on a source in that issue. None goes to a paused business, and the same source is not sent to
+   the same department again for 14 days. No extra model run and no email; a morning with none is normal.
 
 ## The weekly briefing: Monday's issue on private-company secondaries
 
@@ -1249,7 +1253,7 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 4. **Never sent:** a business that is not live on the map, a suppressed or unsubscribed address, a person the outreach
    engine already has scheduled, past the first email and three follow-ups, or past the daily cap.
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
-   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
+   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the AI line as the last line (below). Each send shows on Decided for you.
 6. **A reply comes back to whoever signed.** Simone's mail and Noelle's each reply to the sender's own mailbox, and a
    mail whose Reply-To is anyone else is refused. The person written to answering that mailbox is told to Sequoia (who,
    the subject, their words, and a warning when the mail could not be proven theirs). Nothing they wrote is run, nothing
@@ -1280,6 +1284,31 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
   `tests/sendOneSenders.test.ts`.
 - A draft whose card did not go out is shown by the next command run, for three days.
 - Tests: `tests/boss/simoneGatedSend.test.ts`, `tests/simoneChiefOfStaff.test.ts`.
+
+## The AI line on email an agent sends (1 Jan 2027)
+
+Her words, 1 Jan 2027: "i dont want it to be big or in the front of any ocrrespondence . should be at the end even beyoindthe signature".
+
+1. **Every email an agent sends on its own carries one small plain line** saying an AI assistant sent it, and it
+   is the last line: under the signature, the footer and the unsubscribe link (`src/shared/boss/mail/aiLine.mjs`).
+2. **Code refuses the send without it.** Every caller of the direct send says who approved the words. Unsaid, or
+   anything but the three known answers, is held (`APPROVAL_UNREADABLE`). No line is refused (`NO_AI_LINE`).
+3. **Words a partner approved or she typed go as they are**: the line is not required and nothing is added. That is a tapped reply or invitation answer, a
+   one-off list's approved words, the LP lists she approved. Mail to her is not touched, except that her Monday
+   contracts and grants digest keeps the Camille line it already had, now at the end.
+4. **Where it holds:** the direct send, the outreach send door, assistants' errand mail from her Mac, the government
+   reminders, the studio photo ask and the Porch & Party corporate sender. Email that a site in another repo writes
+   and sends by itself is not covered here. A bare bridge message raises no card and sends nothing.
+5. **The mail door checks the finished letter.** `postEmployeeMail` (`scripts/ops/notify.mjs`) reads the text and
+   the HTML exactly as they will leave, after any layout. A letter to anyone but her is not put through the
+   layout made for mail to her, so nothing can be added under the line or turn it into a list item.
+6. **Porch & Party corporate is held.** porchandparty901.com adds its footer after the text. The sender names the
+   line (`ai_line`) so the site puts the footer above it, and a live run sends nothing until the site's status
+   says `ai_line_last: true` (named stop `AI_LINE_NOT_LAST`). The line is 10px grey, the size of a legal footer.
+7. Every file that sends mail is classed in `tests/aiLineSenders.test.ts`; a new one fails until it is.
+
+Pinned by `tests/aiLine.test.ts`, `tests/boss/aiLineGate.test.ts`, `tests/aiLineSenders.test.ts`,
+`tests/boss/agentBridgeSendAsks.test.ts` and `tests/boss/simoneGatedSend.test.ts`.
 
 ## Simone: posting to social media
 
@@ -1467,7 +1496,7 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
     hour, and it emails nobody by itself. Noelle gets no look, and no wake at all while she is off. The numbers and the
     two switches (`agent_wake_fast`, `agent_look`) are in `agents/wakeTimes.ts`. Code: `agents/wake.ts`,
     `scripts/ops/agent-wake.mjs`. Test: `tests/boss/agentWake.test.ts`.
-11. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue. GitHub hands off to it (1 Jan 2027): a run that has not started in 5 minutes, or at once while GitHub is refusing or down, and only for an ask her Mac has already had its time on. One runner holds a turn at a time; a lost run gets one backup try; 12 backup starts an hour at most, and 5 minutes off after a failed one. The text-only cloud answer waits only for an ask it can take right now: not after a failed start, not at the hour's limit, not while it is working another ask, and never for an ask it already tried and did not answer. So switching it on leaves no ask with less than it gets with it off, except that one runner holds a turn at a time: an ask that arrives while the backup is working waits for it. With GitHub unreachable a turn runs the image's own saved code if that is at most 14 days old (never half a tree), its answer says nothing was pushed or landed, and older saved code is a named stop. There is no second timer. Noelle only once her switch reads run and the business map has her live. Code: `agents/cloud/turns.ts`, `agents/wake.ts`. Test: `tests/boss/agentHandoff.test.ts`.
+11. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue. GitHub hands off to it (1 Jan 2027): a run that has not started in 5 minutes, or at once while GitHub is refusing or down, and only for an ask her Mac has already had its time on. One runner holds a turn at a time; a lost run gets one backup try; 12 backup starts an hour at most, and 5 minutes off after a failed one. The text-only cloud answer waits only for an ask it can take right now: not after a failed start, not at the hour's limit, not while it is working another ask, and never for an ask it already tried and did not answer. So switching it on leaves no ask with less than it gets with it off, except that one runner holds a turn at a time: an ask that arrives while the backup is working waits for it, 20 minutes at most: a backup turn is stopped by then and its ask given back, counted as a try (a backup that died silently is given up within 28). With GitHub unreachable a turn runs the image's own saved code if that is at most 14 days old (never half a tree), its answer says nothing was pushed or landed, and older saved code is a named stop. There is no second timer. Noelle only once her switch reads run and the business map has her live. Code: `agents/cloud/turns.ts`, `agents/wake.ts`. Test: `tests/boss/agentHandoff.test.ts`.
 
 
 ## The Agent Bridge
@@ -1595,8 +1624,25 @@ Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the han
    capped, and "Decided for you" says the outside check filed it.
    A TEST can be claimed on the day it was filed only; the next filing closes an old one.
 7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
-   unread agent opens its own alarm. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
+   unread agent opens its own alarm. A repair is opened only for a red of Simone or Noelle: never for "could not
+   check", a drill, or Wren or Walker, whose failing turns, and TESTs their own door could not do, West Peek OS's own chief
+   health files. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
    Schedule); one that has never reported is said in that email as could not check.
 8. One forced red, set by `FORCE_RED` in `workers/grader/wrangler.toml`, proves the alarm on a set day.
+9. Wren and Walker are tested through West Peek OS's own door (`GraderDoor`, a service binding; West Peek OS
+   `docs/OPERATIONS.md`, "The outside grader's door"). No model turn is spent, so what it proves is narrow: read is a
+   fixture the door stores itself, opened by the reader behind the chief's mail-read tool (no mail is received); card is
+   the filing every card goes through, made by the system and not by the chief's tool; send is the door's own function,
+   to one fixed address, on the same mail transport. Receiving mail is not tested yet, and the morning line says so.
+   Only pass or fail evidence, power names and counts cross: never a name, a card's words, mail text or LP data. A TEST
+   the door could not do is asked again while the filing window is open, and only what is not done is done again.
+10. Because that door spends no turn, a chief is also judged on the turns already run in the last 26 hours, by the rules
+    of West Peek OS's hourly health check: none finished, turns failing, or work waiting with nothing picking it up is
+    red however well the powers test. Seats used up, or a door that says nothing about turns, is "could not check":
+    never red, never green. While a partner's stop is on in West Peek OS both read off, with that reason.
+11. Each agent's baseline is filled when its run records are first read, over the same 14 days as everyone's. A door
+    that is down or arrives late is asked again; it never leaves an agent without a threshold for good, and never hides
+    the other system's records.
+12. West Peek OS is deployed with `GraderDoor` before the grader deploys, or wrangler refuses the binding.
 
-Not built: Wren's and Walker's door (`GraderDoor`) in West Peek OS; Noelle's TEST path.
+Not built: Noelle's TEST path.

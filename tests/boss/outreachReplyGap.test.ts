@@ -8,6 +8,7 @@ import { apiJson, row } from "./helpers";
 import { DAY_MS } from "../../src/worker/boss/outreach/brakes";
 import { runOutreachTick } from "../../src/worker/boss/outreach/engine";
 import { GmailSession } from "../../src/worker/boss/outreach/gmail";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { BUSINESSES, OUTREACH_MAILBOX, businessByKey, testRecipients } from "../../src/worker/boss/outreach/catalog";
 import { isSuppressed } from "../../src/worker/boss/outreach/suppression";
 import { GAP_KEY, NO_MAILBOX, READ_BACK_KEY, replyGap } from "../../src/worker/boss/outreach/replyGap";
@@ -146,7 +147,7 @@ async function connect(w: ReturnType<typeof world>) {
 
 const readBack = (note: string) => apiJson("/api/outreach/replies-read-back", { method: "POST", body: { note } });
 const NOTE = "Read the side inbox and the catch-all from 8 Dec; added nobody.";
-const raw = (to: string) => `From: Time2Read <${T2R.sender}>\r\nTo: ${to}\r\nSubject: x\r\n\r\nx`;
+const raw = (to: string) => `From: Time2Read <${T2R.sender}>\r\nTo: ${to}\r\nSubject: x\r\n\r\nx\r\n\r\n${aiLineFor(T2R.brand)}\r\n`;
 
 describe("the hold on sending while replies are unread", () => {
   it("is set by the migration from 8 Dec, so it is there before anyone connects a mailbox", () => {

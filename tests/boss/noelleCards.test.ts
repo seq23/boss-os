@@ -55,7 +55,8 @@ const control = (state: string) => setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.s
 const why = { reason: "The fixture says so." };
 
 afterEach(async () => {
-  await env.DB.prepare("DELETE FROM settings WHERE key IN (?, 'owner_operating_stop')").bind(NOELLE_CONTROL_KEY).run();
+  await env.DB.prepare("DELETE FROM settings WHERE key = 'owner_operating_stop'").run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
 });
 
 describe("while she is off, nothing works a card", () => {

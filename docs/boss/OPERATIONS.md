@@ -1143,7 +1143,8 @@ Nothing she types runs outside the sandbox. `noelle-tool` and `land-after` are o
 (`scripts/ops/noelle-broker.mjs`), which `noelle.sh` starts for her run and stops when it ends. The broker reads
 Simone's control first (`noelle_control`: run, paused or stopped, a redirect note, caps that only lower her
 limits; unreadable is stopped), passes arguments to node as an argv array and files as bytes in its own inbox.
-Simone sets the control with `set_noelle_control`; Sequoia with POST `/api/growth/noelle/control/set` (her session).
+Simone pauses, stops, caps or redirects with `set_noelle_control` and can never turn Noelle on; no row is stopped.
+Only Sequoia's own passcode session sets run (a job's session gets 403, and the settings route refuses the key): POST `/api/growth/noelle/control/set` (her session).
 
 She contributes from a fork: the GitHub broker pushes her branch to the machine account's fork
 (`NOELLE_MACHINE_LOGIN`, `GITHUB_NOELLE_MACHINE_PAT` in the vault) and that account opens the PR, so the PR's runs

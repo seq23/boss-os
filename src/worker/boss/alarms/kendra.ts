@@ -30,7 +30,7 @@ import {
   KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
-import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
+import { dutyHoldReason } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { watchSimone } from "../agents/supervision";
 import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { checkGithubLane, type LaneProof } from "../agents/laneProof";
@@ -319,10 +319,13 @@ export async function runsFor(env: Env, d: DutyFloorRow): Promise<Run[]> {
     }
     return out;
   }
+  // A run that says nothing was owed, and made nothing. With a minimum, it is not a run of the work: neither low nor the
+  // proof that clears. With no minimum it is the honest zero itself, so it is read, as 0, and it clears.
+  const nothingOwed = `(outcome = 'ok' AND owed_count IS 0 AND COALESCE(output_count, 0) = 0)`;
   const { results } = await env.DB.prepare(
-    // A run that says nothing was owed, and made nothing, is not a run of the work: neither low nor the proof that clears.
-    `SELECT outcome, output_count, finished_at FROM duty_runs WHERE duty_id = ? AND finished_at >= ?
-       AND NOT (outcome = 'ok' AND owed_count IS 0 AND COALESCE(output_count, 0) = 0) ORDER BY finished_at DESC LIMIT ?`,
+    `SELECT outcome, CASE WHEN ${nothingOwed} THEN 0 ELSE output_count END AS output_count, finished_at
+       FROM duty_runs WHERE duty_id = ? AND finished_at >= ?
+       ${Number(d.output_floor) > 0 ? `AND NOT ${nothingOwed}` : ""} ORDER BY finished_at DESC LIMIT ?`,
   ).bind(d.id, since, MAX_RUNS).all<Run>();
   return results ?? [];
 }
@@ -444,14 +447,14 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // Rule 0: the migration declared a floor on every duty; reading none means the guard sees nothing.
   if (out.duties === 0) throw new Error("NAMED STOP [NO_FLOORS] no live duty declares an output floor, so nothing can be judged");
 
-  const heldByMap = heldDutyIds();
   for (const d of duties ?? []) {
     const key = `output:${d.id}`;
     // A JOB THE BUSINESS MAP HOLDS IS PAUSED, NOT SHORT (25 Dec 2026: the KDP read's alarm stayed open a week into
-    // its pause). Its runner skips it, so no run could ever clear it. The map is the one switch: live again, judged again.
-    const held = heldByMap.get(d.id);
+    // its pause). Its runner skips it, so no run could ever clear it. Paused on the map or on its own Schedule row
+    // (1 Jan 2027: jobs paused on her word had old runs that said nothing). Live again, judged again.
+    const held = dutyHoldReason(d.id);
     if (held) {
-      const why = held.line.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
+      const why = held.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
       if (await clearAlarm(env, key, `the job is paused: ${why}`, now)) out.floors.cleared.push(d.id);
       continue;
     }

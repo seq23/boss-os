@@ -12,6 +12,7 @@
  */
 import { bossApi, OWNER_TO } from "./lib/duty-kit.mjs";
 import { sendersFor, employeeMail, postEmployeeMail } from "./notify.mjs";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { noticeArgs } from "./simone-commands.mjs";
 import { practiceNudges } from "./practice-nudges.mjs";
 import { macQuietSendKey } from "../../src/shared/boss/backends/macQuiet.mjs";
@@ -170,6 +171,8 @@ export function govMail(row, ownerTo = OWNER_TO) {
   let layout;
   try { layout = JSON.parse(String(row.body ?? "")); } catch { return null; }
   if (!layout || typeof layout.happened !== "string" || !layout.happened.trim()) return null;
+  // A row queued before the line moved to the bottom has none: it gets one, so it still sends.
+  layout = { ...layout, aiLine: layout.aiLine ?? aiLineFor("Sequoia Taylor", "Camille") };
   if (row.lane === "sequoia") {
     const why = row.kind === "digest" ? "Your Monday contracts and grants digest. Nothing to do unless one is worth a Yes." : row.kind === "amber" ? "Your Amber Grant kit." : "A bid you said Yes to closes soon.";
     return { to, subject: row.subject, layout, owner: { layout: "note", why } };
@@ -204,8 +207,11 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor, ta
   for (const row of rows) {
     const mail = govMail(row);
     if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
-    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder" });
-    if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
+    // A lane that is not hers reaches another person and nobody approved the words: the send door reads the
+    // finished letter for the AI line. Hers goes unsaid, which the door lets through to her addresses only.
+    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}`, alert: "reminder", approval: row.lane === "sequoia" ? null : "none" });
+    // The door's own words, so a run says which stop held it (a missing AI line reads as that, not as a number).
+    if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"} ${String((await res.text?.().catch(() => "")) ?? "").slice(0, 300)})`); continue; }
     tally.sent++;
     await api.post(`/gov/outbox/${row.id}/emailed`);
     sent++;

@@ -361,7 +361,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     case "gmail": case "calendar": case "drive": case "docs": case "sheets":
       return { ...await simoneWorkspace(env, request.tool, request.task, now, daily) };
   }
-  // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): run, pause, stop, a redirect note and caps that
+  // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): pause, stop, a redirect note and caps that
   // only lower Noelle's limits (noelleControl.mjs). Nothing here touches Noelle's walls; those change only by the owner's PR.
   if (request.tool === "noelle_control" || request.tool === "set_noelle_control") {
     const raw = await getSetting(env.DB, NOELLE_CONTROL_KEY);
@@ -391,7 +391,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 5000 ? readJsonObject(request.task) : null;
     const r = applyControl(raw, args, "simone", now);
     if (!r.value) return { ok: false, code: r.error ?? "CONTROL_SHAPE" } as const;
-    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
+    // Saved only over the value just read: a stop Sequoia pressed in between is never written back to run.
+    const saved = await env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) SELECT ?1, ?2, ?3 WHERE (SELECT value FROM settings WHERE key = ?1) IS ?4
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(NOELLE_CONTROL_KEY, JSON.stringify(r.value), Date.now(), raw ?? null).run();
+    if (!saved.meta.changes) return { ok: false, code: "CONTROL_CHANGED_READ_AGAIN" } as const;
     return { ok: true, control: r.value } as const;
   }
   if (request.tool === "pause_failed_duty" || request.tool === "resume_recovered_duty") {

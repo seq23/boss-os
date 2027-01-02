@@ -253,6 +253,8 @@ export const api = {
   growthNote: (business: string, text: string) =>
     call<{ card: { key: string; label: string; brain: string }; day: string; already: boolean; where: string }>("/growth/notes", post("", { business, text })),
   scorecard: () => call<{ state: { at: number; week: string; rows: Record<string, any> } | null; strays: any[]; dailyChecks?: Record<string, { day: string; status: string; note: string }>; workerChecks?: { id: string; name: string; state: string; evidence: string }[] }>("/scorecard"),
+  // What each service on the Accounts map costs (routes/serviceCosts.ts).
+  serviceCosts: () => call<{ rows: import("@shared/boss/maps/serviceCosts.mjs").ServiceCost[] }>("/service-costs"),
   // The AI keys map's private half (routes/aiKeys.ts): last 4 characters and the newest quarterly check.
   aiKeys: () => call<{ check_id: string | null; checked_at: number | null; rows: import("@shared/boss/maps/aiKeys.mjs").KeyResult[]; mismatches: { name: string; why: string }[] }>("/ai-keys"),
   validators: () => call<{ matrix: import("@shared/boss/validators/matrix.mjs").Matrix | null; summary: string | null; flagged: string | null }>("/validators"),

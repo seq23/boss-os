@@ -14,6 +14,8 @@ export const isAgent = (a: unknown): a is Agent => a === "simone" || a === "noel
 
 export const LEASE_MS = 10 * 60_000;
 export const RENEW_EVERY_MS = 2 * 60_000;
+/** A container turn holds an ask this long at most: its later asks wait behind it. */
+export const ASK_TURN_MS = 20 * 60_000;
 
 /** A Simone turn already running on her Mac or GitHub (neither holds a row here) keeps the container out. */
 const SIMONE_RUNNING = `SELECT 1 FROM tasks WHERE employee_id = ? AND status = 'running' AND started_at > ?
@@ -47,11 +49,14 @@ export async function takeLease(env: Env, agent: Agent, turn: string, now: numbe
   return taken.meta.changes > 0;
 }
 
-/** Keep a lease this turn still has. False means it is lost: stop work. */
+/**
+ * Keep a lease this turn still has. False means it is lost: stop work. Also false once the next check would fall
+ * past the turn's 20 minutes, so a working container stops by then and its ask is given back.
+ */
 export async function renewLease(db: D1Database, agent: Agent, turn: string, now: number): Promise<boolean> {
   const kept = await db.prepare(
-    `UPDATE duty_claims SET expires_at = ? WHERE claim_key = ? AND local_job = ? AND state = 'claimed' AND expires_at > ?`,
-  ).bind(now + LEASE_MS, leaseKey(agent), turn, now).run();
+    `UPDATE duty_claims SET expires_at = ? WHERE claim_key = ? AND local_job = ? AND state = 'claimed' AND expires_at > ? AND claimed_at >= ?`,
+  ).bind(now + LEASE_MS, leaseKey(agent), turn, now, now + RENEW_EVERY_MS - ASK_TURN_MS).run();
   return kept.meta.changes > 0;
 }
 

@@ -242,7 +242,7 @@ export function check() {
   // Wave 4 (13 Nov 2026): the door is `throughTheDoor` (the required minimum, then the plain gate, both
   // repair first). An email still failing is held before anything is posted, unless it truly needs her today.
   const door = notify.slice(notify.indexOf("export function throughTheDoor"), notify.indexOf("export async function postEmployeeMail"));
-  if (!/const door = throughTheDoor\(sender, payload\);/.test(sendPart) || !/if \(door\.problems\.length && !door\.mustGo\) return holdMail\(/.test(sendPart) || !/payload = \{ \.\.\.door\.payload, /.test(sendPart)
+  if (!/const door = throughTheDoor\(sender, payload, approval\);/.test(sendPart) || !/if \(door\.problems\.length && !door\.mustGo\) return holdMail\(/.test(sendPart) || !/payload = \{ \.\.\.door\.payload, /.test(sendPart)
     || sendPart.indexOf("throughTheDoor(") === -1 || sendPart.indexOf("throughTheDoor(") > sendPart.indexOf("fetchImpl(RESEND")
     || !/ownerDoor\(/.test(door) || !/plainOrSimplified\(/.test(door) || !/mailGate\(last\.payload\)/.test(door)) fails.push("postEmployeeMail does not hold a failing email before it posts");
   if (!/const problems = mailGate\(payload\)/.test(simplifier) || !/simplifyForOwner\(/.test(simplifier) || !/const still = mailGate\(next\)/.test(simplifier)) fails.push("plainOrSimplified does not re-check what it simplified before it may be sent");

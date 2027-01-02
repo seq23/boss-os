@@ -40,6 +40,10 @@ export interface Run {
   /** The agent's OS took the TEST card. */
   filed: boolean;
   off?: boolean;
+  /** Its OS said a partner's stop is on: nothing was stored, filed or sent. */
+  stopped?: boolean;
+  /** The TESTs its OS could not do on the last ask: asked again while the filing window is open. */
+  failed?: Power[];
   /** Its OS has no grader door yet: nothing was asked. */
   none?: boolean;
   /** Its OS did not answer: nothing can be judged. */
@@ -73,12 +77,19 @@ const MISSED: Record<Power, string> = {
   ring: "could not send a TEST mail",
 };
 
+/** What West Peek OS says of a chief's turns: read from turns already run, never asked for. */
+export type Turn = "recent" | "none" | "seat_used_up" | "failing" | "stopped";
+
+const NO_TURN = { none: "has finished no turn since yesterday", failing: "its turns are failing or not being picked up" };
+const STOPPED = "West Peek OS operations are switched off";
+
 /** `cards` is null when the evidence could not be read: "could not check", never a pass and never a fail. */
-export function grade(run: Run | undefined, agent: Agent, cards: readonly string[] | null): Grade {
+export function grade(run: Run | undefined, agent: Agent, cards: readonly string[] | null, turn?: Turn): Grade {
   if (!run) return { agent, status: "unread", why: "the check did not run in time to ask it" };
   if (run.off) return { agent, status: "off" };
   if (run.none) return { agent, status: "none" };
   if (run.down) return { agent, status: "unread", why: "its system did not answer" };
+  if (run.stopped || turn === "stopped") return { agent, status: "off", why: STOPPED };
   if (!run.filed) return { agent, status: "red", powers: { read: false, card: false, ring: false }, why: "could not be given the TEST card" };
   if (cards === null) return { agent, status: "unread", why: "its cards could not be read" };
   const mine = cards.filter((c) => c.includes(run.nonce));
@@ -87,8 +98,15 @@ export function grade(run: Run | undefined, agent: Agent, cards: readonly string
     card: mine.length > 0,
     ring: Boolean(run.ring),
   };
-  const why = POWERS.filter((p) => !powers[p]).map((p) => MISSED[p]).join("; ");
-  return { agent, status: why ? "red" : "green", powers, ...(why ? { why } : {}), ...(why && run.drill ? { drill: true } : {}) };
+  // West Peek's door tests the powers without a model turn, so a chief whose turns stopped is judged here too.
+  const chief = agent === "wren" || agent === "walker";
+  const dead = chief && (turn === "none" || turn === "failing") ? NO_TURN[turn] : "";
+  const why = [...POWERS.filter((p) => !powers[p]).map((p) => MISSED[p]), dead].filter(Boolean).join("; ");
+  if (!why && chief && turn !== "recent") {
+    return { agent, status: "unread", powers, why: turn === "seat_used_up" ? "its model seats are used up" : "whether it is taking turns could not be read" };
+  }
+  // A drill is only the word left out: a chief that is also taking no turns is a real red.
+  return { agent, status: why ? "red" : "green", powers, ...(why ? { why } : {}), ...(why && run.drill && !dead ? { drill: true } : {}) };
 }
 
 /** Green mornings in a row ending on `day`. A missing morning breaks the run. */
@@ -101,7 +119,7 @@ export function greenInARow(days: Record<string, Grade[]>, agent: Agent, day: st
 export function summary(days: Record<string, Grade[]>, day: string): string {
   return (days[day] ?? []).map((g) => {
     const name = NAMES[g.agent];
-    if (g.status === "off") return `${name}: off.`;
+    if (g.status === "off") return g.why ? `${name}: off (${g.why}).` : `${name}: off.`;
     if (g.status === "none") return `${name}: not checked yet.`;
     if (g.status === "unread") return `${name}: could not check (${g.why}).`;
     if (g.status === "red") return `${name}: ${g.drill ? "RED, a drill" : "RED"} (${g.why}).`;

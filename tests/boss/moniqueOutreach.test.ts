@@ -11,6 +11,7 @@ import { API_LANE, chainFor } from "../../src/shared/models/chains.mjs";
 import { claudeApiState, recordClaudeApiSpend } from "../../src/worker/boss/router/modelLedger";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { GmailSession } from "../../src/worker/boss/outreach/gmail";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
 import { isSuppressed, suppress, isBusinessEmail } from "../../src/worker/boss/outreach/suppression";
 import {
@@ -1117,6 +1118,17 @@ describe("no tracked link, no promise (25 Dec 2026)", () => {
     await gmail.send(businessByKey("approvalprep")!, mail("approvalprep", testRecipients()[0]!), null);
     await gmail.send(businessByKey("weddingchecklist")!, mail("weddingchecklist", "a@acme.example"), null);
     expect(g.sends.map((s) => s.to)).toEqual([testRecipients()[0], "a@acme.example"]);
+  });
+
+  it("the send door refuses an email without the AI line (1 Jan 2027)", async () => {
+    const g = fakeGmail();
+    const gmail = GmailSession.from(await tickEnv(), g.fetchImpl)!;
+    const b = businessByKey("weddingchecklist")!;
+    const raw = `From: ${b.brand} <${b.sender}>\r\nTo: a@acme.example\r\nSubject: TEST\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nTEST words with no disclosure.\r\n`;
+    await expect(gmail.send(b, raw, null)).rejects.toThrow("NO_AI_LINE");
+    expect(g.sends).toHaveLength(0);
+    await gmail.send(b, `${raw}\r\n${aiLineFor(b.brand)}\r\n`, null);
+    expect(g.sends).toHaveLength(1);
   });
 });
 

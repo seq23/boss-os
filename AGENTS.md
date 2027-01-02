@@ -84,6 +84,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `duties/executors.mjs`, `service/practices.mjs` → Agents never spend money
 - `deals/`, `capital/`, `interest-grid.mjs` → Deals
 - `mail/` (shared, worker), `notify.mjs`, `your-day.mjs`, `task-notices.mjs` → Emails to her
+- `mail/aiLine.mjs` and any file that sends → The AI line on email an agent sends (1 Jan 2027)
 - `life-review`, `rest-guard`, `hours-measure` → Her personal life
 - `searchReadiness/`, `searchLoop/`, `search-readiness-audit.mjs` → Search Readiness
 - `searchWatch/`, `search-watch.mjs` → Search watch: a site that loses its Google views
