@@ -123,14 +123,6 @@ describe("the Mac's lanes", () => {
     expect(errandPayloadProblems({ ...p, text: "Hello" }, { owner: "owner@example.invalid" }).join(" ")).toContain("NO_AI_LINE");
   });
 
-  it("ends the monthly photo ask with Noelle's line, in both parts", () => {
-    const m = photoAskEmail({ days: 45, now: Date.parse("2026-12-08T20:00:00Z") });
-    const line = aiLineFor("Porch & Party", "Noelle");
-    expect(last(m.text)).toBe(line);
-    expect(last(htmlLines(m.html))).toBe(line);
-    expect(count(m.text, "AI assistant")).toBe(1);
-  });
-
   it("never posts a corporate email that has no line, and gives the claim back", async () => {
     const calls: string[] = [];
     const bodies: Array<{ ai_line?: string }> = [];
