@@ -61,6 +61,8 @@ export async function macLane(db: D1Database, agent: WakeAgent, now: number, mis
 
 /** The newest a call may be and still be GitHub's: urgent ones and the rest. Her Mac away = everything is due now. */
 export type Due = { urgentBefore: number; routineBefore: number };
+/** What the container may take: asks GitHub could not start, and, while GitHub is refusing, what is due. */
+export type Handoff = Due & { refusing: boolean };
 export async function githubDue(env: Env, agent: WakeAgent, now: number): Promise<Due> {
   const fast = await fastPickup(env.DB);
   const lane = await macLane(env.DB, agent, now, fast ? MAC_MISSED_MS : ROUTINE_MAC_MS);
@@ -68,7 +70,12 @@ export async function githubDue(env: Env, agent: WakeAgent, now: number): Promis
   return { urgentBefore: now - (fast ? URGENT_MAC_MS : ROUTINE_MAC_MS), routineBefore: now - ROUTINE_MAC_MS };
 }
 
-export type Runner = "mac" | "github";
+/** With the container able to take it, a GitHub run that has not started by now is handed on (one timer, never two). */
+export const GITHUB_START_WITH_BACKUP_MS = 5 * 60_000;
+/** The container did not start, or could not run the ask: it is not tried again for DISPATCH_FAILED_WAIT_MS. */
+export const containerFailedKey = (agent: WakeAgent) => `agent_wake_container_failed:${agent}`;
+
+export type Runner = "mac" | "github" | "cloud";
 export const startsKey = (agent: WakeAgent, runner: Runner) => `agent_wake_starts:${agent}:${runner}`;
 
 /** The starts of the last hour. A failed read throws (nothing is started); an unreadable record counts as none. */
@@ -85,7 +92,7 @@ export const countStart = (db: D1Database, agent: WakeAgent, runner: Runner, bef
   setSetting(db, startsKey(agent, runner), JSON.stringify([...before, now]));
 
 /** One wake, on the call's own history. A failed write is logged and never stops the wake. */
-export async function recordWake(db: D1Database, taskId: string, wake: { reason: WakeReason; lane: "mac" | "github" | "queued"; found: number }, now = Date.now()) {
+export async function recordWake(db: D1Database, taskId: string, wake: { reason: WakeReason; lane: "mac" | "github" | "cloud" | "queued"; found: number }, now = Date.now()) {
   try {
     await db.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_wake', ?)")
       .bind(newId("tev"), taskId, now, JSON.stringify(wake)).run();

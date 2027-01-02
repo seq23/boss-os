@@ -17,6 +17,7 @@ import { claimSimone, fileSimoneMessage, releaseSimone } from "../../src/worker/
 import { LEASE_MS, leaseRow, renewLease, takeLease } from "../../src/worker/boss/agents/cloud/lease";
 import { DOLLARS_PER_SECOND } from "../../src/worker/boss/agents/cloud/meter";
 import { CONTAINER_KEY, endTurn, reapCloud, startContainerTurn } from "../../src/worker/boss/agents/cloud/turns";
+import { macKey } from "../../src/worker/boss/agents/wakeTimes";
 import { putCloudflareMonth } from "../../src/worker/boss/router/modelLedger";
 import { CLOUDFLARE_OVERAGE_CAP_CENTS } from "../../src/shared/models/ledger.mjs";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
@@ -45,6 +46,8 @@ const reading = (at = Date.now() - 60_000, usedCents = 0, projectedCents = usedC
 async function on() {
   await setSetting(env.DB, CONTAINER_KEY, "on");
   await reading();
+  // Her Mac away and no GitHub to start a run with (this env has no credential): the container takes a due ask.
+  for (const agent of ["simone", "noelle"] as const) await setSetting(env.DB, macKey(agent), String(Date.now() - 3_600_000));
 }
 const taskOf = async (id: string) => (await row<{ status: string; attempts: number }>(`SELECT status, attempts FROM tasks WHERE id = ?`, id))!;
 const status = async (id: string) => (await taskOf(id)).status;
@@ -378,6 +381,23 @@ describe("the doors", () => {
     await setSetting(env.DB, OPERATING_STOP, "stopped");
     expect((await door("/api/agents-cloud/lease/renew", turn)).data).toEqual({ held: false });
     expect((await door("/api/agents-cloud/end", turn)).data).toEqual({ ended: true });
+  });
+
+  it("a container turn holds an ask for 20 minutes at most: the next check is refused and the ask goes back", async () => {
+    await on();
+    const r = runner();
+    const id = await fileSimoneMessage(env, ask);
+    await startContainerTurn(r.env, "simone");
+    const turn = { agent: "simone", turn_id: r.calls[0].turn_id };
+    const aged = async (min: number) => {
+      await env.DB.prepare(`UPDATE duty_claims SET claimed_at = ? WHERE local_job = ?`).bind(Date.now() - min * 60_000, turn.turn_id).run();
+      return (await door("/api/agents-cloud/lease/renew", turn)).data;
+    };
+    expect(await aged(17)).toEqual({ held: true });
+    expect(await aged(19)).toEqual({ held: false });
+    expect((await door("/api/agents-cloud/end", { ...turn, ok: false })).data).toEqual({ ended: true });
+    expect(await status(id)).toBe("queued");
+    expect((await env.DB.prepare(`SELECT attempts FROM tasks WHERE id = ?`).bind(id).first<any>()).attempts).toBe(1);
   });
 
   for (const [said, answered] of [[true, 1], ["true", 0], [undefined, 0]] as const) {

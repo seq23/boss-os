@@ -5,21 +5,24 @@
  *  - the one-minute check: her Mac asks what is waiting (`wakeCheck`), and the Worker's own tick hands GitHub what her
  *    Mac has not taken (`wakeTick`), so a missed ring is picked up a minute later;
  *  - a look: filed only after 4 hours with no finished turn, on the same work list, behind every real ask (`tendLook`).
- * A third place to run her plugs in at `wakeTick`, after the GitHub hand-off, from the same claim.
+ * The third place, a private container (cloud/turns.ts, off unless switched on), takes what GitHub could not start.
  */
 import type { Env } from "../env";
 import { getSetting, setSetting } from "../lib/settings";
 import { operatingStopped } from "../lib/operatingStop";
-import { NOELLE_CONTROL_KEY } from "../../../shared/boss/growth/noelleControl.mjs";
-import { CALL_SOURCES, noelleMayRun } from "../growth/noelle";
+import { CALL_SOURCES, noelleSwitchedOn } from "../growth/noelle";
+import { BUSINESS_MAP } from "../../../shared/boss/businessMap.mjs";
 import { canDispatch } from "./agentTurn";
+import { containerCanTake, handOff } from "./cloud/turns";
 import { fileSimoneMessage, simoneDayStart, SIMONE, SIMONE_AVAILABLE, SIMONE_LEASE_MS } from "./simone";
 import { routeSimoneWhenMacIsDown } from "./simoneFallback";
 import { routeNoelleWhenMacIsDown } from "./noelleFallback";
 import {
-  fastPickup, GITHUB_RETRY_MS, GITHUB_START_MS, LOOK_AFTER_KEY, LOOK_AFTER_MS, LOOK_RETRY_MS, LOOK_SWITCH_KEY, LOOKS_A_DAY,
+  fastPickup, GITHUB_RETRY_MS, GITHUB_START_MS, GITHUB_START_WITH_BACKUP_MS, LOOK_AFTER_KEY, LOOK_AFTER_MS, LOOK_RETRY_MS, LOOK_SWITCH_KEY, LOOKS_A_DAY,
   countStart, macKey, macLane, recordWake, rungKey, STARTS_AN_HOUR, startsThisHour, TICK_KEY, type WakeAgent,
 } from "./wakeTimes";
+
+export { noelleSwitchedOn };
 
 const NOELLE_ID = "emp_growth";
 const OF_SIMONE = "CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'";
@@ -29,25 +32,32 @@ const NOT_LOOK = "CASE WHEN json_valid(input) THEN json_extract(input, '$.look')
 const realAsk = (t = "") => `(json_extract(${t}input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice')
   OR (json_extract(${t}input, '$.source') IN ('simone_stuck', 'simone_booked') AND ${t}created_at >= ?))`;
 
-/** A GitHub run that never asked for its call (accepted, then nothing): the call goes back, never lost. */
-export async function giveBackUnstarted(env: Env, now = Date.now()) {
+/**
+ * A GitHub run that never asked for its call (accepted, then nothing): the call goes back, never lost, marked for the
+ * container. With the container able to take it the wait is 5 minutes, else 10.
+ */
+export async function giveBackUnstarted(env: Env, now = Date.now(), map: unknown = BUSINESS_MAP) {
   const rows = (await env.DB.prepare(
-    `SELECT id FROM tasks WHERE employee_id IN (?, ?) AND status = 'running' AND json_valid(input)
+    `SELECT id, employee_id, json_extract(input, '$.agent_github_at') AS at FROM tasks WHERE employee_id IN (?, ?) AND status = 'running' AND json_valid(input)
        AND json_extract(input, '$.agent_unstarted') = 1 AND json_extract(input, '$.agent_github_at') <= ? LIMIT 10`,
-  ).bind(SIMONE, NOELLE_ID, now - GITHUB_START_MS).all<{ id: string }>()).results ?? [];
-  for (const { id } of rows) {
-    // `agent_github_at` stays: her Mac or the cloud rung takes it now, and GitHub only after its retry wait.
+  ).bind(SIMONE, NOELLE_ID, now - GITHUB_START_WITH_BACKUP_MS).all<{ id: string; employee_id: string; at: number }>()).results ?? [];
+  let given = 0;
+  for (const { id, employee_id, at } of rows) {
+    // A read that fails keeps GitHub its full 10 minutes.
+    if (at > now - GITHUB_START_MS && !await containerCanTake(env, employee_id === SIMONE ? "simone" : "noelle", now, map, true).catch(() => false)) continue;
+    // `agent_github_at` stays: her Mac or the container takes it now, and GitHub only after its retry wait.
     const back = await env.DB.prepare(
       // The lease number is never handed out twice, so a late report from this run matches nothing; agent_unrun is not a try.
       `UPDATE tasks SET status = 'queued', started_at = NULL,
-         input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
+         input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1, '$.agent_handoff', ?)
        WHERE id = ? AND status = 'running' AND json_extract(input, '$.agent_unstarted') = 1`,
-    ).bind(id).run();
+    ).bind(now, id).run();
     if (!back.meta.changes) continue;
+    given++;
     await env.DB.prepare("INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'agent_failover', 'NAMED STOP [AGENT_RUN_NEVER_STARTED]') ON CONFLICT(id) DO NOTHING")
       .bind(`tev_${id}_unstarted_${now}`, id, now).run();
   }
-  return rows.length;
+  return given;
 }
 
 /** What is waiting on her, by code: ids, state and age only, never a title or a word of anyone's. */
@@ -113,28 +123,19 @@ export async function ringOnEvent(env: Env, now = Date.now(), fetchImpl: typeof 
 
 const queuedFor = (env: Env, employee: string) => env.DB.prepare("SELECT 1 FROM tasks WHERE employee_id = ? AND status = 'queued' LIMIT 1").bind(employee).first();
 
-/**
- * Only her own written switch turns Noelle on for a wake or a GitHub dispatch: no row, an unreadable one or a failed read
- * is OFF (she alone switches Noelle on). noelleMayRun (growth/noelle.ts) says the same.
- */
-export async function noelleSwitchedOn(env: Env) {
-  try {
-    return Boolean(await getSetting(env.DB, NOELLE_CONTROL_KEY)) && await noelleMayRun(env);
-  } catch {
-    return false;
-  }
-}
-
 /** The Worker's one-minute tick. Each step fails alone; none calls a model. */
-export async function wakeTick(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch) {
+export async function wakeTick(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch, map: unknown = BUSINESS_MAP) {
   if (await operatingStopped(env.DB)) return {};
   await setSetting(env.DB, TICK_KEY, String(now));
   const steps: Array<[string, () => Promise<unknown>]> = [
-    ["give_back", () => giveBackUnstarted(env, now)],
+    ["give_back", () => giveBackUnstarted(env, now, map)],
     ["look", () => tendLook(env, now)],
     // Nothing queued: nothing to claim, and the claim's own reads are not paid for every minute.
     ["simone", async () => await queuedFor(env, SIMONE) ? routeSimoneWhenMacIsDown(env, now, undefined, fetchImpl, { text: false }) : "idle"],
     ["noelle", async () => await queuedFor(env, NOELLE_ID) ? await noelleSwitchedOn(env) ? routeNoelleWhenMacIsDown(env, now, fetchImpl) : "off" : "idle"],
+    // Last: the container, after GitHub has had its go. Each claim is guarded, so it can never double a turn.
+    ["simone_container", () => handOff(env, "simone", now, map)],
+    ["noelle_container", () => handOff(env, "noelle", now, map)],
   ];
   const done: Record<string, unknown> = {};
   for (const [name, step] of steps) {

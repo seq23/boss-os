@@ -2,15 +2,15 @@
  * The container's turn ends by name before it starts when it cannot be run safely (1 Jan 2027): no machine token,
  * or no sandbox on the machine Cloudflare gave it. Neither counts as a try at her ask.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { noelleTurn, simoneTurn } from "../scripts/ops/agent-turn.mjs";
-import { SANDBOX_PROBE, main } from "../scripts/ops/container-agent-turn.mjs";
+import { SANDBOX_PROBE, main, stoppable } from "../scripts/ops/container-agent-turn.mjs";
 
 const at = (path: string) => join(__dirname, "..", path);
 
@@ -161,5 +161,108 @@ describe("the sign-in lanes the container does not have yet", () => {
       await noelleTurn({ ...env, AGENT_PLACE: place }, { api, runAsImpl: async (_key: string, options: { prompt: string }) => { prompt = options.prompt; return { code: 0, out: "Fixture answer." }; } });
       expect(prompt).toContain(`This run is ${said}, not her Mac`);
     }
+  });
+});
+
+/** A real repo as the image holds it, its last commit `days` old, whose origin is `origin`. */
+function image(origin: string, days: number) {
+  const app = mkdtempSync(join(tmpdir(), "saved-"));
+  const when = new Date(Date.now() - days * 24 * 60 * 60_000).toISOString();
+  const git = (...args: string[]) => execFileSync("git", ["-C", app, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(app, "package-lock.json"), "{}");
+  git("add", "-A");
+  git("commit", "-qm", "image");
+  git("remote", "add", "origin", origin);
+  return { app, head: git("rev-parse", "--short", "HEAD").trim() };
+}
+
+/** One container turn whose git is the real one; only the sandbox probe and the turn itself are stand-ins. */
+async function realGit(app: string, { fetchLimit = 30_000, resetFails = false } = {}) {
+  const log: string[] = [];
+  const saved: (string | undefined)[] = [];
+  const ends: Record<string, unknown>[] = [];
+  const exit = await main(
+    { BOSS_OS_REPO: app, PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), "home-")), BOSS_OPEN_LOOPS_TOKEN: "fixture-machine", AGENT_NAME: "simone", AGENT_TURN_TOKEN: "t1" },
+    {
+      fetchLimit,
+      log: (line) => log.push(line),
+      onSignal: () => {},
+      fetchImpl: async (url, init) => {
+        if (url.endsWith("/end")) ends.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ data: { held: true } }));
+      },
+      run: async (cmd, args, options, signal) => {
+        if (cmd === "git") return resetFails ? (args[0] === "reset" ? 1 : 0) : stoppable(cmd, args, options, signal, 200);
+        if (cmd === process.execPath) {
+          saved.push(options.env!.AGENT_CODE_SAVED);
+          writeFileSync(options.env!.AGENT_TURN_RESULT!, "done REPLY_SENT\n");
+        }
+        return 0;
+      },
+    },
+  );
+  return { exit, log: log.join("\n"), saved, ran: ends[0]?.ran };
+}
+
+describe("a turn with GitHub unreachable", () => {
+  const DEAD = "http://127.0.0.1:1/boss-os.git";
+
+  it("runs the image's own recent commit when the fetch fails, and names that commit", async () => {
+    const { app, head } = image(DEAD, 13);
+    const seen = await realGit(app);
+    expect(seen.exit).toBe(0);
+    expect(seen.ran).toBe(true);
+    expect(seen.saved).toEqual([expect.stringMatching(new RegExp(`^${head} of \\d{4}-\\d\\d-\\d\\d$`))]);
+    expect(seen.log).toContain(`NAMED EVENT [SAVED_CODE_RUN] GitHub could not be reached; running the image's own commit ${head} of `);
+  }, 30_000);
+
+  it("gives a fetch that never answers a time limit, then runs the saved commit", async () => {
+    let asked = 0;
+    const silent = createServer(() => { asked += 1; });
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    try {
+      const { app, head } = image(`http://127.0.0.1:${(silent.address() as AddressInfo).port}/boss-os.git`, 1);
+      const seen = await realGit(app, { fetchLimit: 1_000 });
+      expect(asked).toBeGreaterThan(0);
+      expect(seen.exit).toBe(0);
+      expect(seen.saved).toEqual([expect.stringContaining(head)]);
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
+  }, 30_000);
+
+  it("does not run saved code older than 14 days", async () => {
+    const seen = await realGit(image(DEAD, 15).app);
+    expect(seen.exit).toBe(9);
+    expect(seen.saved).toEqual([]);
+    expect(seen.ran).toBe(false);
+    expect(seen.log).toContain("NAMED STOP [CODE_NOT_REFRESHED]");
+  }, 30_000);
+
+  it("never runs a tree main only half reached", async () => {
+    const seen = await realGit(image(DEAD, 1).app, { resetFails: true });
+    expect(seen.exit).toBe(9);
+    expect(seen.saved).toEqual([]);
+  });
+
+  it("says in her answer what could not be done without GitHub", async () => {
+    const env = { AGENT_TURN_ID: "tsk_fixture", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "t", BOSS_OPEN_LOOPS_TOKEN: "fixture-machine", CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-invented-0123456789", AGENT_CODE_SAVED: "abc1234 of 2026-12-31" };
+    const posted: Record<string, any>[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/reply")) posted.push(JSON.parse(String(init?.body)));
+      const data = String(url).endsWith("/claimed") ? { call: { id: "tsk_fixture", lease: 1, roster: [], message: { body: "TEST", context: "" } } } : { replied: true };
+      return new Response(JSON.stringify({ data }));
+    });
+    try {
+      const lanes = [{ lane: "claude_seat", run: async () => ({ log: JSON.stringify({ type: "result", result: "Here is the draft.\nOUTPUT: 1 done" }), successful: true, receipts: ["x"] }) }];
+      await simoneTurn(env, {}, { lanes } as never);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.text).toContain("Here is the draft.");
+    expect(posted[0]!.text).toContain("This run could not reach GitHub, so it used the backup's saved code, commit abc1234 of 2026-12-31. Nothing was pushed or landed");
   });
 });

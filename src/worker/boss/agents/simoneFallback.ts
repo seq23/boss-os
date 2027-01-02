@@ -4,8 +4,9 @@ import { macSeen } from "../queue/freeRung";
 import { readJsonObject } from "../router/types";
 import { SIMONE_ROUTING, readAssignments, routingInstructions, routingRequest, simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
-import { claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
-import { canDispatch, startFailoverTurn } from "./agentTurn";
+import { SIMONE, claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
+import { canDispatch, githubRefusing, startFailoverTurn } from "./agentTurn";
+import { containerCanTake } from "./cloud/turns";
 import { githubDue, macLane, ROUTINE_MAC_MS, type Due, type WakeReason } from "./wakeTimes";
 import { SIMONE_RECORD_READS, simoneTool } from "./simoneTools";
 
@@ -127,8 +128,12 @@ export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs
   const lane = await macLane(env.DB, "simone", now);
   if (lane === "alive" || (lane === "unknown" && await macSeen(env, now, ROUTINE_MAC_MS))) return "mac_online";
   if (!text) return "waits_for_mac";
-  const call = await claimSimone(env, now, true, null, false, false, null, false, false, due);
-  if (!call) return "idle";
+  // The container runs her with tools, so an ask it can take now is left to it. Every other ask, and one it already
+  // tried and did not answer, gets the text answer as it does with the container off.
+  const backup = (await containerCanTake(env, "simone", now).catch(() => false))
+    ? { ...due, refusing: await githubRefusing(env, "simone", now) } : null;
+  const call = await claimSimone(env, now, true, null, false, false, null, false, false, due, true, null, backup);
+  if (!call) return backup && await env.DB.prepare("SELECT 1 AS one FROM tasks WHERE employee_id = ? AND status = 'queued'").bind(SIMONE).first() ? "waits_for_container" : "idle";
   const result = await runCloudCall(env, call, now, rungs).catch(() => "FALLBACK_UNAVAILABLE");
   if (result !== "answered" && result !== "handed_off" && result !== "refused") {
     await releaseSimone(env, call.id, call.lease, result, { handback: true });

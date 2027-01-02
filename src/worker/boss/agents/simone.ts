@@ -25,7 +25,7 @@ import { noticeOnce } from "../service/notices";
 import { brainBlockFor } from "../brains/store";
 import { BY_VOICE_ANSWER_SUBJECT } from "./simoneAsks";
 import { GITHUB_RETRY_MS } from "./agentTurn";
-import { ASK_BACKOFF_MS, ASK_FAULT_TRIES, macLane, type Due } from "./wakeTimes";
+import { ASK_BACKOFF_MS, ASK_FAULT_TRIES, macLane, type Due, type Handoff } from "./wakeTimes";
 import { SEAT_REFUSED } from "./seatRefused";
 import { simoneDigest } from "../agentBridge/digest";
 import { beat } from "./heartbeat";
@@ -177,6 +177,11 @@ interface ClaimedTask {
  * instead of waiting behind it. A daily pass from an earlier Central day is never claimed (5 Dec 2026):
  * today's pass is the check, so yesterday's leftover never runs beside it.
  */
+/** What the container may take: asks GitHub could not start, and, while GitHub is refusing, what is due. */
+const CONTAINER_TAKES = `(json_extract(input, '$.agent_handoff') IS NOT NULL OR (? = 1 AND COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?
+             AND created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END))`;
+const containerTakes = (box: Handoff | null, now: number) => [Number(box?.refusing), now - GITHUB_RETRY_MS, box?.urgentBefore ?? 0, box?.routineBefore ?? 0];
+
 /**
  * Claims the next call. `turn` marks the claim as a GitHub run's (agentTurn.ts); a claim without it clears that mark, so
  * a late GitHub run can no longer pick up a call her Mac has since taken. A call released as MAC_ONLY waits for her Mac.
@@ -187,7 +192,7 @@ interface ClaimedTask {
  * ORDER: the owner's own messages, then a West Peek repair (27 Dec 2026, so it never waits hours behind other turns), then a
  * stuck-work turn, then the daily pass and the follow-ups she booked (a follow-up waits for its turn across days).
  */
-export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null, waits = due !== null) {
+export async function claimSimone(env: Env, now = Date.now(), cloud = false, turn: string | null = null, tech = false, stuck = false, only: string | null = null, booked = false, bridge = false, due: Due | null = null, waits = due !== null, box: Handoff | null = null, leave: Handoff | null = null) {
   if (await operatingStopped(env.DB)) return null;
   const repairs = tech && !cloud && turn === null;
   // A recheck that cannot run never stops her own messages from being claimed.
@@ -195,9 +200,13 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
   const records = await onRecord(env); // read first: a failed read claims nothing
   // A new run reads every word she has added, so the "she added words mid-run" mark from the last run goes: left
   // on, it would refuse this run's tools, and its draft if a limit ends it.
-  const mark = turn
-    ? "json_set(json_remove(input, '$.steer_pending'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
-    : "json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending')";
+  // `agent_handoff` (GitHub could not start it) is dropped once her Mac or GitHub takes the ask; the text-only rung leaves it.
+  // The container sets no `agent_unstarted` or `agent_github_at`: its lease watches it, and GitHub's wait stays as it was.
+  const mark = box
+    ? "json_remove(json_set(input, '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_cloud_tried', 1), '$.agent_unstarted', '$.steer_pending')"
+    : turn
+      ? "json_set(json_remove(input, '$.steer_pending', '$.agent_handoff'), '$.simone_tool_steps', 0, '$.agent_dispatch', ?, '$.agent_github_at', ?, '$.agent_unstarted', 1)"
+      : `json_remove(json_set(input, '$.simone_tool_steps', 0), '$.agent_dispatch', '$.agent_unstarted', '$.steer_pending'${cloud ? "" : ", '$.agent_handoff'"})`;
   // ONE TURN AT A TIME: a GitHub run holds off every claim; her Mac's running turn holds off GitHub unless her Mac is gone.
   const macGone = turn !== null && await macLane(env.DB, "simone", now) === "missing";
   const row = await env.DB.prepare(
@@ -219,6 +228,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            AND (json_extract(input, '$.source') IS NOT 'agent_bridge' OR ? = 1)
            AND (? = 0 OR json_extract(input, '$.agent_mac_only') IS NOT 1)
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_github_at'), 0) <= ?)
+           AND (? = 0 OR ${CONTAINER_TAKES})
+           AND (? = 0 OR NOT (${CONTAINER_TAKES} AND json_extract(input, '$.agent_cloud_tried') IS NULL))
            AND ${NOT_HELD_SQL}
            AND (? = 0 OR COALESCE(json_extract(input, '$.agent_after'), 0) <= ?)
            AND (? = 0 OR created_at <= CASE WHEN json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page', 'voice') OR risk = 'high' THEN ? ELSE ? END)
@@ -231,9 +242,11 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false, tur
            json_extract(input, '$.source') = 'tech_request', attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0), created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(
-    now, ...(turn ? [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
+    now, ...(turn ? box ? [turn] : [turn, now] : []), SIMONE, now - SIMONE_LEASE_MS, Number(repairs), TECH_TRIES, now, Number(cloud), now - 30 * 60_000, simoneDayStart(now), only, only,
     Number(stuck), simoneDayStart(now), simoneDayStart(now), Number(booked), Number(bridge && !cloud && turn === null),
-    Number(cloud || turn !== null), Number(turn !== null), now - GITHUB_RETRY_MS, ...notHeld("simone", now, turn),
+    Number(cloud || turn !== null), Number(turn !== null && !box), now - GITHUB_RETRY_MS,
+    Number(box !== null), ...containerTakes(box, now),
+    Number(leave !== null), ...containerTakes(leave, now), ...notHeld("simone", now, turn),
     Number(waits), now,
     Number(due !== null), due?.urgentBefore ?? 0, due?.routineBefore ?? 0,
     Number(cloud || only !== null), SIMONE, now - SIMONE_LEASE_MS, Number(turn !== null && !macGone),
@@ -264,6 +277,15 @@ export async function undoDispatchClaim(env: Env, id: string, lease: number) {
   await env.DB.prepare(
     `UPDATE tasks SET status = 'queued', started_at = NULL,
        input = json_set(json_remove(input, '$.agent_dispatch', '$.agent_github_at', '$.agent_unstarted'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
+       WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
+  ).bind(id, SIMONE, lease).run();
+}
+
+/** Puts a call back when the container never ran it: no try counted; GitHub's wait and the handoff mark stay. */
+export async function undoContainerClaim(env: Env, id: string, lease: number) {
+  await env.DB.prepare(
+    `UPDATE tasks SET status = 'queued', started_at = NULL,
+       input = json_set(json_remove(input, '$.agent_dispatch'), '$.agent_unrun', COALESCE(json_extract(input, '$.agent_unrun'), 0) + 1)
        WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
   ).bind(id, SIMONE, lease).run();
 }
