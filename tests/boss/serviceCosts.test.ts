@@ -38,7 +38,7 @@ describe("what each service costs", () => {
 
   it("refuses every row when one is wrong", async () => {
     await save([row({ service_id: "namecheap", amount_cents: 5 })]);
-    for (const bad of [{ service_id: "made-up" }, { amount_cents: 12.5 }, { amount_cents: -1 }, { amount_cents: 1e300 }, { every: "weekly" }, { every: "free" }, { proof: "guess" }, { checked_on: "" }, { renews_on: "soon" }, { renews_on: "2026-13-45" }, { renews_on: "2027-02-31" }])
+    for (const bad of [{ service_id: "made-up" }, { amount_cents: 12.5 }, { amount_cents: -1 }, { amount_cents: 1e300 }, { amount_cents: 100_000_001 }, { every: "weekly" }, { every: "free" }, { proof: "guess" }, { checked_on: "" }, { renews_on: "soon" }, { renews_on: "2026-13-45" }, { renews_on: "2027-02-31" }])
       expect((await save([row({ service_id: "namecheap" }), row(bad)])).status, JSON.stringify(bad)).toBe(400);
     expect((await save([row(), row()])).status).toBe(400);
     expect((await save([])).status).toBe(400);
