@@ -109,6 +109,7 @@ STOPEOF
     # must not turn a reported stop into an unreported one.
     cd "$REPO" && npm run --silent notify -- \
       --from Simone \
+      --key job:kdp-watch \
       --subject "KDP watch could not run" \
       --body "$reason
 

@@ -8,6 +8,7 @@ import { apiJson, row } from "./helpers";
 import { DAY_MS } from "../../src/worker/boss/outreach/brakes";
 import { runOutreachTick } from "../../src/worker/boss/outreach/engine";
 import { GmailSession } from "../../src/worker/boss/outreach/gmail";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { BUSINESSES, OUTREACH_MAILBOX, businessByKey, testRecipients } from "../../src/worker/boss/outreach/catalog";
 import { isSuppressed } from "../../src/worker/boss/outreach/suppression";
 import { GAP_KEY, NO_MAILBOX, READ_BACK_KEY, replyGap } from "../../src/worker/boss/outreach/replyGap";
@@ -64,7 +65,7 @@ function world(opts: { inbound?: Inbound[]; token?: Response; model?: "unsubscri
       const target = source.thread.find((m: { id: string }) => m.id === source.targetMessageId);
       return Response.json({
         id: `msg_gap_${crypto.randomUUID()}`, type: "message", role: "assistant", model: request.model,
-        content: [{ type: "tool_use", id: "toolu_gap", name: request.tool_choice.name, input: { classification: "unsubscribe", replyNeed: "nothing_asked", excerpt: target.body, groupSize: null, asksPrice: false } }],
+        stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ classification: "unsubscribe", replyNeed: "nothing_asked", excerpt: target.body, groupSize: null, asksPrice: false }) }],
         usage: { input_tokens: 900, output_tokens: 80 },
       });
     }
@@ -146,7 +147,7 @@ async function connect(w: ReturnType<typeof world>) {
 
 const readBack = (note: string) => apiJson("/api/outreach/replies-read-back", { method: "POST", body: { note } });
 const NOTE = "Read the side inbox and the catch-all from 8 Dec; added nobody.";
-const raw = (to: string) => `From: Time2Read <${T2R.sender}>\r\nTo: ${to}\r\nSubject: x\r\n\r\nx`;
+const raw = (to: string) => `From: Time2Read <${T2R.sender}>\r\nTo: ${to}\r\nSubject: x\r\n\r\nx\r\n\r\n${aiLineFor(T2R.brand)}\r\n`;
 
 describe("the hold on sending while replies are unread", () => {
   it("is set by the migration from 8 Dec, so it is there before anyone connects a mailbox", () => {

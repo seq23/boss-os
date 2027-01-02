@@ -38,7 +38,7 @@ noelle_bridge_turn() { (
   ctl="$(bridge_control "$work")"
   case "$ctl" in
     "CONTROL run"*) ;;
-    "CONTROL paused"*|"CONTROL stopped"*) bridge_stop PAUSED "Simone has her ${ctl#CONTROL }" ;;
+    "CONTROL paused"*|"CONTROL stopped"*) bridge_stop PAUSED "she is ${ctl#CONTROL }" ;;
     *) bridge_stop SETUP_FAILED "Simone's control for her could not be read, so she does not run" ;;
   esac
 

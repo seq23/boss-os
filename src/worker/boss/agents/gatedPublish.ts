@@ -18,13 +18,14 @@ import { hasPlaceholder } from "./mailNames";
 import { PARTNER_BUSINESSES } from "./gatedSend";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { findEntry, reasonOf } from "../../../shared/boss/businessMap.mjs";
+import { claimReceipt, closeReceipt, dropReceipt } from "./cloud/receipts";
 
 /** LinkedIn's limit for a post's words; the floor is the one Noelle's post bank uses. */
 export const POST_MIN = 40;
 export const POST_MAX = 3000;
 
 /** The broker's answer about these exact words: the gates, the ledger, and after posting the post's id. */
-export interface PublishGate { sha256?: unknown; verdict?: unknown; first?: unknown; why?: unknown; urn?: unknown }
+export interface PublishGate { sha256?: unknown; verdict?: unknown; first?: unknown; why?: unknown; urn?: unknown; not_sent?: unknown }
 
 const refuse = (code: string, reason: string) => ({ ok: false as const, code, reason });
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -134,7 +135,19 @@ export async function publishPost(
   }
 
   const urn = str(gate.urn);
-  if (!urn) return { ...refuse("POST_NOW", "Cleared to post; not posted yet."), sha256: hash, business: entry.key };
+  // The receipt sits in Boss OS: a container's own ledger is gone with its turn (see cloud/receipts.ts).
+  const item = `linkedin:${entry.key}:${hash}`;
+  if (gate.not_sent === true) {
+    await dropReceipt(env.DB, item, "post");
+    return refuse("NOT_POSTED", "Nothing left, so these words can be asked for again.");
+  }
+  if (!urn) {
+    if (await claimReceipt(env.DB, item, "post", now) !== "yours") {
+      return refuse("ALREADY_POSTED", "These exact words were already posted, or may have been. Look on LinkedIn.");
+    }
+    return { ...refuse("POST_NOW", "Cleared to post; not posted yet."), sha256: hash, business: entry.key };
+  }
+  await closeReceipt(env.DB, item, "post", now);
   await audit(env.DB, {
     actor: input.actor ?? "simone", lane: "ops", entityType: "social_post", entityId: hash,
     action: "posted", detail: { business: entry.key, channel, urn },

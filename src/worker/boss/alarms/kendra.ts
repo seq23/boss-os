@@ -30,13 +30,16 @@ import {
   KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
-import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
+import { dutyHoldReason } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { watchSimone } from "../agents/supervision";
 import { runHeartbeatChecks, type HeartbeatResult } from "../agents/heartbeat";
 import { checkGithubLane, type LaneProof } from "../agents/laneProof";
 import { ringSimoneForStuck } from "../agents/stuckWork";
+import { ringForAlerts } from "./alertCards";
+import { watchWaitingDrafts } from "../agents/waitingDrafts";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, getSettings, setSetting } from "../lib/settings";
+import { CONTAINER_KEY } from "../agents/cloud/turns";
 import { COPY_SEEN_KEY, COPY_WATCH_KEY } from "../../../shared/boss/simone/memoryCopy.mjs";
 import { appendMorningLines } from "../mail/morningSection";
 
@@ -118,6 +121,22 @@ export async function refileFolded(env: Env, now = Date.now()): Promise<string[]
                 ELSE rc.phase = 'done' AND rc.done_at <= ?2 END
      ORDER BY a.first_at, a.id`)
     .bind(REPEAT_EVENT, now - REFILE_AFTER_MS)
+    .all<{ id: string; alarm_key: string; kind: string; text: string; subject_id: string | null; first_at: number }>();
+  const filed: string[] = [];
+  for (const a of results) {
+    if (await admitRepair(env, { id: a.id, key: a.alarm_key, kind: a.kind, text: a.text, subject_id: a.subject_id, at: a.first_at })) filed.push(a.text.slice(0, 140));
+  }
+  return filed;
+}
+
+/** Alarms for a paid Claude read refused for good (router/claudeApi.ts), which opens them without a repair. */
+export const REFUSED_READ_KEY = "output:claude-api-refused:";
+
+/** One repair for each refused-read alarm still open at the daily run that has none yet; a refusal since answered is closed. */
+export async function fileRefusedReads(env: Env): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT id, alarm_key, kind, text, subject_id, first_at FROM system_alarms
+     WHERE status = 'open' AND hers = 0 AND task_id IS NULL AND substr(alarm_key, 1, ?1) = ?2 ORDER BY first_at, id`)
+    .bind(REFUSED_READ_KEY.length, REFUSED_READ_KEY)
     .all<{ id: string; alarm_key: string; kind: string; text: string; subject_id: string | null; first_at: number }>();
   const filed: string[] = [];
   for (const a of results) {
@@ -317,12 +336,31 @@ export async function runsFor(env: Env, d: DutyFloorRow): Promise<Run[]> {
     }
     return out;
   }
+  // A run that says nothing was owed, and made nothing. With a minimum, it is not a run of the work: neither low nor the
+  // proof that clears. With no minimum it is the honest zero itself, so it is read, as 0, and it clears.
+  const nothingOwed = `(outcome = 'ok' AND owed_count IS 0 AND COALESCE(output_count, 0) = 0)`;
   const { results } = await env.DB.prepare(
-    // A run that says nothing was owed, and made nothing, is not a run of the work: neither low nor the proof that clears.
-    `SELECT outcome, output_count, finished_at FROM duty_runs WHERE duty_id = ? AND finished_at >= ?
-       AND NOT (outcome = 'ok' AND owed_count IS 0 AND COALESCE(output_count, 0) = 0) ORDER BY finished_at DESC LIMIT ?`,
+    `SELECT outcome, CASE WHEN ${nothingOwed} THEN 0 ELSE output_count END AS output_count, finished_at
+       FROM duty_runs WHERE duty_id = ? AND finished_at >= ?
+       ${Number(d.output_floor) > 0 ? `AND NOT ${nothingOwed}` : ""} ORDER BY finished_at DESC LIMIT ?`,
   ).bind(d.id, since, MAX_RUNS).all<Run>();
   return results ?? [];
+}
+
+/** A job's first-run row: opened until a run answers it, closed by that run. `met`: how it was answered, or null. */
+async function firstRunRow(env: Env, loop: ReturnType<typeof firstRunLoop>, met: string | null, now: number): Promise<"opened" | "closed" | null> {
+  const existing = await env.DB.prepare(`SELECT id, status FROM owner_open_loops WHERE source_key = ?`).bind(loop.source_key).first<{ id: string; status: string }>();
+  if (!existing && met === null) {
+    await env.DB.prepare(
+      `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,'personal','not_finished','open','agent_report',?,?,?)`,
+    ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, loop.next_date, loop.source_key, now, now).run();
+    return "opened";
+  }
+  if (existing?.status !== "open" || met === null) return null;
+  await env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`)
+    .bind(met, now, now, existing.id).run();
+  return "closed";
 }
 
 const createdMs = (v: number | string | null): number => {
@@ -442,14 +480,14 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // Rule 0: the migration declared a floor on every duty; reading none means the guard sees nothing.
   if (out.duties === 0) throw new Error("NAMED STOP [NO_FLOORS] no live duty declares an output floor, so nothing can be judged");
 
-  const heldByMap = heldDutyIds();
   for (const d of duties ?? []) {
     const key = `output:${d.id}`;
     // A JOB THE BUSINESS MAP HOLDS IS PAUSED, NOT SHORT (25 Dec 2026: the KDP read's alarm stayed open a week into
-    // its pause). Its runner skips it, so no run could ever clear it. The map is the one switch: live again, judged again.
-    const held = heldByMap.get(d.id);
+    // its pause). Its runner skips it, so no run could ever clear it. Paused on the map or on its own Schedule row
+    // (1 Jan 2027: jobs paused on her word had old runs that said nothing). Live again, judged again.
+    const held = dutyHoldReason(d.id);
     if (held) {
-      const why = held.line.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
+      const why = held.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+: /, "");
       if (await clearAlarm(env, key, `the job is paused: ${why}`, now)) out.floors.cleared.push(d.id);
       continue;
     }
@@ -468,20 +506,23 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     // B. A duty born after its floor existed gets its first-run check; the first good run closes it.
     const born = createdMs(d.created_at);
     if (!Number.isFinite(born) || born < Number(d.output_since ?? Infinity)) continue;
-    const loop = firstRunLoop({ ...d, created_at: born });
-    const existing = await env.DB.prepare(`SELECT id, status FROM owner_open_loops WHERE source_key = ?`).bind(loop.source_key).first<{ id: string; status: string }>();
     const met = runs.find((r) => firstRunMet(r, d.output_floor));
-    if (!existing && !met) {
-      await env.DB.prepare(
-        `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,'personal','not_finished','open','agent_report',?,?,?)`,
-      ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, loop.next_date, loop.source_key, now, now).run();
-      out.first_run.opened.push(d.id);
-    } else if (existing?.status === "open" && met) {
-      await env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`)
-        .bind(Number(d.output_floor) > 0 ? (met.honest_zero ? "first run found nothing new and filed its searches" : `first run produced ${met.output_count} ${d.output_metric}`) : "first run finished cleanly", now, now, existing.id).run();
-      out.first_run.closed.push(d.id);
-    }
+    const said = !met ? null : !(Number(d.output_floor) > 0) ? "first run finished cleanly"
+      : met.honest_zero ? "first run found nothing new and filed its searches" : `first run produced ${met.output_count} ${d.output_metric}`;
+    const did = await firstRunRow(env, firstRunLoop({ ...d, created_at: born }), said, now);
+    if (did) out.first_run[did].push(d.id);
+  }
+
+  // THE CLOUDFLARE BACKUP is a Worker lane with no duty: the same first-run check from the day its switch went on,
+  // closed by its first answered turn.
+  const backup = await env.DB.prepare(`SELECT value, updated_at FROM settings WHERE key = ?`).bind(CONTAINER_KEY).first<{ value: string; updated_at: number }>();
+  if (backup?.value === "on") {
+    const answered = await env.DB.prepare(
+      `SELECT 1 AS yes FROM task_events WHERE event = 'container_run' AND json_extract(detail, '$.answered') = 1 LIMIT 1`,
+    ).first();
+    const loop = firstRunLoop({ id: "cloud-backup", name: "the Cloudflare backup", output_metric: "an answered turn", output_floor: 0, created_at: backup.updated_at });
+    const did = await firstRunRow(env, loop, answered ? "its first turn answered" : null, now);
+    if (did) out.first_run[did].push("cloud-backup");
   }
 
   /*
@@ -607,6 +648,10 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // ── Quiet, stuck or costly: Simone and Noelle (her words 26 Dec 2026). ───────────────────────
   // Simone first (27 Dec 2026): stopped work and held notices become her next turn. A failure here holds them.
   await ringSimoneForStuck(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for stopped work (${e instanceof Error ? e.message : String(e)})`); });
+  // An emailed ask not done after a day, drafted or not, gets a card and her own alarm (agents/waitingDrafts.ts).
+  await watchWaitingDrafts(env, now).catch((e: unknown) => { console.error(`kendra: waiting drafts were not checked (${e instanceof Error ? e.message : String(e)})`); });
+  // Alert cards past their deadline are hers too (alertCards.ts).
+  await ringForAlerts(env, now).catch((e: unknown) => { console.error(`kendra: Simone was not rung for alerts (${e instanceof Error ? e.message : String(e)})`); });
   out.laneProof = await checkGithubLane(env, now);
   await checkMemoryCopyFresh(env, now).catch((e: unknown) => { console.error(`kendra: the memory copy was not checked (${e instanceof Error ? e.message : String(e)})`); });
   out.beats = await runHeartbeatChecks(env, now).catch((e: unknown) => { console.error(`kendra: the heartbeat check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
@@ -710,9 +755,9 @@ export async function vaultBackupCheck(env: Env, now = Date.now()): Promise<Vaul
  * Open alarms only the owner can fix, for her Today: every one, in plain words. A cap of ten dropped the oldest,
  * which is the one that had waited on her longest, and code names and machine stamps meant nothing to her.
  */
-export async function herAlarms(db: D1Database): Promise<{ text: string; alarm_key: string }[]> {
-  const { results } = await db.prepare(`SELECT text, alarm_key FROM system_alarms WHERE status = 'open' AND hers = 1 ORDER BY last_at DESC`)
-    .all<{ text: string; alarm_key: string }>()
-    .catch(() => ({ results: [] as { text: string; alarm_key: string }[] }));
+export async function herAlarms(db: D1Database): Promise<{ text: string; alarm_key: string; subject_id: string | null }[]> {
+  const { results } = await db.prepare(`SELECT text, alarm_key, subject_id FROM system_alarms WHERE status = 'open' AND hers = 1 ORDER BY last_at DESC`)
+    .all<{ text: string; alarm_key: string; subject_id: string | null }>()
+    .catch(() => ({ results: [] as { text: string; alarm_key: string; subject_id: string | null }[] }));
   return (results ?? []).map((a) => ({ ...a, text: cleanText(a.text) || a.text }));
 }

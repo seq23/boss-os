@@ -1,0 +1,7 @@
+{
+  "_why": "The one run in jail-proof.mjs (inside the backup image in CI, with a made-up key and a stand-in model) that tries Claude's own file tools on /proc. It may read and search, nothing else. It carries no /proc rule of its own, so what it shows is the image's managed settings.",
+  "permissions": {
+    "allow": ["Read", "Grep"],
+    "deny": ["Agent", "Bash", "Edit", "Task", "WebFetch", "WebSearch", "Write"]
+  }
+}

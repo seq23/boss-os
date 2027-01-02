@@ -11,7 +11,7 @@ export interface OwnerMinimum { why: string; act: string; ref: string | null; re
 export interface OwnerSpec {
   who: string; subject: string; layout?: OwnerLayoutName | string; why?: string; act?: string | null;
   ref?: string | null; refs?: string[]; happened?: string; decide?: Array<DecideItem | string>; needs?: string[] | string;
-  sections?: EmailSection[]; details?: DetailItem[]; footer?: string | null; postscript?: string | null; maxDecide?: number; moreDecide?: string | null;
+  sections?: EmailSection[]; details?: DetailItem[]; footer?: string | null; postscript?: string | null; aiLine?: string | null; maxDecide?: number; moreDecide?: string | null;
   kind?: "plain" | "morning" | "report"; text?: string; lineTail?: string | string[] | null;
   version?: number; changed?: string[]; thing?: { title?: string; heading?: string; text: string } | null;
   broke?: string; lost?: string | null; doing?: string; did?: string; status?: string; done?: boolean; happenedLabel?: string;

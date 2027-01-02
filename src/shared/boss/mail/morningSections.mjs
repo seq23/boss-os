@@ -76,7 +76,7 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "catchups", label: "Catch up with", jobs: Object.freeze(["catchups"]), expect: DAILY, catchUpWhy: "moved to the cloud (job-catchups.yml, 1 Nov 2026); not a Mac script to re-run" },
   // 8Raise is the brokerage's (an alias on the map): its footer line goes and comes back with the brokerage.
   { name: "eightraise", label: "the 8Raise credits", expect: null, business: "8Raise" },
-  // risk-watch.mjs daily 10:35 (Mac), so the next morning's email; posts an empty all clear.
+  // risk-watch.mjs daily 05:12 (Mac), so that morning's email; posts an empty all clear.
   { name: "risk", label: "Toni's money and mail check", jobs: Object.freeze(["risk-watch"]), expect: DAILY, catchUpWhy: "risk-watch.mjs can send an alert when money is at risk (sendAs); never re-run blind" },
   // business-loop-<key>.mjs daily 05:20 (Mac), one duty per business, the business kit (4 Dec 2026): only readings that moved since yesterday;
   // posts an empty all clear. Reads only, sends nothing: safe to catch up.
@@ -96,6 +96,8 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "bounces", label: "Bounces", expect: null },
   { name: "notices", label: "Notices", expect: null },
   { name: "operations", label: "Simone’s operating check", expect: null },
+  // The outside grader's line (GraderDoor, 05:45 Central). Never missing-flagged here: your-day says "could not check".
+  { name: "agents", label: "Agent check", expect: null },
   // red-jobs.mjs daily 06:25 (Mac, Kendra): every com.seq job whose last run exited nonzero; an empty all clear.
   { name: "red_jobs", label: "Kendra's red Mac jobs", jobs: Object.freeze(["red-jobs"]), expect: DAILY, catchUp: "red:jobs" },
   // Every real reply to an agent's email, as Decide cards (owner, 28 Nov 2026: office replies never

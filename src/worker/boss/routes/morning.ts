@@ -212,7 +212,7 @@ morning.get("/week-ahead", async (c) => {
         CASE WHEN json_valid(t.input) THEN substr(json_extract(t.input, '$.due'), 1, 10) END AS due
         FROM tasks t LEFT JOIN employees e ON e.id = t.employee_id WHERE t.status IN (${OPEN_TASK_STATUSES.map(() => "?").join(",")}))
       WHERE due BETWEEN ? AND ? ORDER BY due, id LIMIT 50`).bind(...OPEN_TASK_STATUSES, dayOf(now), dayOf(now, CENTRAL, 6))),
-    read("Open Loops", c.env.DB.prepare(`SELECT id, title, business, owner, section, status, due_date, next_date, blocked_by, is_check, source_key, created_at, closed_at
+    read("Open Loops", c.env.DB.prepare(`SELECT id, title, business, owner, section, status, due_date, next_date, blocked_by, is_check, source_key, created_at, closed_at, row_type
       FROM owner_open_loops WHERE status = 'open' OR closed_at >= ?`).bind(now - 9 * 86_400_000)),
   ]);
   return ok(c, { tasks, loops });

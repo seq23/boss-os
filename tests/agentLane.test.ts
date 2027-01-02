@@ -3,7 +3,7 @@
  * with the turn it was given, what it may print in a public log, and who may start it.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,6 +43,7 @@ describe("the dispatched turn", () => {
     expect(calls).toEqual([["POST", "/release", {
       id: "call_test",
       lease: 2,
+      turn: "turn-token",
       code: "MAC_ONLY",
       partial: { text: "I read the job. The keychain is left.", work: ["read the failing run"] },
     }]]);
@@ -60,7 +61,8 @@ describe("the dispatched turn", () => {
     const { calls, api } = recorder();
     const body = { id: "call_test", lease: 2, text: `Done. The ${MAC_ONLY} stop never fired.` };
     await dispatchedApi(api, turn)("POST", "/reply", body);
-    expect(calls).toEqual([["POST", "/reply", body]]);
+    // Every report carries this run's own token: the Worker refuses one from a run that no longer holds the call.
+    expect(calls).toEqual([["POST", "/reply", { ...body, turn: "turn-token" }]]);
   });
 
   it("refuses inputs that are not one turn", () => {
@@ -124,6 +126,16 @@ describe("the public log", () => {
     expect(outputCount(undefined)).toBeNull();
   });
 
+  it("hands Simone's runner the shared lane state, so a sign-in known to be out is not launched", async () => {
+    const env = { AGENT_TURN_ID: "tsk_fixture", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-invented-0123456789" };
+    const api = async (_m: string, path: string) => path === "/claim" ? { call: { id: "tsk_fixture", lease: 1, roster: [], message: { body: "TEST", context: "" } } } : { released: true, replied: true };
+    const ran: string[] = [];
+    const lanes = ["claude_seat", "codex_seat"].map((lane) => ({ lane, run: async () => { ran.push(lane); return { log: "", successful: true, receipts: ["x"] }; } }));
+    const store = { stopOf: async (lane: string) => (lane === "claude_seat" ? "SEAT_TOKEN_REFUSED" : null), mark: async () => {}, clear: async () => {} };
+    await simoneTurn(env, {}, { api, lanes, store } as never);
+    expect(ran).toEqual(["codex_seat"]);
+  });
+
   it.each([
     ["a session with no closing line", "I looked at the mail.", "retry NO_OUTPUT_LINE lane=claude_seat cred=oauth output=none"],
     ["a session that counted nothing", "OUTPUT: 0 done", "retry NOTHING_DONE lane=claude_seat cred=oauth output=0"],
@@ -173,6 +185,16 @@ describe("Noelle's GitHub turn", () => {
     expect(asked.prompt).toContain("# Working rules");
   });
 
+  it("keeps her settings in the runner's own folder in the cloud, and tells her jail which one is hers", async () => {
+    const home = mkdtempSync(join(tmpdir(), "noelle-home-"));
+    mkdirSync(join(home, ".agent-private"));
+    let asked: any;
+    await noelleTurn({ ...env, HOME: home }, { api: boss().api, runAsImpl: (async (_key: string, opts: any) => { asked = opts; return { code: 0, out: "ok then." }; }) as any });
+    const settings = String(/--settings (\S+)/.exec(asked.env.AI_RUN_CLAUDE_ARGS)![1]);
+    expect(settings).toBe(join(home, ".agent-private", asked.env.AGENT_TOOLS_TURN, "settings.json"));
+    expect(asked.env.AI_RUN_COOLDOWN_DIR).toBe(join(home, ".agent-private", "lane-cooldown"));
+  });
+
   it("does nothing when the lease is no longer hers", async () => {
     const b = boss({ "/call/claimed": { call: null } });
     expect(await noelleTurn(env, { api: b.api, runAsImpl: answer("x") as any })).toEqual({ state: "idle", code: "NOELLE_CALL_GONE" });
@@ -184,6 +206,26 @@ describe("Noelle's GitHub turn", () => {
     expect(await noelleTurn({ ...env, CLAUDE_CODE_OAUTH_TOKEN: "" }, { api: b.api })).toEqual({ state: "retry", code: "NO_SEAT_TOKEN" });
     expect(b.paths()).toEqual(["/call/claimed", "/call/release"]);
     expect(String(b.calls.at(-1)!.body.stop)).toContain("NO_SEAT_TOKEN");
+  });
+
+  it.each([
+    ["a refused token marks her seat", { code: 1, out: "NAMED STOP [SEAT_TOKEN_REFUSED] Claude refused the plan token" }, [["claude_seat", "SEAT_TOKEN_REFUSED"]], []],
+    ["an answer clears it", { code: 0, out: "Put the Alpha page up first." }, [], ["claude_seat"]],
+    ["a run that timed out does neither mark it dead nor clear it", { code: 1, out: "", timedOut: true }, [["claude_seat", "RUN_TIMED_OUT"]], []],
+    ["an empty answer clears nothing", { code: 0, out: "" }, [], []],
+    ["an answer that ended on her limit does not clear it", { code: 0, out: "Put the Alpha page up first.", claudeLimit: true }, [["claude_seat", "CLAUDE_LIMIT"]], []],
+  ])("writes what the turn learned about the sign-in: %s", async (_name, ran, marked, cleared) => {
+    const learned = { marked: [] as string[][], cleared: [] as string[] };
+    const store = { mark: async (lane: string, stop: string) => { learned.marked.push([lane, stop]); }, clear: async (lane: string) => { learned.cleared.push(lane); } };
+    await noelleTurn(env, { api: boss().api, runAsImpl: (async () => ran) as any, store } as never);
+    expect(learned).toEqual({ marked, cleared });
+  });
+
+  it("hands a limited run's log to the table, for the real reset time", async () => {
+    const seen: unknown[] = [];
+    const store = { mark: async () => {}, clear: async () => {}, rateEvent: async (log: unknown) => { seen.push(log); } };
+    await noelleTurn(env, { api: boss().api, runAsImpl: (async () => ({ code: 1, out: "the run's own log", claudeLimit: true })) as any, store } as never);
+    expect(seen).toEqual(["the run's own log"]);
   });
 
   it("names a refused token to Boss OS, not a plain failed seat", async () => {

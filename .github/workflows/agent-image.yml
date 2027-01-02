@@ -1,0 +1,42 @@
+name: agent-image
+# The backup runner's image, built and tried before it can reach main (1 Jan 2027). A bad image would stop every
+# deploy of the jobs runner, so it is proven on the pull request: it builds, runs without root, her launcher reaches
+# her tools inside it (lane-tools-proof.mjs, a stand-in model), and a turn with no keys ends by name. No secret, no
+# push, no deploy. It does not prove Cloudflare's own machine: that is the one live TEST turn.
+# Docs: https://developers.cloudflare.com/containers/, https://docs.docker.com/reference/cli/docker/container/run/#security-opt
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/agent-image.yml"
+      - "workers/jobs-runner/Dockerfile.agent*"
+      - "scripts/ops/container-agent-turn.mjs"
+      - "scripts/ops/lib/agent-turn-lease.mjs"
+      - "scripts/ops/agent-image-proof.sh"
+      - "scripts/ops/lane-tools-proof.mjs"
+      - "scripts/ops/install-claude.sh"
+      - "scripts/ops/runner.pin"
+      - "workers/jobs-runner/jail/**"
+      - "scripts/ops/jail-proof.mjs"
+      - "scripts/ops/lib/helper.mjs"
+      - "scripts/ops/simone.mjs"
+      - "scripts/ops/lib/private-dir.mjs"
+      - "scripts/ops/agent-turn.mjs"
+      - "scripts/ops/lib/agent-actions.mjs"
+      - "scripts/ops/lib/simone-send-gates.mjs"
+      - "scripts/ops/simone/land.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  agent-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the image as the deploy builds it
+        run: docker build --platform linux/amd64 -q -f workers/jobs-runner/Dockerfile.agent -t agent-turn:pr .
+      - name: Try the image
+        run: bash scripts/ops/agent-image-proof.sh agent-turn:pr

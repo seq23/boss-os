@@ -218,4 +218,11 @@ try {
   die(`the main Worker is deployed and verified, but the mail fan-out deploy failed:\n${err.stdout ?? ""}${err.stderr ?? err.message}`);
 }
 
+say("     deploying the outside grader worker…");
+try {
+  say(`     ${run("node scripts/deploy/grader.mjs").trim()}`);
+} catch (err) {
+  die(`the main Worker is deployed and verified, but the grader deploy failed:\n${err.stdout ?? ""}${err.stderr ?? err.message}`);
+}
+
 say("\n✓ deployed and verified");

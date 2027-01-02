@@ -2,7 +2,11 @@ import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
+import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
+import { answerBlockFromMail } from "../../src/worker/boss/service/blockReply";
+import { steerRound } from "../../src/worker/boss/service/round";
+import { addToTakenOver } from "../../src/worker/boss/service/takeover";
 import { SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "../../src/worker/boss/agents/simoneAuthority";
 import { apiJson, row, stubFetch } from "./helpers";
 
@@ -1390,4 +1394,118 @@ it("refuses Simone's helper on a run from mail that was never verified as the ow
   const claimed = (await claimSimone(env))!;
   expect(claimed.id).toBe(forged);
   expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool: "helper", task: "x" })).toEqual({ ok: false, code: "HELPER_NOT_AUTHORIZED" });
+});
+
+// p0-chains (1 Jan 2027): a free lane's draft is attached to her emailed item, and the item stays open.
+const draft = { lane: "gemini_free", text: "TEST draft words.", needs_tools: true };
+const mailAsk = { source: "boss_inbound_mail", mail_id: "mail_draft", subject: "A note", body: "Write two lines." } as const;
+
+it("keeps a free lane's draft on her emailed item and leaves it open, never done or answered", async () => {
+  const id = await fileSimoneMessage(env, mailAsk, "draft-mail", 1);
+  const first = (await claimSimone(env, 2))!;
+  expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft }, 3)).toBe(true);
+  expect(await row("SELECT status, json_extract(input, '$.simone_draft.text') AS text FROM tasks WHERE id = ?", id))
+    .toEqual({ status: "queued", text: "TEST draft words." });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 1 });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'reply'", id)).toEqual({ n: 0 });
+  // The next lane with tools claims the same item, draft and all.
+  const again = (await claimSimone(env, 4))!;
+  expect(again).toMatchObject({ id, message: { simone_draft: { ...draft, lease: first.lease } } });
+  // A release under a lease that is not held writes nothing.
+  expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: { ...draft, text: "Stale." } }, 5)).toBe(false);
+  expect(await row("SELECT json_extract(input, '$.simone_draft.text') AS text FROM tasks WHERE id = ?", id)).toEqual({ text: "TEST draft words." });
+});
+
+// The reviewer's case on #1317: she answers while the item is open, and a draft that needed no tool stayed on it.
+const noTool = { ...draft, needs_tools: false };
+const draftOf = (id: string) => row("SELECT json_extract(input, '$.simone_draft') AS draft FROM tasks WHERE id = ?", id);
+const ofHers = () => env.DB.prepare(`INSERT OR IGNORE INTO boss_inbound_mail (id, received_at, to_addr, from_addr, dmarc_pass, authorised, subject, outcome, why, bytes, message_id)
+  VALUES ('mail_draft', 1, 'os@example.com', 'owner@example.com', 1, 1, 'A note', 'ROUTED', 'test', 10, '<draft@example.com>')`).run();
+const herReply = (mailId: string) => steerRound(env as never, { chain: ["<draft@example.com>"], own: "Also send it now.", mailId, decision: "amend", now: 4 });
+
+it("drops the saved draft when her new words are added, so they are drafted again", async () => {
+  await ofHers();
+  const id = await fileSimoneMessage(env, mailAsk, "draft-steer", 1);
+  const first = (await claimSimone(env, 2))!;
+  await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 3);
+  expect(await herReply("mail_steer_1")).toMatchObject({ outcome: "STEERED", taskId: id });
+  expect(await draftOf(id)).toEqual({ draft: null });
+  const again = (await claimSimone(env, 5))!;
+  expect(again.message.body).toContain("Also send it now.");
+  expect(again.message.simone_draft).toBeUndefined();
+});
+
+it("attaches no draft of her older words to a run her newer words reached", async () => {
+  await ofHers();
+  const id = await fileSimoneMessage(env, mailAsk, "draft-steer-running", 1);
+  const first = (await claimSimone(env, 2))!;
+  expect(await herReply("mail_steer_2")).toMatchObject({ outcome: "STEERED", taskId: id });
+  expect(await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 5)).toBe(true);
+  expect(await draftOf(id)).toEqual({ draft: null });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 0 });
+  // The next run reads her new words, so a limit there drafts them: the mark from the last run does not stay on.
+  const second = (await claimSimone(env, 6))!;
+  expect(second.message.body).toContain("Also send it now.");
+  await expect(simoneTool(env, { ...second, tool: "team" })).resolves.toMatchObject({ ok: true });
+  expect(await releaseSimone(env, id, second.lease, "CLAUDE_LIMIT", { draft: noTool }, 7)).toBe(true);
+  expect(await row("SELECT json_extract(input, '$.simone_draft.lease') AS lease FROM tasks WHERE id = ?", id)).toEqual({ lease: second.lease });
+});
+
+it.each([
+  ["a job taken over in a session", "takeover"],
+  ["a reply to a stopped job", "block"],
+])("drops the saved draft when her words are added to %s", async (_name, door) => {
+  const id = await fileSimoneMessage(env, mailAsk, `draft-${door}`, 1);
+  const first = (await claimSimone(env, 2))!;
+  await releaseSimone(env, id, first.lease, "CLAUDE_LIMIT", { draft: noTool }, 3);
+  expect(await draftOf(id)).not.toEqual({ draft: null });
+  if (door === "takeover") {
+    const { input } = (await row<{ input: string }>("SELECT input FROM tasks WHERE id = ?", id))!;
+    await addToTakenOver(env as never, { id, title: "A note", input: JSON.parse(input) }, { own: "Also send it now.", mailId: "mail_taken", now: 4 });
+  } else {
+    await env.DB.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").bind(id).run();
+    expect(await answerBlockFromMail(env as never, { subject: `Re: stopped [task:${id}]`, text: "Use the second one and send it.", mailId: "mail_block", now: 4 }))
+      .toMatchObject({ taskId: id });
+  }
+  expect(await draftOf(id)).toEqual({ draft: null });
+});
+
+it.each([
+  ["a page ask", request],
+  ["a console box mailed in", { ...mailAsk, console: "nb" as const }],
+])("attaches no draft to %s", async (_name, message) => {
+  const id = await fileSimoneMessage(env, message as never, "draft-other", 1);
+  const call = (await claimSimone(env, 2))!;
+  expect(call.id).toBe(id);
+  await releaseSimone(env, id, call.lease, "CLAUDE_LIMIT", { draft }, 3);
+  expect(await row("SELECT json_extract(input, '$.simone_draft') AS draft FROM tasks WHERE id = ?", id)).toEqual({ draft: null });
+  expect(await row("SELECT count(*) AS n FROM task_events WHERE task_id = ? AND event = 'draft'", id)).toEqual({ n: 0 });
+});
+
+it("takes a draft over /release only from a free lane and only whole", async () => {
+  const { createExecutionContext, waitOnExecutionContext } = await import("cloudflare:test");
+  const { default: worker } = await import("../../src/worker/boss/index");
+  const { setSetting } = await import("../../src/worker/boss/lib/settings");
+  const { TOKEN_KEY } = await import("../../src/worker/boss/routes/openLoops");
+  const token = `olt_${"7".repeat(64)}`;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  await setSetting(env.DB, TOKEN_KEY, Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join(""));
+  const id = await fileSimoneMessage(env, mailAsk, "draft-http", 1);
+  const call = (await claimSimone(env, 2))!;
+  async function release(body: unknown) {
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request("https://boss.test/api/simone/release", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+    }), env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res.status;
+  }
+  const base = { id, lease: call.lease, code: "CLAUDE_LIMIT" };
+  for (const bad of [
+    { ...draft, lane: "claude_seat" }, { ...draft, text: " " }, { ...draft, text: "x".repeat(4_001) },
+    { lane: "gemini_free", text: "TEST" }, "words", null,
+  ]) expect(await release({ ...base, draft: bad }), JSON.stringify(bad)?.slice(0, 60)).toBe(400);
+  expect(await row("SELECT status FROM tasks WHERE id = ?", id)).toEqual({ status: "running" });
+  expect(await release({ ...base, draft })).toBe(200);
+  expect(await row("SELECT status, json_extract(input, '$.simone_draft.lane') AS lane FROM tasks WHERE id = ?", id)).toEqual({ status: "queued", lane: "gemini_free" });
 });

@@ -97,8 +97,8 @@ describe("Open Loops groups: the one function", () => {
   });
 
   it("counts work, checks and needs-you apart, late first; empty, one row, 200 rows and no title", () => {
-    expect(boardWords(boardCounts(boardOf([], TODAY)))).toBe("0 need you · 0 not working · 0 working on · 0 checks (0 today)");
-    expect(boardWords(boardCounts(boardOf([row({ owner: "sequoia", title: undefined })], TODAY)))).toBe("1 needs you · 0 not working · 0 working on · 0 checks (0 today)");
+    expect(boardWords(boardCounts(boardOf([], TODAY)))).toBe("0 to decide · 0 projects · checks: 0, 0 failed");
+    expect(boardWords(boardCounts(boardOf([row({ owner: "sequoia", title: undefined })], TODAY)))).toBe("1 to decide · 0 projects · checks: 0, 0 failed");
     const many = Array.from({ length: 200 }, (_, i) => row({
       id: `m${i}`, title: i % 7 === 0 ? undefined : `row ${i}`, is_check: i % 2,
       next_date: i % 2 ? ["2026-12-24", "2026-12-25", "2026-12-26"][i % 3] : "2026-12-27",
@@ -108,8 +108,9 @@ describe("Open Loops groups: the one function", () => {
     const c = boardCounts(b);
     expect(c).toMatchObject({ work: 100, checks: 100, late: b.checks.late.length, today: b.checks.today.length, tomorrow: b.checks.tomorrow.length });
     expect(c.late).toBeGreaterThan(0);
-    expect(checksWords(c)).toBe(`Checks (100): ${c.late} late, ${c.today} today, ${c.tomorrow} tomorrow`);
-    expect(boardWords(c)).toContain(`100 checks (${c.late} late, ${c.today} today)`);
+    expect(checksWords(c)).toBe("Checks: 100, 0 failed");
+    // All 100 unsorted rows are the agents', so her top line does not mention them.
+    expect(boardWords(c)).toBe("0 to decide · 0 projects · checks: 100, 0 failed");
   });
 
   it("a check reads as what will be looked at and when, never as its command", () => {

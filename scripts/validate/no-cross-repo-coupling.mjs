@@ -113,6 +113,22 @@ export function stripComments(source) {
 const BOSS_SUBTREE = "src/worker/boss/";
 const BOSS_MOUNT = "src/worker/bossMount.ts";
 
+/**
+ * The outside grader is its own Worker (workers/grader/wrangler.toml), not this one. Its five names are
+ * exact: its own book, two settings, and one RPC door into each OS (no database, bucket or KV). Any other
+ * binding in its folder, and any of these names outside it, is still a violation.
+ */
+const GRADER_WORKER = "src/grader/";
+const GRADER_BINDINGS = /env\.(BOOK|BOSS|WPOS|PHASE_SWITCH|FORCE_RED)\b/g;
+
+/**
+ * The agent turn's spec runs in the private jobs runner (workers/jobs-runner/wrangler.toml), not this Worker.
+ * It hands one container that runner's own two secrets: exactly these names, in exactly this file. No database,
+ * bucket or KV, and any other binding there is still a violation.
+ */
+const RUNNER_SPEC = "src/shared/boss/schedule/agentRunner.mjs";
+const RUNNER_SECRETS = /env\.(BOSS_OPEN_LOOPS_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)\b/g;
+
 export function checkSources(files) {
   const violations = [];
   for (const [rel, rawSource] of Object.entries(files)) {
@@ -143,7 +159,9 @@ export function checkSources(files) {
     // Remove the declared non-storage bindings before looking for a foreign one, so a
     // legitimate credential reference cannot mask an illegitimate storage binding later in
     // the same file.
-    const withoutDeclared = source.replace(new RegExp(DECLARED_NON_STORAGE_BINDINGS.source, "g"), " ");
+    let withoutDeclared = source.replace(new RegExp(DECLARED_NON_STORAGE_BINDINGS.source, "g"), " ");
+    if (rel.startsWith(GRADER_WORKER)) withoutDeclared = withoutDeclared.replace(GRADER_BINDINGS, " ");
+    if (rel === RUNNER_SPEC) withoutDeclared = withoutDeclared.replace(RUNNER_SECRETS, " ");
     const foreignBinding = withoutDeclared.match(FOREIGN_BINDING);
     const bossTranslates = rel.startsWith(BOSS_SUBTREE) || rel === BOSS_MOUNT;
     if (foreignBinding && !bossTranslates) {
@@ -166,6 +184,7 @@ function selfTest() {
   const clean = {
     "src/worker/index.ts": "await env.WP_OS_DB.prepare('SELECT 1').first();\nreturn env.ASSETS.fetch(request);",
     "src/worker/boss/router/openrouter.ts": "const key = env.OPENROUTER_API_KEY;\nawait env.DB.prepare('SELECT 1').first();",
+    "src/grader/index.ts": "await env.BOSS.stats(a, b); await env.WPOS.evidence(c); env.BOOK.getByName('book');",
     // A declared non-storage setting is not another system's storage.
     "src/worker/effects/browserClient.ts": "const id = env.CF_ACCESS_CLIENT_ID;",
     // Boss intake's own private sender configuration, also read by Mac-side Node callers.
@@ -176,6 +195,7 @@ function selfTest() {
      * how an agent came to branch and merge into west-peek-network-os on 29 Aug 2026.
      */
     "src/shared/boss/grid.mjs": 'export const EXCLUDED = [{ match: "west-peek", why: "A different business." }, { match: "agency-event-os", why: "Out of scope." }];',
+    "src/shared/boss/schedule/agentRunner.mjs": "const m = env.BOSS_OPEN_LOOPS_TOKEN; const c = env.CLAUDE_CODE_OAUTH_TOKEN;",
   };
   const failures = [];
   if (checkSources(clean).length !== 0) failures.push("clean fixture was flagged");
@@ -194,6 +214,8 @@ function selfTest() {
       "src/shared/boss/grid.mjs": 'import x from "../../../west-peek-network-os/lib.mjs";',
     },
     "foreign binding": { ...clean, "src/worker/services/sneaky.ts": "await env.NETWORK_OS_DB.prepare('SELECT 1').all();" },
+    "a database binding in the grader Worker": { ...clean, "src/grader/index.ts": "await env.PARTNER_DB.prepare('SELECT 1').all();" },
+    "a grader door name outside the grader Worker": { ...clean, "src/worker/services/sneaky.ts": "await env.WPOS.stats();" },
     "a Network OS hostname anywhere": { ...clean, "src/worker/services/sneaky.ts": 'await get("https://network-os.example.com/api/contacts");' },
     // A declared setting must not become a hiding place for a storage binding.
     "foreign storage binding alongside a declared setting": {
@@ -212,6 +234,8 @@ function selfTest() {
       ...clean,
       "src/shared/boss/intake/mail.mjs": "const extra = env.BOSS_EXTRA_OWNER_SENDERS_DB;",
     },
+    "a runner secret outside the runner's spec": { ...clean, "src/worker/services/sneaky.ts": "const m = env.BOSS_OPEN_LOOPS_TOKEN;" },
+    "a database binding in the runner's spec": { ...clean, "src/shared/boss/schedule/agentRunner.mjs": "await env.PARTNER_DB.prepare('SELECT 1').all();" },
   };
   for (const [name, files] of Object.entries(cases)) {
     if (checkSources(files).length === 0) failures.push(`violating fixture NOT caught: ${name}`);

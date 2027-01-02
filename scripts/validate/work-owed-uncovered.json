@@ -11,5 +11,17 @@
     "id": "seat-claimer",
     "why": "Always on: it takes West Peek OS's plan-seat turns as they are asked. What is still waiting is counted in West Peek OS's queue, not on this Mac, and it sends no run record."
   },
-  "yt-comparison-youtube"
+  "yt-comparison-youtube",
+  {
+    "id": "boss-os-wake-tick",
+    "why": "A one-minute Worker check: it keeps no run record and has no duty. What it owes is the waiting asks themselves, which stay open rows in tasks, and a minute check silent for 15 minutes raises its own alarm."
+  },
+  {
+    "id": "boss-os-cloud-backup",
+    "why": "A backup lane inside the one-minute Worker check: it has no duty, and what it owes is the waiting asks themselves, which stay open rows in tasks. Its turns write container_turn and container_run rows, and its first answered turn is checked by a first-run Open Loops row."
+  },
+  {
+    "id": "boss-os-cloudflare-spend",
+    "why": "A reading, not work on items: it stores the month figure with the time it was read, and with no fresh figure every paid gate refuses and says why."
+  }
 ]

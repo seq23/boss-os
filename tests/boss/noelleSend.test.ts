@@ -58,7 +58,7 @@ function reply(from: string, to: string, body = "Yes please, send it over.") {
 const commandCount = async () => (await rows(`1 = 1`)).length;
 
 beforeEach(async () => {
-  await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
   await address();
   await sentBefore();
 });
@@ -112,10 +112,10 @@ describe("Noelle's business email", () => {
   it("is refused while she is paused, stopped or her control cannot be read", async () => {
     for (const state of ["paused", "stopped"]) {
       await control(state);
-      expect(await send({}, await passed()), state).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+      expect(await send({}, await passed()), state).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: state === "paused" ? "NOELLE_PAUSED" : "NOELLE_STOPPED" });
     }
     await setSetting(env.DB, NOELLE_CONTROL_KEY, "{not json");
-    expect(await send({}, await passed())).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+    expect(await send({}, await passed())).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: "NOELLE_SWITCH_MALFORMED" });
     expect(await filed()).toEqual([]);
   });
 

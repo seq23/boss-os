@@ -29,11 +29,11 @@ function transport({ refuseArchive = false, refuseSend = false } = {}) {
 describe("every accepted Mac email reaches history", () => {
   it("archives a notice with no job references, preserving the actual laid-out words", async () => {
     const { sent, fetcher } = transport();
-    const payload = employeeMail(sender, { to: "owner@example.test", subject: "An update for you", text: "Your table needs a card.", owner: { layout: "note", why: "An update on your table" } });
+    const payload = employeeMail(sender, { to: "owner@example.com", subject: "An update for you", text: "Your table needs a card.", owner: { layout: "note", why: "An update on your table" } });
     const res = await postEmployeeMail(sender, payload, fetcher);
     expect(res.ok).toBe(true);
     const archive = sent.find((r) => r.url.endsWith("/mail/sent"));
-    expect(archive?.body).toMatchObject({ from: sender.from, employee_address: sender.reply_to, to: "owner@example.test", text: payload.text, html: payload.html });
+    expect(archive?.body).toMatchObject({ from: sender.from, employee_address: sender.reply_to, to: "owner@example.com", text: payload.text, html: payload.html });
     expect(readdirSync(dir)).toEqual([]);
   });
   it("archives the errand's exact words and thread association", async () => {
@@ -41,7 +41,7 @@ describe("every accepted Mac email reaches history", () => {
     const payload = errandMail({ to: "venue@example.test", subject: "A table", text: "Please hold a table.", inReplyTo: "<venue@example.test>" });
     expect(payload).toMatchObject({ from: ERRAND_FROM, reply_to: ERRAND_REPLY_TO });
     expect(await postErrandMail(payload, fetcher, { key: "fake-key", commandId: "cmd_fixture" })).toEqual({ ok: true, id: "accepted-fixture" });
-    expect(sent.find((r) => r.url.endsWith("/mail/sent"))?.body).toMatchObject({ command_id: "cmd_fixture", text: "Please hold a table.", in_reply_to: "<venue@example.test>" });
+    expect(sent.find((r) => r.url.endsWith("/mail/sent"))?.body).toMatchObject({ command_id: "cmd_fixture", text: "Please hold a table.\n\nSent by Simone, an AI assistant for Sequoia Taylor.", in_reply_to: "<venue@example.test>" });
   });
   it("recovers an errand's late Message-ID and retries its archive without resending", async () => {
     const payload = errandMail({ to: "venue@example.test", subject: "A table", text: "Please hold a table." });
@@ -75,7 +75,7 @@ describe("every accepted Mac email reaches history", () => {
   });
   it("keeps a durable private copy through an archive outage; retry saves it without resending", async () => {
     const broken = transport({ refuseArchive: true });
-    const payload = employeeMail(sender, { to: "owner@example.test", subject: "Your update", text: "Here is the whole update.", owner: { layout: "note", why: "Your weekly update" } });
+    const payload = employeeMail(sender, { to: "owner@example.com", subject: "Your update", text: "Here is the whole update.", owner: { layout: "note", why: "Your weekly update" } });
     expect((await postEmployeeMail(sender, payload, broken.fetcher)).ok).toBe(true);
     const files = readdirSync(dir); expect(files).toHaveLength(1);
     expect(JSON.parse(readFileSync(join(dir, files[0]!), "utf8")).text).toBe(payload.text);
@@ -87,12 +87,12 @@ describe("every accepted Mac email reaches history", () => {
   it("records the RFC Message-ID for threading, retaining the provider receipt separately", async () => {
     const base = transport();
     const fetcher: typeof fetch = async (url, init) => String(url).includes("/emails/") ? Response.json({ message_id: "<rfc-fixture@example.test>" }) : base.fetcher(url, init);
-    await postEmployeeMail(sender, employeeMail(sender, { to: "owner@example.test", subject: "An update", text: "Here it is." }), fetcher);
+    await postEmployeeMail(sender, employeeMail(sender, { to: "owner@example.com", subject: "An update", text: "Here it is." }), fetcher);
     expect(base.sent.find((r) => r.url.endsWith("/mail/sent"))?.body).toMatchObject({ message_id: "<rfc-fixture@example.test>", provider_id: "accepted-fixture" });
   });
   it("never calls a refused send delivered", async () => {
     const { sent, fetcher } = transport({ refuseSend: true });
-    const payload = employeeMail(sender, { to: "owner@example.test", subject: "Your update", text: "A plain update." });
+    const payload = employeeMail(sender, { to: "owner@example.com", subject: "Your update", text: "A plain update." });
     expect((await postEmployeeMail(sender, payload, fetcher)).ok).toBe(false);
     expect(sent.some((r) => r.url.endsWith("/mail/sent"))).toBe(false);
     expect(readdirSync(dir)).toEqual([]);
@@ -119,7 +119,7 @@ describe("a test can never put mail into her Mac's real folders (13 Nov 2026)", 
     vi.stubEnv("BOSS_PASSCODE", "");
     const before = existsSync(join(real, "sent-mail-pending")) ? readdirSync(join(real, "sent-mail-pending")).length : 0;
     const { fetcher } = transport();
-    await archiveSentMail(employeeMail(sender, { to: "owner@example.test", subject: "An update", text: "A synthetic update." }), "accepted-unnamed-folder", fetcher);
+    await archiveSentMail(employeeMail(sender, { to: "owner@example.com", subject: "An update", text: "A synthetic update." }), "accepted-unnamed-folder", fetcher);
     expect(existsSync(join(real, "sent-mail-pending")) ? readdirSync(join(real, "sent-mail-pending")).length : 0).toBe(before);
     expect(heldDir().startsWith(real)).toBe(false);
     const temp = mailStateDir("BOSS_OS_SENT_MAIL_DIR", "sent-mail-pending");

@@ -44,7 +44,7 @@ async function tick(home: string, rc: unknown, output: string, { besideAStop = f
   writeFileSync(path.join(home, "result.json"), JSON.stringify(result));
   writeFileSync(path.join(bin, "claude"), `#!/bin/bash\nprintf '%s' "$2" > "${home}/prompt.txt"\ncp "${home}/result.json" "${work}/land.json"\n`);
   chmodSync(path.join(bin, "claude"), 0o755);
-  writeFileSync(path.join(bin, "gh"), `#!/bin/bash\n[ "$1 $2" = "pr checks" ] && { echo '[{"name":"ci","state":"SUCCESS","bucket":"pass"}]'; exit 0; }\nexit 1\n`);
+  writeFileSync(path.join(bin, "gh"), `#!/bin/bash\n[ "$1 $2" = "pr checks" ] && { echo '[{"name":"ci","state":"SUCCESS","bucket":"pass"}]'; exit 0; }\n[ "$1 $2" = "pr view" ] && { echo '{"state":"MERGED","mergeCommit":{"oid":"abc1234"}}'; exit 0; }\nexit 1\n`);
   chmodSync(path.join(bin, "gh"), 0o755);
 
   const posts: { path: string; body: any }[] = [];

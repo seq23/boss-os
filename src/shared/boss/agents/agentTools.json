@@ -107,6 +107,7 @@
       "read_workspace_drive": "read",
       "deal_parties": "read",
       "read_mail_material": "read",
+      "test_ring": "send",
       "update_book": "write",
       "stop_commitment": "control",
       "booking_channels": "read",

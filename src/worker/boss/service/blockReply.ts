@@ -62,7 +62,9 @@ export async function answerBlockFromMail(
   const answer = door === "ANSWER" ? (ownWords(m.text) || m.text.trim()).slice(0, 8000) : "";
   if (answer) {
     const before = typeof input.body === "string" ? input.body : "";
-    input = { ...input, body: `${before}${before ? "\n\n" : ""}Her reply after the stop: ${answer}` };
+    // A free draft answered the words before her reply (round.ts drops it the same way).
+    const { simone_draft: _stale, ...standing } = input;
+    input = { ...standing, body: `${before}${before ? "\n\n" : ""}Her reply after the stop: ${answer}` };
   }
   await env.DB.batch([
     env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL, input = ? WHERE id = ?`)

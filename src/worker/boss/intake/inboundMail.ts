@@ -9,7 +9,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { enableSickDay } from "../agents/simoneAccounts";
 import { readSickDayAsk } from "../agents/simoneSickDay";
-import { readOperatingStop, setOperatingStop, STOP_CONFIRM_WORDS, STOP_UNREAD_LINE } from "../lib/operatingStop";
+import { readOperatingStop, setOperatingStop, STILL_STOPPING, STOP_CONFIRM_WORDS, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { admitTask } from "../tasks/admit";
 import {
   BOSS_INTAKE_MAILBOX, BOSS_INTAKE_DOMAIN,
@@ -24,6 +24,7 @@ import { settingsNotice } from "./mailAlarm";
 import { parseLiveBook, readBookDirective } from "../../../shared/boss/intake/liveBook.mjs";
 import type { BookDirective } from "../../../shared/boss/intake/liveBook.mjs";
 import { clarificationFor, isReplyMessage } from "../../../shared/boss/intake/clarify.mjs";
+import { departmentOfSeat } from "../../../shared/boss/departments.mjs";
 import { handoffFor, seatInDepartment, huntRequestIn } from "../../../shared/boss/intake/handoff.mjs";
 import { campaignFromMail } from "../outreach/campaign";
 import { steerRound } from "../service/round";
@@ -202,6 +203,9 @@ export const INLINE_READ_ATTEMPTS = 2;
 /** The named stop when two reads of one message were both stopped before they finished. */
 export const MAIL_READ_KILLED = "MAIL_READ_KILLED";
 
+/** The id of the department this seat works in, "" for a seat on no list. */
+const deskOf = (seat: { id: string }): string => departmentOfSeat(seat.id)?.id ?? "";
+
 /** Every active seat, which is the whole tag table. There is no second list. */
 export async function activeRoster(env: Env): Promise<BossSeat[]> {
   const { results } = await env.DB
@@ -347,7 +351,7 @@ export function looksLikeBook(route: BossRoute, text: string): boolean {
  */
 function booksAreThisSeats(route: BossRoute, text: string): boolean {
   if (route.outcome === "AMBIGUOUS") return false;
-  if (route.seat.department !== "Relationships") return false;
+  if (deskOf(route.seat) !== "relationships") return false;
   return !/\bdo not (?:file|store|update)\b|\bignore\b/i.test(text);
 }
 
@@ -867,10 +871,10 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const operatingStop = directVerified ? await readOperatingStop(env, writtenByOwner) : null;
   if (operatingStop === "unread") said.stopUnread = true;
   else if (operatingStop !== null) {
-    const stopped = operatingStop === "confirm" ? null : await setOperatingStop(env.DB, operatingStop, now);
-    const acknowledgement = stopped === null
+    const done = operatingStop === "confirm" ? null : await setOperatingStop(env, operatingStop, now);
+    const acknowledgement = done === null
       ? `Nothing is paused yet. Reply “${STOP_CONFIRM_WORDS}” to pause every agent and job in Boss OS, your morning email included, until you say resume.`
-      : stopped ? "Boss OS operations are paused." : "Boss OS operations can resume.";
+      : done.stopped ? `Boss OS operations are paused.${done.stillStopping ? ` ${STILL_STOPPING}` : ""}` : "Boss OS operations can resume.";
     await finish({ outcome: "OWNER_OPERATING_STOP", why: acknowledgement, objectKey, reply: acknowledgement });
     return { mailId, outcome: "OWNER_OPERATING_STOP", employeeId: null, taskId: null, reply: acknowledgement, messageId, signer: "Simone" };
   }
@@ -1172,7 +1176,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
    */
   let handoffNote: string | null = null;
   const handoff = handoffFor({
-    text: own, subject: trueSubject, fromDepartment: route.seat.department ?? "",
+    text: own, subject: trueSubject, fromDepartment: deskOf(route.seat),
     outcome: route.outcome,
   });
   // Work held for an off desk stays with Simone: no rule moves it on.
@@ -1222,7 +1226,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
    * is ordinary work on the right desk. A hunt queued against an asset nobody named would be a real
    * search run over nothing, reported as a quiet week.
    */
-  const hunt = route.seat.department === "Relationships"
+  const hunt = deskOf(route.seat) === "relationships"
     ? huntRequestIn(`${trueSubject}\n${own}`)
     : null;
 
@@ -1379,7 +1383,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const dutyNote = dutyAnswer ?? dutyEdit;
 
   let question = bookFailure || closedNote || planAnswer || commentAnswer || kdpAnswer || dismissAnswer || dutyNote ? null : clarificationFor({
-    subject: trueSubject, body: readable, department: route.seat.department ?? "",
+    subject: trueSubject, body: readable, department: deskOf(route.seat),
     seatName: route.seat.name, tag: route.tag, isReply, bookFiled: Boolean(bookNote),
     hasVerb: Boolean(directive), forwarded: Boolean(origin?.from), unread: oversize,
   });

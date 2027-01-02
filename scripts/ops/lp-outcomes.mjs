@@ -278,7 +278,7 @@ async function emailHer({ optedOut, replied, bounced }) {
   for (const sx of SENDERS) for (const to of RECIPIENTS) attempts.push([sx, to]);
   for (const [sender, TO] of attempts) {
     const { from, key } = sender;
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject: mail.subject, layout: mail.layout, owner: mail.owner }));
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject: mail.subject, layout: mail.layout, owner: mail.owner }), undefined, { alert: "weekly-report" });
     if (res.ok) {
       console.log(`Emailed ${TO} from ${from}: ${mail.subject}`);
       await noteInInbox({

@@ -50,6 +50,7 @@ import {
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
+import { DRAFT_WAIT_ALARM } from "../agents/waitingDrafts";
 import { notProvenChanges } from "../repoChange/answer";
 import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
 import { PAGE_PATH, todayLoopCounts, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
@@ -1076,7 +1077,7 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
   // Dismissals are applied at the very end, after every producer has contributed, so nothing can be
   // silenced by a producer accidentally omitting it — the list she does not see is derived from the
   // list she would have seen, and both are returned.
-  const alerts: { severity: string; text: string; source_type: string; source_id: string | null }[] = [];
+  const alerts: { severity: string; text: string; source_type: string; source_id: string | null; href?: string }[] = [];
 
   /*
    * OWNED WORK COMES FIRST, ABOVE EVERY OTHER ALERT.
@@ -1176,7 +1177,9 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
    */
   if (A) {
     for (const a of await herAlarms(env.DB)) {
-      alerts.push({ severity: "high", text: a.text, source_type: "tasks", source_id: a.alarm_key });
+      // The waiting-ask alarm points at the oldest job, so she can open it from here.
+      const job = a.alarm_key === DRAFT_WAIT_ALARM && a.subject_id ? { href: `/?task=${a.subject_id}` } : {};
+      alerts.push({ severity: "high", text: a.text, source_type: "tasks", source_id: a.alarm_key, ...job });
     }
     for (const c of await notProvenChanges(env.DB)) {
       alerts.push({ severity: "high", text: c.text, source_type: "tasks", source_id: c.id });
@@ -1428,7 +1431,7 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
    * The block is empty only when BOTH are.
    */
   const pageCounts = want("open_loops")
-    ? todayLoopCounts((await db.prepare(`SELECT id, owner, section, status, blocked_by, next_date, next_step, proof_pr, is_check, check_result, due_date, business FROM owner_open_loops WHERE status = 'open'`).all<Loop>()).results ?? [], dayIdInZone(Date.now()))
+    ? todayLoopCounts((await db.prepare(`SELECT id, owner, section, status, blocked_by, next_date, next_step, proof_pr, is_check, check_result, due_date, business, row_type FROM owner_open_loops WHERE status = 'open'`).all<Loop>()).results ?? [], dayIdInZone(Date.now()))
     : { open: 0, yours: 0 };
 
   // ── Meetings, canon §15's fourth element and canon §40's unit of work ──

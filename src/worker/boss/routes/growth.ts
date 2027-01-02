@@ -11,7 +11,8 @@ import { loadRoster } from "../growth/run";
 import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
-import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleMayRun, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
+import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, claimedNoelle, noelleOnGithub, undoGithubClaim, callWords, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
+import { containerHolds } from "../agents/cloud/lease";
 import { claimBridgeRun, endBridgeRun, noelleBridgeTool } from "../agentBridge/noelleRun";
 import { BridgeError } from "../agentBridge/core";
 import { noelleDigest } from "../agentBridge/digest";
@@ -26,7 +27,9 @@ import { admitTask } from "../tasks/admit";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
-import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { HERS_ONLY, openedByHer } from "../auth";
+import { NOELLE_CONTROL_KEY, readControl, applyControl, switchStop } from "../../../shared/boss/growth/noelleControl.mjs";
+import { noelleRunning, noelleStop } from "../lib/noelleRunning";
 import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
 import { publishPlan, listPlanForNoelle, transitionPlanItemState, getOwnerPlanView, updateOwnerPlanItem } from "../growth/noellePlan";
@@ -148,13 +151,24 @@ growthRoutes.post("/noelle/done", async (c) => {
   catch (e) { const m = String((e as Error)?.message ?? e); if (/NAMED STOP/.test(m)) throw e; throw badRequest("The run's end was refused", m.slice(0, 200)); }
 });
 
-growthRoutes.post("/noelle/notice", async (c) => {
+/**
+ * A door that writes something new as Noelle: machine token, then her switch, read on every call, so a run the
+ * switch stops half way writes nothing more. /done, /call/release, /replies/release, /replies/posted and /ledger
+ * stay open: they record or hand back what already happened.
+ */
+async function machineAndRunning(c: Parameters<typeof machineTokenOk>[0]): Promise<void> {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const why = await noelleStop(c.env);
+  if (why) throw new AppError(409, `NAMED STOP [NOELLE_NOT_RUNNING] ${why}: nothing was written`);
+}
+
+growthRoutes.post("/noelle/notice", async (c) => {
+  await machineAndRunning(c);
   return ok(c, await recordNotice(c.env, await c.req.json<any>().catch(() => null)));
 });
 // Her backlink requests to the network: one growth_decisions row per business, read by GET /backlink-orders.
 growthRoutes.post("/noelle/backlinks", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   return ok(c, await recordBacklinks(c.env, await c.req.json<any>().catch(() => null)));
 });
 // One row (her own call) or { rows } from a posting job on the platform's confirmation (H5).
@@ -165,7 +179,7 @@ growthRoutes.post("/noelle/ledger", async (c) => {
 
 // Her bet log (phase 3): { action: "open" | "judge", … } with the playbook version she acted on (growth/bets.ts).
 growthRoutes.post("/noelle/bet", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   return ok(c, await writeBet(c.env, await c.req.json<any>().catch(() => null)));
 });
 
@@ -174,13 +188,17 @@ growthRoutes.post("/noelle/bet", async (c) => {
 // NOT in NOELLE_PATHS, so the session gate in boss/index.ts holds it); Simone uses set_noelle_control (agents/simoneTools.ts).
 growthRoutes.get("/noelle/control", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  if (await operatingStopped(c.env.DB)) return ok(c, { state: "stopped", redirect: "", caps: {}, why: "Boss OS operations are paused by the owner" });
-  return ok(c, readControl(await getSetting(c.env.DB, NOELLE_CONTROL_KEY)));
+  if (await operatingStopped(c.env.DB)) return ok(c, { state: "stopped", redirect: "", caps: {}, why: "Boss OS operations are paused by the owner", reason: "BOSS_STOPPED" });
+  // `reason` names why she may not act ("" when she may); her Mac prints it on the CONTROL line.
+  const raw = await getSetting(c.env.DB, NOELLE_CONTROL_KEY);
+  return ok(c, { ...readControl(raw), reason: switchStop(raw) });
 });
 growthRoutes.post("/noelle/control/set", async (c) => {
   const body = await c.req.json<any>().catch(() => null);
-  const r = applyControl(await getSetting(c.env.DB, NOELLE_CONTROL_KEY), body, "owner");
+  const r = applyControl(await getSetting(c.env.DB, NOELLE_CONTROL_KEY), body, openedByHer(c.get("session")) ? "owner" : "job");
   if (!r.value) throw badRequest("That control change was refused", `${r.error}: send { state: run|paused|stopped, redirect?, caps? }`);
+  // Jobs sign in too, and may hold her; only Sequoia's own passcode session turns Noelle on.
+  if (r.value.state === "run" && r.value.by !== "owner") throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
   await setSetting(c.env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
   return ok(c, r.value);
 });
@@ -188,13 +206,16 @@ growthRoutes.post("/noelle/control/set", async (c) => {
 // Her replies (29 Nov 2026, the approved plan step 9; growth/replies.ts). Her broker's verbs use the machine token;
 // the batch page and its buttons are her session's only (not in NOELLE_PATHS).
 growthRoutes.post("/noelle/replies", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   const { recordDrafts } = await import("../growth/replies");
   try { return ok(c, await recordDrafts(c.env, await c.req.json<any>().catch(() => null)), 201); }
   catch (e) { throw badRequest("The drafts were refused", String((e as Error)?.message ?? e).slice(0, 300)); }
 });
 growthRoutes.get("/noelle/replies/next", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  // Asked before the claim: while she is stopped no draft is handed out to publish and none is taken.
+  const why = await noelleStop(c.env);
+  if (why) return ok(c, { draft: null, why });
   const { nextThreadsDraft } = await import("../growth/replies");
   return ok(c, { draft: await nextThreadsDraft(c.env) });
 });
@@ -279,8 +300,8 @@ growthRoutes.post("/noelle/call/claim", async (c) => {
   if (await operatingStopped(c.env.DB)) return ok(c, { call: null });
   const body = await c.req.json<any>().catch(() => ({}));
   const call = await claimCall(c.env, String(body?.device_id ?? "mac"));
-  // `busy`: her GitHub run holds a call, so the Mac starts nothing of hers (agents/noelleFallback.ts).
-  return ok(c, call ? { call } : { call: null, busy: await noelleOnGithub(c.env) });
+  // `busy`: her GitHub run or a container turn has her, so the Mac starts nothing of hers (agents/noelleFallback.ts).
+  return ok(c, call ? { call } : { call: null, busy: (await noelleOnGithub(c.env)) || (await containerHolds(c.env.DB, "noelle")) });
 });
 /** The one call a GitHub run was started for (scripts/ops/agent-turn.mjs): paused or stopped puts it back unread. */
 growthRoutes.post("/noelle/call/claimed", async (c) => {
@@ -288,7 +309,7 @@ growthRoutes.post("/noelle/call/claimed", async (c) => {
   const body = await c.req.json<any>().catch(() => ({}));
   const id = String(body?.id ?? ""), lease = Number(body?.lease), turn = String(body?.turn ?? "");
   const call = await claimedNoelle(c.env, id, lease, turn);
-  if (call && !(await noelleMayRun(c.env))) {
+  if (call && !(await noelleRunning(c.env))) {
     await undoGithubClaim(c.env, id, lease);
     return ok(c, { call: null });
   }
@@ -297,7 +318,7 @@ growthRoutes.post("/noelle/call/claimed", async (c) => {
 /** Her words on the call Noelle holds, for her broker's `ship` gate. */
 growthRoutes.post("/noelle/call/words", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  if (await operatingStopped(c.env.DB)) return ok(c, { words: null });
+  if (!await noelleRunning(c.env)) return ok(c, { words: null });
   const body = await c.req.json<any>().catch(() => ({}));
   return ok(c, await callWords(c.env.DB, body?.task_id));
 });
@@ -319,7 +340,7 @@ growthRoutes.post("/noelle/publish", async (c) => {
   return ok(c, await noellePublishTool(c.env, await c.req.json<any>().catch(() => null), Date.now()));
 });
 growthRoutes.post("/noelle/call/reply", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   const body = await c.req.json<any>().catch(() => null);
   const result = await replyCall(c.env, body);
   // The turn matched or nothing was answered, so it names the side that answered.
@@ -358,7 +379,7 @@ growthRoutes.get("/playbooks", async (c) => ok(c, await playbookPage(c.env)));
 // Noelle's weekly strategy edit (her ruling 5 Dec 2026): Learned, current bet, channels and the whole plays list (with her
 // reason), one brain save; machine token only. The one route that edits plays.
 growthRoutes.post("/noelle/strategy", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   const body = await c.req.json<any>().catch(() => null);
   if (!body || typeof body.business !== "string" || !body.edit || typeof body.edit !== "object" || typeof body.seed !== "string") throw badRequest("Send { business, edit, seed }");
   return ok(c, await saveStrategy(c.env, { business: body.business, edit: body.edit, seed: body.seed }));
@@ -367,7 +388,7 @@ growthRoutes.post("/noelle/strategy", async (c) => {
 // Noelle's brain write (Open Loops 790zyz, 5 Dec 2026): Growth/<her business>/<her own field>, Numbers or Open questions;
 // never Settled decisions, History or a private brain. Machine token only; the rules are noelleBrainWrite.mjs.
 growthRoutes.post("/noelle/brain", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   const body = await c.req.json<any>().catch(() => null);
   if (!body || typeof body !== "object") throw badRequest("Send { slug, section, text }");
   return ok(c, await saveNoelleBrainWrite(c.env, { slug: body.slug, section: body.section, text: body.text }));
@@ -376,7 +397,7 @@ growthRoutes.post("/noelle/brain", async (c) => {
 // Noelle's weekly plan items (machine token): publish/upsert with 8-week auto-prune, pre-execution read,
 // and atomic fail-closed state transitions (409 ITEM_STOPPED when stopped by the owner).
 growthRoutes.post("/noelle/plan", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  await machineAndRunning(c);
   return ok(c, await publishPlan(c.env.DB, await c.req.json<any>().catch(() => null)), 201);
 });
 growthRoutes.get("/noelle/plan", async (c) => {

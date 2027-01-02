@@ -11,6 +11,10 @@
  *   PUT  /:id              edit any of those (moving to parked clears the date: parked rows are never chased;
  *                          section "proving" = landed, waiting on proof, needs proof_pr "owner/repo#123")
  *   POST /:id/close        { reason } — the real outcome, never "PR merged"
+ *   POST /:id/friday       { pick } — her big thing for the coming Friday (31 Dec 2026): one open project, the day
+ *                          is the server's; earlier Fridays' picks are kept
+ *
+ * A row may carry `row_type` (decide | project | check, 31 Dec 2026): what it is to her. See `fitType`.
  *   POST /intake           a repo's named stop: { repo, stop, finish_line, next_step?, owner?, business?, next_date?, cleared? }
  *                          upserts by source_key (repo#STOP); `cleared: true` closes it "outcome reached".
  *   POST /intake-token     mints the intake's machine token (shown once; only its SHA-256 is kept)
@@ -30,7 +34,7 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, netDue, netMessage, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, netDue, netMessage, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop, boardOf, groupOf, checkDay, nextCheckResult, resultToStore, rowType, isHerType, comingFriday, canPickForFriday, type RowType } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { fileSimoneMessage, simoneTaskId } from "../agents/simone";
 import { BOOKED_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { appToken } from "../cron/githubApp";
@@ -42,7 +46,30 @@ export const openLoops = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const INTAKE_PATH = "/api/open-loops/intake";
 export const TOKEN_KEY = "open_loops_intake_token_sha256";
 const ORIGIN = "https://boss.sequoiataylor.com";
-const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build", "due_date", "link", "is_check", "check_result"] as const;
+const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build", "due_date", "link", "is_check", "check_result", "row_type"] as const;
+
+/**
+ * A ROW'S TYPE NEVER DISAGREES WITH ITS OWNER AND `is_check` (her ruling 31 Dec 2026: "most things should be mine and
+ * your things are like checks for the day after"). Decide and Project are hers; a Check is a dated check and does not
+ * stay in her name. `sent` is the request; `next` is the row about to be saved; `wasType` is the stored type.
+ */
+function fitType(next: Record<string, any>, sent: Record<string, any>, wasType: RowType | null) {
+  if ("row_type" in sent) {
+    if (isHerType(next.row_type)) { next.owner = HER; next.is_check = 0; }
+    else if (next.row_type === "check") { next.is_check = 1; if (next.owner === HER) next.owner = "claude"; }
+    else next.is_check = 0; // cleared: not sorted, so not a check either
+    return;
+  }
+  // An older caller that only says `is_check` moves a typed row with it; an untyped row stays untyped.
+  if ("is_check" in sent && wasType) {
+    if (sent.is_check) { next.row_type = "check"; if (next.owner === HER) next.owner = "claude"; }
+    else if (wasType === "check") next.row_type = null;
+  }
+  // Handed to someone else: it is no longer her Decide or Project. Handed to her: no longer a Check, which would
+  // stay folded away under Checks, outside both her list and the safety net.
+  if (isHerType(next.row_type) && next.owner !== HER) { next.row_type = null; }
+  if (next.row_type === "check" && next.owner === HER) { next.row_type = null; next.is_check = 0; }
+}
 
 /**
  * `state` IN, `section` STORED (5 Dec 2026): a writer may name the state; it becomes the section here, and
@@ -111,11 +138,17 @@ openLoops.post("/", async (c) => {
    * with the same title, case and spacing aside, is kept and its words refreshed; her edits to its
    * owner, date and business stand, as on the intake. A closed row is history: a new one opens.
    */
-  const open = (await c.env.DB.prepare(`SELECT id, title, status FROM owner_open_loops WHERE status = 'open' ORDER BY created_at`).all<{ id: string; title: string; status: string }>()).results ?? [];
+  const type = rowType(b);
+  const open = (await c.env.DB.prepare(`SELECT id, title, status, owner, row_type, is_check FROM owner_open_loops WHERE status = 'open' ORDER BY created_at`)
+    .all<Pick<import("../../../shared/boss/openLoops/openLoops.mjs").Loop, "id" | "title" | "status" | "owner" | "row_type" | "is_check">>()).results ?? [];
   const same = open.find((l) => loopKey(l.title) === loopKey(b!.title));
   if (same) {
-    await c.env.DB.prepare(`UPDATE owner_open_loops SET finish_line = ?, next_step = COALESCE(?, next_step), is_check = MAX(is_check, ?), updated_at = ? WHERE id = ?`)
-      .bind(b!.finish_line.trim(), b!.next_step ?? null, b!.is_check ? 1 : 0, now, same.id).run();
+    // Only an untyped row takes the type, and a Check never takes a row off her list.
+    const fill = type && !rowType(same) && (isHerType(type) || same.owner !== HER) ? type : null;
+    const kept = fill ?? rowType(same);
+    const isCheck = isHerType(kept) ? 0 : fill === "check" || b!.is_check || same.is_check ? 1 : 0;
+    await c.env.DB.prepare(`UPDATE owner_open_loops SET finish_line = ?, next_step = COALESCE(?, next_step), is_check = ?, row_type = ?, owner = ?, updated_at = ? WHERE id = ?`)
+      .bind(b!.finish_line.trim(), b!.next_step ?? null, isCheck, kept, isHerType(fill) ? HER : same.owner, now, same.id).run();
     return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(same.id).first(), deduped: true });
   }
   /*
@@ -127,12 +160,14 @@ openLoops.post("/", async (c) => {
   const id = newId("olp");
   // A row about the system's own work (a stopped job, a queue, an agent's run) is never filed as
   // hers, whoever posts it: it is the team's row, and overdue it becomes a repair (`systemRow`).
-  const owner = b!.owner === HER && systemRow({ title: b!.title }) ? (/codex/i.test(b!.title) ? "codex" : "claude") : b!.owner;
+  // A caller who types it Decide or Project has said it is hers.
+  const owner = !isHerType(type) && b!.owner === HER && systemRow({ title: b!.title }) ? (/codex/i.test(b!.title) ? "codex" : "claude") : b!.owner;
+  const isCheck = isHerType(type) ? 0 : type === "check" || b!.is_check ? 1 : 0;
   await c.env.DB.prepare(
-    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, is_check, check_result, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, is_check, check_result, created_at, updated_at, row_type)
+     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, UNDATED_SECTIONS.includes(section) ? null : (b!.next_date || null), b!.business, section,
-    status, b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, b!.is_check ? 1 : 0, b!.check_result || null, now, now).run();
+    status, b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, isCheck, b!.check_result || null, now, now, type).run();
   const loop = await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first();
   return ok(c, { loop }, 201);
 });
@@ -150,6 +185,7 @@ openLoops.put("/:id", async (c) => {
   for (const k of FIELDS) if (b && k in b) next[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
   next.long_build = next.long_build ? 1 : 0;
   next.is_check = next.is_check ? 1 : 0;
+  fitType(next, b ?? {}, rowType(row));
   next.check_result = nextCheckResult(row, b, next.section);
   if (UNDATED_SECTIONS.includes(next.section)) next.next_date = null;
   // Moving the suggested day or the deadline LATER counts once per edit; twice makes the row a repair item.
@@ -161,9 +197,9 @@ openLoops.put("/:id", async (c) => {
   if (b?.reopen === true && row.status === "closed") { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
   await c.env.DB.prepare(
     `UPDATE owner_open_loops SET title = ?, finish_line = ?, next_step = ?, owner = ?, next_date = ?, business = ?, section = ?, blocked_by = ?,
-       proof_pr = ?, long_build = ?, due_date = ?, link = ?, is_check = ?, check_result = ?, status = ?, closed_reason = ?, closed_at = ?, date_pushes = ?, updated_at = ? WHERE id = ?`,
+       proof_pr = ?, long_build = ?, due_date = ?, link = ?, is_check = ?, check_result = ?, row_type = ?, status = ?, closed_reason = ?, closed_at = ?, date_pushes = ?, updated_at = ? WHERE id = ?`,
   ).bind(next.title, next.finish_line, next.next_step, next.owner, next.next_date, next.business, next.section, next.blocked_by,
-    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.is_check, next.check_result, next.status, next.closed_reason, next.closed_at, next.date_pushes, Date.now(), id).run();
+    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.is_check, next.check_result, next.row_type ?? null, next.status, next.closed_reason, next.closed_at, next.date_pushes, Date.now(), id).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() });
 });
 
@@ -176,6 +212,31 @@ openLoops.post("/:id/close", async (c) => {
     .bind(reason.slice(0, 400), Date.now(), Date.now(), id).run();
   if (!r.meta.changes) throw notFound("No open loop with that id");
   return ok(c, { closed: id });
+});
+
+/**
+ * HER FRIDAY PICK (her words 31 Dec 2026: "one big thing per week on fri"). The day is always the coming Friday by
+ * the server's Central clock, never one a caller names. Picking replaces that Friday's open pick; older ones stay.
+ */
+openLoops.post("/:id/friday", async (c) => {
+  const id = c.req.param("id");
+  const b = (await c.req.json().catch(() => null)) as { pick?: unknown } | null;
+  if (typeof b?.pick !== "boolean") throw badRequest("That pick was not saved", "send { pick: true } or { pick: false }");
+  const row = await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first<Loop>();
+  if (!row) throw notFound("No open loop with that id");
+  const now = Date.now();
+  const day = comingFriday(dayIdInZone(now));
+  if (b.pick) {
+    const before = row.blocked_by ? await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(row.blocked_by).first<Loop>() : null;
+    if (!canPickForFriday(row, new Map(before ? [[before.id, before]] : []))) throw badRequest("That pick was not saved", "Friday's big thing is one of your open projects that is not waiting on an earlier step.");
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE owner_open_loops SET friday_pick = NULL WHERE friday_pick = ? AND status = 'open' AND id != ?`).bind(day, id),
+      c.env.DB.prepare(`UPDATE owner_open_loops SET friday_pick = ?, updated_at = ? WHERE id = ?`).bind(day, now, id),
+    ]);
+  } else {
+    await c.env.DB.prepare(`UPDATE owner_open_loops SET friday_pick = NULL, updated_at = ? WHERE id = ? AND friday_pick = ?`).bind(now, id, day).run();
+  }
+  return ok(c, { day, loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() });
 });
 
 /** Mints the intake token. Returned once; only its hash is kept, so a new mint retires the old one. */
@@ -307,10 +368,10 @@ async function runSafetyNet(env: Env, loops: Loop[], today: string, now: number)
   for (const l of due.decide) {
     const next = `Simone was asked to nudge twice and no answer was recorded: chase it, drop it, or decide without them. Was: ${l.next_step ?? l.title}`.slice(0, 400);
     const r = await env.DB.prepare(
-      `UPDATE owner_open_loops SET section = 'decide', owner = ?, next_step = ?, updated_at = ? WHERE id = ? AND status = 'open' AND section = 'parked'`,
+      `UPDATE owner_open_loops SET section = 'decide', row_type = 'decide', is_check = 0, owner = ?, next_step = ?, updated_at = ? WHERE id = ? AND status = 'open' AND section = 'parked'`,
     ).bind(HER, next, now, l.id).run();
     if (!r.meta.changes) continue;
-    Object.assign(l, { section: "decide", owner: HER, next_step: next, updated_at: now });
+    Object.assign(l, { section: "decide", row_type: "decide", is_check: 0, owner: HER, next_step: next, updated_at: now });
     decided.push(l.id);
   }
   if (due.hand.length || due.nudge.length) {

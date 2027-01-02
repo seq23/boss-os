@@ -89,7 +89,7 @@
       "key": "peace-be-still",
       "label": "Peace Be Still",
       "group": "divine_9",
-      "blurb": "peacebestillapp.com, the faith + mindset app (joined the Divine group 18 Nov 2026; the Divine 9 since 28 Nov). Instagram, Threads and a new Facebook Page (18 Nov 2026), all in Peace Be Still's own Buffer (Threads nightly, pictures Sun/Tue/Thu when on). Posting is off since 23 Dec 2026 while Noelle is off.",
+      "blurb": "peacebestillapp.com, the faith + mindset app (joined the Divine group 18 Nov 2026; the Divine 9 since 28 Nov). Instagram, Threads and a new Facebook Page (18 Nov 2026), all in Peace Be Still's own Buffer (Threads nightly, pictures Sun/Tue/Thu when on). Posting is off since 23 Dec 2026 while Noelle is off. Two TikTok accounts are open and have no posts.",
       "grid_business": "Peace Be Still"
     },
     {
@@ -102,7 +102,7 @@
       "key": "we-keep-you-spry",
       "label": "We Keep You Spry",
       "group": "divine_9",
-      "blurb": "wekeepyouspry.com, her AI enablement business. LinkedIn goes out from her alias LinkedIn profile through its API key, never by hand (planned below). Its Threads and X are the coder-girl persona's (coder-girl-threads, coder-girl-x: one account each for the apps and We Keep You Spry, her 5 Dec 2026 social account plan), so they are not listed twice.",
+      "blurb": "wekeepyouspry.com, her AI enablement business. LinkedIn goes out from her alias LinkedIn profile through its API key, never by hand (planned below). Its Threads and X are the coder-girl persona's (coder-girl-threads, coder-girl-x: one account each for the apps and We Keep You Spry, her 5 Dec 2026 social account plan), so they are not listed twice. Its TikTok account is open and has no posts.",
       "grid_business": "We Keep You Spry"
     },
     {
@@ -277,6 +277,7 @@
       "business": "porch-and-party",
       "site": "porchandparty901.com",
       "platform": "TikTok",
+      "account_code": "PNP",
       "handle": "@porch.party.901",
       "url": "https://www.tiktok.com/@porch.party.901",
       "account_email": "porchandparty901.com mailbox",
@@ -447,6 +448,7 @@
       "business": "coder-girl",
       "site": "weddingplannerfree.com (+ budget, seating, timeline sites)",
       "platform": "TikTok",
+      "account_code": "MARGOT",
       "handle": "@dreamweddingbuilder",
       "url": "https://www.tiktok.com/@dreamweddingbuilder",
       "account_email": "unknown",
@@ -479,6 +481,54 @@
         }
       },
       "decision": "The old persona account repurposed, followers kept (her call, 7 Nov 2026); starts against dw-brand-social. Samples approved 18 Nov 2026; connected to Buffer and the job switched on 18 Nov (dream-wedding-builder #243, #244). Moved to the coder-girl persona by her 5 Dec 2026 social account plan (the persona's TikTok, renamed from @dreamweddingbuilder; its posting job is unchanged until Noelle is switched on)."
+    },
+    {
+      "id": "wkys-tiktok",
+      "business": "we-keep-you-spry",
+      "site": "wekeepyouspry.com",
+      "platform": "TikTok",
+      "account_code": "W1",
+      "handle": "@spry6204",
+      "url": "https://www.tiktok.com/@spry6204",
+      "account_email": "personal — move",
+      "status": "paused",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet. No posts, and no new name, before TikTok's business check is approved."
+      },
+      "decision": "Already open, made ahead of the TikTok plan order. Its hold is in the TikTok account map."
+    },
+    {
+      "id": "pbs-tiktok-b1",
+      "business": "peace-be-still",
+      "site": "peacebestillapp.com",
+      "platform": "TikTok",
+      "account_code": "B1",
+      "handle": "@secondpewhushharbour",
+      "url": "https://www.tiktok.com/@secondpewhushharbour",
+      "account_email": "personal — move",
+      "status": "paused",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet. Live accounts start only after the rehearsal passes."
+      },
+      "decision": "Already open, made ahead of the TikTok plan order. Its hold is in the TikTok account map."
+    },
+    {
+      "id": "pbs-tiktok-b2",
+      "business": "peace-be-still",
+      "site": "peacebestillapp.com",
+      "platform": "TikTok",
+      "account_code": "B2",
+      "handle": "@blackgirlgoodword",
+      "url": "https://www.tiktok.com/@blackgirlgoodword",
+      "account_email": "personal — move",
+      "status": "paused",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet. Live accounts start only after the rehearsal passes."
+      },
+      "decision": "Already open, made ahead of the TikTok plan order. Its hold is in the TikTok account map."
     },
     {
       "id": "coder-girl-instagram",

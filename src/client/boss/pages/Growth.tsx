@@ -4,6 +4,7 @@ import { api, type GrowthPlanItem, type GrowthPlanResponse } from "../api";
 import { Loading } from "../components/Shell";
 import { shortDate } from "@shared/boss/scorecard/scorecard.mjs";
 import { APART_KINDS } from "@shared/boss/growth/scoreboard.mjs";
+import { moneyWords } from "@shared/boss/growth/moneyWords.mjs";
 import { ENGINE_LABEL } from "@shared/boss/growth/aiAnswers.mjs";
 import { whenCT } from "@shared/boss/growth/whenCT.mjs";
 import { FOCUS } from "@shared/boss/growth/roster.mjs";
@@ -44,7 +45,7 @@ type Biz = {
 };
 type Page = { day: string; problems: string[]; general: Todo[]; businesses: Biz[]; week: { decided: number; held: number } };
 
-const num = (kind: string, v: number) => (kind === "money" ? `$${Math.round(v).toLocaleString("en-US")}` : v.toLocaleString("en-US"));
+const num = (kind: string, v: number) => (kind === "money" ? moneyWords(v) : v.toLocaleString("en-US"));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const ACT: Record<string, string> = { queued: "Queued", ordered: "Requested from the backlink network", proposal: "Asked you", held: "Held", blocked: "Blocked by a rule", refused: "Refused" };
 
@@ -725,7 +726,7 @@ function TodoCard({ t, label }: { t: Todo; label?: string }) {
   );
 }
 
-function Business({ b }: { b: Biz }) {
+export function Business({ b }: { b: Biz }) {
   const d = b.happening.decision;
   const ch = (b.happening.board?.channels ?? []).filter((c) => !APART_KINDS.includes(c.kind));
   const read = ch.filter((c) => c.value != null);
@@ -766,7 +767,7 @@ function Business({ b }: { b: Biz }) {
           <div className="brain-card email-map-card">
             <span className="email-map-what">Last 28 days</span>
             {read.length === 0 ? <span className="brain-card-line">Not read yet</span>
-              : <ul className="schedule-list">{read.slice(0, 6).map((c, i) => <li key={i}>{c.label}: {num(c.kind, c.value!)}{c.before != null ? ` (was ${num(c.kind, c.before)})` : ""}{c.hold ? ` · ${c.hold}` : ""}{c.note ? ` · ${c.note}` : ""}</li>)}</ul>}
+              : <ul className="schedule-list">{read.map((c, i) => <li key={i}>{c.label}: {num(c.kind, c.value!)}{c.before != null ? ` (was ${num(c.kind, c.before)})` : ""}{c.hold ? ` · ${c.hold}` : ""}{c.note ? ` · ${c.note}` : ""}</li>)}</ul>}
             {unread.length > 0 && <details className="brain-expander"><summary>{plural(unread.length, "number")} not read ▾</summary>
               <ul className="schedule-list">{unread.map((c, i) => <li key={i}>{c.label}: {(c.unread ?? "not read").replace(/^not read: /, "")}</li>)}</ul></details>}
           </div>

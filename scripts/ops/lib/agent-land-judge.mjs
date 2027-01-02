@@ -22,6 +22,13 @@ export const MAX_CLASS_DIFF = 80_000;
 export const REVIEW_CLASSES = ["money", "private-data", "delete", "store", "launch", "outreach"];
 const failure = (code, why) => ({ ok: false, code, why });
 
+/** What starts, limits or performs a landing nobody watches: a change to it is landed by a person, never by itself. */
+const LANDER = {
+  "boss-os": /^scripts\/(?:ops\/(?:repo-change[\w.-]*|lib\/agent-land-judge\.mjs|(?:[\w-]+\/)*builder-permissions\.json)|validate\/the-repo-lane-lands-only-on-green\.mjs|(?:[\w-]+\/)*production-gate\.mjs)$/,
+  "seq-bin": /^(?:land|land-after|pov-gates\.mjs)$/,
+};
+export const changesTheLander = (path, repo) => Boolean(LANDER[String(repo ?? "").split("/").pop()]?.test(path));
+
 /** The PR body's own `Review class:` line, lower-cased word after it ("none", a class, or null when absent). */
 export function declaredClass(body) {
   const lines = String(body ?? "").split("\n")
@@ -169,7 +176,7 @@ export function readClass(input, run) {
 /** What the paths and the diff's structure refuse, before any model is asked: no model answer can clear these. */
 function beforeReading({ repo, files, diff }) {
   if (!files?.length || !String(diff ?? "").trim()) return failure("LAND_CLASS_UNCHECKED", "its diff could not be read");
-  if (files.some(({ path }) => simoneProtectedPath(path, repo))) return failure("PROTECTED_PATH", "it changes a protected path");
+  if (files.some(({ path }) => simoneProtectedPath(path, repo) || changesTheLander(path, repo))) return failure("PROTECTED_PATH", "it changes a protected path");
   if (diff.length > MAX_CLASS_DIFF) return failure("LAND_NEEDS_REVIEW", "its diff is too large to read whole");
   const never = neverNone(files, diff);
   return never ? failure("LAND_NEEDS_REVIEW", never) : null;

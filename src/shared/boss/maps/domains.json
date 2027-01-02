@@ -366,6 +366,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-11",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -474,6 +475,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -671,6 +673,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -941,6 +944,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-06",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -1059,14 +1063,17 @@
       "business": "time-2-read",
       "repo": "dailystory",
       "registrar": "Squarespace",
-      "dns": "elsewhere",
-      "mail": "google",
-      "mail_words": "Google Workspace inboxes.",
+      "dns": "main",
+      "mail": "routing",
+      "mail_words": "Cloudflare Email Routing: every address forwards to an inbox.",
       "site": "time-2-read",
       "tier": "keep",
       "tier_why": "Serves Time-2-Read.",
-      "note": "Stays on Squarespace (your rule): its DNS is Squarespace's (Google Domains servers), and it points at the Time-2-Read app in Lovable.",
-      "expires": "2028-07-23"
+      "note": "Registered and renewed at Squarespace; its DNS moved to Cloudflare on 1 Jan 2027 (her words: \"just do it via cloudflare\"). It points at the Time-2-Read app in Lovable.",
+      "expires": "2028-07-23",
+      "mail_to": [
+        "cr**@gmail.com"
+      ]
     },
     {
       "domain": "topbarz.com",
@@ -1084,6 +1091,7 @@
     },
     {
       "domain": "topbarz.xyz",
+      "not_watched": "Parked, not ours to renew.",
       "business": "friends",
       "repo": "topbarz-voting",
       "registrar": "GoDaddy",
@@ -1222,6 +1230,7 @@
       "tier": "keep",
       "tier_why": "One of the six guide sites.",
       "expires": "2027-01-29",
+      "ask_after": "2027-01-08",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"
     },
@@ -1404,6 +1413,7 @@
     },
     {
       "domain": "westpeek.live",
+      "not_watched": "Scooter's own registrar account, his to keep on auto-renew (owner, 20 Nov 2026).",
       "business": "west-peek",
       "repo": "westpeek-live",
       "registrar": "Scooter's own registrar account (his to keep on auto-renew; owner, 20 Nov 2026)",
@@ -1419,6 +1429,7 @@
     },
     {
       "domain": "westpeek.ventures",
+      "not_watched": "Scooter's own registrar account, his to keep on auto-renew (owner, 20 Nov 2026).",
       "business": "west-peek-ventures",
       "repo": "join-west-peek-main",
       "registrar": "Scooter's own registrar account (his to keep on auto-renew; owner, 20 Nov 2026)",

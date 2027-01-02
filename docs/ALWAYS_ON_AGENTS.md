@@ -9,7 +9,7 @@ Her ask that this be written down: "our plan for $0 with mac gh cloudflare needs
 |---|---|---|
 | **The Mac** (set never to sleep, 26 Dec 2026) | Does the heavy Claude work on the plan seats: code, merge, browser, long turns. | $0 extra: the plan seats are a flat fee |
 | **GitHub Actions** | The backup for the heavy work when the Mac is off, restarting or offline. | $0: both repos are public, and standard runners are free |
-| **Cloudflare Worker** (free tier) | The doorbell. Every minute it notices new mail and stuck cards, keeps state, does the small safe steps, and wakes whichever worker is free. | $0 within the free tier; up to $10 a month of overage is allowed (rule cloudflare-overage) |
+| **Cloudflare Worker** (free tier) | The doorbell. Every minute it notices new mail and stuck cards, keeps state, does the small safe steps, and wakes whichever worker is free. | $0 within the free tier; at most $30 a month for everything on Cloudflare (rule cloudflare-overage) |
 
 ### How one piece of work flows
 - Mail or a card arrives, and the Worker sees it within a minute.

@@ -38,7 +38,9 @@ import { spawnSync } from "node:child_process";
 import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
 import { claudeSeat } from "./lib/any-model.mjs";
 import { lockedArgs, refusals, resultText } from "./lib/claude-lock.mjs";
-import { probeLanes } from "./lib/lane-probes.mjs";
+import { laneState, probeLanes } from "./lib/lane-probes.mjs";
+import { laneStore } from "./lib/lane-store.mjs";
+import { bossMachine } from "./noelle.mjs";
 import { isTrainingProbe, NOT_READABLE_HERE, probeTraining } from "./lib/training-setting.mjs";
 import { gmailProfile, ownerGmail, personalGrant } from "./lib/toni-mail.mjs";
 
@@ -433,7 +435,7 @@ export function probeSeat({ env = process.env, mac = onMac(env), run = spawnSync
   const auth = seatAuth(env, { mac });
   if (!auth) return { id: SEAT_ID, state: "unknown", detail: "Checked off the Mac with no plan token, so which account the Mac's seat runs use cannot be answered here." };
   if (auth !== "plan token") {
-    return { id: SEAT_ID, state: "dead", detail: "No plan token is in the vault, so Boss OS's unattended seat runs fall back to whatever account the Mac's Claude Code is signed into. That is the regression of 9 Dec 2026." };
+    return { id: SEAT_ID, state: "dead", refused: false, detail: "No plan token is in the vault, so Boss OS's unattended seat runs fall back to whatever account the Mac's Claude Code is signed into. That is the regression of 9 Dec 2026." };
   }
   const token = planToken(env);
   let seen = null;
@@ -448,7 +450,8 @@ export function probeSeat({ env = process.env, mac = onMac(env), run = spawnSync
   const failed = Boolean(seen?.error) || (seen && seen.status !== 0);
   if (failed || REFUSED.test(cliWords)) {
     const why = cliWords || seatReason(out.why ?? "the CLI gave no reason", token);
-    return { id: SEAT_ID, state: "dead", detail: `seat: plan token. The plan token could not run a seat turn: ${why}` };
+    // `refused`: the sign-in itself was turned away, which is what stops the agents launching it. A limit is not that.
+    return { id: SEAT_ID, state: "dead", refused: laneState(why).state === "dead", detail: `seat: plan token. The plan token could not run a seat turn: ${why}` };
   }
   return { id: SEAT_ID, state: "unknown", detail: "seat: plan token. The seat turn ran but never returned its sentinel, so whether the plan token works is unknown." };
 }
@@ -487,6 +490,12 @@ async function main() {
       process.exit(3);
     }
     console.log(`${p.id}: ${p.state} — ${p.detail}`);
+  }
+
+  // The same answers, for the agents: which sign-in on this Mac is not worth launching (plan step p0-deadskip).
+  if (process.env.BOSS_OPEN_LOOPS_TOKEN) {
+    const wrote = await laneStore({ api: bossMachine(fetch, process.env, "/agent-lanes"), place: "mac" }).probed(probes);
+    if (wrote === false) console.log("LANE_STATE_NOT_WRITTEN: the agents will meet a dead sign-in themselves.");
   }
 
   if (!process.env.BOSS_PASSCODE) {

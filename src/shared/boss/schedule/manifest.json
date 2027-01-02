@@ -563,6 +563,24 @@
     "west-peek-os": "West Peek OS"
   },
   "workerJobs": {
+    "agent-wake": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "boss-os-wake-tick": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "wakeTick"
+    },
+    "boss-os-cloud-backup": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "boss-os-cloudflare-spend": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossCloudflareRead"
+    },
     "wkys-directory-refresh": {
       "owner": "Danielle",
       "kind": "reads-meaning",
@@ -657,6 +675,10 @@
     },
     "boss-os-mail-alarm": {
       "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "boss-os-grader": {
+      "owner": "Kendra",
       "kind": "plumbing"
     },
     "boss-os-wrangler-toml": {
@@ -1663,6 +1685,12 @@
       "call": "fileDueSimoneSchedule",
       "schedule": "boss-os-mail-alarm"
     },
+    "cloud-backup-reaper": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "reapCloud",
+      "schedule": "boss-os-mail-alarm"
+    },
     "noelle-cloud-fallback": {
       "owner": "Noelle",
       "kind": "reads-meaning",
@@ -1895,6 +1923,106 @@
         "minutes": 30,
         "measured": "2026-11-21",
         "from": "the briefing run: 13.6 min on 18 Nov (agent.log); 20-25 min over 14 days (migration 0257's count); 30 used"
+      }
+    },
+    {
+      "id": "agent-wake",
+      "kind": "always",
+      "name": "Agent wake check",
+      "what": "Every minute, asks whether anything waits for Simone or Noelle and starts that agent's Mac job. No model.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "every 60s"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-agent-wake"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: most minutes nothing waits. Its silence is the heartbeat's alarm (agents/heartbeat.ts)."
+      },
+      "macWindow": "ANY",
+      "macWindowIn": "every hour, by design: a one-minute check with no model; the job it starts keeps its own mac-window guard (scripts/ops/install-agent-wake.sh)"
+    },
+    {
+      "id": "boss-os-wake-tick",
+      "kind": "always",
+      "name": "Agent wake tick",
+      "what": "Every minute, starts a GitHub turn when Simone or Noelle's Mac has not taken waiting work, and gives Simone one quick look after four quiet hours. No model.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "every 1m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "wrangler.toml",
+        "crons": [
+          "* * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: most minutes nothing waits. Its silence is the heartbeat's alarm (agents/heartbeat.ts)."
+      }
+    },
+    {
+      "id": "boss-os-cloud-backup",
+      "kind": "always",
+      "name": "Cloudflare backup turns",
+      "what": "When GitHub cannot start and Simone or Noelle's Mac has not taken waiting work, runs that turn in a private Cloudflare container. Runs only while its switch is on. Checked every minute.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "every 1m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "wrangler.toml",
+        "crons": [
+          "* * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A backup: with GitHub working or the switch off it does nothing. Its first answered turn is checked by a first-run row."
+      }
+    },
+    {
+      "id": "boss-os-cloudflare-spend",
+      "kind": "research",
+      "name": "Cloudflare charges reading",
+      "what": "Reads this bill month's Cloudflare charges when the figure held is 20 hours old, so the $30 a month limit does not wait on her Mac. No model.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "hourly :00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "wrangler.toml",
+        "crons": [
+          "0 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A reading: about once a day it stores the month's figure; with none held, the paid gates refuse and say why."
       }
     },
     {
@@ -2610,6 +2738,31 @@
       "output": {
         "floor": 0,
         "reason": "A tick: each job it runs is judged on its own."
+      }
+    },
+    {
+      "id": "boss-os-grader",
+      "kind": "research",
+      "name": "Agent check from outside",
+      "what": "Each morning from 4:30 asks Simone to prove she can still read, hand on and send, then marks it from 5:45. Noelle is off; Wren and Walker join when West Peek OS is connected. Report only for the first 14 days.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "every 15m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "workers/grader/wrangler.toml",
+        "crons": [
+          "*/15 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: each agent that fails it gets its own alarm, and the morning email names it."
       }
     },
     {
@@ -7146,7 +7299,7 @@
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
-        "daily 10:35"
+        "daily 05:12"
       ],
       "emails": true,
       "heavy": false,
@@ -7160,7 +7313,12 @@
         "floor": 0,
         "reason": "A watch: quiet unless money or mail moves."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 20,
+        "measured": "2027-01-02",
+        "from": "risk-watch.log, five runs 28 Dec to 1 Jan: 1.7 to 13.6 min; 20 used"
+      }
     },
     {
       "id": "scooter-sheet",
@@ -9360,12 +9518,12 @@
       "id": "authority-backlink-network-deploy-publications",
       "kind": "always",
       "name": "Deploy the publications",
-      "what": "Every 3 hours: puts the three publications' newest pages live on their own Cloudflare account.",
+      "what": "Every day at 1:17 pm, and after any job that changes a page: puts the three publications' newest pages live on their own Cloudflare account.",
       "business": "spry",
       "brand": "Authority network",
       "system": "github",
       "slots": [
-        "daily 00:17-21:17/180m"
+        "daily 13:17"
       ],
       "emails": false,
       "heavy": false,
@@ -9373,7 +9531,7 @@
         "repo": "authority-backlink-network",
         "file": ".github/workflows/deploy-publications.yml",
         "crons": [
-          "CRON_TZ=America/Chicago 17 */3 * * *"
+          "CRON_TZ=America/Chicago 17 13 * * *"
         ]
       },
       "output": {

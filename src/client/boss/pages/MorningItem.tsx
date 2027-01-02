@@ -169,6 +169,23 @@ function TaskView({ id }: { id: string }) {
   }, [id]);
   if (task === undefined) return <Loading />;
   if (!task) return <><ErrorNotice error={error} /><Empty title="That piece of work is not here" hint="It may have been finished and archived." /></>;
+  return <TaskBody task={task} digest={digest} />;
+}
+
+/** The words a free lane drafted for an emailed job (agents/simone.ts releaseSimone), or "" when it holds none. */
+function draftText(input: unknown): string {
+  try {
+    const held = typeof input === "string" ? JSON.parse(input) : input;
+    const text = (held as { simone_draft?: { text?: unknown } } | null)?.simone_draft?.text;
+    return typeof text === "string" ? text.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+export function TaskBody({ task, digest = null }: { task: any; digest?: any }) {
+  // Only beside a job that is still open: once it ends, the real work replaced the draft.
+  const draft = OPEN.has(task.status) ? draftText(task.input) : "";
   return (
     <div data-testid="work-item">
       <p className="eyebrow">{task.employee_name ?? "Your team"} · {STATUS_WORDS[task.status] ?? task.status}</p>
@@ -190,8 +207,15 @@ function TaskView({ id }: { id: string }) {
           <p className="row-sub">To answer, reply to Monique&apos;s email about these comments with the number and the word, for example &quot;1 ignore&quot;.</p>
         </>
       ) : (
-        <p className="mi-lede">{STATUS_WORDS[task.status] ?? task.status}. Started {new Date(task.created_at).toLocaleString()}.</p>
+        <p className="mi-lede">{STATUS_WORDS[task.status] ?? task.status}. Added {new Date(task.created_at).toLocaleString()}.</p>
       )}
+      {draft ? (
+        <div data-testid="unsent-draft">
+          <p className="eyebrow">Draft only, not sent</p>
+          <p className="row-sub">A backup model wrote this while the full model could not run. The draft has not been sent, and the job is still open.</p>
+          <div className="mi-draft">{draft}</div>
+        </div>
+      ) : null}
     </div>
   );
 }

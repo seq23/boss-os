@@ -101,6 +101,8 @@ if [ "$mode" = "poll" ]; then
   # re-checked, Drive folders loaded. Cheap (a few HTTP calls), so it runs on every poll tick BEFORE the
   # peek, whether or not a run is waiting, and its outcome never stops the claim. Logged, never silent.
   npm run --silent vault:run -- node scripts/ops/service-tick.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/service-tick.log" 2>&1 || true
+  # A sign-in the agents marked dead on this Mac is tried again hourly, and at once after a vault change.
+  npm run --silent vault:run -- node scripts/ops/lane-recheck.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/service-tick.log" 2>&1 || true
 
   PEEK_RC=0; npm run --silent vault:run -- node scripts/sync-agent/agent.mjs peek >/dev/null 2>&1 || PEEK_RC=$?
   case $PEEK_RC in

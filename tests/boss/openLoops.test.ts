@@ -84,7 +84,7 @@ describe("Open Loops", () => {
     // Five of hers; the team row five days past its date follows as FAILED (31 Dec 2026), never among hers.
     const [hers, failed] = [sec.lines.slice(0, 5), sec.lines.slice(5)];
     expect(JSON.stringify(hers)).not.toMatch(/A team row|The team has|more of yours|FAILED/);
-    expect(failed.map((l: any) => l.text)).toEqual(["FAILED: A team row (due Thu Nov 5). Nobody finished it."]);
+    expect(failed.map((l: any) => l.text)).toEqual(["Failed: A team row (due Thu Nov 5). Nobody finished it."]);
     expect(sec.title).toBe("Your open loops: 8, 8 overdue, 1 failed");
   });
 
@@ -214,7 +214,7 @@ describe("Open Loops", () => {
 
     const sec = JSON.parse((await env.DB.prepare(`SELECT body FROM morning_sections WHERE section = 'open_loops'`).first<{ body: string }>())!.body);
     expect(sec.title).toBe("Your open loops: 0, none overdue, 1 failed");
-    expect(sec.lines.map((l: any) => l.text)).toEqual(["FAILED: Three days late (due Sat Nov 7). Nobody finished it."]);
+    expect(sec.lines.map((l: any) => l.text)).toEqual(["Failed: Three days late (due Sat Nov 7). Nobody finished it."]);
   });
 
   it("a check that never ran reads FAILED too; her own row and a parked one never do", async () => {

@@ -81,6 +81,40 @@ async function testStoreInstalls(ctx, key, project, since) {
   }
 }
 
+/**
+ * New people in each of the two weeks of `windows` (weekNumbers.mjs), told apart the same way. A week
+ * with no one countable and someone who could not be separated is "unsure", never 0.
+ */
+export async function peopleWindows(ctx, { key, keyName, project }, { instants: [a, b, c] }) {
+  const customers = await allCustomers(ctx, key, keyName, project);
+  // `!(>=)`, so a customer with no first_seen_at is still there for splitPeople to refuse.
+  const week = (from, to) => splitPeople(customers.filter((x) => !(x?.first_seen_at >= to)), "first_seen_at", from);
+  const now = week(b, c), before = week(a, b);
+  return { now: now.people, before: before.people, unsureNow: !now.people && now.unsure > 0, unsureBefore: !before.people && before.unsure > 0 };
+}
+
+/**
+ * Paid app transactions in each of the two weeks, from RevenueCat's revenue chart, by UTC day (the
+ * chart's own day). Every day of both weeks must be there and finished: a week short of a day is not read.
+ */
+export async function appSalesWindows(ctx, { key, keyName, project }, { edges: [start, middle, end] }) {
+  const last = dayOf(Date.parse(end) - DAY_MS);
+  const r = await get(ctx, key, `/v2/projects/${project}/charts/revenue?resolution=0&start_date=${start}&end_date=${last}`);
+  if (r.status === 403) throw new NamedStop("KEY_REFUSED", `${keyName} lacks RevenueCat's charts_metrics:charts:read permission.`);
+  if (!r.ok) throw new NamedStop("REVENUECAT_UNREADABLE", `RevenueCat's revenue chart did not load (${r.status}).`);
+  const j = await r.json().catch(() => null);
+  const measure = j?.measures?.findIndex((m) => m.display_name === "Transactions") ?? -1;
+  if (measure < 0 || !Array.isArray(j.values)) throw new NamedStop("REVENUECAT_SHAPE", "RevenueCat's revenue chart has no transactions.");
+  const days = new Map(j.values.filter((v) => v.measure === measure && !v.incomplete && Number.isFinite(v.value)).map((v) => [dayOf(v.cohort * 1000), v.value]));
+  const out = { now: 0, before: 0 };
+  for (let t = Date.parse(start); t <= Date.parse(last); t += DAY_MS) {
+    const day = dayOf(t);
+    if (!days.has(day)) throw new NamedStop("NOT_FINISHED", `RevenueCat's chart has no finished ${day}.`);
+    out[day >= middle ? "now" : "before"] += days.get(day);
+  }
+  return out;
+}
+
 /** The reading for `new_customers` or `active_users` over the last 28 days (today and the 27 before, UTC). */
 export async function peopleCount(ctx, { key, keyName, project, metric }) {
   const since = Date.parse(dayOf(ctx.now - 27 * DAY_MS));

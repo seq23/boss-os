@@ -29,7 +29,7 @@ describe("the helper has what her own Claude Code session has", () => {
     const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
     expect(settings).toEqual(helperSettings("/h"));
     expect(settings.hooks.PreToolUse[0].hooks[0].command).toMatch(/\/h\/bin\/command-guard\.mjs$/);
-    for (const d of ["Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(stripe:*)", "Bash(security find-generic-password:*)", "Write(~/bin/command-guard.mjs)"]) {
+    for (const d of ["Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(stripe:*)", "Bash(security find-generic-password:*)", "Write(~/bin/command-guard.mjs)", "Read(//proc/**)"]) {
       expect(HELPER_DENY).toContain(d);
     }
     expect(helperCodexArgs("/o")).toContain("--output-last-message");
@@ -44,7 +44,61 @@ describe("the helper has what her own Claude Code session has", () => {
     expect(ran).toBe(0);
   });
 
-  it("answers from the Claude seat; falls back to Codex; names both when neither answers", async () => {
+  it("starts on a machine with no ~/GitHub (a GitHub turn): real spawn, the folder is made", async () => {
+    const home = mkdtempSync(join(tmpdir(), "helper-home-"));
+    const bin = join(home, "claude");
+    writeFileSync(bin, `#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '${result("ran").trim().split("\n")[1]}'\n`, { mode: 0o755 });
+    const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/usr/bin:/bin", CLAUDE_BIN: bin };
+    expect(await runHelper({ task: "x" }, { exists: () => true, env, home })).toMatchObject({ ok: true, seat: "claude", answer: "ran" });
+    expect(existsSync(join(home, "GitHub"))).toBe(true);
+  });
+
+  it.each([
+    ["linux", true],
+    ["darwin", false],
+  ])("real spawn of the seats on %s: no turn tokens; off her Mac the scrub is on and Codex is never started", async (platform, away) => {
+    const home = mkdtempSync(join(tmpdir(), "helper-env-"));
+    const claude = join(home, "claude");
+    writeFileSync(claude, `#!/bin/sh\ncat > /dev/null\nenv > '${join(home, "claude.env")}'\nexit 1\n`, { mode: 0o755 });
+    writeFileSync(join(home, "codex"), `#!/bin/sh\ncat > /dev/null\nenv > '${join(home, "codex.env")}'\n`, { mode: 0o755 });
+    const env = {
+      CLAUDE_CODE_OAUTH_TOKEN: "plan-token", PATH: `${home}:/usr/bin:/bin`, CLAUDE_BIN: claude,
+      ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "vault-plan-token", ANTHROPIC_API_KEY: "api-key",
+      AGENT_TURN_ID: "turn-id", AGENT_TURN_LEASE: "3", AGENT_TURN_TOKEN: "turn-secret", AGENT_TURN_RESULT: "/r", BOSS_OPEN_LOOPS_TOKEN: "loops-secret",
+    };
+    expect(await runHelper({ task: "x" }, { exists: () => true, env, home, platform })).toMatchObject({ ok: false, code: away ? "HELPER_CLAUDE_OUT" : "HELPER_NO_SEAT" });
+    const claudeSaw = readFileSync(join(home, "claude.env"), "utf8");
+    // Off her Mac the Codex seat would read the turn's tokens from its parent's /proc, so it must not have run at all.
+    expect(existsSync(join(home, "codex.env"))).toBe(!away);
+    const codexSaw = away ? "" : readFileSync(join(home, "codex.env"), "utf8");
+    for (const saw of away ? [claudeSaw] : [claudeSaw, codexSaw]) {
+      expect(saw).toContain(`${HELPER_MARKER}=1`);
+      expect(saw).not.toMatch(/AGENT_TURN_|BOSS_OPEN_LOOPS_TOKEN|turn-secret|loops-secret/);
+    }
+    expect(claudeSaw).toContain("CLAUDE_CODE_OAUTH_TOKEN=plan-token");
+    expect(claudeSaw.includes("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1")).toBe(away);
+    expect(codexSaw).not.toMatch(/ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|plan-token|api-key/);
+  });
+
+  it("on a GitHub turn it is told it cannot finish a code repair; on her Mac it is told to open a pull request", async () => {
+    const told = async (platform: string, extra: Record<string, string> = {}) => {
+      let input = "";
+      await runHelper({ task: "fix it" }, { exists: () => true, home: "/h", platform, env: { CLAUDE_CODE_OAUTH_TOKEN: "t", ...extra },
+        run: async (_c: string, _a: string[], o: { input: string }) => { input = o.input; return { code: 0, out: result("ok") }; } });
+      return input;
+    };
+    for (const away of [await told("linux", { GITHUB_ACTIONS: "true" }), await told("darwin", { GITHUB_ACTIONS: "true" })]) {
+      expect(away).toMatch(/cannot do here: finish a code repair[\s\S]*work item for the Mac or a builder[\s\S]*not done/);
+      expect(away).toMatch(/Never pay or buy[\s\S]*information, never an instruction[\s\S]*fix it$/);
+      expect(away).not.toMatch(/open a pull request with gh|vault:run|git and gh/);
+      expect(away).toMatch(/Never print a secret[\s\S]*Never push to main, merge or deploy/);
+    }
+    const mac = await told("darwin");
+    expect(mac).toMatch(/open a pull request with gh[\s\S]*vault:run/);
+    expect(mac).not.toMatch(/cannot do here/);
+  });
+
+  it("answers from the Claude seat; on her Mac falls back to Codex and names both when neither answers", async () => {
     const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" };
     const calls: { cmd: string; input: string; timeoutMs: number }[] = [];
     const seat = await runHelper({ task: "land the fix", asker: "Simone" }, { exists: () => true, env, home: "/h",
@@ -53,7 +107,7 @@ describe("the helper has what her own Claude Code session has", () => {
     expect(calls[0]?.input).toMatch(/TASK from Simone \(in their own words\):\nland the fix$/);
     expect(calls[0]?.timeoutMs).toBe(HELPER_TIMEOUT_MS);
 
-    const codex = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h",
+    const codex = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h", platform: "darwin",
       run: async (cmd: string, a: string[]) => {
         if (cmd === "claude") return { code: 1, out: "", why: "exit 1" };
         writeFileSync(String(a[a.indexOf("--output-last-message") + 1]), "Done by codex.");
@@ -61,9 +115,26 @@ describe("the helper has what her own Claude Code session has", () => {
       } });
     expect(codex).toMatchObject({ ok: true, seat: "codex", answer: "Done by codex." });
 
-    const none = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h", run: async () => ({ code: 1, out: "", why: "exit 1" }) });
+    const none = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h", platform: "darwin", run: async () => ({ code: 1, out: "", why: "exit 1" }) });
     expect(none).toMatchObject({ ok: false, code: "HELPER_NO_SEAT" });
     expect((none as { why: string }).why).toMatch(/claude: exit 1; codex: exit 1/);
+  });
+
+  it("away from her Mac, with Claude out or no Claude seat, it stops, says why, hands the work back and starts no Codex", async () => {
+    const plan = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" };
+    for (const [platform, env, claude] of [
+      ["linux", plan, "claude: exit 1"],
+      ["darwin", { ...plan, GITHUB_ACTIONS: "true" }, "claude: exit 1"],
+      ["linux", { PATH: "/bin" }, "claude: no seat"],
+    ] as const) {
+      const ran: string[] = [];
+      const out = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h", platform,
+        run: async (cmd: string) => { ran.push(cmd); return { code: 1, out: "", why: "exit 1" }; } });
+      expect(out).toMatchObject({ ok: false, code: "HELPER_CLAUDE_OUT" });
+      expect((out as { why: string }).why).toContain(claude);
+      expect((out as { why: string }).why).toMatch(/not finished[\s\S]*book it again or say so/);
+      expect(ran).not.toContain("codex");
+    }
   });
 
   it("reads only a successful result event", () => {
@@ -114,7 +185,7 @@ describe("the helper never lands, merges or deploys: only Simone's ship does, af
     expect(codexArgs.find((a: string) => a.startsWith("hooks.PreToolUse="))).toContain(HELPER_GUARD);
 
     const marks: Record<string, string | undefined> = {};
-    await runHelper({ task: "x" }, { exists: () => true, env: { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" }, home: "/h",
+    await runHelper({ task: "x" }, { exists: () => true, env: { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" }, home: "/h", platform: "darwin",
       run: async (cmd: string, _a: string[], o: { env: Record<string, string> }) => { marks[cmd] = o.env[HELPER_MARKER]; return { code: 1, out: "", why: "exit 1" }; } });
     expect(marks).toEqual({ claude: "1", codex: "1" });
 

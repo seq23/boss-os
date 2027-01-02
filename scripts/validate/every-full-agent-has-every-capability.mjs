@@ -11,13 +11,16 @@
  * with an Open Loops row and a due day not yet past (Central); `her_ruling` with her words. A past-due row FAILS, so a
  * gap can never sit unseen past its day. Zero capabilities or zero agents FAILS (Rule 0).
  *
+ * It also fails when `lane_order` does not point at a readable model order, a lane there lacks its credential or floor,
+ * the list itself names a lane, or a cited function is gone.
+ *
  *   node scripts/validate/every-full-agent-has-every-capability.mjs
  *   node scripts/validate/every-full-agent-has-every-capability.mjs --self-test
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FULL_AGENTS, problems, centralToday, missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
+import { FULL_AGENTS, problems, laneOrderProblems, LANE_ORDER_FILE, centralToday, missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const readRepo = (p) => { const f = join(ROOT, p); return existsSync(f) ? readFileSync(f, "utf8") : null; };
@@ -68,6 +71,33 @@ function selfTest() {
     agents: { X: { a: { state: "missing", due: "2026-12-11", loop: "aaaaaa" }, b: { state: "have" } }, Y: { a: { state: "missing", due: "2026-12-10", loop: "bbbbbb" } } } });
   cases.push(["missing rows list only missing, soonest first", ordered.length === 2 && ordered[0].agent === "Y" && ordered[1].what === "A", JSON.stringify(ordered)]);
   cases.push(["Central day: 05:30 UTC on 11 Dec is still 10 Dec", centralToday(Date.parse("2026-12-11T05:30:00Z")) === "2026-12-10", centralToday(Date.parse("2026-12-11T05:30:00Z"))]);
+  const order = () => ({
+    lanes: { plan_lane: { pay: "plan", credential: "seat", floor: "any" }, free_lane: { pay: "free", credential: "pool", floor: "masked" } },
+    kinds: { agents: { order: [{ lane: "plan_lane" }, { lane: "free_lane" }] } },
+  });
+  const contract = () => ({ lane_order: { path: LANE_ORDER_FILE, kind: "agents", proof: [{ path: "a.mjs", shows: "export const browse" }] } });
+  const checkOrder = (name, mutate, want) => {
+    const d = contract(); const c = order(); let raw = null;
+    const set = mutate(d, c); if (typeof set === "string") raw = set;
+    const got = laneOrderProblems(d, { read: (p) => p === LANE_ORDER_FILE ? (set === null ? null : raw ?? JSON.stringify(c)) : read(p) });
+    cases.push([name, want ? got.some((line) => line.startsWith(want) || line.includes(want)) : got.length === 0, got.join(" | ")]);
+  };
+  checkOrder("a pointer to a complete order passes", () => {}, "");
+  checkOrder("no pointer fails", (d) => { delete d.lane_order; }, "NO_LANE_ORDER");
+  checkOrder("a pointer to another file fails", (d) => { d.lane_order.path = "a.mjs"; }, "LANE_ORDER_FILE");
+  checkOrder("a lane list inside the pointer fails", (d) => { d.lane_order.lanes = []; }, "LANE_ORDER_SHAPE");
+  checkOrder("an order file that cannot be read fails", () => null, "LANE_ORDER_UNREAD");
+  checkOrder("an order file that is not JSON fails", () => "{", "LANE_ORDER_UNREAD");
+  checkOrder("an order with no lanes fails (Rule 0)", (d, c) => { c.lanes = {}; }, "LANE_ORDER_UNREAD");
+  checkOrder("a kind with no order fails (Rule 0)", (d, c) => { c.kinds.agents.order = []; }, "LANE_ORDER_UNREAD");
+  checkOrder("a lane with no credential fails", (d, c) => { delete c.lanes.plan_lane.credential; }, "LANE_NO_CREDENTIAL");
+  checkOrder("a lane with no floor fails", (d, c) => { delete c.lanes.plan_lane.floor; }, "LANE_NO_FLOOR");
+  checkOrder("a free lane open to unmasked text fails", (d, c) => { c.lanes.free_lane.floor = "any"; }, "LANE_FLOOR_OPEN");
+  checkOrder("a lane name in the list fails", (d) => { d.note = "falls back to free_lane last"; }, "LANE_NAMED");
+  checkOrder("a setting that only contains a lane name passes", (d) => { d.note = "free_lane_cap_setting"; }, "");
+  checkOrder("an order step with no lane row fails", (d, c) => { c.kinds.agents.order.push({ lane: "gone" }); }, "LANE_ORDER_UNKNOWN");
+  checkOrder("a renamed cited function fails", (d) => { d.lane_order.proof[0].shows = "export function renamed"; }, "no longer holds");
+  checkOrder("a pointer citing no code fails", (d) => { d.lane_order.proof = []; }, "LANE_ORDER_NO_PROOF");
   const bad = cases.filter(([, ok]) => !ok);
   for (const [name, ok, detail] of cases) console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` — ${detail || "no problems reported"}`}`);
   if (bad.length) { console.log(`NAMED STOP [FULL_AGENTS_SELF_TEST] ${bad.length} of ${cases.length} cases wrong`); process.exit(1); }
@@ -77,7 +107,7 @@ function selfTest() {
 if (process.argv.includes("--self-test")) selfTest();
 else {
   const today = process.env.FULL_AGENTS_TODAY || centralToday();
-  const found = problems(FULL_AGENTS, { today, read: readRepo });
+  const found = [...problems(FULL_AGENTS, { today, read: readRepo }), ...laneOrderProblems(FULL_AGENTS, { read: readRepo })];
   if (found.length) {
     for (const p of found) console.log(`FAIL ${p}`);
     console.log(`NAMED STOP [FULL_AGENT_GAP] ${found.length} problem(s) in src/shared/boss/full-agents.json (today ${today}, Central)`);
@@ -87,5 +117,5 @@ else {
   const caps = FULL_AGENTS.capabilities.length;
   const missing = missingCapabilities();
   for (const m of missing) console.log(`missing ${m.agent}: ${m.what} (due ${m.due}, Open Loops ${m.loop})`);
-  console.log(`OUTPUT ${agents * caps} capabilities checked across ${agents} full agents; ${missing.length} missing, none past due`);
+  console.log(`OUTPUT ${agents * caps} capabilities checked across ${agents} full agents; ${missing.length} missing, none past due; the model order pointer holds`);
 }

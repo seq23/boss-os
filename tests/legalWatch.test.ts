@@ -5,6 +5,9 @@ import {
   ruleRows, countsTable, withCounts, gapsByArea, calendarDue, readAnswer, withQuestions, loopBodies, run, CLAUDE_ONLY, MODEL, KIND,
 } from "../scripts/ops/legal-watch.mjs";
 import { chainFor } from "../src/shared/models/chains.mjs";
+import { readdirSync, readFileSync } from "node:fs";
+import { isBossRoute } from "../src/worker/bossMount";
+import { INTAKE_PATH } from "../src/worker/boss/routes/openLoops";
 
 const BRAIN = [
   "# Risk",
@@ -107,6 +110,8 @@ function fakeBoss({ brain = BRAIN as string | null, refuse = false, editOnPut = 
   const writes: { url: string; body: any }[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const json = (status: number, data: unknown) => new Response(JSON.stringify({ data }), { status, headers: { "set-cookie": "s=1; Path=/" } });
+    // The real Worker's rule: an /api path outside /api/boss is the retired fund API and answers 410.
+    if (!isBossRoute(new URL(url).pathname)) return json(410, null);
     if (url.endsWith("/auth/unlock")) return json(200, {});
     if (!init?.method || init.method === "GET") return state.brain === null ? json(503, null) : json(200, { body_md: state.brain });
     const body = JSON.parse(String(init.body));
@@ -222,5 +227,30 @@ describe("one run, outages end unsure or refused, never a pass", () => {
     const r = await run({ env: ENV, fetchImpl: boss.fetchImpl, now: TODAY_MS, read: claudeSays(JSON.stringify({ areas: [], questions_add: [] })), dryRun: true });
     expect(boss.writes).toHaveLength(0);
     expect(r.lines.at(-1)).toContain("dry run");
+  });
+});
+
+describe("Open Loops rows are posted to an address the Worker serves", () => {
+  it("the watch posts every row to the intake route under /api/boss", async () => {
+    const boss = fakeBoss();
+    const r = await run({ env: ENV, fetchImpl: boss.fetchImpl, now: TODAY_MS, read: claudeSays(JSON.stringify({ areas: [], questions_add: [] })) });
+    expect(r.code).toBe(0);
+    const posted = boss.writes.map((w) => new URL(w.url).pathname).filter((path) => path.endsWith("/intake"));
+    expect(posted.length).toBeGreaterThan(0);
+    // The mount strips /boss before the route sees the path.
+    for (const path of posted) expect(path.replace(/^\/api\/boss/, "/api")).toBe(INTAKE_PATH);
+  });
+
+  it("no ops script builds an address on our own site that only answers 410", () => {
+    const dir = new URL("../scripts/", import.meta.url);
+    const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".mjs"));
+    expect(files.length).toBeGreaterThan(20);
+    const retired = files.flatMap((f) =>
+      [...readFileSync(new URL(f, dir), "utf8").matchAll(/\$\{(?:ORIGIN|origin)\}(\/api\/[A-Za-z0-9/_-]*)/g)]
+        .map((m) => m[1]!)
+        .filter((path) => !isBossRoute(path.replace(/\/$/, "")) && path !== "/api/health" && !path.startsWith("/api/public/posting/"))
+        .map((path) => `${f}: ${path}`),
+    );
+    expect(retired).toEqual([]);
   });
 });

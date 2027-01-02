@@ -16,10 +16,12 @@ import { WIRING_BY_PROVIDER, adapterCredential, backendKindFor } from "./backend
 import { formatMicros, spendLeverState } from "./spend";
 import { checkBackend } from "../backends/registry";
 import { laneAllowance, monthWindowStart, routeIsBilled, type Refusal } from "../backends/guard";
+import { blankNumbers } from "../../../shared/boss/mail/blankNumbers.mjs";
 import {
   MAX_ATTEMPTS_PER_BACKEND, breakerState, recordFailure, recordSuccess, trip,
 } from "./breaker";
 import { isPrivateModelRoute } from "./modelAccess";
+import { maskMessages, type MaskedMessages } from "./maskMessages";
 import { bypassFor, predictSpend, type BypassRow } from "./bypass";
 import {
   GRADIENT_HARD_STOP_MICROS, gradientEffect, gradientState, isProtectedWork,
@@ -1091,6 +1093,16 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
       break;
     }
 
+    // PRIVATE WORK REACHES A MODEL THAT TRAINS ON PROMPTS ONLY WITH NAMES MASKED (rule private-data-routes). The names
+    // go back into the answer below. A search run is left alone: the name is often the thing being looked up.
+    let masked: MaskedMessages | null = null;
+    if (sensitivity !== "public" && sensitivity !== "internal" && !isPrivateModelRoute(model.data_use) && opts.webSearch !== true) {
+      try { masked = await maskMessages(opts.messages); } catch {
+        note("privacy", "skipped", "the names in this private work could not be masked, so this model was not asked");
+        continue;
+      }
+    }
+
     attemptedCall = true;
 
     // Bounded retries: the same backend is tried again ONLY for an error the
@@ -1105,7 +1117,8 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
         called = await def.adapter.complete(
           {
             modelSlug: model.slug,
-            messages: opts.messages,
+            // A free model never reads a number shaped like an SSN, card or account (blankNumbers.mjs).
+            messages: masked ? masked.messages : free ? opts.messages.map((m) => ({ ...m, content: blankNumbers(m.content) })) : opts.messages,
             maxOutputTokens: effectiveOutputTokens,
             temperature: route.temperature,
             webSearch: opts.webSearch === true,
@@ -1120,6 +1133,7 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
           },
           { baseUrl: model.base_url, apiKey: cred.apiKey, ai: cred.ai, claudeApiLedger: { db, source: "worker", caller: `${opts.lane}:${opts.routeId}` } },
         );
+        if (masked) called = { ...called, text: masked.restore(called.text) };
         attemptError = null;
         break;
       } catch (err) {

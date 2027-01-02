@@ -9,6 +9,7 @@
 import { GUIDES_SIGNER, MAX_FOLLOW_UPS, UMBRELLA_COMPANY, UMBRELLA_CONTACT, type Business } from "./catalog";
 import { seatEndMonth, type Pitch } from "./seat";
 import { GROUPS_KEY, outboundProblems } from "../../../shared/boss/t2rGroups/rules.mjs";
+import { aiLineFor, htmlWithAiLine, takeAiLine } from "../../../shared/boss/mail/aiLine.mjs";
 
 /** The umbrella company and its one address live in catalog.ts (the senders use it); re-exported here. */
 export { UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "./catalog";
@@ -20,7 +21,7 @@ export function footerCompany(b: Business): string {
 
 /** The plain-text CAN-SPAM footer: why they got it, the one-click opt-out, the company and postal address. */
 export function canSpamFooter(why: string, unsub: string, lines: string[]): string {
-  return `--\n${why} Unsubscribe with one click: ${unsub}\n${lines.join("\n")}\n`;
+  return `--\n${why ? `${why} ` : ""}Unsubscribe with one click: ${unsub}\n${lines.join("\n")}\n`;
 }
 
 /** The address a reader may write to. A one-off list names only its own sender, never a main domain's. */
@@ -145,14 +146,21 @@ export function composeEmail(i: ComposeInput): Composed {
     : partner
     ? `You are receiving this because of your role at ${vars.org}, about a possible partnership.`
     : `You are receiving this because ${vars.org} is publicly listed as a business we think we can help.`;
+  // Sequence mail is sent by the engine to people no partner picked one by one, so it says so, last
+  // (1 Jan 2027). A one-off list goes in her name in words and to people she approved: untouched (24 Dec 2026).
+  // A line the template already carries is kept and moved to the bottom, never doubled.
+  const taken = oneOff ? null : takeAiLine(message);
+  const ai = taken ? taken.line ?? aiLineFor(i.business.brand) : null;
+  const words = taken ? taken.rest : message;
   const body =
-    `${message}\n\n${canSpamFooter(why, unsub, companyLines(i.business, address))}`;
-  const html =
+    `${words}\n\n${canSpamFooter(why, unsub, companyLines(i.business, address))}${ai ? `\n${ai}\n` : ""}`;
+  const page =
     `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#222222;">` +
-    `<div style="overflow-wrap:anywhere;">${esc(message).replace(/\n/g, "<br>")}</div>` +
+    `<div style="overflow-wrap:anywhere;">${esc(words).replace(/\n/g, "<br>")}</div>` +
     `<p style="${FOOTER_STYLE}margin-top:24px;">${esc(why)} ` +
     `<a href="${esc(unsub)}" style="color:#8a8a8a;">Unsubscribe with one click</a>.<br>` +
     `${companyLines(i.business, address).map(esc).join("<br>")}</p></body></html>`;
+  const html = ai ? htmlWithAiLine(page, ai) : page;
   // THE REFUSAL, CHECKED ON WHAT WAS BUILT: no unfilled placeholder, and both footers carry the
   // unsubscribe link and the company lines (for a local guide, the umbrella company and its contact).
   const left = /\{\w+\}/.exec(`${subject}\n${message}`);

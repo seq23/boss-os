@@ -84,7 +84,7 @@ export async function restGuard({ now = Date.now(), dir = restDir(), read = read
 
 export async function main(argv = process.argv.slice(2)) {
   const { sendAsEmployee, ownerTo } = await import("./notify.mjs");
-  const res = await restGuard({ dry: argv.includes("--dry"), send: (note) => sendAsEmployee(REST_SENDER, { to: ownerTo(), ...note }) });
+  const res = await restGuard({ dry: argv.includes("--dry"), send: (note) => sendAsEmployee(REST_SENDER, { to: ownerTo(), alert: "reminder", ...note }) });
   return res.code;
 }
 

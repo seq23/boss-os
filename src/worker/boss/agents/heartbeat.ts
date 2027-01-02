@@ -1,7 +1,8 @@
 /**
  * SIMONE AND NOELLE NEVER GO QUIET UNHEARD (her words 26 Dec 2026: "make same changes to simone and
  * noelle"). Every turn of theirs writes a beat; Kendra's hourly tick asks three things of each:
- *   quiet   no beat for longer than a healthy agent can be silent, counted only inside her scheduled hours;
+ *   quiet   Simone: nothing has woken her for 15 minutes, or no turn of hers has finished for 8 hours (wakeTimes.ts);
+ *           Noelle: no beat for longer than a healthy agent can be silent, counted only inside her scheduled hours;
  *   stuck   the same card has failed again and again;
  *   costly  the last 24 hours of paid spend are far above the fortnight before.
  * One email per block (agent + state), "🔴 STUCK — NEEDS YOU:" with a red banner, to the developer. Noelle's
@@ -18,7 +19,7 @@ import { logEvent } from "../lib/log";
 import { admitTask } from "../tasks/admit";
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { operatingStopped, OPERATING_STOP } from "../lib/operatingStop";
-import { noelleMayRun } from "../growth/noelle";
+import { noelleStop } from "../lib/noelleRunning";
 import { statusOf } from "../../../shared/boss/businessMap.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { centralStamp } from "../../../shared/boss/words";
@@ -26,19 +27,18 @@ import { ownerEmail } from "../../../shared/boss/mail/ownerLayout.mjs";
 import { sendDeveloperAlert } from "../mail/alertSend";
 import { SIMONE_LEASE_MS } from "./simone";
 import { sweepTech, techOwed, type TechOwed } from "./simoneTechRun";
+import { canDispatch } from "./agentTurn";
+import { CHECK_SILENT_ALARM_MS, dispatchFailedKey, LOOK_SWITCH_KEY, macKey, NO_FINISH_ALARM_MS, TICK_KEY } from "./wakeTimes";
 import { heldNotices } from "./stuckWork";
+import { containerOn } from "./cloud/turns";
 
 export type AgentKey = "simone" | "noelle";
-export type BeatState = "refused" | "quiet" | "stuck" | "costly" | "outage";
+export type BeatState = "refused" | "quiet" | "stuck" | "costly" | "outage" | "container";
 
 export const AGENTS = {
   simone: {
     name: "Simone", employee: "emp_chief",
-    // Her Mac job: every 10 minutes, day and night (install-simone-commands.sh).
-    // The silence alarm counts the day hours only: a Mac asleep at 3 AM is found at 06:00, never by a night email.
-    windows: [[360, 390], [600, 1440]],
-    // A run can take an hour and the next tick waits for it.
-    quietMinutes: 90,
+    // Her silence is measured on her wake stamps and finished turns (`simoneUnwoken`), not on scheduled hours.
     stuckQueuedTries: 3,
   },
   noelle: {
@@ -74,26 +74,66 @@ export async function beat(db: D1Database, agent: AgentKey, via: string, now = D
   }
 }
 
-function insideHours(agent: AgentKey, at: number): boolean {
+function insideHours(at: number): boolean {
   const w = wallClock(at);
   const minute = w.h * 60 + w.min;
-  return AGENTS[agent].windows.some(([from, to]) => minute >= from && minute < to);
+  return AGENTS.noelle.windows.some(([from, to]) => minute >= from && minute < to);
 }
 
-/** Has she been silent for her whole allowance of SCHEDULED time? Night and the morning gap do not count. */
-export function quietSince(agent: AgentKey, lastSeen: number, now: number): boolean {
+/** Has Noelle been silent for her whole allowance of SCHEDULED time? Night and the morning gap do not count. */
+export function quietSince(agent: "noelle", lastSeen: number, now: number): boolean {
   let counted = 0;
   for (let at = now - STEP_MS; at >= lastSeen; at -= STEP_MS) {
-    if (insideHours(agent, at)) counted += STEP_MS / 60_000;
+    if (insideHours(at)) counted += STEP_MS / 60_000;
     if (counted >= AGENTS[agent].quietMinutes) return true;
   }
   return false;
 }
 
+/**
+ * Simone is woken by events and a one-minute check, so her silence is: the Worker's tick stopped, nothing can wake
+ * her (her Mac's check stopped AND GitHub cannot take over), or no turn of hers has finished although a look is due
+ * after 4 hours. A sleeping Mac that GitHub covers is not an alarm.
+ */
+async function simoneUnwoken(env: Env, since: number, now: number): Promise<string | null> {
+  const stamp = async (key: string) => {
+    const at = Number(await getSetting(env.DB, key) ?? 0);
+    if (!Number.isFinite(at)) throw new Error(`${key} is unreadable`);
+    return at;
+  };
+  const silent = (at: number, limit: number) => now - Math.max(at, since) > limit;
+  const last = (at: number) => at ? `Last ${centralStamp(at)} Central.` : "It has never answered.";
+
+  const ticked = await stamp(TICK_KEY);
+  // Never written = the first minute after this shipped: start its clock, so a tick that never comes is still seen.
+  if (!ticked) await setSetting(env.DB, TICK_KEY, String(now));
+  else if (silent(ticked, CHECK_SILENT_ALARM_MS)) return `Simone's one-minute check on Boss OS has stopped. ${last(ticked)}`;
+
+  const mac = await stamp(macKey("simone"));
+  const refused = await stamp(dispatchFailedKey("simone"));
+  const githubCovers = canDispatch(env) && now - refused > CHECK_SILENT_ALARM_MS;
+  if (!githubCovers && silent(mac, CHECK_SILENT_ALARM_MS)) {
+    return `Nothing can wake Simone: her Mac's one-minute check has stopped and GitHub is not taking her turns. ${last(mac)}`;
+  }
+
+  if (await getSetting(env.DB, LOOK_SWITCH_KEY) === "off") return null;
+  const done = await env.DB.prepare(
+    `SELECT MAX(finished_at) AS at FROM tasks WHERE employee_id = ? AND status = 'done'
+       AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'`,
+  ).bind(AGENTS.simone.employee).first<{ at: number | null }>();
+  const finished = Number(done?.at ?? 0);
+  return silent(finished, NO_FINISH_ALARM_MS)
+    ? `Simone has not finished a turn or a look for more than ${NO_FINISH_ALARM_MS / 3_600_000} hours. ${last(finished)}`
+    : null;
+}
+
 /** Is she supposed to be running at all? The business map and, for Noelle, her switch. */
 async function working(env: Env, agent: AgentKey): Promise<boolean> {
   if (statusOf(AGENTS[agent].name) === "off" || await operatingStopped(env.DB)) return false;
-  return agent === "noelle" ? noelleMayRun(env) : true;
+  if (agent !== "noelle") return true;
+  const why = await noelleStop(env);
+  // A switch that cannot be read is not "off": her faults are still looked for.
+  return !why || why === "NOELLE_SWITCH_MALFORMED" || why === "NOELLE_SWITCH_UNREAD";
 }
 
 /** `null` = fine. A string = what is wrong, in words. Throwing = could not look. */
@@ -103,9 +143,6 @@ async function quiet(env: Env, agent: AgentKey, now: number): Promise<string | n
     await setSetting(env.DB, sinceKey(agent), String(now));
     return null;
   }
-  const raw = await getSetting(env.DB, beatKey(agent));
-  const beatAt = raw === null ? 0 : Number((JSON.parse(raw) as { at?: unknown }).at);
-  if (!Number.isFinite(beatAt)) throw new Error("the beat is unreadable");
   let since = Number(await getSetting(env.DB, sinceKey(agent)) ?? 0);
   if (!since) {
     since = now;
@@ -114,6 +151,10 @@ async function quiet(env: Env, agent: AgentKey, now: number): Promise<string | n
   // Kendra is held during an operating stop, so nothing restarted the clock then: count from when she resumed.
   const resumed = await env.DB.prepare(`SELECT updated_at FROM settings WHERE key = ?`).bind(OPERATING_STOP).first<{ updated_at: number }>();
   since = Math.max(since, Number(resumed?.updated_at ?? 0));
+  if (agent === "simone") return simoneUnwoken(env, since, now);
+  const raw = await getSetting(env.DB, beatKey(agent));
+  const beatAt = raw === null ? 0 : Number((JSON.parse(raw) as { at?: unknown }).at);
+  if (!Number.isFinite(beatAt)) throw new Error("the beat is unreadable");
   const lastSeen = Math.max(beatAt, since);
   if (!quietSince(agent, lastSeen, now)) return null;
   const heard = beatAt ? `Last heard from ${centralStamp(beatAt)} Central.` : `Never heard from since the watch began ${centralStamp(since)} Central.`;
@@ -121,11 +162,12 @@ async function quiet(env: Env, agent: AgentKey, now: number): Promise<string | n
 }
 
 async function stuck(env: Env, agent: AgentKey, now: number): Promise<string | null> {
+  if (agent === "noelle" && !(await working(env, agent))) return null;
   const { results } = await env.DB.prepare(
     `SELECT t.title, t.attempts FROM tasks t
       WHERE t.employee_id = ?
-        AND ((t.status = 'failed' AND t.attempts >= 2)
-          OR (t.status = 'queued' AND t.attempts >= ? AND COALESCE(t.error, '') NOT IN (${WAITS.map(() => "?").join(",")})))
+        AND ((t.status = 'failed' AND t.attempts - COALESCE(CASE WHEN json_valid(t.input) THEN json_extract(t.input, '$.agent_unrun') END, 0) >= 2)
+          OR (t.status = 'queued' AND t.attempts - COALESCE(CASE WHEN json_valid(t.input) THEN json_extract(t.input, '$.agent_unrun') END, 0) >= ? AND COALESCE(t.error, '') NOT IN (${WAITS.map(() => "?").join(",")})))
         AND COALESCE((SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id), t.finished_at, t.started_at, t.created_at) > ?
       ORDER BY t.attempts DESC, t.created_at LIMIT 5`,
   ).bind(AGENTS[agent].employee, AGENTS[agent].stuckQueuedTries, ...WAITS, now - RECENT_MS).all<{ title: string; attempts: number }>();
@@ -169,13 +211,30 @@ async function outage(env: Env, agent: AgentKey, now: number): Promise<string | 
 
 /** A sign-in that was refused: nothing that side owes gets done until a person fixes it. */
 async function refused(env: Env, agent: AgentKey): Promise<string | null> {
+  // Noelle switched off is her choice, never an alert.
+  if (agent === "noelle" && !(await working(env, agent))) return null;
   const seats = await refusedSeats(env.DB, agent);
   if (!seats.length) return null;
   const where = { github: "on GitHub, which signs in with the secret CLAUDE_CODE_OAUTH_TOKEN", mac: "on her Mac, which uses its own Claude login" };
   return `${seats.map((s) => `${AGENTS[agent].name}'s turn was refused at sign-in ${where[s.lane]} (${s.code}).`).join(" ")} No turn there runs until it is fixed.`;
 }
 
-const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { refused, quiet, stuck, costly, outage };
+/** Cloud turns the last this many of which gave no answer: the backup is down, not one turn unlucky. */
+export const CONTAINER_FAILURES = 3;
+
+async function container(env: Env, agent: AgentKey): Promise<string | null> {
+  if (!(await containerOn(env.DB)) || !(await working(env, agent))) return null;
+  const { results } = await env.DB.prepare(
+    `SELECT json_extract(r.detail, '$.answered') AS answered FROM task_events r
+       JOIN task_events s ON s.id = 'tev_turn_' || substr(r.id, 9)
+      WHERE r.event = 'container_run' AND json_extract(s.detail, '$.agent') = ?
+      ORDER BY r.ts DESC, r.rowid DESC LIMIT ?`,
+  ).bind(agent, CONTAINER_FAILURES).all<{ answered: number | null }>();
+  if (results.length < CONTAINER_FAILURES || results.some((r) => r.answered !== 0)) return null;
+  return `${AGENTS[agent].name}'s last ${CONTAINER_FAILURES} turns in the Cloudflare backup gave no answer.`;
+}
+
+const CHECKS: Record<BeatState, (env: Env, agent: AgentKey, now: number) => Promise<string | null>> = { refused, quiet, stuck, costly, outage, container };
 
 const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> = {
   refused: {
@@ -185,7 +244,7 @@ const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> 
   },
   quiet: {
     subject: "has gone quiet",
-    act: "Check that the Mac is on, awake and online. Her job runs there.",
+    act: "Check that the Mac is on, awake and online, or tell Claude to fix what is named above.",
     doing: "Boss OS looks again every hour and closes this once she checks in.",
   },
   stuck: {
@@ -197,6 +256,11 @@ const WORDS: Record<BeatState, { subject: string; act: string; doing: string }> 
     subject: "has not cleared an outage",
     act: "Open Boss OS and read what is named above, or tell Claude to fix it.",
     doing: "It is still on her list. Boss OS looks again every hour and closes this once it is settled.",
+  },
+  container: {
+    subject: "cannot answer from the Cloudflare backup",
+    act: "Tell Claude to read the jobs runner's log and fix it. Until then the backup can be switched off; the Mac and GitHub are not affected.",
+    doing: "Boss OS looks again every hour and closes this once a backup turn answers or the backup is switched off.",
   },
   costly: {
     subject: "is spending far more than usual",

@@ -344,7 +344,7 @@ export async function sendPrep(api, event, data, { context, purpose = null, plan
   const draft = buildPrep(event, data, { herAddresses: herOwnAddresses(), context, purpose, plan, tz });
   const id = (await api.post("/commands/meeting-prep", { key: draft.key, asked: draft.needsPurpose, spec: { who: draft.who, subject: subject ?? draft.subject, event: eventSnapshot(event), context } }))?.id;
   const m = prepEmail(event, data, { context, purpose, plan, tz, refs: id ? [id] : [], subject: subject ?? draft.subject });
-  const r = await send("Simone", { to, subject: m.laid.subject, prelaid: m.laid, thread });
+  const r = await send("Simone", { to, subject: m.laid.subject, prelaid: m.laid, thread, alert: "meeting-prep" });
   return { ...r, cmd: id, prep: m };
 }
 
@@ -362,7 +362,7 @@ export async function finishPrep(api, p, { ask = askClaudeJson, send = (who, msg
   const plan = planFor(event, first, context, { ask, log, tz });
   const subject = `Re: ${repairMojibake(String(p.spec.subject ?? first.subject)).replace(/^re:\s*/i, "")}`;
   const m = prepEmail(event, data, { context, purpose: p.purpose, plan, tz, refs: [p.id], subject });
-  const r = await send("Simone", { to: ownerTo(), subject: m.laid.subject, prelaid: m.laid, thread: p.thread ?? [] });
+  const r = await send("Simone", { to: ownerTo(), subject: m.laid.subject, prelaid: m.laid, thread: p.thread ?? [], alert: "meeting-prep" });
   if (r.ok) await api.post(`/commands/${p.id}/prep-done`, { message_id: r.id ?? null });
   return { ...r, prep: m };
 }
@@ -453,7 +453,7 @@ export async function sendCatchUps(api, events, { now = Date.now(), dry = false,
     const laid = ownerEmail({ who: "Simone", layout: "delivered", why: p.happened, subject: p.subject, happened: p.happened, decide: [], sections: p.sections });
     out.push({ subject: laid.subject, text: laid.text });
     if (dry || preview) continue;
-    const r = await send("Simone", { to, subject: laid.subject, prelaid: laid, thread: [] });
+    const r = await send("Simone", { to, subject: laid.subject, prelaid: laid, thread: [], alert: "meeting-prep" });
     if (!r.ok) { failed += 1; console.error(`NAMED STOP [SEND_REFUSED] "${laid.subject}" was not sent: ${r.error}`); continue; }
     sentState.keys = [...new Set([...sentState.keys, p.key])].slice(-2000);
     writeJson(SENT, sentState);

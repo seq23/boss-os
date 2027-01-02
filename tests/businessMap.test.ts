@@ -45,12 +45,12 @@ describe("the map covers everything that reads it", () => {
     }
   });
 
-  it("holds the 5 Dec truth: the growth pause is lifted, Wren and Walker are West Peek OS agents off until 11 Dec", () => {
+  it("holds the 5 Dec truth: the growth pause is lifted, Wren and Walker are West Peek OS agents and live (read 1 Jan 2027)", () => {
     const spry = findEntry("spry") as any;
     expect(spry.growthPaused).toBeUndefined();
     expect(spry.ruling).toMatchObject({ brain: "spry", date: "2026-12-05" });
     for (const name of ["Wren", "Walker"]) {
-      expect(findEntry(name), name).toMatchObject({ kind: "agent", status: "off", until: "2026-12-11", system: "west-peek-os" });
+      expect(findEntry(name), name).toMatchObject({ kind: "agent", status: "live", system: "west-peek-os" });
     }
   });
 

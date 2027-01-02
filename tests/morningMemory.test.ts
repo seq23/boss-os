@@ -4,7 +4,8 @@
  * never repeats, never doubles, at most three short lines; one fix job per failed job family.
  */
 import { describe, expect, it } from "vitest";
-import { buildDay } from "../scripts/ops/your-day.mjs";
+import { agentCheckLine, buildDay } from "../scripts/ops/your-day.mjs";
+import { summary, type Grade } from "../src/grader/grade";
 import { jobFamily, firstSentence, fixJobsToOpen, thinDecideLine } from "../src/shared/boss/mail/morningMemory.mjs";
 import { softMax } from "../scripts/lib/soft-limit.mjs";
 
@@ -156,5 +157,51 @@ describe("a dated check-in that needs her own account is still hers (7 Nov 2026)
   it("the Friday unsubscribe taps stay in Decide", () => {
     const wo = { id: "t3", title: "Friday unsubscribe suggestions: senders she never opens", status: "awaiting_approval", employee_name: "Danielle", input: JSON.stringify({ origin: "repair", repair_kind: "waiting_on" }) };
     expect(buildDay({ ...base(MON), tasks: [wo], approvals: [], morning: {} }, MON).text).toContain("Friday unsubscribe suggestions");
+  });
+});
+
+describe("the outside grader's line in her morning email (p0-grader)", () => {
+  // The sentence is the grader's own, stored the way Boss OS stores it, and read back through the email's builder.
+  const email = (grades: Grade[], at = MON) => {
+    const line = `Agent check: ${summary({ "2026-10-26": grades }, "2026-10-26")}`;
+    const red = grades.some((g) => g.status === "red");
+    const agentCheck = agentCheckLine([{ body: { at: new Date(at).toISOString(), lines: [line], red } }], MON);
+    return buildDay({ ...base(MON), agentCheck }, MON).text as string;
+  };
+  const off: Grade = { agent: "noelle", status: "off" };
+
+  it("names each red agent and what it could not do", () => {
+    const text = email([
+      { agent: "simone", status: "red", why: "could not send a TEST mail" }, off,
+      { agent: "wren", status: "red", why: "could not hand a card to a worker" },
+    ]);
+    expect(text).toContain("Agent check: Simone: RED (could not send a TEST mail). Noelle: off. Wren: RED (could not hand a card to a worker).");
+    // Red counts as a stopped thing (never a quiet morning) and is the first fault named under Systems.
+    expect(text).toMatch(/things? stopped[^\n]*\n- Agent check: Simone: RED/);
+  });
+
+  it("keeps the last agent's cause when every agent fails every power", () => {
+    const why = "could not read the TEST mail; could not hand a card to a worker; could not send a TEST mail";
+    const text = email([{ agent: "simone", status: "red", why }, off, { agent: "wren", status: "red", why }, { agent: "walker", status: "red", why }]);
+    expect(text).toContain(`Walker: RED (${why}).`);
+  });
+
+  it("is one short line on a green morning, with Noelle shown off", () => {
+    const text = email([{ agent: "simone", status: "green" }, off]);
+    expect(text.split("\n").filter((l) => l.includes("Agent check:"))).toHaveLength(1);
+    expect(text).toContain("Noelle: off.");
+    expect(text).not.toContain("RED");
+  });
+
+  it("says could not check for an old result or no answer, never green", () => {
+    const old = email([{ agent: "simone", status: "green" }, off], MON - 86_400_000);
+    expect(old).toContain("Agent check: could not check (no result this morning).");
+    expect(old).not.toContain("Simone: green");
+    expect(agentCheckLine(null, MON)!.line).toBe("Agent check: could not check (Boss OS did not answer).");
+  });
+
+  it("says could not check for a grader that has never reported", () => {
+    const agentCheck = agentCheckLine([], MON);
+    expect(buildDay({ ...base(MON), agentCheck }, MON).text).toContain("Agent check: could not check (no result this morning).");
   });
 });

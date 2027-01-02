@@ -53,6 +53,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { raiseCard } from "./notify.mjs";
 import { owedLines } from "../../src/shared/boss/supervision/owed.mjs";
 
 const HOME = os.homedir();
@@ -129,6 +130,17 @@ export function spaceNotice(freeGb, trashGb) {
   if (trashBig) return `Mac disk: ${Math.round(freeGb)} GB free — empty the Trash to get back ${trashGb.toFixed(1)} GB`;
   if (Number.isFinite(trashGb) && trashGb < 0.1) return `Mac disk: ${Math.round(freeGb)} GB free (the Trash is already empty)`;
   return `Mac disk: ${Math.round(freeGb)} GB free — empty the Trash`;
+}
+
+/**
+ * The pop-up for her, and the same words in the alert door. Emptying the Trash is hers, so the pop-up stays
+ * and the card is a reminder: listed, ringing nobody.
+ */
+export async function showSpaceNotice(notice, today, { run = spawnSync, raise = raiseCard } = {}) {
+  const r = run("osascript", ["-e", `display notification ${JSON.stringify(notice)} with title "Mac space"`], { encoding: "utf8", timeout: 30_000 });
+  await raise({ name: "Simone" }, { kind: "reminder", key: `mac-space:${today}`, subject: notice }, fetch, new Set(), "The pop-up is not affected.");
+  if (r.status === 0) return { shown: true, line: `notified: ${notice}` };
+  return { shown: false, line: `notification NOT shown (${String(r.stderr || r.status).trim().slice(0, 100)}): ${notice}` };
 }
 
 /** Old Playwright browsers (pure): every version but the newest of each family. */
@@ -632,9 +644,9 @@ export async function main(argv = process.argv) {
     let last = ""; try { last = fs.readFileSync(stamp, "utf8").trim(); } catch { /* never */ }
     if (last === today) log.push(`notification already shown today: ${notice}`);
     else {
-      const r = spawnSync("osascript", ["-e", `display notification ${JSON.stringify(notice)} with title "Mac space"`], { encoding: "utf8", timeout: 30_000 });
-      if (r.status === 0) { fs.writeFileSync(stamp, `${today}\n`); log.push(`notified: ${notice}`); }
-      else log.push(`notification NOT shown (${String(r.stderr || r.status).trim().slice(0, 100)}): ${notice}`);
+      const said = await showSpaceNotice(notice, today);
+      if (said.shown) fs.writeFileSync(stamp, `${today}\n`);
+      log.push(said.line);
     }
   }
   fs.writeFileSync(path.join(logDir, `${new Date(now).toISOString().slice(0, 10)}.log`), `${log.join("\n")}\n`);

@@ -1,0 +1,44 @@
+# THE OUTSIDE GRADER (agents plan p0-grader). See src/grader/index.ts. A second, tiny Worker so the agents it grades
+# cannot write its book: no routes, no workers.dev URL, no secrets, no model, no D1 or bucket of anyone's. It only
+# receives mail on grader@ (the Email Routing rule scripts/deploy/grader.mjs keeps) and wakes on its own cron.
+# Deployed by `npm run deploy:grader`, which `npm run deploy:production` runs after the main Worker. No account_id
+# here (same rule as the main wrangler.toml): CLOUDFLARE_ACCOUNT_ID comes from the environment.
+name = "boss-os-grader"
+main = "../../src/grader/index.ts"
+compatibility_date = "2025-10-01"
+workers_dev = false
+
+# Keep its logs: a run that could not file or read says so only here. Our own lines print what failed and the
+# error's message, never mail. What Cloudflare's invocation log keeps is Cloudflare's own.
+[observability]
+enabled = true
+
+# Every 15 minutes (UTC); the book decides by Central time what is due.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+# The stopgap switch whose 14 report-only days this run belongs to.
+PHASE_SWITCH = "stopgaps_enabled"
+# One forced red, once, on the first full morning: Simone gets a file with no check word.
+FORCE_RED = "2027-01-03:simone"
+
+[[durable_objects.bindings]]
+name = "BOOK"
+class_name = "GraderBook"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GraderBook"]
+
+[[services]]
+binding = "BOSS"
+service = "boss-os"
+entrypoint = "GraderDoor"
+
+# West Peek OS's door, for Wren and Walker: pass or fail evidence and counts only. West Peek OS must be deployed with
+# its GraderDoor before this deploys, or wrangler refuses the binding.
+[[services]]
+binding = "WPOS"
+service = "west-peek-os"
+entrypoint = "GraderDoor"

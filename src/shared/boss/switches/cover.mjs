@@ -94,16 +94,16 @@ export const JOBS = Object.freeze({
     302-studios-job-help-screenshots 302-studios-job-longedit 302-studios-job-metrics 302-studios-job-niche
     302-studios-job-pastvideos 302-studios-job-photopack 302-studios-job-research 302-studios-job-sponsor
     302-studios-job-voice 302-studios-journeys 302-studios-parity 302-studios-selftest-longvideo
-    302-studios-site-wrangler-jsonc agent agent-poll agent-search-guard ai-keys-check ai-search-week
+    302-studios-site-wrangler-jsonc agent agent-poll agent-search-guard agent-wake ai-keys-check ai-search-week
     ai-visibility aplayer-mode-services-api-wrangler-jsonc aplayer-mode-supabase-keep-alive
-    aplayer-mode-web-plans-daily seq-bin-own-links seq-bin-security-scan seq-bin-site-sweep keepmyproof-rate-day wkys-journeys
+    aplayer-mode-web-plans-daily boss-os-grader seq-bin-own-links seq-bin-security-scan seq-bin-site-sweep keepmyproof-rate-day wkys-journeys
     aplayer-mode-weekly-outcome-report approvalprep-brand-social-metrics approvalprep-citation-os-weekly
     approvalprep-competitor-watch-refresh approvalprep-entity-backlink-watch
     approvalprep-growth-maintenance-analysis approvalprep-intelligence-ingest-free-sources
     approvalprep-notification-dispatch approvalprep-pinterest-metrics approvalprep-post-deploy-live-check
     approvalprep-release approvalprep-spry-weekly-summary archive-audit
     authority-backlink-network-entity-backlink-watch authority-backlink-network-journalist-query-scan
-    authority-backlink-network-post-deploy-live-check boss-os-mail-alarm boss-os-wrangler-toml brains-pull
+    authority-backlink-network-post-deploy-live-check boss-os-cloud-backup boss-os-cloudflare-spend boss-os-mail-alarm boss-os-wake-tick boss-os-wrangler-toml brains-pull
     brokerage-sourcing business-loop-industry-guides business-loop-kdp business-loop-time-2-read
     business-loop-wkys business-loop-youtube buyer-hunt capital-resume catchups chatgpt-searches claude-scout
     cohesion creator-network-daily-creator-network creator-network-weekly-owner-report

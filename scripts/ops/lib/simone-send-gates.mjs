@@ -8,11 +8,12 @@
  * "UNKNOWN" or not valid, never a pass.
  */
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { playbookFrom } from "../noelle-linkedin.mjs";
 import { liveBrainMd } from "../noelle-weekly.mjs";
+import { cooldownDir, scratchDir } from "./private-dir.mjs";
 
 /** Four model reads, each with one retry: longer than this and nothing is sent. */
 export const GATES_TIMEOUT_MS = 30 * 60_000;
@@ -26,7 +27,7 @@ const CHECK_LANES = ["claude", "codex"];
  * checked against a spent plan. No note, or one that cannot be read, is worth a try: the check itself
  * answers UNKNOWN if the lane turns out spent, and the email goes on waiting.
  */
-export async function planRoom({ dir = process.env.AI_RUN_COOLDOWN_DIR || join(homedir(), ".boss-os", "lane-cooldown"), now = Date.now() } = {}) {
+export async function planRoom({ dir = cooldownDir(), now = Date.now() } = {}) {
   for (const lane of CHECK_LANES) {
     const note = await readFile(join(dir, lane), "utf8").catch(() => "");
     if (!(Number(note.split("\t")[0]) * 1000 > now)) return true;
@@ -36,7 +37,8 @@ export async function planRoom({ dir = process.env.AI_RUN_COOLDOWN_DIR || join(h
 
 /** One run of the send gates on one post -> { verdict, why }. A PASS needs both the record and exit 0. */
 export async function runSendGates(post, { bin = join(homedir(), "bin", "pov-gates.mjs"), spawnImpl = spawn, timeoutMs = GATES_TIMEOUT_MS } = {}) {
-  const dir = await mkdtemp(join(tmpdir(), "simone-gates-"));
+  // The record is the verdict a send is held to: never in a folder a jailed program can write.
+  const dir = scratchDir("simone-gates-");
   try {
     const file = join(dir, "post.json");
     const out = join(dir, "record.json");

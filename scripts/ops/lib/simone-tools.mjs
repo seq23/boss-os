@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -144,6 +145,10 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   const browser = (options.createBrowser ?? createSimoneBrowser)({
     ownerText: hands ? handsStarts(call.message.body) : call?.message?.body ?? "",
     searchLog: options.searchLog ?? null, hasCredential,
+    // Before a form is sent, Boss OS writes its receipt: no machine's own disk is asked, a container's is gone after the turn.
+    sending: async (form) => (await api("POST", "/tool", {
+      id: call.id, lease: call.lease, tool: "browse", task: "{}", sending: createHash("sha256").update(form).digest("hex"),
+    }))?.ok === true,
   });
   // Her two research tools (simone-research.mjs): video links come from the same places as the browser's.
   const researchLog = options.researchLog === undefined ? join(homedir(), "Library", "Logs", "simone-research.log") : options.researchLog;
@@ -170,6 +175,11 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         if (typeof tool !== "string") throw new Error("Missing tool name");
         if (call?.message?.source === SIMONE_SOURCE && !BRIDGE_RUN_TOOLS.has(tool)) {
           client.end(JSON.stringify({ ok: false, code: "BRIDGE_RUN_CANNOT_DO_THIS" }));
+          return;
+        }
+        // The grader's TEST: the two tools Boss OS allows it, and none of the ones that run here on the Mac.
+        if (call?.message?.source === "capability_test" && tool !== "read_mail_material" && tool !== "test_ring") {
+          client.end(JSON.stringify({ ok: false, code: "CAPABILITY_TEST_CANNOT_DO_THIS" }));
           return;
         }
         if (tech && !techToolAllowed(tech.repo, tool, task)) {

@@ -11,7 +11,7 @@ import { readMorningSections, clearToldSections } from "../src/shared/boss/mail/
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
 const NOW = Date.parse("2027-01-14T16:20:00Z");
-const status = (extra = {}) => ({ sent_today: 0, followups_today: 0, suppressed: [], taken_over: [], replies: [], corporate_booked: 0, stopped: null, first_cap: 12, do_not_contact: [], ...extra });
+const status = (extra = {}) => ({ sent_today: 0, followups_today: 0, suppressed: [], taken_over: [], replies: [], corporate_booked: 0, stopped: null, first_cap: 12, ai_line_last: true, do_not_contact: [], ...extra });
 const prospect = (i = 1, extra = {}) => ({ id: `test_${i}`, company: `Example Office ${i}`, domain: `office${i}.example.test`, contact_first: "Jordan", contact_email: `office@office${i}.example.test`, role: "office manager", kind: "party", line: "Your office serves the local community.", source_url: "https://example.test/contact", line_source_url: "https://example.test/about", state: "verified", nb_verdict: "valid", found_at: NOW, verified_at: NOW, ...extra });
 const template = parseContract(fs.readFileSync("tests/fixtures/pnp/contract.txt", "utf8"));
 const firstText = "Hi Jordan,\n\nI run Example Decor, a test decorating team. Your office serves the local community.\n\nEach spring we refresh entrances and reception areas. We set everything up before anyone arrives.\n\nIf Example Office 1 has anything planned, send your date here:\nexample.test/request\n\nAlex\nExample Decor";
@@ -65,6 +65,15 @@ describe("approved campaign text", () => {
       const r = await runOutreach(h);
       expect(r.noWork).toMatch(/^NAMED STOP \[WORDS_NOT_APPROVED\]/);
       expect(r.noWork).toContain(wordsFingerprint(h.template));
+      for (const spy of [h.sender.send, h.desk.get, h.desk.post, h.discover, h.verify]) expect(spy).not.toHaveBeenCalled();
+    }
+  });
+  it("a live run sends nothing to a site that would put its footer under the AI line", async () => {
+    for (const ai_line_last of [undefined, false, "yes"]) {
+      const h = harness(); h.sender.status.mockResolvedValue(status({ ai_line_last }));
+      const r = await runOutreach(h);
+      expect(r.noWork).toMatch(/^NAMED STOP \[AI_LINE_NOT_LAST\]/);
+      expect(h.recordStop).toHaveBeenCalledWith(expect.stringContaining("nothing is sent"));
       for (const spy of [h.sender.send, h.desk.get, h.desk.post, h.discover, h.verify]) expect(spy).not.toHaveBeenCalled();
     }
   });
@@ -362,7 +371,8 @@ describe("sequence limits", () => {
     expect(h.discover).toHaveBeenCalledTimes(1); expect(r.candidates).toBe(1);
     expect(h.sender.send).not.toHaveBeenCalled(); expect(h.desk.post).not.toHaveBeenCalled(); expect(h.verify).not.toHaveBeenCalled(); expect(h.report).not.toHaveBeenCalled(); expect(h.recordStop).not.toHaveBeenCalled();
     expect(h.preview.mock.calls[0][0].map((m) => m.to)).toEqual([prospect(1).contact_email, prospect(2).contact_email]);
-    expect(h.preview.mock.calls[0][0][1].text).toBe(firstText.replaceAll("Example Office 1", "Example Office 2"));
+    // As it will be sent: the approved words, then the AI line as the last line.
+    expect(h.preview.mock.calls[0][0][1].text).toBe(`${firstText.replaceAll("Example Office 1", "Example Office 2")}\n\nSent by an AI assistant for Porch & Party.`);
   });
   it("an unreadable service lets only the dry run continue; live fails closed", async () => {
     const dry = harness([], { live: false }); dry.sender.status.mockRejectedValue(new Error("down")); dry.sender.settings.mockRejectedValue(new Error("down"));

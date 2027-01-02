@@ -25,7 +25,7 @@ export function practiceLayout(notice) {
   return { to: OWNER_TO, subject: notice.subject, layout: { happened: notice.happened, details: notice.details ?? [], decide }, owner: { layout: "note", why: notice.happened, act: decide.length ? "One small thing to do, below." : null } };
 }
 
-export async function practiceNudges(api, deliver = (imani, notice) => postEmployeeMail(imani, employeeMail(imani, practiceLayout(notice))), senders = sendersFor, tally = { owed: 0, sent: 0, unread: false }) {
+export async function practiceNudges(api, deliver = (imani, notice) => postEmployeeMail(imani, employeeMail(imani, practiceLayout(notice)), undefined, { alert: "reminder" }), senders = sendersFor, tally = { owed: 0, sent: 0, unread: false }) {
   const r = await api.post("/practice/nudges/due");
   const due = r?.due ?? [];
   if (!Array.isArray(r?.due)) tally.unread = true;

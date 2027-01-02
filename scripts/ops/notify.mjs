@@ -27,6 +27,7 @@
  * since its silence is indistinguishable from there being nothing to say.
  *
  *   npm run notify -- --from Simone --subject "KDP: needs you" --body "One or two sentences."
+ *   Add --key job:<name> so the alert card names the job for Simone (no spaces, no "@").
  *
  * `--from` is the employee who owns the work. Omitted, it sends as Boss OS itself, which is correct
  * only for system mail that no employee owns.
@@ -39,6 +40,7 @@ import { basename, join } from "node:path";
 import { outboundFilesPlan } from "../../src/shared/boss/service/files.mjs";
 import { layoutEmail, fromLegacy, plainProblems, simplifyForOwner, refsIn } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail, layoutOf } from "../../src/shared/boss/mail/ownerLayout.mjs";
+import { aiLineFor, aiLineProblem, htmlWithAiLine, placeAiLine } from "../../src/shared/boss/mail/aiLine.mjs";
 import { ownerDoor, eventKey } from "../../src/shared/boss/mail/ownerDoor.mjs";
 import { isOwner } from "../../src/shared/boss/intake/mail.mjs";
 import { ownerSenders } from "../../src/shared/boss/settings/ownerAddresses.mjs";
@@ -378,11 +380,15 @@ const runSeen = (env = process.env) => (env.VITEST || env.NODE_ENV === "test" ? 
  * moves ids, paths and UTC stamps into an attached file. `{ payload, repaired, problems, mustGo }`:
  * `problems` is what is still wrong after every repair, `mustGo` that it truly needs her today. Pure.
  */
-export function throughTheDoor(sender, payload) {
-  const first = ownerDoor(payload, { replyTo: sender?.reply_to ?? null });
+export function throughTheDoor(sender, payload, approval = null) {
+  // An agent's own letter to somebody else, with no owner layout, is not her mail: her door writes nothing on it
+  // (1 Jan 2027: it put "Nothing to do." on line 1 of a studio's own grants digest). The plain gate still reads it.
+  const letter = approval === "none" && !payload?.minimum && !recipients(payload).some(isHers);
+  const door = (p, options) => (letter ? { payload: p, repaired: [], problems: [], mustGo: false, minimum: null } : ownerDoor(p, options));
+  const first = door(payload, { replyTo: sender?.reply_to ?? null });
   const plain = plainOrSimplified(first.payload);
   // The simplifier may rewrite the opening line; the minimum is read again on what it left.
-  const last = plain.simplified || plain.held ? ownerDoor(plain.held ? plain.best : plain.payload, { minimum: first.minimum, replyTo: sender?.reply_to ?? null }) : first;
+  const last = plain.simplified || plain.held ? door(plain.held ? plain.best : plain.payload, { minimum: first.minimum, replyTo: sender?.reply_to ?? null }) : first;
   // The plain gate has the last word, on exactly what would leave: a repair may never put a code back.
   const still = plain.held || last !== first ? mailGate(last.payload) : [];
   return {
@@ -392,7 +398,27 @@ export function throughTheDoor(sender, payload) {
   };
 }
 
-export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null } = {}) {
+const recipients = (payload) => [payload?.to, payload?.cc, payload?.bcc].flat().filter((a) => String(a ?? "").trim());
+/** Her own addresses. Anybody else is somebody else's inbox, partners included. */
+const isHers = (address) => {
+  const a = String(address ?? "").replace(/^.*<([^<>]*)>\s*$/, "$1").trim().toLowerCase();
+  return a === ownerTo().toLowerCase() || a === "sequoia@westpeek.ventures" || isOwner(a);
+};
+
+/**
+ * THE AI LINE, ON THE FINISHED LETTER (owner, 1 Jan 2027: last, under the signature). Read on exactly what would
+ * leave, after every layout and repair, so nothing can move it. `approval` is what code says about the words:
+ * "none" (an agent's own), "partner" or "typed". Unsaid, only a letter to her goes; anyone else's is held.
+ */
+function letterProblem(payload, approval) {
+  const all = recipients(payload);
+  if (approval === null && all.every(isHers)) return null;
+  return aiLineProblem({ text: String(payload?.text ?? "").replace(/\u2063/g, ""), html: payload?.html ?? null, approval });
+}
+
+export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null, alert = null, alertKey = null, approval = null } = {}) {
+  // Raised before any reason this email might not go. `plain` keeps an outsider's words off the card.
+  await raiseCard(sender, { kind: alert, subject: plain?.subject ?? payload?.subject, key: alertKey ?? eventId }, fetchImpl, seen);
   if (!(Array.isArray(payload?.to) ? payload.to : [payload?.to]).some((a) => String(a ?? "").trim())) {
     console.error(NO_OWNER_ADDRESS);
     return new Response(JSON.stringify({ message: NO_OWNER_ADDRESS }), { status: 422, headers: { "content-type": "application/json" } });
@@ -404,13 +430,19 @@ export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { con
    */
   if (plain) {
     const spare = employeeMail(sender, plain);
-    const tried = throughTheDoor(sender, payload);
-    if (tried.problems.length || tried.repaired.length > throughTheDoor(sender, spare).repaired.length) payload = spare;
+    const tried = throughTheDoor(sender, payload, approval);
+    if (tried.problems.length || tried.repaired.length > throughTheDoor(sender, spare, approval).repaired.length) payload = spare;
   }
-  const door = throughTheDoor(sender, payload);
+  const door = throughTheDoor(sender, payload, approval);
   // What cannot be repaired is held for the team. One that truly needs her today is never held:
   // it goes with the best repair, and the team gets the problem as a fix job.
   if (door.problems.length && !door.mustGo) return holdMail(sender, payload, door.problems, fetchImpl);
+  const refused = letterProblem(door.payload, approval);
+  if (refused) {
+    const why = `NAMED STOP "${door.payload.subject}": ${refused}`;
+    console.error(why);
+    return new Response(JSON.stringify({ message: why }), { status: 422, headers: { "content-type": "application/json" } });
+  }
   if (door.problems.length) await holdMail(sender, door.payload, door.problems, fetchImpl, { sentAnyway: true });
   if (door.repaired.length) console.error(`REPAIRED "${payload?.subject}" before sending: ${door.repaired.join("; ")}`);
   // ONE EMAIL PER EVENT IN A RUN: a second email about the same event is not sent, and says so.
@@ -536,6 +568,36 @@ async function bossCookieFor(fetchImpl) {
   return bossCookie;
 }
 
+/**
+ * EVERY ALERT IS ALSO A CARD (30 Dec 2026). An email alone has no owner, boss or deadline, so nothing
+ * an email said ever became anyone's work. Each send also raises a card of kind `alert`
+ * (src/shared/boss/alertRing.mjs says whose it is); no kind lands as "unclassified", which is Simone's.
+ * One card per kind and subject in a run. A card that cannot be raised says so, returns false, and the email still goes.
+ */
+const CARD_WAIT_MS = 10_000;
+export async function raiseCard(sender, { kind, subject, key }, fetchImpl, seen, after = "The email still goes.") {
+  const once = `card:${kind}:${key ?? ""}:${subject}`;
+  if (seen.has(once)) return true;
+  if (!process.env.BOSS_PASSCODE) {
+    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": no BOSS_PASSCODE in the environment. ${after}`);
+    return false;
+  }
+  try {
+    const timed = (url, init) => fetchImpl(url, { ...init, signal: AbortSignal.timeout(CARD_WAIT_MS) });
+    const cookie = await bossCookieFor(timed);
+    const r = await timed(`${BOSS_ORIGIN}/api/boss/alarms/alert`, {
+      method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ kind: kind ?? "unclassified", subject, sender: sender?.name ?? null, key }),
+    });
+    if (!r.ok) throw new Error(`Boss OS answered ${r.status}`);
+    seen.add(once);
+    return true;
+  } catch (e) {
+    console.error(`NAMED STOP [ALERT_CARD_NOT_RAISED] "${subject}": ${e.message}. ${after}`);
+    return false;
+  }
+}
+
 /** Message-ID from Resend (it is filled once the message is accepted), then the record in Boss OS. */
 export async function recordMailRefs({ key, id, refs, payload, context = null }, fetchImpl = fetch, { tries = 4, waitMs = 1500 } = {}) {
   if (!id) return "Resend returned no email id";
@@ -563,7 +625,7 @@ export async function sendAsEmployee(who, msg, fetchImpl = fetch) {
   if (senders.length === 0) return { ok: false, error: "no Resend key in the environment (BOSS_OS_MAIL_KEY / BOSS_OS_FALLBACK_MAIL_KEY)" };
   let last = "";
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { context: msg.context ?? null });
+    const res = await postEmployeeMail(sender, employeeMail(sender, msg), fetchImpl, { context: msg.context ?? null, alert: msg.alert, alertKey: msg.alertKey, approval: msg.approval ?? null });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? null;
       if (sender.fallback) console.log(FALLBACK_STOP);
@@ -597,8 +659,13 @@ export function errandMail({ to, subject, text, cc = [], inReplyTo = null, unsub
   const name = String(business ?? "").replace(/[<>",;:()@\\[\]\r\n]/g, "").trim().slice(0, 60);
   const who = ASSISTANT_SENDERS[sender] ?? ASSISTANT_SENDERS.simone;
   const from = `${who.name}${name ? ` at ${name}` : ""} <${who.mailbox}>`;
-  const html = unsubscribe ? { html: leaveLinkHtml(text, unsubscribe) } : {};
-  return { from, to: [to], reply_to: who.mailbox, subject: String(subject).slice(0, 200), text, ...html, ...(cc.length ? { cc } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+  // THE AI LINE, LAST (1 Jan 2027). An errand is in Simone's or Noelle's own name, never a partner's, so it
+  // always says so; a queued row that already carries its business's line keeps it, moved to the bottom.
+  const words = placeAiLine(text, aiLineFor("Sequoia Taylor", who.name));
+  // The line is its own small paragraph in the HTML, under the message and its unsubscribe link.
+  const line = words.slice(words.lastIndexOf("\n") + 1);
+  const html = unsubscribe ? { html: htmlWithAiLine(leaveLinkHtml(words.slice(0, words.length - line.length).trimEnd(), unsubscribe), line) } : {};
+  return { from, to: [to], reply_to: who.mailbox, subject: String(subject).slice(0, 200), text: words, ...html, ...(cc.length ? { cc } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
 }
 /** Whose From this is, exactly: her name, optionally "at <business>", then her address. Null for any other. */
 const assistantFrom = (from) => (typeof from === "string" && from.indexOf("<") === from.lastIndexOf("<")
@@ -629,6 +696,8 @@ export function errandPayloadProblems(p, { owner = ownerTo() } = {}) {
   const copies = [...(p?.cc ?? []), ...(p?.bcc ?? [])].map((a) => String(a).toLowerCase());
   if (copies.includes(String(owner).toLowerCase())) out.push("copies the owner (no Cc by default)");
   if (p?.attachments?.length) out.push("carries a file");
+  const noLine = aiLineProblem({ text: p?.text, html: p?.html ?? null, approval: "none" });
+  if (noLine) out.push(noLine);
   return out;
 }
 /** The one POST of an errand to Resend. `{ ok, id }` or `{ ok: false, error }`; a payload that fails its check is never sent. */
@@ -724,7 +793,7 @@ async function main() {
   for (const sender of SENDERS) {
     const { from, key } = sender;
     // A hand-run note states its layout like every sender: a Note, and the subject is why she is getting it.
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: ownerTo(), subject, text: body.slice(0, 4000), files: filesAt(args("file")), owner: { layout: "note", why: subject } }));
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: ownerTo(), subject, text: body.slice(0, 4000), files: filesAt(args("file")), owner: { layout: "note", why: subject } }), fetch, { alert: arg("alert") || "job-alert", alertKey: arg("key") });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? "";
       console.log(`Notified from ${from}: ${subject}${id ? ` (${id})` : ""}`);

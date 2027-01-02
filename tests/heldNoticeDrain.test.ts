@@ -23,14 +23,14 @@ describe("a gate hold is not a failed send", () => {
   it("stops at the first sender and returns a hold", async () => {
     let calls = 0;
     const fetchImpl = (async () => { calls += 1; return new Response(held, { status: 422 }); }) as typeof fetch;
-    const error = await sendNotice(notice, { fetchImpl, to: "o@example.com" });
+    const error = await sendNotice(notice, { fetchImpl, to: "owner@example.com" });
     expect(isGateHold(error)).toBe(true);
     expect(calls).toBe(1);
   });
 
   it("a provider refusal is still a refusal (negative proof)", async () => {
     const fetchImpl = (async () => new Response("domain not verified", { status: 403 })) as typeof fetch;
-    const error = await sendNotice(notice, { fetchImpl, to: "o@example.com" });
+    const error = await sendNotice(notice, { fetchImpl, to: "owner@example.com" });
     expect(error).toMatch(/403/);
     expect(isGateHold(error)).toBe(false);
   });

@@ -5,6 +5,15 @@
     "date": "2026-11-25",
     "words": "Simone and Noelle are the only full agents in Boss OS"
   },
+  "lane_order": {
+    "path": "src/shared/models/chains.json",
+    "kind": "agents",
+    "proof": [
+      { "path": "src/shared/models/chains.mjs", "shows": "export function agentsChain" },
+      { "path": "scripts/ops/simone.mjs", "shows": "export function simoneLanes" },
+      { "path": "scripts/ops/lib/free-draft.mjs", "shows": "export async function freeDraft" }
+    ]
+  },
   "capabilities": [
     { "id": "web_search", "what": "search the web and read what it finds" },
     { "id": "browser", "what": "a real browser that renders pages with their scripts" },
@@ -78,7 +87,7 @@
       ] },
       "two_lanes": { "state": "have", "proof": [
         { "path": ".github/workflows/agent-turn.yml", "shows": "options: [simone, noelle]" },
-        { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await simoneTurn(env, facts)" },
+        { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await simoneTurn(env, facts, { store })" },
         { "path": "src/worker/boss/agents/agentTurn.ts", "shows": "export async function dispatchAgentTurn" }
       ] },
       "send_publish": { "state": "have", "proof": [
@@ -158,7 +167,7 @@
       ] },
       "two_lanes": { "state": "have", "proof": [
         { "path": ".github/workflows/agent-turn.yml", "shows": "Give Noelle's call back to her Mac" },
-        { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await noelleTurn(env, { facts })" },
+        { "path": "scripts/ops/agent-turn.mjs", "shows": "result = await noelleTurn(env, { facts, store })" },
         { "path": "src/worker/boss/agents/noelleFallback.ts", "shows": "export async function routeNoelleWhenMacIsDown" }
       ] },
       "send_publish": { "state": "have", "proof": [

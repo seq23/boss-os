@@ -88,7 +88,10 @@ describe("the digest always has words", () => {
     expect(d.subject).toMatch(/week of December 14/);
     expect(d.subject).toMatch(/nothing to bid on/);
     // Line 1 is the news; who is writing is the line right under it (round-7 review: one bold block).
-    expect(text.split("\n").slice(0, 2).join(" ")).toMatch(/^Nothing is worth bidding[\s\S]*This is Camille/);
+    expect(text.split("\n")[0]).toMatch(/^Nothing is worth bidding/);
+    // Who is writing is the LAST line of the email (her ruling 1 Jan 2027), said once, never at the top.
+    expect(text.trimEnd().split("\n").at(-1)).toBe("Sent by Camille, an AI assistant for Sequoia Taylor.");
+    expect(text.match(/AI assistant/g)).toHaveLength(1);
     // A full sentence with each reason and its count (round-9 review: "2 not work you do" read as a fragment).
     expect(text).toMatch(/I skipped 2 notices\. Why: needing a SAM registration \(1\), outside the areas you serve \(1\)\./);
     expect(text).toMatch(/SAM registration for Test Decor LLC would have let you quote 1 item worth about \$41,000/);

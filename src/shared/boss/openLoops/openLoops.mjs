@@ -187,15 +187,16 @@ export function groupLoops(loops, order, today) {
  *   closed    not open;
  *   parked    parked, or growth (parked until Noelle's plan);
  *   checks    `proving`: landed, only its live check is left, whoever owns it;
- *   needs     her own row, or a row in `decide` (Needs you);
- *   waiting   her row behind a step that is still open: counted, not drawn;
- *   broken    its live check ran and FAILED (Not working): real work, above the work list;
- *   checks    a row with a proof_pr that has not failed, or a row marked `is_check`;
- *   work      every other row with a suggested day (Working on);
+ *   needs     her own untyped row, a row typed Decide, or a row in `decide` (her Decide list);
+ *   projects  a row typed Project: one she directs;
+ *   waiting   one of those two behind a step that is still open: counted, and listed on request;
+ *   broken    its live check ran and FAILED, or it sits 3 days past its day: a failed check;
+ *   checks    a row typed Check, or one not typed with a proof_pr or `is_check`, that has not failed;
+ *   work      every other row with a suggested day (not sorted yet);
  *   needs     a row with no suggested day cannot be placed: it needs her decision.
  * A check is never counted as unfinished work.
  */
-export const GROUPS = Object.freeze(["needs", "waiting", "broken", "work", "checks", "parked", "closed"]);
+export const GROUPS = Object.freeze(["needs", "projects", "waiting", "broken", "work", "checks", "parked", "closed"]);
 
 /** What the last live check said about a row it sent back: stored in `check_result` by the writer. */
 export const CHECK_RESULTS = Object.freeze(["failed", "unknown"]);
@@ -239,15 +240,28 @@ export function resultToStore(l, v) {
 
 export const isCheckFlag = (l) => l?.is_check === 1 || l?.is_check === true;
 
+/*
+ * THE THREE TYPES (her yes 31 Dec 2026: "most things should be mine and your things are like checks for the day
+ * after"). Decide and Project are hers (a project is one she directs, Claude builds); Check is Claude's, dated, and
+ * reaches her as a count plus its failures. No type (NULL) is a row nobody has sorted: it shows as it always did.
+ */
+export const ROW_TYPES = Object.freeze(["decide", "project", "check"]);
+export const ROW_TYPE_LABELS = Object.freeze({ decide: "Decide", project: "Project", check: "Check" });
+export const rowType = (l) => (ROW_TYPES.includes(l?.row_type) ? l.row_type : null);
+export const isHerType = (t) => t === "decide" || t === "project";
+
 /** The row's group. `byId` (id -> row) is how a step before it is seen as still open. Pure. */
 export function groupOf(l, byId, today) {
   if (l?.status !== "open") return "closed";
   if (l.section === "parked" || l.section === "growth") return "parked";
   if (lapsed(l, today)) return "broken";
-  if (l.section === "proving") return checkResult(l) === "failed" ? "broken" : "checks";
-  if (l.owner === HER || l.section === "decide") {
-    return l.owner === HER && l.blocked_by && byId?.get(l.blocked_by)?.status === "open" ? "waiting" : "needs";
-  }
+  const type = rowType(l);
+  const waiting = l.owner === HER && l.blocked_by && byId?.get(l.blocked_by)?.status === "open";
+  // A row waiting on her decision is a decision, whatever type it was filed as.
+  if (l.section === "decide" || type === "decide") return waiting ? "waiting" : "needs";
+  if (type === "project") return waiting ? "waiting" : "projects";
+  if (l.section === "proving" || type === "check") return checkResult(l) === "failed" ? "broken" : "checks";
+  if (l.owner === HER) return waiting ? "waiting" : "needs";
   if (checkResult(l) === "failed") return "broken";
   if (l.proof_pr || isCheckFlag(l)) return "checks";
   return isDay(l.next_date) ? "work" : "needs";
@@ -269,14 +283,14 @@ export const isLaterWork = (l, today) => isDay(l?.next_date) && daysBetween(toda
 /** Every row in its one place, each list in the order it is drawn. `today` is the Central day. Pure. */
 export function boardOf(loops, today) {
   const byId = new Map((loops ?? []).map((l) => [l.id, l]));
-  const board = { needs: [], waiting: [], broken: [], work: [], later: [], checks: Object.fromEntries(CHECK_DAYS.map((d) => [d, []])), parked: [], closed: [] };
+  const board = { needs: [], projects: [], waiting: [], broken: [], work: [], later: [], checks: Object.fromEntries(CHECK_DAYS.map((d) => [d, []])), parked: [], closed: [] };
   for (const l of loops ?? []) {
     const group = groupOf(l, byId, today);
     if (group === "checks") board.checks[checkDay(l, today)].push(l);
     else if (group === "work" && isLaterWork(l, today)) board.later.push(l);
     else board[group].push(l);
   }
-  for (const k of ["needs", "waiting", "broken", "work", "later", "parked"]) board[k] = sortLoops(board[k], today);
+  for (const k of ["needs", "projects", "waiting", "broken", "work", "later", "parked"]) board[k] = sortLoops(board[k], today);
   for (const d of CHECK_DAYS) board.checks[d] = sortLoops(board.checks[d], today);
   return board;
 }
@@ -285,22 +299,48 @@ export function boardOf(loops, today) {
 export function boardCounts(board) {
   const checks = CHECK_DAYS.reduce((n, d) => n + board.checks[d].length, 0);
   return {
-    needs: board.needs.length, broken: board.broken.length, work: board.work.length + board.later.length, checks,
+    needs: board.needs.length, projects: board.projects.length, broken: board.broken.length, work: board.work.length + board.later.length, workHers: [...board.work, ...board.later].filter(inHerView).length, checks,
     late: board.checks.late.length, today: board.checks.today.length, tomorrow: board.checks.tomorrow.length,
   };
 }
-/** "Checks (110): 3 late, 6 today, 14 tomorrow". Pure. */
+/** "Checks: 110, 2 failed": every check, the failed ones among them. Pure. */
 export function checksWords(c) {
-  return `Checks (${c.checks}): ${c.late ? `${c.late} late, ` : ""}${c.today} today, ${c.tomorrow} tomorrow`;
+  return `Checks: ${c.checks + c.broken}, ${c.broken} failed`;
 }
-/** The page's top line. Pure. */
+/** The page's top line. Unsorted rows are counted only when they are in her view. Pure. */
 export function boardWords(c) {
   return [
-    `${c.needs} ${c.needs === 1 ? "needs" : "need"} you`,
-    `${c.broken} not working`,
-    `${c.work} working on`,
-    `${c.checks} ${c.checks === 1 ? "check" : "checks"} (${c.late ? `${c.late} late, ` : ""}${c.today} today)`,
+    `${c.needs} to decide`,
+    `${c.projects} ${c.projects === 1 ? "project" : "projects"}`,
+    `checks: ${c.checks + c.broken}, ${c.broken} failed`,
+    ...(c.workHers ? [`${c.workHers} not sorted`] : []),
   ].join(" · ");
+}
+
+/** The Friday this week's pick is for: today when today is a Friday, else the next one. `today` is the Central day. Pure. */
+export function comingFriday(today) {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+const isOpenProject = (l) => l?.status === "open" && rowType(l) === "project" && l.section !== "parked" && l.section !== "growth";
+/** An open project that is not waiting on an earlier step. `byId` (id -> row) is how that step is seen as still open. Pure. */
+export const canPickForFriday = (l, byId) => isOpenProject(l) && !(l.blocked_by && byId?.get(l.blocked_by)?.status === "open");
+
+/**
+ * ONE BIG THING PER FRIDAY (her words 31 Dec 2026: "one big thing per week on fri"). `picked` is the project she
+ * picked for the coming Friday (still shown, as done, once closed). `choices` are the open projects she has not
+ * picked for an earlier Friday; when every one has had its turn, all of them are offered again. Pure.
+ */
+export function fridayOf(loops, today) {
+  const day = comingFriday(today);
+  const all = (loops ?? []).filter((l) => rowType(l) === "project" && l.friday_pick === day && l.section !== "parked" && l.section !== "growth");
+  const picked = all.find((l) => l.status === "open") ?? all[0] ?? null;
+  const byId = new Map((loops ?? []).map((l) => [l.id, l]));
+  const open = sortLoops((loops ?? []).filter((l) => canPickForFriday(l, byId) && l.id !== picked?.id), today);
+  const fresh = open.filter((l) => !l.friday_pick || l.friday_pick >= day);
+  return { day, picked, choices: fresh.length ? fresh : open };
 }
 
 /** A check in plain words: what is looked at and on which day. `today` is the Central day. Pure. */
@@ -350,9 +390,11 @@ export const MAX_HER_LINES = 5;
  * which Boss OS or an employee can check itself. A repo's named stop is hers only when its name says a
  * key, account, payment or legal step she alone holds. What this cannot place is NOT hers: it stays
  * on the Open Loops page and off her email. Pure.
+ * A TYPE WINS OVER WORDS (1 Jan 2027): a row typed Decide or Project is hers whatever its title says.
  */
 const SYSTEM_TITLE = /\b(stopped|failed|failing|fails|crashed|timed out|stuck|did not run|not running|queue|queued|agents?|codex|claude|retr(?:y|ies|ying)|alarm|named stop|usage limit|weekly limit|rate limit)\b|\[[A-Z][A-Z0-9_]{3,}\]/i;
 export function systemRow(loop) {
+  if (isHerType(rowType(loop))) return false;
   if (SYSTEM_TITLE.test(String(loop?.title ?? ""))) return true;
   const stop = String(loop?.source_key ?? "").split("#")[1] ?? "";
   return Boolean(loop?.source_key) && !HER_STOP.test(stop.toUpperCase());
@@ -370,17 +412,19 @@ export const loopKey = (title) => String(title ?? "").replace(/\s+/g, " ").trim(
  */
 export function morningSection(loops, today, { origin, names: _names = {}, map = BUSINESS_MAP } = {}) {
   const seen = new Set();
-  const mine = boardOf(loops, today).needs.filter((l) => trulyHers(l) && !isPausedBusiness(l.business, map))
+  const hers = boardOf(loops, today);
+  const mine = [...hers.needs, ...hers.projects].filter((l) => trulyHers(l) && !isPausedBusiness(l.business, map))
     .filter((l) => { const k = loopKey(l.title); if (seen.has(k)) return false; seen.add(k); return true; });
   const overdue = mine.filter((l) => isOverdue(l, today));
   const url = `${origin ?? ""}${PAGE_PATH}`;
   const failed = boardOf(loops, today).broken.filter((l) => lapsed(l, today))
     .filter((l) => { const k = loopKey(l.title); if (seen.has(k)) return false; seen.add(k); return true; });
   const title = `Your open loops: ${mine.length}${overdue.length ? `, ${overdue.length} overdue` : ", none overdue"}${failed.length ? `, ${failed.length} failed` : ""}`;
-  const line = (l, text) => ({ key: loopKey(l.title), text, links: [{ label: "Open ›", url: `${url}&loop=${encodeURIComponent(l.id)}` }] });
+  // `row_type` and `failed` travel with the line: her morning email's own filter (your-day.mjs) sees only the line.
+  const line = (l, text, more = {}) => ({ key: loopKey(l.title), text, links: [{ label: "Open ›", url: `${url}&loop=${encodeURIComponent(l.id)}` }], ...(rowType(l) ? { row_type: rowType(l) } : {}), ...more });
   const lines = [
     ...overdue.slice(0, MAX_HER_LINES).map((l) => line(l, `${String(l.title).trim()} (due ${dayWords(l.due_date)}). Did this happen?`)),
-    ...failed.slice(0, MAX_HER_LINES).map((l) => line(l, `FAILED: ${String(l.title).trim()} (due ${dayWords(owedDay(l))}). Nobody finished it.`)),
+    ...failed.slice(0, MAX_HER_LINES).map((l) => line(l, `Failed: ${String(l.title).trim()} (due ${dayWords(owedDay(l))}). Nobody finished it.`, { failed: true })),
   ];
   return { title, lines, link: { label: "See every open loop →", url }, overdue: Math.min(overdue.length, MAX_HER_LINES), failed: failed.length };
 }
@@ -534,7 +578,7 @@ export function reminderEmail(loop, { origin, late, nth, names = {} }) {
 export function todayLoopCounts(loops, today) {
   const byId = new Map((loops ?? []).map((l) => [l.id, l]));
   const groups = (loops ?? []).map((l) => groupOf(l, byId, today));
-  const yours = groups.filter((g) => g === "needs").length;
+  const yours = groups.filter((g) => g === "needs" || g === "projects").length;
   return { open: yours + groups.filter((g) => g === "broken" || g === "work").length, yours };
 }
 
@@ -581,9 +625,9 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   const has = (k) => b && Object.prototype.hasOwnProperty.call(b, k);
   const need = (k) => !partial || has(k);
   if (!b || typeof b !== "object") return ["not an object"];
-  if (need("title") && !(typeof b.title === "string" && b.title.trim() && b.title.length <= 200)) p.push("title is the row's name, up to 200 characters");
-  if (need("finish_line") && !(typeof b.finish_line === "string" && b.finish_line.trim() && b.finish_line.length <= 300)) p.push("finish_line is the real outcome in plain words");
-  if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("next_step is one plain sentence");
+  if (need("title") && !(typeof b.title === "string" && b.title.trim() && b.title.length <= 200)) p.push("the name needs 1 to 200 characters");
+  if (need("finish_line") && !(typeof b.finish_line === "string" && b.finish_line.trim() && b.finish_line.length <= 300)) p.push("the finish line needs 1 to 300 characters");
+  if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("the next step can be up to 400 characters");
   if (need("owner") && !isOwner(b.owner)) p.push('owner is an employee id, "claude", "codex" or "sequoia"');
   if (need("business") && !slugs.includes(b.business)) p.push(`business is a brain: ${slugs.join(", ")}`);
   if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving", "growth" or "decide"');
@@ -596,6 +640,10 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (!partial) { const pp = proofPrProblem(has("state") && STATE_SECTION[b.state] ? { ...b, section: STATE_SECTION[b.state] } : b); if (pp) p.push(pp); }
   if (has("next_date") && b.next_date != null && b.next_date !== "" && !isDay(b.next_date)) p.push("next_date is YYYY-MM-DD");
   if (has("source") && !SOURCES.includes(b.source)) p.push(`source is one of ${SOURCES.join(", ")}`);
+  if (has("row_type") && b.row_type != null && b.row_type !== "" && !ROW_TYPES.includes(b.row_type)) p.push(`row_type is ${ROW_TYPES.join(", ")}`);
+  // The owner a caller names never gets swapped behind their back: a type that says otherwise is refused.
+  if (has("owner") && isHerType(b.row_type) && b.owner !== HER) p.push("Decide and Project rows are Sequoia's alone. For anyone else, pick Check or Not sorted yet");
+  if (has("owner") && b.row_type === "check" && b.owner === HER) p.push("a Check is never Sequoia's. Pick Decide or Project, or name who runs it");
   if (has("long_build") && ![0, 1, true, false].includes(b.long_build)) p.push("long_build is true or false (a store build, release or device check)");
   if (has("is_check") && ![0, 1, true, false].includes(b.is_check)) p.push("is_check is true or false (the row only waits to be proven)");
   if (has("check_result") && b.check_result != null && b.check_result !== "" && !CHECK_RESULTS.includes(b.check_result)) p.push(`check_result is ${CHECK_RESULTS.join(" or ")}`);

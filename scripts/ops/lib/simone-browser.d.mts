@@ -28,6 +28,8 @@ export function createSimoneBrowser(input?: {
   textLimit?: number;
   linksShown?: number;
   uploadRoots?: string[];
+  /** Asked before a form is sent: true only when no other run of this item may have sent it. */
+  sending?: ((form: string) => boolean | Promise<boolean>) | null;
 }): { handle: (task: unknown) => Promise<Record<string, any>>; close: () => Promise<void> };
 export function pageData(seen: { title?: string; text?: string; links?: { text: string; url: string }[]; controls?: { kind: string; type: string; label: string }[] }, linksShown?: number): string;
 export function privateIp(ip: string): boolean;

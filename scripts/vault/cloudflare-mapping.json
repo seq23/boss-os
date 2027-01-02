@@ -43,7 +43,9 @@
     "BUFFER_API_KEY_CAMILLE_ROSE",
     "BUFFER_API_KEY_MARCUS_VALE",
     "BUFFER_API_KEY_MAYA_REYES",
-    "BUFFER_API_KEY_NIA_BROOKS"
+    "BUFFER_API_KEY_NIA_BROOKS",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_ANALYTICS_READ_TOKEN"
   ],
   "optional_secret_names": [
     "DW_REFERRAL_TOKEN",
@@ -63,7 +65,9 @@
     "BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT",
     "BOSS_CLOCK_GITHUB_APP_ID",
     "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY",
-    "BOSS_CLOCK_GITHUB_INSTALLATION_ID"
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_ANALYTICS_READ_TOKEN"
   ],
   "not_synced": {
     "TONI_GMAIL_CLIENT_ID": "Her personal Gmail's read-only grant (scripts/ops/gmail-grant.mjs, npm run gmail:grant), read on her Mac by Toni's mail checks, the Ahrefs digest and the arrival check (scripts/ops/lib/toni-mail.mjs personalGrant). Mac only: no Boss OS Worker route reads it.",
@@ -118,10 +122,8 @@
     "BLUESKY_MEMPHIS_APP_PASSWORD": "Bluesky (three library accounts) key for authority-backlink-network. Each library posts to its own Bluesky account. Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "BLUESKY_PROFESSIONAL_APP_PASSWORD": "Bluesky (three library accounts) key for authority-backlink-network. Each library posts to its own Bluesky account. Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "BOSS_OPEN_LOOPS_TOKEN": "The machine token other repos' CI posts named stops with (docs/open-loops.md). The Worker never reads it: it keeps only its SHA-256 in settings (open_loops_intake_token_sha256, minted by POST /intake-token), so the plain token stays in the vault and in adopters' repo secrets.",
-    "CLOUDFLARE_ACCOUNT_ID": "Cloudflare (main account) key for west-peek-os, westpeek-live, dailystory, dream-wedding-builder, local-guides-generator, west-peek-pitch-lab, join-west-peek-main. Holds 92 of your domains, every Pages site and Worker, D1, Stream and Workers AI (Workers Paid since 16 Sep 2026). Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "CLOUDFLARE_ALL_ZONES_TOKEN_A": "Cloudflare (main account) key for west-peek-os, westpeek-live, dailystory, dream-wedding-builder, local-guides-generator, west-peek-pitch-lab, join-west-peek-main. Holds 92 of your domains, every Pages site and Worker, D1, Stream and Workers AI (Workers Paid since 16 Sep 2026). Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "CLOUDFLARE_ALL_ZONES_TOKEN_B": "Cloudflare (main account) key for west-peek-os, westpeek-live, dailystory, dream-wedding-builder, local-guides-generator, west-peek-pitch-lab, join-west-peek-main. Holds 92 of your domains, every Pages site and Worker, D1, Stream and Workers AI (Workers Paid since 16 Sep 2026). Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
-    "CLOUDFLARE_ANALYTICS_READ_TOKEN": "Cloudflare (main account) key for west-peek-os, westpeek-live, dailystory, dream-wedding-builder, local-guides-generator, west-peek-pitch-lab, join-west-peek-main. Holds 92 of your domains, every Pages site and Worker, D1, Stream and Workers AI (Workers Paid since 16 Sep 2026). Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "CLOUDFLARE_PUBLICATIONS_API_TOKEN": "Cloudflare (second, older account) key for authority-backlink-network. Holds the three library domains and their Pages sites. Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "CLOUDFLARE_STREAM_WESTPEEK_LIVE_API_TOKEN": "Cloudflare (main account) key for west-peek-os, westpeek-live, dailystory, dream-wedding-builder, local-guides-generator, west-peek-pitch-lab, join-west-peek-main. Holds 92 of your domains, every Pages site and Worker, D1, Stream and Workers AI (Workers Paid since 16 Sep 2026). Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",
     "CREATOR_STATE_API_TOKEN": "A token or switch one of your own apps made. Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 21 Nov 2026).",

@@ -1,25 +1,28 @@
 import type { Env } from "../env";
-import { macSeen } from "../queue/freeRung";
-import { claimCall, noelleMayRun, noelleOnGithub, undoGithubClaim } from "../growth/noelle";
-import { AGENT_MAC_SEEN_MS, canDispatch, startFailoverTurn } from "./agentTurn";
+import { claimCall, noelleOnGithub, undoGithubClaim } from "../growth/noelle";
+import { noelleRunning } from "../lib/noelleRunning";
+import { canDispatch, startFailoverTurn } from "./agentTurn";
+import { githubDue, macLane, type WakeReason } from "./wakeTimes";
 
 /**
- * Noelle's two lanes, the same shape as Simone's (startFailoverTurn): her Mac first; not seen for AGENT_MAC_SEEN_MS, a
- * GitHub run answers the call (agent-turn.yml). The claim is the lease, so the Mac and GitHub never both run her. She
- * has no cloud text rung: with no run to be had, the call waits for her Mac. Paused or stopped: nothing is claimed.
+ * Noelle's two lanes, the same shape as Simone's (startFailoverTurn): her Mac first; a call (each is her own ask) it has
+ * not taken in 2 minutes, or at once when its check has stopped, a GitHub run answers (agent-turn.yml). The claim is the
+ * lease, so the Mac and GitHub never both run her. She has no cloud text rung. Paused or stopped: nothing is claimed.
  */
-export async function routeNoelleWhenMacIsDown(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch) {
-  if (await macSeen(env, now, AGENT_MAC_SEEN_MS)) return "mac_online";
-  if (!(await noelleMayRun(env))) return "refused";
-  if (!canDispatch(env)) return "waits_for_mac";
+export async function routeNoelleWhenMacIsDown(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch, reason?: WakeReason, mayRun: (env: Env) => Promise<boolean> = noelleRunning) {
+  if (!(await mayRun(env))) return "refused";
+  const away = await macLane(env.DB, "noelle", now) === "alive" ? "mac_online" : null;
+  if (!canDispatch(env)) return away ?? "waits_for_mac";
+  const due = await githubDue(env, "noelle", now);
   return (await startFailoverTurn(env, {
     agent: "noelle",
     busy: () => noelleOnGithub(env, now),
     claim: async (turn) => {
-      const call = await claimCall(env, "github", now, turn);
+      const call = await claimCall(env, "github", now, turn, due.urgentBefore);
       return call ? { id: call.task_id, lease: call.try } : null;
     },
-    undo: (id, lease) => undoGithubClaim(env, id, lease),
+    undo: (id, lease) => undoGithubClaim(env, id, lease, now),
     whenFailed: "the call waits for her Mac",
-  }, now, fetchImpl)) ?? "idle";
+    reason,
+  }, now, fetchImpl)) ?? away ?? "idle";
 }

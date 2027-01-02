@@ -18,7 +18,8 @@ import { gmailPayloadText, type GmailPart } from "../../../shared/boss/mail/gmai
 import { stageSentMail } from "../mail/history";
 import { throughOwnerDoor } from "../mail/ownerDoor";
 import { gapRefusal, replyGap } from "./replyGap";
-import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
+import { readableText, textParts } from "../../../shared/boss/intake/messageBody.mjs";
+import { aiLineProblem } from "../../../shared/boss/mail/aiLine.mjs";
 import { decodeHeader } from "../../../shared/mail/parseMail.mjs";
 import type { Env } from "../env";
 import { serviceAccountFrom, type ServiceAccount } from "../wealth/gmailDraft";
@@ -133,6 +134,11 @@ export class GmailSession {
     if (untracked && !testRecipients().includes(raw.match(/^To: (.+)/m)?.[1]?.trim() ?? "")) throw new Error(untracked);
     const token = await this.token(SCOPE_COMPOSE);
     const bodyText = (await readableText(raw, { full: true })).text;
+    // THE AI LINE (mail/aiLine.mjs): only a one-off list's approved words in her name go without it.
+    // Both parts are read as built; a message that cannot be taken apart has no last line and is held.
+    const { plain, html } = await textParts(raw);
+    const noLine = aiLineProblem({ text: plain, html: html || null, approval: business.oneOff ? "partner" : "none" });
+    if (noLine) throw new Error(noLine);
     // The one door (mail/ownerDoor.ts). Outreach is for outsiders; a copy addressed to HER (a test send) is
     // read against the required minimum and logged, never rewritten: these bytes are already composed.
     await throughOwnerDoor(this.env, { to: raw.match(/^To: (.+)/m)?.[1]?.trim() ?? "", subject: decodeHeader(raw.match(/^Subject: (.+)/m)?.[1]?.trim() ?? ""), text: bodyText }, { where: `outreach as ${business.sender}`, replyTo: business.sender, repair: false });

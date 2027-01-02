@@ -116,6 +116,25 @@ export function isDue(nextDueAtMs: number, suspended: boolean, now: number): boo
 export const EARLY_RUN_GRACE_MS = 8 * 3_600_000;
 
 /*
+ * ─── SOME WORK RUNS ON ITS OWN NIGHT OR NOT AT ALL (2 Jan 2027) ─────────────
+ *
+ * THE DEFECT. "Due" meant only "the clock is in the past", and a run that fails or waits on AI usage
+ * never moves the clock. So the Wednesday search repair, owed since 23 Dec, was started by the daily
+ * 22:15 tick night after night (24, 25, 27, 28, 29, 31 Dec, 2 Jan), and the monthly Ahrefs repair had
+ * the same shape. The maintenance-cadence ruling (13 and 21 Dec 2026) gives each ONE night and forbids
+ * bursts across days. Every other duty keeps catching up: a missed day there should cost a day.
+ */
+const OWN_NIGHT_ONLY = new Set(["duty_search_readiness_repair", "duty_site_audit_repair"]);
+
+/** How long after its slot a night-only duty may still start: the Mac starts no heavy job after 06:30 Central. */
+const OWN_NIGHT_MS = 9 * 3_600_000;
+
+/** False only for a night-only duty asked about outside its own night; what it still owes waits for the next one. */
+export function onItsNight(duty: DutySchedule & { id: string }, now: number): boolean {
+  return !OWN_NIGHT_ONLY.has(duty.id) || nextDueAt(duty, now - OWN_NIGHT_MS) <= now + EARLY_RUN_GRACE_MS;
+}
+
+/*
  * ─── THE CLOCK BELONGS TO CODE (22 Nov 2026) ────────────────────────────────
  *
  * THE DEFECT. Migration 0373 moved every Mac duty into her Mac's day and wrote each clock by hand in

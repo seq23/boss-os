@@ -10,6 +10,7 @@ export interface FloorVerdict { alarm: boolean; low: number; needed: number; new
 export declare const CLEAR_NO_FLOOR: string;
 export declare const CLEAR_HONEST_ZERO: string;
 export declare const CLEAR_MET: string;
+export declare const CLEAR_SAID: string;
 export declare function runIsLow(run: FloorRun, floor: number | null | undefined): boolean;
 export declare function floorVerdict(duty: FloorDuty, runs: FloorRun[]): FloorVerdict;
 export declare function producedWords(run: FloorRun | null, metric: string): string;

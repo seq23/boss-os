@@ -1,4 +1,5 @@
 /** Run existing Simone records and handle replies to those records. New requests go through the agent. */
+import { placeAiLine } from "../../../shared/boss/mail/aiLine.mjs";
 import type { Env } from "../env";
 import { todoEditsIn, matchTodo } from "../../../shared/boss/waiting/register.mjs";
 import { ignoreReplyIn } from "../../../shared/boss/meetingPrep/prep.mjs";
@@ -13,11 +14,13 @@ import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { recipientLines } from "../../../shared/boss/mail/replyNeed.mjs";
 import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store";
 import { SIMONE } from "../agents/simoneAuthority";
+import { GRADER_ADDRESS } from "../../../grader/grade";
 import { ASSISTANT_MAILBOXES, ASSISTANT_SENDERS, simoneSendDecision } from "../../../shared/boss/commands/simoneMail.mjs";
 import { isSuppressed, optedOut } from "../outreach/suppression";
 import { noelleRunning } from "../lib/noelleRunning";
 import { recordAgentDecision } from "../routes/decisions";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
+import { aiLineFor } from "../../../shared/boss/mail/aiLine.mjs";
 
 export const ORIGIN = "https://boss.sequoiataylor.com";
 
@@ -230,7 +233,7 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
     await save(env, id, { state: "outbox" }, now);
     return { sent: false, line: `Queued, not sent yet: it goes from ${spec.from_mailbox} on the next mail run.` };
   }
-  const out = await sendOne(env, { from: spec.from_mailbox, to: spec.to, subject: result.draft_subject, text: result.draft_text, command_id: row.id });
+  const out = await sendOne(env, { from: spec.from_mailbox, to: spec.to, subject: result.draft_subject, text: result.draft_text, command_id: row.id, approval: "partner" });
   if (!out.ok) {
     await save(env, id, { state: "approved", result: { ...result, send_error: out.why } }, now);
     return { sent: false, line: `Not sent yet: ${out.why}. Danielle has it, and it goes once that is fixed.` };
@@ -240,30 +243,30 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
   return { sent: true, line: `Sent to ${spec.recipient_name ? `${spec.recipient_name} (${spec.to})` : spec.to} from ${spec.from_mailbox}.` };
 }
 
+/** The TEST mail Simone rings the outside grader with: fixed sender and recipient, today's nonce, nothing of hers. */
+export async function sendTestRing(env: Env, nonce: string, word: string) {
+  // The mailbox her sends really go from (her own @sequoiataylor.com address only receives, so it cannot send).
+  return sendOne(env, {
+    from: DEFAULT_MAILBOX, to: GRADER_ADDRESS, subject: `TEST ${nonce} ${word}`,
+    // Agent mail nobody approves (Simone rings by herself), so it carries the AI line like any other.
+    text: `TEST: the outside grader's morning check. Nothing to do.\n\n${aiLineFor("Sequoia Taylor", "Simone")}`,
+    approval: "none",
+  });
+}
+
 /**
- * SIMONE'S OWN-ADDRESS SEND (29 Nov 2026 CoS plan, Step 3).
- * Called only after `validateSimoneOwnSend` has verified: from === simone@sequoiataylor.com,
- * never in Sequoia's name, no money ask, never spry.vc, within daily cap, one per recipient per task.
- * Lives in commands/run.ts so all `sendOne` calls stay in one audited module (`validate:no-spry-sender`).
+ * SIMONE'S OWN-ADDRESS SEND, off with `send_as_simone` (26 Dec 2026). It handed simone@ to `sendOne`, which takes
+ * her Workspace mailboxes only, so it never could send. An assistant's business mail goes by `send_outreach`.
  */
 export async function sendAsSimoneCommand(
   env: Env,
   input: { command_id: string; from: string; to: string; subject: string; text: string },
   now = Date.now(),
 ): Promise<{ ok: true; messageId: string } | { ok: false; why: string }> {
-  const out = await sendOne(env, input);
-  if (!out.ok) {
-    await env.DB.prepare(`UPDATE boss_commands SET state = 'failed', result = ?, updated_at = ? WHERE id = ?`)
-      .bind(JSON.stringify({ error: out.why }), now, input.command_id).run();
-    return out;
-  }
-  await env.DB.prepare(`UPDATE boss_commands SET state = 'sent', result = ?, updated_at = ? WHERE id = ?`)
-    .bind(JSON.stringify({ message_id: out.messageId, sent_at: now }), now, input.command_id).run();
-  await audit(env.DB, {
-    actor: "simone", lane: "ops", entityType: "boss_command", entityId: input.command_id,
-    action: "simone_own_address_sent", detail: { from: input.from, to: input.to, message_id: out.messageId },
-  });
-  return out;
+  const why = `${input.from} cannot send from here: an assistant's mail goes by send_outreach`;
+  await env.DB.prepare(`UPDATE boss_commands SET state = 'failed', result = ?, updated_at = ? WHERE id = ?`)
+    .bind(JSON.stringify({ error: why }), now, input.command_id).run();
+  return { ok: false, why };
 }
 
 /** Her Send (tap or reply). Approves exactly what she was shown, then sends or holds. */
@@ -344,7 +347,8 @@ export async function draftReady(env: Env, id: string, draft: { subject: string;
   // A business email keeps its CAN-SPAM footer and disclosure line through every new version.
   const footer = typeof spec.footer === "string" ? spec.footer : "";
   const words = String(draft.text).slice(0, 8000);
-  const kept = footer && !words.includes(footer) ? `${words}\n\n${footer}` : words;
+  // The AI line stays last and single, even when the new words bring their own.
+  const kept = footer && !words.includes(footer) ? placeAiLine(`${words}\n\n${footer}`) : words;
   const result = { ...j(row.result), draft_subject: String(draft.subject).slice(0, 200), draft_text: kept, shown_at: now };
   const token = row.tap_token ?? tapToken();
   await save(env, id, { state: "shown", result, tap_token: token }, now);

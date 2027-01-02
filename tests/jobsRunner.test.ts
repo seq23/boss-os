@@ -81,6 +81,19 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect((planRunnerSync({ ...base, secrets: { ...secrets, BOSS_JOB_KEY: "k" } }) as { names: string[] }).names).toEqual(["BOSS_PASSCODE", "DEMO_KEY", "BOSS_JOB_KEY"]);
   });
 
+  it("sends the cloud backup's two secrets to the runner by name, and says which the vault lacks", () => {
+    const base = { manifest: M(), tomlText: 'name = "boss-jobs-runner"\n', env: {} };
+    const secrets = { BOSS_PASSCODE: "p", DEMO_KEY: "d", CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" };
+    const agent = { BOSS_OPEN_LOOPS_TOKEN: "t", ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "c" };
+    const plan = planRunnerSync({ ...base, secrets: { ...secrets, ...agent } }) as { names: string[]; noAgent: string[] };
+    expect(plan.names).toEqual(["BOSS_PASSCODE", "DEMO_KEY", "BOSS_OPEN_LOOPS_TOKEN", "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"]);
+    expect(plan.noAgent).toEqual([]);
+    expect((planRunnerSync({ ...base, secrets }) as { noAgent: string[] }).noAgent).toEqual(["BOSS_OPEN_LOOPS_TOKEN", "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"]);
+    // A job's container is never given them.
+    const job = runnerSpec(M(), "demo-job", "demo-job:2026-12-04:10:00", { ...HELD, ...agent }) as { env: Record<string, string> };
+    expect(job.env.BOSS_OPEN_LOOPS_TOKEN).toBeUndefined();
+  });
+
   it("starts a job with ONLY its own secrets plus the base, from the reviewed row", () => {
     const s = runnerSpec(M(), "demo-job", "demo-job:2026-12-04:10:00", HELD) as { env: Record<string, string>; timeoutMin: number };
     expect(s.env.DEMO_KEY).toBe("d");

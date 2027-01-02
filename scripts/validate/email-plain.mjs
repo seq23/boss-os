@@ -242,7 +242,7 @@ export function check() {
   // Wave 4 (13 Nov 2026): the door is `throughTheDoor` (the required minimum, then the plain gate, both
   // repair first). An email still failing is held before anything is posted, unless it truly needs her today.
   const door = notify.slice(notify.indexOf("export function throughTheDoor"), notify.indexOf("export async function postEmployeeMail"));
-  if (!/const door = throughTheDoor\(sender, payload\);/.test(sendPart) || !/if \(door\.problems\.length && !door\.mustGo\) return holdMail\(/.test(sendPart) || !/payload = \{ \.\.\.door\.payload, /.test(sendPart)
+  if (!/const door = throughTheDoor\(sender, payload, approval\);/.test(sendPart) || !/if \(door\.problems\.length && !door\.mustGo\) return holdMail\(/.test(sendPart) || !/payload = \{ \.\.\.door\.payload, /.test(sendPart)
     || sendPart.indexOf("throughTheDoor(") === -1 || sendPart.indexOf("throughTheDoor(") > sendPart.indexOf("fetchImpl(RESEND")
     || !/ownerDoor\(/.test(door) || !/plainOrSimplified\(/.test(door) || !/mailGate\(last\.payload\)/.test(door)) fails.push("postEmployeeMail does not hold a failing email before it posts");
   if (!/const problems = mailGate\(payload\)/.test(simplifier) || !/simplifyForOwner\(/.test(simplifier) || !/const still = mailGate\(next\)/.test(simplifier)) fails.push("plainOrSimplified does not re-check what it simplified before it may be sent");
@@ -250,7 +250,7 @@ export function check() {
   for (const f of ["scripts/ops/archive-audit.mjs", "scripts/ops/outside-locks.mjs", "scripts/ops/boss-mail-tail-report.mjs"]) {
     if (/\bsendAs\(|employeeMail\(|sendAsEmployee\(/.test(read(f))) fails.push(`${f} still sends its own email (rule 1: it folds into the morning email)`);
   }
-  if ((read("scripts/ops/risk-watch.mjs").match(/\bsendAs\(/g) ?? []).length !== 1 || !/sendAs\("Toni", \{ subject: laid\.subject, text: laid\.text, prelaid: laid \}\)/.test(read("scripts/ops/risk-watch.mjs"))) fails.push("risk-watch sends anything but the one money-at-risk problem email");
+  if ((read("scripts/ops/risk-watch.mjs").match(/\bsendAs\(/g) ?? []).length !== 1 || !/sendAs\("Toni", \{ subject: laid\.subject, text: laid\.text, prelaid: laid, alert: "money-at-risk", alertKey: plan\.urgent\.ref \}\)/.test(read("scripts/ops/risk-watch.mjs"))) fails.push("risk-watch sends anything but the one money-at-risk problem email");
   if (!/if \((?:notice\.kind === "stopped" && )?t\.read && !stillStopped\(task\)\)/.test(read("scripts/ops/task-notices.mjs"))) fails.push("task-notices does not re-check a stopped task before emailing");
   return { fails, examined };
 }

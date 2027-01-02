@@ -84,12 +84,14 @@ Before using a library, framework, API or cloud service, read its current offici
 - `duties/executors.mjs`, `service/practices.mjs` → Agents never spend money
 - `deals/`, `capital/`, `interest-grid.mjs` → Deals
 - `mail/` (shared, worker), `notify.mjs`, `your-day.mjs`, `task-notices.mjs` → Emails to her
+- `mail/aiLine.mjs` and any file that sends → The AI line on email an agent sends (1 Jan 2027)
 - `life-review`, `rest-guard`, `hours-measure` → Her personal life
 - `searchReadiness/`, `searchLoop/`, `search-readiness-audit.mjs` → Search Readiness
 - `searchWatch/`, `search-watch.mjs` → Search watch: a site that loses its Google views
 - `brains/` (shared, worker, scripts), `cohesion-check.mjs` → Brains
 - `agentBridge/` (worker), `routes/agentBridge.ts`, `routes/agentBridgeOAuth.ts`, `shared/boss/agentBridge.mjs`, `scripts/ops/noelle-bridge*` (the door outside agents use; not `/api/boss/bridge`) → The Agent Bridge
 - `t2rGroups/`, `t2r-groups.mjs` → Time-2-Read groups & institutions
+- `departments.mjs`, a new seat or intake kind → The department map
 - `emailMap/` or any file that sends → The Email Map · `socialMap/` or any file that posts → The Social Map
 - `maps/` → The maps · `business-map.json`, `map-gate.mjs` → The business map
 - `schedule/`, launchd installers, `plist-central.mjs` → The Schedule · `validators/` → The validator matrix
@@ -102,6 +104,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `simoneDaily.mjs`, `sealed-mail.mjs`, `simone-tools.mjs` → Simone's daily run: reading and acting are separate
 - `agents/heartbeat.ts`, `mail/alertSend.ts` → Simone and Noelle: a quiet, stuck or costly assistant
 - `agents/liveDataAdds.ts` → Simone: adding to live data · `agents/noelleData.ts`, `noelle-tool data` → Noelle: calendar and adding to live data
+- `grader/` (src), `agents/graderDoor.ts`, `workers/grader/` → The outside grader
 - `draft_for_her` and held `send_outreach` (`agents/simoneTools.ts`, `agents/gatedSend.ts`, their tap in `commands/run.ts`) → Drafts filed for her tap (1 Jan 2027)
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule

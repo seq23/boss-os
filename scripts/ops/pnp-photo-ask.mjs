@@ -51,6 +51,14 @@ async function read(src) {
   }
 }
 
+/**
+ * The letter goes in the shared layout, its AI line handed to the layout so it is laid last, under the
+ * sign-off, never among the details. Nobody approved the words: the send door reads the finished letter.
+ */
+export function sendPhotoAsk({ to, subject, owner, layout }, fetchImpl = fetch) {
+  return sendAsEmployee("Noelle", { alert: "owner-question", approval: "none", to, subject, owner, layout }, fetchImpl);
+}
+
 async function main() {
   const DRY = process.argv.includes("--dry-run");
   const now = Date.now();
@@ -71,12 +79,7 @@ async function main() {
 
   if (due.ask && !DRY) {
     const email = photoAskEmail({ days: due.days, now });
-    const sent = await sendAsEmployee("Noelle", {
-      to: email.to,
-      subject: email.subject,
-      text: email.text,
-      html: email.html,
-    });
+    const sent = await sendPhotoAsk(email);
     if (!sent.ok) {
       console.log(`NAMED STOP [PNP_PHOTO_ASK_SEND_FAILED]: could not email ${email.to} (${sent.error}); state not updated.`);
       process.exit(2);

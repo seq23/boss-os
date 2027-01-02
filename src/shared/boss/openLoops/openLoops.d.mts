@@ -3,13 +3,15 @@ export interface Loop {
   id: string; title: string; finish_line: string; next_step: string | null; owner: string; next_date: string | null;
   business: string; section: "not_finished" | "parked" | "proving" | "growth" | "decide"; status: "open" | "closed"; closed_reason: string | null; closed_at: number | null;
   source: string; source_key: string | null; date_pushes?: number | null; repair?: string[]; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; is_check?: number | boolean | null; check_result?: CheckResult | null; group?: LoopGroup; bucket?: CheckDay | null; due_date?: string | null; link?: string | null; state?: LoopState; created_at: number; updated_at: number;
+  row_type?: RowType | null; friday_pick?: string | null;
 }
+export type RowType = "decide" | "project" | "check";
 export type LoopState = "open" | "parked" | "unproven" | "decide";
-export type LoopGroup = "needs" | "waiting" | "broken" | "work" | "checks" | "parked" | "closed";
+export type LoopGroup = "needs" | "projects" | "waiting" | "broken" | "work" | "checks" | "parked" | "closed";
 export type CheckDay = "late" | "today" | "tomorrow" | "week" | "later" | "none";
 export type CheckResult = "failed" | "unknown";
-export interface Board<T> { needs: T[]; waiting: T[]; broken: T[]; work: T[]; later: T[]; checks: Record<CheckDay, T[]>; parked: T[]; closed: T[] }
-export interface BoardCounts { needs: number; broken: number; work: number; checks: number; late: number; today: number; tomorrow: number }
+export interface Board<T> { needs: T[]; projects: T[]; waiting: T[]; broken: T[]; work: T[]; later: T[]; checks: Record<CheckDay, T[]>; parked: T[]; closed: T[] }
+export interface BoardCounts { needs: number; projects: number; broken: number; work: number; workHers: number; checks: number; late: number; today: number; tomorrow: number }
 export const GROUPS: readonly LoopGroup[];
 export const CHECK_RESULTS: readonly CheckResult[];
 export const CHECK_DAYS: readonly CheckDay[];
@@ -26,6 +28,13 @@ export function boardOf<T extends Partial<Loop>>(loops: T[] | null | undefined, 
 export function boardCounts(board: Board<unknown>): BoardCounts;
 export function checksWords(c: BoardCounts): string;
 export function boardWords(c: BoardCounts): string;
+export const ROW_TYPES: readonly RowType[];
+export const ROW_TYPE_LABELS: Readonly<Record<RowType, string>>;
+export function rowType(l: Partial<Loop> | null | undefined): RowType | null;
+export function isHerType(t: RowType | null | undefined): boolean;
+export function comingFriday(today: string): string;
+export function canPickForFriday(l: Partial<Loop> | null | undefined, byId?: Map<string, Partial<Loop>>): boolean;
+export function fridayOf<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string): { day: string; picked: T | null; choices: T[] };
 export function checkWords(l: Partial<Loop>, today: string): string;
 export const STATES: readonly LoopState[];
 export const STATE_LABELS: Readonly<Record<LoopState, string>>;
@@ -54,7 +63,7 @@ export function dayWords(d: string | null | undefined): string;
 export function loopKey(title: unknown): string;
 export function systemRow(loop: Partial<Loop> | null | undefined): boolean;
 export function trulyHers(loop: Partial<Loop> | null | undefined): boolean;
-export function morningSection(loops: Partial<Loop>[], today: string, opts?: { origin?: string; names?: Record<string, string>; map?: unknown }): { title: string; lines: Array<{ key: string; text: string; links: Array<{ label: string; url: string }> }>; link: { label: string; url: string }; overdue: number; failed: number };
+export function morningSection(loops: Partial<Loop>[], today: string, opts?: { origin?: string; names?: Record<string, string>; map?: unknown }): { title: string; lines: Array<{ key: string; text: string; links: Array<{ label: string; url: string }>; row_type?: RowType; failed?: boolean }>; link: { label: string; url: string }; overdue: number; failed: number };
 export const FAILED_AFTER_DAYS: number;
 export const NUDGE_GAP_DAYS: number;
 export const NUDGES_BEFORE_DECIDE: number;

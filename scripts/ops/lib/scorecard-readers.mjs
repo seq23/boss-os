@@ -195,7 +195,7 @@ async function airtable(params, ctx) {
  * the app is public in the App Store or Google Play (`params.storeId`, the bundle id and package).
  * A store that cannot be read is "couldn't check", never "live".
  */
-async function mustBeInAStore(storeId, ctx) {
+export async function mustBeInAStore(storeId, ctx) {
   const apple = await ctx.fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(storeId)}`).catch(() => null);
   const aj = apple?.ok ? await apple.json().catch(() => null) : null;
   if (Number(aj?.resultCount) > 0) return;
@@ -203,6 +203,17 @@ async function mustBeInAStore(storeId, ctx) {
   if (play?.status === 200) return;
   if (!aj || !play || play.status !== 404) throw new NamedStop("STORE_UNREADABLE", `couldn't check whether ${storeId} is in the App Store or Google Play.`);
   throw new NamedStop("NOT_IN_STORE", `${storeId} is not in the App Store or Google Play yet: RevenueCat's count is test and review devices, not people.`);
+}
+
+/** The one project a RevenueCat key sees, or a named stop. */
+export async function revenuecatProject(keyName, ctx) {
+  const pr = await ctx.fetch("https://api.revenuecat.com/v2/projects", { headers: { authorization: `Bearer ${need(ctx.env, keyName)}` } });
+  const pj = await pr.json().catch(() => ({}));
+  if (pr.status === 401) throw new NamedStop("KEY_REFUSED", `RevenueCat refused ${keyName} (401).`);
+  if (!pr.ok) throw new NamedStop("REVENUECAT_UNREADABLE", `RevenueCat projects did not load (${pr.status}).`);
+  const projects = pj.items ?? [];
+  if (projects.length !== 1) throw new NamedStop("REVENUECAT_SHAPE", `${keyName} sees ${projects.length} projects, not one.`);
+  return projects[0].id;
 }
 
 /**
@@ -216,14 +227,9 @@ async function revenuecat(params, ctx) {
   const key = need(ctx.env, params.key);
   if (params.storeId && PEOPLE_METRICS.has(params.metric)) await mustBeInAStore(params.storeId, ctx);
   const h = { authorization: `Bearer ${key}` };
-  const pr = await ctx.fetch("https://api.revenuecat.com/v2/projects", { headers: h });
-  const pj = await pr.json().catch(() => ({}));
-  if (pr.status === 401) throw new NamedStop("KEY_REFUSED", `RevenueCat refused ${params.key} (401).`);
-  if (!pr.ok) throw new NamedStop("REVENUECAT_UNREADABLE", `RevenueCat projects did not load (${pr.status}).`);
-  const projects = pj.items ?? [];
-  if (projects.length !== 1) throw new NamedStop("REVENUECAT_SHAPE", `${params.key} sees ${projects.length} projects, not one.`);
-  if (PEOPLE_METRICS.has(params.metric)) return peopleCount(ctx, { key, keyName: params.key, project: projects[0].id, metric: params.metric });
-  const r = await ctx.fetch(`https://api.revenuecat.com/v2/projects/${projects[0].id}/metrics/overview`, { headers: h });
+  const project = await revenuecatProject(params.key, ctx);
+  if (PEOPLE_METRICS.has(params.metric)) return peopleCount(ctx, { key, keyName: params.key, project, metric: params.metric });
+  const r = await ctx.fetch(`https://api.revenuecat.com/v2/projects/${project}/metrics/overview`, { headers: h });
   const j = await r.json().catch(() => ({}));
   if (r.status === 403) throw new NamedStop("KEY_REFUSED", `${params.key} lacks RevenueCat's charts_metrics:overview:read permission.`);
   if (!r.ok) throw new NamedStop("REVENUECAT_UNREADABLE", `RevenueCat overview did not load (${r.status}).`);

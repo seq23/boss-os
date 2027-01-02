@@ -1,0 +1,58 @@
+# The agent turn image (step 3). Versions are pinned; no secret is built in; it runs without root.
+# A turn's container gets only that turn's values when it starts (src/shared/boss/schedule/agentRunner.mjs).
+FROM node:24-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bash bubblewrap socat jq curl python3 gh tini \
+  && rm -rf /var/lib/apt/lists/*
+
+# Claude Code through the same pinned installer her GitHub turns use (the image build is root, so no sudo).
+COPY scripts/ops/runner.pin scripts/ops/install-claude.sh /opt/pins/
+RUN bash -c 'sudo() { "$@"; }; export -f sudo; bash /opt/pins/install-claude.sh'
+RUN codex="$(sed -n 's/^codex=//p' /opt/pins/runner.pin)" && test -n "$codex" \
+  && npm install -g "@openai/codex@$codex" > /dev/null && codex --version | grep -F "$codex"
+
+# Antigravity at her Mac's version. The checksum is checked before anything is unpacked, and the program is root's,
+# so a turn cannot replace it. No sign-in is here: its lanes stay skipped until she signs the container in.
+RUN url="$(sed -n 's/^antigravity-url=//p' /opt/pins/runner.pin)" && sum="$(sed -n 's/^antigravity-sha512=//p' /opt/pins/runner.pin)" \
+  && curl -fsSL -o /tmp/agy.tar.gz "$url" \
+  && { echo "$sum  /tmp/agy.tar.gz" | sha512sum -c - > /dev/null || { echo "NAMED STOP [ANTIGRAVITY_PIN] the download does not match scripts/ops/runner.pin"; exit 1; }; } \
+  && mkdir /tmp/agy && tar -xzf /tmp/agy.tar.gz -C /tmp/agy antigravity \
+  && install -o root -g root -m 755 /tmp/agy/antigravity /usr/local/bin/agy && rm -rf /tmp/agy /tmp/agy.tar.gz
+
+# Each agent CLI runs in a room of its own (workers/jobs-runner/jail): the name on the PATH is the jail, the real program
+# is beside it. All of it is root's, so a turn cannot change it.
+COPY workers/jobs-runner/jail /usr/local/lib/agent-jail
+# Claude's plan key stays in Claude's own process, which its shell cannot see; its file tools run inside that process, so
+# every Claude session here is refused /proc by a managed setting no session can override
+# (https://code.claude.com/docs/en/managed-settings).
+COPY workers/jobs-runner/jail/managed-settings.json /etc/claude-code/managed-settings.json
+RUN set -e; unshare --version; cd /usr/local/lib/agent-jail; chmod 755 . agent-jail.mjs; mkdir -m 755 real; \
+  ln -s "$(readlink -f /usr/local/bin/claude)" real/claude; ln -s "$(readlink -f /usr/local/bin/codex)" real/codex; \
+  mv /usr/local/bin/agy real/agy; \
+  for tool in claude codex agy; do \
+    rm -f "/usr/local/bin/$tool"; \
+    printf '#!/bin/sh\nexec /usr/local/lib/agent-jail/agent-jail.mjs /usr/local/lib/agent-jail/real/%s "$@"\n' "$tool" > "/usr/local/bin/$tool"; \
+    chmod 755 "/usr/local/bin/$tool"; \
+  done
+
+# The runner tools, at the same commit .github/workflows/agent-turn.yml uses.
+RUN git init -q /tmp/seq-bin && cd /tmp/seq-bin \
+  && git fetch -q --depth 1 https://github.com/seq23/seq-bin.git 0a69bc90cde22138fd8f4043c1179eb77f7fafd1 \
+  && git checkout -q FETCH_HEAD && rm -rf .git && mkdir -p /home/node/bin && cp -a . /home/node/bin/ && rm -rf /tmp/seq-bin
+
+# ~/.boss-os takes the agents' new folders (their action log among them) and is sticky and root's, with the link to the
+# code root's too: the node user can add to it, and cannot move or replace the link the runner runs its code from.
+# ~/.agent-private is the runner's own: what it later trusts goes there, and every jail covers it (jail/inside.sh).
+# The runner's tools in ~/bin are root's: the runner starts them outside every jail, so nothing it runs may rewrite one.
+RUN mkdir -p /app /home/node/.boss-os /home/node/.agent-private && ln -s /app /home/node/.boss-os/runtime && chown -R node:node /app /home/node && chmod 0700 /home/node/.agent-private \
+  && chown -R root:root /home/node/bin \
+  && chown -h root:root /home/node/.boss-os/runtime && chown root:node /home/node/.boss-os && chmod 1775 /home/node/.boss-os
+USER node
+# Auto memory loads whatever --setting-sources says, from a folder a jailed program can write; a fresh container has none
+# of its own, so no Claude run here loads it (code.claude.com/docs/en/agent-sdk/claude-code-features).
+ENV HOME=/home/node USER=node BOSS_OS_REPO=/app BOSS_AGENT_HOME=/app PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+# ai-run's limit notes go in the runner's own folder too: its default is one a jailed program can write.
+ENV AI_RUN_COOLDOWN_DIR=/home/node/.agent-private/lane-cooldown
+RUN git clone -q --depth 1 https://github.com/seq23/boss-os.git /app
+WORKDIR /app
+RUN npm ci --no-audit --no-fund > /dev/null
+ENTRYPOINT ["node", "/app/scripts/ops/container-agent-turn.mjs"]

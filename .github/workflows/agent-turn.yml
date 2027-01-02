@@ -95,9 +95,10 @@ jobs:
         env:
           AGENT_TURN_ID: ${{ inputs.id }}
           AGENT_TURN_LEASE: ${{ inputs.lease }}
+          AGENT_TURN_TOKEN: ${{ inputs.turn }}
           BOSS_OPEN_LOOPS_TOKEN: ${{ secrets.BOSS_OPEN_LOOPS_TOKEN }}
         run: |
-          jq -n --arg id "$AGENT_TURN_ID" --argjson lease "$AGENT_TURN_LEASE" '{id:$id,lease:$lease,code:"GITHUB_RUN_FAILED"}' |
+          jq -n --arg id "$AGENT_TURN_ID" --argjson lease "$AGENT_TURN_LEASE" --arg turn "$AGENT_TURN_TOKEN" '{id:$id,lease:$lease,turn:$turn,code:"GITHUB_RUN_FAILED"}' |
             curl -s -o /dev/null -X POST https://boss.sequoiataylor.com/api/boss/simone/release \
               -H "authorization: Bearer $BOSS_OPEN_LOOPS_TOKEN" -H "content-type: application/json" -d @- || true
       - name: Give Noelle's call back to her Mac when this run did not finish it

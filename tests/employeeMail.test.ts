@@ -44,7 +44,7 @@ describe("what reaches Resend carries no invisible prose marks (7 Nov 2026 live 
     process.env.BOSS_OS_SENT_MAIL_DIR = mkdtempSync(join(tmpdir(), "employee-mail-sent-"));
     process.env.BOSS_OS_MAIL_KEY = "k";
     const sender = sf("Simone")[0]!;
-    const p: any = em(sender, { to: "o@example.com", subject: "Your day", layout: { happened: "Good morning.", sections: [{ title: "Spirit", full: { summary: "Show ▾", blocks: [{ lines: ["A quiet line of prose."] }] } }] } as any });
+    const p: any = em(sender, { to: "owner@example.com", subject: "Your day", layout: { happened: "Good morning.", sections: [{ title: "Spirit", full: { summary: "Show ▾", blocks: [{ lines: ["A quiet line of prose."] }] } }] } as any });
     expect(p.text).toContain("\u2063");
     const bodies: string[] = [];
     await postEmployeeMail(sender, p, (async (_u: string, init: any) => { if (init?.body) bodies.push(String(init.body)); return new Response(JSON.stringify({ id: "x" }), { status: 200 }); }) as any);
@@ -64,7 +64,7 @@ describe("a mail whose only ref is not a job code never asks Boss OS to record i
     const send = async (ref: string) => {
       const urls: string[] = [];
       const f = (async (u: string) => { urls.push(String(u)); return new Response(JSON.stringify({ id: "x", message_id: "<m@x>", ok: true }), { status: 200, headers: { "set-cookie": "boss=1" } }); }) as any;
-      await postEmployeeMail(sender, { from: "a@b", to: ["o@example.com"], reply_to: "a@b", subject: "Kindle stop", text: "t", html: "<p>t</p>", headers: { "X-Boss-Ref": ref } }, f, { seen: new Set() });
+      await postEmployeeMail(sender, { from: "a@b", to: ["owner@example.com"], reply_to: "a@b", subject: "Kindle stop", text: "t", html: "<p>t</p>", headers: { "X-Boss-Ref": ref } }, f, { seen: new Set() });
       return urls.filter((u) => u.includes("/mail-refs"));
     };
     expect(await send("apr_m7abc123")).toEqual([]);

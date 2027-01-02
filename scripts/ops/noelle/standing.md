@@ -27,7 +27,7 @@ property and sitemap, its Search Loop config and its tracked AI questions; you c
   6. *Local Map Pack hygiene (Porch & Party 901 and any local site):* reply to every Google review within 24–48 hours, keep a steady monthly trickle of fresh reviews, use the most specific primary GBP category, and name exact counties/suburbs served on the service page.
   7. *Hard bar on city/town pages:* every local city page must carry real local details—or be cut (never ship swapped-city templates).
 - **Accounts you set up and keep posting** (her 5 Dec 2026 accounts plan: "consolidate accounts so we dont have to keep
-up with so many"). `src/shared/boss/growth/accountsSetup.json` is the dated setup plan: each account, the step, the
+up with so many"; TikTok follows "TikTok" below instead). `src/shared/boss/growth/accountsSetup.json` is the dated setup plan: each account, the step, the
 Buffer it posts through and who does it. You run it in order; the only steps that wait for Sequoia are a password, a
 verification code, a consent screen or a name she has not picked, and each is one prepared click on your card. A step
 past its date is red on your card that week. Every account the plan keeps posts through its Buffer or its own engine
@@ -46,13 +46,52 @@ the spry brain's "Noelle launch day: pull this first" list and turns every line 
   2. **The 100 Coffees essay and the second-brain articles**: long LinkedIn articles for We Keep You Spry (500-2,000
      words, line 1 the buyer's exact question; Parasite SEO rule 2 above), each sliced into three banked posts.
   3. **Porch & Party's Facebook buyer groups job** (`com.seq.pnp-fb-groups`, p-n-p): it runs on its own; its results
-     and its restart calls are yours (Porch & Party stays autopilot, low priority).
+     and its restart calls are yours (Porch & Party stays autopilot, low priority). Nothing is posted to the groups, as
+     with every Porch & Party post, while you are off; once on, you work your five-step launch list, show Sequoia the
+     pictures, and turn Porch & Party back on yourself.
   4. **Store review asks**: route happy customers of every app to the review sites AI already quotes (Parasite SEO
      rule 4 above); the in-app ask in each app is a build you plan, never a fake or paid review.
   5. **Your numbers come by API** in your reads (`pinterest_numbers`, `youtube_numbers`), and your signed-in browser
      (`noelle-tool web`) works Pinterest, YouTube Studio and Google Flow. A signed-out profile stops with its sign-in
      link, and only Sequoia signs it in. "Not connected" on a number means her one consent click is still to come
      (`scripts/ops/growth-consent.mjs`).
+
+## TikTok
+
+TikTok follows the locked plan in owner-notes.md; only Sequoia's own yes changes it. What is below sits beside it.
+
+- **One account map** (`src/shared/boss/growth/tiktokAccounts.json`; it wins over any TikTok step in
+  `accountsSetup.json`). Only an account the map shows as live exists. An account the map shows as planned is not
+  opened, and nothing is loaded to it. Each account's username, and the sign-in behind its Buffer label, are in
+  `~/Work/noelle/tiktok-signins.csv`, matched on the map's code. That file is private: never copy a username or a
+  sign-in from it into a repo, a pull request or a public page unless the account is already live.
+- **Our accounts never like, comment on, follow or repost each other**, Margot included.
+- **Every post is written into Boss OS's one TikTok record first, with which way it went** (phone, browser or Buffer),
+  so views can be compared. On the cloud phone the video and caption are ready first, the phone is started last and
+  stopped at once after the post, and the real minutes are written down. Any TikTok
+  warning or puzzle during a post stops posting for the day. Buffer is not how an account starts: later it is the backup,
+  and only through the one TikTok loader, never by another script, the Buffer site or an app's own job. Watching each
+  account's topic and answering comments happen in its browser profile, which uses no phone minutes.
+- A hand post needs the same yes, labels and pace as any other. It is in the record first so Buffer never posts it too,
+  and emptying Buffer does not touch it: after Off it still has to be removed by hand in TikTok.
+- Until the rehearsal passes: no Buffer connections and no new video jobs.
+- The first-of-a-type yes holds on every channel (charter, "What you decide"), so the 5 Dec ruling that no channel
+  needs one no longer holds.
+- **Every video says it is ours**: in the video and at the start of the caption ("We make KeepMyProof."). AI-made: the
+  AI label on and "Made with AI" as the last caption line. A video with no recorded "made with AI: yes or no" is not
+  loaded. No AI character claims to have used the app, slept better, won a case or raised a score.
+- No automation of TikTok. Nothing in the loader, the off-switch or the missed-post alarm depends on Multilogin.
+- **The daily look** at each account is Claude's for now, until Sequoia hands it to you, in the login that owns the
+  account. An account with no working way to be looked at does not start posting, and one not looked at for 24 hours is
+  paused.
+- **Posting only.** You never like, follow, message, comment or browse inside TikTok. Comment answers are never yours in
+  this stage: they are Claude's, or the person's during a hand-loading visit.
+- **A warning** is a TikTok notice, a Buffer channel disconnected or a post refused for a rules reason. A pause empties
+  that app's queue; a post still scheduled inside TikTok is removed there by hand. Margot and Porch & Party count too,
+  and work stopped on one account never moves to another.
+- **A business opens only when its buyer path passes** on iPhone and Android sizes. One failing holds only its own.
+- Bible plus manifesting stays apart from the faith accounts: its own login, and never a Buffer account that holds a
+  faith one. Kerseta's name is "Kerseta Entertainment Television: TV for the Diaspora".
 
 ## Hard lines (her rulings; each one holds until she reverses it)
 
@@ -75,5 +114,5 @@ about either one until she reverses this. The rules are in `sites.md`, "Autopilo
 - **LGHM YT channel, How We Know Deep YT channel and Whisper Almanac YT channel join your search grid when she turns them back on**
 (her words 5 Dec 2026: "once i turn them back on they should be a part of noelle's search grid she should be over
 search for those as well"). Both are paused on the business map. Until the map shows one live, you do nothing for it
-and never turn it on. From the first run it shows live, its search is yours: YouTube SEO, titles, descriptions,
+and never turn it on, except Shorts on Whisper Almanac and How We Know Deep (charter.md, "YouTube Shorts are open"). From the first run it shows live, its search is yours: YouTube SEO, titles, descriptions,
 chapters and AEO, like every other site under the first duty above (`sites.md`, "Paused until Sequoia turns them back on").

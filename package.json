@@ -18,6 +18,7 @@
     "settings:check": "node scripts/vault/vault.mjs run -- node scripts/deploy/owner-settings.mjs",
     "settings:push": "node scripts/vault/vault.mjs run -- node scripts/deploy/owner-settings.mjs --push",
     "deploy:mail-fanout": "node scripts/deploy/mail-fanout.mjs",
+    "deploy:grader": "node scripts/deploy/grader.mjs",
     "deploy:jobs-runner": "cd workers/jobs-runner && wrangler deploy",
     "dev": "npm run build && wrangler dev",
     "e2e": "node scripts/e2e/prepare-local.mjs && CI=true npx wrangler d1 migrations apply WP_OS_DB --local && node scripts/e2e/prepare-local.mjs --verify-only && playwright test",
@@ -351,6 +352,7 @@
     "validate:methods": "node scripts/skills/methods-sync.mjs --check && node scripts/skills/methods-sync.mjs --self-test"
   },
   "overrides": {
+    "ws": "8.23.4",
     "@anthropic-ai/sandbox-runtime": {
       "zod": "$zod"
     }

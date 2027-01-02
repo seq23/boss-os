@@ -31,6 +31,7 @@ export function eightRaiseLine(credits: { used?: number; budget?: number; kept?:
 export function itemId(kind: string, key: string): string;
 export function itemUrl(day: string, id: string): string;
 export function taskUrl(id: string): string;
+export function waitingDraftsLine(jobs: Array<Record<string, unknown>> | null | undefined): { text: string; links: Array<{ label?: string; url: string }> } | null;
 export const BRIEFING_URL: string;
 export const PROSPECTS_URL: string;
 export const CHANNEL: string;
@@ -89,6 +90,7 @@ export function winsFrom(o: { lpRows?: any[]; prospects?: any; deals?: number; n
 export const INVENTED_DETAIL: RegExp;
 export const MONEY_OR_OUTREACH: RegExp;
 export function teamStopsLine(tasks: any[]): string | null;
+export function agentCheckLine(rows: { body?: any }[] | null, now?: number): { line: string; red: boolean };
 /** Done for you order: an outcome NOT WORKING line 0, NOT CHECKED 1, working 2, any other line 3. */
 export function outcomeRank(line: unknown): number;
 export declare const isNotWorking: (l: unknown) => boolean;

@@ -780,7 +780,9 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    it. `npm run social-map:check` reads every grid site's entity.json sameAs and every repo's posting
    code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
    each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
-   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
+   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read. A live TikTok account in the TikTok
+   account map (`src/shared/boss/growth/tiktokAccounts.json`) has exactly one row here, carrying its code as
+   `account_code`.
 3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
    a gap is one clause in Simone's Monday cohesion line, never an email.
 4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
@@ -835,6 +837,15 @@ removed). Pinned by `tests/schedulePaused.test.ts`.
 Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling
 and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
 does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
+
+## The department map
+
+Her words, 1 Jan 2027: "add the department map to step 5 for both". Boss OS has nine departments in
+`src/shared/boss/departments.mjs`, each with one owner seat and one result, and every live seat is in exactly one.
+Work nobody was named for goes to the owner of its department, then to the lane's oldest seat. Code compares seat and
+department ids, never the name she reads, and a work item's department is its owner's (nothing is stored on it). A new
+seat or a new kind of work goes on the map in the same PR. Naming a department gives a seat no new power. West Peek OS
+keeps its own map in its own repo. Pinned by `tests/boss/departments.test.ts`.
 
 ## The Schedule: every scheduled job, every system
 
@@ -1053,17 +1064,39 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    moved back twice or with no real owner is a repair item; `scripts/ops/open-loops-audit.mjs` labels every open row,
    read-only. `docs/open-loops.md`. Pinned by `tests/boss/openLoopsScope.test.ts`.
 7. **Groups: a check is not unfinished work** (owner, 25 Dec 2026: "make sure open loops is updated and i think u
-   should overhaul the open loops groups --b/c checks for next day prob need their own section ?"). One rule puts each
-   row in exactly one group (`groupOf`, `boardOf`), used by the page, the route (`group`, `bucket` on each row), Today's
-   line and the morning email: **Needs you** (her open rows that no open step blocks, and rows waiting on her decision;
-   never folded), **Not working** (the last live check FAILED, or a team row three or more days past its day: real work, above the work list), **Working on** (the
-   agents' work by business; dated more than 14 days out folds under "Later, with a date"), **Checks** (only waiting to
-   be proven: `proving`, a row with a `proof_pr` that has not failed, or a row marked `is_check`; sub-headed Late,
-   Today, Tomorrow, This week, Later by the Central day; counted apart, never as unfinished work), then Parked and
-   Closed. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are stored in
-   `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`, only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result` itself, so an edit to a row already in `proving` keeps it. A
-   check's finish line, which may be a command, folds under "How it is checked". "Agent work" covers Working on and
-   parked rows, never Not working or Checks. Pinned by `tests/boss/openLoopsGroups.test.ts`.
+   should overhaul the open loops groups --b/c checks for next day prob need their own section ?"; her view of 31 Dec
+   2026 is rule 8). One rule puts each row in exactly one group (`groupOf`, `boardOf`), used by the page, the route
+   (`group`, `bucket` on each row), Today's line and the morning email. In page order: **Decide** (her open Decide and
+   untyped rows that no open step blocks, and rows in `decide`), with rows waiting on one of those folded under it;
+   **Projects**; **Checks** (only waiting to be proven: `proving`, a row typed Check, a row with a `proof_pr` that has
+   not failed, or a row marked `is_check`; the failed ones shown, the rest folded, sub-headed Late, Today, Tomorrow,
+   This week, Later by the Central day); then **Not sorted yet** (an older team row with no type; dated more than 14
+   days out folds under "Later, with a date"), To repair, Parked ideas and Closed. A row whose last live check FAILED,
+   or a team row three or more days past its day, is `broken` and is counted and shown with the Checks. A row with no
+   type is never hidden: it keeps the group its other fields give it. A list that cannot be read says "Could not
+   check", never that it is empty. A row is a check only by its fields, never by its words. FAIL and COULDN'T CHECK are
+   stored in `check_result` (migration 0441; post-land-check's writer and the daily proof read store it; in `proving`,
+   only a FAIL newer than the row's last change counts); an older row is read from the dated stamp at the START of its
+   next step only. A stored result is cleared only when the row moves into `proving` or a writer sends `check_result`
+   itself, so an edit to a row already in `proving` keeps it. A check's finish line, which may be a command, folds under
+   "How it is checked". "Agent work" is one count of every row this view leaves out among Not sorted yet, Later,
+   parked and growth rows, never Checks; its button shows whenever that count is above 0. The page's top line counts only
+   the unsorted rows in her view (hers and long builds) and says nothing about them at 0; the "Not sorted yet" heading
+   counts the rows listed under it and shows only when one is listed. A row typed Decide or Project
+   is never kept from the morning email or Today because its title holds a word such as "agent": the type decides. A
+   FAILED row always reaches the morning email. Pinned by `tests/boss/openLoopsGroups.test.ts` and
+   `tests/yourDay.test.ts`.
+8. **What a row is to her, and Friday** (owner, 31 Dec 2026: "most things should be mine and your things are like
+   checks for the day after"; "one big thing per week on fri"). `row_type` (migration 0457) is **Decide** or
+   **Project** (hers: decisions, money, accounts and every project she directs) or **Check** (a dated check the team
+   runs). A Decide or Project row is owned by her and is never a check; a Check is never in her name, and handing a row
+   across that line with only a Who edit clears its type, so it shows where its new owner puts it; on the page the Type
+   field follows Who as she changes it, and a refused Save says why. A row with no type
+   is older: nothing was sorted by the build, and its type is set row by row. `loop add` without a type saves as before.
+   **This Friday**: she picks one of her open projects that is not waiting on an earlier step, for the coming Friday (`POST /api/boss/open-loops/:id/friday`,
+   the day set by the server's Central clock); picking again replaces that Friday's pick, and a project picked for an
+   earlier Friday is not offered again until every open project has had its turn. Pinned by
+   `tests/boss/openLoopsTypes.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 
@@ -1161,6 +1194,10 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
    "Since the last issue" are not written (item 1's gap lines say so) and no second reader grades or repairs the issue (the header says
    it was not graded). It runs with AI credits off and no commands or file writes. A link is kept only when it resolves to the
    publisher's own page and answers; a claim resting only on a dropped link is dropped with it.
+8. **Camille's signals** (her yes 1 Jan 2027: "these are the only 3 to put back in"). Step 2 also names at most three things in
+   the day's news a department should act on. Each becomes one task for that department's owner, who answers act, defer, reject or
+   hold, with a reason. Each rests on a source in that issue. None goes to a paused business, and the same source is not sent to
+   the same department again for 14 days. No extra model run and no email; a morning with none is normal.
 
 ## The weekly briefing: Monday's issue on private-company secondaries
 
@@ -1238,7 +1275,7 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 4. **Never sent:** a business that is not live on the map, a suppressed or unsubscribed address, a person the outreach
    engine already has scheduled, past the first email and three follow-ups, or past the daily cap.
 5. **As Simone:** from her own mailbox, never in Sequoia's name, never `spry.vc`, with the CAN-SPAM footer, the
-   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the line saying an AI assistant sent it. Each send shows on Decided for you.
+   recipient's own unsubscribe link (also in the List-Unsubscribe header; no link, no send) and the AI line as the last line (below). Each send shows on Decided for you.
 6. **A reply comes back to whoever signed.** Simone's mail and Noelle's each reply to the sender's own mailbox, and a
    mail whose Reply-To is anyone else is refused. The person written to answering that mailbox is told to Sequoia (who,
    the subject, their words, and a warning when the mail could not be proven theirs). Nothing they wrote is run, nothing
@@ -1264,8 +1301,36 @@ through `send_outreach` (`src/worker/boss/agents/gatedSend.ts`, gates on her Mac
 - "Try again" and "Change" write from what she asked for and the previous words; an assistant's address is never
   rewritten in her name.
 - The West Peek mailbox is the default From only for West Peek's own mail (`FROM_REQUIRED`).
+- A From her Send cannot use is refused when filed (`FROM_CANNOT_SEND`), and so is a Gmail draft, which
+  `draft_for_her` has no writer for (`GMAIL_DRAFT_NOT_SET_UP`). Every From and every use of `sendOne` is listed in
+  `tests/sendOneSenders.test.ts`.
 - A draft whose card did not go out is shown by the next command run, for three days.
 - Tests: `tests/boss/simoneGatedSend.test.ts`, `tests/simoneChiefOfStaff.test.ts`.
+
+## The AI line on email an agent sends (1 Jan 2027)
+
+Her words, 1 Jan 2027: "i dont want it to be big or in the front of any ocrrespondence . should be at the end even beyoindthe signature".
+
+1. **Every email an agent sends on its own carries one small plain line** saying an AI assistant sent it, and it
+   is the last line: under the signature, the footer and the unsubscribe link (`src/shared/boss/mail/aiLine.mjs`).
+2. **Code refuses the send without it.** Every caller of the direct send says who approved the words. Unsaid, or
+   anything but the three known answers, is held (`APPROVAL_UNREADABLE`). No line is refused (`NO_AI_LINE`).
+3. **Words a partner approved or she typed go as they are**: the line is not required and nothing is added. That is a tapped reply or invitation answer, a
+   one-off list's approved words, the LP lists she approved. Mail to her is not touched, except that her Monday
+   contracts and grants digest keeps the Camille line it already had, now at the end.
+4. **Where it holds:** the direct send, the outreach send door, assistants' errand mail from her Mac, the government
+   reminders, the studio photo ask and the Porch & Party corporate sender. Email that a site in another repo writes
+   and sends by itself is not covered here. A bare bridge message raises no card and sends nothing.
+5. **The mail door checks the finished letter.** `postEmployeeMail` (`scripts/ops/notify.mjs`) reads the text and
+   the HTML exactly as they will leave, after any layout. A letter to anyone but her is not put through the
+   layout made for mail to her, so nothing can be added under the line or turn it into a list item.
+6. **Porch & Party corporate is held.** porchandparty901.com adds its footer after the text. The sender names the
+   line (`ai_line`) so the site puts the footer above it, and a live run sends nothing until the site's status
+   says `ai_line_last: true` (named stop `AI_LINE_NOT_LAST`). The line is 10px grey, the size of a legal footer.
+7. Every file that sends mail is classed in `tests/aiLineSenders.test.ts`; a new one fails until it is.
+
+Pinned by `tests/aiLine.test.ts`, `tests/boss/aiLineGate.test.ts`, `tests/aiLineSenders.test.ts`,
+`tests/boss/agentBridgeSendAsks.test.ts` and `tests/boss/simoneGatedSend.test.ts`.
 
 ## Simone: posting to social media
 
@@ -1430,7 +1495,7 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
 `src/worker/boss/mail/alertSend.ts`. Tests: `tests/boss/agentHeartbeat.test.ts`.
 
 1. Each turn writes a heartbeat. Simone's are her own route calls and the cloud claim; Noelle's are the `/noelle/*` calls that carry the machine token.
-2. The hourly check finds three things: quiet (no heartbeat past the expected gap, inside the hours the agent is scheduled), stuck (the same card failing again and again) and cost-spiking (today's spend far over the rolling norm).
+2. The hourly check finds three things: quiet, stuck (the same card failing again and again) and cost-spiking (today's spend far over the rolling norm). Noelle is quiet when she has no heartbeat past the expected gap, inside the hours she is scheduled. Simone is quiet (1 Jan 2027) when the Worker's one-minute check has been silent 15 minutes, when nothing can wake her for 15 minutes (her Mac's check stopped and GitHub is not taking her turns), or when no turn of hers has finished for 8 hours (not counted while the look is switched off). A sleeping Mac that GitHub covers is not an alarm.
 3. One block is one alert. It is sent again only after the trouble has cleared and come back, and never within 12 hours of the last one.
 4. Noelle's alert is filed first as a card for Simone, then emailed. Every alert goes to her two developer addresses, subject starting "🔴 STUCK — NEEDS YOU:", with a red banner.
 5. The sender takes no recipient from its caller. A send that fails is tried again; a heartbeat that cannot be read is reported as not checked, never as fine.
@@ -1442,6 +1507,21 @@ alerts"; "make same changes to simone and noelle". Code: `src/worker/boss/agents
    and nothing said so). The next hourly check opens Simone's card, first in her queue, and emails the developer,
    since only she can set a secret; one alert per block, never within 12 hours of the last (item 3); it closes when a
    turn on the same side (GitHub or her Mac) answers.
+10. **She is woken on demand (1 Jan 2027).** Her words: "the oint tis to have agents always be a ble to reespond and
+    answer on demand and be triggered to awake when an event happens and pinged at least hourly even if no events happen
+    to be alert as much as possible"; "why dont u pick what cadence is best dont jsut default to what i said". The order
+    is her Mac first, then GitHub. Events ring at once. A code check with no model runs every minute on the Mac and in
+    the Worker. An urgent item (her own asks, partner words, high risk) waits 2 minutes for the Mac, a routine one 10;
+    with two Mac check-ins missed, GitHub takes it at once. An unchanged item wakes her once, then after an hour. A run
+    GitHub accepts and never starts is given back after 10 minutes (5 when the backup can take it, item 11). A full model look is filed only after 4 hours with
+    no finished turn: never two waiting, behind every real ask, at most 6 a day, a failed one not retried within an
+    hour, and it emails nobody by itself. Noelle gets no look, and no wake at all while she is off. The numbers and the
+    two switches (`agent_wake_fast`, `agent_look`) are in `agents/wakeTimes.ts`. Code: `agents/wake.ts`,
+    `scripts/ops/agent-wake.mjs`. Test: `tests/boss/agentWake.test.ts`.
+11. The Cloudflare backup is third in line, after her Mac and GitHub (1 Jan 2027), and off until the `agents_container` setting says `on`. Three of its turns in a row with no answer is one alert through the same door (`CONTAINER_FAILURES`); it closes once a backup turn answers or the backup is switched off. No new email and no second queue. GitHub hands off to it (1 Jan 2027): a run that has not started in 5 minutes, or at once while GitHub is refusing or down, and only for an ask her Mac has already had its time on. One runner holds a turn at a time; a lost run gets one backup try; 12 backup starts an hour at most, and 5 minutes off after a failed one. The text-only cloud answer waits only for an ask it can take right now: not after a failed start, not at the hour's limit, not while it is working another ask, and never for an ask it already tried and did not answer. So switching it on leaves no ask with less than it gets with it off, except that one runner holds a turn at a time: an ask that arrives while the backup is working waits for it, 20 minutes at most for each ask waiting ahead of it: a working backup turn is stopped by then and its ask given back, as for any backup turn that stops (a backup that died silently is given up within half an hour). An ask of hers (mail, Tell Simone, her page, voice) that a backup turn ran out of time on goes to the text-only answer, or to her Mac, before the backup takes it again; the text-only answer cannot start on it while the backup still holds it. Once it is 30 minutes old and past its wait, with her Mac away, no new backup turn starts for any ask until the text-only answer has tried it, for 15 minutes at most (2 Jan 2027). An ask the text-only answer never takes stays with the backup. A Noelle call GitHub refuses to start is marked for the backup, which still takes only her own written `run`. With GitHub unreachable a turn runs the image's own saved code if that is at most 14 days old (never half a tree), its answer says nothing was pushed or landed, and older saved code is a named stop. There is no second timer. Noelle only once her switch reads run and the business map has her live. Code: `agents/cloud/turns.ts`, `agents/wake.ts`. Test: `tests/boss/agentHandoff.test.ts`.
+12. Off means stopped (2 Jan 2027): turning `agents_container` off also stops a turn already running, and that turn's ask goes back to the queue, uncounted and not done. "Stop everything", said on the Simone page or by her email, does the same at once, and says a turn is still stopping when that cannot be confirmed; Resume starts and stops nothing. Old jobs-runner images (her yes, 2 Jan 2027: delete the old backup copies, keeping the newest 10 of each kind plus anything in use) are deleted by hand only, against a list that was printed and read first; the deploy only lists. Kept: the newest 10 of each kind, and every image that is running, rolling out or ran just before. Cloudflare does not say which image an older Worker version runs, and the list says so. A list that cannot be read, is missing one of the two applications, or is shorter than the one that was read deletes nothing. The TEST turn's blocked code fetch is her sign-in only, names one ask marked TEST, is used once and expires in an hour. Tests: `tests/boss/agentTurnRunner.test.ts`, `tests/imageCleanup.test.ts`.
+13. The agent cannot read the runner's keys (2 Jan 2027): in the backup container `claude`, `codex` and `agy` each run in a process namespace of their own, with the runner's code read-only and without the runner's keys; one that cannot get that room does not run. Claude's own sign-in key stays in Claude's process, which its shell cannot see and its file tools are refused from reading. Code: `workers/jobs-runner/jail/`. Proof, on the built image with made-up keys: `scripts/ops/jail-proof.mjs`. Test: `tests/agentTurnContainer.test.ts`.
+14. What the jail takes away as well (2 Jan 2027): the runner runs git only from folders no jailed program can write; a jailed program cannot make a checkout under `~/GitHub`, so `ai-run` never runs `npm` in a folder an agent made; the socket her tools answer on is in a folder that only her own turn's jail sees, read-only, so a helper's shell has no way to her tools, those that send, delete or change an account included; each CLI's sign-in folder is readable by that CLI alone; a lockfile changed on main is never installed outside a jail (the turn runs the image's own code for up to 14 days, then stops until the image is rebuilt); Claude's auto memory is off. What the runner writes for a turn and later reads or trusts (settings, rules, session log, codex.log, Noelle's settings), the list of her own pull requests and ai-run's limit notes are where a helper cannot change them or leave a link; Codex's answer is read from what it printed. The backup in the container is Claude, then Codex once she has signed it in. What is left, and what a helper's shell can still do, is listed in [the TEST turns page](CLOUD_BACKUP_TEST_TURNS.md#what-a-helpers-shell-can-still-read). Code: `scripts/ops/lib/private-dir.mjs`, `workers/jobs-runner/jail/`. Proof, on the built image with made-up values: `scripts/ops/jail-proof.mjs`. Tests: `tests/agentTurnContainer.test.ts`, `tests/agentTurnStops.test.ts`, `tests/simoneGitHub.test.ts`.
 
 
 ## The Agent Bridge
@@ -1544,3 +1624,50 @@ refuses a tap on words that changed, a task moved to someone else (it gets a new
 "Go ahead" on a task paused before its yes is that yes, so the button and the card say so before the tap. A flag sent
 only to the leads makes no card for her. The ordinary judgement route cannot write a bridge card. A read that fails says it could not check. Switches: the
 whole bridge and one per agent, on the board and on On and off, each asked twice. Dot's box also links to "Disconnect Dot", only when that page exists.
+
+## The outside grader
+
+Agents plan step p0-grader (her yes 1 Jan 2027: "ok put the full plan in the handoff and go"). Code: `src/grader/`
+(its own Worker, `boss-os-grader`) and `src/worker/boss/agents/graderDoor.ts`. Tests: `tests/boss/p0-grader.test.ts`,
+`tests/boss/p0-graderDoor.test.ts`, `tests/p0-graderRunner.test.ts`, `tests/p0-graderDeploy.test.ts`.
+
+1. Each morning (filed 04:30 to 05:00 Central, graded from 05:45, before the 06:40 morning email) each agent gets one TEST and must show three powers
+   by their side effects: it read the fixture, it handed a card to a worker, and its TEST mail arrived. No model grades.
+2. A missing power is red, with its cause. Records that cannot be read are "could not check": never red, never green.
+   An agent whose door does not exist yet is "not checked yet". Green needs all three; "full" needs 7 green mornings in a row.
+3. Noelle off or paused shows as off, never red, and nothing is filed for her. No other agent can be off. She has no
+   TEST path yet, so once she is turned on she shows red until one is built.
+4. The grader's mail address takes TEST mail carrying the day's code only. It reads the address and the subject, never
+   the body, and stores only when the mail came and whether it held the check word.
+5. A TEST turn can read only the grader's own fixture and send only one ring, to the grader. It cannot read her mail,
+   send anywhere else, message a colleague, keep notes or ask her anything. The ring goes from the one mailbox
+   Simone sends from on her word.
+6. The first run keeps the past 14 days of run records as the baseline. For 14 days a crossed threshold is only
+   reported; after that it files a card to Simone naming the phase's switch. With no baseline figure the line says
+   the threshold is unknown, never that it held.
+   That card is code's, never her word: it cannot send, and she cannot hand it to a colleague. Her tries on it are
+   capped, and "Decided for you" says the outside check filed it.
+   A TEST can be claimed on the day it was filed only; the next filing closes an old one.
+7. The morning email names each red agent and what it could not do; a green morning is one short line. Each red or
+   unread agent opens its own alarm. A repair is opened only for a red of Simone or Noelle: never for "could not
+   check", a drill, or Wren or Walker, whose failing turns, and TESTs their own door could not do, West Peek OS's own chief
+   health files. A grader that stops is flagged like any other silent job (`boss-os-grader` on the
+   Schedule); one that has never reported is said in that email as could not check.
+8. One forced red, set by `FORCE_RED` in `workers/grader/wrangler.toml`, proves the alarm on a set day.
+9. Wren and Walker are tested through West Peek OS's own door (`GraderDoor`, a service binding; West Peek OS
+   `docs/OPERATIONS.md`, "The outside grader's door"). No model turn is spent, so what it proves is narrow: read is a
+   fixture the door stores itself, opened by the reader behind the chief's mail-read tool (no mail is received); card is
+   the filing every card goes through, made by the system and not by the chief's tool; send is the door's own function,
+   to one fixed address, on the same mail transport. Receiving mail is not tested yet, and the morning line says so.
+   Only pass or fail evidence, power names and counts cross: never a name, a card's words, mail text or LP data. A TEST
+   the door could not do is asked again while the filing window is open, and only what is not done is done again.
+10. Because that door spends no turn, a chief is also judged on the turns already run in the last 26 hours, by the rules
+    of West Peek OS's hourly health check: none finished, turns failing, or work waiting with nothing picking it up is
+    red however well the powers test. Seats used up, or a door that says nothing about turns, is "could not check":
+    never red, never green. While a partner's stop is on in West Peek OS both read off, with that reason.
+11. Each agent's baseline is filled when its run records are first read, over the same 14 days as everyone's. A door
+    that is down or arrives late is asked again; it never leaves an agent without a threshold for good, and never hides
+    the other system's records.
+12. West Peek OS is deployed with `GraderDoor` before the grader deploys, or wrangler refuses the binding.
+
+Not built: Noelle's TEST path.

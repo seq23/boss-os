@@ -16,7 +16,11 @@ import { hourlyLanes, recordRun } from "./boss/agents/runRecord";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { fileDueSimoneSchedule } from "./boss/agents/simoneSchedule";
 import { routeNoelleWhenMacIsDown } from "./boss/agents/noelleFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { reapCloud } from "./boss/agents/cloud/turns";
+import { wakeTick } from "./boss/agents/wake";
+import { noelleRunning } from "./boss/lib/noelleRunning";
+import { WAKE_CRON } from "./boss/agents/wakeTimes";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossCloudflareRead, runBossSwitchRead, runBossStopRead, runBossAgentBridge, toBossEnv as toBossEnvForCron } from "./bossMount";
 import { handlePosting, POSTING_PREFIX } from "./boss/switches/posting";
 import { wellKnown } from "./boss/routes/agentBridgeOAuth";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
@@ -215,6 +219,7 @@ export async function handleRequest(
 }
 
 export { BrainReader } from "./boss/brains/brainReader";
+export { GraderDoor } from "./boss/agents/graderDoor";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -365,6 +370,11 @@ export default {
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const now = new Date();
+    // THE ONE-MINUTE TICK only wakes the agents (agents/wake.ts); it returns so no hourly lane runs from it.
+    if (event?.cron === WAKE_CRON) {
+      ctx.waitUntil(wakeTick(toBossEnvForCron(env), now.getTime()).catch((e) => console.error(`wake tick failed (${e instanceof Error ? e.message : String(e)})`)));
+      return;
+    }
     /*
      * THE FIVE-MINUTE TICK is the one tick that MOVES WORK (27 Nov 2026, Camille's briefing late for the
      * morning email): the duty clock and then the queue drain, so a duty due at 04:00 is a run parked for
@@ -382,7 +392,13 @@ export default {
       ctx.waitUntil(runBossStopRead(toBossEnvForCron(env), now.getTime())
         .then((r) => { if (r.failed.length) console.error("boss stop read: runs not read", JSON.stringify(r.failed)); })
         .catch((err) => console.error("boss stop read failed", err)));
-      // The owner’s stop ("stop everything") holds everything below; only the two above still run.
+      // A container turn that died without a word gives its ask back once its lease has run out. Under her stop too:
+      // it only gives back (no try counted while stopped), and a turn her stop could not destroy may never call again.
+      for (const agent of ["simone", "noelle"] as const) {
+        ctx.waitUntil(reapCloud(toBossEnvForCron(env), agent, now.getTime())
+          .catch(() => console.error("A dead container turn could not be given back")));
+      }
+      // The owner’s stop ("stop everything") holds everything below; only the ones above still run.
       if (!(await operatingStopped(env.WP_OS_DB))) {
         ctx.waitUntil(runBossCloudClock(toBossEnvForCron(env), now.getTime()).then(() => undefined).catch((err) => console.error("boss cloud clock failed", err)));
         // The follow-ups Simone booked for herself are filed when they come due.
@@ -391,7 +407,7 @@ export default {
           .catch((err) => console.error("Simone’s follow-ups could not be filed", err)));
         ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())
           .catch(() => console.error("Simone’s cloud fallback could not finish")));
-        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime())
+        ctx.waitUntil(routeNoelleWhenMacIsDown(toBossEnvForCron(env), now.getTime(), undefined, undefined, noelleRunning)
           .catch(() => console.error("Noelle’s failover could not finish")));
         ctx.waitUntil(
           runBossDutyClock(toBossEnvForCron(env), now.getTime())
@@ -445,6 +461,13 @@ export default {
       runBossModelUsage(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran) console.log("boss model usage", JSON.stringify(r));
       }).catch(hourly.failed("model usage")),
+    );
+    // The month's Cloudflare charges, so the budget gate does not depend on her Mac being on.
+    hourly.waitUntil(
+      runBossCloudflareRead(toBossEnvForCron(env), now.getTime()).then((r) => {
+        // Totals and product names only.
+        if (r.read) console.log("boss cloudflare month", JSON.stringify(r));
+      }).catch(hourly.failed("cloudflare reading")),
     );
     // Open Loops: once a day from 05:00 Central, the morning section and the overdue repairs.
     hourly.waitUntil(

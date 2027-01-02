@@ -1345,7 +1345,7 @@ async function tell(key, msg, { dry = DRY, kind = "note" } = {}) {
     return true;
   }
   const { sendAsEmployee, ownerTo } = await import("./notify.mjs");
-  const r = await sendAsEmployee("Simone", { to: ownerTo(), subject: msg.subject, layout: msg.layout, owner: msg.owner });
+  const r = await sendAsEmployee("Simone", { to: ownerTo(), subject: msg.subject, layout: msg.layout, owner: msg.owner, alert: "owner-question" });
   if (!r.ok) { console.error(`NAMED STOP [SEND_REFUSED] "${msg.subject}" was not sent: ${r.error}`); return false; }
   OUT.emailed = true;
   await mark();

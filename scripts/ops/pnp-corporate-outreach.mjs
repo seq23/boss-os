@@ -13,6 +13,7 @@ import { codexSeatUsable } from "../lib/codex-seat.mjs";
 import { writeMorningSection, morningDir } from "../../src/shared/boss/mail/morning.mjs";
 import { DAILY_FIRST_CAP, NB_MAX_AGE_DAYS, SEASON, SEND_GAP_MS, assertStatus, blocked, chicagoDay, contactRules, promptExclusions, firstCap, freshCheck, parseContract, planSends, renderEmail, seasonOver, stopReason, thisSeason, validProspect, weekday } from "../../src/shared/boss/pnp/outreach.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { aiLineFor, aiLineProblem, placeAiLine } from "../../src/shared/boss/mail/aiLine.mjs";
 import { SYSTEM_SENDER, orgOf } from "../../src/shared/boss/mail/agentReplies.mjs";
 
 const home = path.join(os.homedir(), ".boss-os");
@@ -35,6 +36,9 @@ export function localConfig(env = process.env) {
   return { contract, origin, token };
 }
 
+/** The approved words with the AI line as their last line, once. */
+const disclosed = (mail) => ({ ...mail, text: placeAiLine(mail.text, aiLineFor("Porch & Party")) });
+
 export function senderClient({ origin, token }, fetchImpl = fetch) {
   const call = async (p, body) => {
     const r = await fetchImpl(new URL(p, origin), { method: body ? "POST" : "GET", redirect: "error", headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -49,7 +53,13 @@ export function senderClient({ origin, token }, fetchImpl = fetch) {
     replies: (since) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(since))) throw new Error("A since day is required."); return call(`/api/outreach/replies?since=${since}`); },
     // Not in the shared contract: an optional extra source for the do-not-contact list. Absent = null.
     settings: async () => { optional = true; try { return await call("/api/outreach/settings"); } finally { optional = false; } },
-    send: (body) => call("/api/outreach/send", body),
+    // THE AI LINE GATE (1 Jan 2027). An agent sends these to leads no partner picked, so a body whose
+    // last line does not say so never leaves; `unsent` gives the claim back for a later run.
+    send: (body) => {
+      const noLine = aiLineProblem({ text: body?.text, approval: "none" });
+      // `ai_line` names that line to the site, which then puts its footer above it (p-n-p, 1 Jan 2027).
+      return noLine ? Promise.resolve({ ok: false, unsent: true, reason: noLine }) : call("/api/outreach/send", { ...body, ai_line: aiLineFor("Porch & Party") });
+    },
     // A person's two switches on the sender's automatic pause. The scheduled run never calls this.
     pause: (body) => call("/api/outreach/pause", body),
   };
@@ -221,6 +231,10 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     if (!template.approved || template.approved > chicagoDay(now) || template.approvedHash !== words) {
       return hold("WORDS_NOT_APPROVED", `The ${SEASON.name} words have no "Approved: YYYY-MM-DD ${words}" line dated today or earlier (${words} stands for these exact words; the line is written only on the owner's yes); nothing is sent.`);
     }
+    // A copy of the site that does not say this puts its footer under the AI line, so no send goes to it.
+    if (status.ai_line_last !== true) {
+      return hold("AI_LINE_NOT_LAST", "porchandparty901.com would put its footer under the line saying an AI wrote the email, so nothing is sent until the site's change that keeps that line last is live.");
+    }
   }
   status = await withExclusions(status, sender, localList);
   let unread = false;
@@ -240,7 +254,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     }
     // Would-be first emails, as if NeverBounce passed every new address. Nothing is stored or sent.
     const plan = unread ? [] : planSends([...rows, ...candidates.map((r, i) => ({ ...r, id: `candidate_${i}`, state: "verified", nb_verdict: "valid", found_at: now, verified_at: now }))], status, now);
-    preview(plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) })));
+    preview(plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...disclosed(renderEmail(template, row, touch === 2)), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) })));
     return { sent: 0, planned: plan.length, candidates: candidates.length };
   }
   const post = (body) => desk.post(deskPath, body);
@@ -278,7 +292,7 @@ export async function runOutreach({ live = false, now = Date.now(), sender, desk
     report({ status, stopped: null, sent: 0 });
     return { sent: 0, planned: 0, noWork };
   }
-  const previews = plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...renderEmail(template, row, touch === 2), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) }));
+  const previews = plan.map(({ row, touch }) => ({ prospect_id: row.id, company: row.company, to: row.contact_email, ...disclosed(renderEmail(template, row, touch === 2)), ...(touch === 2 ? { in_reply_to: row.first_message_id } : {}) }));
   preview(previews);
   let sent = 0;
   for (let i = 0; i < plan.length; i++) {

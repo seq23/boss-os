@@ -270,9 +270,9 @@ describe("replies: real ones to her, a price question with a suggested price, Mo
     const hosts: string[] = [];
     const model = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       hosts.push(new URL(String(url)).host);
-      return Response.json({ id: `msg_t2r_groups_${crypto.randomUUID()}`, usage: { input_tokens: 900, output_tokens: 80 }, content: [{
-        type: "tool_use", id: "toolu_t2r", name: "outreach_reply", input: { classification: "interested", replyNeed: "asks",
-          groupSize: 30, asksPrice: true, excerpt: "We have about 30 families. How much would it be after the trial?" },
+      return Response.json({ id: `msg_t2r_groups_${crypto.randomUUID()}`, usage: { input_tokens: 900, output_tokens: 80 }, stop_reason: "end_turn", content: [{
+        type: "text", text: JSON.stringify({ classification: "interested", replyNeed: "asks",
+          groupSize: 30, asksPrice: true, excerpt: "We have about 30 families. How much would it be after the trial?" }),
       }] });
     });
     try {

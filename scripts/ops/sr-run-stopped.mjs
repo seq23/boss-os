@@ -28,8 +28,8 @@ export function waitingNote(code, sentence, cleared = false) {
     title: "Search Readiness is waiting to resume",
     finish_line: "the Search Readiness fix queue reaches zero",
     next_step: code === "AI_USAGE_EXHAUSTED"
-      ? "Wait for the AI usage reset; the next 22:15 Central run tries the queue again."
-      : "Wait for the network to return; the next 22:15 Central run tries the queue again.",
+      ? "Wait for the AI usage reset; the next Wednesday night run tries the queue again."
+      : "Wait for the network to return; the next Wednesday night run tries the queue again.",
     ...(cleared ? { cleared: true } : {}),
   };
 }

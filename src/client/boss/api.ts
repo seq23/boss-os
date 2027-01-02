@@ -233,6 +233,7 @@ export const api = {
   // Open Loops (1 Nov 2026): everything approved but not finished (routes/openLoops.ts).
   openLoops: () => call<{ loops: import("@shared/boss/openLoops/openLoops.mjs").Loop[]; waiting: number; names: Record<string, string>; today: string }>("/open-loops"),
   createOpenLoop: (body: Record<string, unknown>) => call<{ loop: any }>("/open-loops", post("", body)),
+  pickFriday: (id: string, pick: boolean) => call<{ day: string; loop: any }>(`/open-loops/${encodeURIComponent(id)}/friday`, post("", { pick })),
   updateOpenLoop: (id: string, body: Record<string, unknown>) => call<{ loop: any }>(`/open-loops/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
   // Updates (7 Nov 2026): the notices that need nothing from her (routes/taskNotices.ts /updates).
   updates: () => call<{ rows: import("@shared/boss/mail/noticeGate.mjs").UpdateRow[]; summary: import("@shared/boss/mail/noticeGate.mjs").UpdatesSummary; line: string | null; days: number; notes?: { count: number | null; line: string } }>("/task-notices/updates"),
@@ -253,6 +254,8 @@ export const api = {
   growthNote: (business: string, text: string) =>
     call<{ card: { key: string; label: string; brain: string }; day: string; already: boolean; where: string }>("/growth/notes", post("", { business, text })),
   scorecard: () => call<{ state: { at: number; week: string; rows: Record<string, any> } | null; strays: any[]; dailyChecks?: Record<string, { day: string; status: string; note: string }>; workerChecks?: { id: string; name: string; state: string; evidence: string }[] }>("/scorecard"),
+  // What each service on the Accounts map costs (routes/serviceCosts.ts).
+  serviceCosts: () => call<{ rows: import("@shared/boss/maps/serviceCosts.mjs").ServiceCost[] }>("/service-costs"),
   // The AI keys map's private half (routes/aiKeys.ts): last 4 characters and the newest quarterly check.
   aiKeys: () => call<{ check_id: string | null; checked_at: number | null; rows: import("@shared/boss/maps/aiKeys.mjs").KeyResult[]; mismatches: { name: string; why: string }[] }>("/ai-keys"),
   validators: () => call<{ matrix: import("@shared/boss/validators/matrix.mjs").Matrix | null; summary: string | null; flagged: string | null }>("/validators"),
@@ -435,8 +438,8 @@ export const api = {
     call<{ accounts: SimoneGoogleAccount[] }>("/simone/accounts/switch", post("", { address, enabled })),
   disconnectSimoneAccount: (address: string) =>
     call<{ accounts: SimoneGoogleAccount[] }>("/simone/accounts/disconnect", post("", { address })),
-  simoneStop: () => call<{ stopped: boolean }>("/simone/stop"),
-  setSimoneStop: (stopped: boolean) => call<{ stopped: boolean }>("/simone/stop", post("", { stopped })),
+  simoneStop: () => call<{ stopped: boolean; note?: string }>("/simone/stop"),
+  setSimoneStop: (stopped: boolean) => call<{ stopped: boolean; note?: string }>("/simone/stop", post("", { stopped })),
 
   answerQuestion: (id: string, body: { answer?: string; withdraw?: string }) =>
     call<{ answered_at: number | null; opened_work: boolean; note: string }>(`/intake/questions/${encodeURIComponent(id)}/answer`, post("", body)),

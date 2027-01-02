@@ -84,6 +84,8 @@ describe("Simone's business email", () => {
       .first<{ unsub_token: string; state: string }>())!;
     expect(token.state).toBe("done");
     for (const line of ["AI assistant for KeepMyProof.", "100 Invented Street", token.unsub_token]) expect(work.own_sends[0].text).toContain(line);
+    // The AI line is the very last line, under the footer and the leave link (1 Jan 2027).
+    expect(work.own_sends[0].text.trimEnd().split("\n").pop()).toBe("Sent by Simone, an AI assistant for KeepMyProof.");
     // A way to the thing written about. Her own mailbox takes the replies, so no other name is brought in.
     expect(work.own_sends[0].text).toContain("KeepMyProof: https://keepmyproof.com\n");
     expect(work.own_sends[0].text).not.toContain("Replies go to Simone");
@@ -174,6 +176,26 @@ describe("Simone's business email", () => {
     expect(await send({}, await passed())).toMatchObject({ ok: false, code: "FIRST_OF_KIND", requires_tap: true });
     expect(await held()).toHaveLength(1);
     expect(gmail).toHaveLength(0);
+  });
+
+  it.each([
+    ["her words carry their own AI line", "Good to meet you on Tuesday.\n\nSent by Simone, an AI assistant for KeepMyProof.", "New words.", "Good to meet you on Tuesday."],
+    ["her words have gaps in them", "Good to meet you.\n\n\n\nOn Tuesday.", "New words.", "Good to meet you.\n\nOn Tuesday."],
+    ["the new words bring an AI line too", "Good to meet you on Tuesday.", "New words.\n\nSent by Simone, an AI assistant for KeepMyProof.", "Good to meet you on Tuesday."],
+  ])("keeps the whole unsubscribe link, and one AI line last, when %s", async (_why, body, text, message) => {
+    await address();
+    await send({ body }, await passed({ body }));
+    await env.DB.prepare(`UPDATE boss_commands SET state = 'drafting' WHERE kind = 'email' AND state = 'shown'`).run();
+    const row = (await env.DB.prepare(`SELECT id, spec, json_extract(result,'$.draft_text') AS first FROM boss_commands WHERE state = 'drafting'`).first<{ id: string; spec: string; first: string }>())!;
+    await apiJson(`/api/commands/${row.id}/draft`, { method: "POST", body: { subject: "A quick note", text } });
+    const words = (await env.DB.prepare(`SELECT json_extract(result,'$.draft_text') AS t FROM boss_commands WHERE id = ?`).bind(row.id).first<{ t: string }>())!.t;
+    const { unsubscribe_url: link, footer } = JSON.parse(row.spec) as { unsubscribe_url: string; footer: string };
+    expect(words).toContain("New words.");
+    expect(words.split(link)).toHaveLength(2);
+    // Everything under the message, from its first letter: nothing cut off it.
+    expect(row.first.trim()).toBe(`${message}\n\n${footer}`);
+    expect(words.match(/an AI assistant for/g)).toHaveLength(1);
+    expect(words.trim().split("\n").at(-1)).toMatch(/^Sent by Simone, an AI assistant for .+\.$/);
   });
 
   it("keeps the unsubscribe link and the disclosure line on a new version of a held draft", async () => {
@@ -522,7 +544,7 @@ describe("what can never go, and what waits for her yes", () => {
   const herYes = async (id: string) => (await api(`/api/auth/tap/${(await row(id))!.tap_token}?do=send`, { method: "POST" })).text();
 
   it("refuses a TEST send with a spry.vc From at the send gate, before Google is called at all", async () => {
-    const out = await sendOne(env, { from: FROM_SPRY, to: TO, subject: "TEST", text: "TEST" });
+    const out = await sendOne(env, { from: FROM_SPRY, to: TO, subject: "TEST", text: "TEST", approval: "partner" });
     expect(out).toEqual({ ok: false, why: `${FROM_SPRY} is not a mailbox Simone may send from` });
     expect(calls).toEqual([]);
   });

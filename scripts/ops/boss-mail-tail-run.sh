@@ -105,6 +105,8 @@ if OUT="$(cd "$REPO" && node scripts/vault/vault.mjs run -- node scripts/ops/bos
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $OUT" >> "$REPORT_LOG"
 else
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) FAILED to fold $REPORT_FILE into the morning email: $OUT" >> "$REPORT_LOG"
-  /usr/bin/osascript -e "display notification \"Tail report not folded — see $REPORT_LOG\" with title \"Boss OS tail\" sound name \"Basso\"" >/dev/null 2>&1
+  # Simone's card first (the alert door); the pop-up only when no card can be raised.
+  (cd "$REPO" && node scripts/vault/vault.mjs run -- node scripts/ops/alert-card.mjs job-alert job:boss-mail-tail "The tail report was not folded into the morning email") >> "$REPORT_LOG" 2>&1 \
+    || /usr/bin/osascript -e "display notification \"Tail report not folded — see $REPORT_LOG\" with title \"Boss OS tail\" sound name \"Basso\"" >/dev/null 2>&1
 fi
 rm -f "$PROMPT_FILE"

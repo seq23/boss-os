@@ -1,5 +1,5 @@
 {
-  "_about": "The dated setup plan for her 5 Dec 2026 accounts plan (accountsPlan.json). Noelle runs it in order; while Noelle is off, Claude runs it. Only a name she has not picked, a password, a verification code or a consent screen waits for Sequoia, as one prepared click. Buffer is the free plan: 3 channels per Buffer login, so no new spend. Read by tests/accountsSetup.test.ts: every account the plan keeps has a step here.",
+  "_about": "The dated setup plan for her 5 Dec 2026 accounts plan (accountsPlan.json). Noelle runs it in order; while Noelle is off, Claude runs it. Only a name she has not picked, a password, a verification code or a consent screen waits for Sequoia, as one prepared click. Buffer is the free plan: 3 channels per Buffer login, so no new spend. Read by tests/accountsSetup.test.ts: every account the plan keeps has a step here. TikTok accounts themselves are listed in tiktokAccounts.json (1 Jan 2027), which wins over any TikTok step below.",
   "decided": "2026-12-05",
   "sitting": { "date": "2026-12-07", "minutes": 20, "where": "her Chrome, every page opened and filled first; she only types passwords and codes and presses the consent buttons" },
   "steps": [

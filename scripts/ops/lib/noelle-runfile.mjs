@@ -44,7 +44,7 @@ export function readRunFile(dir, name, { max = RUN_FILE_MAX } = {}) {
     let got = 0, n;
     while (got <= max && (n = readSync(fd, buf, got, max + 1 - got, null)) > 0) got += n;
     if (got > max) throw refuse(name, `grew past the ${max}-byte cap while it was read`);
-    return { text: buf.subarray(0, got).toString("utf8"), modified: st.mtime.toISOString().slice(0, 10) };
+    return { text: buf.subarray(0, got).toString("utf8"), modified: st.mtime.toISOString() };
   } finally { closeSync(fd); }
 }
 

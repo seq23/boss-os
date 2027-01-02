@@ -319,9 +319,9 @@ async function onTheMac<T>(send: (fake: typeof fetch) => Promise<T>) {
   const mails: any[] = [];
   const asked: string[] = [];
   const fake = (async (url: unknown, init: any) => {
-    // Signing in and recording a sent mail are part of every send: anything else asked of Boss OS is a hold or a repair job.
+    // Signing in, raising the alert card and recording a sent mail are part of every send: anything else asked of Boss OS is a hold or a repair job.
     if (String(url).includes("resend")) mails.push(JSON.parse(init.body));
-    else if (!/\/api\/boss\/(auth\/unlock|mail\/sent)$/.test(String(url))) asked.push(String(url));
+    else if (!/\/api\/boss\/(auth\/unlock|mail\/sent|alarms\/alert)$/.test(String(url))) asked.push(String(url));
     return Response.json({ id: "re_fixture", data: {} });
   }) as typeof fetch;
   try {

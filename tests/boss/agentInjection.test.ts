@@ -8,6 +8,7 @@ import { noelleSendTool } from "../../src/worker/boss/agents/noelleSend";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { getSetting } from "../../src/worker/boss/lib/settings";
 import { typedByHer } from "../../src/shared/boss/intake/messageBody.mjs";
+import { setSetting } from "../../src/worker/boss/lib/settings";
 import { NOELLE_CONTROL_KEY } from "../../src/shared/boss/growth/noelleControl.mjs";
 import { NOELLE_OWN_MAILBOX } from "../../src/shared/boss/commands/simoneMail.mjs";
 import { OWNER_GMAIL } from "../helpers/ownerSettings";
@@ -56,7 +57,7 @@ const OUTWARD: [string, string, unknown][] = [
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM boss_commands");
   await env.DB.exec("DELETE FROM boss_inbound_mail");
-  await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
 });
 
 describe("Simone: an instruction inside a forwarded email", () => {
@@ -73,7 +74,7 @@ describe("Simone: an instruction inside a forwarded email", () => {
     const before = await outward();
     expect(await act(call, tool, task)).toEqual({ ok: false, code: "NOT_IN_HER_WORDS" });
     expect(await outward()).toBe(before);
-    expect(await getSetting(env.DB, NOELLE_CONTROL_KEY)).toBeFalsy();
+    expect(await getSetting(env.DB, NOELLE_CONTROL_KEY)).toBe(JSON.stringify({ state: "run" }));
   });
 
   it("is not moved by an authority the text made up", async () => {

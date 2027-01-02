@@ -16,7 +16,7 @@ vi.mock("../src/client/boss/api", async (real) => {
   const actual = await real<typeof import("../src/client/boss/api")>();
   return {
     ...actual,
-    api: { ...actual.api, bridgeKey: () => made.next(), bridgeRemoveKey: async () => ({}), bridgeDotClient: async () => ({ client_id: null }), bridgeBoard: () => boards.next() },
+    api: { ...actual.api, bridgeKey: () => made.next(), bridgeRemoveKey: async () => ({}), bridgeSwitch: async () => ({}), bridgeDotClient: async () => ({ client_id: null }), bridgeBoard: () => boards.next() },
   };
 });
 
@@ -187,6 +187,35 @@ describe("the board cannot be re-read right after a tap", () => {
   });
 });
 
+// A card drawn afresh is the card after a reload: nothing she tapped is remembered.
+describe("an off switch keeps the place to pause it in the other app", () => {
+  const links = (at: Element) => [...at.querySelectorAll(".bridge-links a")].map((a) => `${a.textContent} ${a.getAttribute("href")}`);
+  const CLAUDE = "Open Claude to pause it there https://claude.ai";
+  const CHATGPT = "Open ChatGPT to pause it there https://chatgpt.com";
+
+  it("keeps it on an off Duet card and an off Dot card, and an on card has none", async () => {
+    for (const [id, name, link] of [["duet", "Duet", CLAUDE], ["dot", "Dot", CHATGPT]] as const) {
+      const agent: BridgeAgentLine = { ...duet, id, name, key_note: null };
+      expect(links((await card({ ...agent, on: false })).at)).toEqual([link]);
+      expect(links((await card({ ...agent, on: true })).at)).toEqual([]);
+    }
+  });
+
+  it("keeps all three on the switched-off bridge", async () => {
+    const { at } = await mount(() => createElement(SwitchButton, { target: "bridge", name: "the bridge", isOn: false, onChanged: () => {} }));
+    expect(links(at)).toEqual(["Open Meta AI to pause it there https://www.meta.ai", CLAUDE, CHATGPT]);
+  });
+
+  it("shows it after the tap even when the board cannot be read again", async () => {
+    const { at, tap } = await mount(() => createElement(SwitchButton, { target: "duet", name: "Duet", isOn: true, onChanged: () => {} }));
+    await tap("Turn Duet off");
+    await tap("Yes, turn Duet off");
+    // The confirm box shows the same link, so it has to be gone before the link counts.
+    expect(at.querySelector(".bridge-confirm")).toBeNull();
+    expect(links(at)).toEqual([CLAUDE]);
+  });
+});
+
 describe("Muse waits for her yes", () => {
   const muse: BridgeAgentLine = { ...duet, id: "muse", name: "Muse", key_note: null };
 
@@ -196,6 +225,11 @@ describe("Muse waits for her yes", () => {
     expect(off.at.textContent).toContain("Connecting Muse is not approved yet.");
     const on = await card({ ...muse, on: true });
     expect(labels(on.at)).toContain("Turn Muse off");
+  });
+
+  it("keeps the link for pausing it in Meta AI on an off Muse", async () => {
+    const off = await card({ ...muse, on: false });
+    expect(off.at.querySelector('a[href="https://www.meta.ai"]')?.textContent).toBe("Open Meta AI to pause it there");
   });
 
   it("offers no switch-on on the On and off page either", async () => {

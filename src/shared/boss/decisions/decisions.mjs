@@ -209,6 +209,7 @@ export function simoneDecision(tool, result, args = null) {
 export function simoneWhy(message) {
   if (message?.scheduled) return "A follow-up Simone had booked for herself, and it found this needed doing.";
   if (!message || message.source === "simone_daily") return "Simone's own daily check of everything Boss OS runs found it needed doing.";
+  if (message.source === "grader_regression" || message.source === "capability_test") return "The morning’s outside check filed this job, and Simone’s run found it needed doing.";
   if (message.source === "simone_stuck") return "Boss OS had stopped work to clear, and Simone's stuck-work turn found it needed doing.";
   // Her own words first (the message body), cut short; the subject only when there are none.
   const one = (v) => String(v ?? "").replace(/\s+/g, " ").trim();

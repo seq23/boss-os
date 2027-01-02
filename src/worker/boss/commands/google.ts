@@ -20,6 +20,7 @@ import { serviceAccountFrom, mintComposeToken, type ServiceAccount } from "../we
 import { OWNER_TZ, WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
 import { CENTRAL, dayOf, instantAt } from "../../../shared/boss/schedule/clock.mjs";
 import { herOwnEvent, MAIL_WORDS } from "../../../shared/boss/invitations/invitations.mjs";
+import { aiLineProblem, type SendApproval } from "../../../shared/boss/mail/aiLine.mjs";
 const fromMail = { [MAIL_WORDS]: "1" };
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -483,7 +484,10 @@ export function mime(input: { from: string; to: string; subject: string; text: s
 /**
  * Send one email she approved. Called ONLY from `sendApprovedEmail` (./run.ts) after her Send.
  */
-export async function sendOne(env: Env, input: { from: string; to: string; subject: string; text: string; command_id?: string; inReplyTo?: string | null; threadId?: string | null }): Promise<{ ok: true; messageId: string } | { ok: false; why: string }> {
+export async function sendOne(env: Env, input: { from: string; to: string; subject: string; text: string; approval: SendApproval; command_id?: string; inReplyTo?: string | null; threadId?: string | null }): Promise<{ ok: true; messageId: string } | { ok: false; why: string }> {
+  // THE AI LINE (mail/aiLine.mjs): every caller says who approved the words; unsaid is held.
+  const noLine = aiLineProblem(input);
+  if (noLine) return { ok: false, why: noLine };
   if (!mailboxAllowed(input.from)) return { ok: false, why: `${input.from} is not a mailbox Simone may send from` };
   const creds = serviceAccountFrom(env);
   if (!creds) return { ok: false, why: "the Google key is not on the Worker" };
@@ -491,7 +495,7 @@ export async function sendOne(env: Env, input: { from: string; to: string; subje
   if (!tok.ok) return { ok: false, why: `Google refused the sign-in (${tok.status})` };
   // The one door (mail/ownerDoor.ts): an email she asked Simone to send to HERSELF meets the required minimum.
   input = await throughOwnerDoor(env, input, { where: "an email Simone sends on her word", replyTo: input.from });
-  const { inReplyTo, threadId, ...mail } = input;
+  const { inReplyTo, threadId, approval: _approval, ...mail } = input;
   const receipt = await stageSentMail(env, { ...mail, in_reply_to: inReplyTo ?? null, employee_id: "emp_chief" });
   const res = await fetchImpl(GMAIL_SEND, {
     method: "POST", headers: { authorization: `Bearer ${tok.token}`, "content-type": "application/json" },

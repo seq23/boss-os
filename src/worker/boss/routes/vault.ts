@@ -21,6 +21,10 @@ export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions",
  * every table added by a migration belongs here.
  */
 const SNAPSHOT_TABLES = [
+  // Alert cards (migration 0453): what is open, whose it is and what was closed why. Losing them would re-open nothing and drop the work.
+  "alert_cards",
+  // Agent lane readings and turn status lines (migration 0454): which sign-in answered where, and the last line of each run.
+  "agent_lane_state", "agent_turn_status",
   // On and off (migration 0432): the last read of where each job runs. A cache the next read rebuilds.
   "switch_reads",
   "switch_wants",
@@ -436,7 +440,9 @@ const SNAPSHOT_TABLES = [
   "pnp_outreach_prospects",
   // The model ledger (0389): the month's Claude API spend must survive a restore, or a rebuilt database
   // would forget the monthly cap was already reached and spend it a second time.
-  "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
+  "claude_api_ledger", "model_calls", "cloudflare_ai_usage", "cloudflare_month",
+  // What each service costs is typed in by hand, so a rebuilt database could not read it back from anywhere.
+  "service_costs",
   // The Agent Bridge (0448). Accepted work, its audit and the once-only keys must survive a rebuild.
   "agent_bridge_agents", "agent_bridge_settings", "agent_bridge_tokens", "agent_bridge_tasks", "agent_bridge_messages",
   "agent_bridge_idempotency", "agent_bridge_audit", "agent_bridge_usage", "agent_bridge_alerts", "agent_bridge_cards", "agent_bridge_history",

@@ -11,6 +11,7 @@ import { API_LANE, chainFor } from "../../src/shared/models/chains.mjs";
 import { claudeApiState, recordClaudeApiSpend } from "../../src/worker/boss/router/modelLedger";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { GmailSession } from "../../src/worker/boss/outreach/gmail";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
 import { isSuppressed, suppress, isBusinessEmail } from "../../src/worker/boss/outreach/suppression";
 import {
@@ -141,7 +142,7 @@ function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null, hos
     const meaning = { excerpt: target.body, groupSize: null, asksPrice: false, ...replies[target.id] };
     return Response.json({
       id: `msg_outreach_${crypto.randomUUID()}`, type: "message", role: "assistant", model: request.model,
-      content: [{ type: "tool_use", id: "toolu_outreach", name: request.tool_choice.name, input: meaning }],
+      stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(meaning) }],
       usage: { input_tokens: 900, output_tokens: 80 },
     });
   });
@@ -155,32 +156,41 @@ const AFFILIATES = BUSINESSES.filter((b) => b.kind === "affiliate");
 const TRACKS_AS_BUILT = new Map(AFFILIATES.map((b) => [b.key, b.tracksPartners]));
 beforeEach(() => { for (const b of AFFILIATES) b.tracksPartners = true; });
 
+/**
+ * One batch, so one transaction and one round trip: a row at a time overran the hook's 10 s on a slow runner, and the
+ * loop it left running then wrote into the next test. Emptying comes first in the same batch, so a setup that fails or
+ * runs late leaves nothing half done for the next one.
+ */
 async function reset() {
-  for (const t of ["outreach_prospects", "outreach_suppression", "outreach_sends", "outreach_replies", "outreach_unclear_replies", "outreach_domain_state",
-    "outreach_candidates", "outreach_slices", "referral_partners", "referral_conversions", "referral_payouts"]) {
-    await env.DB.prepare(`DELETE FROM ${t}`).run();
-  }
-  // The hold for replies unread since 8 Dec (migration 0436) is proven in outreachReplyGap.test.ts.
-  await env.DB.prepare(`DELETE FROM outreach_settings WHERE key = 'replies_unread_since'`).run();
-  await env.DB.prepare(`UPDATE outreach_settings SET value = 'off' WHERE key = 'kill_switch'`).run();
-  await env.DB.prepare(`UPDATE outreach_settings SET value = 'live' WHERE key = 'sending'`).run();
-  // Every business has a full week of prospects queued, so the tick does no list building here.
-  for (const b of BUSINESSES) {
-    for (let i = 0; i < 50; i++) await addProspect(b.key, `filler${i}@${b.key}-filler.example.org`, { state: "done" });
-  }
+  const emptied = ["outreach_prospects", "outreach_suppression", "outreach_sends", "outreach_replies", "outreach_unclear_replies", "outreach_domain_state",
+    "outreach_candidates", "outreach_slices", "referral_partners", "referral_conversions", "referral_payouts"]
+    .map((t) => env.DB.prepare(`DELETE FROM ${t}`));
+  await env.DB.batch([
+    ...emptied,
+    // The hold for replies unread since 8 Dec (migration 0436) is proven in outreachReplyGap.test.ts.
+    env.DB.prepare(`DELETE FROM outreach_settings WHERE key = 'replies_unread_since'`),
+    env.DB.prepare(`UPDATE outreach_settings SET value = 'off' WHERE key = 'kill_switch'`),
+    env.DB.prepare(`UPDATE outreach_settings SET value = 'live' WHERE key = 'sending'`),
+    // Every business has a full week of prospects queued, so the tick does no list building here.
+    ...BUSINESSES.flatMap((b) => Array.from({ length: 50 }, (_, i) =>
+      prospectInsert(b.key, `filler${i}@${b.key}-filler.example.org`, { state: "done" }))),
+  ]);
 }
 
 async function addProspect(key: string, email: string, over: Record<string, unknown> = {}) {
-  const id = `opr_${key}_${email}`;
-  await env.DB.prepare(
+  await prospectInsert(key, email, over).run();
+  return `opr_${key}_${email}`;
+}
+
+function prospectInsert(key: string, email: string, over: Record<string, unknown> = {}) {
+  return env.DB.prepare(
     `INSERT INTO outreach_prospects (id, business_key, email, email_domain, org_name, segment, metro, website, source, source_url,
        mx_verified_at, state, step, next_due_at, thread_id, unsub_token, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  ).bind(id, key, email, email.split("@")[1], "Acme Reading", "reading_tutors", "Houston", "https://acme.example",
+  ).bind(`opr_${key}_${email}`, key, email, email.split("@")[1], "Acme Reading", "reading_tutors", "Houston", "https://acme.example",
     "openstreetmap+website", "https://www.openstreetmap.org/node/1", TUESDAY_10AM,
     over.state ?? "new", over.step ?? 0, over.next_due_at ?? TUESDAY_10AM, over.thread_id ?? null,
-    over.unsub_token ?? `tok_${key}_${email}`, TUESDAY_10AM - DAY_MS, TUESDAY_10AM - DAY_MS).run();
-  return id;
+    over.unsub_token ?? `tok_${key}_${email}`, TUESDAY_10AM - DAY_MS, TUESDAY_10AM - DAY_MS);
 }
 
 async function readyWithAddress(key: string) {
@@ -1108,6 +1118,17 @@ describe("no tracked link, no promise (25 Dec 2026)", () => {
     await gmail.send(businessByKey("approvalprep")!, mail("approvalprep", testRecipients()[0]!), null);
     await gmail.send(businessByKey("weddingchecklist")!, mail("weddingchecklist", "a@acme.example"), null);
     expect(g.sends.map((s) => s.to)).toEqual([testRecipients()[0], "a@acme.example"]);
+  });
+
+  it("the send door refuses an email without the AI line (1 Jan 2027)", async () => {
+    const g = fakeGmail();
+    const gmail = GmailSession.from(await tickEnv(), g.fetchImpl)!;
+    const b = businessByKey("weddingchecklist")!;
+    const raw = `From: ${b.brand} <${b.sender}>\r\nTo: a@acme.example\r\nSubject: TEST\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nTEST words with no disclosure.\r\n`;
+    await expect(gmail.send(b, raw, null)).rejects.toThrow("NO_AI_LINE");
+    expect(g.sends).toHaveLength(0);
+    await gmail.send(b, `${raw}\r\n${aiLineFor(b.brand)}\r\n`, null);
+    expect(g.sends).toHaveLength(1);
   });
 });
 

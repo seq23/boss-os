@@ -69,6 +69,18 @@ describe("4a · Gemini direct, free tier", () => {
     expect((await row<any>(`SELECT status FROM execution_backends WHERE id = 'bk_openai'`))!.status).not.toBe("enabled");
   });
 
+  it("private work reaches a model that trains on prompts only with names masked, and the answer gets them back", async () => {
+    let seen = "";
+    stubGemini((_m, body) => { seen = JSON.stringify(body); return geminiAnswer(`Write to ${/\[Name \d+\]/.exec(seen)?.[0] ?? "nobody"} first.`); });
+    const messages = [{ role: "system" as const, content: "You work for the owner." }, { role: "user" as const, content: "Draft a note to Jennifer about the lease." }];
+    const r = await routeCompletion(withKey(), route("", { messages, jobKey: "summarise", taskId: "tsk_gem_masked" }));
+    expect(r.providerId).toBe("prv_gemini");
+    expect(seen).not.toContain("Jennifer");
+    expect(r.text).toBe("Write to Jennifer first.");
+    await routeCompletion(withKey(), route("", { messages, sensitivity: "public", jobKey: "summarise", taskId: "tsk_gem_open" }));
+    expect(seen).toContain("Jennifer");
+  });
+
   it("public summarise work can route to a free Gemini model", async () => {
     const g = stubGemini(() => geminiAnswer("- one\n- two"));
     const r = await routeCompletion(withKey(), route("Summarise this public article about rooftop gardens.", { jobKey: "summarise", taskId: "tsk_gem_public" }));

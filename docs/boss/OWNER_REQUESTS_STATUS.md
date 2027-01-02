@@ -5,8 +5,8 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 (`business-map.json`, `full-agents.json`, `accountsPlan.json`, `accountsSetup.json`).
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
-- **Total tracked items:** 39 (39 from repo registries)
-- **By state:** open: 10 · parked: 19 · unproven: 0 · decide: 0 · applied: 10
+- **Total tracked items:** 37 (37 from repo registries)
+- **By state:** open: 10 · parked: 17 · unproven: 0 · decide: 0 · applied: 10
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -25,8 +25,6 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `map:switch:security-redo` | Security redo items (vault clean-out, per-job key limits, token clicks for her) (off) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:how-we-know` | How We Know (paused) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:whisper-almanac` | Whisper Almanac (paused) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
-| `map:agent:walker` | Walker (off until 2026-12-11) | approved-decision | **parked** | 2026-12-05 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
-| `map:agent:wren` | Wren (off until 2026-12-11) | approved-decision | **parked** | 2026-12-05 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:business:time-2-read` | Time-2-Read (with heygetonmylevel) (parked) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:kdp` | KDP books (paused) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:memphis-senior-outreach` | Memphis senior homes community emails (paused) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |

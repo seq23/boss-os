@@ -209,15 +209,15 @@ re-read implementation uses the extraction checkpoint and appends interests. The
 - **How many jobs run on the Mac (counted 16 Dec 2026; the numbers below are read from code by
   `node scripts/ops/job-counts.mjs`, and `tests/jobCounts.test.ts` fails when this page drifts from it).** The plan said "about 30"; the stays-on-mac work said 41.
   Counted from `src/shared/boss/schedule/manifest.json`:
-  - 100 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
+  - 101 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
   - 39 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one, and
-    the held duties of 18 Dec 2026 are others), so **61 Mac jobs run**.
-  - 32 of the 61 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
+    the held duties of 18 Dec 2026 are others), so **62 Mac jobs run**.
+  - 32 of the 62 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
     15 Dec 2026), plus `life-review` and `legal-watch`, which left that list on 16 Dec but keep their Mac plist
     as the backup to the cloud run. (It was 41 before the 18 Dec holds paused some listed rows.)
-  - The other 29 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
+  - The other 30 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
     sync, slot catch-up, seat claimer); a few are business jobs never put to her for a move. Under the 16 Dec
-    ruling they keep running on the Mac: `agent`, `agent-poll`, `brains-pull`, `runtime-sync`,
+    ruling they keep running on the Mac: `agent`, `agent-poll`, `agent-wake`, `brains-pull`, `runtime-sync`,
     `slot-catchup`, `seat-claimer`, `local-jobs`, `red-jobs`, `mac-cleanup`, `credentials`, `skill-check`,
     `claude-scout`, `cohesion`, `morning-lander`, `repo-change`, `hunt-ondemand`, `meet-listener`, `sr-resume`,
     `search-readiness-repair`, `succession-book`, `lp-daily`, `pnp-marketplace`, `pbs-fill-pace`, `pbs-made-for-you`, `switch-report`, `yt-comparison-youtube`, `topbarz-backup-songs` and `wkys-directory-refresh`.
@@ -373,7 +373,8 @@ owner emails failed 236 times 2-6 Nov; a task read "running" for hours on a spen
   scripts still to add one).
 - **`duty-run.sh` reads the line** into `duty_runs.output_count` (no line = unknown = below floor).
 - **Kendra's alarms** (`system_alarms`, `src/worker/boss/alarms/kendra.ts`, hourly tick; API
-  `/api/boss/alarms`): a duty below its floor `output_runs` runs in a row; a task "running" over twice
+  `/api/boss/alarms`): a duty below its floor `output_runs` runs in a row (floor 0: a run that failed, or never
+  said what it did; an honest zero is good), unless its Schedule row or the business map pauses it; a task "running" over twice
   its usual duration or 2 h with no progress (title and seat); an owner-bound email failing twice in a
   row in any app (`scripts/ops/owner-mail-watch.mjs`, launchd `com.seq.boss-owner-mail-watch`, 07:50 and
   15:50 Central; her addresses in `~/.boss-os/owner-mail/addresses.txt`, never the repo). Each opens one

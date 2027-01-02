@@ -66,7 +66,10 @@ describe("Simone's own mail, sent by the Mac job", () => {
     await runOwnSends([{ ...SEND, text: 'Hi <there> & "you",\n\nStop emails: ' + LINK, business: "KeepMyProof" }], boss().api, { fetchImpl: r.fetchImpl });
     const sent = r.calls[0]!.body;
     expect(sent.from).toBe("Simone at KeepMyProof <simone@sequoiataylor.com>");
-    expect(sent.text).toBe('Hi <there> & "you",\n\nStop emails: ' + LINK);
+    // Her own send, approved by nobody: the AI line is last, under the leave link.
+    const line = "Sent by Simone, an AI assistant for Sequoia Taylor.";
+    expect(sent.text).toBe('Hi <there> & "you",\n\nStop emails: ' + LINK + "\n\n" + line);
+    expect(sent.html.indexOf(line)).toBeGreaterThan(sent.html.indexOf(">Unsubscribe</a>"));
     expect(sent.html).toContain(`Stop emails: <a href="${LINK}">Unsubscribe</a>`);
     expect(sent.html).toContain("Hi &lt;there&gt; &amp; &quot;you&quot;,");
     expect(sent.html).toContain("white-space:pre-wrap");

@@ -7,7 +7,7 @@ import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
 import { herWords, ownWords } from "../../../shared/boss/intake/messageBody.mjs";
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
-import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, showHeldDraft, verifiedBookingChannels } from "../commands/run";
+import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, sendTestRing, showHeldDraft, verifiedBookingChannels } from "../commands/run";
 import { calendarAgenda, calendarFreeBusy, calendarReadWindow, cancelCalendarBlock, clashes, dateOnly, editCalendarBlock, mailboxAllowed, newBlockPeriod,
   OFFSET_TIMESTAMP, putOnCalendar, type CalendarBlockPeriod, type CalendarBlockVersion } from "../commands/google";
 import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
@@ -27,7 +27,7 @@ import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { optedOut } from "../outreach/suppression";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
 import { DAILY_FACT_TOOLS, DAILY_HIDDEN_COLUMNS, DAILY_TOOLS } from "../../../shared/boss/simoneDaily.mjs";
-import { BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
+import { ALERT_TOOLS, ALERTS_UNIT, BOOKED_SOURCE, HANDS_SOURCES, HANDS_TOOLS, STUCK_SOURCE } from "../../../shared/boss/simoneStuck.mjs";
 import { SIMONE_SOURCE, SIMONE_TOOL_PREFIX } from "../../../shared/boss/agentBridge.mjs";
 import { simoneBridgeTool } from "../agentBridge/simoneDoor";
 import { GmailSession } from "../outreach/gmail";
@@ -39,6 +39,7 @@ import { commandOf } from "../../../shared/boss/mail/morningReply.mjs";
 import { morningReplyFromMail } from "../intake/morningReply";
 import { campaignFromMail } from "../outreach/campaign";
 import { steerRound } from "../service/round";
+import { claimSend } from "./cloud/receipts";
 import { appendDutyInstruction, repoInstructions, saveDutyPause, SIMONE_DUTY_PAUSE_REASON, type OwnedDuty } from "../duties/ownerEdits";
 import { routeFixedDutyChange } from "../duties/editByMail";
 import { dayOf, startOfDay } from "../../../shared/boss/schedule/clock.mjs";
@@ -165,6 +166,7 @@ const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
  */
 async function trustedRun(env: Env, message: SimoneMessage, id: string, lease: readonly unknown[]) {
   const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
+    message.source === "grader_regression" || // filed by code: it may work, and it is never her word for a send
     HANDS_SOURCES.includes(message.source) || // simoneTool has already held it to HANDS_TOOLS
     message.source === "tech_request" || // simoneTool has already held it to its own repo
     (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
@@ -272,7 +274,7 @@ async function ownerAskedForASend(env: Env, message: SimoneMessage, taskId: stri
 
 /** `gate` is set by the Mac's tool broker alone, never by the model: it builds the request. */
 export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown; sealed?: unknown; gate?: unknown;
-  authority?: unknown }, now = Date.now()) {
+  authority?: unknown; sending?: unknown }, now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
   const activeRun = SIMONE_LIVE_RUN;
   const lease = [request.id, SIMONE, request.lease] as const;
@@ -288,6 +290,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   }
   const source = (JSON.parse(active.input) as SimoneMessage).source;
   const spoken = source === "voice";
+  // The outside grader's TEST reads its own fixture and rings the grader back, nothing else.
+  if (source === "capability_test" && request.tool !== "read_mail_material" && request.tool !== "test_ring") {
+    return { ok: false, code: "CAPABILITY_TEST_CANNOT_DO_THIS" } as const;
+  }
   // A WEST PEEK FAULT REPORT (26 Dec 2026) is another system's words: its own repo's read and draft, nothing else.
   if (source === "tech_request" && !techToolAllowed((JSON.parse(active.input) as { tech: { repo: string } }).tech.repo, request.tool, request.task)) {
     return { ok: false, code: "TECH_CANNOT_DO_THIS" } as const;
@@ -306,7 +312,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   // Her hands turns, stuck work and booked follow-ups (simoneStuck.mjs): no mail, calendar or sending tool, because they
   // hold the helper and the browser.
   const hands = HANDS_SOURCES.includes(source);
-  if (hands && !HANDS_TOOLS.has(request.tool)) {
+  const allowed = hands && (JSON.parse(active.input) as SimoneMessage).unit === ALERTS_UNIT ? ALERT_TOOLS : HANDS_TOOLS;
+  if (hands && !allowed.has(request.tool)) {
     return { ok: false, code: source === BOOKED_SOURCE ? "BOOKED_RUN_CANNOT_DO_THIS" : "STUCK_RUN_CANNOT_DO_THIS" } as const;
   }
   // No scheduled turn reads a stored title or another system's words out of her records.
@@ -335,6 +342,11 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
           : request.tool === "browse" ? "BROWSE_NOT_AUTHORIZED"
           : request.tool === "helper" ? "HELPER_NOT_AUTHORIZED" : "RESEARCH_NOT_AUTHORIZED" } as const;
       }
+      // The browser is about to press a send: the receipt is written first, so a run that takes this item again does not.
+      if (request.tool === "browse" && typeof request.sending === "string" && /^[0-9a-f]{64}$/.test(request.sending)) {
+        return await claimSend(env.DB, `${request.id}:${request.sending}`, request.lease, now)
+          ? { ok: true } as const : { ok: false, code: "SENT_UNCONFIRMED" } as const;
+      }
       // The research tools (scripts/ops/lib/simone-research.mjs) read public discussion and one video's captions.
       if (request.tool !== "github") return { ok: true } as const;
       // `ship` carries her words onto a public PR and deploys: only a run SHE started has words of hers to carry.
@@ -349,7 +361,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     case "gmail": case "calendar": case "drive": case "docs": case "sheets":
       return { ...await simoneWorkspace(env, request.tool, request.task, now, daily) };
   }
-  // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): run, pause, stop, a redirect note and caps that
+  // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): pause, stop, a redirect note and caps that
   // only lower Noelle's limits (noelleControl.mjs). Nothing here touches Noelle's walls; those change only by the owner's PR.
   if (request.tool === "noelle_control" || request.tool === "set_noelle_control") {
     const raw = await getSetting(env.DB, NOELLE_CONTROL_KEY);
@@ -379,7 +391,12 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 5000 ? readJsonObject(request.task) : null;
     const r = applyControl(raw, args, "simone", now);
     if (!r.value) return { ok: false, code: r.error ?? "CONTROL_SHAPE" } as const;
-    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
+    // Saved only over the value just read: a stop Sequoia pressed in between is never written back to run.
+    const saved = await env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) SELECT ?1, ?2, ?3 WHERE (SELECT value FROM settings WHERE key = ?1) IS ?4
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(NOELLE_CONTROL_KEY, JSON.stringify(r.value), Date.now(), raw ?? null).run();
+    if (!saved.meta.changes) return { ok: false, code: "CONTROL_CHANGED_READ_AGAIN" } as const;
     return { ok: true, control: r.value } as const;
   }
   if (request.tool === "pause_failed_duty" || request.tool === "resume_recovered_duty") {
@@ -980,8 +997,34 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       return { ok: false, code: "DEAL_GRID_UNAVAILABLE" } as const;
     }
   }
+  if (request.tool === "test_ring") {
+    const { capability } = JSON.parse(active.input) as SimoneMessage;
+    if (source !== "capability_test" || !capability) return { ok: false, code: "TEST_RING_ONLY_FOR_CAPABILITY_TEST" } as const;
+    const word = typeof request.task === "string" ? request.task.trim() : "";
+    if (!/^[A-Za-z0-9-]{3,40}$/.test(word)) return { ok: false, code: "TEST_RING_WORD_REQUIRED" } as const;
+    // One TEST mail per task: marked before the send, so two calls at once cannot both send.
+    const marked = await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.capability.rung', ?)
+      WHERE id = ? AND json_extract(input, '$.capability.rung') IS NULL`).bind(now, request.id).run();
+    if (!marked.meta.changes) return { ok: false, code: "TEST_ALREADY_RUNG" } as const;
+    const sent = await sendTestRing(env, capability.nonce, word);
+    if (!sent.ok) {
+      await env.DB.prepare(`UPDATE tasks SET input = json_remove(input, '$.capability.rung') WHERE id = ?`).bind(request.id).run();
+      return { ok: false, code: "TEST_RING_NOT_SENT", why: sent.why } as const;
+    }
+    return { ok: true, receipt: sent.messageId } as const;
+  }
   if (request.tool === "read_mail_material") {
     const message: SimoneMessage = JSON.parse(active.input);
+    if (message.source === "capability_test" && message.capability) {
+      try {
+        const fixture = await env.VAULT.get(message.capability.fixture);
+        if (!fixture || fixture.size > MAX_BODY_BYTES) return { ok: false, code: "MAIL_ARCHIVE_UNAVAILABLE" } as const;
+        const material = await readEverything(env, await parseMail(await fixture.text()), message.body, { driveAllowed: false });
+        return { ok: true, material } as const;
+      } catch {
+        return { ok: false, code: "MAIL_ARCHIVE_UNAVAILABLE" } as const;
+      }
+    }
     if (message.source !== "boss_inbound_mail" || !message.mail_id || !message.has_mail_material) {
       return { ok: false, code: "MAIL_MATERIAL_NOT_AVAILABLE" } as const;
     }
@@ -1206,6 +1249,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 10000 ? readJsonObject(request.task) : null;
     const validated = validateDraftForHer(args);
     if (!validated.ok) return { ok: false, code: validated.code, reason: validated.reason } as const;
+    // draft_for_her has no Gmail draft writer (wealth/gmailDraft.ts serves her deals drafts only), and boss_commands takes no such kind: say so instead of failing on the insert.
+    if (validated.channel === "gmail_draft") {
+      return { ok: false, code: "GMAIL_DRAFT_NOT_SET_UP", reason: "draft_for_her cannot make a Gmail draft. File it for her Send instead: leave out channel." } as const;
+    }
     if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
       return { ok: false, code: "SECRET_OUTPUT" } as const;
     }
@@ -1217,21 +1264,19 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       : `an email with the subject "${validated.subject}"`;
     const idHash = await sha256Hex(`draft_for_her:${request.id}:${validated.to}:${validated.subject}`);
     const cmdId = `cmd_${idHash.slice(0, 32)}`;
-    const kind = validated.channel === "gmail_draft" ? "gmail_draft" : "email";
-    const state = validated.channel === "gmail_draft" ? "draft_pending_allow" : "shown";
     const filed = await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+      VALUES (?, ?, 'email', 'shown', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
       .bind(
-        cmdId, message.mail_id ?? null, kind, state,
+        cmdId, message.mail_id ?? null,
         JSON.stringify({ from_mailbox: validated.from, to: validated.to, recipient_name: validated.recipientName, channel: validated.channel, her_ask: askedFor(message), purpose }),
-        JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now, requires_google_allow: validated.requiresGoogleAllow }),
+        JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now }),
         now, now,
       ).run();
     // Her Send lives on the card in her email: the one held-draft path mints the link the tap route reads.
-    if (kind === "email" && filed.meta.changes) await showHeldDraft(env, cmdId, "Simone drafted this for you.", now);
+    if (filed.meta.changes) await showHeldDraft(env, cmdId, "Simone drafted this for you.", now);
     return {
-      ok: true, receipt: cmdId, state, channel: validated.channel,
-      requires_tap: true, requires_google_allow: validated.requiresGoogleAllow,
+      ok: true, receipt: cmdId, state: "shown", channel: validated.channel,
+      requires_tap: true,
     } as const;
   }
   if (request.tool === "route_search_alert") {
@@ -1318,7 +1363,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   const changed = await env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL
     WHERE id = ? AND status = 'failed' AND lane = 'ops' AND employee_id <> ? AND risk = 'low' AND audience = 'internal'
       AND execution_assignment = 'AI_EXECUTE_WITH_NOTICE' AND intake_kind IN ('research','one_off') AND envelope_id IS NOT NULL
-      AND attempts < 3 AND attempts = ? AND error IS ? AND finished_at IS ?
+      AND attempts - COALESCE(json_extract(input, '$.agent_unrun'), 0) < 3 AND attempts = ? AND error IS ? AND finished_at IS ?
       AND (input IS NULL OR CASE WHEN json_valid(input)
         THEN NOT COALESCE(json_extract(input, '$.held_by_her'), 0) AND NOT COALESCE(json_extract(input, '$.taken_over'), 0)
         ELSE 0 END)

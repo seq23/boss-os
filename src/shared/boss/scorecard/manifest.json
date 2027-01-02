@@ -2385,7 +2385,7 @@
         "reader": "d1",
         "params": {
           "db": "boss-os",
-          "sql": "SELECT SUM(r.value) AS n FROM growth_readings r JOIN (SELECT measure, MAX(day) AS day FROM growth_readings WHERE kind = 'money' AND value IS NOT NULL GROUP BY measure) t ON t.measure = r.measure AND t.day = r.day"
+          "sql": "SELECT SUM(r.value) AS n FROM growth_readings r JOIN (SELECT measure, MAX(day) AS day FROM growth_readings WHERE kind = 'money' AND value IS NOT NULL AND NOT (measure = 'pnp-money' AND day < '2027-01-02') GROUP BY measure) t ON t.measure = r.measure AND t.day = r.day"
         }
       },
       "versionB": {
@@ -2695,6 +2695,22 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "agent-wake": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "boss-os-wake-tick": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "boss-os-cloud-backup": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "boss-os-cloudflare-spend": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "agent-poll": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
@@ -2736,6 +2752,10 @@
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
     "authority-backlink-network-self-heal": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "boss-os-grader": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
@@ -3761,11 +3781,12 @@
         "kind": "money",
         "channel": "all",
         "language": "en",
-        "label": "dollars received",
+        "label": "dollars received, less refunds",
+        "counts_from": { "day": "2027-01-02", "why": "counted refunds as money in" },
         "reader": "d1",
         "params": {
           "db": "pnp-admin",
-          "sql": "SELECT ROUND(COALESCE(SUM(amount_cents), 0) / 100.0, 2) AS n FROM payments WHERE voided_at IS NULL AND datetime(COALESCE(received_on, created_at)) >= datetime(:since_iso)",
+          "sql": "SELECT ROUND(COALESCE(SUM(CASE kind WHEN 'payment' THEN amount_cents WHEN 'refund' THEN -amount_cents ELSE 0 END), 0) / 100.0, 2) AS n FROM payments WHERE voided_at IS NULL AND datetime(COALESCE(received_on, created_at)) >= datetime(:since_iso)",
           "days": 28
         }
       },

@@ -14,6 +14,9 @@
  * `"said_as": "ruling"`: whoever records it states what the words were. "question", anything else, or nothing is
  * refused. The words themselves are never read for it.
  *
+ * THE MODEL ORDER IS POINTED AT, NEVER COPIED (1 Jan 2027). `lane_order` names the order file and kind the full agents
+ * walk and the code that walks it. The list never names a lane: a second copy of the order would drift from the first.
+ *
  * Pure: the file reader is passed in, so the Worker, the validator and the morning email share one rule.
  */
 import DATA from "./full-agents.json" with { type: "json" };
@@ -29,6 +32,52 @@ const realDay = (s) => typeof s === "string" && DAY.test(s) && new Date(`${s}T12
 const said = (r) => r && typeof r.words === "string" && r.words.trim().length >= 8 && SLUG.test(String(r.brain ?? "")) && realDay(r.date);
 /** Words that may narrow what an agent can do: hers, dated, and stated to be a ruling. */
 const ruled = (r) => said(r) && r.said_as === "ruling";
+
+/** The one order file this repo's contract may point at. West Peek OS keeps its own file and its own contract. */
+export const LANE_ORDER_FILE = "src/shared/models/chains.json";
+
+/** Each proof is a file in this repo that still holds the named text. */
+function proofProblems(at, proof, read) {
+  const out = [];
+  for (const p of proof) {
+    const text = typeof p?.path === "string" && !p.path.includes("..") ? read(p.path) : null;
+    if (text == null) out.push(`${at}: proof ${p?.path ?? "(none)"} does not exist`);
+    else if (typeof p.shows !== "string" || !p.shows.trim()) out.push(`${at}: proof ${p.path} names no text to find`);
+    else if (!text.includes(p.shows)) out.push(`${at}: proof ${p.path} no longer holds ${JSON.stringify(p.shows)}`);
+  }
+  return out;
+}
+
+/**
+ * Every problem with the contract's pointer to the model order. Empty = it points at a readable order whose every lane
+ * says which allowance it spends and how low private text may go, and the contract names no lane itself. Anything that
+ * cannot be read is a problem, never a pass.
+ */
+export function laneOrderProblems(data, { read }) {
+  const pointer = data?.lane_order;
+  if (!pointer || typeof pointer !== "object") return ["NO_LANE_ORDER: the list does not point at a model order"];
+  const out = [];
+  for (const key of Object.keys(pointer)) if (!["path", "kind", "proof"].includes(key)) out.push(`LANE_ORDER_SHAPE: "${key}" is not part of a pointer (path, kind, proof)`);
+  if (pointer.path !== LANE_ORDER_FILE) out.push(`LANE_ORDER_FILE: the pointer must be ${LANE_ORDER_FILE}`);
+  let chains = null;
+  try { chains = JSON.parse(read(LANE_ORDER_FILE) ?? ""); } catch { chains = null; }
+  const lanes = Object.entries(chains?.lanes ?? {});
+  const order = chains?.kinds?.[pointer.kind]?.order;
+  if (!lanes.length || !Array.isArray(order) || !order.length) {
+    return [...out, `LANE_ORDER_UNREAD: ${LANE_ORDER_FILE} has no readable lanes and order for kind "${pointer.kind}"`];
+  }
+  const whole = JSON.stringify(data);
+  for (const [id, lane] of lanes) {
+    if (typeof lane?.credential !== "string" || !lane.credential.trim()) out.push(`LANE_NO_CREDENTIAL: lane ${id} names no credential`);
+    if (!["any", "masked"].includes(lane?.floor)) out.push(`LANE_NO_FLOOR: lane ${id} needs floor "any" or "masked"`);
+    else if (["free", "overage"].includes(lane.pay) && lane.floor !== "masked") out.push(`LANE_FLOOR_OPEN: free lane ${id} must take private text masked only`);
+    if (new RegExp(`(?<![a-z0-9_])${id}(?![a-z0-9_])`, "i").test(whole)) out.push(`LANE_NAMED: the list names the lane ${id}; it points at the order instead`);
+  }
+  for (const step of order) if (!chains.lanes[step?.lane]) out.push(`LANE_ORDER_UNKNOWN: kind ${pointer.kind} names a lane with no row`);
+  const proof = Array.isArray(pointer.proof) ? pointer.proof : [];
+  if (!proof.length) out.push("LANE_ORDER_NO_PROOF: the pointer cites no code that walks the order");
+  return [...out, ...proofProblems("lane_order", proof, read)];
+}
 
 /** Today in Central, YYYY-MM-DD: a due day is "past" only once Central has moved on from it. */
 export function centralToday(now = Date.now()) {
@@ -62,12 +111,7 @@ export function problems(data, { today, read, mapAgents = (MAP.agents ?? []).map
       if (e.state === "have") {
         const proof = Array.isArray(e.proof) ? e.proof : [];
         if (!proof.length) out.push(`${at}: have, with no file that proves it`);
-        for (const p of proof) {
-          const text = typeof p?.path === "string" && !p.path.includes("..") ? read(p.path) : null;
-          if (text == null) out.push(`${at}: proof ${p?.path ?? "(none)"} does not exist`);
-          else if (typeof p.shows !== "string" || !p.shows.trim()) out.push(`${at}: proof ${p.path} names no text to find`);
-          else if (!text.includes(p.shows)) out.push(`${at}: proof ${p.path} no longer holds ${JSON.stringify(p.shows)}`);
-        }
+        out.push(...proofProblems(at, proof, read));
       } else if (e.state === "missing") {
         if (!LOOP_ID.test(String(e.loop ?? ""))) out.push(`${at}: missing, with no Open Loops row`);
         if (!realDay(e.due)) out.push(`${at}: missing, with no due day`);

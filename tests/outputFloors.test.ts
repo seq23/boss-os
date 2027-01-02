@@ -4,6 +4,7 @@ import {
   parseOutputLine, outputLine, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet,
   staleTaskVerdict, staleTaskText, usualDuration, ownerMailVerdicts, ownerMailText, errorClass,
 } from "../src/shared/boss/alarms/rules.mjs";
+import { dutyHoldReason } from "../src/shared/boss/schedule/heldDuties.mjs";
 import { heldForReset, pollingHoursMs, NEVER_CLAIMED_POLLING_MS } from "../src/shared/boss/backends/parkedWait.mjs";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../scripts/ops/lib/schedule.mjs";
 
@@ -17,6 +18,28 @@ const DUTY = { name: "Office Christmas outreach", output_metric: "emails sent", 
 const day = (d: string, hm = "16:30") => Date.parse(`2026-11-${d}T${hm}:00Z`);
 const run = (outcome: "ok" | "failed", output_count: number | null, at: number) => ({ outcome, output_count, finished_at: at });
 
+describe("a missed result in a job that may honestly find nothing (1 Jan 2027)", () => {
+  const CHECK = { name: "Site audit repair", output_metric: null, output_floor: 0, output_runs: 2 };
+  it("alarms when it fails, or never says what it did, two runs in a row, and not once", () => {
+    const failed = floorVerdict(CHECK, [run("failed", null, 2), run("failed", 3, 1)]);
+    expect(failed).toMatchObject({ alarm: true, low: 2, clear: null });
+    expect(floorAlarmText(CHECK, failed)).toBe("Site audit repair has missed its result 2 runs in a row: the newest run failed.");
+    const silent = floorVerdict(CHECK, [run("ok", null, 2), run("failed", null, 1)]);
+    expect(silent.alarm).toBe(true);
+    expect(floorAlarmText(CHECK, silent)).toContain("finished but never said what it did");
+    expect(floorVerdict(CHECK, [run("failed", null, 2), run("ok", 0, 1)]).alarm).toBe(false);
+  });
+  it("a job is paused by its own Schedule row or by the map, and only when every row of it is", () => {
+    const rows = (...paused: (string | undefined)[]) => ({ rows: paused.map((p, i) => ({ id: `r${i}`, trigger: { duty: "duty_x" }, ...(p ? { paused: p } : {}) })) });
+    expect(dutyHoldReason("duty_x", rows("Held on her word"), {})).toBe("Held on her word");
+    expect(dutyHoldReason("duty_x", rows("Held on her word", undefined), {})).toBeNull();
+    expect(dutyHoldReason("duty_y", rows("Held on her word"), {})).toBeNull();
+    const map = (...held: string[]) => ({ businesses: [{ key: "biz", label: "A business", status: "paused", trigger: "her word", jobs: { rows: held } }] });
+    expect(dutyHoldReason("duty_x", rows(undefined), map("r0"))).toContain("A business is paused");
+    expect(dutyHoldReason("duty_x", rows(undefined, undefined), map("r0"))).toBeNull();
+  });
+});
+
 describe("the census line", () => {
   it("records the prospect census even on early returns or throws, and permits a day with nobody due", () => {
     const script = readFileSync("scripts/ops/lp-prospects.mjs", "utf8");
@@ -24,7 +47,7 @@ describe("the census line", () => {
     expect(readFileSync("scripts/validate/every-job-names-its-output.mjs", "utf8")).not.toMatch(/"lp-prospects\.mjs":/);
     const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
     expect(manifest.rows.find((r: any) => r.id === "prospects").output).toEqual({ floor: 0, reason: "Sends only the touches the cadence makes due; a day with nobody due sends none, and a due-but-held day is its own named stop." });
-    expect(floorVerdict({ ...DUTY, output_floor: 0 }, [run("ok", null, 1), run("ok", null, 2)])).toMatchObject({ alarm: false, low: 0 });
+    expect(floorVerdict({ ...DUTY, output_floor: 0 }, [run("ok", 0, 1), run("ok", 0, 2)])).toMatchObject({ alarm: false, low: 0 });
   });
   it("reads the last OUTPUT line a job printed", () => {
     expect(parseOutputLine("LIVE: 8 sent\nOUTPUT 3 emails sent\nOUTPUT 8 emails sent\nRecorded")).toEqual({ count: 8, metric: "emails sent" });
@@ -39,7 +62,7 @@ describe("the census line", () => {
 describe("the clearance is the rule's (5 Dec 2026, alarm output:duty_growth_director)", () => {
   it("a job with no floor clears with no run at all, and with low runs", () => {
     expect(floorVerdict({ ...DUTY, output_floor: 0 }, []).clear).toBe("this job has no output floor to miss");
-    expect(floorVerdict({ ...DUTY, output_floor: 0 }, [run("ok", 0, 1), run("failed", null, 2)]).clear).toBe("this job has no output floor to miss");
+    expect(floorVerdict({ ...DUTY, output_floor: 0 }, [run("ok", 0, 1), run("failed", null, 2)]).clear).toBe("the newest run finished and said what it did");
   });
   it("a real floor with NO run on record never clears: no green with nothing behind it", () => {
     expect(floorVerdict(DUTY, []).clear).toBeNull();

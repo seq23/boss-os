@@ -19,6 +19,7 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   const [confirmingStop, setConfirmingStop] = useState(false);
   const [stopWords, setStopWords] = useState<string | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [stopNote, setStopNote] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
   const [hearing, setHearing] = useState<string | null>(null);
@@ -53,13 +54,29 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   useEffect(() => {
     if (!page) return;
     let active = true;
-    api.simoneStop().then(({ stopped }) => {
-      if (active) setStopped(stopped);
+    api.simoneStop().then(({ stopped, note }) => {
+      if (!active) return;
+      setStopped(stopped);
+      setStopNote(note ?? null);
     }).catch(() => {
       if (active) setStopError("Couldn’t read the stop switch.");
     });
     return () => { active = false; };
   }, [page]);
+
+  // The still-stopping line is the server's, so it is re-read until the server drops it. A read that fails keeps it.
+  useEffect(() => {
+    if (!page || !stopNote) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      api.simoneStop().then(({ stopped, note }) => {
+        if (!active) return;
+        setStopped(stopped);
+        setStopNote(note ?? null);
+      }).catch(() => {});
+    }, 10_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [page, stopNote]);
 
   // The words before a stop come from the same table that does the stopping: what stays on first, then what is switched off.
   // If they cannot be read, the sentence says so and promises nothing.
@@ -74,10 +91,12 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   async function changeStop(next: boolean) {
     setChangingStop(true);
     setStopError(null);
+    setStopNote(null);
     setConfirmingStop(false);
     try {
       const state = await api.setSimoneStop(next);
       setStopped(state.stopped);
+      setStopNote(state.note ?? null);
     } catch {
       setStopped(null);
       setStopError("Couldn’t verify the stop switch. Reload to check its current state.");
@@ -150,6 +169,7 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
         </div>
       )}
       {stopError && <p role="alert">{stopError}</p>}
+      {stopNote && <p role="status">{stopNote}</p>}
       {!taskId ? (
         <>
           <p className="row-sub tell-simone-hint">What can Simone take care of for you?</p>

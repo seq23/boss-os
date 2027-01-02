@@ -14,7 +14,7 @@ import { MOVEMENT_LANES } from "../src/worker/boss/today/body";
  * filename. `expectNoSidewaysScroll` already existed and only Spirit's own journey called it, with
  * a rotation that never had the long sentence in it.
  *
- * So this walks all nine tabs at 390px, with every <details> open, and fails on:
+ * So this walks ten tabs at 390px, with every <details> open, and fails on:
  *   1. the page scrolling sideways;
  *   2. any element — or the TEXT inside it, which overflows without moving the element's own box —
  *      reaching past the right edge, unless it sits inside a strip that is meant to scroll sideways;
@@ -24,7 +24,7 @@ import { MOVEMENT_LANES } from "../src/worker/boss/today/body";
  * state of her screen, and the state the old CSS could not hold.
  */
 
-const TABS = ["Today", "Inbox", "Capital", "Spirit", "Team", "Memory", "Trading", "Vault", "Systems"] as const;
+const TABS = ["Today", "Inbox", "Capital", "Spirit", "Team", "Memory", "Trading", "Vault", "Systems", "Social Map"] as const;
 const SEED = "e2e-phone-";
 
 function seedRotationSql(): string {
@@ -133,6 +133,8 @@ test.describe("every tab fits a phone (390px)", () => {
       await page.waitForLoadState("networkidle");
       // Expanded sections are part of the screen she reads; open them all before measuring.
       await page.evaluate(() => document.querySelectorAll("main details").forEach((d) => ((d as HTMLDetailsElement).open = true)));
+      // The map is only worth measuring with its cards on it, the live TikTok accounts among them.
+      if (name === "Social Map") for (const id of ["wkys-tiktok", "pbs-tiktok-b1", "pbs-tiktok-b2"]) await expect(page.getByTestId(`social-${id}`)).toBeVisible();
       expect(await phoneDefects(page), `${name} at ${PHONE.width}px`).toEqual([]);
     });
   }

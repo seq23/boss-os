@@ -1,3 +1,4 @@
+import { NOELLE_CONTROL_KEY } from "../../../shared/boss/growth/noelleControl.mjs";
 import { Hono } from "hono";
 import { MEMORY_COPY_PREFIX } from "../../../shared/boss/simone/memoryCopy.mjs";
 import { CAP_DOLLARS_SETTINGS, capFromSetting } from "../../../shared/models/ledger.mjs";
@@ -7,7 +8,9 @@ import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { reconcileSpend } from "../spend/reconcile";
 import { logEvent } from "../lib/log";
-import { ok, badRequest, notFound, conflict } from "../lib/http";
+import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
+import { HERS_ONLY, openedByHer } from "../auth";
+import { CONTAINER_KEY, markedTest, NO_FETCH_KEY, stopContainerTurns } from "../agents/cloud/turns";
 import { getSetting, setSetting } from "../lib/settings";
 import { GOOGLE_ACCOUNT_PREFIX } from "../agents/simoneAccounts";
 import { SIMONE_OPERATIONS_SETTING } from "../agents/simoneOperations";
@@ -378,8 +381,18 @@ system.put("/settings/:key", async (c) => {
   if (key === SIMONE_OPERATIONS_SETTING) throw badRequest("The operating inventory is written by Simone’s check.");
   if (key.startsWith(GOOGLE_ACCOUNT_PREFIX)) throw badRequest("Use Simone’s Accounts page to manage access.");
   if (key === OPERATING_STOP) throw badRequest("Use the owner’s stop switch to pause or resume operations.");
+  if (key === NOELLE_CONTROL_KEY) throw badRequest("Use Noelle’s page to run, pause or stop Noelle.");
   if (key.startsWith(MEMORY_COPY_PREFIX)) throw badRequest("Simone’s memory copy is written by her Mac, never from settings.");
   const { value, via } = await c.req.json<{ value: string; via?: string }>();
+  // The cloud backup spends money and runs an agent: only her own sign-in turns it on. Anything may turn it off.
+  if (key === CONTAINER_KEY && String(value) === "on" && !openedByHer(c.get("session"))) {
+    throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+  }
+  // It changes what a container turn runs: her sign-in again, and only ever for one ask marked TEST. "" clears it.
+  if (key === NO_FETCH_KEY && String(value) !== "") {
+    if (!openedByHer(c.get("session"))) throw new AppError(403, HERS_ONLY.message, HERS_ONLY.hint);
+    if (!(await markedTest(c.env.DB, String(value)))) throw badRequest("Name the id of one ask that starts with TEST.");
+  }
 
   // Live trading is not a settings toggle. It lives behind the authority
   // envelope, which refuses until every gate is met.
@@ -410,6 +423,14 @@ system.put("/settings/:key", async (c) => {
   });
   if (key === "cost_mode") {
     await logEvent(c.env.DB, { level: "warn", scope: "settings", event: "cost_mode_changed", detail: { value } });
+  }
+  // Off means stopped: a turn already running is ended too, not only the next one refused.
+  if (key === CONTAINER_KEY && String(value) !== "on") {
+    const turns = await stopContainerTurns(c.env);
+    if (Object.values(turns).some((t) => t !== "nothing_running")) {
+      await audit(c.env.DB, { actor: "boss", lane: "ops", entityType: "setting", entityId: key, action: "turns_stopped", detail: turns });
+    }
+    return ok(c, { key, value, turns });
   }
   return ok(c, { key, value });
 });

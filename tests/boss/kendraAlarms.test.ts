@@ -6,10 +6,11 @@ vi.setConfig({ testTimeout: 60_000 });
 
 // The business map's holds are this file's own, so a business going live or paused never turns these red.
 const heldByMap = vi.hoisted(() => new Map<string, { rowId: string; line: string }>());
-vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set() }));
+vi.mock("../../src/shared/boss/schedule/heldDuties.mjs", () => ({ heldDutyIds: () => heldByMap, heldRowIds: () => new Set(), dutyHoldReason: (id: string) => heldByMap.get(id)?.line ?? null }));
 import { runKendraChecks, raiseAlarm, herAlarms, runsFor, morningEmailCheck, MORNING_ALARM_KEY } from "../../src/worker/boss/alarms/kendra";
 import { isResearchWork } from "../../src/worker/boss/queue/freeRung";
 import { noticeOnce } from "../../src/worker/boss/service/notices";
+import { setSetting } from "../../src/worker/boss/lib/settings";
 import { repairOriginOf, planWaitsForOwner } from "../../src/shared/boss/repoChange/lane.mjs";
 
 /**
@@ -82,6 +83,50 @@ describe("A: the P&P outreach replay", () => {
     expect((await runKendraChecks(E, t0 + 52 * H)).floors.opened).toContain(duty);
   });
 
+  it("a job that may honestly find nothing still alarms when it fails twice in a row, and its next good run closes it", async () => {
+    const duty = "duty_site_audit_repair";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 0 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    await ran(duty, "ahrefs-audit-fix", "failed", null, t0);
+    expect((await runKendraChecks(E, t0 + H)).floors.opened).not.toContain(duty);
+    await ran(duty, "ahrefs-audit-fix", "failed", null, t0 + 24 * H);
+    expect((await runKendraChecks(E, t0 + 25 * H)).floors.opened).toContain(duty);
+    expect((await alarm(`output:${duty}`)).text).toMatch(/has missed its result 2 runs in a row: the newest run failed\.$/);
+    await ran(duty, "ahrefs-audit-fix", "ok", 0, t0 + 48 * H);
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.cleared).toContain(duty);
+  });
+
+  it("reads a run that owed nothing as the honest zero of a job with no minimum: no alarm over older silent runs, and an open one closes", async () => {
+    const duty = "duty_waiting_on";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 0, output_runs = 2 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    const owedNothing = async (at: number, count: number | null) => {
+      await ran(duty, "waiting-on", "ok", count, at);
+      await E.DB.prepare(`UPDATE duty_runs SET owed_count = 0 WHERE duty_id = ? AND finished_at = ?`).bind(duty, at).run();
+    };
+    for (let i = 0; i < 4; i++) await ran(duty, "waiting-on", "ok", null, t0 + i * H);
+    expect((await runKendraChecks(E, t0 + 5 * H)).floors.opened).toContain(duty);
+    await owedNothing(t0 + 24 * H, 0);
+    expect((await runKendraChecks(E, t0 + 25 * H)).floors.cleared).toContain(duty);
+    // Owed nothing and printed no number: still nothing owed, never "never said what it did".
+    await owedNothing(t0 + 48 * H, null);
+    await owedNothing(t0 + 72 * H, null);
+    expect((await runKendraChecks(E, t0 + 73 * H)).floors.opened).not.toContain(duty);
+  });
+
+  it("never counts a run that owed nothing as a miss for a job with a minimum", async () => {
+    const duty = "duty_waiting_on";
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0, removed_at = NULL, output_floor = 1, output_runs = 2 WHERE id = ?`).bind(duty).run();
+    const t0 = (await sinceOf(duty)) + 1000;
+    for (const day of [0, 1, 2]) {
+      await ran(duty, "waiting-on", "ok", 0, t0 + day * 24 * H);
+      await E.DB.prepare(`UPDATE duty_runs SET owed_count = 0 WHERE duty_id = ? AND finished_at = ?`).bind(duty, t0 + day * 24 * H).run();
+    }
+    expect((await runKendraChecks(E, t0 + 49 * H)).floors.opened).not.toContain(duty);
+    for (const day of [3, 4]) await ran(duty, "waiting-on", "ok", 0, t0 + day * 24 * H);
+    expect((await runKendraChecks(E, t0 + 97 * H)).floors.opened).toContain(duty);
+  });
+
   it("ignores runs from before the floor existed", async () => {
     const since = await sinceOf("duty_grid_watch");
     await ran("duty_grid_watch", "grid-watch.mjs", "ok", 0, since - 2 * H);
@@ -111,6 +156,32 @@ describe("B: a new duty gets its first-run check", () => {
     expect(r.first_run.closed).toContain("duty_test_new");
     expect((await E.DB.prepare(`SELECT status, closed_reason FROM owner_open_loops WHERE source_key = 'first-run#duty_test_new'`).first()))
       .toEqual({ status: "closed", closed_reason: "first run produced 3 emails sent" });
+  });
+});
+
+describe("B: the Cloudflare backup gets the same first-run check", () => {
+  const row = () => E.DB.prepare(`SELECT status, closed_reason, title FROM owner_open_loops WHERE source_key = 'first-run#cloud-backup'`).first();
+  const turn = (id: string, answered: number) =>
+    E.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, 'tsk_test_backup', ?, 'container_run', ?)`)
+      .bind(id, Date.now(), JSON.stringify({ answered })).run();
+
+  it("none while switched off; opened when switched on; closed only by an answered turn", async () => {
+    const now = Date.now();
+    await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, status, created_at) VALUES ('tsk_test_backup','ops','emp_continuity','a backup turn','done',?)`).bind(now).run();
+    await setSetting(E.DB, "agents_container", "off");
+    await runKendraChecks(E, now);
+    expect(await row()).toBeNull();
+    await setSetting(E.DB, "agents_container", "on");
+    let r = await runKendraChecks(E, now + H);
+    expect(r.first_run.opened).toContain("cloud-backup");
+    expect((await row()).title).toMatch(/^Check the Cloudflare backup produced an answered turn by \d{4}-\d{2}-\d{2}$/);
+    await turn("tev_run_test_unanswered", 0);
+    await runKendraChecks(E, now + 2 * H);
+    expect((await row()).status).toBe("open");
+    await turn("tev_run_test_answered", 1);
+    r = await runKendraChecks(E, now + 3 * H);
+    expect(r.first_run.closed).toContain("cloud-backup");
+    expect(await row()).toMatchObject({ status: "closed", closed_reason: "its first turn answered" });
   });
 });
 

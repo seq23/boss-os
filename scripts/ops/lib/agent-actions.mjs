@@ -6,7 +6,7 @@
  * past SPOOL_LIMIT_BYTES means the flush has been failing for a long while, so outward tools are refused (fail closed).
  * Rows hold ids, a tool name, a kind, a reason code, an outcome and a time. Never text (see actionCheck.mjs).
  */
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, existsSync } from "node:fs";
+import { appendFileSync, constants, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -28,7 +28,9 @@ export const spoolDir = (agent, env = process.env) => join(env.BOSS_AGENT_ACTION
 export function appendRow(agent, row, env = process.env) {
   const dir = spoolDir(agent, env);
   mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, "pending.jsonl"), `${JSON.stringify(row)}\n`, { flag: "a" });
+  // Never through a link: in the cloud the runner itself writes this spool, in a folder a jailed program can write too.
+  const noLink = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW;
+  appendFileSync(join(dir, "pending.jsonl"), `${JSON.stringify(row)}\n`, { flag: noLink });
 }
 
 /** Bytes waiting (pending plus unsent batches); a missing spool is 0, an unreadable one throws. */

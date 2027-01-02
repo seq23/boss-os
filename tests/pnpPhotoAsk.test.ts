@@ -33,12 +33,11 @@ describe("the monthly Porch & Party photo ask to Valerie", () => {
     const email = photoAskEmail({ days: 34 });
     expect(email.to).toBe("hello@porchandparty901.com");
     expect(email.subject).toMatch(/camera roll/i);
-    expect(email.text).toMatch(/Valerie/);
-    expect(email.text).toMatch(/about a month/i);
-    expect(email.text).toContain(STUDIO_URL);
-    expect(email.text).toMatch(/inspiration/i);
-    expect(email.html).toContain(STUDIO_URL);
-    expect(email.html).toMatch(/Upload photos/i);
+    // What she reads is this layout, finished by the send door (tests/aiLine.test.ts opens the finished letter).
+    expect(email.owner.why).toMatch(/Valerie/);
+    expect(email.layout.happened).toMatch(/about a month/i);
+    expect(email.layout.decide[0]!.body).toContain(STUDIO_URL);
+    expect(email.layout.details.join(" ")).toMatch(/inspiration/i);
   });
 });
 

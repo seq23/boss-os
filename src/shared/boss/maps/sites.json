@@ -869,6 +869,11 @@
       "why": "Mail to the guides' hello address, fanned out to two inboxes; no web address."
     },
     {
+      "worker": "boss-os-grader",
+      "repo": "boss-os",
+      "why": "The outside grader: runs on a timer and takes TEST mail at its own address; no web address."
+    },
+    {
       "worker": "pnp-mailer",
       "repo": "p-n-p",
       "why": "Porch & Party's mail sender; no web address."

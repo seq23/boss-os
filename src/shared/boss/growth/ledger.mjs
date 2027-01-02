@@ -13,6 +13,8 @@
  * "not yet". A summary with nothing old enough says so with the ledger's first day, never an empty line.
  * Pure: no I/O. The Worker (src/worker/boss/growth/noelle.ts) stores and reads the rows.
  */
+import { moneyWords } from "./moneyWords.mjs";
+
 export const LEDGER_KINDS = Object.freeze(["studio-plan", "job-target", "search-loop", "page-new", "pin-refill", "post", "reply"]);
 /** A post's receipt: the id the platform (or Buffer) gave it when it accepted the post. */
 const RECEIPT = /^[\w.:-]{1,80}$/;
@@ -205,7 +207,7 @@ export function reportDue(lastDay, today) {
   if (!DAY.test(String(lastDay ?? ""))) return true;
   return (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${lastDay}T12:00:00Z`)) / 86_400_000 >= REPORT_EVERY_DAYS - 1;
 }
-const WORDS = { money: (n) => `$${Math.round(n).toLocaleString("en-US")} in`, sales: (n) => `${n} ${n === 1 ? "sale" : "sales"}`, installs: (n) => `${n} possible new ${n === 1 ? "user" : "users"} (may include our own phones)`, requests: (n) => `${n} ${n === 1 ? "request" : "requests"}`, visits: (n) => `${n} ${n === 1 ? "visit" : "visits"}` };
+const WORDS = { money: (n) => `${moneyWords(n)} in`, sales: (n) => `${n} ${n === 1 ? "sale" : "sales"}`, installs: (n) => `${n} possible new ${n === 1 ? "user" : "users"} (may include our own phones)`, requests: (n) => `${n} ${n === 1 ? "request" : "requests"}`, visits: (n) => `${n} ${n === 1 ? "visit" : "visits"}` };
 /** "2 requests, $730 in" from a scoreboard summary's totals; null when nothing was read (never 0). */
 export function numbersLine(summary) {
   const parts = Object.entries(summary?.totals ?? {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => WORDS[k]?.(v)).filter(Boolean);
@@ -215,7 +217,7 @@ export function numbersLine(summary) {
 function floorLine(f, start, value, missing = []) {
   if (!f || !DAY.test(String(start ?? ""))) return null;
   const by = new Date(Date.parse(`${start}T12:00:00Z`) + f.by * 86_400_000).toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC" });
-  const money = (n) => `${f.unit === "$" ? "$" : ""}${Math.round(n).toLocaleString("en-US")}`;
+  const money = (n) => (f.unit === "$" ? moneyWords(n) : Math.round(n).toLocaleString("en-US"));
   if (value === null || value === undefined) return `${f.label}: not read yet (the floor is ${money(f.floor.value)} by ${by})`;
   const gap = missing.length ? ` (${missing.join(" and ")} not read yet)` : "";
   return `${f.label}: ${money(value)} of ${money(f.floor.value)} by ${by}${gap}`;

@@ -268,7 +268,7 @@ async function emailHer(picks, examined, considered) {
     const { from, key } = sender;
     for (const TO of RECIPIENTS) {
       const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject: `${picks.length} people worth a conversation this week`, text: body,
-        owner: peopleOwner(picks.length) }));
+        owner: peopleOwner(picks.length) }), undefined, { alert: "weekly-report" });
       if (res.ok) {
         console.log(`Emailed ${TO} from ${from}: ${picks.length} recommendation(s).`);
         if (from.includes("westpeek.ventures")) {

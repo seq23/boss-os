@@ -72,7 +72,7 @@ async function email(subject, text, owner = null) {
   let last = "";
   for (const sender of senders) {
     const { from, key } = sender;
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject, text, owner }));
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: TO, subject, text, owner }), undefined, { alert: "youtube-comments" });
     if (res.ok) {
       const id = (await res.json().catch(() => ({})))?.id ?? "sent";
       say(`emailed ${TO} from ${from}: ${subject} (${id})`);

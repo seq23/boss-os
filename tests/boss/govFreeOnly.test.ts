@@ -60,5 +60,14 @@ describe("govWrite", () => {
     expect(bodies[0]).not.toContain("Jane.Officer");
     expect(bodies[0]).toContain("Sources sought for banners");
   });
+  it("the instruction every writer shares invites no placeholder, and one that wants them names its own", async () => {
+    const seen: string[] = [];
+    const read = (async (_lane: unknown, req: { instruction: string }) => { seen.push(req.instruction); return { status: "ok", provider: "gemini", text: "x" }; }) as never;
+    const fields = [{ text: "Public notice text." }];
+    await govWrite(creds, { instruction: "Answer the owner's question about this notice in two sentences, only from the notice.", fields }, read);
+    await govWrite(creds, { instruction: "Draft a quote email. Use {{price}}, {{date}} and {{name}}.", fields }, read);
+    expect(seen[0]).not.toContain("{{");
+    expect(seen[1]).toContain("{{name}}");
+  });
 });
 

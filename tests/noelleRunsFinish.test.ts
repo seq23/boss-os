@@ -45,7 +45,7 @@ function run(text: string, { refused = [] as Array<[string, string]>, tries = 1,
   writeFileSync(join(dir, "state.json"), JSON.stringify({ day: "2026-11-28", reads: { sources: {} } }));
   writeFileSync(join(home, "owner-notes.md"), "## 2026-11-28\nFixture");
   const wake = { ...wakeMemory(home), runId: RUN };
-  writeFileSync(join(home, "HANDOFF.md"), `Run: ${RUN}\nowner-notes read through 2026-11-28\nFixture`);
+  writeFileSync(join(home, "HANDOFF.md"), `Run: ${RUN}\nowner-notes read through ${wake.through}\nFixture`);
   const sent: Array<[string, string, any]> = [];
   const call = api ?? (async (m: string, p: string, b: any) => { sent.push([m, p, b]); return { notices: 0 }; });
   const go = () => finish({ dir, log: log ?? JSON.stringify({ result: text, num_turns: 60, subtype: "success" }), slot: "16:32", kind: "daily", runId: RUN, api: call, home, wake, transcriptFile: noTranscript ? null : transcript(dir, refused), tries, nowMs });

@@ -18,7 +18,7 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
    - LinkedIn only; Reddit is refused. The first post for a business, and every West Peek post, waits for her yes.
    - The holds and refusals are in `FEATURE_RULES.md`, "Simone: posting to social media".
 3. **Drafts for Sequoia's yes (`draft_for_her`)**:
-   - Word-for-word drafts in Decide (`Send / Change / Try again`) or Gmail Drafts (`draft_pending_allow` until Sequoia clicks Google "Allow" for personal Gmail `gmail.compose` and merges the `gmail-metadata-only.mjs` guard update).
+   - Word-for-word drafts in Decide (`Send / Change / Try again`). `draft_for_her` has no Gmail draft writer, so that channel is refused (`GMAIL_DRAFT_NOT_SET_UP`).
    - Never calls `sendOne` or sends without her tap.
    - **From:** the West Peek mailbox is the default only for West Peek's own mail; any other draft names `from` (`FROM_REQUIRED`), and it must be a mailbox that can send (`FROM_CANNOT_SEND`).
    - **Do-not-contact:** an address that opted out or bounced gets no card (`RECIPIENT_SUPPRESSED`), and her tap checks again before anything goes.

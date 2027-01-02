@@ -162,6 +162,19 @@ describe("an email that waits is checked only when a plan has room", () => {
   const now = 1_800_000_000_000;
   const spent = `${now / 1000 + 600}\tspent`;
 
+  it("reads the notes from the folder the runner names for ai-run", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "lanes-"));
+    try {
+      writeFileSync(join(dir, "claude"), spent);
+      writeFileSync(join(dir, "codex"), spent);
+      vi.stubEnv("AI_RUN_COOLDOWN_DIR", dir);
+      expect(await planRoom({ now })).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("says no room only while every lane's note says spent", async () => {
     const dir = await mkdtemp(join(tmpdir(), "lanes-"));
     try {

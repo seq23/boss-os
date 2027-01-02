@@ -50,9 +50,9 @@ write_status() {
 # run "fixed=0 left=316" with exit 0, and nothing restarted it until a person did.
 # MARK says "a run is unfinished" from the moment one starts until it reaches its end; RUN_LOCK is
 # held by the live one (lib/flock.sh: the kernel lets go when the run dies, so there is no stale lock).
-# The 15-minute resume job (com.seq.boss-sr-resume) is switched off by her ruling of 14 Dec 2026. What
-# tries again is the nightly 22:15 Central tick: a run waiting on AI usage or the network ends
-# NAMED WAIT (75), so the duty stays due.
+# The 15-minute resume job (com.seq.boss-sr-resume) is switched off by her ruling of 14 Dec 2026. A run
+# waiting on AI usage or the network ends NAMED WAIT (75), so the duty stays owed, and what tries again
+# is the 22:15 Central tick of its OWN night only (the next Wednesday; dutyBrief, maintenance-cadence).
 MARK="$STATE_DIR/run-unfinished.json"
 RUN_LOCK="$STATE_DIR/run.lock.flock"   # the old directory lock was run.lock (lib/flock.sh honours it while it lives)
 AI_SINCE="$STATE_DIR/ai-room-since"   # the first night of this wait for AI room (YYYY-MM-DD)
@@ -182,7 +182,7 @@ report_stop() {
   if npm run --silent vault:run -- node scripts/ops/sr-run-stopped.mjs "$code" "$sentence" >> "$LOG" 2>&1; then
     REPORTED="$receipt"
     case "$code" in
-      AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE) say "  NOTE: $code — an Open Loops row; the next 22:15 run tries again";;
+      AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE) say "  NOTE: $code — an Open Loops row; the next Wednesday night run tries again";;
       SR_AWAITING_HOST_PUBLISH) say "  NOTE: $code — an Open Loops row for her publish, not a repair";;
       *) say "  reported to Danielle's repair desk: $code";;
     esac
@@ -228,7 +228,7 @@ stop_unfinished() {
   case "$1" in
     AI_USAGE_EXHAUSTED|NETWORK_UNREACHABLE)
       # Unprefixed: duty-run.sh reads only a line that starts with NAMED WAIT.
-      echo "NAMED WAIT [$1] the repair is not finished and nothing is recorded as done; the next 22:15 Central run tries again." | tee -a "$LOG"
+      echo "NAMED WAIT [$1] the repair is not finished and nothing is recorded as done; the next Wednesday night run tries again." | tee -a "$LOG"
       exit 75;;
     *) exit 13;;
   esac
@@ -241,7 +241,7 @@ clear_waiting_notes() {
   done
 }
 net_gate() {
-  wait_for_network "$1" || stop_unfinished NETWORK_UNREACHABLE "api.github.com did not answer for ${SR_NET_WAIT_MAX_S:-7200}s ($1). This is the network, not the gh login; the next 22:15 Central run tries again."
+  wait_for_network "$1" || stop_unfinished NETWORK_UNREACHABLE "api.github.com did not answer for ${SR_NET_WAIT_MAX_S:-7200}s ($1). This is the network, not the gh login; the next Wednesday night run tries again."
 }
 
 main() {
@@ -354,7 +354,7 @@ main() {
       elif [ "$CAUSE_CODE" = SR_AWAITING_HOST_PUBLISH ]; then say "round $ROUND: $BLOCKERS";
       elif [ "$CAUSE_CODE" = SR_LAND_GATE_UNMET ]; then say "round $ROUND: the fixes are made but a land gate refused them: $BLOCKERS";
       elif [ "$CAUSE_CODE" = SR_WAITING_HAND_READ ]; then say "round $ROUND: the fixes are finished and wait for the hand read: $BLOCKERS";
-      else say "round $ROUND fixed nothing; stopping until tomorrow rather than spinning"; fi
+      else say "round $ROUND fixed nothing; stopping until next Wednesday rather than spinning"; fi
       break
     fi
   done

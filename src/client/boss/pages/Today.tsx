@@ -1607,6 +1607,7 @@ function Alerts({ content, onChanged, onError }: {
         <div className="row" key={keys[i] ?? i}>
           <div className="row-main">
             <div className="row-title">{a.text}</div>
+            {a.href && <div className="row-sub"><a href={a.href}>Open the job ›</a></div>}
             {dismissing === i ? (
               <div className="judgement-note" ref={dismissBox}>
                 <label className="stat-l" htmlFor={`why-dismiss-${i}`}>

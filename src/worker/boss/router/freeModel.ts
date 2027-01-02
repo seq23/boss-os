@@ -1,8 +1,9 @@
+import { blankNumbers, blankSource } from "../../../shared/boss/mail/blankNumbers.mjs";
 import { chainFor, GEMINI_KEY_POOL, CHAINS, COOLDOWN_MS } from "../../../shared/models/chains.mjs";
 import { chainRemainingMs, nextAttemptDeadlineMs } from "./deadlines.ts";
 import { gemini, GEMINI_HOST } from "./gemini.ts";
 import { openrouter, OPENROUTER_HOST } from "./openrouter.ts";
-import { recordModelCalls, workersAiMainRefusal } from "./modelLedger.ts";
+import { recordModelCalls, mayOptionalCloudflareWorkRun } from "./modelLedger.ts";
 import { ProviderCallError, readJsonObject, type CompletionResult, type JsonOutput, type ProviderAdapter, type WorkersAiBinding } from "./types.ts";
 import { workersAi } from "./workersAi.ts";
 
@@ -20,9 +21,9 @@ import { workersAi } from "./workersAi.ts";
  *   answers 429 cools for `cooldownMinutes` while the read moves to the next key, so one key is never hammered.
  * - `workers_ai_cf2`: the second Cloudflare account (`CF2_ACCOUNT_ID` + `CF2_WORKERS_AI_TOKEN`) has no Workers Paid
  *   plan, so it stops itself at 10,000 neurons a day. A CF2 id equal to the main account turns it off.
- * - `workers_ai_main`: the main account is Workers Paid and bills past its allowance (her cap: $10 a month, ruling
- *   30 Nov 2026). Reached only through the Worker's own AI binding, and only while the model ledger (modelLedger.ts)
- *   holds a reading of both accounts' overage from the last 2 days that is under $10; otherwise skipped by name.
+ * - `workers_ai_main`: the main account is Workers Paid and bills past its allowance (her budget: $30 a month for
+ *   everything on Cloudflare, ruling 1 Jan 2027). Reached only through the Worker's own AI binding, and only while
+ *   mayOptionalCloudflareWorkRun (modelLedger.ts) says yes; otherwise skipped by name.
  * - `openrouter_free`: `:free` slugs only, `max_price` 0 (openrouter.ts), so a priced endpoint is refused.
  */
 export const MAIN_CLOUDFLARE_ACCOUNT_ID = "8d147e242033699dd37c6f5a451f48d2";
@@ -49,9 +50,9 @@ export interface WorkerReadingCredentials {
   CF2_WORKERS_AI_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   OPENROUTER_API_KEY?: string;
-  /** The Worker's own Workers AI binding (main account, metered): only with `DB`, where the overage is read. */
+  /** The Worker's own Workers AI binding (main account, billed): only with `DB`, where the month's total is read. */
   AI?: WorkersAiBinding;
-  /** Boss OS's D1: the model ledger (main-account overage, answered calls by lane and kind). */
+  /** Boss OS's D1: the model ledger (the Cloudflare month's total, answered calls by lane and kind). */
   DB?: D1Database;
 }
 
@@ -84,6 +85,8 @@ interface WorkerReading {
   accept?: (text: string) => boolean;
   /** The kind of work (chains.json); the free lanes of that kind are walked. Default 3, reading and sorting. */
   kind?: string | number;
+  /** Public government text only (govWrite): its bid and solicitation numbers must reach the model. */
+  keepNumbers?: true;
 }
 
 export type WorkerReadingResult =
@@ -96,7 +99,7 @@ export type WorkerReadingResult =
   | { status: "refused" };
 
 type SuccessfulRead = Extract<WorkerReadingResult, { status: "ok" }>;
-const readingFields = new Set(["worker", "instruction", "source", "maxOutputTokens", "json", "webSearch", "accept", "kind"]);
+const readingFields = new Set(["worker", "instruction", "source", "maxOutputTokens", "json", "webSearch", "accept", "kind", "keepNumbers"]);
 
 function invalid(input: WorkerReading): boolean {
   return !(WORKERS as readonly string[]).includes(input.worker) || Object.keys(input).some((key) => !readingFields.has(key))
@@ -166,8 +169,8 @@ async function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: Wo
   }
   if (lane === "workers_ai_main") {
     if (!credentials.AI) return { status: "unavailable", why: "workers_ai_main: no main-account AI binding here", skipped: true };
-    const no = await workersAiMainRefusal(credentials.DB);
-    if (no) return { status: "unavailable", why: `workers_ai_main: ${no}`, skipped: true };
+    const may = await mayOptionalCloudflareWorkRun(credentials.DB);
+    if (!may.run) return { status: "unavailable", why: `workers_ai_main: ${may.why}`, skipped: true };
     return [{ adapter: workersAi, modelSlug: CHAINS.models.workers_ai as string, context: { baseUrl: "", ai: credentials.AI }, label: "workers_ai_main" }];
   }
   // openrouter_free
@@ -181,12 +184,16 @@ async function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: Wo
  * One free lane, start to finish: every pooled key or listed model of the lane in turn. `ok` is a usable answer;
  * `uncertain` a model answered but not usably; `allowance-exhausted` every attempt was spent (429 or a day's quota);
  * `unavailable` carries the lane's own cause. A key that answers 429 cools and the next key is tried at once.
+ *
+ * THE FREE DOOR FOR A SOURCE READ: numbers shaped like an SSN, card or account are blanked here, so a caller
+ * cannot forget to. A routed call on a free model has the same door in index.ts.
  */
 export async function readFreeLane(
-  lane: FreeLane, input: WorkerReading, credentials: WorkerReadingCredentials,
+  lane: FreeLane, asked: WorkerReading, credentials: WorkerReadingCredentials,
   recordRead?: (result: SuccessfulRead) => void | Promise<void>, startedAt = Date.now(),
 ): Promise<LaneOutcome> {
-  if (invalid(input)) return { status: "refused" };
+  if (invalid(asked)) return { status: "refused" };
+  const input = asked.keepNumbers ? asked : { ...asked, instruction: blankNumbers(asked.instruction), source: blankSource(asked.source) };
   const planned = await attemptsFor(lane, input, credentials);
   if (!Array.isArray(planned)) return planned;
   const provider = PROVIDER[lane];

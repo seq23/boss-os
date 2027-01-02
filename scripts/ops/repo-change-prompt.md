@@ -225,7 +225,8 @@ What you already decided:
    390px (drawer open and closed if there is one). Save them under `{{WORK_DIR}}/screenshots/`.
 5. `curl -sSIL` every new or changed external link; record the status of each.
 6. Commit with a clear message. Push the branch. Open the PR with `gh pr create` against the
-   default branch — **and write `{{OUT_FILE}}` the moment the PR exists** (`branch`, `pr_url`,
+   default branch, with a true `Review class:` line in its body (`none — <why>`, or the class that applies; without
+   the line nothing lands it; if the runner opens the PR for you, put it in `pr_body`) — **and write `{{OUT_FILE}}` the moment the PR exists** (`branch`, `pr_url`,
    `pr_number`, `proof` so far), then update it as the proof grows. A result written only at the
    very end is a result a turn limit can erase (21 Sep 2026: the whole build was done, #103 was
    open and green, and the phase died with nothing on disk). The body names the change, the runbook steps you ran, every validator and what
@@ -263,7 +264,9 @@ The PR's checks are recorded green and her approval is on the record. Land it an
 {{PROOF}}
 ```
 
-1. In `{{REPO_PATH}}` run exactly: `{{LAND}} {{PR_NUMBER}}`. It verifies green, merges, watches
+1. If "Already landed" above says YES, do what it says there and go to step 2. Otherwise in `{{REPO_PATH}}` run exactly: `{{LAND}} {{PR_NUMBER}} --reads="{{READS}}"`.
+   `land` lands only `{{READS_HEAD}}`, the head the independent judge read, and stops `HEAD_MOVED_SINCE_REVIEW` on any
+   other. The reads are that judge's: never write, change or add one, and never `--owner`. It verifies green, merges, watches
    `main` to a terminal state and deploys per repo — or refuses and says why. If it refuses (not
    green, head moved, main red, no deploy route recorded for this repo), BLOCK with its reason as
    the `why`; do not work around it, do not merge by any other means.

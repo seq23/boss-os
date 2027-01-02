@@ -25,6 +25,7 @@ describe("the Worker's scheduled() handler", () => {
       "runBossOutreach(",
       "runBossEightraise(",
       "runBossModelUsage(",
+      "runBossCloudflareRead(",
       "runBossOpenLoops(",
       "runBossDecided(",
       "runBossKendra(",
@@ -51,7 +52,9 @@ describe("the Worker's scheduled() handler", () => {
     expect(five).toContain("routeNoelleWhenMacIsDown(");
     // The follow-ups Simone booked for themselves are filed when they come due (27 Dec 2026).
     expect(five).toContain("fileDueSimoneSchedule(");
-    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(8);
+    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(9);
+    // A container turn that died without a word gives its ask back on this tick (1 Jan 2027), one pass per agent.
+    expect(five).toContain("reapCloud(");
     // The day's briefing guarantee rides the reaper (11 Dec 2026): after the reaper, whether or not the reaper threw.
     const reaper = readFileSync(new URL("../src/worker/boss/backends/reap.ts", import.meta.url), "utf8");
     const entry = /export async function reapSilentRuns\([\s\S]*?\n\}/.exec(reaper)?.[0] ?? "";
@@ -84,6 +87,10 @@ describe("the Worker's scheduled() handler", () => {
     for (const call of ["runBossCloudClock(", "fileDueSimoneSchedule(", "routeSimoneWhenMacIsDown(", "routeNoelleWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
+    // Giving back a dead container turn's ask is not work moving (2 Jan 2027, "stop everything" ends running turns):
+    // a turn her stop could not destroy must not keep its ask until she resumes, so the give-back runs under the stop.
+    expect(five.indexOf("reapCloud("), "a dead container turn is not given back while she is stopped").toBeGreaterThan(-1);
+    expect(five.indexOf("reapCloud(")).toBeLessThan(fiveStop);
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);
     const hourlyStop = hourly.indexOf("if (await operatingStopped(env.WP_OS_DB)) return");
     expect(hourlyStop, "the hourly tick no longer reads the owner's stop").toBeGreaterThan(-1);

@@ -239,6 +239,9 @@ function readElement(el, { agreement }) {
       .map((n) => String(n ?? "").trim().replace(/\s+/g, " ").slice(0, 200)).filter(Boolean),
     card: isCard(el),
     checkbox: type === "checkbox" || type === "radio" || role === "checkbox" || role === "radio" || role === "switch",
+    // Pressing it posts its form: a send whatever the model called it.
+    posts: Boolean(el.form) && el.form.method === "post"
+      && ((tag === "button" && type !== "button" && type !== "reset") || (tag === "input" && (type === "submit" || type === "image"))),
     label: `${el.labels?.[0]?.innerText || ""} ${el.closest("label")?.innerText || ""} ${el.getAttribute("aria-label") || ""} ${el.innerText || ""}`.trim().slice(0, 300),
     // A plain link to another page submits nothing; every other click may.
     pressable: !(tag === "a" && /^(?:https?:|\/|\.|[a-z0-9])/i.test(href) && !/^javascript:/i.test(href)),
@@ -277,7 +280,7 @@ export function pageData(seen, linksShown = LINKS_SHOWN) {
 }
 
 export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false, agent = "simone", onlyAccounts = false,
-  launch, launchOpen, lookup = dnsLookup, textLimit = TEXT_LIMIT, linksShown = LINKS_SHOWN, uploadRoots = [] } = {}) {
+  launch, launchOpen, lookup = dnsLookup, textLimit = TEXT_LIMIT, linksShown = LINKS_SHOWN, uploadRoots = [], sending = null } = {}) {
   const known = new Set(urlsInText(ownerText));
   const launchers = {
     account: launch ?? (() => openProfile(agentBrowser(agent).profile, { acceptDownloads: false })),
@@ -407,6 +410,13 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     const names = [...element.names, String(target.name ?? target.label ?? target.text ?? "").trim()];
     const code = actionStop({ action: action === "upload" ? "click" : action, effect, element: { ...element, names }, page: before, acting, value: value ?? "" });
     if (code) return stop(code, before.url);
+    // A send is receipted before the press: a run that takes this item again must not press it twice. No answer is no press.
+    if (sending && action === "click" && (effect === "submit" || element.posts)) {
+      const form = new URL(before.url);
+      if ((await Promise.resolve(sending(form.origin + form.pathname)).catch(() => false)) !== true) {
+        return refused("SENT_UNCONFIRMED", "An earlier run may already have sent this form, or Boss OS could not say. Do not send it again: check and tell her.");
+      }
+    }
     if (action === "click") await locator.click({ timeout: NAV_TIMEOUT_MS });
     else if (action === "type") await locator.fill(value, { timeout: NAV_TIMEOUT_MS });
     else if (action === "upload" && element.file) await locator.setInputFiles(file, { timeout: NAV_TIMEOUT_MS });

@@ -48,6 +48,7 @@ describe("Toni's routine risk folds into the morning email; only money at risk i
   ]);
   it("money at risk → a problem email after the team's fix job is open; renewals → Decide; receipts → a line; chores → fix jobs; bounces → the bounce agent", () => {
     expect(plan.urgent?.subject).toBe("Paid AI calls are being charged — the team is on it");
+    expect(plan.urgent?.ref).toBe("risk:openrouter");
     expect(plan.fixes.map((f) => f.title)).toEqual([
       "Paid AI calls on OpenRouter — switch them back to free",
       "Toni cannot check Cloudflare bills",

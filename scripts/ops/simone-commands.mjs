@@ -312,7 +312,7 @@ async function main() {
   const [monique] = sendersFor("Monique");
   const sendCampaignNotices = async (list) => {
     await eachItem(list ?? [], async (n) => {
-      const res = await postEmployeeMail(monique, employeeMail(monique, noticeArgs(n.id, n.notice)), fetch, { idempotencyKey: sendKey("campaign-notice", n.id, n.notice) });
+      const res = await postEmployeeMail(monique, employeeMail(monique, noticeArgs(n.id, n.notice)), fetch, { idempotencyKey: sendKey("campaign-notice", n.id, n.notice), alert: "weekly-report" });
       const dup = await responseDuplicate(res);
       if (dup === "busy") { console.log(`NOT SENT TWICE ${n.id}: another copy of this job is sending the campaign notice.`); return; }
       if (res.ok || dup === "sent_elsewhere") { await api.post(`/outreach/campaigns/${n.id}/noticed`); did++; }
@@ -343,7 +343,7 @@ async function main() {
   const [simone] = sendersFor("Simone");
   for (const n of again.notices ?? []) {
     if ((await api.get(`/commands/${n.id}`)).result?.owner_handling) continue;
-    const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(n.id, n.notice)), fetch, { idempotencyKey: sendKey("notice", n.id, n.notice) });
+    const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(n.id, n.notice)), fetch, { idempotencyKey: sendKey("notice", n.id, n.notice), alert: "task-notice" });
     const dup = await responseDuplicate(res);
     if (dup === "busy") { console.log(`NOT SENT TWICE ${n.id}: another copy of this job is sending the notice.`); continue; }
     if (dup === "sent_elsewhere") { await api.post(`/commands/${n.id}/noticed`); did++; continue; }

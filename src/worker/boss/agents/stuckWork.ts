@@ -98,7 +98,10 @@ export async function putToHer(env: Env, o: { id: string; card: { title: string;
   } else {
     await env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her, tried)
       VALUES (?,?,?,'Simone','stopped',?,?,?,?,?)`)
-      .bind(newId("tnt"), o.id, o.card!.lane, `Stopped: ${o.card!.title.slice(0, 160)}`, `"${o.card!.title}" stopped.${said}`,
+      .bind(newId("tnt"), o.id, o.card!.lane,
+        // An alert is not a piece of work that stopped (alarms/alertCards.ts).
+        `${o.id.startsWith("alc_") ? "Alert" : "Stopped"}: ${o.card!.title.slice(0, 160)}`,
+        `"${o.card!.title}" ${o.id.startsWith("alc_") ? "needs you" : "stopped"}.${said}`,
         o.now, o.her ? 1 : 0, record).run();
   }
   await endMatter(env, o.id, o.her ? "told_owner" : "cannot_clear", o.needs, o.now);

@@ -82,7 +82,7 @@ if [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" win
   case "$CLAIM" in
     CALL\ *) read -r _ SLOT WORK <<< "$CLAIM"; CALL=1; KIND=daily; TRY=1; RESUME=""; LAST_TRY=""; MARK="$WORK/mark.json" ;;
     NONE) ;;
-    BUSY) say "her GitHub run holds a call: nothing starts on the Mac until it is done"; exit 0 ;;
+    BUSY) say "her GitHub or container run has her: nothing starts on the Mac until it is done"; exit 0 ;;
     *) say "the call check failed (the schedule carries on): $CLAIM" ;;
   esac
 fi
@@ -129,7 +129,7 @@ stopped() { # <code> <line> <exit>
 CONTROL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control "$WORK") 2>>"$RUN_LOG" | tail -1)"
 case "$CONTROL" in
   "CONTROL run"*) ;;
-  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Simone has Noelle ${CONTROL#CONTROL }; no run until she sets it back to run"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
+  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Noelle is ${CONTROL#CONTROL }; no run until Sequoia turns Noelle on from Noelle's page"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
   *) stopped NOELLE_CONTROL_UNREAD "NAMED STOP [NOELLE_CONTROL_UNREAD] Simone's control for Noelle could not be read, so she does not run (fail closed)" 6 ;;
 esac
 

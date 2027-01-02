@@ -4,17 +4,20 @@ import { macSeen } from "../queue/freeRung";
 import { readJsonObject } from "../router/types";
 import { SIMONE_ROUTING, readAssignments, routingInstructions, routingRequest, simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
-import { claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
-import { AGENT_MAC_SEEN_MS, canDispatch, startFailoverTurn } from "./agentTurn";
+import { SIMONE, claimSimone, finishSimoneHandoff, githubTurnRunning, releaseSimone, replySimone, undoDispatchClaim } from "./simone";
+import { canDispatch, githubRefusing, startFailoverTurn } from "./agentTurn";
+import { containerCanTake } from "./cloud/turns";
+import { githubDue, macLane, ROUTINE_MAC_MS, type Due, type WakeReason } from "./wakeTimes";
 import { SIMONE_RECORD_READS, simoneTool } from "./simoneTools";
 
 /** One GitHub turn at a time. Null when there is nothing for GitHub to take or the run could not be started. */
-const dispatchSimone = (env: Env, now: number, fetchImpl: typeof fetch) => startFailoverTurn(env, {
+const dispatchSimone = (env: Env, now: number, fetchImpl: typeof fetch, due: Due, reason?: WakeReason) => startFailoverTurn(env, {
   agent: "simone",
   busy: () => githubTurnRunning(env, now),
-  claim: (turn) => claimSimone(env, now, false, turn, false, true, null, true),
+  claim: (turn) => claimSimone(env, now, false, turn, false, true, null, true, false, due),
   undo: (id, lease) => undoDispatchClaim(env, id, lease),
   whenFailed: "the text-only rung takes this turn",
+  reason,
 }, now, fetchImpl);
 
 const recordNames = Object.keys(SIMONE_RECORD_READS);
@@ -111,20 +114,29 @@ async function runCloudCall(env: Env, call: CloudCall, now: number, rungs?: Rung
 }
 
 /**
- * Her Mac first; not seen for AGENT_MAC_SEEN_MS, a GitHub run with tools (agent-turn.yml); no run to be had, the
- * text-only cloud rung below. Every failover is written on the call, a failed dispatch with its named stop.
+ * Her Mac first; what it has not taken in time (urgent 2 minutes, the rest 10; at once when its check has stopped), a
+ * GitHub run with tools (agent-turn.yml); no run to be had and her Mac away, the text-only cloud rung below. `text:
+ * false` is the one-minute tick, which never calls a model. Every failover is written on the call.
  */
-export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs?: Rung[], fetchImpl: typeof fetch = fetch) {
-  if (await macSeen(env, now, AGENT_MAC_SEEN_MS)) return "mac_online";
+export async function routeSimoneWhenMacIsDown(env: Env, now = Date.now(), rungs?: Rung[], fetchImpl: typeof fetch = fetch, { text = true, reason }: { text?: boolean; reason?: WakeReason } = {}) {
+  const due = await githubDue(env, "simone", now);
   if (canDispatch(env)) {
-    const github = await dispatchSimone(env, now, fetchImpl);
+    const github = await dispatchSimone(env, now, fetchImpl, due, reason);
     if (github) return github;
   }
-  const call = await claimSimone(env, now, true);
-  if (!call) return "idle";
+  // The text rung only when her Mac is away. "unknown" (its check never heard) falls back to the sync agent's sighting.
+  const lane = await macLane(env.DB, "simone", now);
+  if (lane === "alive" || (lane === "unknown" && await macSeen(env, now, ROUTINE_MAC_MS))) return "mac_online";
+  if (!text) return "waits_for_mac";
+  // The container runs her with tools, so an ask it can take now is left to it. Every other ask, and one it already
+  // tried and did not answer, gets the text answer as it does with the container off.
+  const backup = (await containerCanTake(env, "simone", now).catch(() => false))
+    ? { ...due, refusing: await githubRefusing(env, "simone", now) } : null;
+  const call = await claimSimone(env, now, true, null, false, false, null, false, false, due, true, null, backup);
+  if (!call) return backup && await env.DB.prepare("SELECT 1 AS one FROM tasks WHERE employee_id = ? AND status = 'queued'").bind(SIMONE).first() ? "waits_for_container" : "idle";
   const result = await runCloudCall(env, call, now, rungs).catch(() => "FALLBACK_UNAVAILABLE");
   if (result !== "answered" && result !== "handed_off" && result !== "refused") {
-    await releaseSimone(env, call.id, call.lease, result);
+    await releaseSimone(env, call.id, call.lease, result, { handback: true });
   }
   return result;
 }

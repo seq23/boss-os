@@ -57,7 +57,7 @@ const HERS = {
 };
 
 /** The Relationships seat, which is the desk that owns her book. */
-const MONIQUE = { department: "Relationships", seatName: "Monique", tag: "#monique" };
+const MONIQUE = { department: "relationships", seatName: "Monique", tag: "#monique" };
 
 // ─── 1. The verb grammar, by behaviour ───────────────────────────────────────
 
@@ -132,8 +132,8 @@ const CLARITY_CASES = [
   ["a filed book is never questioned", { ...MONIQUE, subject: "#monique", body: "Kalshi $20M", bookFiled: true }, false],
   ["a forward with a tag is a complete thought", { ...MONIQUE, subject: "#monique", body: "fyi", forwarded: true }, false],
   ["A REPLY IS NEVER QUESTIONED", { ...MONIQUE, subject: "Re: #Monique", body: "no size", isReply: true }, false],
-  ["another desk's ordinary instruction is worked", { department: "Operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "book me a flight to Chicago on Tuesday" }, false],
-  ["another desk with nothing to act on still asks", { department: "Operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "?" }, true],
+  ["another desk's ordinary instruction is worked", { department: "executive_operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "book me a flight to Chicago on Tuesday" }, false],
+  ["another desk with nothing to act on still asks", { department: "executive_operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "?" }, true],
 ];
 
 function aDoubtIsAQuestion() {

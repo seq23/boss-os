@@ -7,7 +7,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import { readJsonObject, type CompletionRequest, type ProviderAdapter } from "../../src/worker/boss/router/types";
-import { anthropic } from "../../src/worker/boss/router/anthropic";
+import { anthropic, claudeSchema } from "../../src/worker/boss/router/anthropic";
 import { gemini } from "../../src/worker/boss/router/gemini";
 import { openai } from "../../src/worker/boss/router/openai";
 import { openrouter } from "../../src/worker/boss/router/openrouter";
@@ -43,13 +43,26 @@ describe("each provider is asked in its own schema mode", () => {
     return { body, text: out.text };
   }
 
-  it("Anthropic: one forced tool, and the text is its input as JSON", async () => {
-    // The Anthropic adapter spends only through the Claude API ledger, on a model with a price (tests/boss/modelLedger.test.ts).
-    const ledger = { claudeApiLedger: { db: env.DB, source: "worker", caller: "test:json" } };
-    const { body, text } = await bodyOf(anthropic, "claude-sonnet-4-5-20250929", { content: [{ type: "tool_use", name: "verdict", input: { ok: true } }], usage: {} }, ledger);
-    expect(body.tools[0]).toMatchObject({ name: "verdict", input_schema: SHAPE.schema });
-    expect(body.tool_choice).toEqual({ type: "tool", name: "verdict" });
+  // The Anthropic adapter spends only through the Claude API ledger, on a model with a price (tests/boss/modelLedger.test.ts).
+  const ledger = () => ({ claudeApiLedger: { db: env.DB, source: "worker", caller: "test:json" } });
+  it("Anthropic: JSON outputs, with nothing Claude 5.5 refuses and room to think", async () => {
+    const { body, text } = await bodyOf(anthropic, "claude-sonnet-5-5", { content: [{ type: "thinking", thinking: "" }, { type: "text", text: '{"ok":true}' }], stop_reason: "end_turn", usage: {} }, ledger());
+    expect(body.output_config).toEqual({ effort: "low", format: { type: "json_schema", schema: { ...SHAPE.schema, additionalProperties: false } } });
+    for (const refused of ["tools", "tool_choice", "temperature", "thinking"]) expect(body).not.toHaveProperty(refused);
+    expect(body.max_tokens).toBeGreaterThan(1000);
     expect(JSON.parse(text)).toEqual({ ok: true });
+  });
+  it("Anthropic: an answer cut short or refused is an error, never half a shape", async () => {
+    for (const stop_reason of ["max_tokens", "refusal"]) {
+      await expect(bodyOf(anthropic, "claude-sonnet-5-5", { content: [{ type: "text", text: '{"ok":true}' }], stop_reason, usage: {} }, ledger())).rejects.toThrow(stop_reason);
+    }
+  });
+  it("Anthropic: every object is closed, limits are dropped, and a field may share a limit's name", () => {
+    const item = { type: "object", properties: { maximum: { type: "number", minimum: 0, maximum: 1 } }, required: ["maximum"] };
+    expect(claudeSchema({ type: "object", properties: { rows: { type: "array", minItems: 2, maxItems: 5, items: item } }, required: ["rows"] })).toEqual({
+      type: "object", additionalProperties: false, required: ["rows"],
+      properties: { rows: { type: "array", minItems: 1, items: { type: "object", additionalProperties: false, properties: { maximum: { type: "number" } }, required: ["maximum"] } } },
+    });
   });
 
   it("Gemini: JSON mode held to the schema", async () => {

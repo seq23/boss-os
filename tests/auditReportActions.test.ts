@@ -67,7 +67,7 @@ async function report(rows: unknown[]) {
 
 const defaults: Record<string, string> = {
   fixed_pr: "A fix was opened; we'll confirm the result next week.",
-  off_limits: "This repository is outside the automatic repair scope, so we logged it and will check again next week.",
+  off_limits: "This part of the site is outside automatic repair, so we logged it and will check again next week.",
   no_repo: "No repo is linked to this site, so we logged it and will check again next week.",
   none: "Nothing to change: the audit found no site defect to fix.",
   ahrefs_side: "The site is reachable; we'll check whether Ahrefs can crawl it next week.",

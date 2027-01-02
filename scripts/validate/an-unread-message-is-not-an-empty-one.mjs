@@ -172,17 +172,17 @@ export async function theCapIsMeasuredOnTheReadableText(cap, her, cpuMs = 30000)
 /** `[what it is, input, may it come back as nothing_to_act_on]`. */
 const UNREAD_CASES = [
   ["her oversize message, tag in the subject and no decoded body",
-    { department: "Operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "", unread: true }, false],
+    { department: "executive_operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "", unread: true }, false],
   ["an unread message with no subject either",
-    { department: "Operations", seatName: "Simone", tag: "#simone", subject: "", body: "", unread: true }, false],
+    { department: "executive_operations", seatName: "Simone", tag: "#simone", subject: "", body: "", unread: true }, false],
   ["an unread message at the desk that owns the book",
-    { department: "Relationships", seatName: "Monique", tag: "#monique", subject: "#monique", body: "", unread: true }, false],
+    { department: "relationships", seatName: "Monique", tag: "#monique", subject: "#monique", body: "", unread: true }, false],
   ["an unread reply",
-    { department: "Operations", seatName: "Simone", tag: "#simone", subject: "Re: #simone", body: "", unread: true, isReply: true }, false],
+    { department: "executive_operations", seatName: "Simone", tag: "#simone", subject: "Re: #simone", body: "", unread: true, isReply: true }, false],
   // THE CONTROL. The rule must still fire when the text WAS read and was genuinely empty, or the
   // fix above is not a distinction, it is a deletion.
   ["a read message with a tag and nothing in it",
-    { department: "Operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "?" }, true],
+    { department: "executive_operations", seatName: "Simone", tag: "#simone", subject: "#simone", body: "?" }, true],
 ];
 
 export function unreadIsNeverNothingToActOn() {

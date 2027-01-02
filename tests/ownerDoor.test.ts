@@ -17,7 +17,7 @@ import { minimumProblems, ownerEmail } from "../src/shared/boss/mail/ownerLayout
 import { noticeOwner } from "../scripts/ops/task-notices.mjs";
 
 process.env.BOSS_OS_MAIL_KEY = process.env.BOSS_OS_MAIL_KEY ?? "test-key-not-real";
-const TO = "o@example.com";
+const TO = "owner@example.com";
 const as = (who: string) => sendersFor(who)[0]!;
 
 /** A fetch that records every request and accepts a send; nothing leaves the machine. */

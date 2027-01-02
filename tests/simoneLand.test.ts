@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pushHold, readLedger, recordLanded, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultLedgerFile, pushHold, readLedger, recordLanded, recordReceipt, sheetSlug, simoneLand } from "../scripts/ops/simone/land.mjs";
 import { rowProblem } from "../src/shared/boss/agents/actionCheck.mjs";
 import { bodyProblem, landTechPr } from "../scripts/ops/simone/github.mjs";
 
@@ -292,5 +292,30 @@ describe("a tech repair lands only what nobody must see first", () => {
     const head = opened(fix());
     expect(await landing(head, { judged: "money" })).toEqual({ said: "LAND_NEEDS_REVIEW", ran: [] });
     expect(await landing(head, { ghDown: true })).toEqual({ said: null, ran: [] });
+  });
+});
+
+describe("Off her Mac", () => {
+  it("keeps the list of her own pull requests in the runner's own folder where there is one", () => {
+    const home = mkdtempSync(join(tmpdir(), "ledger-home-"));
+    vi.stubEnv("HOME", home);
+    try {
+      expect(defaultLedgerFile()).toBe(join(home, ".boss-os", "simone", "prs.json"));
+      mkdirSync(join(home, ".agent-private"));
+      expect(defaultLedgerFile()).toBe(join(home, ".agent-private", "prs.json"));
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("starts no land and no ship: the record of a started one would die with the turn", async () => {
+    const head = commit("docs/hello.md", "after\n", `Fix\n\n${TRAILER}\n`);
+    publish();
+    recordReceipt({ repo: "boss-os", number: PR, branch: BRANCH }, ledgerFile);
+    vi.stubEnv("BOSS_AGENT_HOME", "/app");
+    try {
+      const { calls, deps } = harness({ head });
+      await expect(simoneLand({ repo: "boss-os", action: "land", pr: PR, head }, deps)).resolves.toMatchObject({ code: "MAC_ONLY" });
+      await expect(simoneLand({ repo: "boss-os", action: "ship", pr: PR, head }, { ...deps, owner: { words: "ship it", source: "boss_page" } }))
+        .resolves.toMatchObject({ code: "MAC_ONLY" });
+      expect(calls.exec).toEqual([]);
+    } finally { vi.unstubAllEnvs(); }
   });
 });

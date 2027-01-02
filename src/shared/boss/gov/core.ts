@@ -15,6 +15,8 @@
  * public repo. Tests use fixtures.
  */
 
+import { aiLineFor } from "../mail/aiLine.mjs";
+
 export const CARD_SCORE = 70;
 export const WATCH_SCORE = 55;
 export const LANE_MAX: Record<Lane, number> = { sequoia: 5, valerie: 3, scooter: 5 };
@@ -370,13 +372,15 @@ export interface GovButton { label: string; url: string }
 export interface GovLayout {
   /** `happened` is the news alone; `lead` repeats it as the bold line 1 and `leadNotes` says who is writing, unbolded, just under it. */
   happened: string; lead?: string; leadNotes?: string[]; decideTitle?: string; maxDecide?: number;
+  /** The very last line: who sent this, and that it is an AI assistant (owner, 1 Jan 2027). */
+  aiLine?: string;
   decide: { title: string; body?: string; details?: string[]; buttons: GovButton[] }[];
   sections: { title: string; note?: string; items?: (string | { text: string; links: GovButton[] })[]; link?: GovButton; empty?: null; tone?: "done" | "decide"; textLinks?: boolean }[];
   footer: string; footerLinks?: GovButton[];
 }
-/** Who is writing, said once just under the news (round-7 review: one bold block read as a wall). Amber is a grant, not a bid. */
-const ME = (what: "bids" | "grants") => `This is Camille, Sequoia Taylor's AI ${what} assistant.`;
-const opener = (news: string, note: string) => ({ happened: news, lead: news, leadNotes: [note] });
+/** Who is writing is the LAST line of the email, never the top (owner, 1 Jan 2027). */
+const AI = aiLineFor("Sequoia Taylor", "Camille");
+const opener = (news: string, note = "") => ({ happened: news, lead: news, ...(note ? { leadNotes: [note] } : {}), aiLine: AI });
 /** "Riverbend Party Rentals'" / "Test Decor LLC's". */
 const poss = (name: string) => /s$/i.test(name) ? `${name}'` : `${name}'s`;
 /** The Amber Grant's own rules (https://ambergrantsforwomen.com/grant-rules/, read 12 Dec 2026). */
@@ -405,7 +409,7 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
         ? `One bid is worth a Yes this week${cards[0]!.dueAt !== null ? `, due ${dayWords(cards[0]!.dueAt, zoneShift)}` : ""}.`
         : `${cards.length} bids are worth a Yes this week${soon ? `, and ${soon === 1 ? "one is" : `${soon} are`} due within 5 days` : ""}.`
       : "Nothing is worth bidding on this week. Below is what I'm watching and the one step that would change that.";
-  const intro = `This is Camille, Sequoia Taylor's AI bids assistant, with your government bids for the week of ${week}.`;
+  const intro = `Your government bids for the week of ${week}.`;
 
   const decide = cards.map((c) => {
     const thing = c.how.replace(/^a /, "");
@@ -492,7 +496,7 @@ export function reminderLayout(r: { title: string; agency: string; days: number;
   return {
     subject: `Due ${when}: ${r.title}`,
     layout: {
-      ...opener(`Your quote for “${r.title}” is due ${when}: ${dayWords(r.dueAt, zoneShift)}${w.y ? `, ${w.y}` : ""}${at ? ` at ${at}` : ""}.`, ME("bids")),
+      ...opener(`Your quote for “${r.title}” is due ${when}: ${dayWords(r.dueAt, zoneShift)}${w.y ? `, ${w.y}` : ""}${at ? ` at ${at}` : ""}.`),
       decideTitle: `Bid as ${r.entityName}`, decide: [{
         title: "Copy your answers and send them before the deadline",
         body: `It is for the ${agencyWords(r.agency).replace(/^the /i, "")}${r.metro === "memphis" ? ", with the work in Memphis" : r.metro === "nyc" ? ", with the work in New York City" : r.metro === "remote" ? ", and the work can be done remotely" : ""}. Your kit has every answer ready to copy. You send them from your own email or the agency's portal; the notice names where they go.`,
@@ -516,7 +520,7 @@ export function amberConfirmLayout(a: { entityName: string; month: string; yesUr
     subject: `Amber Grant for ${a.entityName}: still eligible in ${monthName(a.month)}?`,
     layout: {
       // Who is writing and why, at the top (round-10 review: the relationship only sat in the small print).
-      ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, `${ME("grants")} Sequoia set up monthly Amber Grant kits for you.`),
+      ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, `Sequoia set up monthly Amber Grant kits for you.`),
       decideTitle: `Amber Grant · closes ${monthName(a.month)} ${lastDay(a.month)}`, decide: [{
         title: `Is ${a.entityName} still at least 50% women-owned?`,
         body: `That is the grant's rule, for businesses in the US or Canada. If it still holds, tap Yes and your copy-paste kit comes by email. If not, tap No and I'll stop writing kits for your business. This month's grant closes at ${amberDeadline(a.month)}.`,
@@ -537,8 +541,8 @@ export function amberKitLayout(a: { entityName: string; month: string; kitUrl: s
     subject: held ? `Your Amber Grant kit for ${monthWords(a.month)} is on hold: ${a.entityName}` : `Amber Grant: apply by ${monthName(a.month)} ${lastDay(a.month)} (answers ready for ${a.entityName})`,
     layout: {
       ...(held
-        ? opener(`Your Amber Grant kit for ${a.entityName} is on hold this month because ${a.held.join("; ")}.`, ME("grants"))
-        : opener(`Your ${n ? `${n} Amber Grant answer${n === 1 ? "" : "s"}` : `${monthName(a.month)} Amber Grant kit`} for ${a.entityName} ${n > 1 ? "are" : "is"} ready to paste.`, `${ME("grants")}${n ? " Each answer is on your kit page with a Copy button." : ""} Nothing is entered yet: you paste, pay and submit on the official form.`)),
+        ? opener(`Your Amber Grant kit for ${a.entityName} is on hold this month because ${a.held.join("; ")}.`)
+        : opener(`Your ${n ? `${n} Amber Grant answer${n === 1 ? "" : "s"}` : `${monthName(a.month)} Amber Grant kit`} for ${a.entityName} ${n > 1 ? "are" : "is"} ready to paste.`, `${n ? "Each answer is on your kit page with a Copy button. " : ""}Nothing is entered yet: you paste, pay and submit on the official form.`)),
       decideTitle: held ? "What is on hold" : "What you do", decide: [{
         title: held ? "See what is on hold and what I need" : `Apply by ${amberDeadline(a.month)}`,
         body: held

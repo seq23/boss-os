@@ -33,6 +33,7 @@
  * Message-ID (`boss_mail_refs`); her reply quotes that Message-ID and the inbound handler reads the refs
  * back from it (`refsForChain`). Nothing she sees carries a code.
  */
+import { AI_LINE_STYLE } from "./aiLine.mjs";
 import { wallClock } from "../schedule/clock.mjs";
 
 /** Words that stay in capitals: real acronyms, not shouting. */
@@ -671,7 +672,7 @@ function page(inner) {
  *             itself (Noelle's post ideas to Scooter, 5 Dec 2026). Off by default: every other email keeps its order.
  *   footer    a small line above the name; `postscript` a small line below it (the 8Raise line).
  */
-export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, footerLinks = [], postscript = null, moreDecide = null, moreDecideUrl = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
+export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, footerLinks = [], postscript = null, aiLine = null, moreDecide = null, moreDecideUrl = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
   /*
    * BANNERS (18 Nov 2026): what must be seen before anything else — the "never miss twice" call-out
    * and a job that has STOPPED. In HTML a coloured block at the very top (inline styles, so Gmail
@@ -707,6 +708,8 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   // `footerLinks`: small links in the footer line (Questions, Stop), so a way out never weighs as much as a decision.
   const footLinks = cleanButtons(footerLinks);
   const ps = postscript ? cleanText(postscript) : null;
+  // The AI line is the LAST line of the email, under the name and the postscript (owner, 1 Jan 2027).
+  const ai = aiLine ? cleanText(aiLine) : null;
   const cap = kind === "morning" || kind === "report" ? MORNING_MAX_TEXT_CHARS : MAX_TEXT_CHARS;
 
   // `decideTitle` (an email that asks one thing, 5 Dec 2026 review sr_mxajdnemyh1e): its own heading, no count, and a
@@ -723,7 +726,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   // eleven headings of one bullet each read as a generated report).
   const loneAt = (list, i) => typeof list[i] === "string" && typeof list[i - 1] === "object" && list[i - 1] !== null && (i + 1 >= list.length || typeof list[i + 1] !== "string");
   const detailLines = (list, cutNote) => (list.length || cutNote ? ["", `${boxTitle}:`, ...list.map((d, i) => (typeof d === "string" ? (/^\d+\. /.test(d) ? `  ${d}` : loneAt(list, i) && !(cutNote && i === list.length - 1) ? d : `- ${d}`) : `${d.heading}`)), ...(cutNote ? [`- ${cutNote}`] : [])] : []);
-  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(footLinks.length ? [`— ${name}`, ""] : []), ...(foot ? [foot, ""] : []), ...(footLinks.length ? footLinks.map((l) => `${l.label}: ${l.url}`) : [`— ${name}`]), ...(ps ? ["", ps] : [])]
+  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(footLinks.length ? [`— ${name}`, ""] : []), ...(foot ? [foot, ""] : []), ...(footLinks.length ? footLinks.map((l) => `${l.label}: ${l.url}`) : [`— ${name}`]), ...(ps ? ["", ps] : []), ...(ai ? ["", ai] : [])]
     .join("\n").replace(/\n{3,}/g, "\n\n");
 
   /*
@@ -802,7 +805,8 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     // One footer link per line: two joined by " · " wrapped mid-line at 390 px (round-7 review sr_mxlffx9sq24i).
     + footLinks.map((l, i) => `<p style="margin:${i ? 0 : 4}px 2px 0;font-size:13px;color:${C.muted}"><a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a></p>`).join("")
     + (footLinks.length ? "" : `<p style="margin:12px 2px 0">— ${esc(name)}</p>`)
-    + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),
+    + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : "")
+    + (ai ? `<p style="${AI_LINE_STYLE}">${esc(ai)}</p>` : ""),
   );
 
   return finish({ subject: subj, text, html, refs: [...new Set(refs.map((r) => String(r).toLowerCase()))], kind: kind === "morning" || kind === "report" ? kind : "plain", ...(leadLine ? { layout: "note" } : {}) });

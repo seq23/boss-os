@@ -1,5 +1,6 @@
 import { runEightraiseDaily } from "./lp/eightraiseSection";
 import { runModelUsageWeekly } from "./router/modelLedger";
+import { readCloudflareSpend } from "./router/cloudflareRead";
 import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
@@ -32,6 +33,7 @@ import { kdp } from "./routes/kdp";
 import { duties } from "./routes/duties";
 import { credentials } from "./routes/credentials";
 import { aiKeys } from "./routes/aiKeys";
+import { serviceCosts } from "./routes/serviceCosts";
 import { judgement } from "./routes/judgement";
 import { lp } from "./routes/lp";
 import { diaryRoutes } from "./routes/diary";
@@ -60,6 +62,7 @@ import { mailRefs } from "./intake/mailRefs";
 import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
+import { agentCloud, AGENT_CLOUD_MACHINE_PATHS, AGENT_CLOUD_PATH } from "./routes/agentCloud";
 import { agentBridge, BRIDGE_DOOR } from "./routes/agentBridge";
 import { tapGuard } from "./agentBridge/passkey";
 import { agentBridgeOAuth, OAUTH_OPEN } from "./routes/agentBridgeOAuth";
@@ -97,6 +100,7 @@ import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "
 import { decisions, runDecidedDaily } from "./routes/decisions";
 import { weeklyBriefing } from "./routes/weeklyBriefing";
 import { alarms } from "./routes/alarms";
+import { agentLanes, AGENT_LANE_PATHS } from "./routes/agentLanes";
 import { runBrainsCohesion } from "./brains/store";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -179,7 +183,9 @@ app.use("/api/*", async (c, next) => {
   // The backlink network's read of the Director's backlink orders: the same token, checked in routes/growth.ts.
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
-  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path)) return next();
+  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path) || AGENT_CLOUD_MACHINE_PATHS.has(c.req.path)) return next();
+  // The agents' lane state and turn lines (her Mac and the GitHub runner): the same token, checked in routes/agentLanes.ts.
+  if (AGENT_LANE_PATHS.has(c.req.path)) return next();
   // West Peek OS's tech requests for Simone: the door checks its own caller for every method (agents/simoneTech.ts).
   if (c.req.path === TECH_DOOR_PATH) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
@@ -214,6 +220,7 @@ app.route("/api/employees", employees);
 app.route("/api/tasks", tasks);
 app.route("/api/intake", intake);
 app.route("/api/simone", simone);
+app.route(AGENT_CLOUD_PATH, agentCloud);
 app.route("/api/agent-bridge", agentBridge);
 app.route("/api/agent-bridge", agentBridgeOAuth);
 app.route(SIMONE_VOICE_PATH, simoneVoice);
@@ -233,6 +240,7 @@ app.route("/api/duties", duties);
 app.route("/api/credentials", credentials);
 // The AI keys map's private half: last 4 characters and the quarterly check (scripts/ops/ai-keys-check.mjs).
 app.route("/api/ai-keys", aiKeys);
+app.route("/api/service-costs", serviceCosts);
 // Work that needs her judgement, with the work itself in the item. Approving is what resumes it.
 app.route("/api/judgement", judgement);
 // One link, every meeting agenda, newest first. A page rather than a client screen — her call:
@@ -358,6 +366,8 @@ app.route("/api/decisions", decisions);
 app.route("/api/weekly-briefing", weeklyBriefing);
 // Kendra's alarms (5 Nov 2026): output floors, stuck tasks, owner emails that fail (routes/alarms.ts).
 app.route("/api/alarms", alarms);
+// Dead sign-ins and plan limits, shared by her Mac and GitHub (plan step p0-deadskip): routes/agentLanes.ts.
+app.route("/api/agent-lanes", agentLanes);
 // The Hicks quarterly website update: the notice the errand-reminders tick sends her, and its config.
 app.route("/api/clients/hicks-update", hicksUpdateRoutes);
 // Camille's Monday contracts and grants digest: the outbox the errand-reminders tick sends, lanes, bidder records.
@@ -665,4 +675,9 @@ export async function runEightraise(env: Env, now = Date.now()) {
 /** Monday from 05:00 Central, once: the week's model usage line in Notices (router/modelLedger.ts). */
 export async function runModelUsage(env: Env, now = Date.now()) {
   return runModelUsageWeekly(env.DB, now);
+}
+
+/** Hourly: this bill month's Cloudflare charges, read here when the stored total is 20 hours old (router/cloudflareRead.ts). */
+export async function runCloudflareRead(env: Env, now = Date.now()) {
+  return readCloudflareSpend(env, now);
 }

@@ -5,7 +5,7 @@ import { sessionFingerprint } from "../../src/worker/boss/auth";
 let counter = 0;
 
 /** Like RequestInit, but `body` is the value to serialise rather than a BodyInit. */
-type ApiInit = Omit<RequestInit, "body"> & { body?: unknown };
+type ApiInit = Omit<RequestInit, "body"> & { body?: unknown; /** Who opened the session: hers unless a job's is asked for. */ by?: "passcode" | "job_key" };
 
 /**
  * Calls the real Worker with a real session, so route tests exercise the actual
@@ -17,7 +17,7 @@ export async function api(path: string, init?: ApiInit): Promise<Response> {
   // exercise the real session check rather than a shape the gate would refuse.
   await env.SESSIONS.put(
     `session:${token}`,
-    JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any), by: "passcode" }),
+    JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any), by: init?.by ?? "passcode" }),
   );
 
   const hasBody = init?.body !== undefined;

@@ -11,6 +11,7 @@ import { GEMINI_HOST } from "../../src/worker/boss/router/backends";
 import { realLinks, researchPerson } from "../../src/worker/boss/routes/research";
 import { claimFreeSearch, centralDay } from "../../src/worker/boss/research/searchQuota";
 import { BRAVE_SEARCH_HOST, braveSearch } from "../../src/worker/effects/braveSearchClient";
+import { runGroundedResearch } from "../../src/worker/boss/research/grounded";
 import { stubFetch } from "./helpers";
 
 let restore: (() => void) | null = null;
@@ -187,5 +188,28 @@ describe("Google's grounding links reach her prep as the real pages", () => {
     expect(out.json.upcoming[0].url).toBe("https://example.org/about");
     expect(out.json.background.url).toBe(R(2));
     expect(out.sources.map((s) => s.url)).toEqual(["https://example.org/about", R(2)]);
+  });
+});
+
+describe("the free research ask has its long numbers blanked (rule private-data-routes, 25 Dec 2026)", () => {
+  const ask = "Find what is public about Example Family Office and its account 4421 9087 3356.";
+
+  async function run(engine: "google" | "brave") {
+    await env.DB.exec("DELETE FROM task_events WHERE task_id LIKE 'tsk_synmask%';");
+    await env.DB.prepare("INSERT OR IGNORE INTO tasks (id, lane, title, status, created_at) VALUES (?, 'ops', 'Synthetic research', 'running', 0)").bind(`tsk_synmask_${engine}`).run();
+    const sent: string[] = [];
+    restore = stubFetch(async (req) => {
+      if (req.url.startsWith(GEMINI_HOST)) { sent.push(await req.text()); return geminiAnswer("Example Family Office is listed."); }
+      if (req.url.startsWith(BRAVE_SEARCH_HOST)) { sent.push(decodeURIComponent(req.url.replace(/\+/g, " "))); return new Response(JSON.stringify({ web: { results: [] } }), { status: 200 }); }
+      return new Response("not here", { status: 500 });
+    });
+    await runGroundedResearch(keys(), { id: `tsk_synmask_${engine}`, lane: "ops", title: "Synthetic research", sensitivity: "private" }, ask, Date.now, engine);
+    return sent;
+  }
+
+  it.each(["google", "brave"] as const)("%s: what leaves for the free route keeps the words and loses the number", async (engine) => {
+    const sent = await run(engine);
+    expect(sent.join("\n")).toContain("Example Family Office");
+    expect(sent.join("\n")).not.toMatch(/4421\D{0,3}9087\D{0,3}3356/);
   });
 });

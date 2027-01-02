@@ -8,7 +8,7 @@
 import type { Env } from "../env";
 import { sha256Hex } from "../lib/id";
 import { audit } from "../lib/audit";
-import { noelleRunning } from "../lib/noelleRunning";
+import { noelleStop } from "../lib/noelleRunning";
 import { OPERATIONS_ENABLED } from "../lib/operatingStop";
 import { readJsonObject } from "../router/types";
 import { calendarAgenda, calendarReadWindow, mailboxAllowed, newBlockPeriod, putOnCalendar } from "../commands/google";
@@ -23,18 +23,19 @@ import { containsCredential } from "../../../shared/boss/service/secretLines.mjs
 export const NOELLE_DATA_TOOLS = ["calendar_agenda", "block_calendar", "add_record"] as const;
 const ALLOWED = { calendar_agenda: ["from", "to", "calendar"], block_calendar: ["title", "date", "through", "at", "minutes", "calendar", "reason"] };
 
-const refuse = (code: string) => ({ ok: false as const, code });
+const refuse = (code: string, why?: string) => ({ ok: false as const, code, ...(why ? { why } : {}) });
 
-// The same rule as her control row, asked again by the statement that writes: a missing row is "run".
-const MAY_WRITE = `${OPERATIONS_ENABLED} AND NOT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value <> ''
-  AND CASE WHEN json_valid(value) THEN json_extract(value, '$.state') IS NOT 'run' ELSE 1 END)`;
+// The same rule as her control row, asked again by the statement that writes: only a written "run" passes.
+const MAY_WRITE = `${OPERATIONS_ENABLED} AND EXISTS (SELECT 1 FROM settings WHERE key = ?
+  AND CASE WHEN json_valid(value) THEN json_extract(value, '$.state') = 'run' ELSE 0 END)`;
 
 /** A lost decision row never fails her write: recordAgentDecision logs it by name. */
 const decided = (env: Env, d: Record<string, unknown>, reason: string, key: string) =>
   recordAgentDecision(env.DB, { ...d, by: "Noelle", business: "personal", why: reason.slice(0, 600), source: "agent", source_ref: `noelle:${key}` });
 
 export async function noelleDataTool(env: Env, request: unknown, now: number) {
-  if (!await noelleRunning(env)) return refuse("NOELLE_NOT_RUNNING");
+  const switchOff = await noelleStop(env);
+  if (switchOff) return refuse("NOELLE_NOT_RUNNING", switchOff);
   const body = (request && typeof request === "object" ? request : {}) as { run?: unknown; tool?: unknown; task?: unknown };
   if (typeof body.run !== "string" || !/^noelle-[A-Za-z0-9._-]{1,80}$/.test(body.run)) return refuse("NOELLE_RUN_REQUIRED");
   if (!(NOELLE_DATA_TOOLS as readonly unknown[]).includes(body.tool)) return refuse("TOOL_NOT_ALLOWED");
@@ -79,7 +80,8 @@ export async function noelleDataTool(env: Env, request: unknown, now: number) {
   // The same block asked twice is one event. Its title is not her words (Noelle reads the web), so it is marked
   // as the marker herOwnEvent reads: no later run takes it for hers.
   const eventId = (await sha256Hex(JSON.stringify(["noelle-calendar-block", calendar, title, period.start, period.end]))).slice(0, 32);
-  if (!await noelleRunning(env)) return refuse("NOELLE_NOT_RUNNING");
+  const offNow = await noelleStop(env);
+  if (offNow) return refuse("NOELLE_NOT_RUNNING", offNow);
   try {
     const put = await putOnCalendar(env, { mailbox: calendar, eventId, title, ...period, where: null, note: "", mailWords: true });
     if (!put.ok) return refuse("CALENDAR_UNAVAILABLE");

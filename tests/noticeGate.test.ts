@@ -34,7 +34,7 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     const notice = { kind: "open_loop_reminder", from_name: "Simone", task_id: loop.id, subject: mail.subject, body: mail.body, needs_her: needsHer({ kind: "open_loop_reminder" }) ? 1 : 0 };
     expect(notice.needs_her).toBe(0);
     const { calls, fetchImpl } = counting();
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBe(ON_PAGE);
+    expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com" })).toBe(ON_PAGE);
     expect(calls).toEqual([]);
   });
 
@@ -43,7 +43,7 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
       const { calls, fetchImpl } = counting();
       const notice = { kind, from_name: "Kendra", task_id: "tsk_synthetic03", subject: "Done (partial): a synthetic alarm", body: "Synthetic.", needs_her: needsHer({ kind, systemStarted: true }) ? 1 : 0 };
       expect(needsHer({ kind }), `${kind} for work she asked for`).toBe(true);
-      expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBe(ON_PAGE);
+      expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com" })).toBe(ON_PAGE);
       expect(calls).toEqual([]);
     }
   });
@@ -60,11 +60,19 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     const laid = alarmNoticeEmail(notice);
     expect(laid).not.toBeNull();
     const { bodies, fetchImpl } = counting();
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com" })).toBe(WITH_SIMONE);
+    expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com" })).toBe(WITH_SIMONE);
     expect(bodies).toEqual([]);
-    expect(await sendNotice({ ...notice, tried: "{}" }, { fetchImpl, to: "o@example.com" })).toBeNull();
+    expect(await sendNotice({ ...notice, tried: "{}" }, { fetchImpl, to: "owner@example.com" })).toBeNull();
     const sent = bodies.join("\n");
     for (const part of ["Synthetic office outreach produced nothing", "Let the repair run", "Sent again in two working days"]) expect(sent).toContain(part);
+  });
+
+  it("reads a record it cannot read as no Simone turn", async () => {
+    const { bodies, fetchImpl } = counting();
+    for (const tried of ["garbage", "null", "[]", "1"]) {
+      expect(await sendNotice({ kind: "stopped", needs_her: 1, tried }, { fetchImpl, to: "owner@example.com" }), tried).toBe(WITH_SIMONE);
+    }
+    expect(bodies).toEqual([]);
   });
 
   it("a notice that needs her still calls the mail sender (negative proof)", async () => {
@@ -76,7 +84,7 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
     ]) {
       expect(n.needs_her).toBe(1);
       const { calls, fetchImpl } = counting();
-      const out = await sendNotice({ ...n, from_name: "Simone", task_id: "tsk_synthetic04", subject: n.kind === "stopped" ? "Stopped: a synthetic job" : "Your synthetic job", body: "\"A synthetic job\" has an answer. Reply to clear it." }, { fetchImpl, to: "o@example.com" });
+      const out = await sendNotice({ ...n, from_name: "Simone", task_id: "tsk_synthetic04", subject: n.kind === "stopped" ? "Stopped: a synthetic job" : "Your synthetic job", body: "\"A synthetic job\" has an answer. Reply to clear it." }, { fetchImpl, to: "owner@example.com" });
       expect(out, n.kind).not.toBe(ON_PAGE);
       expect(calls.length, `${n.kind}: ${out}`).toBeGreaterThan(0);
     }
@@ -84,7 +92,7 @@ describe("the one gate: a notice that needs nothing from her never calls the mai
 
   it("an old row with no field goes to Simone, never to silence and never straight to her", async () => {
     const { calls, fetchImpl } = counting();
-    const out = await sendNotice({ kind: "could_not_do", from_name: "Simone", task_id: "tsk_synthetic05", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "o@example.com" });
+    const out = await sendNotice({ kind: "could_not_do", from_name: "Simone", task_id: "tsk_synthetic05", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "owner@example.com" });
     expect(out).toBe(WITH_SIMONE);
     expect(calls).toEqual([]);
   });
@@ -101,11 +109,11 @@ describe("a repair's stop never reaches her inbox, even on a row from before nee
     const fetchImpl = (async (url: string) => { posts.push(String(url)); return new Response(JSON.stringify({ id: "x" }), { status: 200 }); }) as any;
     const notice = { kind: "stopped", from_name: "Danielle", task_id: "tsk_m5repair01", subject: "Stopped: Fix a held email", body: '"Fix a held email" — I tried this three times and could not finish: it stopped. To clear it by email, reply.', needs_her: 1, tried: "{}" };
     const repair = { id: "tsk_m5repair01", title: "Fix a held email", input: JSON.stringify({ origin: "repair", repair_kind: "held_mail" }) };
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com", task: repair })).toBe(ON_PAGE);
+    expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com", task: repair })).toBe(ON_PAGE);
     expect(posts).toEqual([]);
     // Negative proof: the same stop on work she asked for is emailed.
     const hers = { ...repair, input: JSON.stringify({ origin: "email" }) };
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com", task: hers })).toBeNull();
+    expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com", task: hers })).toBeNull();
     expect(posts.some((u) => u.includes("resend"))).toBe(true);
   });
 });
@@ -121,11 +129,11 @@ describe("a job of hers that never started is the team's, not her email (7 Nov 2
     const notice = { kind: "stopped", from_name: "Kendra", task_id: "tsk_m5never01", subject: "Stopped: Tools worth knowing about", body: '"Tools worth knowing about" — I tried this three times and could not finish: it did not run. To clear it by email, reply.', needs_her: 1, tried: "{}" };
     const idle = { id: "tsk_m5never01", title: "Tools worth knowing about", input: "{}", error: "No device claimed this run in the 25 hours since it was parked. The claimer on her Mac (com.seq.boss-agent) is not picking work up; the work did not happen." };
     expect(neverStarted(idle)).toBe(true);
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com", task: idle })).toBe(ON_PAGE);
+    expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com", task: idle })).toBe(ON_PAGE);
     expect(posts).toEqual([]);
     const ran = { ...idle, error: "The research came back empty twice." };
     expect(neverStarted(ran)).toBe(false);
-    expect(await sendNotice(notice, { fetchImpl, to: "o@example.com", task: ran })).toBeNull();
+    expect(await sendNotice(notice, { fetchImpl, to: "owner@example.com", task: ran })).toBeNull();
     expect(posts.some((u) => u.includes("resend"))).toBe(true);
   });
 });
@@ -135,12 +143,12 @@ describe("a row's kind decides at read time, not a stale needs_her (13 Nov 2026)
   it("an old reminder or update row marked needs_her = 1 never reaches the mail sender; a real ask with the same mark does", async () => {
     for (const kind of ["open_loop_reminder", "update"]) {
       const { calls, fetchImpl } = counting();
-      expect(await sendNotice({ kind, needs_her: 1, from_name: "Simone", task_id: loop.id, subject: mail.subject, body: mail.body }, { fetchImpl, to: "o@example.com" }), kind).toBe(ON_PAGE);
+      expect(await sendNotice({ kind, needs_her: 1, from_name: "Simone", task_id: loop.id, subject: mail.subject, body: mail.body }, { fetchImpl, to: "owner@example.com" }), kind).toBe(ON_PAGE);
       expect(calls, kind).toEqual([]);
     }
     // Negative proof: the same mark on a kind that asks her still emails.
     const { calls, fetchImpl } = counting();
-    expect(await sendNotice({ kind: "could_not_do", needs_her: 1, tried: "{}", from_name: "Simone", task_id: "tsk_synthetic06", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "o@example.com" })).toBeNull();
+    expect(await sendNotice({ kind: "could_not_do", needs_her: 1, tried: "{}", from_name: "Simone", task_id: "tsk_synthetic06", subject: "Could not do: a synthetic job", body: "Synthetic. Reply to this email." }, { fetchImpl, to: "owner@example.com" })).toBeNull();
     expect(calls.some((u) => u.includes("resend"))).toBe(true);
   });
 });
@@ -177,9 +185,9 @@ describe("Kendra's two alarms go as an alarm with nothing for her to do (13 Nov 
   });
   it("goes to Simone first, and is emailed once through the mail sender after she could not clear it", async () => {
     const { calls, fetchImpl } = counting();
-    expect(await sendNotice(duty, { fetchImpl, to: "o@example.com" })).toBe(WITH_SIMONE);
+    expect(await sendNotice(duty, { fetchImpl, to: "owner@example.com" })).toBe(WITH_SIMONE);
     expect(calls).toEqual([]);
-    expect(await sendNotice({ ...duty, tried: "{}" }, { fetchImpl, to: "o@example.com" })).toBeNull();
+    expect(await sendNotice({ ...duty, tried: "{}" }, { fetchImpl, to: "owner@example.com" })).toBeNull();
     expect(calls.filter((u) => u === "https://api.resend.com/emails")).toHaveLength(1);
   });
 });
@@ -191,16 +199,16 @@ describe("a reply to an ask said by voice", () => {
   it("goes to her own address as a new message, with no thread and no Re:", async () => {
     const sent: { to: unknown; subject: string; headers?: Record<string, string> }[] = [];
     const fetchImpl = async (_url: unknown, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
-    expect(await sendNotice(notice, { fetchImpl: fetchImpl as never, to: "o@example.com", task: task as never })).toBeNull();
+    expect(await sendNotice(notice, { fetchImpl: fetchImpl as never, to: "owner@example.com", task: task as never })).toBeNull();
     expect(sent).toHaveLength(1);
-    expect([sent[0]!.to].flat()).toEqual(["o@example.com"]);
+    expect([sent[0]!.to].flat()).toEqual(["owner@example.com"]);
     expect(sent[0]!.subject).toMatch(/^By voice: call the printer Friday( ·|$)/);
     expect(sent[0]!.headers?.["In-Reply-To"]).toBeUndefined();
   });
 
   it("is not sent for any other source", async () => {
     const other = { ...task, input: JSON.stringify({ agent: "simone", source: "boss", body: "x" }) };
-    expect(await sendNotice(notice, { fetchImpl: (async () => { throw new Error("sent"); }) as never, to: "o@example.com", task: other as never }))
+    expect(await sendNotice(notice, { fetchImpl: (async () => { throw new Error("sent"); }) as never, to: "owner@example.com", task: other as never }))
       .toBe("The original Simone mail task could not be read");
   });
 });

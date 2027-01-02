@@ -44,7 +44,7 @@ export function listenForSimoneTools(
     /** Replaces the full-powered helper (tests): Simone's own task words in, an answer out. */
     runHelper?: (input: { task: string; asker: string }) => Promise<Record<string, unknown>>;
     /** Replaces Simone's browser (tests). */
-    createBrowser?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean }) => {
+    createBrowser?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean; sending: (form: string) => Promise<boolean> }) => {
       handle: (task: unknown) => Promise<Record<string, unknown>>;
       close: () => Promise<void>;
     };

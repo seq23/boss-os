@@ -14,7 +14,7 @@ import { newId } from "../lib/id";
 import { audit, auditOfPrevious } from "../lib/audit";
 import { operatingStopped } from "../lib/operatingStop";
 import { badRequest, conflict, notFound } from "../lib/http";
-import { EARLY_RUN_GRACE_MS, isDue, nextDueAt, type DutySchedule } from "./cadence";
+import { EARLY_RUN_GRACE_MS, isDue, nextDueAt, onItsNight, type DutySchedule } from "./cadence";
 import { effectiveNextDue } from "./clock";
 import { composeBriefingPrompt, ctDayLabel } from "./briefingSpec";
 import {
@@ -341,7 +341,8 @@ export async function dutyBrief(env: Env, localJob: string, now = Date.now()) {
    * whether to start it must use the same window, or a duty whose tick falls before its slot can never
    * run on its own day.
    */
-  const due = d.suspended ? false : ownerSchedule ? macDueToday(d, now) : isDue(d.next_due_at, false, now + EARLY_RUN_GRACE_MS);
+  const owed = d.suspended ? false : ownerSchedule ? macDueToday(d, now) : isDue(d.next_due_at, false, now + EARLY_RUN_GRACE_MS);
+  const due = owed && onItsNight({ ...scheduleOf(d), id: d.id }, now);
   const top = await env.DB.prepare(`SELECT MAX(version) AS v FROM duty_versions WHERE duty_id = ?`).bind(d.id).first<{ v: number | null }>();
   return {
     duty_id: d.id,
@@ -351,7 +352,9 @@ export async function dutyBrief(env: Env, localJob: string, now = Date.now()) {
     owner_schedule: ownerSchedule,
     due,
     next_due_at: d.next_due_at,
-    reason: due ? `due since ${localDate(d.timezone, d.next_due_at)}` : `next due ${localDate(d.timezone, d.next_due_at)} (${scheduleWords(d)})`,
+    reason: due ? `due since ${localDate(d.timezone, d.next_due_at)}`
+      : owed ? `owed since ${localDate(d.timezone, d.next_due_at)}, and it runs only on its own night (${scheduleWords(d)}), so it waits for the next one`
+      : `next due ${localDate(d.timezone, d.next_due_at)} (${scheduleWords(d)})`,
     // Only HER words. With none, the job reads the repository's prompt file exactly as before.
     instructions: d.owner_prompt ?? null,
     version: top?.v ?? null,

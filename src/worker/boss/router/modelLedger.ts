@@ -14,15 +14,15 @@
  *   ledger as a 0-cent row, once per key, scope and credit month.
  * - Stop: the first gate that refuses a key at its cap writes ONE Notices line that month.
  * - Warn: the first spend that takes a key's month to its `warnCents` writes ONE Notices line that month.
- * - Workers AI: neurons per account per day (read by Toni's risk watch from Cloudflare's analytics). Past $10 of
- *   overage across both accounts the main account's lane stops and ONE Notices line goes out that day.
+ * - Cloudflare: Toni's risk watch reads every per-use charge of both accounts for the bill month. Used or on pace
+ *   at $25, the main account's Workers AI lane stops and ONE Notices line goes out that bill month.
  * - Monday: one usage line (calls per lane per kind, and how many reached the Claude API).
  * Nothing here ever reloads, buys or raises anything.
  */
 import { CLAUDE_API_POOL, KIND_IDS, LANE_IDS, POOL_KEY_IDS, poolKey } from "../../../shared/models/chains.mjs";
 import {
-  capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
-  claudeApiStopLine, claudeApiWarnLine, cloudflareOverageLine, emergencyOn, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine, workersAiOverageCents,
+  capFromSetting, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
+  claudeApiStopLine, claudeApiWarnLine, cloudflareBudgetLine, cloudflareCycle, emergencyOn, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine,
   type CapDecision, type NoticeLine, type PoolDecision,
 } from "../../../shared/models/ledger.mjs";
 import { appendMorningLines } from "../mail/morningSection.ts";
@@ -268,48 +268,54 @@ export async function recordModelCalls(db: D1Database, rows: CallRow[]): Promise
   return res.reduce((n, x) => n + (x.meta?.changes ?? 0), 0);
 }
 
-/** The month's Workers AI overage per account, from the stored daily neuron counts (UTC days of the month). */
-export async function cloudflareOverage(db: D1Database, now = Date.now()): Promise<{ month: string; byAccount: Record<string, number>; totalCents: number; mainReadAt: number | null }> {
-  const month = new Date(now).toISOString().slice(0, 7);
-  const { results } = await db.prepare(`SELECT account, day, neurons, read_at FROM cloudflare_ai_usage WHERE substr(day, 1, 7) = ?`)
-    .bind(month).all<{ account: string; day: string; neurons: number; read_at: number }>();
-  const byAccount: Record<string, number> = {};
-  let mainReadAt: number | null = null;
-  for (const a of CLOUDFLARE_ACCOUNTS) {
-    const rows = (results ?? []).filter((r) => r.account === a);
-    if (!rows.length) continue;
-    byAccount[a] = workersAiOverageCents(Object.fromEntries(rows.map((r) => [r.day, r.neurons])));
-    if (a === "main") mainReadAt = Math.max(...rows.map((r) => r.read_at));
+export interface CloudflareMonth { cycle: string; readAt: number; usedCents: number; projectedCents: number; unread: string[] }
+
+/** The stored total for the bill month `now` falls in, or null when none is held. */
+export async function cloudflareMonth(db: D1Database, now = Date.now()): Promise<CloudflareMonth | null> {
+  const r = await db.prepare(`SELECT cycle, read_at, used_cents, projected_cents, unread FROM cloudflare_month WHERE cycle = ?`)
+    .bind(cloudflareCycle(now).first).first<{ cycle: string; read_at: number; used_cents: number; projected_cents: number; unread: string }>();
+  return r ? { cycle: r.cycle, readAt: r.read_at, usedCents: r.used_cents, projectedCents: r.projected_cents, unread: JSON.parse(r.unread) as string[] } : null;
+}
+
+/**
+ * Store the daily read of the bill month. A partial read under the cap is not stored, so an unread product never
+ * reads as $0 and the earlier total goes stale; a partial read already at the cap is stored, which only stops
+ * more. At or past the cap: one Notices line that bill month.
+ */
+export async function putCloudflareMonth(db: D1Database, m: { usedCents: number; projectedCents: number; unread: string[] }, now = Date.now()) {
+  const cycle = cloudflareCycle(now);
+  const cents = Math.max(m.usedCents, m.projectedCents);
+  const over = cents >= CLOUDFLARE_OVERAGE_CAP_CENTS;
+  const stored = over || m.unread.length === 0;
+  if (stored) {
+    await db.prepare(
+      `INSERT INTO cloudflare_month (cycle, read_at, used_cents, projected_cents, unread) VALUES (?,?,?,?,?)
+       ON CONFLICT(cycle) DO UPDATE SET read_at = excluded.read_at, used_cents = excluded.used_cents, projected_cents = excluded.projected_cents, unread = excluded.unread`,
+    ).bind(cycle.first, now, m.usedCents, m.projectedCents, JSON.stringify(m.unread)).run();
   }
-  return { month, byAccount, totalCents: Object.values(byAccount).reduce((s, c) => s + c, 0), mainReadAt };
+  const told = over ? await noticeOnce(db, `cloudflare_over:${cycle.first}`, cloudflareBudgetLine(cycle, cents), now) : false;
+  return { cycle: cycle.first, stored, told };
 }
 
-/** Store one account's neurons per UTC day; past $10 across both accounts, one Notices line that month. */
-export async function putCloudflareUsage(db: D1Database, account: string, neuronsByDay: Record<string, number>, now = Date.now()) {
-  await db.batch(Object.entries(neuronsByDay).map(([day, n]) => db.prepare(
-    `INSERT INTO cloudflare_ai_usage (account, day, neurons, read_at) VALUES (?,?,?,?)
-     ON CONFLICT(account, day) DO UPDATE SET neurons = excluded.neurons, read_at = excluded.read_at`,
-  ).bind(account, day, Math.round(n), now)));
-  const o = await cloudflareOverage(db, now);
-  const told = o.totalCents >= CLOUDFLARE_OVERAGE_CAP_CENTS
-    ? await noticeOnce(db, `cloudflare_ai_over:${o.month}`, cloudflareOverageLine(o.month, o.byAccount), now)
-    : false;
-  return { ...o, told };
-}
+/** A total older than this turns optional work off: an unread month is never treated as inside the budget. */
+export const CLOUDFLARE_READING_FRESH_MS = 48 * 3_600_000;
 
-/** A main-account reading older than this turns the lane off: unread overage is never treated as none. */
-export const MAIN_READING_FRESH_MS = 48 * 3_600_000;
-
-/** Why the main account's Workers AI lane may not run now, or null when it may. */
-export async function workersAiMainRefusal(db: D1Database | undefined, now = Date.now()): Promise<string | null> {
-  if (!db) return "no ledger here to meter the main account's overage";
+/**
+ * MAY OPTIONAL CLOUDFLARE WORK RUN? The one answer for work Boss OS adds on Cloudflare that nothing live depends on
+ * (its own extra Workers AI lane, and the agent container, agents/cloud/meter.ts). Live sites, R2 serving and D1 never ask.
+ */
+export async function mayOptionalCloudflareWorkRun(db: D1Database | undefined, now = Date.now()): Promise<{ run: boolean; why: string | null }> {
+  const no = (why: string) => ({ run: false, why });
+  if (!db) return no("no ledger here holds the month's Cloudflare total");
   try {
-    const o = await cloudflareOverage(db, now);
-    if (o.mainReadAt === null || now - o.mainReadAt > MAIN_READING_FRESH_MS) return "the main account's Workers AI use has not been read in the last 2 days";
-    if (o.totalCents >= CLOUDFLARE_OVERAGE_CAP_CENTS) return `Workers AI overage is $${(o.totalCents / 100).toFixed(2)} this month, past the $10 allowed`;
-    return null;
+    const m = await cloudflareMonth(db, now);
+    if (!m) return no("Cloudflare's charges for this bill month have not all been read yet");
+    if (now - m.readAt > CLOUDFLARE_READING_FRESH_MS) return no("Cloudflare's charges have not all been read in the last 2 days");
+    const cents = Math.max(m.usedCents, m.projectedCents);
+    if (cents >= CLOUDFLARE_OVERAGE_CAP_CENTS) return no(`Cloudflare is at or heading past the budget: $${(cents / 100).toFixed(2)} of per-use charges against $${(CLOUDFLARE_OVERAGE_CAP_CENTS / 100).toFixed(2)} this bill month`);
+    return { run: true, why: null };
   } catch {
-    return "the Workers AI overage could not be read";
+    return no("the month's Cloudflare total could not be read");
   }
 }
 

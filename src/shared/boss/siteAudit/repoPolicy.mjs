@@ -94,7 +94,8 @@ export function whyNoAutoFix(repo) {
  * as `land`: green and complete is `waiting_hand_read`, a finished fix; one that is not ready turns the run red.
  *
  *   surfaced     a defect HER OWN CRAWL confirmed in a fixable repo and did not fix — RED if fixed=0
- *   off_limits   a repo on the list for a reason other than being a client's (none today)
+ *   off_limits   held or protected: a part of a site the grid manifest keeps for the owner (siteHasHold),
+ *                or a repo on the list for a reason other than being a client's (none today)
  *   no_repo      no repository in ~/GitHub claims the domain
  *   none         the run found nothing; recorded, so an empty week is a fact rather than a silence
  *   ahrefs_side  AHREFS_SIDE_CRAWL_FAILURE: Ahrefs could not crawl, an outside probe found the site

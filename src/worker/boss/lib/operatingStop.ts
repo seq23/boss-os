@@ -88,7 +88,15 @@ export async function readOperatingStop(env: Env, words: string): Promise<Operat
 /** Her one line when no model could check an email for a stop. */
 export const STOP_UNREAD_LINE = `No model could check this email for a stop just now. If you meant to pause Boss OS, reply “${STOP_CONFIRM_WORDS}” and it pauses at once.`;
 
-export async function setOperatingStop(db: D1Database, stopped: boolean, now: number) {
+/** Her one line when a stop could not be confirmed on a turn already running in the cloud. */
+export const STILL_STOPPING = "A turn in the cloud is still stopping. It ends at its next check-in, usually within 3 minutes and 15 at the longest, and its work goes back to the queue.";
+
+/**
+ * The one writer of her stop, so every way she says it ends a running container turn too. A stop destroys it and
+ * hands its ask back; `stillStopping` when that could not be confirmed. A resume starts and stops nothing.
+ */
+export async function setOperatingStop(env: Env, stopped: boolean, now: number): Promise<{ stopped: boolean; stillStopping: boolean }> {
+  const db = env.DB;
   const state = stopped ? "stopped" : "running";
   await db.batch([
     db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
@@ -98,5 +106,33 @@ export async function setOperatingStop(db: D1Database, stopped: boolean, now: nu
     auditOfPrevious(db, { actor: "owner", lane: "ops", entityType: "setting", entityId: OPERATING_STOP,
       action: stopped ? "operations_stopped" : "operations_resumed" }, "rows", { onlyIfChanged: true }),
   ]);
-  return operatingStopped(db);
+  const isStopped = await operatingStopped(db);
+  if (!stopped || !isStopped) return { stopped: isStopped, stillStopping: false };
+  return { stopped: true, stillStopping: await endCloudTurns(env, now) };
+}
+
+/** True while a container turn may still be working. A lease that cannot be read counts as one. */
+export async function cloudTurnHeld(db: D1Database): Promise<boolean> {
+  try {
+    const { leaseRow } = await import("../agents/cloud/lease");
+    for (const agent of ["simone", "noelle"] as const) {
+      const row = await leaseRow(db, agent);
+      if (row?.state === "claimed" && row.runner === "cloud") return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Ends what is running; true when that could not be confirmed. */
+async function endCloudTurns(env: Env, now: number): Promise<boolean> {
+  try {
+    // Loaded here: the turn code itself reads her stop.
+    const { stopContainerTurns } = await import("../agents/cloud/turns");
+    await stopContainerTurns(env, now);
+  } catch {
+    return true;
+  }
+  return cloudTurnHeld(env.DB);
 }

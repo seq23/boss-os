@@ -54,7 +54,7 @@ const block = () => ({ title: "Pinterest review", at: "2099-03-05T14:00:00-06:00
 beforeEach(async () => {
   calls = []; events = []; down = false;
   worker = { ...env, GSC_SERVICE_ACCOUNT_JSON: await fakeKey() };
-  await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind(NOELLE_CONTROL_KEY).run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
   setCommandFetch(google);
   vi.stubGlobal("fetch", google);
 });
@@ -81,7 +81,7 @@ describe("who may use her data tools", () => {
     for (const state of ["paused", "stopped"]) {
       await control(state);
       for (const [tool, task] of [["add_record", person()], ["block_calendar", block()], ["calendar_agenda", { from: "2099-03-01T00:00:00Z", to: "2099-03-07T00:00:00Z" }]] as const) {
-        expect(await use(tool, task), `${state} ${tool}`).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+        expect(await use(tool, task), `${state} ${tool}`).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: state === "paused" ? "NOELLE_PAUSED" : "NOELLE_STOPPED" });
       }
     }
     expect(await people()).toBe(before);

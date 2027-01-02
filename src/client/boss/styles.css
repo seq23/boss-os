@@ -1733,7 +1733,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .mi-title { font-family: var(--display); font-size: 20px; margin: 4px 0 8px; color: var(--ink); }
 .mi-lede { font-size: 15px; line-height: 1.5; margin: 0 0 10px; color: var(--ink); }
 .mi-list { margin: 0 0 12px; }
-.mi-draft { white-space: pre-wrap; border-left: 3px solid var(--line); background: var(--card); padding: 10px 12px; margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.mi-draft { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--line); background: var(--card); padding: 10px 12px; margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--ink); }
 .mi-buttons { flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
 .mi-buttons .btn { flex: 0 1 auto; text-decoration: none; text-align: center; }
 .btn-primary { background: var(--ink); color: var(--card); border-color: var(--ink); }
@@ -2117,7 +2117,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .loops-business { font-family: var(--body); font-size: 16px; font-weight: 600; color: var(--ink); margin: 6px 0 0; }
 .loops-nudge { align-self: flex-start; font-size: 13px; color: var(--gold-deep); border: 1px solid var(--gold); background: var(--card-2); border-radius: 6px; padding: 2px 8px; }
 .loops-actions { flex-wrap: wrap; }
-.loops-actions .done-btn, .loops-confirm .done-btn, .loops-add { min-height: 44px; }
+.loops-board .done-btn, .loops-actions .done-btn, .loops-confirm .done-btn, .loops-add { min-height: 44px; }
 .loops-quiet { color: var(--muted); }
 .loops-add { align-self: flex-start; margin-top: 10px; }
 .loops-long { flex-direction: row; align-items: flex-start; gap: 8px; }

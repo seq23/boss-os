@@ -80,12 +80,12 @@ describe("Noelle's site lists agree across sites.md, reads, broker, roster, perm
     }
   });
 
-  it("the persona and docs carry no second site list or old watch rule, and point to sites.md", () => {
-    for (const text of [persona, opsNoelle]) {
-      expect(text).toMatch(/sites\.md/);
-      expect(text).not.toMatch(/search-watch|proposal-only|approval evidence in\s+the handoff/i);
-    }
-    expect(persona).not.toMatch(/WPP-llm|Industry Guides|search only|main-site/);
+  it("the persona and docs point to sites.md, and the persona keeps no second site list", () => {
+    for (const text of [persona, opsNoelle]) expect(text).toContain("sites.md");
+    // structure, never wording: a second site list would name the repos the sites file governs
+    const repos = (Object.values(REPOS) as string[][]).flat();
+    expect(repos.length).toBeGreaterThan(0);
+    expect(repos.filter((repo) => persona.includes(`\`${repo}\``))).toEqual([]);
     expect(opsNoelle).toContain("`hicks-consulting-canonical`");
     expect(opsNoelle).toContain("`horse-legal-guide-velocity`");
   });

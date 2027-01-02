@@ -224,6 +224,24 @@ describe("the first read is Claude first and never a free model (her rulings 9 D
     expect(answered).toMatch(/Confirm with (Priya|Raman)/);
   });
 
+  it("a preview that reaches a free lane unmasked has its SSN and card shapes blanked first", async () => {
+    const sent: string[] = [];
+    const e = ({ ...env } as any);
+    e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test";
+    e.AI = { run: async (_model: string, body: unknown) => { sent.push(JSON.stringify(body)); return { response: "" }; } };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => { sent.push(String(init?.body ?? "")); return new Response("{}", { status: 500 }); }) as typeof fetch;
+    try {
+      const rungs = planRungs(e as never, "invitations_read", "first_read", { macDown: true, preview: true }).rungs.filter((r) => !r.id.startsWith("claude_api"));
+      for (const r of rungs) await r.call("Email:\nDinner. Card 4111 1111 1111 1111, SSN 000-12-3456.", new AbortController().signal).catch(() => "");
+    } finally { globalThis.fetch = realFetch; }
+    expect(sent.length).toBeGreaterThan(0);
+    for (const body of sent) {
+      expect(body).not.toMatch(/4111|000-12-3456/);
+      expect(body).toContain("[number removed]");
+    }
+  });
+
   it("OUTAGE: no Claude key and every lane out (her Mac up) is a named stop, and no model is called", async () => {
     setFirstReadRungs(null); // the real chain, not the suite's stand-in reader
     // Her Mac is up: seen a minute ago (a clean database has no device, which reads as down and opens the capped API).

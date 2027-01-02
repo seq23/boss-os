@@ -53,28 +53,30 @@ const events = (id: string) => all<{ event: string; detail: string }>(
   "SELECT event, detail FROM task_events WHERE task_id = ? AND event <> 'intake' ORDER BY ts, id", id);
 const control = (state: string) => setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state }));
 const why = { reason: "The fixture says so." };
+const WHY: Record<string, string> = { paused: "NOELLE_PAUSED", stopped: "NOELLE_STOPPED" };
 
 afterEach(async () => {
-  await env.DB.prepare("DELETE FROM settings WHERE key IN (?, 'owner_operating_stop')").bind(NOELLE_CONTROL_KEY).run();
+  await env.DB.prepare("DELETE FROM settings WHERE key = 'owner_operating_stop'").run();
+  await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify({ state: "run" }));
 });
 
 describe("while she is off, nothing works a card", () => {
   it.each(["paused", "stopped"])("refuses every verb while she is %s", async (state) => {
     const id = await aCard();
     await control(state);
-    expect(await use("close_card", { id, ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
-    expect(await use("open_card", { title: "T", brief: "B", ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
-    expect(await use("list_cards", {})).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+    expect(await use("close_card", { id, ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: WHY[state] });
+    expect(await use("open_card", { title: "T", brief: "B", ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: WHY[state] });
+    expect(await use("list_cards", {})).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: WHY[state] });
     expect((await card(id)).status).toBe("failed");
   });
 
   it("refuses under the owner's operating stop, and when the stored control cannot be read", async () => {
     const id = await aCard();
     await setSetting(env.DB, "owner_operating_stop", "stopped");
-    expect(await use("close_card", { id, ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+    expect(await use("close_card", { id, ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: "BOSS_STOPPED" });
     await env.DB.prepare("DELETE FROM settings WHERE key = 'owner_operating_stop'").run();
     await setSetting(env.DB, NOELLE_CONTROL_KEY, "not json");
-    expect(await use("close_card", { id, ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING" });
+    expect(await use("close_card", { id, ...why })).toEqual({ ok: false, code: "NOELLE_NOT_RUNNING", why: "NOELLE_SWITCH_MALFORMED" });
     expect((await card(id)).status).toBe("failed");
   });
 });

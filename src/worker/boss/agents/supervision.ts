@@ -10,7 +10,7 @@ import {
   causeLines, causeOf, goodRunSince, maxQuietMs, namesOf, outcomeOf, OWED_PREFIX, OWNER, OWNER_NAME, pastOneWorkingDay, pastWorkingDays, PROBLEM, shortDay, unprovenLine,
   type Item, type Outcome, type WorkRun,
 } from "../../../shared/boss/supervision/owed.mjs";
-import { clearAlarm, raiseAlarm, refileFolded } from "../alarms/kendra";
+import { clearAlarm, fileRefusedReads, raiseAlarm, refileFolded } from "../alarms/kendra";
 import type { Env } from "../env";
 import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
@@ -329,6 +329,12 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     if (again.length) tidied.push(`REPAIR QUEUE: filed again, still open after the repair that took it in: ${again.join("; ")}.`);
   } catch (error) {
     tidied.push(`REPAIR QUEUE: folded faults could not be checked today (${error instanceof Error ? error.message : String(error)}); none was filed again.`);
+  }
+  try {
+    const refused = await fileRefusedReads(env);
+    if (refused.length) tidied.push(`REPAIR QUEUE: filed, the paid Claude API still refuses: ${refused.join("; ")}.`);
+  } catch (error) {
+    tidied.push(`REPAIR QUEUE: refused paid reads could not be checked today (${error instanceof Error ? error.message : String(error)}); no repair was filed for them.`);
   }
   await tellHer(env, items, duties, now);
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);

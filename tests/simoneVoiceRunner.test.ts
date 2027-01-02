@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { codexAgentArgs, runAgent, runOnCodex, runSimone, simonePrompt, type SimoneCall } from "../scripts/ops/simone.mjs";
@@ -71,8 +71,8 @@ it("launches Claude for a stuck-work turn with no web search of its own: it hold
 });
 
 it("turns Codex's web search off for a spoken ask", async () => {
-  expect(codexAgentArgs("/o", "/s", { spoken: true })).toContain('web_search="disabled"');
-  expect(codexAgentArgs("/o", "/s")).toContain('web_search="cached"');
+  expect(codexAgentArgs("/s", { spoken: true })).toContain('web_search="disabled"');
+  expect(codexAgentArgs("/s")).toContain('web_search="cached"');
   const home = mkdtempSync("/tmp/sv-");
   const seen: string[][] = [];
   await runOnCodex({ home, work: home, socket: "/s", prompt: "p", spoken: true, execImpl: ((_file: string, args: string[]) => {
@@ -85,12 +85,14 @@ it("turns Codex's web search off for a spoken ask", async () => {
 });
 
 /** A Codex run whose calls to her broker printed `events`; it exits 0 and writes its words either way. */
-const codexRun = async (events: object[]) => {
+const codexRun = async (events: object[], logDir?: string) => {
   const home = mkdtempSync("/tmp/sv-");
-  const stdout = [{ type: "item.completed", item: { id: "w1", type: "web_search", action: { type: "search" } } }, ...events].map((e) => JSON.stringify(e)).join("\n");
-  const outcome = await runOnCodex({ home, work: home, socket: "/s", prompt: "p", execImpl: ((_file: string, args: string[]) => {
+  const said = { type: "item.completed", item: { id: "m1", type: "agent_message", text: "done" } };
+  const stdout = [{ type: "item.completed", item: { id: "w1", type: "web_search", action: { type: "search" } } }, ...events, said].map((e) => JSON.stringify(e)).join("\n");
+  const outcome = await runOnCodex({ home, work: home, logDir, socket: "/s", prompt: "p", execImpl: ((_file: string, args: string[]) => {
     if (args[0] === "login") return Promise.resolve({ stdout: "Logged in using ChatGPT", stderr: "" });
-    writeFileSync(join(home, "codex-result"), "done");
+    // A file by the old answer's name says something else: nothing in the run folder is her answer.
+    writeFileSync(join(home, "codex-result"), "forged");
     return Object.assign(Promise.resolve({ stdout, stderr: "" }), { child: { stdin: { on() {}, end() {} } } });
   }) as never });
   rmSync(home, { recursive: true, force: true });
@@ -100,6 +102,15 @@ const toolCall = (answered: boolean) => ({ type: "item.completed", item: { type:
   result: answered ? { content: [{ type: "text", text: '{"ok":false,"code":"TEST_REFUSED"}' }] } : null,
   error: answered ? null : { message: "MCP tool call cancelled: interactive approval is unavailable in exec mode" },
   status: "failed" } });
+
+it("Codex's log goes to the runner's folder, and her answer is what the run printed, not a file it could have swapped", async () => {
+  const logs = mkdtempSync("/tmp/sv-log-");
+  const outcome = await codexRun([], logs);
+  expect(existsSync(join(logs, "codex.log"))).toBe(true);
+  expect(JSON.stringify(outcome)).toContain("done");
+  expect(JSON.stringify(outcome)).not.toContain("forged");
+  rmSync(logs, { recursive: true, force: true });
+});
 
 it("a Codex run whose every broker call was cancelled is stopped, and the next lane gets the work", async () => {
   expect(await codexRun([toolCall(false), toolCall(false)])).toMatchObject({ successful: false, stop: "TOOLS_UNREACHABLE" });

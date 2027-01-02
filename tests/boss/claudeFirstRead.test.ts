@@ -34,13 +34,13 @@ function claudeEnv(seen: Seen) {
   e.AI = { run: async () => { seen.freeCalls += 1; return { response: "{}" }; } };
   return e;
 }
-/** The Anthropic Messages API, answering with the brief tool. `answer` picks the brief from the prompt. */
+/** The Anthropic Messages API, answering with the brief as JSON. `answer` picks the brief from the prompt. */
 function anthropicStub(seen: Seen, answer: (prompt: string) => Record<string, unknown> | number) {
   return stubFetch(async (req) => {
     const url = new URL(req.url);
     seen.hosts.push(url.host);
     if (url.host !== "api.anthropic.com") { seen.freeCalls += 1; return new Response("not stubbed", { status: 500 }); }
-    const body = await req.json() as { messages: Array<{ content: string }>; tool_choice?: { name: string } };
+    const body = await req.json() as { messages: Array<{ content: string }> };
     const prompt = body.messages.map((m) => m.content).join("\n");
     seen.prompts.push(prompt);
     // What exists at the moment the read happens: no job may exist for this mail yet.
@@ -49,7 +49,7 @@ function anthropicStub(seen: Seen, answer: (prompt: string) => Record<string, un
     if (typeof a === "number") return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: a });
     return new Response(JSON.stringify({
       id: `msg_test_${seen.prompts.length}_${Date.now()}`, type: "message", role: "assistant",
-      content: [{ type: "tool_use", id: "toolu_test", name: body.tool_choice?.name ?? "brief", input: a }],
+      stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(a) }],
       usage: { input_tokens: 1200, output_tokens: 200 },
     }), { status: 200, headers: { "content-type": "application/json" } });
   });

@@ -21,7 +21,7 @@ STATE_PREFIX = "job-state/dirs"
 class_name = "JobRunner"
 image = "./Dockerfile"
 image_build_context = "../.."
-# basic = 1 GiB, 1/4 vCPU. Cost guard: her $10/month Cloudflare overage rule; read usage after week 1.
+# basic = 1 GiB, 1/4 vCPU. Cost guard: her $30/month budget for everything on Cloudflare (1 Jan 2027).
 instance_type = "basic"
 max_instances = 4
 # An update never cuts off a job that is running (14 Dec 2026: #910's redeploy replaced three containers a minute into
@@ -35,3 +35,22 @@ class_name = "JobRunner"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["JobRunner"]
+
+# One agent turn (Simone or Noelle), step 3: one object per agent, one container per turn, 60 minutes at most.
+# standard-1 = 1/2 vCPU, 4 GiB. Two at once at most: one per agent.
+[[containers]]
+class_name = "AgentRunner"
+image = "./Dockerfile.agent"
+image_build_context = "../.."
+instance_type = "standard-1"
+max_instances = 2
+# Longer than a turn's 60 minutes, so an update never cuts one off.
+rollout_active_grace_period = 3900
+
+[[durable_objects.bindings]]
+name = "AGENT"
+class_name = "AgentRunner"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AgentRunner"]

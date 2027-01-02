@@ -96,7 +96,7 @@ describe("finish: her memo and end.json", () => {
     mkdirSync(join(home, "notes"), { recursive: true });
     writeFileSync(join(home, "owner-notes.md"), `## ${MONDAY}\nFixture`);
     const wake = { ...wakeMemory(home), runId };
-    writeFileSync(join(home, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through ${MONDAY}\nFixture`);
+    writeFileSync(join(home, "HANDOFF.md"), `Run: ${runId}\nowner-notes read through ${wake.through}\nFixture`);
     const sent: Array<[string, string, any]> = [];
     const api = async (m: string, p: string, b: any) => { sent.push([m, p, b]); return { notices: 0 }; };
     const r = await finish({ dir, keep, home, log: JSON.stringify({ result: "OUTPUT: 1 done - review", num_turns: 3, subtype: "success" }), slot: "10:00", kind: "daily", runId, api, wake });

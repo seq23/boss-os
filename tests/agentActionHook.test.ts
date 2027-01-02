@@ -4,7 +4,7 @@
  * (exit 2 blocks a PreToolUse call; any other failure, and a timeout, lets it run: so the hook refuses by itself).
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -208,6 +208,15 @@ describe("the spool's flush", () => {
     const r = await flushSpool("simone", async (_m: string, _p: string, body: any) => { sizes.push(body.rows.length); return {}; }, env);
     expect(sizes).toEqual([200, 200, 50]);
     expect(r.sent).toBe(450);
+  });
+  it("never writes through a link left where its file goes", () => {
+    const env = { BOSS_AGENT_ACTIONS_DIR: dir() };
+    const victim = join(dir(), "runner-file");
+    writeFileSync(victim, "untouched");
+    mkdirSync(spoolDir("simone", env), { recursive: true });
+    symlinkSync(victim, join(spoolDir("simone", env), "pending.jsonl"));
+    expect(() => appendRow("simone", row("a"), env)).toThrow(/ELOOP/);
+    expect(readFileSync(victim, "utf8")).toBe("untouched");
   });
   it("keeps every row when the send fails, names it, and sends them next time", async () => {
     const env = { BOSS_AGENT_ACTIONS_DIR: dir() };

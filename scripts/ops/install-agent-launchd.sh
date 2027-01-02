@@ -1403,6 +1403,11 @@ chmod +x "$REPO/scripts/ops/install-simone-commands.sh"
 BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-simone-commands.sh"
 SIMONE_CMD_LABEL="com.seq.boss-simone-commands"
 
+# ─── The agents' one-minute check (1 Jan 2027): no model, starts the jobs above only when something waits ──
+chmod +x "$REPO/scripts/ops/install-agent-wake.sh"
+# Exit 3 is "the Worker is not live with the wake check yet": the other jobs still install.
+BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-agent-wake.sh" || { [ $? -eq 3 ] || exit 1; }
+
 # ─── The tail on her Boss OS mail ────────────────────────────────────────────
 #
 # Owner, 22 Oct 2026: every job she emails Boss OS gets one bounded tail agent that follows it to
@@ -1830,7 +1835,7 @@ echo "Installed $CRED_LABEL — daily 03:40 Central, reporting to duty_credentia
 # (OpenRouter, bills, renewals) and mail health (bounces, complaints, unsubscribes, DKIM), and weekly
 # reads for outside locks. Each is WRAPPED IN duty-run.sh so its run reaches its duty row
 # (duty_archive_audit, duty_risk_watch, duty_outside_locks, migration 0288). Toni's duties are in the
-# ops lane; her trading lane is untouched. The risk watch and archive audit run at 10:35 Central. Outside locks runs Fridays at 11:35.
+# ops lane; her trading lane is untouched. The risk watch runs at 05:12 Central and the archive audit at 10:35. Outside locks runs Fridays at 11:35.
 ARCHIVE_LABEL="com.seq.boss-archive-audit"
 ARCHIVE_PLIST="$HOME/Library/LaunchAgents/$ARCHIVE_LABEL.plist"
 
@@ -1878,7 +1883,7 @@ cat > "$RISK_PLIST" <<RISKEOF
   </array>
   <key>StartCalendarInterval</key>
   <array>
-    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>12</integer></dict>
   </array>
   <key>EnvironmentVariables</key>
   <dict><key>BOSS_OS_REPO</key><string>$REPO</string></dict>
@@ -1889,7 +1894,7 @@ cat > "$RISK_PLIST" <<RISKEOF
 RISKEOF
 lint_plist "$RISK_PLIST"
 reload_plist "$RISK_PLIST"
-echo "Installed $RISK_LABEL — daily 10:35 Central, reporting to duty_risk_watch (Toni)."
+echo "Installed $RISK_LABEL — daily 05:12 Central, before the 06:40 email, reporting to duty_risk_watch (Toni)."
 
 # SEARCH FOR AGENTS: WORTH IT? MONDAY 06:05 (her ask 5 Dec 2026). One Notices line per site with Search for
 # Agents on (searches served, what re-reading cost, ChatGPT that week), before the 06:40 email; read-only on

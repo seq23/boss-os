@@ -26,6 +26,7 @@ import {
   EXPERT_POV_CARDS, EXPERT_POV_DIR, EXPERT_POV_ADDON, addonPart, expertCardText,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
+import { aiLineFor } from "../../src/shared/boss/mail/aiLine.mjs";
 import { mergeTopicMd, readWithTopics, topicBrainsOf } from "../../src/shared/boss/brains/brain.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
 import { launchDayLines, launchPlanItems, launchCard, LAUNCH_MARK } from "../../src/shared/boss/growth/launchDay.mjs";
@@ -405,12 +406,13 @@ export const heldMailArgs = ({ label, week, items, address }) => {
         title: `Reply yes, no, or what to change${k > 1 ? ` (like “skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one”)` : ""}.`,
         body: `${run.day ? `Say yes and on ${run.said} I plan ${k === 1 ? "it" : "them"} into the week of ${dayName(after)}` : `Say yes and I plan ${k === 1 ? "it" : "them"} into next week`}; every post still comes back to you for a yes before it goes live. With no reply, nothing posts.`,
       }],
-      // Who is writing: Noelle is an AI assistant, said plainly (review sr_mxak7cakbenn).
-      footer: "Noelle is the AI growth assistant on Sequoia's team. A reply to this email reaches her.",
+      // Who is writing: Noelle is an AI assistant, said plainly (review sr_mxak7cakbenn), on the last line (1 Jan 2027).
+      footer: "A reply to this email reaches Noelle.",
+      aiLine: aiLineFor("Sequoia Taylor", "Noelle"),
     },
   };
 };
-export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide, ...(c.footer ? { footer: c.footer } : {}) }, owner: { layout: "note", why: c.happened } });
+export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide, ...(c.footer ? { footer: c.footer } : {}), ...(c.aiLine ? { aiLine: c.aiLine } : {}) }, owner: { layout: "note", why: c.happened } });
 
 // ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
 const WEEKLY_ROOT = () => process.env.NOELLE_WEEKLY_DIR ?? join(homedir(), ".boss-os", "noelle", "weekly");
@@ -528,7 +530,7 @@ async function liveDeps(a, business) {
     const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
     const { OWNER_TO } = await import("./lib/duty-kit.mjs");
     const [simone] = sendersFor("Simone");
-    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: cardSendKey(business, today, dry, c) });
+    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: cardSendKey(business, today, dry, c), alert: "growth-card" });
     return `${res.status} ${res.ok ? "sent" : "not sent"}`;
   };
   const gsc = async () => {
@@ -544,7 +546,7 @@ async function liveDeps(a, business) {
       if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}`, alert: "growth-card", approval: "none" });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
     },
     friendsMd: () => liveBrainMd("friends"),
@@ -596,8 +598,19 @@ export async function runLaunch(deps) {
   return { lines, items, card, done: items.length };
 }
 
-async function main() {
-  const [cmd, ...a] = process.argv.slice(2);
+/** Her switch, asked of Boss OS before anything is planned, published or sent. Anything but a plain run stops. */
+export async function switchGate(api) {
+  let c;
+  try { c = await api("GET", "/control"); } catch (e) {
+    throw new Error(`NAMED STOP [NOELLE_CONTROL_UNREAD] her switch could not be read, so nothing was planned or sent: ${String(e?.message ?? e).slice(0, 200)}`);
+  }
+  if (c?.state !== "run") throw new Error(`NAMED STOP [NOELLE_OFF] her switch does not say run (${c?.reason || c?.state || "no state"}), so nothing was planned or sent`);
+}
+
+export async function main(argv = process.argv.slice(2), { machine } = {}) {
+  const [cmd, ...a] = argv;
+  // A dry run writes only on this Mac; `reply` only writes a draft copy.
+  if (["launch", "run", "week"].includes(cmd) && !a.includes("--dry-run")) await switchGate(machine ?? (await import("./noelle.mjs")).bossMachine());
   if (cmd === "launch") {
     const dry = a.includes("--dry-run");
     const day = arg(a, "--date") ?? centralToday();
@@ -610,7 +623,7 @@ async function main() {
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const { OWNER_TO } = await import("./lib/duty-kit.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}`, alert: "growth-card" });
       return `${res.status} ${res.ok ? "sent" : "not sent"}`;
     };
     const r = await runLaunch({ spryMd, source, day, dry, markPath, out: arg(a, "--out") ?? (dry ? join(homedir(), ".boss-os", "noelle", "launch-dry") : null), post: (p, b) => api("POST", p, b), send });

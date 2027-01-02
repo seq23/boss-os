@@ -13,39 +13,53 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { cooldownEnv, scratchDir } from "./lib/private-dir.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runResult } from "./lib/noelle-session-limit.mjs";
 import { CHARTER_FILE, REPLIES_FILE, STANDING_FILE, bossMachine, personaText } from "./noelle.mjs";
-import { MAC_ONLY, laneLimits, launcherStop, runAgent, runSimone, simoneLanes } from "./simone.mjs";
+import { laneStore } from "./lib/lane-store.mjs";
+import { laneOut } from "../../src/shared/boss/laneState.mjs";
+import { MAC_ONLY, launcherStop, runAgent, runSimone, simoneLanes } from "./simone.mjs";
 
 export { MAC_ONLY };
 
-const GITHUB_NOTE = `
+/** Where an off-Mac turn is running: GitHub's runner, or the private container behind it (AGENT_PLACE). */
+const placeOf = (env) => (env.AGENT_PLACE === "container" ? "in a private Cloudflare container" : "on GitHub");
+/** Lanes that need her own sign-in on the machine: the container has none of them yet, and GitHub never gets them. */
+const SIGN_IN_LANES = ["codex_seat", "agy_claude", "agy_gemini"];
+const offMacNote = (place, saved) => `
 
-This run is on GitHub, not her Mac. If the work needs her Mac (Chrome, keychain, Mac files, Mac-only commands), say what is left and close with NAMED STOP [${MAC_ONLY}] followed by a short reason.`;
+This run is ${place}, not her Mac. If the work needs her Mac (Chrome, keychain, Mac files, Mac-only commands), say what is left and close with NAMED STOP [${MAC_ONLY}] followed by a short reason.${saved ? "\n\nGitHub cannot be reached from this run: you cannot read a repository, push, land or ship. Say which part of the ask was not done for that reason." : ""}`;
+
+/** Added to her answer by code when the run could not reach GitHub, whatever the model wrote. */
+const savedCodeNote = (saved) => `\n\n(This run could not reach GitHub, so it used the backup's saved code, commit ${saved}. Nothing was pushed or landed, and anything that needs GitHub is not done.)`;
 
 /**
  * The runner's view of the Boss API for one dispatched turn: its claim is the lease the Worker already holds, and a
  * reply that says the work needs her Mac is put back for the Mac, keeping the finished steps, instead of being sent as
  * the answer.
  */
-export function dispatchedApi(api, turn) {
+export function dispatchedApi(api, turn, saved = "") {
   return async (method, path, body) => {
     if (path === "/claim") return api("POST", "/claimed", { id: turn.id, lease: turn.lease, turn: turn.turn });
     if (path === "/reply" && typeof body?.text === "string" && body.text.split("\n").some((l) => l.trim() === MAC_ONLY)) {
       const text = body.text.split("\n").filter((l) => l.trim() !== MAC_ONLY).join("\n").trim().slice(0, 4000);
       const work = (Array.isArray(body.work) ? body.work : []).filter((w) => typeof w === "string" && w.trim()).map((w) => w.slice(0, 200)).slice(0, 100);
-      const result = await api("POST", "/release", { id: body.id, lease: body.lease, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
+      const result = await api("POST", "/release", { id: body.id, lease: body.lease, turn: turn.turn, code: MAC_ONLY, ...(work.length ? { partial: { text, work } } : {}) });
       return { replied: result?.released === true };
     }
-    return api(method, path, body);
+    if (saved && path === "/reply" && typeof body?.text === "string") {
+      const note = savedCodeNote(saved);
+      body = { ...body, text: `${body.text.slice(0, 20_000 - note.length)}${note}` };
+    }
+    return api(method, path, ["/release", "/reply", "/handoff"].includes(path) ? { ...body, turn: turn.turn } : body);
   };
 }
 
-const PUBLIC_LANES = ["claude_seat"];
+const PUBLIC_LANES = ["claude_seat", "codex_seat", "agy_claude", "agy_gemini", "claude_api"];
 
 /** Which kind of credential the run held, told by its published prefix. No part of the value is ever returned. */
 export function credentialType(env) {
@@ -102,9 +116,9 @@ export function dispatchedTurn(env) {
   return turn.id && Number.isSafeInteger(lease) && lease > 0 && turn.turn ? turn : null;
 }
 
-const NOELLE_GITHUB_NOTE = `
+const noelleNote = (place) => `
 
-## This run is on GitHub, not her Mac
+## This run is ${place}, not her Mac
 You have web search and nothing else: no noelle-tool, no files, no browser, no mail, and no other agent. Ignore every instruction above that needs one of those; her playbooks and rulings are below, so read nothing from disk. Answer her from what is written here. Nothing is sent, posted or changed in this run. If her call needs the Mac or any of those tools, say what is left and end your reply with a final line ${MAC_ONLY}`;
 
 const RULES_FILE = fileURLToPath(new URL("../../docs/WORKING_RULES.md", import.meta.url));
@@ -124,8 +138,8 @@ export function noellePersona(home) {
 }
 
 /** The whole prompt of one turn on GitHub. The agent eval fingerprints this, so it is built in one place. */
-export function noellePrompt({ rules, persona, call, context }) {
-  return `${personaText({ rules, persona, call })}\n\n${playbookText(context)}${NOELLE_GITHUB_NOTE}`;
+export function noellePrompt({ rules, persona, call, context, place = "on GitHub" }) {
+  return `${personaText({ rules, persona, call })}\n\n${playbookText(context)}${noelleNote(place)}`;
 }
 
 /**
@@ -133,7 +147,7 @@ export function noellePrompt({ rules, persona, call, context }) {
  * search only, no files, no Mac), and replies through the same route her Mac uses. Every end without a sent reply puts
  * the call back; the public log gets a fixed code.
  */
-export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {}) {
+export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {}, store = null } = {}) {
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
   api ??= bossMachine(fetch, env, "/growth/noelle");
@@ -148,13 +162,15 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {
     }
   };
   // Claimed first, so a missing secret reaches Boss OS's alarm and not only this log.
-  if (!env.CLAUDE_CODE_OAUTH_TOKEN) return await release("retry", "NO_SEAT_TOKEN", "the GitHub secret is empty");
+  if (!env.CLAUDE_CODE_OAUTH_TOKEN) return await release("retry", "NO_SEAT_TOKEN", `the run ${placeOf(env)} has no Claude plan token`);
   try {
     const context = await api("GET", "/context");
-    const prompt = noellePrompt({ rules: readFileSync(RULES_FILE, "utf8"), persona: noellePersona(env.HOME ?? homedir()), call, context });
+    const prompt = noellePrompt({ rules: readFileSync(RULES_FILE, "utf8"), persona: noellePersona(env.HOME ?? homedir()), call, context, place: placeOf(env) });
     if (containsCredential(prompt, env)) return await release("refused", "SECRET_INPUT", "a credential was found in her input");
     const work = mkdtempSync(join(tmpdir(), "noelle-turn-"));
-    const settings = join(mkdtempSync(join(tmpdir(), "noelle-walls-")), "settings.json");
+    // In the cloud her settings sit in the runner's own folder, not shared /tmp; her jail is shown this one, read-only.
+    const walls = scratchDir("noelle-walls-", env.HOME ?? homedir());
+    const settings = join(walls, "settings.json");
     writeFileSync(settings, JSON.stringify({ permissions: { allow: ["WebSearch"] } }), { mode: 0o600 });
     const lockedArgs = `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools WebSearch --max-turns 20`;
     facts.lane = "claude_seat";
@@ -165,27 +181,34 @@ export async function noelleTurn(env, { api, runAsImpl = runAs, facts = {} } = {
         GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
         AI_RUN_NO_CREDIT: "1", AI_RUN_NO_CLAUDE_FALLBACK: "1", AI_RUN_CLAUDE_ARGS: lockedArgs,
         CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN,
+        ...cooldownEnv(env.HOME ?? homedir()), AGENT_TOOLS_TURN: basename(walls),
       },
     });
     const text = String(run?.out ?? "").trim();
-    if (launcherStop({ ...run, log: run?.out }) === "SEAT_TOKEN_REFUSED") return await release("retry", "SEAT_TOKEN_REFUSED", "Claude refused the plan token");
+    const stop = launcherStop({ ...run, log: run?.out });
+    // A refused sign-in or a met limit is written down, so the next turn here and on her Mac reads it.
+    if (stop) await store?.mark("claude_seat", stop);
+    if (stop === "CLAUDE_LIMIT") await store?.rateEvent?.(run?.out);
+    if (stop === "SEAT_TOKEN_REFUSED") return await release("retry", "SEAT_TOKEN_REFUSED", "Claude refused the plan token");
     if (run?.code !== 0 || run.timedOut || run.unavailable || !text) return await release("retry", "NOELLE_LANE_FAILED", "her Claude seat gave no answer");
+    // An answer that ended on her limit is still sent, but the seat is not healthy.
+    if (!laneOut(stop)) await store?.clear("claude_seat");
     if (text.split("\n").some((line) => line.trim() === MAC_ONLY)) return await release("refused", "MAC_ONLY", "her call needs her Mac");
     if (containsCredential(text, env)) return await release("refused", "SECRET_OUTPUT", "a credential was found in her answer");
     const sent = await api("POST", "/call/reply", { task_id: call.task_id, text, turn: turn.turn });
     if (!sent?.replied) return await release("retry", "REPLY_REFUSED", "the reply was not taken");
     return { state: "done", code: "REPLY_SENT" };
   } catch {
-    return await release("retry", "GITHUB_TURN_ERROR", "the GitHub run failed before her reply");
+    return await release("retry", "GITHUB_TURN_ERROR", `the run ${placeOf(env)} failed before her reply`);
   }
 }
 
 /** One dispatched Simone call on her Claude seat. `facts` collects what the public line says about the launch. */
-export async function simoneTurn(env, facts = {}, { api, lanes } = {}) {
+export async function simoneTurn(env, facts = {}, { api, lanes, store = null } = {}) {
   facts.output = null;
   const turn = dispatchedTurn(env);
   if (!turn) return { state: "retry", code: "AGENT_TURN_INPUTS" };
-  api ??= dispatchedApi(bossMachine(fetch, env, "/simone"), turn);
+  api ??= dispatchedApi(bossMachine(fetch, env, "/simone"), turn, env.AGENT_CODE_SAVED);
   if (!env.CLAUDE_CODE_OAUTH_TOKEN) {
     const { call } = await api("POST", "/claim", {});
     if (call) await api("POST", "/release", { id: call.id, lease: call.lease, code: "NO_SEAT_TOKEN" });
@@ -193,8 +216,16 @@ export async function simoneTurn(env, facts = {}, { api, lanes } = {}) {
   }
   const runAsImpl = (key, opts) => runAs(key, { ...opts, env: { ...(opts?.env ?? env), CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } });
   // Her Claude seat only: the other seats are logins on her Mac.
-  lanes ??= simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + GITHUB_NOTE, api, lane, model, { runAsImpl }))
-    .filter(({ lane }) => lane === "claude_seat");
+  if (!lanes) {
+    const note = offMacNote(placeOf(env), env.AGENT_CODE_SAVED);
+    const all = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt + note, api, lane, model, { runAsImpl }));
+    lanes = all.filter(({ lane }) => lane === "claude_seat");
+    // The container takes these once each is signed in there; until then it says so and moves on to Claude.
+    if (env.AGENT_PLACE === "container") {
+      facts.notSignedIn = all.map(({ lane }) => lane).filter((lane) => SIGN_IN_LANES.includes(lane));
+      for (const lane of facts.notSignedIn) console.error(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${lane}: not signed in here`);
+    }
+  }
   if (!lanes.length) return { state: "retry", code: "NO_CLAUDE_LANE" };
   const watched = lanes.map(({ lane, run }) => ({ lane, run: async (call, prompt) => {
     facts.lane = lane;
@@ -202,20 +233,31 @@ export async function simoneTurn(env, facts = {}, { api, lanes } = {}) {
     facts.output = outputCount(tried?.log);
     return tried;
   } }));
-  return runSimone({ api, lanes: watched, github: true, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, env) });
+  return runSimone({ api, lanes: watched, github: true, limits: store, hasCredential: (text) => containsCredential(text, env) });
 }
 
 async function main(env = process.env) {
   let result = { state: "retry", code: "AGENT_TURN_UNAVAILABLE" };
   const facts = { cred: credentialType(env) };
+  // A stop ends the whole process group: Claude dies of it, and this process lives the few seconds it needs to put
+  // the item back with the steps already done. Without this the part-done work is lost with the turn.
+  process.on("SIGTERM", () => {});
+  let store = null;
   try {
-    if (env.AGENT_NAME === "noelle") result = await noelleTurn(env, { facts });
-    else if (env.AGENT_NAME === "simone") result = await simoneTurn(env, facts);
+    // A GitHub runner keeps nothing between runs: which sign-ins are dead is read from Boss OS.
+    if (env.BOSS_OPEN_LOOPS_TOKEN) store = laneStore({ api: bossMachine(fetch, env, "/agent-lanes"), place: "cloud" });
+    if (env.AGENT_NAME === "noelle") result = await noelleTurn(env, { facts, store });
+    else if (env.AGENT_NAME === "simone") result = await simoneTurn(env, facts, { store });
     else result = { state: "retry", code: "AGENT_UNKNOWN" };
   } catch {
     // The error's text may carry the turn; the fixed code above is all the public log gets.
   }
-  if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${publicLine(result.state, result.code, facts, env)}\n`);
+  const line = publicLine(result.state, result.code, facts, env);
+  const skipped = facts.notSignedIn?.length ? `not signed in: ${facts.notSignedIn.join(", ")}\n` : "";
+  if (env.AGENT_TURN_RESULT) writeFileSync(env.AGENT_TURN_RESULT, `${line}\n${skipped}`);
+  // The same line, kept in Boss OS (r3-d1). The door refuses anything but the redacted words; a lost write costs the
+  // record, never the turn.
+  await store?.turn(env.AGENT_NAME, line, env.GITHUB_RUN_ID);
   if (result.state === "retry") process.exitCode = 1;
 }
 
