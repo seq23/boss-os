@@ -134,7 +134,7 @@ async function wholeTurn() {
     stdio: "inherit",
     env: { ...process.env, BOSS_OS_ORIGIN: "http://127.0.0.1:8764", AGENT_PLACE: "container", AGENT_NAME: "simone",
       AGENT_TURN_ID: "turn-proof", AGENT_TURN_LEASE: "1", AGENT_TURN_TOKEN: "turn-proof-token",
-      BOSS_OPEN_LOOPS_TOKEN: "stand-in-machine-token", CLAUDE_CODE_OAUTH_TOKEN: "stand-in-seat-token" },
+      BOSS_OPEN_LOOPS_TOKEN: "stand-in-machine-token", CLAUDE_CODE_OAUTH_TOKEN: "stand-in-seat-token-not-a-real-one" }, // ai-run refuses under 20 characters
   });
   const timer = setTimeout(() => entry.kill("SIGKILL"), 300_000);
   const code = await new Promise((done) => entry.on("close", done));
