@@ -84,9 +84,13 @@ describe("the Worker's scheduled() handler", () => {
     }
     const held = five.slice(fiveStop, close);
     expect(close, "the owner's stop block never closes").toBeGreaterThan(fiveStop);
-    for (const call of ["runBossCloudClock(", "fileDueSimoneSchedule(", "routeSimoneWhenMacIsDown(", "routeNoelleWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper(", "reapCloud("]) {
+    for (const call of ["runBossCloudClock(", "fileDueSimoneSchedule(", "routeSimoneWhenMacIsDown(", "routeNoelleWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
+    // Giving back a dead container turn's ask is not work moving (2 Jan 2027, "stop everything" ends running turns):
+    // a turn her stop could not destroy must not keep its ask until she resumes, so the give-back runs under the stop.
+    expect(five.indexOf("reapCloud("), "a dead container turn is not given back while she is stopped").toBeGreaterThan(-1);
+    expect(five.indexOf("reapCloud(")).toBeLessThan(fiveStop);
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);
     const hourlyStop = hourly.indexOf("if (await operatingStopped(env.WP_OS_DB)) return");
     expect(hourlyStop, "the hourly tick no longer reads the owner's stop").toBeGreaterThan(-1);

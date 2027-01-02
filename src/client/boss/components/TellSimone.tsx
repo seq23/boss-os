@@ -19,6 +19,7 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   const [confirmingStop, setConfirmingStop] = useState(false);
   const [stopWords, setStopWords] = useState<string | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [stopNote, setStopNote] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
   const [hearing, setHearing] = useState<string | null>(null);
@@ -74,10 +75,12 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
   async function changeStop(next: boolean) {
     setChangingStop(true);
     setStopError(null);
+    setStopNote(null);
     setConfirmingStop(false);
     try {
       const state = await api.setSimoneStop(next);
       setStopped(state.stopped);
+      setStopNote(state.note ?? null);
     } catch {
       setStopped(null);
       setStopError("Couldn’t verify the stop switch. Reload to check its current state.");
@@ -150,6 +153,7 @@ export function TellSimone({ focus = false, onOpenRecentWork, page = false }: { 
         </div>
       )}
       {stopError && <p role="alert">{stopError}</p>}
+      {stopNote && <p role="status">{stopNote}</p>}
       {!taskId ? (
         <>
           <p className="row-sub tell-simone-hint">What can Simone take care of for you?</p>

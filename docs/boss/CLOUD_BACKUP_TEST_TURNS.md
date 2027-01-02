@@ -83,6 +83,9 @@ uncounted and not done, and her Mac or GitHub takes it. How long a turn can outl
   20-second call and a 10-second kill);
 - the container cannot reach Boss OS at all: about 8.5 minutes, when its own lease runs out.
 
+"Stop everything" does the same at once, whether she says it on the Simone page or in an email. If the stop
+cannot be confirmed, the page or the reply says a turn is still stopping. Resume starts and stops nothing.
+
 ## Turn 3: a second ask waiting, timed
 
 File two TEST asks a few seconds apart. Write down: when each was filed, when each turn started and ended,

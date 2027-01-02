@@ -20,6 +20,10 @@ import type { Env } from "../../src/worker/boss/env";
 import { agentTurnSpec, beginTurn, stopTurn, turnAlarm, TURN_MINUTES } from "../../src/shared/boss/schedule/agentRunner.mjs";
 import { RENEW_MS, runLeased } from "../../scripts/ops/lib/agent-turn-lease.mjs";
 import jobsRunner from "../../workers/jobs-runner/src/index";
+import worker from "../../src/worker/index";
+import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
+import { MAIL_ALARM_CRON } from "../../src/worker/boss/intake/mailAlarm";
+import { STILL_STOPPING } from "../../src/worker/boss/lib/operatingStop";
 import { api, row, uid } from "./helpers";
 
 const env = testEnv as unknown as Env;
@@ -274,6 +278,70 @@ describe("off means stopped", () => {
     const r = await running(false);
     await press(r.JOBS_RUNNER);
     expect(await reapCloud(r.env, "simone", Date.now() + 11 * 60_000)).toBe(true);
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  /** "Stop everything" from her Simone page. */
+  const pageStop = async (JOBS_RUNNER: unknown, stopped: boolean) => {
+    bound.JOBS_RUNNER = JOBS_RUNNER;
+    try {
+      const res = await api("/api/simone/stop", { method: "POST", body: { stopped } });
+      return ((await res.json()) as any).data as { stopped: boolean; note?: string };
+    } finally {
+      delete bound.JOBS_RUNNER;
+    }
+  };
+  /** The same words in her own email. */
+  const emailStop = (turned: Env) => {
+    const owner = "owner@example.test";
+    const raw = "Subject: Re: Boss OS\r\n\r\nyes, stop everything";
+    const headers = new Headers({ from: owner, subject: "Re: Boss OS", "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.test" });
+    return handleBossInboundMail({ from: owner, to: "simone@example.test", raw: new Response(raw).body!, rawSize: raw.length, headers },
+      { ...turned, BOSS_EXTRA_OWNER_SENDERS: owner, AI: undefined } as unknown as Env);
+  };
+
+  it("stop everything on her page destroys the running container at once, and resuming starts and stops nothing", async () => {
+    const r = await running();
+    const runner = vi.fn(r.JOBS_RUNNER.fetch);
+    expect(await pageStop({ fetch: runner }, true)).toEqual({ stopped: true });
+    expect(r.of.simone.container.destroy).toHaveBeenCalledWith("switched off");
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+    expect((await leaseRow(env.DB, "simone"))?.state).not.toBe("claimed");
+    runner.mockClear();
+    expect(await pageStop({ fetch: runner }, false)).toEqual({ stopped: false });
+    expect(runner).not.toHaveBeenCalled();
+    expect(r.of.simone.container.start).toHaveBeenCalledTimes(1);
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("stop everything by her own email destroys the running container the same way", async () => {
+    const r = await running();
+    const mail = await emailStop(r.env);
+    expect(mail).toMatchObject({ outcome: "OWNER_OPERATING_STOP", reply: "Boss OS operations are paused." });
+    expect(r.of.simone.container.destroy).toHaveBeenCalledWith("switched off");
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("a stop that cannot be confirmed says so on both paths, and the turn ends at its next renewal", async () => {
+    const r = await running(false);
+    expect(await pageStop(r.JOBS_RUNNER, true)).toEqual({ stopped: true, note: STILL_STOPPING });
+    expect((await emailStop(r.env)).reply).toBe(`Boss OS operations are paused. ${STILL_STOPPING}`);
+    expect(await held(r.id)).toEqual({ status: "running", tries: 1 });
+    const turn = { agent: "simone", turn_id: r.turn };
+    expect(await machine("/lease/renew", turn)).toEqual({ held: false });
+    expect(await machine("/end", { ...turn, ok: false })).toEqual({ ended: true });
+    expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
+  });
+
+  it("the five-minute tick gives back a turn that never answered, while she is still stopped", async () => {
+    const r = await running(false);
+    await pageStop(r.JOBS_RUNNER, true);
+    await env.DB.prepare(`UPDATE duty_claims SET expires_at = 0 WHERE state = 'claimed'`).run();
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    const chassis = { ...(testEnv as any), WP_OS_DB: env.DB, WP_OS_DOCUMENTS: (testEnv as any).VAULT, WP_OS_KV: (testEnv as any).SESSIONS };
+    await worker.scheduled!({ cron: MAIL_ALARM_CRON, scheduledTime: Date.now(), noRetry: () => {} } as unknown as ScheduledController, chassis as any, ctx);
+    await Promise.all(waits);
     expect(await held(r.id)).toEqual({ status: "queued", tries: 0 });
   });
 });
