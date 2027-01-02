@@ -1022,8 +1022,10 @@ async function runPhase(claim) {
   const landedEarlier = phase === "land" && existsSync(landedFile) ? readJson(landedFile)?.merge_sha : null;
   const start = phase === "land" && !landedEarlier && !unreported && !DRY ? landStart(row, repo, repoPath) : null;
   if (start) {
-    appendFileSync(log, `=== land start: ${start.state} ${start.sha ?? start.head ?? start.why}\n`);
-    say(`land start ${row.id}: ${start.state} ${start.sha ?? start.head ?? ""}`);
+    // `land start` is what gets counted, so only a state that goes on to run `land` may say it (refused, closed, unread do not).
+    const label = start.state === "reads" || start.state === "merged" ? "land start" : "land not started";
+    appendFileSync(log, `=== ${label}: ${start.state} ${start.sha ?? start.head ?? start.why}\n`);
+    say(`${label} ${row.id}: ${start.state} ${start.sha ?? start.head ?? ""}`);
   }
   if (start?.state === "reads") {
     // Recorded against the head it was read at.
@@ -1042,7 +1044,11 @@ async function runPhase(claim) {
     say(start.why); await release(row, start.why, log); return;
   }
   if (start) spawnSync("rm", ["-f", unansweredFile]);
-  const mergedSha = start?.state === "merged" ? start.sha : null;
+  // Kept beside land.json: a run that reuses an unreported result asks GitHub nothing, and must still know.
+  const mergedFile = join(dir, "land-merged.json");
+  if (start?.state === "merged") writeFileSync(mergedFile, JSON.stringify({ sha: start.sha }));
+  else if (start) spawnSync("rm", ["-f", mergedFile]);
+  const mergedSha = start?.state === "merged" ? start.sha : phase === "land" && unreported ? readJson(mergedFile)?.sha ?? null : null;
   // `land` itself refuses any other head (seq-bin land, HEAD_MOVED_SINCE_REVIEW). Set here, never left to the prompt;
   // every engine's environment starts from this one, and the next phase starts without it.
   if (start?.state === "reads") process.env.LAND_JUDGED_HEAD = start.head; else delete process.env.LAND_JUDGED_HEAD;
@@ -1211,10 +1217,12 @@ async function runPhase(claim) {
    * rework guard could not reach what it governed. A land-phase block that carries a merge_sha on
    * a row with a recorded post-land step IS that step's failure: it is reshaped into `post_land`
    * here, and the rework branch (MAX_REWORKS, /rework) decides, exactly as for an honest rc.
+   * NOT FOR A PR THAT WAS ALREADY MERGED: there a block is `land` itself stopping before the deploy. Reshaped, the
+   * retry would skip `land` ("run ONLY the post-land step") and the deploy would never happen.
    */
   // GitHub's sha stands. A block stays a block: merged is not deployed, and only `land` finishing says it is.
   if (mergedSha) out.merge_sha = mergedSha;
-  if (phase === "land" && out.blocked && out.merge_sha && row.post_land_command && !out.post_land) {
+  if (phase === "land" && out.blocked && out.merge_sha && row.post_land_command && !out.post_land && !mergedSha) {
     const tag = String(out.blocked.tag ?? "BLOCKED").replace(/[^A-Z_]/g, "_");
     out.post_land = { command: String(row.post_land_command).trim(), rc: 1, output_tail: `NAMED STOP [${tag}] ${String(out.blocked.why ?? "")}`.slice(0, 1500), proof: null };
     delete out.blocked;
