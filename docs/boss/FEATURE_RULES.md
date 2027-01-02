@@ -1362,6 +1362,8 @@ Pinned by `tests/boss/tiktokLoader.test.ts`. Code: `src/worker/boss/growth/tikto
 4. **A new account is browsed first.** Her words: "noelle should send me an email to do 2-3 min of human browsing".
    One email per account, sent by the loader (`scripts/ops/tiktok-load.mjs`) the first time a video is offered for it; the account posts nothing
    until it is marked done.
+5. **No key, no load.** Accounts not on an older Buffer key read theirs from the optional secret
+   `BUFFER_TIKTOK_KEYS` (one JSON object, key name to token); a missing one refuses the load.
 
 ## Noelle: when she works
 

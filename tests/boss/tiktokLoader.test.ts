@@ -99,6 +99,13 @@ describe("a video goes to one account, once", () => {
     expect(await ledger()).toEqual([{ account: dw.code, state: "scheduled", buffer_id: "p1" }]);
   });
 
+  it("loads nothing for an account whose Buffer key is not set", async () => {
+    delete E.BUFFER_TIKTOK_KEYS;
+    const r = await send(record());
+    expect(r.body.error).toContain("no Buffer key");
+    expect(posts).toHaveLength(0);
+  });
+
   it("does not post the same video twice, and never to a second account", async () => {
     await send(record());
     expect((await send(record())).body.data.result).toBe("already");

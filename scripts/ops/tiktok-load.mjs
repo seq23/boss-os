@@ -24,7 +24,7 @@ if (!passcode || !jobKey) stop("BOSS_PASSCODE and BOSS_JOB_KEY are not set (run 
 const record = await readFile(recordPath, "utf8").catch(() => stop(`cannot read ${recordPath}`));
 const bytes = await readFile(video).catch(() => stop(`cannot read ${video}`));
 
-const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode, jobKey }) });
+const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode, jobKey: jobKey }) });
 const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];
 if (!unlock.ok || !cookie) stop(`Boss OS refused the sign-in (${unlock.status})`);
 
@@ -34,7 +34,7 @@ form.set("record", record);
 const res = await fetch(`${ORIGIN}/api/boss/growth/tiktok/load`, { method: "POST", headers: { cookie }, body: form }).catch((err) => stop(`no answer (${err.message}). Run it again: the same video is never posted twice`));
 const body = await res.json().catch(() => null);
 if (body?.ask) {
-  const sent = await askToBrowse(body.ask, { to: ownerTo(), send: (who, msg) => sendAsEmployee(who, msg), mark: (account) => fetch(`${ORIGIN}/api/boss/growth/tiktok/browse-asked`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ account }) }) });
+  const sent = await askToBrowse(body.ask, { to: ownerTo(), send: (who, msg) => sendAsEmployee(who, { ...msg, alert: "owner-question" }), mark: (account) => fetch(`${ORIGIN}/api/boss/growth/tiktok/browse-asked`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ account }) }) });
   console.error(sent.ok ? `The browsing ask for ${body.ask.account} was emailed` : `The browsing ask was NOT emailed (${sent.error}). Run it again`);
 }
 if (!res.ok || !body?.ok) stop(body?.error ?? `Boss OS answered ${res.status}. Run it again: the same video is never posted twice`);

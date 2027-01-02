@@ -109,5 +109,6 @@ Before using a library, framework, API or cloud service, read its current offici
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule
 - `repair_target`, `repoChange/lane.mjs`, `alarms/kendra.ts` → A repair goes where its opener says
+- `growth/tiktok*`, `tiktok-load.mjs`, `tiktokAccounts.json` → TikTok: loading a video (1 Jan 2027)
 - `router/`, `src/shared/models/`, `intake/firstRead.ts` → Invitations 5, and rules private-data-routes and
   first-read-on-claude in [`docs/WORKING_RULES.md`](docs/WORKING_RULES.md)

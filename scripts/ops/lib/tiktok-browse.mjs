@@ -13,7 +13,6 @@ export async function askToBrowse(ask, { mark, to, send }) {
       why: "A new TikTok account needs a person to browse before it posts for the first time.",
       act: `Open ${ask.account}'s profile in Multilogin, browse ${ask.topic}${ask.language === "es" ? " in Spanish" : ""} for 2 to 3 minutes, then mark ${ask.account} done in Boss OS.`,
     },
-    alert: "owner-question",
   });
   if (sent.ok) await mark(ask.account);
   return sent;
