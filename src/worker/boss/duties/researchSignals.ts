@@ -43,7 +43,8 @@ const businessNamed = (name: string) => {
  * news page's own public headline carries stays, or "Charles Schwab opens a desk" reads as "a named person opens a desk".
  */
 function unnamed(fields: string[], headline: string): string[] {
-  const masked = maskNames({ instruction: JSON.stringify(fields) });
+  // One field a line: run together, the word that opens a field is glued to the one before it and no name is seen there.
+  const masked = maskNames({ instruction: JSON.stringify(fields, null, 1) });
   const out = JSON.parse(masked.instruction.split("\n\n")[0]!) as string[];
   const isPublic = (name: string) => headline.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u).includes(name.toLowerCase());
   return out.map((f) => f
